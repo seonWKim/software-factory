@@ -1,4 +1,5 @@
 import { secretName, type SecretName, type SecretStore } from "../../interfaces/secret-store.js";
+import type { SourceFile } from "../../interfaces/source-adapter.js";
 import { retryAfterResetAt } from "../../shared/retry-after.js";
 
 // The Slack Web API calls the `slack` source makes (issue #109), behind a small interface so tests use a fake.
@@ -56,6 +57,37 @@ export interface SlackApi {
   updateView(view_id: string, view: unknown): Promise<void>;
   /** views.push (no scope needed): a modal on top of the open one, by a press's `trigger_id` inside it. */
   pushView(trigger_id: string, view: unknown): Promise<void>;
+  /**
+   * A file's bytes by its private URL, with the bot token (scope `files:read`), at most `max_bytes`. Only an https URL
+   * on a slack.com host is fetched (slackFileUrl); any other throws `bad_url` with no request.
+   */
+  downloadFile(url: string, max_bytes: number): Promise<Uint8Array>;
+}
+
+/** Whether `url` is one the bot token may be sent to: https, on slack.com or a host under it. */
+export function slackFileUrl(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return u.protocol === "https:" && u.username === "" && u.password === "" && (u.hostname === "slack.com" || u.hostname.endsWith(".slack.com"));
+}
+
+/**
+ * The image files of a message event's `files` (mimetype `image/...`), as the source event carries them: ID, name,
+ * mimetype, size and private download URL. Any other file, or one without an ID or URL, is left out.
+ */
+export function slackImageFiles(files: unknown): SourceFile[] {
+  if (!Array.isArray(files)) return [];
+  return files.flatMap((f): SourceFile[] => {
+    const o = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
+    const url = typeof o.url_private_download === "string" ? o.url_private_download : o.url_private;
+    if (typeof o.id !== "string" || typeof url !== "string" || typeof o.mimetype !== "string" || !o.mimetype.startsWith("image/")) return [];
+    const name = typeof o.name === "string" && o.name !== "" ? o.name : o.id;
+    return [{ id: o.id, name, mimetype: o.mimetype, size: typeof o.size === "number" ? o.size : 0, url }];
+  });
 }
 
 /**
@@ -96,6 +128,13 @@ export type FetchFn = (url: string, init: { method: string; headers: Record<stri
   json(): Promise<unknown>;
 }>;
 
+/** A GET of a file's private URL (downloadFile). */
+export type DownloadFn = (url: string, init: { method: "GET"; headers: Record<string, string> }) => Promise<{
+  status: number;
+  headers?: { get(name: string): string | null };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}>;
+
 /** The Web API over HTTPS, with the tokens from the SecretStore. */
 export class HttpSlackApi implements SlackApi {
   constructor(
@@ -104,6 +143,7 @@ export class HttpSlackApi implements SlackApi {
     private readonly baseUrl = "https://slack.com/api",
     /** Milliseconds since the epoch, for Retry-After in seconds. */
     private readonly now: () => number = Date.now,
+    private readonly downloadFn: DownloadFn = (url, init) => fetch(url, init),
   ) {}
 
   async identity(): Promise<{ team_id: string; user_id: string }> {
@@ -162,6 +202,22 @@ export class HttpSlackApi implements SlackApi {
 
   async pushView(trigger_id: string, view: unknown): Promise<void> {
     await this.call(SLACK_BOT_TOKEN, "views.push", { trigger_id, view }, "json");
+  }
+
+  async downloadFile(url: string, max_bytes: number): Promise<Uint8Array> {
+    const method = "files.download";
+    if (!slackFileUrl(url)) throw new SlackApiError(method, "bad_url");
+    const secret = await this.secrets.get(SLACK_BOT_TOKEN);
+    if (!secret) throw new SlackApiError(method, `missing_secret_${SLACK_BOT_TOKEN.toLowerCase()}`);
+    const res = await this.downloadFn(url, { method: "GET", headers: { authorization: `Bearer ${secret.reveal()}` } });
+    if (res.status === 429) throw new SlackApiError(method, "rate_limited", 429, retryAfterResetAt(res.headers?.get("retry-after") ?? null, this.now()));
+    if (res.status >= 400) throw new SlackApiError(method, `http_${res.status}`);
+    // Without `files:read` Slack answers with its HTML sign-in page, not the file.
+    if ((res.headers?.get("content-type") ?? "").startsWith("text/html")) throw new SlackApiError(method, "not_a_file");
+    if (Number(res.headers?.get("content-length") ?? 0) > max_bytes) throw new SlackApiError(method, "too_large");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > max_bytes) throw new SlackApiError(method, "too_large");
+    return bytes;
   }
 
   /** One call; throws SlackApiError on an HTTP error, a rate limit or `ok: false`. */

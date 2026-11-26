@@ -9,9 +9,9 @@ import { buttonVerdictKey } from "../../core/verdict.js";
 import type { AuthProvider, ExternalIdentity } from "../../interfaces/auth-provider.js";
 import type { EgressScanner } from "../../interfaces/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { PushedEvent, SourceCloseReason, SourceEvent, SourceNotice, StreamSource } from "../../interfaces/source-adapter.js";
+import type { PushedEvent, SourceCloseReason, SourceEvent, SourceFile, SourceNotice, StreamSource } from "../../interfaces/source-adapter.js";
 import type { RepoRef } from "../github/github-client.js";
-import { SlackApiError, type SlackApi, type SlackMessage } from "./slack-api.js";
+import { SlackApiError, type SlackApi, type SlackMessage, slackImageFiles } from "./slack-api.js";
 import { SlackModals, isModalPress } from "./slack-modals.js";
 import { commentEvent } from "../../core/comment-event.js";
 import {
@@ -114,9 +114,7 @@ const titleOf = (text: string): string => (text.split(/\r?\n/)[0] ?? "").trim().
  * reads the thread only when there is none, so a marker is posted at most once. The item's status is one message
  * per thread, its ts recorded, edited in place with no thread read, with a link to the PR once there is one. On each
  * status write, an earlier message whose buttons no longer apply is edited once to drop them and say what was done;
- * a press of a button that no longer applies gets a reply saying what already happened, with the current buttons.
- *
- * The only in-process state is the bot's identity (auth.test), which any replica reads for itself.
+ * a stale button's press gets a reply saying what already happened, with the current buttons. In-process state: the bot's identity.
  */
 export class SlackSource implements StreamSource {
   readonly intake = "stream";
@@ -253,8 +251,9 @@ export class SlackSource implements StreamSource {
     if (inThread && item) {
       return { event: { kind: "plain_comment", source, comment_id: ts, author: who, body: said }, key };
     }
-    // A top-level mention is answered by the controller (classify): only a press of its offer makes it an item.
-    return { event: { kind: "item_requested", source, requester: who, title: titleOf(said), body: said, ...(inThread ? {} : { classify: true as const }) }, key };
+    // A top-level mention is read by the controller (classify); its image files ride along, fetched only for a request.
+    const files = inThread ? [] : slackImageFiles(ev.files);
+    return { event: { kind: "item_requested", source, requester: who, title: titleOf(said), body: said, ...(inThread ? {} : { classify: true as const }), ...(files.length > 0 ? { files } : {}) }, key };
   }
 
   /**
@@ -560,6 +559,9 @@ export class SlackSource implements StreamSource {
     await this.record(source, STATUS_MARKER, prior.ts, slackLink(t.channel, prior.ts, t.thread_ts), prior.text ?? "");
     return prior.ts;
   }
+
+  /** A file an item request carries, through the Slack API (the bot token stays there; files:read). */
+  downloadFile = (file: SourceFile, max_bytes: number): Promise<Uint8Array> => this.d.api.downloadFile(file.url, max_bytes);
 
   /** A Slack thread cannot be closed; the controller's reject or close comment says it in the thread. */
   async closeIssue(_source: SourceRef, _reason?: SourceCloseReason): Promise<void> {}
