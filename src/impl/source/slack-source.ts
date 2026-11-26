@@ -248,9 +248,7 @@ export class SlackSource implements StreamSource {
       const e = commentEvent(source, ts, who, typed);
       return e ? { event: e, key } : null;
     }
-    if (inThread && item) {
-      return { event: { kind: "plain_comment", source, comment_id: ts, author: who, body: said }, key };
-    }
+    if (inThread && item) return { event: { kind: "plain_comment", source, comment_id: ts, author: who, body: said }, key };
     // A top-level mention is read by the controller (classify); its image files ride along, fetched only for a request.
     const files = inThread ? [] : slackImageFiles(ev.files);
     return { event: { kind: "item_requested", source, requester: who, title: titleOf(said), body: said, ...(inThread ? {} : { classify: true as const }), ...(files.length > 0 ? { files } : {}) }, key };

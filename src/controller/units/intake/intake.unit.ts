@@ -4,7 +4,6 @@
 import { createHash } from "node:crypto";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, attach, imageRefusal } from "../../../core/attachments.js";
 import { PHASE_MARKER } from "../../../core/split.js";
-import type { UserId, WorkItem } from "../../../core/types.js";
 import { type SourceEvent, type SourceFile, taskOfferMarker } from "../../../interfaces/source-adapter.js";
 import { scanClean } from "../commands/scan.js";
 import { SYSTEM } from "../support.js";
@@ -13,6 +12,7 @@ import { controllerUnit } from "../context.js";
 
 type ItemRequested = Extract<SourceEvent, { kind: "item_requested" }>;
 type NewItem = Parameters<Ctx["k"]["d"]["store"]["createWorkItem"]>[0];
+type Item = Awaited<ReturnType<Ctx["k"]["d"]["store"]["createWorkItem"]>>["item"];
 /** A work request's image, fetched and checked (png, jpeg, gif or webp, at most 5 MB), not yet stored. */
 type Fetched = { file: SourceFile; bytes: Uint8Array };
 
@@ -124,7 +124,7 @@ export class IntakeUnit {
    * under an ID from its place in the message, the item and the file, so the images keep the message's order and a
    * second store of one returns the first. True when any was refused.
    */
-  private async attached(item: WorkItem, got: readonly Fetched[], by: UserId): Promise<boolean> {
+  private async attached(item: Item, got: readonly Fetched[], by: NewItem["requester_id"]): Promise<boolean> {
     let missed = false;
     for (const [i, { file, bytes }] of got.entries()) {
       const newId = () => `${i}_${createHash("sha256").update(`${item.id}:${file.id}`).digest("hex").slice(0, 24)}`;
