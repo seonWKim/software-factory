@@ -4,6 +4,7 @@
 // the last good result kept on a failure.
 
 import { describe, expect, it } from "vitest";
+import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { type Check } from "../src/setup.js";
@@ -11,7 +12,9 @@ import { BackgroundSnapshot } from "../src/ui/background-refresh.js";
 import { HEALTH_MIN_INTERVAL_MS, HealthMonitor } from "../src/ui/health.js";
 import { readPlugins, servePluginsStored } from "../src/ui/plugins-api.js";
 import { type ApiDeps, startUi } from "../src/ui/server.js";
+import type { UiPauses } from "../src/ui/pause-api.js";
 import { type UiSettings, newCsrfToken, storeProjectResolver } from "../src/ui/settings-api.js";
+import { silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 
 const scanner = new PatternEgressScanner(async () => []);
@@ -286,7 +289,9 @@ describe("Plugins stored listing and the UI server", () => {
     g.state.hold = false;
     const listing = newListing();
     const d = await pluginDeps(clock, listing);
-    const ui = await startUi({ ...d, health: new HealthMonitor(g.run, clock) }, 0);
+    // POST /api/v1/settings is the registry's settings.write, served with pauses wired on the settings token.
+    const pauses: UiPauses = { principal: async () => "local:owner" as UserId, authorize: async () => ({ allow: true }), csrfToken: d.settings!.csrfToken, log: silent };
+    const ui = await startUi({ ...d, pauses, health: new HealthMonitor(g.run, clock) }, 0);
     try {
       const base = `http://127.0.0.1:${ui.port}`;
       await fetch(`${base}/api/v1/plugins`);

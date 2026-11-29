@@ -43,7 +43,6 @@ import type { PauseDeps } from "./pause-api.js";
 import { ownerOf } from "./rules-api.js";
 import { Withholder } from "./withhold.js";
 
-export const SETTINGS_PATH = "/api/v1/settings";
 /** The header the page sends the per-process token in. */
 export const CSRF_HEADER = "x-csrf-token";
 /** The rows `settings history` shows by default. */

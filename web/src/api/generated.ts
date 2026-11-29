@@ -116,6 +116,21 @@ export type SchedulesSuggestionsOutput = { "suggestions": Array<{ [key: string]:
 /** One schedule's suggestions, oldest first, each state as of now (?schedule=<id>). (GET /api/v1/schedules/suggestions, permission read) */
 export const schedulesSuggestions = (input: SchedulesSuggestionsInput): Promise<SchedulesSuggestionsOutput> => getJson<SchedulesSuggestionsOutput>("/api/v1/schedules/suggestions" + query(input));
 
+export type SettingsCapabilitiesInput = { [key: string]: never };
+export type SettingsCapabilitiesOutput = { "as_of": string; "roles": Array<string>; "capabilities": Array<{ [key: string]: unknown }> };
+/** Every capability source (plugins, skills, MCP servers) with what it gives, and the roles a tool may be granted to. (GET /api/v1/settings/capabilities, permission read) */
+export const settingsCapabilities = (input: SettingsCapabilitiesInput): Promise<SettingsCapabilitiesOutput> => getJson<SettingsCapabilitiesOutput>("/api/v1/settings/capabilities" + query(input));
+
+export type SettingsReadInput = { [key: string]: never };
+export type SettingsReadOutput = { "as_of": string; "csrf_token": string; "repo": string; "project": string | null; "project_keys": Array<string>; "keys": Array<{ [key: string]: unknown }>; "pr_only": Array<{ [key: string]: unknown }>; "file_keys": { [key: string]: unknown } | null; "integrations": Array<{ [key: string]: unknown }>; "ignored": Array<{ [key: string]: unknown }>; "history": Array<{ [key: string]: unknown }>; "auto_stop": { [key: string]: unknown } | null };
+/** Every settable key with its value, source and per-project values, the file-only keys, integrations, ignored rows and the change history. (GET /api/v1/settings, permission read) */
+export const settingsRead = (input: SettingsReadInput): Promise<SettingsReadOutput> => getJson<SettingsReadOutput>("/api/v1/settings" + query(input));
+
+export type SettingsWriteInput = { "action"?: string; "key"?: string; "value"?: string; "project"?: string; "learned"?: boolean; "confirm"?: boolean };
+export type SettingsWriteOutput = { "ok": boolean; "lines": Array<string>; "item"?: string; "branch"?: string };
+/** Set or reset a settable key (globally or for a project), file an edit of a file-only key, or store the project's label. (POST /api/v1/settings, permission owner) */
+export const settingsWrite = (token: string, input: SettingsWriteInput, signal?: AbortSignal) => postJson<SettingsWriteOutput & { error?: string }>("/api/v1/settings", token, input, signal);
+
 export type TasksBodyInput = { "id": string; "body": string };
 export type TasksBodyOutput = { "task": { [key: string]: unknown } };
 /** Set a task's description, trimmed; an empty one clears it. A built task's work item keeps the text it was built with. 400 for a description over the limit; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/body, permission owner) */

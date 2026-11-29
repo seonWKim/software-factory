@@ -3,16 +3,17 @@ import { retryConfig, stallConfig } from "../src/config-values.js";
 import { coordinationConfig } from "../src/core/config.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
 import { SETTABLE_KEYS, type SettingsBase, intakeLabel } from "../src/core/settings.js";
-import type { Timestamp, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkItemId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { type SettingsDeps, parseModeArgs, parseSettingsArgs, runSettings } from "../src/settings-cmd.js";
 import { HealthMonitor } from "../src/ui/health.js";
-import { SETTINGS_PATH, type UiSettings, newCsrfToken, writeSettings } from "../src/ui/settings-api.js";
+import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
+import { type UiSettings, newCsrfToken, writeSettings } from "../src/ui/settings-api.js";
 import { type UiDeps, type UiRequest, respond } from "../src/ui/server.js";
 import type { ConfigEditRequest, ConfigEditResult } from "../src/core/config-writer.js";
-import { PROJECT } from "./helpers/fakes/config.js";
+import { PROJECT, silent } from "./helpers/fakes/config.js";
 import { BACKENDS, PROJECT_KEY, newStore } from "./helpers/store.js";
 
 /** The file: workers 5, heartbeat 60 s, lease 300 s, max_attempts 3, and o/r's block with max_diff_files 10. */
@@ -568,10 +569,12 @@ describe("settings edit-file: the CLI action and the Settings write route run th
     let calls = 0;
     const editFile = async (): Promise<ConfigEditResult> => (calls++, { ok: false, refusal: "no" });
     const settings: UiSettings = { base, repo: { owner: "o", name: "r" }, actor: "local:owner", resolveProject: async () => null, csrfToken: newCsrfToken(), editFile };
-    const d: UiDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), settings };
+    // POST /api/v1/settings is the registry's settings.write, served with pauses wired on the settings token.
+    const pauses: UiPauses = { principal: async () => "local:owner" as UserId, authorize: async () => ({ allow: true }), csrfToken: settings.csrfToken, log: silent };
+    const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), settings, pauses };
     const HOST = "127.0.0.1:4310";
     const post = (over: Partial<UiRequest>): UiRequest => ({
-      method: "POST", url: SETTINGS_PATH, host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: settings.csrfToken,
+      method: "POST", url: "/api/v1/settings", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: settings.csrfToken,
       body: JSON.stringify({ action: "edit-file", key: "floors", value: "[]", confirm: true }), ...over,
     });
     for (const [over, status] of [
