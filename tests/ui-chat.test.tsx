@@ -240,6 +240,41 @@ describe("Stop and the elapsed line", () => {
       vi.useRealTimers();
     }
   });
+
+  it("reads the newest running turn's phase once a second while pending and shows its words, with no ID or tool name", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      hang();
+      turns = [{ turn_id: "ct_run", session_id: "cs_run", status: "running", phase: "writing", reason: null, created_at: AT, finished_at: null }];
+      page();
+      const box = await field();
+      fireEvent.change(box, { target: { value: "Hi" } });
+      fireEvent.click(sendButton());
+      const line = screen.getByRole("button", { name: "Stop" }).parentElement!.querySelector("p")!;
+      await waitFor(() => expect(line.textContent).toBe("Writing the answer…"), SLOW);
+      const asked = () => (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/api/v1/chat/turns"));
+      expect(asked().every((u) => u.includes("limit=1"))).toBe(true);
+      const before = asked().length;
+      turns = [{ ...turns[0]!, phase: "reading" }];
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(asked().length).toBeGreaterThan(before);
+      await waitFor(() => expect(line.textContent).toBe("Reading your data…"), SLOW);
+      turns = [{ ...turns[0]!, phase: "adding_task" }];
+      await vi.advanceTimersByTimeAsync(11_000);
+      await waitFor(() => expect(line.textContent).toBe("Adding a task… 12 s"), SLOW);
+      // A turn that is not running, or a phase outside the list, shows the plain words.
+      turns = [{ ...turns[0]!, status: "answered", phase: "adding_task" }];
+      await vi.advanceTimersByTimeAsync(1_000);
+      await waitFor(() => expect(line.textContent).toBe("Answering… 13 s"), SLOW);
+      turns = [{ ...turns[0]!, status: "running", phase: "call_feature" }];
+      await vi.advanceTimersByTimeAsync(1_000);
+      await waitFor(() => expect(line.textContent).toBe("Answering… 14 s"), SLOW);
+      const shown = document.body.textContent ?? "";
+      for (const raw of ["ct_run", "cs_run", "call_feature", "adding_task", ITEM]) expect(shown).not.toContain(raw);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("the empty page", () => {
