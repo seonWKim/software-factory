@@ -32,6 +32,8 @@ let reads: { from: string; to: string }[];
 /** The range of the sync request that waits, as the read answers `sync_pending`. */
 let pending: { from: string; to: string } | null;
 let syncPosts: { body: unknown; token: string | null }[];
+/** The schedule writes (POST /api/v1/schedules/<verb>) the page sent. */
+let schedulePosts: { path: string; body: unknown; token: string | null }[];
 /** What POST /api/v1/calendar/sync answers. */
 let syncAnswer: { status: number; body: unknown };
 const TOKEN = "tok_page";
@@ -64,6 +66,7 @@ beforeEach(() => {
   reads = [];
   pending = null;
   syncPosts = [];
+  schedulePosts = [];
   syncAnswer = { status: 202, body: { state: "pending" } };
   // A fresh browser storage per test (Node's own experimental localStorage would otherwise shadow jsdom's).
   store = new Map();
@@ -78,6 +81,10 @@ beforeEach(() => {
       syncPosts.push({ body, token: new Headers(init.headers).get("x-csrf-token") });
       if (syncAnswer.status === 202) pending = body;
       return json(syncAnswer.status, syncAnswer.body);
+    }
+    if (init?.method === "POST" && u.pathname.startsWith("/api/v1/schedules/")) {
+      schedulePosts.push({ path: u.pathname.slice("/api/v1/schedules/".length), body: JSON.parse(String(init.body)), token: new Headers(init.headers).get("x-csrf-token") });
+      return json(200, { schedule: null });
     }
     if (u.pathname !== "/api/v1/calendar/events") return new Response(JSON.stringify({ error: "Not found." }), { status: 404, headers: { "content-type": "application/json" } });
     const range = { from: u.searchParams.get("from")!, to: u.searchParams.get("to")! };
@@ -629,6 +636,25 @@ describe("Calendar page: event details", () => {
       expect(chips().some((c) => c?.startsWith("agent:"))).toBe(false);
     });
 
+    it("with Agent picked the toolbar's primary action is New schedule, starting at Asks an agent, and it adds the agent schedule (owner: add agent schedules was gone)", async () => {
+      show();
+      await screen.findByText("event holiday", undefined, SLOW);
+      const toolbar = document.querySelector<HTMLElement>("[data-calendar-toolbar]")!;
+      expect(within(toolbar).queryByRole("button", { name: "New schedule" })).toBeNull();
+      pick("Agent");
+      expect(within(toolbar).queryByRole("button", { name: "New event" })).toBeNull();
+      fireEvent.click(within(toolbar).getByRole("button", { name: "New schedule" }));
+      const dialog = await screen.findByRole("dialog", { name: "New schedule" }, SLOW);
+      expect(within(dialog).getByLabelText("Does").textContent).toContain("Asks an agent");
+      fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Morning review" } });
+      fireEvent.change(within(dialog).getByLabelText("Text"), { target: { value: "Review yesterday's merges." } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Add schedule" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "New schedule" })).toBeNull(), SLOW);
+      expect(schedulePosts).toEqual([{ path: "add", token: TOKEN, body: expect.objectContaining({ id: "morning-review", title: "Morning review", action: "agent", body: "Review yesterday's merges." }) }]);
+      pick("Human");
+      expect(within(toolbar).getByRole("button", { name: "New event" })).toBeTruthy();
+    });
+
     it("an agent entry has the Agent Badge (info), the next slot says Next run, and its details have no Edit or Delete", async () => {
       show();
       await screen.findByText("event holiday", undefined, SLOW);
@@ -640,6 +666,19 @@ describe("Calendar page: event details", () => {
       await screen.findByRole("dialog", undefined, SLOW).catch(() => undefined);
       expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    });
+
+    it("in Month an agent entry is one line like the other chips (a two-line chip pushed a cell's \"+N more\" past its h-28 in CI's WebKit)", async () => {
+      show();
+      await screen.findByText("event holiday", undefined, SLOW);
+      fireEvent.click(screen.getByRole("radio", { name: "Month" }));
+      await screen.findAllByText("Daily digest", undefined, SLOW);
+      const next = document.querySelector<HTMLElement>('[data-event="agent:sch_1:next"]')!;
+      // Badge, (hidden) Next run and the title are the chip's own children on its one line; nothing stacks under a time line.
+      expect(next.className).toContain("items-center");
+      expect(within(next).getByText("Next run").className).toContain("sr-only");
+      expect(within(next).getByText("Daily digest").className).toContain("truncate");
+      expect(within(next).getByText("Daily digest").parentElement).toBe(next);
     });
   });
 });
