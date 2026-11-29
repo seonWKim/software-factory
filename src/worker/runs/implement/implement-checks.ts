@@ -176,6 +176,20 @@ const ranText = (w: Worker, r: CheckResult) => commandText(w.checkTools.ranEntry
 const DETAIL_MAX = 500;
 
 /**
+ * The checks_failed detail (design 04-pre-push-gates, 2026-11-30): `head` (the failing tests, the fix step's reason,
+ * the second failure), then `; outside allowed_paths: <files>` (every one, the run's one question), then `prior` (the
+ * first failure). `prior` goes first when they do not fit, then the file list gives way to its count, which the
+ * comment lists in full; the 500-character cut stays.
+ */
+function checksFailedDetail(head: string, prior: string, outside: readonly string[]): string {
+  if (outside.length === 0) return `${head}${prior}`.slice(0, DETAIL_MAX);
+  const asks = `; outside allowed_paths: ${outside.join(", ")}`;
+  if (head.length + asks.length + prior.length <= DETAIL_MAX) return `${head}${asks}${prior}`;
+  if (head.length + asks.length <= DETAIL_MAX) return `${head}${asks}`;
+  return `${head}; ${outside.length} failing test files outside allowed_paths, listed in the comment`.slice(0, DETAIL_MAX);
+}
+
+/**
  * The push-blocked comment's one question for the failing test files outside allowed_paths (design 04-pre-push-gates,
  * 2026-11-30): every file, then one reply allowing them all. None when every failing test file is allowed.
  */
@@ -256,11 +270,9 @@ async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckRes
   ].join("\n");
   await w.comment(item, { pr: null, body, marker: `<!-- factory:checks:${run.id} -->` });
   const lead = [...(tests.length > 0 ? [`failing tests: ${tests.join(", ")}`] : []), ...(said ? [`the fix step said: ${said}`] : [])];
-  const failure = `${failedText(w, second, DETAIL_COMMAND_MAX)} after one fix step${checkedLinesText(second)} (before it: ${failedText(w, first, DETAIL_COMMAND_MAX)})`;
-  // The outside files end the detail; the text before them is cut to leave them room, so the one question keeps every name.
-  const asks = outside.length > 0 ? `; outside allowed_paths: ${outside.join(", ")}` : "";
-  const detail = asks.length < DETAIL_MAX / 2 ? `${[...lead, failure].join("; ").slice(0, DETAIL_MAX - asks.length)}${asks}` : [...lead, failure].join("; ").slice(0, DETAIL_MAX);
-  throw new RunFailure(CHECKS_FAILED_RUN, detail, false, {
+  const head = [...lead, `${failedText(w, second, DETAIL_COMMAND_MAX)} after one fix step${checkedLinesText(second)}`].join("; ");
+  const prior = ` (before it: ${failedText(w, first, DETAIL_COMMAND_MAX)})`;
+  throw new RunFailure(CHECKS_FAILED_RUN, checksFailedDetail(head, prior, outside), false, {
     output_tail: second.tail, ...(done ? { done_checks: done } : {}), // each done-when line's result, on the failed outcome
     ...(grant ? { grant_tests: grant } : {}), // the test files the controller may grant once (auto-grant.ts checksGrant)
   } as RunFailure["extra"]);
