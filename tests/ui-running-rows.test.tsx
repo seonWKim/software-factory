@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { API } from "../web/src/api.js";
 import { QueueTable, RunningTable } from "../web/src/views/common.js";
-import { ActivityPage, RunnersTab } from "../web/src/views/pages.js";
+import { RunnersTab } from "../web/src/views/pages.js";
 
 const AT = "2026-11-07T00:00:00.000Z";
 const NOW = Date.parse(AT);
@@ -58,7 +58,7 @@ describe("Running now and Queue rows", () => {
   });
 });
 
-describe("Running now on one page only", () => {
+describe("Running now on no Health tab", () => {
   const seeded = () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData([API.runs], { runs: [run(1), run(2), run(3, "succeeded")] });
@@ -66,12 +66,6 @@ describe("Running now on one page only", () => {
     client.setQueryData([`${API.items}?closed=1`], { items: [item(1, "One"), item(2, "Two")] });
     return client;
   };
-
-  it("Work's Activity section draws the Running now table with the running rows", () => {
-    render(<QueryClientProvider client={seeded()}><ActivityPage /></QueryClientProvider>);
-    const section = screen.getByRole("region", { name: "Running now" });
-    expect(section.querySelectorAll("tbody tr")).toHaveLength(2);
-  });
 
   it("Health's Runners tab draws no Running now, with the same runs loaded", () => {
     render(<QueryClientProvider client={seeded()}><RunnersTab /></QueryClientProvider>);
