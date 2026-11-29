@@ -80,7 +80,7 @@ export const workDecisions = {
   "commands.notePlaceholder": "Tokens for budget, a verdict's reason, or a note. Ctrl/⌘+Enter reads it as a command; nothing changes until you confirm.",
   "commands.severityLabel": "Verdict severity",
   "commands.needFeedback": " (write your feedback in the note box first)",
-  "commands.mergeLocal": "Merge the item's local branch into the local base branch (factory merge), after the install and checks pass",
+  "commands.mergeLocal": "Merge the item's local branch into the local base branch, after the install and checks pass",
   "commands.mergePr": "Merge the PR on the forge with a merge commit, at the head the review passed",
   "commands.merge": "Merge",
   "commands.merging": "Merging…",

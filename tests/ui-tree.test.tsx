@@ -225,6 +225,9 @@ describe("items tree", () => {
     itemsBody.items = [];
     await mount().catch(() => null);
     expect(await screen.findByText("No work item yet")).toBeTruthy();
+    // Bug: the empty state named the CLI command factory task create; user-facing text names no commands.
+    const body = screen.getByText(/^Add the first one with the Add a task box on the Tasks page/);
+    expect(body.textContent).not.toContain("factory task create");
     expect(screen.getByRole("link", { name: "Add a task" }).getAttribute("href")).toBe("/app/tasks");
   });
 

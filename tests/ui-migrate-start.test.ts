@@ -207,7 +207,8 @@ describe("a factory running in place (none updater: a live child, no supervisor_
   it("keeps the start message when no process runs", async () => {
     const s = await setup({ status: { supervisor_pid: undefined }, alive: [] });
     const o = await supervisorOffers(s.migrate);
-    expect(o.start.reason).toMatch(/^No factory supervisor is running, so this page cannot reach it\. Start the factory from a terminal with factory dev\.$/);
+    expect(o.start.reason).toMatch(/^No factory supervisor is running, so this page cannot reach it\. Start the factory again from a terminal\.$/);
+    expect(o.start.reason).not.toContain("factory dev");
   });
 });
 

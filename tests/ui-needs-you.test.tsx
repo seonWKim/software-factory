@@ -228,7 +228,7 @@ describe("Needs you on the Tasks page", () => {
 
   it("the migration row offers Migrate now when a supervisor is live, else says why; its command carries no npm run", async () => {
     const offer = (offered: boolean, reason: string | null = null) => ({ offered, reason });
-    const NOT_LIVE = "No factory supervisor is running, so this page cannot reach it. Start the factory from a terminal with factory dev.";
+    const NOT_LIVE = "No factory supervisor is running, so this page cannot reach it. Start the factory again from a terminal.";
     (responses["/api/v1/overview"] as { system_actions: unknown[] }).system_actions = [
       { code: "migration_pending", text: "Schema at version 3 of 8", command: "Migrate now, or factory migrate", until: null },
     ];
@@ -243,6 +243,7 @@ describe("Needs you on the Tasks page", () => {
     mount();
     const refused = (await screen.findByRole("region", { name: "Needs you" })).querySelector<HTMLElement>('li[data-check="migration_pending"]')!;
     await within(refused).findByText(NOT_LIVE);
+    expect(refused.textContent).not.toContain("factory dev");
     expect(within(refused).queryByRole("button")).toBeNull();
   });
 

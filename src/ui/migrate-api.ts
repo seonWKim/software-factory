@@ -81,7 +81,7 @@ export interface Offer {
 const YES: Offer = { offered: true, reason: null };
 const no = (reason: string): Offer => ({ offered: false, reason });
 
-const NOT_LIVE = "No factory supervisor is running, so this page cannot reach it. Start the factory from a terminal with factory dev.";
+const NOT_LIVE = "No factory supervisor is running, so this page cannot reach it. Start the factory again from a terminal.";
 const IN_PLACE = "Updates from this page are off while the factory runs from your checkout. To update, stop it, pull the latest code and start it again.";
 const UNDER_WAY = "A migration is under way: no process claims work until it ends. Wait for it to finish.";
 const WAITS = "An update waits for its migration: use Migrate now first.";
