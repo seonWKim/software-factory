@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowUp, RotateCw } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { API, type Session, useApi } from "../api.js";
 import { chatSend, chatTurns, itemsList } from "../api/generated.js";
@@ -146,6 +146,8 @@ export function ChatPage() {
   };
   const field = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
+  // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
+  const [missed, setMissed] = useState(false);
   const itemId = itemOf();
   const hint = useId();
   const composer = useComposerImages();
@@ -158,6 +160,7 @@ export function ChatPage() {
     if (!root) return;
     const onScroll = () => {
       follow.current = root.scrollHeight - root.scrollTop - root.clientHeight < NEAR_END;
+      if (follow.current) setMissed(false);
     };
     root.addEventListener("scroll", onScroll, { passive: true });
     return () => root.removeEventListener("scroll", onScroll);
@@ -166,7 +169,15 @@ export function ChatPage() {
     const root = document.querySelector("[data-scroll-root]");
     // To the very end: the newest message then sits just above the composer, not under it.
     if (root && follow.current) root.scrollTop = root.scrollHeight;
+    else if (root) setMissed(true);
   }, [chat.said.length, chat.pending]);
+
+  const jumpToLatest = () => {
+    const root = document.querySelector("[data-scroll-root]");
+    if (root) root.scrollTop = root.scrollHeight;
+    follow.current = true;
+    setMissed(false);
+  };
 
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
   useLayoutEffect(() => {
@@ -386,6 +397,12 @@ export function ChatPage() {
         }}
         {...drop.handlers}
       >
+        {/* Out of the flow, just above the composer: it moves neither the composer nor the conversation. */}
+        {missed && (
+          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2 rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
+            <ArrowDown aria-hidden className="size-4" />
+          </Button>
+        )}
         <ComposerTray images={composer.images} remove={composer.remove} />
         <div data-dropping={drop.dragging || undefined} className={cn("relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
           <AttachImages add={composer.add} disabled={chat.pending !== undefined} className="absolute bottom-1.5 left-2 rounded-pill!" />

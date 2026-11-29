@@ -434,6 +434,62 @@ describe("sending a message", () => {
   });
 });
 
+describe("Jump to latest", () => {
+  /** The page inside a `data-scroll-root` of 1000px content in a 500px window; a send answers only once `answer()` is called. */
+  const withRoot = () => {
+    const root = document.createElement("div");
+    root.setAttribute("data-scroll-root", "");
+    document.body.appendChild(root);
+    let top = 0;
+    Object.defineProperty(root, "scrollHeight", { configurable: true, get: () => 1000 });
+    Object.defineProperty(root, "clientHeight", { configurable: true, get: () => 500 });
+    Object.defineProperty(root, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+    let answer = () => {};
+    const gate = new Promise<void>((r) => { answer = r; });
+    const real = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      new URL(url, "http://127.0.0.1").pathname === "/api/v1/chat/send" ? gate.then(() => real(url, init)) : real(url, init));
+    history.replaceState(null, "", "/app/chat");
+    render(wrap(createElement(ChatPage)), { container: root });
+    return { root, answer, scrollTo: (v: number) => { top = v; fireEvent.scroll(root); } };
+  };
+  const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
+
+  it("shows when a reply lands while scrolled up, scrolls to the end on click and hides", async () => {
+    const { root, answer, scrollTo } = withRoot();
+    await ask("Hello");
+    scrollTo(100);
+    expect(jump()).toBeNull();
+    answer();
+    await screen.findByText("This is a build task.", {}, SLOW);
+    await waitFor(() => expect(jump()).not.toBeNull());
+    fireEvent.click(jump()!);
+    expect(root.scrollTop).toBe(1000);
+    expect(jump()).toBeNull();
+    root.remove();
+  });
+
+  it("hides when you scroll back to within 80px of the end, and never shows when you stayed at the end", async () => {
+    const { root, answer, scrollTo } = withRoot();
+    await ask("Hello");
+    scrollTo(100);
+    answer();
+    await waitFor(() => expect(jump()).not.toBeNull(), SLOW);
+    scrollTo(480);
+    expect(jump()).toBeNull();
+    root.remove();
+  });
+
+  it("is not shown when the reply lands at the end of the column", async () => {
+    const { root, answer } = withRoot();
+    await ask("Hello");
+    answer();
+    await screen.findByText("This is a build task.", {}, SLOW);
+    expect(jump()).toBeNull();
+    root.remove();
+  });
+});
+
 describe("the Runners tab's Chat Card", () => {
   it("shows the activity, recent turns with outcome and reason, and no raw ID", async () => {
     render(wrap(createElement(RunnersTab)));

@@ -13,6 +13,7 @@ export const chat = {
   "chat.reply": "Chat",
   "chat.copyReply": "reply",
   "chat.regenerate": "Regenerate",
+  "chat.jumpLatest": "Jump to latest",
   "chat.copyYours": "your message",
   "chat.copyCode": "code",
   "chat.field": "Your message",
