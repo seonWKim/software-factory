@@ -92,6 +92,7 @@ export const tasks = {
   "tasks.doneGroup": "Done",
   "tasks.doneCount": "{count} done",
   "tasks.pageDescription": "Tasks = what I plan and what needs me",
+  "tasks.tabs": "Page",
   "tasks.listLabel": "Open tasks",
   "tasks.heldUntil": "{count} held until {time}",
   "tasks.mergedWithoutYou": "Merged without you",

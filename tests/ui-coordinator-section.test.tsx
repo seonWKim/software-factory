@@ -13,8 +13,8 @@ import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A variable path keeps the view's JSX out of the test type check, as the evals page test does.
-const VIEW_MODULE = "../web/src/views/pages.js";
-const { ItemsPage } = (await import(/* @vite-ignore */ VIEW_MODULE)) as { ItemsPage: FunctionComponent };
+const VIEW_MODULE = "../web/src/views/tasks/work-tab.js";
+const { WorkTab } = (await import(/* @vite-ignore */ VIEW_MODULE)) as { WorkTab: FunctionComponent<{ switcher: null; toTasks: () => void }> };
 
 const NEXT = "2099-01-01T00:15:00.000Z";
 const ACTION = { cycle_id: "cyc_1", work_item_id: "wi_1", at: "2026-11-27T09:00:00.000Z" };
@@ -37,7 +37,7 @@ beforeEach(() => {
   answer = status();
   refusal = null;
   writes = [];
-  history.replaceState(null, "", "/app/items");
+  history.replaceState(null, "", "/app/tasks?tab=work");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split("?")[0]!;
     if (path === "/api/v1/settings" && init?.method === "POST") {
@@ -57,7 +57,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 async function card() {
-  render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(ItemsPage)));
+  render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(WorkTab, { switcher: null, toTasks: () => undefined })));
   return await screen.findByRole("region", { name: "Coordinator" });
 }
 const rows = (c: HTMLElement) => [...c.querySelectorAll("[data-coordinator-action]")] as HTMLElement[];

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowUp, RotateCw } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { API, type Session, useApi } from "../api.js";
-import { chatSend, itemsList } from "../api/generated.js";
+import { chatSend, chatTurns, itemsList } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
@@ -84,15 +84,40 @@ const withheldNote = (names: readonly string[] | undefined): string | undefined 
 /** Seconds of waiting before the elapsed count shows. */
 const ELAPSED_AFTER_S = 5;
 
-/** Beside Stop: "Answering…", and from 5 s on "Answering… N s", counted once a second. Plain text, no live role. */
-function Elapsed({ startedAt }: { startedAt: number }) {
+/** How often the page reads the running turn's phase while an answer is pending. */
+const PHASE_POLL_MS = 1000;
+
+/** A turn's phase (chat.turns) and its words beside Stop, before 5 s and from 5 s on. Only these words are shown, never the stored value. */
+const PHASE_WORDS: Record<string, readonly [MessageKey, MessageKey]> = {
+  writing: ["chat.phase.writing", "chat.phase.writingFor"],
+  reading: ["chat.phase.reading", "chat.phase.readingFor"],
+  adding_task: ["chat.phase.adding_task", "chat.phase.adding_taskFor"],
+};
+const NO_PHASE = ["chat.sending", "chat.sendingFor"] as const;
+
+/** The phase of the newest turn while it runs (chat.turns, limit 1, once a second while `pending`); null when none is known. */
+function useRunningPhase(pending: boolean): string | null {
+  const q = useQuery({
+    queryKey: ["chat", "turns", "phase"], queryFn: () => chatTurns({ limit: 1 }), enabled: pending,
+    refetchInterval: PHASE_POLL_MS, refetchIntervalInBackground: false, gcTime: 0,
+  });
+  const newest = pending ? q.data?.turns[0] : undefined;
+  return newest?.status === "running" && typeof newest.phase === "string" ? newest.phase : null;
+}
+
+/**
+ * Beside Stop: the running turn's phase in words ("Writing the answer…"), or "Answering…" with none known, and from 5 s
+ * on with "N s" after it, counted once a second. Plain text, no live role.
+ */
+function Elapsed({ startedAt, phase }: { startedAt: number; phase: string | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
-  return <p className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t("chat.sending") : t("chat.sendingFor", { seconds })}</p>;
+  const [before, after] = phase !== null && Object.hasOwn(PHASE_WORDS, phase) ? PHASE_WORDS[phase]! : NO_PHASE;
+  return <p className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t(before) : t(after, { seconds })}</p>;
 }
 
 /** The item a message is about (`/app/chat?item=<id>`), or null. */
@@ -121,10 +146,13 @@ export function ChatPage() {
   };
   const field = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
+  // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
+  const [missed, setMissed] = useState(false);
   const itemId = itemOf();
   const hint = useId();
   const composer = useComposerImages();
   const drop = useImageDrop(composer.add);
+  const phase = useRunningPhase(chat.pending !== undefined);
 
   // The app's content column scrolls (App.tsx `data-scroll-root`): follow new messages only while it is read to its end.
   useEffect(() => {
@@ -132,6 +160,7 @@ export function ChatPage() {
     if (!root) return;
     const onScroll = () => {
       follow.current = root.scrollHeight - root.scrollTop - root.clientHeight < NEAR_END;
+      if (follow.current) setMissed(false);
     };
     root.addEventListener("scroll", onScroll, { passive: true });
     return () => root.removeEventListener("scroll", onScroll);
@@ -140,7 +169,15 @@ export function ChatPage() {
     const root = document.querySelector("[data-scroll-root]");
     // To the very end: the newest message then sits just above the composer, not under it.
     if (root && follow.current) root.scrollTop = root.scrollHeight;
+    else if (root) setMissed(true);
   }, [chat.said.length, chat.pending]);
+
+  const jumpToLatest = () => {
+    const root = document.querySelector("[data-scroll-root]");
+    if (root) root.scrollTop = root.scrollHeight;
+    follow.current = true;
+    setMissed(false);
+  };
 
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
   useLayoutEffect(() => {
@@ -360,6 +397,12 @@ export function ChatPage() {
         }}
         {...drop.handlers}
       >
+        {/* Out of the flow, just above the composer: it moves neither the composer nor the conversation. */}
+        {missed && (
+          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2 rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
+            <ArrowDown aria-hidden className="size-4" />
+          </Button>
+        )}
         <ComposerTray images={composer.images} remove={composer.remove} />
         <div data-dropping={drop.dragging || undefined} className={cn("relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
           <AttachImages add={composer.add} disabled={chat.pending !== undefined} className="absolute bottom-1.5 left-2 rounded-pill!" />
@@ -393,7 +436,7 @@ export function ChatPage() {
         </div>
         {chat.pending !== undefined && (
           <div className="flex items-center justify-end gap-3 pt-2">
-            <Elapsed startedAt={chat.pending.startedAt} />
+            <Elapsed startedAt={chat.pending.startedAt} phase={phase} />
             <Button type="button" variant="secondary" size="md" onClick={stop}>
               {t("chat.stop")}
             </Button>

@@ -51,26 +51,47 @@ const fields = () => [screen.getByLabelText("field"), screen.getByLabelText("are
 const press = (key: string, init: KeyboardEventInit = {}, target: Element | Document = document.body) => fireEvent.keyDown(target, { key, ...init });
 
 describe("shortcuts", () => {
-  it("g w and g a both go to Work; g n, g i, g t and g u do nothing", async () => {
+  it("g w and g a both open the Tasks page's Work tab, from Tasks too; g n, g i, g t and g u do nothing", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
+    expect(await screen.findByRole("radio", { name: "Tasks", checked: true })).toBeTruthy();
     press("g");
     press("w");
-    expect(location.pathname).toBe("/app/items");
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
+    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
+    expect(screen.getByRole("tablist", { name: "Filter by state" })).toBeTruthy();
     history.pushState(null, "", "/app/health");
     press("g");
     press("a");
-    expect(location.pathname).toBe("/app/items");
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
     press("g");
     press("w");
     for (const k of ["n", "i", "t", "u"]) {
       press("g");
       press(k);
-      expect(location.pathname).toBe("/app/items");
+      expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
     }
     expect(Object.keys(GO_KEYS)).not.toContain("i");
     expect(Object.keys(GO_KEYS)).not.toContain("n");
     press("q");
-    expect(location.pathname).toBe("/app/items");
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
+  });
+
+  it("g w opens the Work tab again after the Tasks segment switched back", async () => {
+    history.replaceState(null, "", "/app/tasks");
+    mount();
+    expect(await screen.findByRole("radio", { name: "Tasks", checked: true })).toBeTruthy();
+    press("g");
+    press("w");
+    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Tasks" }));
+    expect(await screen.findByRole("radio", { name: "Tasks", checked: true })).toBeTruthy();
+    expect(location.pathname + location.search).toBe("/app/tasks");
+    press("g");
+    press("w");
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
+    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
+    expect(screen.getByRole("tablist", { name: "Filter by state" })).toBeTruthy();
   });
 
   it("⌘K opens the search of pages and loaded items; choosing one goes there; Escape closes", async () => {

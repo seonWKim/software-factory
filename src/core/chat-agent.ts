@@ -15,7 +15,7 @@
 // the user message, and each later turn of the session sends them again with that message.
 
 import type { EgressChannel, EgressScanner } from "../interfaces/egress-scanner.js";
-import type { FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
+import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
 import type { LLMMessage, LLMProvider, LLMToolCall } from "../interfaces/llm-provider.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../interfaces/tool-broker.js";
 import { type ChatImage, imageText } from "./attachments.js";
@@ -37,7 +37,8 @@ export const CHAT_SYSTEM = [
 
 export interface ChatDeps {
   /** The chat's messages and spend; with the task methods too (ChatTaskStore), the turn offers add_task. */
-  store: Pick<FactoryStore, "listChatMessages" | "appendChatMessages" | "recordChatSpend"> & Partial<Pick<FactoryStore, "addTask" | "listSettingOverrides" | "holdWrite" | "recordAgentWrite">>;
+  /** With setChatTurnPhase too (chat.send passes the full store), the turn's row holds its phase (writing, reading, adding_task) while it runs. */
+  store: Pick<FactoryStore, "listChatMessages" | "appendChatMessages" | "recordChatSpend"> & Partial<Pick<FactoryStore, "addTask" | "listSettingOverrides" | "holdWrite" | "recordAgentWrite" | "setChatTurnPhase">>;
   llm: LLMProvider;
   /** The chat's broker: the model is offered its read-only tools. */
   broker: ToolBroker;
@@ -81,6 +82,13 @@ export const chatTools = (broker: ToolBroker): ToolDescriptor[] => broker.allToo
 
 const clean = async (scanner: EgressScanner, channel: EgressChannel, content: string): Promise<boolean> =>
   (await scanner.scan(channel, content)).clean;
+
+/**
+ * The phase a tool call runs in: adding_task for add_task, reading for an offered read-only tool, null for a name the
+ * turn does not offer (refused without running, so the phase stays as it was). Never the tool's name.
+ */
+const toolPhase = (call: LLMToolCall, allowed: ReadonlySet<string>, add: AddTaskTool | null): ChatTurnPhase | null =>
+  add !== null && call.name === add.descriptor.name ? "adding_task" : allowed.has(call.name) ? "reading" : null;
 
 /** One tool call's result as the `tool` message's text: the tool's content, or `{ error }`. add_task runs here, the rest through the broker. */
 async function runTool(broker: ToolBroker, allowed: ReadonlySet<string>, ctx: ToolCallContext, call: LLMToolCall, add: AddTaskTool | null): Promise<string> {
@@ -132,6 +140,10 @@ export async function chatTurn(d: ChatDeps, session_id: string, text: string, im
   const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
   const tools = [...offered, ...(add ? [add.descriptor] : [])].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
+  // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
+  const phase = async (p: ChatTurnPhase | null): Promise<void> => {
+    if (p !== null) await d.store.setChatTurnPhase?.(turn_id, p);
+  };
 
   const before = history.map(toLLM);
   const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
@@ -139,6 +151,7 @@ export async function chatTurn(d: ChatDeps, session_id: string, text: string, im
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   for (let step = 0; step < CHAT_MAX_STEPS; step++) {
     const messages = [...before, ...turn.map(toLLM)];
+    await phase("writing");
     const r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test" });
     usage.tokens += r.usage.input_tokens + r.usage.output_tokens;
     usage.cost_usd = usage.cost_usd === null || r.usage.cost_usd === null ? null : usage.cost_usd + r.usage.cost_usd;
@@ -160,6 +173,7 @@ export async function chatTurn(d: ChatDeps, session_id: string, text: string, im
     turn.push({ seq: seq + turn.length, role: "assistant", content: r.text, tool_calls: calls });
     let withheld = false;
     for (const call of calls) {
+      await phase(toolPhase(call, allowed, add));
       const content = await runTool(d.broker, allowed, ctx, call, add);
       if (!(await clean(d.scanner, "tool_result", content))) {
         withheld = true;

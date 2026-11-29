@@ -92,6 +92,7 @@ const FIXTURE_RUN = ":run";
  * sidebar does not list has none. The item page's Changes tab is not here.
  */
 const TABS: Readonly<Record<string, readonly string[]>> = {
+  tasks: ["work"],
   calendar: ["schedules"],
   settings: ["integrations", "advanced"],
   plugins: ["skills", "tools", "models"],

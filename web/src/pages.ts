@@ -1,7 +1,7 @@
-import { CalendarCheck, CalendarDays, Database, FileDiff, HeartPulse, ListTodo, MessageSquare, Puzzle, ScrollText, Settings, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, Database, FileDiff, HeartPulse, MessageSquare, Puzzle, ScrollText, Settings, type LucideIcon } from "lucide-react";
 import { REDIRECTS } from "./page-redirects.js";
 
-/** Where a page sits in the sidebar: the Tasks block (Chat first), the System block (Work, Health), the bottom block (Rules, Plugins, Settings), or nowhere (a routable page with no sidebar link: Data, linked from Settings > Advanced, and Proposals at /app/proposals). Runners and Workers are Health's Runs tab. */
+/** Where a page sits in the sidebar: the Tasks block (Chat first), the System block (Health), the bottom block (Rules, Plugins, Settings), or nowhere (a routable page with no sidebar link: Data, linked from Settings > Advanced, and Proposals at /app/proposals). Runners and Workers are Health's Runs tab; Work is the Tasks page's Work tab. */
 export type PageGroup = "tasks" | "system" | "bottom" | "hidden";
 
 /** One routable page. `key` names it in the English catalog (`page.<key>`), which also names its heading. */
@@ -18,7 +18,6 @@ export const PAGES: readonly PageDef[] = [
   { path: "chat", label: "Chat", key: "chat", icon: MessageSquare, group: "tasks" },
   { path: "tasks", label: "Tasks", key: "tasks", icon: CalendarCheck, group: "tasks" },
   { path: "calendar", label: "Calendar", key: "calendar", icon: CalendarDays, group: "tasks" },
-  { path: "items", label: "Work", key: "work", icon: ListTodo, group: "system" },
   { path: "health", label: "Health", key: "health", icon: HeartPulse, group: "system" },
   { path: "rules", label: "Rules", key: "rules", icon: ScrollText, group: "bottom" },
   { path: "plugins", label: "Plugins", key: "plugins", icon: Puzzle, group: "bottom" },
@@ -40,7 +39,7 @@ function restOf(pathname: string): string {
   return pathname.startsWith(BASE) ? pathname.slice(BASE.length).split(/[?#]/)[0]!.replace(/\/+$/, "") : "";
 }
 
-/** The new location of an old page path (`/app/queue` → `/app/items?state=queued`), or null when it is not an old one. The old location's `search` carries over (`/app/failures?window=7d` → `/app/health?tab=failures&window=7d`). */
+/** The new location of an old page path (`/app/queue` → `/app/tasks?tab=work&state=queued`), or null when it is not an old one. The old location's `search` carries over (`/app/failures?window=7d` → `/app/health?tab=failures&window=7d`). */
 export function redirectFor(pathname: string, search = ""): string | null {
   const to = REDIRECTS[restOf(pathname)];
   if (to === undefined) return null;
@@ -50,10 +49,12 @@ export function redirectFor(pathname: string, search = ""): string | null {
   return `${BASE}${page}${merged ? `?${merged}` : ""}${hash ? `#${hash}` : ""}`;
 }
 
-const WORK = PAGES.find((p) => p.path === "items")!;
 const TASKS = PAGES.find((p) => p.path === "tasks")!;
 
-/** Where a location path under /app/ leads: a sidebar page, or one work item (`items/<id>`, under Work). */
+/** The Tasks page's Work tab, where `g w` and the item page's breadcrumb lead. */
+export const WORK_PATH = `${BASE}tasks?tab=work`;
+
+/** Where a location path under /app/ leads: a sidebar page, or one work item (`items/<id>`, under Tasks, whose Work tab lists it). */
 export interface Route {
   page: PageDef;
   itemId: string | null;
@@ -70,7 +71,7 @@ export function routeFor(pathname: string): Route {
     } catch {
       id = null;
     }
-    if (id) return { page: WORK, itemId: id };
+    if (id) return { page: TASKS, itemId: id };
   }
   return { page: PAGES.find((p) => p.path === rest) ?? TASKS, itemId: null };
 }

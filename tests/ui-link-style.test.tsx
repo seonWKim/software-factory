@@ -79,7 +79,9 @@ describe("shared link style", () => {
     for (const [path, ready] of [["items", "Title 1"], ["items/wi_1", "Title 1"], ["data", "work_items"]] as const) {
       const { container } = await mountAt(path, ready);
       if (path === "data") { fireEvent.click((await screen.findAllByText("work_items"))[0]!); await screen.findAllByText("wi_1"); }
-      expectShared(contentLinks(container));
+      // Work's own content is the item rows (no Activity section below): a seeded row's title link is the one checked.
+      if (path === "items") expectShared(screen.getAllByText("Title 1").map((e) => e.closest("a")).filter((l): l is HTMLAnchorElement => l !== null));
+      else expectShared(contentLinks(container));
       cleanup();
     }
   });

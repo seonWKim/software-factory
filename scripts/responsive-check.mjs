@@ -140,6 +140,8 @@ async function main() {
     ...(await sidebarPages()),
     { name: "item", path: `items/${enc(fixture.pages.item)}` },
     { name: "item-phases", path: `items/${enc(fixture.pages.parent)}` },
+    // The Tasks page's Work tab: the work tree, its state filters and the Coordinator card (in WebKit too, below).
+    { name: "tasks-work", path: "tasks?tab=work" },
     // Health's Runs tab: the worker process rows (checked by title-wrap), Failures and the Host sleeps rows.
     { name: "health-runs", path: "health?tab=runs" },
     // Health's Cost and Review tabs: Spend, Efficiency, the unreviewed merges and the improve report.

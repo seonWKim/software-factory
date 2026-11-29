@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
-import { registryMaxBody } from "../src/api/registry.js";
+import { API_VERSION, registryMaxBody } from "../src/api/registry.js";
 import { MAX_IMAGE_BYTES } from "../src/core/attachments.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -77,17 +77,17 @@ describe("chat.send", () => {
     const seenStatus: string[] = [];
     let probe: () => Promise<ChatTurnRecord[]> = async () => [];
     const llm = scripted([{ text: "One area: chat." }], async () => {
-      seenStatus.push(...(await probe()).map((t) => t.status));
+      seenStatus.push(...(await probe()).map((t) => `${t.status} ${t.phase}`));
     });
     const { send, turns } = await setup(llm);
     probe = turns;
     const r = await send({ text: "What can you do?" });
     expect(r.status).toBe(200);
     expect(r.value).toEqual({ turn_id: expect.stringMatching(/^ct_[0-9a-f-]{36}$/), session_id: expect.stringMatching(/^cs_[0-9a-f-]{36}$/), outcome: "answered", reply: "One area: chat." });
-    // Running while the model was called, answered after.
-    expect(seenStatus).toEqual(["running"]);
+    // Running, writing, while the model was called; answered after, its phase cleared.
+    expect(seenStatus).toEqual(["running writing"]);
     const rows = await turns();
-    expect(rows).toEqual([{ turn_id: r.value.turn_id, session_id: r.value.session_id, status: "answered", reason: null, preview: "What can you do?", created_at: "2026-11-26T09:00:00.000Z", finished_at: "2026-11-26T09:00:00.000Z" }]);
+    expect(rows).toEqual([{ turn_id: r.value.turn_id, session_id: r.value.session_id, status: "answered", phase: null, reason: null, preview: "What can you do?", created_at: "2026-11-26T09:00:00.000Z", finished_at: "2026-11-26T09:00:00.000Z" }]);
   });
 
   it("keeps a given session, and the spend row uses the turn's own id", async () => {
@@ -182,11 +182,23 @@ describe("chat.transcript and chat.turns", () => {
     const all = await get("/api/v1/chat/turns");
     expect(all.status).toBe(200);
     expect(all.value.turns.map((t: ChatTurnRecord) => t.turn_id)).toEqual([...ids].reverse());
-    expect(all.value.turns[1]).toEqual({ turn_id: ids[1], session_id: expect.stringMatching(/^cs_/), status: "failed", reason: "model_error", preview: null, created_at: "2026-11-26T09:00:01.000Z", finished_at: "2026-11-26T09:00:01.000Z" });
+    expect(all.value.turns[1]).toEqual({ turn_id: ids[1], session_id: expect.stringMatching(/^cs_/), status: "failed", phase: null, reason: "model_error", preview: null, created_at: "2026-11-26T09:00:01.000Z", finished_at: "2026-11-26T09:00:01.000Z" });
     expect(all.value.turns[0]).toMatchObject({ preview: "three" });
     expect(all.value.turns[0]).toMatchObject({ status: "answered", reason: null });
     const two = await get("/api/v1/chat/turns?limit=2");
     expect(two.value.turns.map((t: ChatTurnRecord) => t.turn_id)).toEqual([ids[2], ids[1]]);
+  });
+
+  it("chat.turns answers a running turn's phase, null once it ends, on the same capability and API version", async () => {
+    const { get, store } = await setup(scripted([]));
+    await store.startChatTurn("ct_run", "cs_1");
+    expect((await get("/api/v1/chat/turns?limit=1")).value.turns[0]).toMatchObject({ turn_id: "ct_run", status: "running", phase: null });
+    expect(await store.setChatTurnPhase("ct_run", "reading")).toBe(true);
+    expect((await get("/api/v1/chat/turns?limit=1")).value.turns[0]).toMatchObject({ turn_id: "ct_run", status: "running", phase: "reading" });
+    await store.finishChatTurn("ct_run", "answered", null);
+    expect((await get("/api/v1/chat/turns?limit=1")).value.turns[0]).toMatchObject({ turn_id: "ct_run", status: "answered", phase: null });
+    expect(CHAT.find((c) => c.id === "chat.turns")!.description).toMatch(/phase/);
+    expect(API_VERSION).toBe("1");
   });
 
   it("chat.turns gives each turn its session's preview: the first question without the context line, cut to 120 characters", async () => {

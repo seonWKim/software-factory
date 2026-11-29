@@ -2,7 +2,7 @@
 // Dashboard shell tests: one queued count, app pages and unreviewed merges. Shared setup is in ui-shell-fixtures.tsx.
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { redirectFor } from "../web/src/pages.js";
+import { redirectFor, routeFor } from "../web/src/pages.js";
 import { API } from "../web/src/api.js";
 import { VIEW_KEY } from "../web/src/views/tree.js";
 import { AT, overview, items, runs, queue, state, installShellFixtures, mount } from "./ui-shell-fixtures.js";
@@ -21,10 +21,10 @@ describe("one queued count", () => {
     expect(queue.queue.length).toBe(overview.queued);
   });
 
-  it("/app/queue redirects to Work with the Queued filter pressed, showing the queued runs", async () => {
+  it("/app/queue redirects to the Work tab with the Queued filter pressed, showing the queued runs", async () => {
     history.replaceState(null, "", "/app/queue");
     mount();
-    await vi.waitFor(() => expect(location.pathname + location.search).toBe("/app/items?state=queued"));
+    await vi.waitFor(() => expect(location.pathname + location.search).toBe("/app/tasks?tab=work&state=queued"));
     const filters = screen.getByRole("tablist", { name: "Filter by state" });
     expect(within(filters).getByRole("tab", { name: /^Active/ }).getAttribute("aria-selected")).toBe("true");
     const states = screen.getByRole("tablist", { name: "Filter Active by state" });
@@ -74,25 +74,27 @@ describe("app pages", () => {
     expect(within(needs).queryByText("Being built")).toBeNull();
     expect(screen.queryByRole("table", { name: "Running now" })).toBeNull();
     cleanup();
-    history.replaceState(null, "", "/app/items");
+    history.replaceState(null, "", "/app/tasks?tab=work");
     mount();
-    expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeTruthy();
-    const running = await screen.findByRole("table", { name: "Running now" });
-    expect(within(running).getByText("Being built")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Tasks" })).toBeTruthy();
+    await screen.findByRole("radio", { name: "List" });
+    expect(screen.queryByRole("table", { name: "Running now" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Last 24 hours" })).toBeNull();
   });
 
-  it("the sidebar leads with Chat (owner 2026-11-27: \"Chat should be the first menu\") and ends its System block with Work, Health; Activity, Failures, Spend, Runners and Data are not among them", () => {
+  it("the sidebar leads with Chat (owner 2026-11-27: \"Chat should be the first menu\") and its System block holds only Health; Work, Activity, Failures, Spend, Runners and Data are not among them", () => {
     mount();
     const side = screen.getByRole("complementary", { name: "Sidebar" });
     const links = [...side.querySelectorAll("a")].filter((a) => a.getAttribute("href")?.startsWith("/app/") && a.getAttribute("href") !== "/app/");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Chat", "/app/chat"], ["Tasks", "/app/tasks"], ["Calendar", "/app/calendar"], ["Work", "/app/items"], ["Health", "/app/health"],
+      ["Chat", "/app/chat"], ["Tasks", "/app/tasks"], ["Calendar", "/app/calendar"], ["Health", "/app/health"],
       ["Rules", "/app/rules"], ["Plugins", "/app/plugins"], ["Settings", "/app/settings"],
     ]);
-    for (const gone of ["Activity", "Failures", "Spend", "Runners", "Data"]) expect(within(side).queryByRole("link", { name: gone })).toBeNull();
+    for (const gone of ["Work", "Activity", "Failures", "Spend", "Runners", "Data"]) expect(within(side).queryByRole("link", { name: gone })).toBeNull();
+    expect(side.querySelector('a[href^="/app/items"]')).toBeNull();
   });
 
-  it("the bottom block lists Rules, Plugins and Settings under no visible title, below Work and Health, with dividers between the blocks", () => {
+  it("the bottom block lists Rules, Plugins and Settings under no visible title, below Health, with dividers between the blocks", () => {
     mount();
     const tasks = screen.getByRole("navigation", { name: "Tasks" });
     const system = screen.getByRole("navigation", { name: "System" });
@@ -144,7 +146,7 @@ describe("app pages", () => {
     expect(redirectFor("/app/failures")).toBe("/app/health?tab=failures");
     expect(redirectFor("/app/failures", "?window=7d")).toBe("/app/health?tab=failures&window=7d");
     expect(redirectFor("/app/runners")).toBe("/app/health?tab=runners");
-    expect(redirectFor("/app/queue")).toBe("/app/items?state=queued");
+    expect(redirectFor("/app/queue")).toBe("/app/tasks?tab=work&state=queued");
     for (const [from, to] of [
       ["/app/spend", "/app/health?tab=spend"],
       ["/app/failures?window=7d", "/app/health?tab=failures&window=7d"],
@@ -157,7 +159,7 @@ describe("app pages", () => {
     }
   });
 
-  it("Health draws Spend and Failures only in their tabs, as level-2 headings under its one h1; Work holds the Activity content", async () => {
+  it("Health draws Spend and Failures only in their tabs, as level-2 headings under its one h1; Tasks has one h1 on its Work tab", async () => {
     history.replaceState(null, "", "/app/health");
     mount();
     await screen.findByText("push access denied");
@@ -176,14 +178,15 @@ describe("app pages", () => {
     expect(document.querySelector("[data-failures-window]")).not.toBeNull();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     cleanup();
-    history.replaceState(null, "", "/app/items");
+    history.replaceState(null, "", "/app/tasks?tab=work");
     mount();
-    expect(await screen.findByRole("table", { name: "Running now" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeTruthy();
+    await screen.findByRole("radio", { name: "List" });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
   it("every sidebar page has exactly one h1, its menu name, from its own PageHeader", async () => {
-    const names: Record<string, string> = { "": "Tasks", tasks: "Tasks", calendar: "Calendar", chat: "Chat", items: "Work", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
+    const names: Record<string, string> = { "": "Tasks", tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", chat: "Chat", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
     for (const [path, name] of Object.entries(names)) {
       history.replaceState(null, "", `/app/${path}`);
       mount();
@@ -193,8 +196,8 @@ describe("app pages", () => {
     }
   });
 
-  it("Tasks and Work each say in their header what they are for", async () => {
-    for (const [path, name, text] of [["tasks", "Tasks", "Tasks = what I plan and what needs me"], ["items", "Work", "Work = what the factory is doing"]] as const) {
+  it("the Tasks and Work tabs each say in the page header what they are for", async () => {
+    for (const [path, name, text] of [["tasks", "Tasks", "Tasks = what I plan and what needs me"], ["tasks?tab=work", "Tasks", "Work = what the factory is doing"]] as const) {
       history.replaceState(null, "", `/app/${path}`);
       mount();
       const h1 = await screen.findByRole("heading", { level: 1, name });
@@ -204,7 +207,7 @@ describe("app pages", () => {
   });
 
   it("every page's h1 is in the page title type, and every h2 is the title of a Card (Health's Spend and Failures too) or the Calendar's period in its toolbar", async () => {
-    const names: Record<string, string> = { tasks: "Tasks", calendar: "Calendar", items: "Work", "health?tab=runners": "Health", "health?tab=failures": "Health", rules: "Rules", plugins: "Plugins", data: "Data", settings: "Settings" };
+    const names: Record<string, string> = { tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", "health?tab=runners": "Health", "health?tab=failures": "Health", rules: "Rules", plugins: "Plugins", data: "Data", settings: "Settings" };
     // The one exception: the Calendar's period heading sits in its toolbar line (09-dashboard-tasks-calendar).
     const outside = () => screen.queryAllByRole("heading", { level: 2 }).filter((h) => !h.closest("section.rounded-card.bg-surface.shadow-sm, [data-calendar-toolbar]")).map((h) => h.textContent);
     for (const [path, name] of Object.entries(names)) {
@@ -213,7 +216,6 @@ describe("app pages", () => {
       expect((await screen.findByRole("heading", { level: 1, name })).className).toContain("text-xl font-semibold");
       if (path === "health?tab=failures") await screen.findByRole("heading", { level: 2, name: "Failures" });
       if (path === "health?tab=runners") await screen.findByRole("heading", { level: 2, name: "Worker processes" });
-      if (path === "items") await screen.findByRole("table", { name: "Running now" });
       expect(outside(), path).toEqual([]);
       cleanup();
     }
@@ -228,19 +230,29 @@ describe("app pages", () => {
     expect(within(runs).getByText("A git command failed")).toBeTruthy();
     expect(runs.querySelector("[data-raw]")?.textContent).toContain("git merge: boom");
     expect(screen.getByText("Created by a person")).toBeTruthy();
-    // The breadcrumb back to the list (the sidebar's entry is the current page).
+    // The breadcrumb back to the list, the Tasks page's Work tab (the sidebar's Tasks entry is the current page).
     fireEvent.click(screen.getByRole("link", { name: "Work", current: false }));
-    expect(location.pathname).toBe("/app/items");
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
+    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
   });
 
-  it("the items page, in the List view, filters by state through the API's state parameter", async () => {
+  it("the Work tab, in the List view, filters by state through the API's state parameter, with no Needs you filter (the Tasks tab lists those)", async () => {
     localStorage.setItem(VIEW_KEY, "list");
-    history.replaceState(null, "", "/app/items");
+    history.replaceState(null, "", "/app/tasks?tab=work&state=running");
     mount();
     await screen.findByRole("table", { name: "Work items" });
-    fireEvent.click(screen.getByRole("tab", { name: /^Needs you/ }));
     await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
-    expect(state.fetched).toContain("/api/v1/items?state=needs");
+    expect(state.fetched).toContain("/api/v1/items?state=running");
+    const filters = screen.getByRole("tablist", { name: "Filter by state" });
+    expect(within(filters).queryByRole("tab", { name: /^Needs you/ })).toBeNull();
+    fireEvent.click(within(filters).getByRole("tab", { name: /^All/ }));
+    expect(within(filters).queryByRole("tab", { name: /^Needs you/ })).toBeNull();
+    cleanup();
+    // An older Needs you filter link is no filter.
+    history.replaceState(null, "", "/app/tasks?tab=work&state=needs");
+    mount();
+    const again = await screen.findByRole("tablist", { name: "Filter by state" });
+    expect(within(again).getByRole("tab", { name: /^All/ }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("Health tabs: Overview by default, five tabs, counts only for what waits on the owner, a failing check marks Overview, an unknown tab selects Overview, a click keeps the history length", async () => {
@@ -296,24 +308,72 @@ describe("app pages", () => {
   });
 });
 
+describe("Work as a tab of Tasks", () => {
+  const read = (url: string) => url.split("?")[0];
+
+  it("the Tasks page opens on its Tasks tab, with a Tasks | Work switch before the project tabs; Work is ?tab=work and switching back drops it", async () => {
+    history.replaceState(null, "", "/app/tasks");
+    mount();
+    const page = await screen.findByRole("radiogroup", { name: "Page" });
+    expect(within(page).getAllByRole("radio").map((r) => [r.textContent, r.getAttribute("aria-checked")])).toEqual([["Tasks", "true"], ["Work", "false"]]);
+    const projects = await screen.findByRole("tablist", { name: "Project" });
+    expect(page.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("tablist", { name: "Filter by state" })).toBeNull();
+    fireEvent.click(within(page).getByRole("radio", { name: "Work" }));
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
+    // The Work tab keeps its state filters, the Coordinator card and Show system items; the project tabs are the Tasks tab's only.
+    const filters = await screen.findByRole("tablist", { name: "Filter by state" });
+    expect(screen.getByRole("radiogroup", { name: "Page" }).compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Coordinator" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show system items" })).toBeTruthy();
+    expect(screen.queryByRole("tablist", { name: "Project" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Tasks" }).closest("header")!.textContent).toContain("Work = what the factory is doing");
+    // The sidebar's one entry for both is Tasks, marked current on the Work tab too.
+    expect(within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("link", { name: /^Tasks/ }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("radio", { name: "Tasks" }));
+    expect(location.pathname + location.search).toBe("/app/tasks");
+    expect(await screen.findByRole("tablist", { name: "Project" })).toBeTruthy();
+  });
+
+  it("the two tabs read the declared tasks and items capabilities, and nothing else new", async () => {
+    history.replaceState(null, "", "/app/tasks");
+    mount();
+    await screen.findByRole("tablist", { name: "Project" });
+    await vi.waitFor(() => expect(state.fetched.map(read)).toContain(API.tasks));
+    cleanup();
+    state.fetched.length = 0;
+    history.replaceState(null, "", "/app/tasks?tab=work");
+    mount();
+    await screen.findByRole("tablist", { name: "Filter by state" });
+    await vi.waitFor(() => expect(state.fetched.map(read)).toContain(API.items));
+    expect(state.fetched.map(read)).not.toContain(API.tasks);
+    expect(state.fetched.every((u) => u.startsWith("/api/v1/"))).toBe(true);
+  });
+
+  it("/app/items redirects to the Work tab keeping its query; /app/items/<id> is still the item page", async () => {
+    expect(redirectFor("/app/items")).toBe("/app/tasks?tab=work");
+    expect(redirectFor("/app/items/", "?ids=wi_1,wi_3")).toBe("/app/tasks?tab=work&ids=wi_1,wi_3");
+    expect(redirectFor("/app/items/wi_1")).toBeNull();
+    expect(routeFor("/app/items/wi_1")).toEqual({ page: expect.objectContaining({ path: "tasks" }), itemId: "wi_1" });
+    history.replaceState(null, "", "/app/items?ids=wi_1");
+    mount();
+    await vi.waitFor(() => expect(location.pathname + location.search).toBe("/app/tasks?tab=work&ids=wi_1"));
+    expect(await screen.findByText("Showing 1 items from Failures.")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Work" }).getAttribute("aria-checked")).toBe("true");
+    cleanup();
+    history.replaceState(null, "", "/app/items/wi_1");
+    mount();
+    expect(await screen.findByRole("table", { name: "Runs" })).toBeTruthy();
+    expect(location.pathname).toBe("/app/items/wi_1");
+  });
+});
+
 describe("unreviewed merges", () => {
-  it("Work says how many PRs merged without review and links to Health; hidden at 0", async () => {
+  it("Work no longer shows the unreviewed-merges line; Health does", async () => {
     history.replaceState(null, "", "/app/items");
     mount();
-    const line = await screen.findByTestId("unreviewed-merges-line");
-    expect(line.textContent).toContain("2 PRs merged without review in the last 7 days");
-    fireEvent.click(within(line).getByRole("link"));
-    expect(location.pathname).toBe("/app/health");
-    cleanup();
-    (overview as { unreviewed_merges_7d: number }).unreviewed_merges_7d = 0;
-    try {
-      history.replaceState(null, "", "/app/items");
-      mount();
-      await screen.findByRole("table", { name: "Running now" });
-      expect(screen.queryByTestId("unreviewed-merges-line")).toBeNull();
-    } finally {
-      (overview as { unreviewed_merges_7d: number }).unreviewed_merges_7d = 2;
-    }
+    await screen.findByRole("radio", { name: "List" });
+    expect(screen.queryByTestId("unreviewed-merges-line")).toBeNull();
   });
 
   it("Health lists them in a table: PR (linked only with a URL), merged by, short sha, when", async () => {
