@@ -10,6 +10,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { TASKS_PATH, TASK_BUILD_PATH } from "../src/ui/tasks-api.js";
+import { silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
@@ -129,7 +130,9 @@ async function route(opts: { project?: string | null; actor?: UserId | null } = 
     clock: s.clock,
     lease_ms: 300_000,
     health: new HealthMonitor(async () => [], s.clock),
+    // The registry's writes check the pauses token: in a served page the same per-process token.
     commands: { actor: opts.actor === undefined ? ACTOR : opts.actor, source: "environment" as const, token },
+    pauses: { principal: async () => ACTOR, authorize: async () => ({ allow: true }), csrfToken: token, log: silent },
     settings: {
       base: { defaults: {}, projects: {} } as never, repo: { owner: "o", name: "r" }, actor: ACTOR, csrfToken: newCsrfToken(),
       resolveProject: async () => (project === null ? null : { key: project, label: "o/r" } as never),

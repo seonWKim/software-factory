@@ -305,6 +305,8 @@ describe("ui: the Tasks page's row actions (design 02-tasks)", () => {
     const d: ApiDeps = {
       store, scanner: cleanScanner, clock, lease_ms: LEASE, health: new HealthMonitor(async () => [], clock),
       commands: { actor: ACTOR, source: "environment" as const, token },
+      // The registry's writes check the pauses token: in a served page the same per-process token.
+      pauses: { principal: async () => ACTOR, authorize: async () => ({ allow: true }), csrfToken: token, log: silent },
     };
     const add = (id: string, title: string) => store.addTask({ id, title, list: null, priority: null, due: null, due_time: null, recurrence: null, created_by: ACTOR });
     await add("tk_parent", "plan the trip");
@@ -382,7 +384,7 @@ describe("ui: the Tasks page's row actions (design 02-tasks)", () => {
       [TASK_EDIT_PATH, { id: "tk_done", words: "new title" }, 409, /done task cannot be edited/],
       [TASK_SUB_PATH, { parent: "tk_plain", id: SUB_ID, words: "!1 #home" }, 400, /title is empty/],
       [TASK_SUB_PATH, { parent: "tk_plain", id: "bad id", words: "x" }, 400, /id must be tk_/],
-      [TASK_DONE_PATH, { id: "tk_plain", extra: 1 }, 400, /unknown field "extra"/],
+      [TASK_DONE_PATH, { id: "tk_plain", extra: 1 }, 400, /^extra is not a field\.$/],
     ];
     for (const [url, body, status, reason] of cases) {
       const r = await s.post(url, body);

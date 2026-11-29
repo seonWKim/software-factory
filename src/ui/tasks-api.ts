@@ -1,17 +1,18 @@
-// The plain tasks' handlers (design 02-tasks). readTasks (the Tasks page's views, with the stored calendar events) and
-// writeTask (one plain task from quick-add words, the Tasks page's and the desktop shell's quick-add box) run behind the
-// tasks.list and tasks.create capabilities (GET and POST /api/v1/tasks, src/api/capabilities/tasks.ts); their routes
-// are the API registry's. The routes of this file: POST /api/v1/tasks/edit, /done, /reopen, /delete and /sub, the
-// page's row actions, each calling the store method of its CLI command (`factory task edit`, `done`, `reopen`,
-// `delete`, `sub`), so the page and the CLI cannot diverge; POST /api/v1/tasks/body, the description dialog (the
-// store's setTaskBody); POST /api/v1/tasks/build, its Build this button (task-build.ts, the same action as `factory
-// task build`); POST /api/v1/tasks/create, a task in a project built at once (createProjectTask, the same action as
-// `factory task create --project`). writeTask's words go through the same parser as `factory task add`
-// (src/core/quick-add.ts) and the task through the same store method (addTask), with the ID the caller chose, so a
-// retry stores one task, created by the page's commands actor (UiCommands). The request guards (Host, Origin,
-// Content-Type, CSRF token, body size, JSON) run before any handler; every refusal comes before the store write. GET
-// /api/v1/tasks/preview runs the same parser on the quick-add field's words as the owner types, and writes nothing.
-
+// The plain tasks' handlers (design 02-tasks). Each runs behind its tasks capability (src/api/capabilities/tasks.ts,
+// design 09-api-registry), whose route is the API registry's: readTasks (tasks.list, GET /api/v1/tasks, the Tasks
+// page's views, with the stored calendar events), writeTask (tasks.create, POST /api/v1/tasks, one plain task from
+// quick-add words, the Tasks page's and the desktop shell's quick-add box), readTaskPreview (tasks.preview, GET
+// /api/v1/tasks/preview: the same parser on the quick-add field's words as the owner types; it writes nothing), the
+// page's row actions POST /api/v1/tasks/edit, /done, /reopen, /delete and /sub, each calling the store method of its
+// CLI command (`factory task edit`, `done`, `reopen`, `delete`, `sub`), so the page and the CLI cannot diverge; POST
+// /api/v1/tasks/body, the description dialog (the store's setTaskBody); POST /api/v1/tasks/build, its Build this
+// button (task-build.ts, the same action as `factory task build`); POST /api/v1/tasks/create (tasks.create-in-project),
+// a task in a project built at once (createProjectTask, the same action as `factory task create --project`).
+// writeTask's words go through the same parser as `factory task add` (src/core/quick-add.ts) and the task through the
+// same store method (addTask), with the ID the caller chose, so a retry stores one task, created by the page's commands
+// actor (UiCommands). The request guards (Host, Origin, Content-Type, CSRF token, body size, JSON) and the registry's
+// input schema run before any handler; each handler keeps its own checks, and every refusal comes before the store
+// write. TASK_WRITES holds the task projects' hand-wired routes (projects-api.ts).
 import { readCalendar } from "../calendar/index.js";
 import { needsDueDate, parseQuickAdd, parseQuickEdit } from "../core/quick-add.js";
 import { buildTask, createProjectTask } from "../core/task-build.js";
@@ -24,7 +25,7 @@ import type { UiDeps } from "./deps.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import { TASKS_ADD_KEYS, type TasksAddKey } from "../runtime/settings/tasks-add-key.setting.js";
 import { Withholder } from "./withhold.js";
-import { PROJECTS_PATH, PROJECT_DELETE_PATH, TASK_PROJECT_PATH, writeProject, writeProjectDelete, writeTaskProject } from "./projects-api.js";
+import { PROJECTS_PATH, PROJECT_DELETE_PATH, writeProject, writeProjectDelete } from "./projects-api.js";
 
 /** The Tasks page's URL: tasks.list and tasks.create (src/api/capabilities/tasks.ts) are the registry's route there. */
 export const TASKS_PATH = "/api/v1/tasks";
@@ -36,7 +37,6 @@ export const TASK_REOPEN_PATH = "/api/v1/tasks/reopen";
 export const TASK_DELETE_PATH = "/api/v1/tasks/delete";
 export const TASK_SUB_PATH = "/api/v1/tasks/sub";
 export const TASK_BODY_PATH = "/api/v1/tasks/body";
-export const TASK_PREVIEW_PATH = "/api/v1/tasks/preview";
 
 /** A caller-chosen task ID: `tk_` and 8 to 64 URL-safe characters (the CLI's own `tk_<random>`). */
 const TASK_ID = /^tk_[A-Za-z0-9_-]{8,64}$/;
@@ -386,17 +386,8 @@ export async function writeTaskSub(d: UiDeps, body: unknown): Promise<ApiResult>
   });
 }
 
-/** Every POST route of this file and projects-api.ts by path, for server.ts: each after the request guards, with the commands actor's token. */
+/** The task projects' POST routes (projects-api.ts) by path, for write-routes-work.ts: each after the request guards, with the commands actor's token. */
 export const TASK_WRITES: Readonly<Record<string, (d: UiDeps, body: unknown) => Promise<ApiResult>>> = {
-  [TASK_BUILD_PATH]: writeTaskBuild,
-  [TASK_CREATE_PATH]: writeTaskCreate,
-  [TASK_EDIT_PATH]: writeTaskEdit,
-  [TASK_DONE_PATH]: writeTaskDone,
-  [TASK_REOPEN_PATH]: writeTaskReopen,
-  [TASK_DELETE_PATH]: writeTaskDelete,
-  [TASK_SUB_PATH]: writeTaskSub,
-  [TASK_BODY_PATH]: writeTaskBody,
-  [TASK_PROJECT_PATH]: writeTaskProject,
   [PROJECTS_PATH]: writeProject,
   [PROJECT_DELETE_PATH]: writeProjectDelete,
 };

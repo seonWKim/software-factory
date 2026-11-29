@@ -2,9 +2,10 @@
 // dialog): POST /api/v1/projects creates a project, as `factory project create` does, under the ID the page chose (a
 // resend stores nothing more), POST /api/v1/projects/delete deletes one by slug, as `factory project delete` does (the
 // store's deleteProject: its task links go, its tasks stay; design 09-dashboard-tasks), and POST /api/v1/tasks/project
-// adds a task to a project or removes it, through the store's addTaskToProject and removeTaskFromProject. All are task routes (tasks-api.ts TASK_WRITES): server.ts runs
-// the request guards (Host, Origin, Content-Type, CSRF token, body size, JSON) and the commands actor's token first,
-// and every refusal here comes before the store write.
+// adds a task to a project or removes it, through the store's addTaskToProject and removeTaskFromProject. The first two are
+// hand-wired (tasks-api.ts TASK_WRITES, with the commands actor's token); the third runs behind the tasks.project
+// capability (src/api/capabilities/tasks.ts), the API registry's route, with its input schema. The request guards
+// (Host, Origin, Content-Type, CSRF token, body size, JSON) run first, and every refusal here comes before the store write.
 
 import { isProjectSlug, projectName, type Project } from "../core/projects.js";
 import { projectRefusal } from "../core/tasks.js";
