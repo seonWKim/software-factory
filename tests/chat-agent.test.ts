@@ -349,7 +349,7 @@ describe("chatTurn", () => {
     try {
       expect(await chatTurn(d, "s1", "What areas are there?")).toEqual({ ok: true, reply: "One area: store." });
       expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["list_areas", "list_features", "get_feature", "get_feature_schema", "add_task"]);
-      const tool = { role: "tool", content: JSON.stringify({ areas: [{ id: "store", capabilities: ["store.ping"] }] }), tool_call_id: "c_list_areas" };
+      const tool = { role: "tool", content: JSON.stringify({ areas: [{ id: "store", capabilities: ["store.ping"], undeclared: 0 }] }), tool_call_id: "c_list_areas" };
       expect(llm.seen[1]!.messages).toContainEqual(tool);
       const stored = (await store.listChatMessages("s1")).map((m) => [m.seq, m.role, m.content]);
       expect(stored).toEqual([[0, "user", "What areas are there?"], [1, "assistant", ""], [2, "tool", tool.content], [3, "assistant", "One area: store."]]);

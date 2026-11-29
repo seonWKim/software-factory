@@ -77,8 +77,9 @@ describe("app pages", () => {
     history.replaceState(null, "", "/app/items");
     mount();
     expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeTruthy();
-    const running = await screen.findByRole("table", { name: "Running now" });
-    expect(within(running).getByText("Being built")).toBeTruthy();
+    await screen.findByRole("radio", { name: "List" });
+    expect(screen.queryByRole("table", { name: "Running now" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Last 24 hours" })).toBeNull();
   });
 
   it("the sidebar leads with Chat (owner 2026-11-27: \"Chat should be the first menu\") and ends its System block with Work, Health; Activity, Failures, Spend, Runners and Data are not among them", () => {
@@ -178,7 +179,7 @@ describe("app pages", () => {
     cleanup();
     history.replaceState(null, "", "/app/items");
     mount();
-    expect(await screen.findByRole("table", { name: "Running now" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Work" })).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
@@ -213,7 +214,6 @@ describe("app pages", () => {
       expect((await screen.findByRole("heading", { level: 1, name })).className).toContain("text-xl font-semibold");
       if (path === "health?tab=failures") await screen.findByRole("heading", { level: 2, name: "Failures" });
       if (path === "health?tab=runners") await screen.findByRole("heading", { level: 2, name: "Worker processes" });
-      if (path === "items") await screen.findByRole("table", { name: "Running now" });
       expect(outside(), path).toEqual([]);
       cleanup();
     }
@@ -297,23 +297,11 @@ describe("app pages", () => {
 });
 
 describe("unreviewed merges", () => {
-  it("Work says how many PRs merged without review and links to Health; hidden at 0", async () => {
+  it("Work no longer shows the unreviewed-merges line; Health does", async () => {
     history.replaceState(null, "", "/app/items");
     mount();
-    const line = await screen.findByTestId("unreviewed-merges-line");
-    expect(line.textContent).toContain("2 PRs merged without review in the last 7 days");
-    fireEvent.click(within(line).getByRole("link"));
-    expect(location.pathname).toBe("/app/health");
-    cleanup();
-    (overview as { unreviewed_merges_7d: number }).unreviewed_merges_7d = 0;
-    try {
-      history.replaceState(null, "", "/app/items");
-      mount();
-      await screen.findByRole("table", { name: "Running now" });
-      expect(screen.queryByTestId("unreviewed-merges-line")).toBeNull();
-    } finally {
-      (overview as { unreviewed_merges_7d: number }).unreviewed_merges_7d = 2;
-    }
+    await screen.findByRole("radio", { name: "List" });
+    expect(screen.queryByTestId("unreviewed-merges-line")).toBeNull();
   });
 
   it("Health lists them in a table: PR (linked only with a URL), merged by, short sha, when", async () => {

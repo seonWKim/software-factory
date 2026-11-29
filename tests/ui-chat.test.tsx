@@ -126,6 +126,54 @@ describe("Chat is a page of its own", () => {
   });
 });
 
+describe("the unsent draft", () => {
+  const tasksLink = () => within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("link", { name: "Tasks" });
+  const chatLink = () => within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("link", { name: "Chat" });
+  const cachedDraft = (c: QueryClient) => (c.getQueryData(["chat", "conversation"]) as { draft?: string } | undefined)?.draft ?? "";
+  const open = (c: QueryClient) => {
+    history.replaceState(null, "", "/app/chat");
+    return render(wrap(createElement(App), c));
+  };
+
+  it("is kept in the cached conversation when the owner goes to another page and comes back", async () => {
+    const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    open(c);
+    fireEvent.change(await field(), { target: { value: "half a thought" } });
+    expect(cachedDraft(c)).toBe("half a thought");
+    fireEvent.click(tasksLink());
+    await waitFor(() => expect(screen.queryByLabelText("Your message")).toBeNull());
+    fireEvent.click(chatLink());
+    expect((await field()).value).toBe("half a thought");
+  });
+
+  it("is emptied by Send, in the composer and in the cache", async () => {
+    const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    open(c);
+    await ask("Hello");
+    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
+    await waitFor(() => expect(cachedDraft(c)).toBe(""));
+    await waitFor(async () => expect((await field()).value).toBe(""));
+  });
+
+  it("is emptied by New chat, in the composer and in the cache", async () => {
+    const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    open(c);
+    fireEvent.change(await field(), { target: { value: "not sent" } });
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await waitFor(() => expect(cachedDraft(c)).toBe(""));
+    await waitFor(async () => expect((await field()).value).toBe(""));
+  });
+
+  it("is empty after a reload, and is not written to browser storage", async () => {
+    open(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    fireEvent.change(await field(), { target: { value: "lost on reload" } });
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("lost on reload");
+    cleanup();
+    open(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    expect((await field()).value).toBe("");
+  });
+});
+
 describe("the composer", () => {
   it("Enter sends; Shift+Enter and an IME's Enter do not", async () => {
     page();
@@ -227,8 +275,9 @@ describe("Stop and the elapsed line", () => {
       page();
       const box = await field();
       fireEvent.change(box, { target: { value: "Hi" } });
+      await waitFor(() => expect(sendButton().disabled).toBe(false));
       fireEvent.click(sendButton());
-      const stopBtn = screen.getByRole("button", { name: "Stop" });
+      const stopBtn = await screen.findByRole("button", { name: "Stop" });
       const line = stopBtn.parentElement!.querySelector("p")!;
       expect(line.textContent).toBe("Answering…");
       expect(line.closest("[role]")).toBeNull();

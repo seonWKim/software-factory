@@ -28,6 +28,8 @@ type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?
 interface Conversation {
   said: Said[];
   sessionId?: string;
+  /** The unsent composer text, kept across a visit to another page. Pictures are not kept. */
+  draft?: string;
   /** The send on its way: its AbortController (Stop) and when it started (the elapsed line). */
   pending?: { controller: AbortController; startedAt: number } | undefined;
 }
@@ -132,7 +134,16 @@ export function ChatPage() {
   // Its query function hands back what is cached, so a refresh (r) keeps the conversation.
   const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => client.getQueryData<Conversation>(KEY) ?? EMPTY, initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
   const update = (f: (c: Conversation) => Conversation) => client.setQueryData<Conversation>(KEY, (c) => f(c ?? EMPTY));
-  const [text, setText] = useState("");
+  const text = chat.draft ?? "";
+  const setText = (draft: string) => update((c) => ({ ...c, draft }));
+  // The query cache tells its observers a tick late, so the textarea is not given `value`: a controlled field that renders
+  // a tick after the keystroke loses its caret. The field keeps what is typed; the cached draft is written beside it and
+  // written back to the field only when it did not come from typing (a visit's return, an example, Send, New chat).
+  const typed = useRef<string | null>(null);
+  const putText = (draft: string) => {
+    typed.current = null;
+    setText(draft);
+  };
   const field = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
   const itemId = itemOf();
@@ -156,6 +167,14 @@ export function ChatPage() {
     // To the very end: the newest message then sits just above the composer, not under it.
     if (root && follow.current) root.scrollTop = root.scrollHeight;
   }, [chat.said.length, chat.pending]);
+
+  // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    if (typed.current === text) typed.current = null;
+    else if (typed.current === null && el.value !== text) el.value = text;
+  });
 
   // One line, growing with the text up to MAX_LINES, then it scrolls.
   useLayoutEffect(() => {
@@ -182,6 +201,8 @@ export function ChatPage() {
     };
     update((c) => ({
       ...c,
+      // A new message empties the draft in the same update; a retry leaves what is being typed.
+      ...(retry === undefined && { draft: "" }),
       pending: { controller, startedAt: Date.now() },
       said: retry === undefined
         ? [...c.said, { id, who: "you", text: message, ...(images.length > 0 && { images }) }]
@@ -234,7 +255,7 @@ export function ChatPage() {
   const submit = () => {
     if (!canSend) return;
     const message = text.trim();
-    setText("");
+    typed.current = null;
     void send(message, composer.take());
   };
 
@@ -258,8 +279,8 @@ export function ChatPage() {
    */
   const reset = () => {
     client.getQueryData<Conversation>(KEY)?.pending?.controller.abort();
+    typed.current = null;
     update(() => EMPTY);
-    setText("");
     for (const i of composer.images) composer.remove(i.key);
   };
 
@@ -296,7 +317,7 @@ export function ChatPage() {
                 <Button
                   className="rounded-pill!"
                   onClick={() => {
-                    setText(t(key));
+                    putText(t(key));
                     field.current?.focus();
                   }}
                 >
@@ -375,8 +396,11 @@ export function ChatPage() {
             placeholder={t("chat.placeholder")}
             rows={1}
             className="block w-full resize-none rounded-card! py-3 pr-14 pl-12 leading-5 shadow-sm"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            defaultValue={text}
+            onChange={(e) => {
+              typed.current = e.target.value;
+              setText(e.target.value);
+            }}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />
