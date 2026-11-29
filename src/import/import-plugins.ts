@@ -10,7 +10,9 @@
 //   PackEntriesStore.storePointer. A changed entry is pending again. No command, args, env or URL is stored.
 // Nothing here starts, approves or grants an MCP server, and nothing writes to a scanned file. After the items are
 // stored, `factory plugins import` runs one new-version gate pass (gatedImport, src/skill-evals.ts): each
-// pending gate, and each running one whose lease ended, has its skill's suite run on its version.
+// pending gate, and each running one whose lease ended, has its skill's suite run on its version. The CLI's items of
+// the page's sources and kinds go through the declared capability plugins.import in process (storeFound's
+// viaCapability), the same write the Plugins page posts.
 
 import { sha256Hex } from "../shared/hash.js";
 import { readFile } from "node:fs/promises";
@@ -28,7 +30,8 @@ import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import { PackEntriesStore, canonicalJson, descriptionHash } from "../packs/pack-entries.store.js";
 import { scanDescriptor } from "../packs/pack-scans.js";
 import type { SqlDriver } from "../state/index.js";
-import type { Found, FoundFile, FoundMcpServer } from "./scan.js";
+import type { ServerDeps } from "../ui/server.js";
+import type { Found, FoundFile, FoundMcpServer, ImportKind, ImportSource } from "./scan.js";
 
 export type ImportOutcome =
   | { readonly outcome: "stored" | "updated" | "already_added"; readonly item: Found }
@@ -132,20 +135,83 @@ export async function importItem(d: ImportDeps, item: Found, shared: ReadonlySet
   return item.kind === "mcp_server" ? importServer(d, item, shared.has(item.name)) : importFile(d, item);
 }
 
+/** The sources and kinds the Plugins page lists and imports, the ones plugins.import takes. */
+export const PAGE_SOURCES: readonly ImportSource[] = ["claude", "codex"];
+export const PAGE_KINDS: readonly ImportKind[] = ["skill", "mcp_server"];
+
+/** The most items one plugins.import call may name. */
+export const MAX_IMPORT_ITEMS = 500;
+
+/** What the page and plugins.import name an item by: its kind, its source and its name (a skill's folder name). */
+export const itemKey = (i: { kind: ImportKind; source: string; name: string }): string => `${i.kind}\n${i.source}\n${i.name}`;
+
+/** One item's result: an import outcome, or a page item plugins.import no longer found, with its line. */
+export type StoreResult = ImportOutcome | { readonly outcome: "not_found"; readonly item: Found; readonly line: string };
+
+/**
+ * The items of a scan of every source that plugins.import stores as the importer here would: those of the page's
+ * sources and kinds, except an MCP server whose key a source off the page holds too (its
+ * `@<source>` name is decided over the whole scan, and the capability scans only the page's sources).
+ */
+export function pageItems(found: readonly Found[]): Set<Found> {
+  const isPage = (f: Found) => (PAGE_SOURCES as readonly string[]).includes(f.source) && PAGE_KINDS.includes(f.kind);
+  const elsewhere = new Set(found.filter((f) => f.kind === "mcp_server" && !isPage(f)).map((f) => f.name));
+  return new Set(found.filter((f) => isPage(f) && !(f.kind === "mcp_server" && elsewhere.has(f.name))));
+}
+
+/** plugins.import's result, as its output schema declares it. */
+interface CapabilityResult {
+  kind: ImportKind;
+  source: string;
+  name: string;
+  outcome: ImportOutcome["outcome"] | "not_found";
+  rules: string[];
+  line: string;
+}
+
+/**
+ * Posts `items` to the declared capability plugins.import in process (the registry's own write: its input check, run
+ * and output check), as `added_by`, in batches of MAX_IMPORT_ITEMS. Throws on a refusal. Each result keeps the
+ * caller's item, so its line is the CLI's (a skill with its sha256). The registry is imported here, at the call, so
+ * loading this module never loads the capabilities (whose run imports the page's handler, which imports this module).
+ */
+async function importThroughCapability(d: Pick<ServerDeps, "store" | "scanner"> & { clock: { now(): Date } }, added_by: string, items: readonly Found[]): Promise<StoreResult[]> {
+  const [{ REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([import("../api/index.js"), import("../api/registry.js"), import("../ui/withhold.js")]);
+  const cap = REGISTRY.capabilities.find((c) => c.id === "plugins.import")!;
+  // plugins.import's run reads only these: the store, clock, scanner and the acting factory user.
+  const deps = { ...d, pauses: { principal: async () => added_by } } as unknown as ServerDeps;
+  const byKey = new Map(items.map((f) => [itemKey(f), f]));
+  const out: StoreResult[] = [];
+  for (let n = 0; n < items.length; n += MAX_IMPORT_ITEMS) {
+    const batch = items.slice(n, n + MAX_IMPORT_ITEMS).map(({ kind, source, name }) => ({ kind, source, name }));
+    const r = await registryWrite(REGISTRY, deps, cap.path, { items: batch }, new Withholder(d.scanner));
+    const value = r.value as { results?: CapabilityResult[]; error?: string };
+    if (r.status !== 200 || value.results === undefined) throw new Error(value.error ?? `plugins.import answered ${r.status}`);
+    for (const x of value.results) {
+      const item = byKey.get(itemKey(x))!;
+      out.push(x.outcome === "not_found" ? { outcome: x.outcome, item, line: x.line } : x.outcome === "refused" ? { outcome: x.outcome, item, rules: x.rules } : { outcome: x.outcome, item });
+    }
+  }
+  return out;
+}
+
 /**
  * Opens the configured store (migrated) and stores `found` as the CLI identity's user ID, with the configured
  * clock and egress scanner, through the same registry as build(), then runs one gate pass over the store's due
- * version gates. Throws on a bad `cli_user` config.
+ * version gates. The items in `viaCapability` go through plugins.import, the rest through importItem here. Results
+ * are in `found`'s order. Throws on a bad `cli_user` config or a refusal of plugins.import.
  */
-export async function storeFound(loaded: Loaded, env: CliEnvironment, found: readonly Found[]): Promise<ImportOutcome[]> {
+export async function storeFound(loaded: Loaded, env: CliEnvironment, found: readonly Found[], viaCapability: ReadonlySet<Found> = new Set()): Promise<StoreResult[]> {
   const added_by = cliIdentity(cliUserConfig(loaded.file), env).user;
   return gatedImport(loaded, async ({ store, clock, scanner }) => {
     const d: ImportDeps = { db: storeSql(store), now: () => clock.now().toISOString(), scanner, added_by };
     const shared = sharedKeys(found);
-    const result: ImportOutcome[] = [];
-    for (const item of found) result.push(await importItem(d, item, shared));
+    const byItem = new Map<Found, StoreResult>();
+    for (const item of found) if (!viaCapability.has(item)) byItem.set(item, await importItem(d, item, shared));
+    const page = found.filter((f) => viaCapability.has(f));
+    if (page.length > 0) for (const r of await importThroughCapability({ store, clock, scanner }, added_by, page)) byItem.set(r.item, r);
     const refs = new SkillRefsStore(d.db, d.now);
-    return { result, refPath: (id) => refs.pathOf(id) };
+    return { result: found.map((f) => byItem.get(f)!), refPath: (id) => refs.pathOf(id) };
   });
 }
 

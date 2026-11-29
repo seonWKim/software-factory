@@ -1,5 +1,7 @@
 ## History
 
+- **The import POST hand-wired; the CLI its own scan and store; a terminal notice** (2026-11-16 to 2026-11-30): `POST /api/v1/plugins/import` was an entry in `src/ui/write-routes-owner.ts` (`writePluginsImport` behind the pauses token), listed in `src/api/unregistered.ts`, so the registry, the OpenAPI document and the typed client did not know it; the page posted to it with a hand-typed `ImportResult`; `factory plugins import` scanned and stored every item through `storeFound` itself; without the page's token the Import button was off with the CLI command in its tooltip and the notice "Import is not available in the dashboard yet. Run `factory plugins import` in a terminal." (`plugins.importFromCli`). Replaced 2026-11-30 by the declared capability `plugins.import` (phase 1 of 2 of local-61032e48-cb3b-4d31-967e-6116a2f04612).
+
 - **A skill's text never stored** (2026-11-15 to 2026-11-24): an imported skill was only its `ext_skill_refs` pointer with the SHA-256 of its SKILL.md; a changed file overwrote that hash, so the old text and the time of the change were lost, and a skill's SKILL.md was not egress-scanned on import. Replaced 2026-11-24 by `ext_skill_versions` (phase 1 of local-task-tk_45d03d0b-a597-4f0d-8dc7-b1f13880cef0).
 
 - **"MCP server <name>: did not start"** (until 2026-11-20, wi_1a2e8925, "Runners and Plugins pages in plain words"). Before: the Tools tab's row of an imported server that did not start read "MCP server <name>: did not start"; now "Couldn't start <name>".
