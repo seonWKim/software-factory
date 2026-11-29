@@ -298,8 +298,9 @@ describe("Stop and the elapsed line", () => {
       page();
       const box = await field();
       fireEvent.change(box, { target: { value: "Hi" } });
+      await waitFor(() => expect(sendButton().disabled).toBe(false));
       fireEvent.click(sendButton());
-      const line = screen.getByRole("button", { name: "Stop" }).parentElement!.querySelector("p")!;
+      const line = (await screen.findByRole("button", { name: "Stop" })).parentElement!.querySelector("p")!;
       await waitFor(() => expect(line.textContent).toBe("Writing the answer…"), SLOW);
       const asked = () => (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/api/v1/chat/turns"));
       expect(asked().every((u) => u.includes("limit=1"))).toBe(true);
