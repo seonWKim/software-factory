@@ -163,7 +163,7 @@ export class CommandsUnit {
       return;
     }
     if (typeof c.args.coordinator_limit === "string") return this.answerLimit(c, c.args.coordinator_limit);
-    // A held write's `confirm <id>` (design 08-permissions, phase 3): claimed, then run as this row's typed command.
+    // A held write's `confirm <id>` (design 08-permissions, phase 3): claimed, then run as this row's typed command, or through its declared capability (held-writes.ts).
     if (c.command === HELD_CONFIRM_COMMAND) return confirmHeldWrite(this.c, c, (held, item) => this.runHeld(c, held.command, held.args.slice(1), item));
     const id = c.args.item; if (typeof id !== "string" || id === "") return;
     // Any source's item (design 05-sources, CLI intake): identity provider `local`, judged by the local auth plugin; never waits on its source.
