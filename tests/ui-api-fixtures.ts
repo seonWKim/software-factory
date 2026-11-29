@@ -3,8 +3,8 @@
 
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type * as ReactQuery from "@tanstack/react-query";
+import type * as Rtl from "@testing-library/react";
 import { type FunctionComponent, type ReactElement, createElement } from "react";
 import { expect, vi } from "vitest";
 import type { AutoStop, SettingRow, SettingsView, SystemAction } from "../web/src/api.js";
@@ -128,19 +128,25 @@ export async function seeded(opts: { store?: (s: FactoryStore) => FactoryStore }
 // share this file never load them: an auto-stop test file calls loadViews() in its beforeEach.
 const SETTINGS_MODULE = "../web/src/views/settings.js";
 const BANNER_MODULE = "../web/src/views/system-banner.js";
+// The testing library binds its screen to document.body when first imported, so it is loaded here too: a node test
+// file that shares this file and sets up jsdom later (test-slot-display.test.ts) must import it after its setup.
+let rtl: typeof Rtl;
+let query: typeof ReactQuery;
 let SettingsPage: FunctionComponent;
 let CheckRow: FunctionComponent<{ action: SystemAction }>;
 export async function loadViews(): Promise<void> {
+  rtl = await import("@testing-library/react");
+  query = await import("@tanstack/react-query");
   SettingsPage = ((await import(/* @vite-ignore */ SETTINGS_MODULE)) as { SettingsPage: FunctionComponent }).SettingsPage;
   CheckRow = ((await import(/* @vite-ignore */ BANNER_MODULE)) as { CheckRow: FunctionComponent<{ action: SystemAction }> }).CheckRow;
 }
 
 /** The items of a row's ⋯ menu as [label, data-action]; the menu is closed again after reading. */
 export function menuOf(row: HTMLElement): [string | null, string | null][] {
-  const more = within(row).getByRole("button", { name: "More commands" });
-  fireEvent.click(more);
-  const items = within(row).getAllByRole("menuitem").map((m) => [m.textContent, m.getAttribute("data-action")] as [string | null, string | null]);
-  fireEvent.click(more);
+  const more = rtl.within(row).getByRole("button", { name: "More commands" });
+  rtl.fireEvent.click(more);
+  const items = rtl.within(row).getAllByRole("menuitem").map((m) => [m.textContent, m.getAttribute("data-action")] as [string | null, string | null]);
+  rtl.fireEvent.click(more);
   return items;
 }
 
@@ -199,23 +205,23 @@ export async function installFetch(): Promise<void> {
 
 
 export function mount(el: ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(createElement(QueryClientProvider, { client }, el));
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
+  rtl.render(createElement(query.QueryClientProvider, { client }, el));
 }
 
 /** The Settings page's Mode section, once loaded. */
 export async function modeSection(): Promise<HTMLElement> {
   mount(createElement(SettingsPage));
-  return screen.findByRole("region", { name: "Mode" });
+  return rtl.screen.findByRole("region", { name: "Mode" });
 }
 
 /** The open mode confirmation Dialog. */
-export const modeDialog = () => screen.getByRole("dialog", { name: "Turn on auto mode?" });
+export const modeDialog = () => rtl.screen.getByRole("dialog", { name: "Turn on auto mode?" });
 
 /** Confirms the open mode Dialog and returns the one write it posted; nothing was posted before Confirm. */
 export async function confirmAuto() {
   expect(stub.posts).toHaveLength(0);
-  await act(async () => fireEvent.click(within(modeDialog()).getByRole("button", { name: "Turn on auto" })));
+  await rtl.act(async () => rtl.fireEvent.click(rtl.within(modeDialog()).getByRole("button", { name: "Turn on auto" })));
   expect(stub.posts).toHaveLength(1);
   expect(stub.posts[0]!.url).toBe("/api/v1/settings");
   expect((stub.posts[0]!.init.headers as Record<string, string>)["x-csrf-token"]).toBe(TOKEN);
@@ -224,8 +230,8 @@ export async function confirmAuto() {
 
 /** Clicks "Turn auto back on" in `scope`, which opens the Dialog, and confirms it; returns the write it posted. */
 export async function turnAutoOn(scope: HTMLElement) {
-  const button = await within(scope).findByRole("button", { name: "Turn auto back on" });
-  await act(async () => fireEvent.click(button));
+  const button = await rtl.within(scope).findByRole("button", { name: "Turn auto back on" });
+  await rtl.act(async () => rtl.fireEvent.click(button));
   return confirmAuto();
 }
 
