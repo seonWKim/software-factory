@@ -15,6 +15,7 @@ const catalog = await loadSettingCatalog();
 const SETTING_DESCRIPTIONS = Object.fromEntries(catalog.all().map((s) => [s.key, s.description])) as Record<string, string>;
 const PR_ONLY_DESCRIPTIONS = SETTING_DESCRIPTIONS;
 const SETTING_APPLIES = Object.fromEntries(catalog.all().map((s) => [s.key, s.applies])) as Record<string, string>;
+import type { UserId } from "../src/core/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -24,7 +25,8 @@ import { runSettings } from "../src/settings-cmd.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiSettings, newCsrfToken, storeProjectResolver } from "../src/ui/settings-api.js";
 import { type UiDeps, type UiResponse, respond, startUi } from "../src/ui/server.js";
-import { PROJECT } from "./helpers/fakes/config.js";
+import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
+import { PROJECT, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const HOST = "127.0.0.1:4310";
@@ -54,13 +56,17 @@ async function setup(opts: { store?: FactoryStore; label?: boolean; resolveProje
     csrfToken: newCsrfToken(),
   };
   const scanner = new PatternEgressScanner(async () => [SECRET]);
-  const d: UiDeps = {
+  // POST /api/v1/settings is the registry's settings.write, served with pauses wired; its token is the settings
+  // token, the same per-process value, as compose.ts wires them.
+  const pauses: UiPauses = { principal: async () => ACTOR as UserId, authorize: async () => ({ allow: true }), csrfToken: settings.csrfToken, log: silent };
+  const d: PauseDeps = {
     store,
     scanner,
     clock,
     lease_ms: 300_000,
     health: new HealthMonitor(async () => [], clock),
     settings,
+    pauses,
   };
   return { d, store, settings };
 }
@@ -455,7 +461,7 @@ describe("POST /api/v1/settings", () => {
       const r = await respond(d, { method, url: "/api/v1/settings", host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: d.settings!.csrfToken, body: "{}" });
       expect(r.status, method).toBe(405);
     }
-    const { settings: _, ...without } = d;
+    const { settings: _, pauses: __, ...without } = d;
     expect((await post(without, { action: "set", key: "max_loops", value: "2" }, { csrf: "x" })).status).toBe(405);
     await nothingStored(store);
   });

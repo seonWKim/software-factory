@@ -17,7 +17,7 @@ export const UNREGISTERED: readonly string[] = [
   "/api/v1/projects/files/write", "/api/v1/projects/folder", "/api/v1/proposals", "/api/v1/proposals/verdict",
   "/api/v1/queue", "/api/v1/routines", "/api/v1/rules", "/api/v1/rules/edit", "/api/v1/rules/entry",
   "/api/v1/rules/pushbacks/dismiss", "/api/v1/rules/skill-verdict", "/api/v1/rules/verdict", "/api/v1/runs",
-  "/api/v1/screenshot", "/api/v1/session", "/api/v1/settings", "/api/v1/settings/capabilities", "/api/v1/spend",
+  "/api/v1/screenshot", "/api/v1/session", "/api/v1/spend",
   "/api/v1/standing", "/api/v1/supervisor", "/api/v1/unreviewed-merges", "/api/v1/workers",
 ];
-export const CEILING = 61;
+export const CEILING = 59;

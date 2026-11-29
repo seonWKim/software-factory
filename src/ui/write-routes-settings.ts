@@ -1,7 +1,8 @@
-// The dashboard's POST routes that check the settings CSRF token: settings, calendar, model credential and Ask.
-// write-routes.ts runs the guards before each; a new settings-token write route adds one entry here.
+// The dashboard's POST routes that check the settings CSRF token: calendar, model credential and Ask. POST
+// /api/v1/settings is the API registry's settings.write (src/api/capabilities/settings.ts), behind the pauses token,
+// the same per-process value. write-routes.ts runs the guards before each; a new settings-token write route adds one
+// entry here.
 
-import { SETTINGS_PATH, writeSettings } from "./settings-api.js";
 import { ownerOf } from "./rules-api.js";
 import { CALENDAR_CONNECT_PATH, CALENDAR_DISCONNECT_PATH, CALENDAR_SYNC_PATH, writeCalendar, writeCalendarSync } from "./calendar-api.js";
 import { DATA_ASK_PATH, askData } from "./data-ask.js";
@@ -10,7 +11,6 @@ import { type WriteRoute, settingsToken } from "./write-route-types.js";
 
 /** The settings-token write routes, in table order (first match wins). */
 export const SETTINGS_WRITE_ROUTES: readonly WriteRoute[] = [
-  { matches: (d, p) => p === SETTINGS_PATH && d.settings !== undefined, token: settingsToken, run: (d, _p, b) => writeSettings(d, d.settings!, b) },
   {
     matches: (d, p) => (p === CALENDAR_CONNECT_PATH || p === CALENDAR_DISCONNECT_PATH || p === CALENDAR_SYNC_PATH) && d.settings?.calendar !== undefined,
     token: settingsToken,

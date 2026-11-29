@@ -6,10 +6,11 @@
 // table reads (/data/tables, data.ts) use the same Withholder and show hidden columns as `[hidden]`; its Ask is a write route (data-ask.ts).
 //
 // Request guards (Host, GET/HEAD) run in server.ts before this module is reached. The write routes, among them POST
-// /api/v1/settings (settings-api.ts), POST /api/v1/items/:id/commands (commands.ts), POST /api/v1/pauses/resume
-// (pause-api.ts) and POST /api/v1/standing (standing-api.ts), are handled behind server.ts's write guards;
-// GET /api/v1/settings, /session, /pauses and /standing are here. GET /api/v1/items is the API registry's capability
-// items.list (src/api/capabilities/items.ts), which runs listItems.
+// /api/v1/items/:id/commands (commands.ts), POST /api/v1/pauses/resume (pause-api.ts) and POST /api/v1/standing
+// (standing-api.ts), are handled behind server.ts's write guards; GET /api/v1/session, /pauses and /standing are here.
+// GET /api/v1/items is the API registry's capability items.list (src/api/capabilities/items.ts), which runs listItems;
+// GET and POST /api/v1/settings and GET /api/v1/settings/capabilities are its settings capabilities
+// (src/api/capabilities/settings.ts).
 
 import { phaseOf } from "../core/phase.js";
 import type { SplitLimits } from "../core/split.js";
@@ -29,8 +30,7 @@ import { failures } from "./failures.js";
 import { spend } from "./spend.js";
 import { efficiency } from "./efficiency.js";
 import { readGitHubBudget } from "./github-budget.js";
-import { effectiveGlobal, readSettings } from "./settings-api.js";
-import { readCapabilities } from "./capabilities-api.js";
+import { effectiveGlobal } from "./settings-api.js";
 import { readStanding } from "./standing-api.js";
 import { inProject, projectFilterRefusal } from "./tasks-api.js";
 import { itemPrefix, runParts, transcript } from "./transcript.js";
@@ -93,8 +93,6 @@ export async function api(d: ApiDeps, url: URL): Promise<ApiResult> {
       return failures({ store: d.store, text: (v) => c.text(v, "run_outcome").then((t) => t!), now: c.now }, url.searchParams);
     case "/spend": return spend({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now, budgets: { daily_usd: (await effectiveGlobal(d, "spend.daily_budget_usd")).value, weekly_usd: (await effectiveGlobal(d, "spend.weekly_budget_usd")).value } }, url.searchParams);
     case "/efficiency": return efficiency({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now });
-    case "/settings": return d.settings ? ok(await readSettings(d, d.settings)) : apiError(404, "Not found.");
-    case "/settings/capabilities": return d.settings ? ok(await readCapabilities(d, d.settings)) : apiError(404, "Not found.");
     case "/session": {
       const session = readSession(d, c.now);
       return session ? ok(session) : apiError(404, "Not found.");

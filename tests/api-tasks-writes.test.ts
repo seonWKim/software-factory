@@ -58,9 +58,9 @@ describe("the tasks paths' declarations", () => {
 });
 
 describe("the unregistered list", () => {
-  it("holds none of the tasks paths nor their template, and CEILING is 61", () => {
+  it("holds none of the tasks paths nor their template, and CEILING is 59", () => {
     for (const p of [...PATHS, "/api/v1/tasks/:param"]) expect(UNREGISTERED, p).not.toContain(p);
-    expect(CEILING).toBe(61);
+    expect(CEILING).toBe(59);
     expect(UNREGISTERED.length).toBeLessThanOrEqual(CEILING);
   });
 });
