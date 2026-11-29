@@ -197,6 +197,17 @@ describe("the import and list pin rules", () => {
     expect(out).toEqual(["tests/listing.test.ts"]);
   });
 
+  it("an exported list named by more tests than MAX_PIN_TESTS pins only the naming tests that declare a list", async () => {
+    const files: Record<string, string> = {
+      "src/core/kinds.ts": 'export const WORKER_KINDS = [\n  "triage",\n];\n',
+      "src/core/settings.ts": 'export { WORKER_KINDS } from "./kinds.js";\n',
+    };
+    for (let i = 0; i <= MAX_PIN_TESTS; i++) files[`tests/uses-${i}.test.ts`] = 'import { WORKER_KINDS } from "../src/core/settings.js";\nconst n = WORKER_KINDS.length;\n';
+    files["tests/kinds-list.test.ts"] = 'import { WORKER_KINDS } from "../src/core/settings.js";\nconst EXPECTED: readonly string[] = [\n  "triage",\n];\nexpect(WORKER_KINDS).toEqual(EXPECTED);\n';
+    const out = await pinned(files, ["src/core/kinds.ts"]);
+    expect(out).toEqual(["tests/kinds-list.test.ts"]);
+  });
+
   it("reads no module from a non-source path or a test file in files_to_change", async () => {
     const calls: string[][] = [];
     const answer = { ...triageSpec, files_to_change: ["docs/design/04-triage.md", "tests/x.test.ts"] };

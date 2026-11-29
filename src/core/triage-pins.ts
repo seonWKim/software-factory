@@ -102,8 +102,8 @@ function barrelsAbove(file: string): string[] {
 /**
  * The base tests that pin a changed module `file` beyond its text (design 04-triage, 2026-11-30), in order: the tests that
  * import it (import graph), the tests that name one of its exported lists or counts, and the tests that import an index
- * module above it that imports it and declare a list of their own (a registry the change grows or shrinks). Each rule
- * keeps to MAX_PIN_TESTS (unlessHub).
+ * module above it that imports it and declare a list of their own (a registry the change grows or shrinks). Each rule,
+ * the exported-list one for each name, keeps to MAX_PIN_TESTS (unlessHub).
  */
 async function moduleTests(git: PinGit, file: string): Promise<string[]> {
   const stem = MODULE.exec(file)?.[1];
@@ -111,8 +111,7 @@ async function moduleTests(git: PinGit, file: string): Promise<string[]> {
   const out = await unlessHub(git, await grep(git, ["-E", "-e", importOf(stem)]));
   const text = await read(git, file);
   for (const name of new Set([...(text ?? "").matchAll(EXPORTED_LIST)].map((m) => m[1]!))) {
-    const naming = await grep(git, ["-w", "-F", "-e", name]);
-    if (naming.length <= MAX_PIN_TESTS) out.push(...naming);
+    out.push(...(await unlessHub(git, await grep(git, ["-w", "-F", "-e", name]))));
   }
   for (const barrel of barrelsAbove(file)) {
     const index = await read(git, barrel);
