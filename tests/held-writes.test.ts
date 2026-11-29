@@ -1,7 +1,7 @@
 // A held write that names no work item, confirmed by `confirm <id>` (design 08-permissions): confirmHeldWrite reads
 // it by its own ID, checks the confirmer is the owner, and runs it through its declared capability (HELD_CAPABILITIES:
-// the chat's `task add` as tasks.create, `plugins import` as plugins.import) in process through the registry's
-// callWrite. A refusal (not the owner, the capability, no mapped capability) stores it refused with one reply, the
+// the chat's `task add` as tasks.create, `plugins import` scanned again from its held selection words and stored
+// through plugins.import) in process through the registry's callWrite. A refusal (not the owner, the capability, no mapped capability) stores it refused with one reply, the
 // confirm row's refusal, and it never runs again.
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -10,9 +10,10 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { callWrite } from "../src/api/registry.js";
-import { HELD_CAPABILITIES } from "../src/controller/units/commands/held-writes.js";
+import { HELD_CAPABILITIES, selectionOfWords } from "../src/controller/units/commands/held-writes.js";
 import { OwnerAuth } from "../src/core/authorize.js";
-import { addTaskTool } from "../src/core/chat-agent-tools.js";
+import { type PluginSelectionInput, addTaskTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
+import { chatPluginImport } from "../src/import/import-plugins.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -71,10 +72,15 @@ async function heldAddTask(store: FactoryStore, turn = "turn00000001"): Promise<
   return (r as { content: { held_write: string } }).content.held_write;
 }
 
-/** A chat plugins import held under ask_all, as the chat's write stores it: one `<kind>:<source>:<name>` per argument. */
-async function heldImport(store: FactoryStore, args = ["skill:claude:review-helper"]): Promise<string> {
-  const { write } = await store.holdWrite({ key: "chat:import:turn1", command: "plugins import", args, actor: "service:chat" as UserId, mode: "ask_all" });
-  return write.id;
+/**
+ * The chat's plugins_import in a turn under ask_all, through the chat's own tool and scan: held with its selection as
+ * words, its `confirm <id>`. Held, it posts nothing.
+ */
+async function heldImport(store: FactoryStore, sel: PluginSelectionInput = {}, turn = "turn00000002"): Promise<string> {
+  const plugins = chatPluginImport(async () => { throw new Error("a held import posts nothing"); });
+  const r = await pluginsImportTool({ store, scanner: cleanScanner }, plugins, turn).call(sel);
+  expect(r).toMatchObject({ ok: true, content: { outcome: "held" } });
+  return (r as { content: { held_write: string } }).content.held_write;
 }
 
 describe("HELD_CAPABILITIES: the held commands confirm runs through a declared capability", () => {
@@ -86,10 +92,12 @@ describe("HELD_CAPABILITIES: the held commands confirm runs through a declared c
     }
   });
 
-  it("builds tasks.create's input from the held write's own key and words, and plugins.import's items from its arguments", () => {
-    expect(HELD_CAPABILITIES["task add"]!.input({ key: "tk_t1", args: [WORDS] })).toEqual({ id: "tk_t1", words: WORDS });
-    expect(HELD_CAPABILITIES["plugins import"]!.input({ key: "k", args: ["skill:claude:a", "mcp_server:codex:x:y"] }))
-      .toEqual({ items: [{ kind: "skill", source: "claude", name: "a" }, { kind: "mcp_server", source: "codex", name: "x:y" }] });
+  it("reads the chat import's selection back from its held words: flags with their values, then items", () => {
+    expect(selectionOfWords([])).toEqual({});
+    expect(selectionOfWords(["--source", "claude", "--kind", "skill", "--from", "/a:b", "skill:claude:a", "mcp_server:codex:x:y"])).toEqual({
+      sources: ["claude"], kinds: ["skill"], from: "/a:b",
+      items: [{ kind: "skill", source: "claude", name: "a" }, { kind: "mcp_server", source: "codex", name: "x:y" }],
+    });
   });
 });
 
@@ -126,20 +134,37 @@ describe("confirm <id> runs a held chat write through its capability", () => {
     expect(await h.replies()).toEqual([expect.stringMatching(/^Nothing was applied this time: `task add call the bank tomorrow 09:00` \(hw_[0-9a-f]{32}\) was already confirmed\.$/)]);
   });
 
-  it("a chat plugins import held write, confirmed by the owner, runs the import and stores the held write confirmed", async () => {
+  const selections: [string, PluginSelectionInput][] = [
+    ["no selection", {}], ["a sources-only selection", { sources: ["claude"] }], ["named items", { items: [{ kind: "skill", source: "claude", name: "review-helper" }] }],
+  ];
+  for (const [what, sel] of selections) {
+    it(`a chat plugins_import held with ${what}, confirmed by the owner, scans again, runs the import and stores the held write confirmed`, async () => {
+      home();
+      const h = await harness();
+      const id = await heldImport(h.store, sel);
+      expect(await storeSql(h.store).all("SELECT * FROM ext_skill_refs")).toEqual([]);
+      await h.confirm(id);
+      expect(await storeSql(h.store).all("SELECT source, name, added_by FROM ext_skill_refs")).toEqual([{ source: "claude", name: "review-helper", added_by: OWNER }]);
+      expect(await h.status(id)).toBe("confirmed");
+      expect(await h.replies()).toEqual([]);
+    });
+  }
+
+  it("a chat plugins_import whose items are gone by the confirm is stored refused with one reply, importing nothing", async () => {
     home();
     const h = await harness();
-    const id = await heldImport(h.store);
+    const id = await heldImport(h.store, { sources: ["claude"] });
+    vi.stubEnv("HOME", realpathSync(mkdtempSync(join(tmpdir(), "sf-held-empty-"))));
     await h.confirm(id);
-    expect(await storeSql(h.store).all("SELECT source, name, added_by FROM ext_skill_refs")).toEqual([{ source: "claude", name: "review-helper", added_by: OWNER }]);
-    expect(await h.status(id)).toBe("confirmed");
-    expect(await h.replies()).toEqual([]);
+    expect(await storeSql(h.store).all("SELECT * FROM ext_skill_refs")).toEqual([]);
+    expect(await h.status(id)).toBe("refused");
+    expect(await h.replies()).toEqual([`\`plugins import --source claude\` (${id}) was not applied: nothing found to import.`]);
   });
 
   it("a confirm by someone who is not the owner runs nothing: no task, no import; each is stored refused with one reply", async () => {
     home();
     const h = await harness();
-    const task = await heldAddTask(h.store), imp = await heldImport(h.store);
+    const task = await heldAddTask(h.store), imp = await heldImport(h.store, { items: [{ kind: "skill", source: "claude", name: "review-helper" }] });
     await h.confirm(task, HELPER);
     await h.confirm(imp, HELPER);
     expect(await h.store.listTasks(100)).toEqual([]);

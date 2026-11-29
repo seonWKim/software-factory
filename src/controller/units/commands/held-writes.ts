@@ -3,8 +3,8 @@
 // for the mode read at each write, the held-write rows (controller_held_writes) and the run agent writes' command
 // rows, since the kernel has no such write yet, and the egress scanner, one of the guards. A held write that names
 // no work item runs on confirm through its declared capability (HELD_CAPABILITIES, runHeldCapability). The API
-// registry is imported at that call, as src/import/import-plugins.ts does, so loading the controller never loads the
-// capabilities and their handlers.
+// registry, and the chat import's scan (src/import/import-plugins.ts), are imported at that call, as import-plugins.ts
+// imports the registry, so loading the controller never loads the capabilities and their handlers.
 
 import type { AuthUnit } from "../auth/auth.unit.js";
 import type { Ctx } from "../context.js";
@@ -42,33 +42,77 @@ export async function inboxApplies(c: Ctx, cmd: InboxCommand, gate: TypedGate, r
   return false;
 }
 
-/** A held write that runs a declared capability on confirm: the capability's id, and its input from the held write. */
+/** Runs the held write's mapped capability in process as the confirmer (the registry's callWrite) on `input`. */
+type Post = (input: unknown) => Promise<{ status: number; value: unknown }>;
+
+/** A held write that runs a declared capability on confirm: the capability's id, and its run through `post`, the refusal or null. */
 interface HeldCapability {
   capability: string;
-  input(held: Pick<Held, "key" | "args">): unknown;
+  run(post: Post, held: Pick<Held, "key" | "args">): Promise<string | null>;
 }
 
-/** One `<kind>:<source>:<name>` argument of a held `plugins import` as plugins.import's item; the name keeps any `:`. */
-function importItem(arg: string): { kind: string; source: string; name: string } {
-  const [kind = "", source = "", ...name] = arg.split(":");
-  return { kind, source, name: name.join(":") };
+/** The capability's refusal of answer `r`, or null for a 200. */
+function refusalOf(capability: string, r: { status: number; value: unknown }): string | null {
+  if (r.status === 200) return null;
+  const error = (r.value as { error?: unknown }).error;
+  return `${capability} refused it (${r.status}): ${typeof error === "string" ? error : "no reason given"}`;
+}
+
+/**
+ * The chat plugins_import's selection back from its held words (src/core/chat-agent-tools.ts selectionWords): each
+ * `--source`, `--kind` and `--from` with its value, then each item as `<kind>:<source>:<name>`, the name keeping any
+ * `:`. No words: every item the default sources and kinds hold, as the chat's call with no selection.
+ */
+export function selectionOfWords(words: readonly string[]): { items?: { kind: string; source: string; name: string }[]; sources?: string[]; kinds?: string[]; from?: string } {
+  const sources: string[] = [], kinds: string[] = [], items: { kind: string; source: string; name: string }[] = [];
+  let from: string | undefined;
+  for (let n = 0; n < words.length; n++) {
+    const w = words[n]!;
+    if (w === "--source") sources.push(words[++n] ?? "");
+    else if (w === "--kind") kinds.push(words[++n] ?? "");
+    else if (w === "--from") from = words[++n] ?? "";
+    else {
+      const [kind = "", source = "", ...name] = w.split(":");
+      items.push({ kind, source, name: name.join(":") });
+    }
+  }
+  return { ...(items.length > 0 && { items }), ...(sources.length > 0 && { sources }), ...(kinds.length > 0 && { kinds }), ...(from !== undefined && { from }) };
+}
+
+/**
+ * The chat's plugins import on confirm, as the chat runs it in full mode: its selection rebuilt from the held words
+ * and scanned again (chatPluginImport, src/import/import-plugins.ts, imported at the call), then the found items
+ * stored through plugins.import with `post`. The refusal: the selection's, nothing found, or plugins.import's.
+ */
+async function runImport(post: Post, held: Pick<Held, "args">): Promise<string | null> {
+  const { chatPluginImport } = await import("../../../import/import-plugins.js");
+  const plugins = chatPluginImport(post);
+  const scan = await plugins.find(selectionOfWords(held.args));
+  if ("refuse" in scan) return scan.refuse;
+  if (scan.found.length === 0) return "nothing found to import";
+  try {
+    await plugins.store(scan.found.map(({ kind, source, name }) => ({ kind, source, name })));
+    return null;
+  } catch (e) {
+    return `plugins.import refused it: ${e instanceof Error ? e.message : String(e)}`;
+  }
 }
 
 /**
  * The held commands that name no work item, each run on confirm through its declared capability (design
  * 08-permissions): the chat's add_task (`task add`, its words as the arguments) as tasks.create under the held
  * write's own key `tk_<turn id>`, so a second run adds no second task; the chat's plugins import (`plugins import`,
- * one `<kind>:<source>:<name>` argument per item) as plugins.import.
+ * its selection as words) scanned again and stored through plugins.import.
  */
 export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
-  "task add": { capability: "tasks.create", input: (h) => ({ id: h.key, words: h.args.join(" ") }) },
-  "plugins import": { capability: "plugins.import", input: (h) => ({ items: h.args.map(importItem) }) },
+  "task add": { capability: "tasks.create", run: async (post, h) => refusalOf("tasks.create", await post({ id: h.key, words: h.args.join(" ") })) },
+  "plugins import": { capability: "plugins.import", run: runImport },
 };
 
 /**
  * Runs held write `held`, which names no stored work item, as the confirmer `actor`: the owner check a typed command
  * passes (approve_spec, audited), then its mapped capability in process (the registry's callWrite: the same input
- * check, run and output check as its HTTP route). The refusal (not the owner, or the capability's error), else null;
+ * check, run and output check as its HTTP route). The refusal (not the owner, or the capability's), else null;
  * a command with no mapped capability, or a confirmer who is not the owner, runs nothing.
  */
 export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command" | "key" | "args">, actor: string): Promise<string | null> {
@@ -77,8 +121,6 @@ export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command
   const principal = await c.unit("auth").allowed({ user_id: actor as Principal["user_id"] }, "approve_spec", held.id);
   if ("refuse" in principal) return principal.refuse;
   const [{ REGISTRY }, { callWrite }] = await Promise.all([import("../../../api/index.js"), import("../../../api/registry.js")]);
-  const r = await callWrite(REGISTRY, { store: c.k.d.store, scanner: c.k.d.scanner, clock: c.k.d.clock }, mapped.capability, mapped.input(held), principal.user_id);
-  if (r.status === 200) return null;
-  const error = (r.value as { error?: unknown }).error;
-  return `${mapped.capability} refused it (${r.status}): ${typeof error === "string" ? error : "no reason given"}`;
+  const deps = { store: c.k.d.store, scanner: c.k.d.scanner, clock: c.k.d.clock };
+  return mapped.run((input) => callWrite(REGISTRY, deps, mapped.capability, input, principal.user_id), held);
 }
