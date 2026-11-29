@@ -149,9 +149,11 @@ describe("New chat", () => {
     expect(readFileSync("src/api/capabilities/chat.ts", "utf8")).toContain("withoutContext(");
   });
 
-  it("leaves the Chat Card's key and limit alone, and the page reads neither chat.turns nor chat.transcript", () => {
+  it("leaves the Chat Card's key and limit alone; the page reads chat.turns only for the phase, and never chat.transcript", () => {
     const page = readFileSync("web/src/views/chat-page.tsx", "utf8");
-    expect(page).not.toMatch(/chatTurns|chatTranscript/);
+    expect(page).not.toMatch(/chatTranscript/);
+    expect(page.match(/chatTurns\(/g)).toEqual(["chatTurns("]);
+    expect(page).toContain('queryKey: ["chat", "turns", "phase"], queryFn: () => chatTurns({ limit: 1 })');
     expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
   });
 });

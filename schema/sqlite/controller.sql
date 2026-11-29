@@ -84,7 +84,7 @@ CREATE TABLE controller_chat_turns (
     reason       TEXT,
     created_at   TEXT NOT NULL,
     finished_at  TEXT
-  );
+  , phase TEXT CHECK (phase IN ('writing', 'reading', 'adding_task')));
 
 CREATE TABLE controller_claim_decisions (
     run_id               TEXT PRIMARY KEY,
