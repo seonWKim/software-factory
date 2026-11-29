@@ -17,7 +17,7 @@ import { startTheme } from "./theme.js";
 import { ChatPage } from "./views/chat-page.js";
 import { DataPage } from "./views/data.js";
 import { EvalsPage, skillName } from "./views/evals.js";
-import { HealthPage, ItemPage, ItemsPage } from "./views/pages.js";
+import { HealthPage, ItemPage } from "./views/pages.js";
 import { PluginsPage } from "./views/plugins.js";
 import { SettingsPage } from "./views/settings.js";
 import { FactoryRevision, RevisionBanner, StopAllAgents, UnpushedMerges, UpdateNote } from "./views/system-banner.js";
@@ -28,7 +28,6 @@ import { CalendarPage } from "./views/calendar.js";
 import { TasksPage } from "./views/tasks.js";
 
 const VIEWS: Record<string, () => JSX.Element> = {
-  items: ItemsPage,
   tasks: TasksPage,
   calendar: CalendarPage,
   chat: ChatPage,
@@ -64,13 +63,15 @@ export function App() {
   useEffect(() => {
     if (moved) navigate(moved, true);
   }, [moved]);
-  // A run's transcript (items/<id>/runs/<run>), under Work like an item page.
+  // A run's transcript (items/<id>/runs/<run>), under Tasks like an item page.
   const transcript = transcriptRoute(path);
   // An evals page (evals/<skill>) has no sidebar link: Data, also hidden, is its current page, so no link is marked.
   const evalsSkill = evalsRoute(path);
-  const current = transcript ? routeFor(`${BASE}items`).page : evalsSkill ? routeFor(`${BASE}data`).page : route.page;
+  const current = transcript ? routeFor(`${BASE}tasks`).page : evalsSkill ? routeFor(`${BASE}data`).page : route.page;
   const needs = overview.data?.needs_you;
   const View = VIEWS[route.page.path] ?? TasksPage;
+  // A link to another tab of the open page (`g w` on Tasks goes to `?tab=work`) starts that page again, on its new tab.
+  const tab = new URLSearchParams(path.split("?")[1] ?? "").get("tab");
   useEffect(() => {
     // The Needs you count leads the tab title, so a background tab shows it: "(4) Needs you · Gongbang".
     const count = needs ? `(${needs}) ` : "";
@@ -133,7 +134,7 @@ export function App() {
               <ItemPage key={route.itemId} id={route.itemId} />
             ) : moved ? null : (
               // An old path shows nothing while it swaps itself, so the new page starts with its own query.
-              <View />
+              <View key={tab ?? ""} />
             )}
           </main>
         </div>

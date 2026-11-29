@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BASE } from "./pages.js";
+import { WORK_PATH } from "./pages.js";
 
 // The app's keyboard shortcuts (design §9). One listener on the document. None fires while focus is in an input,
 // textarea, select or contenteditable element, nor with Ctrl, Alt or Shift held (⌘K is the one chord here; ⌘Z is the
@@ -36,7 +36,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
  * After `g`, the page a key goes to. `g i`, `g t` and `g u` (Inbox, Today, Upcoming) have no view until the task
  * views exist, so they are not listed and do nothing;.
  */
-export const GO_KEYS: Readonly<Record<string, string>> = { w: `${BASE}items`, a: `${BASE}items` };
+export const GO_KEYS: Readonly<Record<string, string>> = { w: WORK_PATH, a: WORK_PATH };
 
 /** The Tasks page's quick-add field: `q` focuses it, so the key does nothing on a page without one. */
 export const QUICK_ADD_ATTR = "data-quick-add";

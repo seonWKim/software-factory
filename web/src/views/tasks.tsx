@@ -8,6 +8,7 @@ import { EmptyState, PageHeader, PageToolbar } from "../components/ui/notice.js"
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { Pagination } from "../components/ui/pagination.js";
+import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { t } from "../i18n/index.js";
@@ -23,6 +24,7 @@ import { AddProjectDialog, DeleteProjectDialog } from "./tasks/dialogs.js";
 import { QuickAdd } from "./tasks/forms.js";
 import { PAGE_SIZE, groupsOf, hasTasks, pageOf } from "./tasks/groups.js";
 import { Group } from "./tasks/row.js";
+import { WorkTab } from "./tasks/work-tab.js";
 import { ALERT, Rows, muted } from "./tasks/shared.js";
 import { Card } from "../components/ui/card.js";
 import { Disclosure } from "../components/ui/disclosure.js";
@@ -54,7 +56,7 @@ import { Disclosure } from "../components/ui/disclosure.js";
 // On a project tab the row ends with Files (design 09-dashboard-tasks, the Files tab), a pressed-state Button in the row's
 // action slot kept in `?view=files` beside `?project=`: it shows that project's folder tree and editor (project-files.tsx)
 // in place of Needs you, Quick add and the list; pressing it again, or choosing any project tab, goes back to the tasks.
-// The page's order (design 09-dashboard-app): the project tabs, Needs you, Merged without you, Worth sampling, Quick add, the list; the blocks
+// The page's order (design 09-dashboard-app): the Tasks | Work switch, the project tabs, Needs you, Merged without you, Worth sampling, Quick add, the list; the blocks
 // are spaced by one flex gap, the Section gap of design-system/patterns.md.
 
 /**
@@ -160,7 +162,31 @@ function ProjectTabs({ projects, value, onChange, action }: { projects: readonly
   return <Tabs label={t("tasks.project")} options={options} value={value ?? ""} onChange={(id) => onChange(id === "" ? null : id)} action={action} />;
 }
 
+const TABS = [
+  { id: "tasks", label: t("page.tasks") },
+  { id: "work", label: t("page.work") },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+/**
+ * The Tasks page: a Tasks | Work switch starts the toolbar (design 09-dashboard-tasks, the same switch as the Calendar's
+ * Schedules tab). The tab is `?tab=work` in the URL; with none the page opens on Tasks. The header's description follows the tab.
+ */
 export function TasksPage() {
+  const [param, setParam] = useUrlParam("tab", (v) => v === "work");
+  const tab: Tab = param === "work" ? "work" : "tasks";
+  const choose = (id: Tab) => setParam(id === "work" ? id : null);
+  const switcher = <SegmentedControl label={t("tasks.tabs")} options={TABS} value={tab} onChange={choose} className="self-start" />;
+  return (
+    <>
+      <PageHeader title={t("page.tasks")} description={t(tab === "work" ? "work.pageDescription" : "tasks.pageDescription")} />
+      {tab === "work" ? <WorkTab switcher={switcher} toTasks={() => choose("tasks")} /> : <TasksTab switcher={switcher} />}
+    </>
+  );
+}
+
+/** The Tasks tab: the project tabs, Needs you, Quick add and the task list. */
+function TasksTab({ switcher }: { switcher: ReactNode }) {
   const [project, setProject] = useProjectParam();
   const [view, setView] = useUrlParam("view", (v) => v === "files");
   const files = view !== null && project !== null;
@@ -187,9 +213,10 @@ export function TasksPage() {
   const held = selected === null || !v ? 0 : new Set(v.projects.flatMap((g) => g.tasks.filter((x) => x.projects?.includes(selected.slug) ?? true).map((x) => x.id))).size;
   return (
     <>
-    <PageHeader title={t("page.tasks")} description={t("tasks.pageDescription")} />
     <PageToolbar
       tabs={
+        <>
+        {switcher}
         <ProjectTabs
           projects={known.current}
           value={project}
@@ -210,6 +237,7 @@ export function TasksPage() {
             </>
           }
         />
+        </>
       }
     />
     {adding && token !== null && <AddProjectDialog token={token} returnFocusTo={addButton} onCreated={chooseProject} onClose={() => setAdding(false)} />}
