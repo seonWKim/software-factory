@@ -84,6 +84,13 @@ export interface UnreviewedMerge {
   title: string | null;
 }
 
+/**
+ * The path a spec approval came from, stored as `approval_source` on its `spec_approved` state change: auto mode,
+ * `factory approve` (the CLI), the dashboard (an app request), or chat (a confirmed proposal, or a command typed in a
+ * source's thread). A change stored before the source was kept has none and reads as `unknown`; nothing is backfilled.
+ */
+export type ApprovalSource = "auto" | "cli" | "dashboard" | "chat";
+
 /** How a dependency edge was found (design 2026-11-03). Each kind is the same edge to the scheduler. */
 export type DependencyKind = "depends_on" | "sub_issue" | "blocked_by";
 /**

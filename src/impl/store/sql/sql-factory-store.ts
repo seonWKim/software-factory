@@ -80,7 +80,7 @@ import { type ChildRestart, migrationPendingError } from "../../../interfaces/up
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { countLegacyProjectRows, legacyRowsMessage } from "../project-keys.js";
 import { changeAssignments, changeFields } from "./change-fields.js";
-import { diffPatch, newId, newWorkItem, rowToBudgetCheckpoint, rowToRun, rowToRunAttempt, rowToStateChange, rowToVerdict, rowToWorkItem, workItemInsert } from "./rows.js";
+import { diffPatch, newId, newWorkItem, rowToBudgetCheckpoint, rowToRun, rowToRunAttempt, rowToStateChange, rowToVerdict, rowToWorkItem, withApprovalSource, workItemInsert } from "./rows.js";
 import * as filed from "./filed-patterns.js";
 import * as settingsSql from "./settings.js";
 import { PAUSE_END_INSERT, PAUSE_INSERT_ROW, pauseAt, placeholders, pruneDeliveredOutbox, pruneHandledCommands, pruneHistory } from "./retention.js";
@@ -1609,13 +1609,13 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   ): Promise<StateChange> {
     const change: StateChange = {
       id: newId("sc") as StateChangeId, work_item_id: workItemId, version, at: this.now(),
-      actor, reason, changes, detail,
+      actor, reason, changes, detail: withApprovalSource(actor, reason, detail),
     };
     await tx.run(
       "INSERT INTO controller_state_changes (id, work_item_id, version, at, actor, reason, changes, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       [
         change.id, workItemId, version, change.at, JSON.stringify(actor), reason, JSON.stringify(changes),
-        detail === null ? null : JSON.stringify(detail),
+        change.detail === null ? null : JSON.stringify(change.detail),
       ],
     );
     return change;

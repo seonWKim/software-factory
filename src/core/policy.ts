@@ -37,6 +37,8 @@ export function canAutoMerge(tier: Tier, dials: FactoryConfig["dials"], incomple
 
 /** The actor of every automatic approval, merge and stop in auto mode (design 03-risk). */
 export const AUTO_ACTOR = "system:auto";
+/** The state change detail key that holds a spec approval's source (ApprovalSource): auto mode's approvals store `auto`. */
+export const APPROVAL_SOURCE = "approval_source";
 /** The lowest tier auto mode never approves or merges, whatever the settings say. */
 export const AUTO_NEVER_TIER = 4;
 
