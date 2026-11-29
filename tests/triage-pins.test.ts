@@ -96,16 +96,16 @@ describe("tests that pin a triage answer", () => {
     expect(spec.pinned_tests).toBeUndefined();
   });
 
-  it("does not search an answer that quotes nothing", async () => {
-    const searched: string[] = [];
-    const out = await pinTests(triageSpec, async (t) => { searched.push(t); return ["tests/x.test.ts"]; });
+  it("does not search an answer that quotes nothing and changes no module", async () => {
+    const calls: string[][] = [];
+    const out = await pinTests(triageSpec, async (args) => { calls.push(args); return { exit_code: 0, stdout: "tests/x.test.ts\0" }; });
     expect(out).toBe(triageSpec);
-    expect(searched).toEqual([]);
+    expect(calls).toEqual([]);
   });
 
   it("keeps a covered allowed path and an already listed file once", async () => {
     const answer = { ...triageSpec, problem: `Drop "Fails on scope".`, allowed_paths: ["tests/"], files_to_change: ["tests/scope-gate.test.ts"] };
-    const out = (await pinTests(answer, async () => ["tests/scope-gate.test.ts"])) as Record<string, unknown>;
+    const out = (await pinTests(answer, async () => ({ exit_code: 0, stdout: "tests/scope-gate.test.ts\0" }))) as Record<string, unknown>;
     expect(out.allowed_paths).toEqual(["tests/"]);
     expect(out.files_to_change).toEqual(["tests/scope-gate.test.ts"]);
     expect(out.pinned_tests).toEqual(["tests/scope-gate.test.ts"]);
