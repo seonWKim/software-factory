@@ -108,6 +108,8 @@ const CHECK_PAGES = 3;
 const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
 /** Failed jobs whose logs one failedJobLog reads. */
 const MAX_LOG_JOBS = 3;
+/** Base-branch commits, newest first, that baseChecks looks at for one whose checks have finished. */
+const BASE_LOOKBACK = 5;
 /** Closed-PR pages read past a cursor or back to `github.history_since`, 100 each, newest-updated first. */
 const CLOSED_PULL_PAGES = 5;
 
@@ -498,13 +500,19 @@ export class GitHubForge implements Forge {
   }
 
   /**
-   * The base branch's head checks (design 05-ci-gate, Red main): one GET of the branch for its head commit, then
-   * that commit's check runs and statuses, summed up as prChecks are. Under the budget threshold: pending, no read.
+   * The base branch's checks at its newest finished commit (design 05-ci-gate, Red main): one GET of the branch's
+   * last BASE_LOOKBACK commits, newest first, then each commit's check runs and statuses until one has finished (no
+   * pending check, and passed or failed with at least one check not cancelled), summed up as prChecks are. None
+   * finished in BASE_LOOKBACK: pending at the head, which counts as not red. Under the budget threshold: pending, no read.
    */
   async baseChecks(): Promise<BaseChecks> {
     if (this.client.lowBudget()) return { state: "pending", head_sha: null };
-    const branch = await this.client.request<{ commit: { sha: string } }>("GET", `${this.base}/branches/${encodeURIComponent(this.baseBranch)}`);
-    return { ...summedUp(await this.commitCheckResults(branch.commit.sha)), head_sha: branch.commit.sha };
+    const commits = await this.client.request<{ sha: string }[]>("GET", `${this.base}/commits?sha=${encodeURIComponent(this.baseBranch)}&per_page=${BASE_LOOKBACK}`);
+    for (const { sha } of commits.slice(0, BASE_LOOKBACK)) {
+      const results = await this.commitCheckResults(sha), sum = summedUp(results);
+      if (!results.some((r) => r.result === "pending") && (sum.state === "passed" || (sum.state === "failed" && (sum.cancelled?.length ?? 0) < sum.failed.length))) return { ...sum, head_sha: sha };
+    }
+    return { state: "pending", head_sha: commits[0]?.sha ?? null };
   }
 
   /**
