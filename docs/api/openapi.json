@@ -973,6 +973,124 @@
         }
       }
     },
+    "/api/v1/items/{id}/commands": {
+      "post": {
+        "operationId": "items.command",
+        "summary": "Send one item command from the dashboard: an item command with its note (approve, reject, revise, retry, merge, restart and the others), a sentence (its words as note, for the controller's plain-words reader), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. Recorded as one app command request; Approve and Merge also answer their outcome, the item's state and the refusal, if any.",
+        "tags": [
+          "items"
+        ],
+        "x-permission": "owner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "proposal": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "seq": {
+                      "type": "integer"
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "work_item_id": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "applied",
+                        "already_done",
+                        "refused",
+                        "queued"
+                      ]
+                    },
+                    "state": {
+                      "type": "object"
+                    },
+                    "refusal": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "seq",
+                    "command",
+                    "work_item_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items": {
       "get": {
         "operationId": "items.list",

@@ -28,7 +28,7 @@ async function deps(): Promise<ApiDeps> {
 
 /**
  * A write route of each kind: the settings write, a task write (both writePost), a registry capability (tasks.create)
- * and the item commands route (commandsPost).
+ * and the item commands route (items.command, a registry path with an :id segment).
  */
 const ROUTES = ["/api/v1/settings", "/api/v1/tasks/done", "/api/v1/tasks", "/api/v1/items/wi_1/commands"];
 

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { NO_RESTART_COMMAND, RESTART_COMMAND, requestRestart, restartRefusal, restartReply, runHint } from "../src/core/restart.js";
 import type { Run, UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/core/types.js";
-import { type UiCommands, commandsPost, itemCommands, parseCommand } from "../src/ui/commands.js";
+import { type UiCommands, itemCommands, parseCommand } from "../src/ui/commands.js";
 import type { UiDeps } from "../src/ui/deps.js";
 import { HealthMonitor } from "../src/ui/health.js";
+import { respond } from "../src/ui/server.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
@@ -92,8 +93,8 @@ describe("factory restart <id> and the Restart app button store the same request
     const cli = await requestRestart({ store, user: ME, command: CMD, newKey: () => "app:cli-1" }, item.id);
     expect(cli.code).toBe(0);
     expect(cli.lines[0]).toContain(`stored \`factory restart\` for ${item.id} as ${ME}`);
-    const posted = await commandsPost(page(store, clock), item.id, {
-      host: "127.0.0.1:8080", origin: "http://127.0.0.1:8080", contentType: "application/json", csrfToken: "tok", body: JSON.stringify({ command: "restart" }),
+    const posted = await respond(page(store, clock), {
+      method: "POST", url: `/api/v1/items/${encodeURIComponent(item.id)}/commands`, host: "127.0.0.1:8080", origin: "http://127.0.0.1:8080", contentType: "application/json", csrfToken: "tok", body: JSON.stringify({ command: "restart" }),
     });
     expect(posted.status).toBe(202);
     const [b, a] = await store.listAppCommandRequestsForItem(item.id, 10);

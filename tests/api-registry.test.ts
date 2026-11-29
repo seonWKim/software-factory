@@ -8,7 +8,7 @@ import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
-import { DECLARATION_DIR, buildRegistry, clientText, declare, indexGaps, openApi, refuse } from "../src/api/registry.js";
+import { DECLARATION_DIR, buildRegistry, clientText, declare, indexGaps, openApi, refuse, registryMaxBody } from "../src/api/registry.js";
 import { integer, jsonObject, object, oneOf, optional, string } from "../src/api/schema.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -143,6 +143,50 @@ describe("the registry's write route", () => {
     expect(POST_ONLY).toContain("API registry capability");
     const { post } = await setup();
     expect((await post({ note: "x" }, { url: ECHO.path })).status).toBe(405);
+  });
+});
+
+describe("a path with a :name segment", () => {
+  /** Every (id, note) the fixture's path capability got, in order. */
+  const tagged: { id: string; note: string }[] = [];
+  const TAG = declare({
+    id: "fixture.tag", area: "fixture", description: "Tags a thing by its id.", permission: "owner", method: "POST", path: "/api/v1/things/:id/tag", max_body: 100, status: 202,
+    input: object({ id: string(), note: string() }),
+    output: object({ id: string(), note: string() }),
+    run: (_c, i) => (tagged.push(i), i),
+  });
+  const PATHED = buildRegistry([ECHO, SAVE, TAG]);
+
+  it("matches its URL, passes the raw segment as the input field of that name, and the path value replaces the body's", async () => {
+    const { post } = await setup(PATHED);
+    expect(await post({ note: "n" }, { url: "/api/v1/things/a%2Fb/tag" })).toEqual({ status: 202, value: { id: "a%2Fb", note: "n" } });
+    expect(await post({ id: "other", note: "m" }, { url: "/api/v1/things/t1/tag?x=1" })).toEqual({ status: 202, value: { id: "t1", note: "m" } });
+    expect(tagged).toEqual([{ id: "a%2Fb", note: "n" }, { id: "t1", note: "m" }]);
+    for (const url of ["/api/v1/things//tag", "/api/v1/things/t1/tag/x", "/api/v1/things/t1/tagx", "/api/v1/things/t1"]) {
+      expect((await post({ note: "x" }, { url })).status, url).toBe(405);
+    }
+    expect(tagged).toHaveLength(2);
+  });
+
+  it("takes its declared body limit and the guards' 413", async () => {
+    const { post } = await setup(PATHED);
+    expect(registryMaxBody(PATHED, "/api/v1/things/t1/tag")).toBe(100);
+    expect((await post({ note: "x".repeat(200) }, { url: "/api/v1/things/t1/tag" })).status).toBe(413);
+  });
+
+  it("is written as {name} with a path parameter in the OpenAPI document, and the client builds its URL with encodeURIComponent", () => {
+    const doc = openApi(PATHED) as { paths: Record<string, Record<string, { parameters?: unknown[]; requestBody: { content: { "application/json": { schema: { properties: object } } } }; responses: object }>> };
+    const op = doc.paths["/api/v1/things/{id}/tag"]!.post!;
+    expect(op.parameters).toEqual([{ name: "id", in: "path", required: true, schema: { type: "string" } }]);
+    expect(Object.keys(op.requestBody.content["application/json"].schema.properties)).toEqual(["note"]);
+    expect(Object.keys(op.responses)).toContain("202");
+    const client = clientText(PATHED);
+    expect(client).toContain("`/api/v1/things/${encodeURIComponent(input.id)}/tag`");
+    expect(typeErrors(client)).toEqual([]);
+  });
+
+  it("must name a required input field", () => {
+    expect(() => buildRegistry([{ ...TAG, path: "/api/v1/things/:key/tag" }])).toThrow(/:key/);
   });
 });
 

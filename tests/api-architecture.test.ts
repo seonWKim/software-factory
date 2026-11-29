@@ -152,6 +152,14 @@ describe("the ratchet of unregistered /api/v1 paths", () => {
     }
   });
 
+  it("holds the item commands path no more: items.command declares it, and CEILING is the list's length", () => {
+    expect(REGISTRY.capabilities.find((c) => c.id === "items.command")).toMatchObject({ method: "POST", permission: "owner", path: "/api/v1/items/:id/commands", max_body: 16 * 1024 });
+    expect(registryWrites(REGISTRY, "/api/v1/items/wi_1/commands")).toBe(true);
+    expect(UNREGISTERED).not.toContain("/api/v1/items/:param/commands");
+    expect(found).not.toContain("/api/v1/items/:param/commands");
+    expect(CEILING).toBe(UNREGISTERED.length);
+  });
+
   it("fails on a new hand-written path, and on a list grown past the ceiling; a declared path passes", () => {
     const route = 'const NEW_PATH = "/api/v1/fixture/new"; // a hand route; "/api/v1/in/comment" is not one';
     const page = "export const API = { thing: (id: string) => `/api/v1/things/${encodeURIComponent(id)}/parts?x=1` };";
