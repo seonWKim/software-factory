@@ -51,25 +51,23 @@ interface FactoryView {
   text: string;
   /** Stopped or failing: the states that get a page Notice. */
   notice: boolean;
-  /** The terminal command that fixes it, a secondary line under `text` (design-system/writing.md). */
-  command?: string;
+  /** What to do about it, in plain words on a second line under `text` (design-system/writing.md: no commands). */
+  next?: string;
 }
 
-/** The factory's Notice: its sentence, then "From a terminal: `command`" on a second line when it has one. */
+/** The factory's Notice: its sentence, then what to do on a second line when it has one. */
 function FactoryNotice({ view, tone }: { view: FactoryView; tone: FactoryView["tone"] }) {
-  if (!view.command) return <Notice tone={tone}>{view.text}</Notice>;
+  if (!view.next) return <Notice tone={tone}>{view.text}</Notice>;
   return (
     <Notice tone={tone}>
       <p>{view.text}</p>
-      <p>
-        {t("factory.fromTerminal")} <code className="font-mono text-xs break-all">{view.command}</code>
-      </p>
+      <p>{view.next}</p>
     </Notice>
   );
 }
 
 function factoryView(factory: FactoryState | null, now: number): FactoryView {
-  if (factory === null || factory.state === "stopped") return { tone: "bad", text: t("factory.stopped"), notice: true, command: "factory dev" };
+  if (factory === null || factory.state === "stopped") return { tone: "bad", text: t("factory.stopped"), notice: true, next: t("factory.startAgain") };
   const rev = shortRev(factory.rev);
   const target = shortRev(factory.target_rev);
   const updating = (text: string): FactoryView => ({ tone: "warn", text, notice: false });

@@ -142,7 +142,7 @@ export const health = {
   "pause.resume": "Resume now",
   "pause.title": "Claim pauses",
   "factory.stopped": "Factory stopped. No runs start.",
-  "factory.fromTerminal": "From a terminal:",
+  "factory.startAgain": "Start the factory again from a terminal.",
   "factory.running": "Running version {rev} · started {time}",
   "factory.building": "Building {target}; runs continue on {rev} meanwhile.",
   "factory.draining": "Updating to {target}: new runs are paused until the running process finishes its in-flight runs.",
