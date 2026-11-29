@@ -68,6 +68,7 @@ export const chat = {
   "chat.reason.error": "Something went wrong while answering.",
   "chat.reason.errorDetail": "Something went wrong while answering: {detail}",
   "chat.reason.other": "No reason was given.",
+  "chat.colTitle": "First question",
   "chat.colWhen": "Started",
   "chat.colOutcome": "Outcome",
   "chat.colReason": "Reason",
