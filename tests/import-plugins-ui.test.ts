@@ -163,6 +163,23 @@ describe("GET /api/v1/plugins/import", () => {
 });
 
 describe("POST /api/v1/plugins/import", () => {
+  it("is the declared capability plugins.import (owner, area plugins), with no hand-wired write route and the path off the unregistered list", async () => {
+    const { REGISTRY } = await import("../src/api/index.js");
+    const { registryWrites } = await import("../src/api/registry.js");
+    const { OWNER_WRITE_ROUTES } = await import("../src/ui/write-routes-owner.js");
+    const { UNREGISTERED } = await import("../src/api/unregistered.js");
+    const c = REGISTRY.capabilities.find((x) => x.id === "plugins.import");
+    expect(c).toMatchObject({ area: "plugins", permission: "owner", method: "POST", path: PATH });
+    expect(c!.description).not.toBe("");
+    expect(registryWrites(REGISTRY, PATH)).toBe(true);
+    const s = await setup();
+    expect(OWNER_WRITE_ROUTES.some((r) => r.matches(s.d, PATH))).toBe(false);
+    expect(UNREGISTERED).not.toContain(PATH);
+    const { readFeatureMap } = await import("../src/api/feature-map.js");
+    const areas = (readFeatureMap(REGISTRY, "/api/v1/feature-map/areas")!.value as { areas: { id: string; capabilities: string[] }[] }).areas;
+    expect(areas.find((a) => a.id === "plugins")?.capabilities).toContain("plugins.import");
+  });
+
   it("stores skills in ext_skill_refs and MCP servers as pending entries, as the page's factory user", async () => {
     home();
     const s = await setup();
@@ -609,9 +626,12 @@ describe("Plugins page: Import", () => {
     expect(rtl.within(table).queryByRole("button", { name: /Approve|Revoke/ })).toBeNull();
   });
 
-  it("without the page's token the Import button is off and a visible notice names the CLI command", async () => {
+  it("without the page's token the Import button is off with the page's off text as its title, no notice shows and no status names a CLI command", async () => {
     page({ ...PAGE, csrf_token: null });
-    await rtl.waitFor(() => expect((rtl.screen.getByRole("button", { name: "Import…" }) as HTMLButtonElement).disabled).toBe(true));
-    expect(rtl.screen.getAllByRole("status").map((n) => n.textContent).join(" ")).toContain("factory plugins import");
+    const button = () => rtl.screen.getByRole("button", { name: "Import…" }) as HTMLButtonElement;
+    await rtl.waitFor(() => expect(button().disabled).toBe(true));
+    expect(button().getAttribute("title")).toBe("This server cannot change plugins from the page.");
+    expect(document.body.textContent).not.toContain("Import is not available in the dashboard yet");
+    for (const status of rtl.screen.queryAllByRole("status")) expect(status.textContent ?? "").not.toMatch(/factory |npm run|in a terminal/);
   });
 });

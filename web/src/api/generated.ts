@@ -66,6 +66,11 @@ export type ItemsListOutput = { "as_of": string; "total": number; "items": Array
 /** The work items, ranked, with the list's facets and counts; filtered by state, stage, tier, run kind, unblocks, closed, words (q), task project and blocked_on (human: the items blocked on the owner). (GET /api/v1/items, permission read) */
 export const itemsList = (input: ItemsListInput): Promise<ItemsListOutput> => getJson<ItemsListOutput>("/api/v1/items" + query(input));
 
+export type PluginsImportInput = { "items": Array<{ "kind": "skill" | "mcp_server"; "source": "claude" | "codex"; "name": string }> };
+export type PluginsImportOutput = { "results": Array<{ "kind": "skill" | "mcp_server"; "source": "claude" | "codex"; "name": string; "outcome": "stored" | "updated" | "already_added" | "refused" | "not_found"; "rules": Array<string>; "line": string }>; "errors": Array<{ "source": string; "message": string }> };
+/** Import the named skills and MCP servers (1 to 500 items) the user-level Claude Code and Codex configs hold, as `factory plugins import`: the server scans again and stores each found item as a pointer (a skill's SKILL.md path and SHA-256, an MCP server's file, key and hash, pending), as the page's factory user. Each result is stored, updated, already_added, refused (with its scan rules; nothing stored) or not_found; errors names each source whose config did not parse. Starts, approves and grants nothing. 400 for an empty or over-long list; 403 when no factory user acts from the page. (POST /api/v1/plugins/import, permission owner) */
+export const pluginsImport = (token: string, input: PluginsImportInput, signal?: AbortSignal) => postJson<PluginsImportOutput & { error?: string }>("/api/v1/plugins/import", token, input, signal);
+
 export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
 export type SchedulesAddOutput = { "schedule": { [key: string]: unknown } };
 /** Store a new schedule; run_now true stores it due now. (POST /api/v1/schedules/add, permission owner) */

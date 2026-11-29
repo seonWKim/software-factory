@@ -8,8 +8,9 @@
 // added_by is the page's factory user (403 when there is none). Nothing is started, approved or granted. Each result's
 // `line` is plain words without the CLI's sha256 (design 11-plugin-import, 2026-11-16): "stored skill deploy from
 // codex". The page offers the sources and kinds it has labels for (PAGE_SOURCES, PAGE_KINDS); the CLI imports the
-// others. server.ts runs the request guards first: Host and the CSRF token for the read; Host, Origin, Content-Type,
-// CSRF token, body size and JSON for the write.
+// others. The write is the declared capability plugins.import (src/api/capabilities/plugins.ts), which the page and
+// `factory plugins import` call; the read is still hand-wired (read-routes.ts). server.ts runs the request guards
+// first: Host and the CSRF token for the read; Host, Origin, Content-Type, CSRF token, body size and JSON for the write.
 
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import { type ImportOutcome, importItem, importLine, isStored, sharedKeys } from "../import/import-plugins.js";
@@ -24,11 +25,11 @@ import { Withholder } from "./withhold.js";
 export const PLUGINS_IMPORT_PATH = "/api/v1/plugins/import";
 
 /** The most items one POST may name. */
-const MAX_ITEMS = 500;
+export const MAX_ITEMS = 500;
 
 /** The sources and kinds the page lists and imports. */
-const PAGE_SOURCES: readonly ImportSource[] = ["claude", "codex"];
-const PAGE_KINDS: readonly ImportKind[] = ["skill", "mcp_server"];
+export const PAGE_SOURCES: readonly ImportSource[] = ["claude", "codex"];
+export const PAGE_KINDS: readonly ImportKind[] = ["skill", "mcp_server"];
 
 /** What the browser names an item by: its kind, its source and its name (a skill's folder name). */
 interface ItemKey {
@@ -37,7 +38,7 @@ interface ItemKey {
   name: string;
 }
 
-const keyOf = (i: ItemKey): string => `${i.kind}\n${i.source}\n${i.name}`;
+export const keyOf = (i: ItemKey): string => `${i.kind}\n${i.source}\n${i.name}`;
 
 /**
  * Everything both user configs hold, under the owner's home folder: `~` as the Plugins page's skill folders resolve
@@ -89,8 +90,8 @@ function selection(body: unknown): ItemKey[] | string {
 /** An item's line for the page: importLine without the stored skill's sha256. */
 const pageLine = (r: ImportOutcome): string => (r.item.kind !== "mcp_server" && (r.outcome === "stored" || r.outcome === "updated") ? `${r.outcome} ${r.item.kind} ${r.item.name} from ${r.item.source}` : importLine(r));
 
-/** POST /api/v1/plugins/import, after the request guards: stores the selected items as the page's factory user. */
-export async function writePluginsImport(d: ApiDeps, p: UiPauses, body: unknown): Promise<ApiResult> {
+/** POST /api/v1/plugins/import (plugins.import), after the request guards: stores the selected items as the caller's factory user. */
+export async function writePluginsImport(d: Pick<ApiDeps, "store" | "scanner" | "clock">, p: Pick<UiPauses, "principal">, body: unknown): Promise<ApiResult> {
   const keys = selection(body);
   if (typeof keys === "string") return { status: 400, value: { error: keys } };
   const added_by = await p.principal();

@@ -41,7 +41,8 @@ import { Card, SUB_TITLE } from "../components/ui/card.js";
 // - Import (design 11-plugin-import): a dialog that lists, from GET /api/v1/plugins/import, the skills (Skills tab) or
 //   MCP servers (MCP and Tools tabs: tools come from MCP servers) of the user-level Claude Code and Codex configs, each
 //   with a checkbox; one already stored shows as imported and one a scan refuses shows its rules, neither selectable.
-//   Import posts the checked ones to POST /api/v1/plugins/import, as `factory plugins import`. While it runs the confirm
+//   Import posts the checked ones to the capability plugins.import (POST /api/v1/plugins/import), as `factory plugins
+//   import`. Without the page's token it is off, titled plugins.cannotWrite, with no notice. While it runs the confirm
 //   button says "Importing…" and is off; then the dialog stays open and lists each item's result (stored, already
 //   added, refused with its rules) until the owner closes it, and the stored rows show on the tab at once, marked New.
 // - The Skills tab lists the skill folders' skills and the imported ones, each with its source (Folder, Claude Code,
@@ -391,9 +392,8 @@ function Actions({ view, tab, report }: { view: PluginsView; tab: ListTab; repor
   const off = t("plugins.cannotWrite");
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="secondary" disabled={!canImport} onClick={() => setOpen("import")}>{t("plugins.import")}</Button>
+      <Button variant="secondary" disabled={!canImport} title={canImport ? undefined : off} onClick={() => setOpen("import")}>{t("plugins.import")}</Button>
       <Button variant="secondary" disabled={!canAdd} title={canAdd ? undefined : off} onClick={() => setOpen("add")}>{t("plugins.add")}</Button>
-      {!canImport && <div className="basis-full"><Notice tone="info">{t("plugins.importFromCli")}</Notice></div>}
       {open === "import" && view.csrf_token !== null && <ImportDialog tab={tab} token={view.csrf_token} report={report} onClose={() => setOpen(null)} />}
       {open === "add" && <AddDialog view={view} skills={skills} report={report} onClose={() => setOpen(null)} />}
     </div>

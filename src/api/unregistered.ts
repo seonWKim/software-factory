@@ -12,7 +12,7 @@ export const UNREGISTERED: readonly string[] = [
   "/api/v1/improve/run", "/api/v1/items/:param", "/api/v1/items/:param/changes", "/api/v1/items/:param/merge-check/recheck",
   "/api/v1/items/:param/runs/:param/transcript", "/api/v1/items/graph",
   "/api/v1/migrate", "/api/v1/model-credential", "/api/v1/notices", "/api/v1/overview", "/api/v1/packs/approvals",
-  "/api/v1/pauses", "/api/v1/pauses/resume", "/api/v1/plugins", "/api/v1/plugins/import", "/api/v1/projects",
+  "/api/v1/pauses", "/api/v1/pauses/resume", "/api/v1/plugins", "/api/v1/projects",
   "/api/v1/projects/delete", "/api/v1/projects/files/read", "/api/v1/projects/files/tree",
   "/api/v1/projects/files/write", "/api/v1/projects/folder", "/api/v1/proposals", "/api/v1/proposals/verdict",
   "/api/v1/queue", "/api/v1/routines", "/api/v1/rules", "/api/v1/rules/edit", "/api/v1/rules/entry",
@@ -20,4 +20,4 @@ export const UNREGISTERED: readonly string[] = [
   "/api/v1/screenshot", "/api/v1/session", "/api/v1/spend",
   "/api/v1/standing", "/api/v1/supervisor", "/api/v1/unreviewed-merges", "/api/v1/workers",
 ];
-export const CEILING = 58;
+export const CEILING = 57;

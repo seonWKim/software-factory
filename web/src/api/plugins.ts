@@ -1,8 +1,10 @@
 // The Plugins page: GET /api/v1/plugins, POST /api/v1/packs/approvals (postPackApproval: Approve and Revoke;
-// postPackAdd: Add) and /api/v1/plugins/import (getPluginsImport, which sends the token too; postPluginsImport: the Import dialog).
+// postPackAdd: Add) and /api/v1/plugins/import (getPluginsImport, which sends the token too; postPluginsImport: the
+// Import dialog, through the generated call of the capability plugins.import).
 
 import { t } from "../i18n/index.js";
 import { postJson } from "./client.js";
+import { type PluginsImportOutput, pluginsImport } from "./generated.js";
 import { API } from "./routes.js";
 
 /**
@@ -56,15 +58,8 @@ export interface PluginsImportView {
   errors: { source: string; message: string }[];
 }
 
-/** One selected item's outcome: stored, already added, refused (with its rules) or not found. */
-export interface ImportResult {
-  kind: ImportItem["kind"];
-  source: ImportItem["source"];
-  name: string;
-  outcome: "stored" | "already_added" | "refused" | "not_found";
-  rules: string[];
-  line: string;
-}
+/** One selected item's outcome (plugins.import): stored, updated, already added, refused (with its rules) or not found. */
+export type ImportResult = PluginsImportOutput["results"][number];
 
 /** The answer to an Add: the CLI's lines, `refused` when a scan refused an item. */
 export type PackWriteResult = { ok: true; lines: string[]; refused: boolean } | { ok: false; error: string };
@@ -90,12 +85,12 @@ export async function getPluginsImport(token: string): Promise<PluginsImportView
   return (await res.json()) as PluginsImportView;
 }
 
-/** POST /api/v1/plugins/import: stores the selected items, as `factory plugins import`. A refusal (400, 403) is `{ ok: false, error }`. */
+/** POST /api/v1/plugins/import (plugins.import): stores the selected items, as `factory plugins import`. A refusal (400, 403) is `{ ok: false, error }`. */
 export async function postPluginsImport(
   token: string,
   items: readonly Pick<ImportItem, "kind" | "source" | "name">[],
 ): Promise<{ ok: true; results: ImportResult[] } | { ok: false; error: string }> {
-  const r = await postJson<{ results?: ImportResult[]; error?: string }>(API.pluginsImport, token, { items: items.map(({ kind, source, name }) => ({ kind, source, name })) });
+  const r = await pluginsImport(token, { items: items.map(({ kind, source, name }) => ({ kind, source, name })) });
   if (r.ok) return { ok: true, results: r.value.results ?? [] };
   return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
 }
