@@ -9,6 +9,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
 import { type UiDeps, type UiResponse, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
+import { silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, issue, system, w1 } from "./helpers/store.js";
 import { LEASE, SECRET, ROUTES, get, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
 
@@ -102,8 +103,10 @@ describe("ui api: item commands POST (issue #227)", () => {
     const { d, store, items } = await setup(null);
     await refused(await post(d, items.approve.id, { command: "approve" }), 503, "no user_id");
     expect(JSON.parse((await post(d, items.approve.id, { command: "approve" })).body).error).toContain("ui.user_id");
+    // The route is the registry's, behind the pauses token (the same per-process value): with no commands wired, a 503.
     const { commands: _, ...unwired } = d;
-    await refused(await post(unwired, items.approve.id, { command: "approve" }), 503, "unwired");
+    const pauses = { principal: async () => ACTOR, authorize: async () => ({ allow: true as const }), csrfToken: TOKEN, log: silent };
+    await refused(await post({ ...unwired, pauses } as UiDeps, items.approve.id, { command: "approve" }), 503, "unwired");
     await nothingWritten(store);
   });
 

@@ -15,8 +15,8 @@ import type { ToolBroker } from "../src/interfaces/tool-broker.js";
 import { PackApprovalsStore, changeApproval } from "../src/packs/pack-approvals.store.js";
 import { PackEntriesStore } from "../src/packs/pack-entries.store.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { commandsPost } from "../src/ui/commands.js";
 import type { UiDeps } from "../src/ui/deps.js";
+import { respond } from "../src/ui/server.js";
 import { RunPassports } from "../src/worker/passports/run-passports.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
@@ -136,8 +136,9 @@ describe("the owner check", () => {
     const h = await setup();
     try {
       const it = await h.waiting();
-      const d = { store: h.store, commands: { actor: OWNER, source: "environment", token: "t" } } as unknown as UiDeps;
-      const posted = await commandsPost(d, it.id, {
+      const d = { store: h.store, scanner: cleanScanner, clock: h.clock, commands: { actor: OWNER, source: "environment", token: "t" } } as unknown as UiDeps;
+      const posted = await respond(d, {
+        method: "POST", url: `/api/v1/items/${encodeURIComponent(it.id)}/commands`,
         host: "127.0.0.1:4310", origin: "http://127.0.0.1:4310", contentType: "application/json", csrfToken: "t", body: JSON.stringify({ command: "approve" }),
       });
       expect(posted.status).toBe(202);

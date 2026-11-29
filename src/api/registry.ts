@@ -12,7 +12,7 @@ import type { ApiResult } from "../ui/api.js";
 import type { ServerDeps } from "../ui/server.js";
 import type { Withholder } from "../ui/withhold.js";
 import { FEATURE_MAP_PREFIX, isFeatureMapPath, readFeatureMap } from "./feature-map.js";
-import { type ObjectSchema, type Schema, fromQuery } from "./schema.js";
+import { type ObjectSchema, type Schema, fromQuery, object } from "./schema.js";
 
 /** Who may call a capability: anyone who can read the dashboard, or the owner. Declared, not yet enforced. */
 export type Permission = "read" | "owner";
@@ -41,12 +41,17 @@ export interface Capability<I, O> {
   description: string;
   permission: Permission;
   method: Method;
-  /** Under /api/v1/, outside the feature map's own paths. */
+  /**
+   * Under /api/v1/, outside the feature map's own paths. A `:name` segment matches any one segment of the URL and is
+   * read, still percent-encoded, into the input field of that name, replacing a query or body field of that name.
+   */
   path: string;
-  /** A GET reads it from the query parameters, a POST from the JSON body. */
+  /** A GET reads it from the query parameters, a POST from the JSON body, and both from the path's `:name` segments. */
   input: ObjectSchema<I>;
-  /** A POST's largest body in bytes, when it takes more than the write routes' 64 KB (images); a larger one is a 413. */
+  /** A POST's largest body in bytes, when it differs from the write routes' 64 KB (images, the item command's 16 KB); a larger one is a 413. */
   max_body?: number;
+  /** The status of an answer that is not a refusal: 200, or 202 for a request the controller still handles. */
+  status?: 200 | 202;
   output: Schema<O>;
   run(c: CapabilityCtx, input: I): O | Refusal | Promise<O | Refusal>;
 }
@@ -72,12 +77,17 @@ export interface RegistryDeps {
 
 const ID = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 
+/** The names of a declared path's `:name` segments, in order. */
+const pathFields = (path: string): string[] => path.split("/").filter((s) => s.startsWith(":")).map((s) => s.slice(1));
+
 /** The registry of these declarations; throws on a malformed id or path, or on two that clash. */
 export function buildRegistry(capabilities: readonly Declared[]): Registry {
   const ids = new Set<string>(), routes = new Set<string>();
   for (const c of capabilities) {
     if (!ID.test(c.id) || !c.id.startsWith(`${c.area}.`)) throw new Error(`capability ${c.id}: the id must be <area>.<name> in lowercase words`);
     if (!c.path.startsWith("/api/v1/") || isFeatureMapPath(c.path)) throw new Error(`capability ${c.id}: the path must be under /api/v1/, outside ${FEATURE_MAP_PREFIX}`);
+    const unread = pathFields(c.path).find((f) => !Object.hasOwn(c.input.fields, f) || c.input.fields[f]!.optional);
+    if (unread !== undefined) throw new Error(`capability ${c.id}: the path's :${unread} must be a required input field`);
     const route = `${c.method} ${c.path}`;
     if (ids.has(c.id) || routes.has(route)) throw new Error(`capability ${c.id}: its id or ${route} is declared twice`);
     ids.add(c.id);
@@ -86,7 +96,34 @@ export function buildRegistry(capabilities: readonly Declared[]): Registry {
   return { capabilities: [...capabilities].sort((a, b) => a.id.localeCompare(b.id)) };
 }
 
-const capabilityAt = (r: Registry, method: Method, path: string): Declared | undefined => r.capabilities.find((c) => c.method === method && c.path === path);
+/** A declared path's `:name` segments read from a URL path (raw, still percent-encoded), or null when it does not match. */
+function pathParams(declared: string, path: string): Record<string, string> | null {
+  const want = declared.split("/"), got = path.split("/");
+  if (want.length !== got.length) return null;
+  const params: Record<string, string> = {};
+  for (const [i, w] of want.entries()) {
+    const g = got[i]!;
+    if (w.startsWith(":") && g !== "") params[w.slice(1)] = g;
+    else if (w !== g) return null;
+  }
+  return params;
+}
+
+interface Match {
+  c: Declared;
+  params: Record<string, string>;
+}
+
+/** The capability of this method at this URL path: a path with no `:name` segment first, then the first pattern that matches. */
+function capabilityAt(r: Registry, method: Method, path: string): Match | undefined {
+  const exact = r.capabilities.find((c) => c.method === method && c.path === path);
+  if (exact) return { c: exact, params: {} };
+  for (const c of r.capabilities) {
+    const params = c.method === method && c.path.includes("/:") ? pathParams(c.path, path) : null;
+    if (params) return { c, params };
+  }
+  return undefined;
+}
 
 /** True when the registry answers this GET path: the feature map or a GET capability. */
 export function registryReads(r: Registry, path: string): boolean {
@@ -97,31 +134,38 @@ export function registryReads(r: Registry, path: string): boolean {
 export const registryWrites = (r: Registry, path: string): boolean => capabilityAt(r, "POST", path) !== undefined;
 
 /** The declared largest body of the POST capability at this path, or undefined (the write routes' own limit). */
-export const registryMaxBody = (r: Registry, path: string): number | undefined => capabilityAt(r, "POST", path)?.max_body;
+export const registryMaxBody = (r: Registry, path: string): number | undefined => capabilityAt(r, "POST", path)?.c.max_body;
+
+/** The raw input with the path's values over it: a path value replaces a query or body field of the same name. */
+function withParams(raw: unknown, params: Record<string, string>): unknown {
+  if (Object.keys(params).length === 0) return raw;
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { ...raw, ...params } : raw;
+}
 
 /** Parses the input, runs the capability and renders its answer through the Withholder by its output schema. */
-async function serve(c: Declared, d: ServerDeps, raw: unknown, w: Pick<Withholder, "plain">): Promise<ApiResult> {
-  const input = c.input.parse(raw);
+async function serve(m: Match, d: ServerDeps, raw: unknown, w: Pick<Withholder, "plain">): Promise<ApiResult> {
+  const { c } = m;
+  const input = c.input.parse(withParams(raw, m.params));
   if (!input.ok) return { status: 400, value: { error: input.error } };
   const result = await c.run({ d, now: d.clock.now() }, input.value);
   const text = async (v: string) => (await w.plain(v)).text;
   if (isRefusal(result)) return { status: result.status, value: { error: await text(result.error) } };
   const out = await c.output.render(result, text);
-  return out.ok ? { status: 200, value: out.value } : { status: 500, value: { error: `The capability's answer does not match its schema: ${out.error}` } };
+  return out.ok ? { status: c.status ?? 200, value: out.value } : { status: 500, value: { error: `The capability's answer does not match its schema: ${out.error}` } };
 }
 
 /** A GET the registry answers (registryReads): the feature map or a capability with its query as input. */
 export async function registryRead(r: Registry, d: ServerDeps, url: URL, w: Pick<Withholder, "plain">): Promise<ApiResult> {
   const map = readFeatureMap(r, url.pathname);
   if (map !== null) return map;
-  const c = capabilityAt(r, "GET", url.pathname);
-  return c ? serve(c, d, fromQuery(c.input, url.searchParams), w) : { status: 404, value: { error: "Not found." } };
+  const m = capabilityAt(r, "GET", url.pathname);
+  return m ? serve(m, d, fromQuery(m.c.input, url.searchParams), w) : { status: 404, value: { error: "Not found." } };
 }
 
 /** A POST capability's answer, after write-routes.ts's guards parsed the body. */
 export async function registryWrite(r: Registry, d: ServerDeps, path: string, body: unknown, w: Pick<Withholder, "plain">): Promise<ApiResult> {
-  const c = capabilityAt(r, "POST", path);
-  return c ? serve(c, d, body, w) : { status: 404, value: { error: "Not found." } };
+  const m = capabilityAt(r, "POST", path);
+  return m ? serve(m, d, body, w) : { status: 404, value: { error: "Not found." } };
 }
 
 /**
@@ -133,7 +177,7 @@ export async function callCapability(r: Registry, d: ServerDeps, id: string, inp
   const c = r.capabilities.find((x) => x.id === id);
   if (!c) return { status: 404, value: { error: `No feature ${id}.` } };
   if (c.method !== "GET") return { status: 405, value: { error: `${id} is a ${c.method} feature; only GET features are called here.` } };
-  return serve(c, d, input, w);
+  return serve({ c, params: {} }, d, input, w);
 }
 
 /**
@@ -145,21 +189,26 @@ export const API_VERSION = "1";
 
 const ERROR_BODY = { type: "object", properties: { error: { type: "string" } }, required: ["error"] };
 
+/** A declared path as OpenAPI writes it: each `:name` segment as `{name}`. */
+const openApiPath = (path: string): string => path.split("/").map((s) => (s.startsWith(":") ? `{${s.slice(1)}}` : s)).join("/");
+
 /** The OpenAPI 3.1 document of the registry's capabilities. */
 export function openApi(r: Registry): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const c of r.capabilities) {
+    const inPath = pathFields(c.path), fields = Object.entries(c.input.fields).filter(([name]) => !inPath.includes(name));
+    const parameters = inPath.map((name) => ({ name, in: "path", required: true, schema: c.input.fields[name]!.json() }));
     const io = c.method === "GET"
-      ? { parameters: Object.entries(c.input.fields).map(([name, s]) => ({ name, in: "query", required: !s.optional, schema: s.json() })) }
-      : { requestBody: { required: true, content: { "application/json": { schema: c.input.json() } } } };
-    (paths[c.path] ??= {})[c.method.toLowerCase()] = {
+      ? { parameters: [...parameters, ...fields.map(([name, s]) => ({ name, in: "query", required: !s.optional, schema: s.json() }))] }
+      : { ...(parameters.length > 0 && { parameters }), requestBody: { required: true, content: { "application/json": { schema: object(Object.fromEntries(fields)).json() } } } };
+    (paths[openApiPath(c.path)] ??= {})[c.method.toLowerCase()] = {
       operationId: c.id,
       summary: c.description,
       tags: [c.area],
       "x-permission": c.permission,
       ...io,
       responses: {
-        "200": { description: "OK", content: { "application/json": { schema: c.output.json() } } },
+        [String(c.status ?? 200)]: { description: c.status === 202 ? "Accepted" : "OK", content: { "application/json": { schema: c.output.json() } } },
         default: { description: "Refused", content: { "application/json": { schema: ERROR_BODY } } },
       },
     };
@@ -202,9 +251,19 @@ export function clientText(r: Registry): string {
   for (const c of r.capabilities) {
     const [In, Out] = [`${pascal(c.id)}Input`, `${pascal(c.id)}Output`];
     lines.push(`export type ${In} = ${c.input.ts()};`, `export type ${Out} = ${c.output.ts()};`, `/** ${c.description} (${c.method} ${c.path}, permission ${c.permission}) */`);
-    lines.push(c.method === "GET"
-      ? `export const ${camel(c.id)} = (input: ${In}): Promise<${Out}> => getJson<${Out}>(${JSON.stringify(c.path)} + query(input));`
-      : `export const ${camel(c.id)} = (token: string, input: ${In}, signal?: AbortSignal) => postJson<${Out} & { error?: string }>(${JSON.stringify(c.path)}, token, input, signal);`);
+    const inPath = pathFields(c.path);
+    if (inPath.length === 0) {
+      lines.push(c.method === "GET"
+        ? `export const ${camel(c.id)} = (input: ${In}): Promise<${Out}> => getJson<${Out}>(${JSON.stringify(c.path)} + query(input));`
+        : `export const ${camel(c.id)} = (token: string, input: ${In}, signal?: AbortSignal) => postJson<${Out} & { error?: string }>(${JSON.stringify(c.path)}, token, input, signal);`);
+    } else {
+      // The path's fields go into the URL, each through encodeURIComponent; the other fields are the query or the body.
+      const url = `\`${c.path.split("/").map((s) => (s.startsWith(":") ? `\${encodeURIComponent(input.${s.slice(1)})}` : s)).join("/")}\``;
+      const rest = `const { ${inPath.join(", ")}: _${inPath.join(", _")}, ...rest } = input;`;
+      lines.push(c.method === "GET"
+        ? `export const ${camel(c.id)} = (input: ${In}): Promise<${Out}> => { ${rest} return getJson<${Out}>(${url} + query(rest)); };`
+        : `export const ${camel(c.id)} = (token: string, input: ${In}, signal?: AbortSignal) => { ${rest} return postJson<${Out} & { error?: string }>(${url}, token, rest, signal); };`);
+    }
     lines.push("");
   }
   return lines.join("\n");

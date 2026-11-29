@@ -1,19 +1,20 @@
-// Item commands from the status page (design §9, issue #227): POST /api/v1/items/:id/commands records one app
-// command request (FactoryStore.recordAppCommandRequest) with the page's actor (`ui.user_id`, else on loopback the
-// CLI identity: compose.ts uiCommandsActor). Approve and Merge are answered while the request is handled (design
-// 09-dashboard-app, 2026-11-15): the owner check, then the controller's own store-only checks (core
+// Item commands from the status page (design §9, issue #227): POST /api/v1/items/:id/commands, the registry's
+// items.command capability (src/api/capabilities/items.ts, design 09-api-registry), records one app command request
+// (FactoryStore.recordAppCommandRequest) with the page's actor (`ui.user_id`, else on loopback the CLI identity:
+// compose.ts uiCommandsActor) through itemCommandSend. Approve and Merge are answered while the request is handled
+// (design 09-dashboard-app, 2026-11-15): the owner check, then the controller's own store-only checks (core
 // requestTransition); Approve is one conditional write, Merge writes nothing and answers "Merging…" until the
 // controller's next pass enters the merge queue. The response carries the item's state, or the refusal. The
 // controller does the rest (an approval's run, the merge itself); it authorizes and applies every other command, or
 // refuses it with a reply (design §4, app requests).
 //
-// Guards, in order, every refusal before any store write: Host (server.ts), then an Origin equal to the Host's own
-// http origin (403), Content-Type application/json (415), the per-process token in x-csrf-token (403, with code
-// "stale_csrf": STALE_CSRF, which the page retries once with a fresh token), a
-// an actor (503), a body of at most 16 KB (413), JSON (400), a known command with a valid note (400),
-// a known item (404). Success is 202 with the request's ID (Approve and Merge: also `outcome` and `state`). GET /api/v1/session hands out the token behind the
-// same Host guard. The item API's `commands` (each with the viewer's `allowed` and `reason`), `replies`, `spec` and
-// `merge` fields are built here too.
+// The route's guards are write-routes.ts's, every refusal before any store write: Host (server.ts), Origin (403),
+// Content-Type (415), the per-process token in x-csrf-token (403 with code "stale_csrf": STALE_CSRF, which the page
+// retries once with a fresh token), a body of at most 16 KB (413), JSON (400), the declared input (400); then here an
+// actor (503), a known command with a valid note (400), a known item (404). Success is 202 with the request's ID
+// (Approve and Merge: also `outcome` and `state`). GET /api/v1/session hands out the token behind the same Host guard.
+// The item API's `commands` (each with the viewer's `allowed` and `reason`), `replies`, `spec` and `merge` fields are
+// built here too.
 // `merge` (design §9, the Merge button) is an app command beside the item commands, with no note: the local merge
 // of `factory merge` for a local item, the PR's merge on the forge for any other.
 // `restart` (design 09-dashboard-item-commands, the Restart app button) is an app command with no note too: on a
@@ -45,7 +46,6 @@ import type { AppCommandRequest } from "../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../shared/command-notes.js";
 import type { UiDeps } from "./deps.js";
 import type { Pending } from "./priority.js";
-import { csrfMatches } from "./settings-api.js";
 import { Withholder } from "./withhold.js";
 
 /** What the commands route needs beside the store. Built once per UI process (compose.ts buildUiParts). */
@@ -72,8 +72,6 @@ export interface UiCommands {
   restart?: boolean;
 }
 
-/** The largest commands body read. A command and a 2000-character note fit well inside it. */
-export const MAX_COMMAND_BODY = 16 * 1024;
 /** The longest note a command takes. */
 export const MAX_NOTE = 2000;
 /** The replies the item API lists: the newest this many of the item's requests. */
@@ -95,23 +93,6 @@ const NO_NOTE: readonly AppCommand[] = [MERGE_COMMAND, RESTART_COMMAND];
 /** Commands that need text: the reason or the feedback. */
 const NEEDS_TEXT: readonly AppCommand[] = ["reject", "revise"];
 
-const PATH = /^\/api\/v1\/items\/([^/]+)\/commands$/;
-
-/** The item id in a commands path (raw, still percent-encoded), or null for any other path. */
-export function commandsPathId(rawUrl: string | undefined): string | null {
-  const path = (rawUrl ?? "/").split(/[?#]/, 1)[0]!;
-  return PATH.exec(path)?.[1] ?? null;
-}
-
-export interface CommandsRequest {
-  host: string | undefined;
-  origin?: string | undefined;
-  contentType?: string | undefined;
-  csrfToken?: string | undefined;
-  body?: string | undefined;
-  bodyTooLarge?: boolean;
-}
-
 export interface CommandsResult {
   status: number;
   value: unknown;
@@ -126,11 +107,6 @@ const COMMANDS_OFF = "Commands are off: this server is not on loopback, so it ne
 export const STALE_CSRF = "stale_csrf";
 /** The 403 for a missing or stale x-csrf-token, on every write route; the only 403 that carries a code. */
 export const staleCsrf = (): CommandsResult => ({ status: 403, value: { error: "Missing or stale x-csrf-token; reload the page.", code: STALE_CSRF } });
-
-/** The Content-Type's media type, lowercased, without parameters. */
-function mediaType(value: string | undefined): string {
-  return (value ?? "").split(";", 1)[0]!.trim().toLowerCase();
-}
 
 /** A proposal's Confirm all and Cancel: the page's requests that name a stored proposal by its ID. */
 const PROPOSAL_REQUESTS: readonly string[] = [CONFIRM_COMMAND, CANCEL_APP_COMMAND];
@@ -169,40 +145,9 @@ export function parseCommand(body: unknown): PageRequest | { error: string } {
 }
 
 /**
- * POST /api/v1/items/:id/commands after the Host check (server.ts). `rawId` is the path's id, still encoded.
- * Writes at most one app_command_requests row, and only after every check passed.
- */
-export async function commandsPost(d: UiDeps, rawId: string, req: CommandsRequest): Promise<CommandsResult> {
-  const own = `http://${(req.host ?? "").trim().toLowerCase()}`;
-  if (req.origin === undefined || req.origin.trim().toLowerCase() !== own) return err(403, "Origin must be this page's own origin.");
-  if (mediaType(req.contentType) !== "application/json") return err(415, "Content-Type must be application/json.");
-  const c = d.commands;
-  const off = err(503, COMMANDS_OFF);
-  if (!c) return off;
-  if (!csrfMatches(c.token, req.csrfToken)) return staleCsrf();
-  if (c.actor === null) return off;
-  if (req.bodyTooLarge || Buffer.byteLength(req.body ?? "", "utf8") > MAX_COMMAND_BODY) return err(413, "The body is too large.");
-  let body: unknown;
-  try {
-    body = JSON.parse(req.body ?? "");
-  } catch {
-    return err(400, "The body must be JSON.");
-  }
-  let id: string;
-  try {
-    id = decodeURIComponent(rawId);
-  } catch {
-    // The body's own error comes first, as before: a bad body is a 400 whatever the path's id.
-    const parsed = parseCommand(body);
-    return "error" in parsed ? err(400, parsed.error) : err(404, "No such work item.");
-  }
-  return itemCommandSend(d, id, body);
-}
-
-/**
  * One item command request after the route's guards (Origin, Content-Type, token, body size): the body checked by
  * parseCommand, the item looked up, then one app_command_requests row and, for Approve and Merge, applyNow's owner
- * check and transition. commandsPost and the chat's chat.command capability (design 04-chat-commands) both end here,
+ * check and transition. The items.command and chat.command capabilities (design 04-chat-commands) both end here,
  * so a button in the chat sends exactly what the item page and a typed command send.
  */
 export async function itemCommandSend(d: UiDeps, id: string, body: unknown): Promise<CommandsResult> {
