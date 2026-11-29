@@ -1,13 +1,11 @@
 // One rerun of failing test files in a merge-check run (fake sandbox).
 
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { WorkerId } from "../src/core/types.js";
 import { MODE_KEY, SELECTION_ACTOR, type SelectionRecord, cleanCursor } from "../src/core/test-selection.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
-import { setup } from "./helpers/merge-record.js";
 
 // A failing check list whose output names failing test files reruns only those files once, with the same command
 // (design §4). A passing rerun is green, listing the flaky tests, and the list goes on; a failing rerun, one that
@@ -119,4 +117,3 @@ describe("merge check run: one rerun of the failing test files (fake sandbox)", 
     expect(ui.outcome).toMatchObject({ data: { result: "red", command: "npm run check:responsive" } });
   });
 });
-

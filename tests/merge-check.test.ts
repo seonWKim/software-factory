@@ -3,7 +3,6 @@
 // update run at once on a conflict, keyed as GitHub's change_unmergeable path is. Real git repos for the git side;
 // a counting sandbox for the call counts.
 
-
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +14,7 @@ import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { Sandbox } from "../src/interfaces/sandbox.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
-import { config, fakeRepoLookup, prompts } from "./helpers/fakes/config.js";
+import { config, fakeRepoLookup } from "./helpers/fakes/config.js";
 import { issue, system } from "./helpers/store.js";
 import { PR, git, repos, pushBranch, pushBase, readyItem, setup, updates, checkoutState, counted } from "./helpers/merge-record.js";
 
@@ -177,7 +176,6 @@ describe("merge check: caching, throttling and the update run", () => {
   });
 });
 
-
 describe("merge check: composition", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -201,6 +199,3 @@ describe("merge check: composition", () => {
     }
   });
 });
-
-// The UI check at merge (design §4, issue: run check:responsive at merge, not in the sandbox): a merge-check run whose
-// merged result changes a path under `repo.ui_check.paths` runs `repo.ui_check.command` after the install command and

@@ -1,12 +1,10 @@
 // The merge-check run's UI check and its failing-check output (fake sandbox).
 
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
-import { git, setup } from "./helpers/merge-record.js";
 
 // The UI check at merge (design §4, issue: run check:responsive at merge, not in the sandbox): a merge-check run whose
 // merged result changes a path under `repo.ui_check.paths` runs `repo.ui_check.command` after the install command and
@@ -166,7 +164,3 @@ describe("merge check run: a failing check names its tests and keeps the output 
     expect(data.failing_tests).toContain("tests/t0.test.ts > suite > case 0");
   });
 });
-
-// A failing check list whose output names failing test files reruns only those files once, with the same command
-// (design §4). A passing rerun is green, listing the flaky tests, and the list goes on; a failing rerun, one that
-// cannot start, or a failure naming no test file stays red with the first failure. The install command and the UI

@@ -1,15 +1,12 @@
 // The project's Node and JDK versions in a merge-check run (fake sandbox, fake runtime).
 
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { build } from "../src/compose.js";
 import { NODE_PROBE, offNode, onNode } from "../src/worker/runs/merge-check/node-version.js";
 import { JDK_PROBE } from "../src/worker/runs/merge-check/jdk-version.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
-import { git, commit, setup } from "./helpers/merge-record.js";
 
 // Install and checks run on the project's Node major (.nvmrc, else package.json engines), as CI does, not on the
 // worker's own Node. The runtime lookup is the fake sandbox's reply to the probe command: no Node is installed and no
@@ -182,8 +179,3 @@ describe("merge check run: the project's Node version (fake sandbox, fake runtim
     expect(detail).toContain("found no JDK");
   });
 });
-
-// End to end over a real git repo (as tests/merge-queue-flow.test.ts). A local change to web/ whose merged commit fails
-// the UI check while `main` alone passes it leaves the merge queue, `main` does not move, the item's thread names the
-// check, and the item goes back to implement as a loop with the output tail kept. When `main` alone fails it too (red
-// main, design 03-risk), no change is blamed: the entries stay queued and are not checked again until `main` moves,

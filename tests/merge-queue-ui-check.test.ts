@@ -1,4 +1,3 @@
-
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,9 +17,9 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
-import { newStore, system } from "./helpers/store.js";
+import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
-import { git, commit } from "./helpers/merge-record.js";
+import { git } from "./helpers/merge-record.js";
 
 // End to end over a real git repo (as tests/merge-queue-flow.test.ts). A local change to web/ whose merged commit fails
 // the UI check while `main` alone passes it leaves the merge queue, `main` does not move, the item's thread names the
@@ -207,4 +206,3 @@ describe("merge queue: a failing UI check (real git)", { timeout: 120_000 }, () 
     expect(await checks()).toBeGreaterThan(before);
   });
 });
-

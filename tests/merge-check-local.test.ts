@@ -7,7 +7,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { config } from "./helpers/fakes/config.js";
 import { system } from "./helpers/store.js";
-import { PR, commit, readyItem, setup, updates, LocalSandbox, localItem } from "./helpers/merge-record.js";
+import { PR, readyItem, setup, updates, LocalSandbox, localItem } from "./helpers/merge-record.js";
 
 describe("merge check: a local item (no PR)", () => {
   it("a conflict with the moved local base starts one automatic resolve run, with no update run and no comment", async () => {
