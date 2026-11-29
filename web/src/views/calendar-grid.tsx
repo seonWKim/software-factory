@@ -77,18 +77,32 @@ const AGENT_DOT = "bg-current text-pill-info-fg";
 
 /**
  * An agent entry (a schedule's run or next slot) as a chip: the time, the Badge (level info) and the title, with the
- * "Next run" label on the next slot. It opens the same details as any chip, which offer no Edit and no Delete.
+ * "Next run" label on the next slot. `wrap` (Week, a day's list) puts the title under the time line; else (Month) it is
+ * one 24px line like every other Month chip, so a cell's three chips fit its `h-28` and "+N more" is not cut: the time
+ * out of sight below `lg` and "Next run" out of sight (both stay in the chip's text and its details). It opens the same
+ * details as any chip, which offer no Edit and no Delete.
  */
 function AgentChip({ event, showSource, wrap }: { event: CalendarEvent; showSource: boolean; wrap: boolean }) {
+  const next = event.next === true ? <span className={wrap ? "truncate" : "sr-only"}>{t("calendarPage.nextRun")}</span> : null;
+  if (!wrap) {
+    return (
+      <EventButton event={event} showSource={showSource} className="items-center gap-1.5 px-1.5 text-xs hover:bg-surface-2 aria-expanded:bg-surface-2">
+        <span className="shrink-0 text-text-2 tabular-nums max-lg:sr-only">{event.time}</span>
+        <Badge level="info">{t("calendarPage.agentBadge")}</Badge>
+        {next}
+        <span data-raw className="min-w-0 flex-1 truncate font-medium text-text-1">{titleOf(event)}</span>
+      </EventButton>
+    );
+  }
   return (
-    <EventButton event={event} showSource={showSource} className={cn("gap-1.5 px-1.5 text-xs hover:bg-surface-2 aria-expanded:bg-surface-2", wrap ? "items-start py-1" : "items-center")}>
+    <EventButton event={event} showSource={showSource} className="items-start gap-1.5 px-1.5 py-1 text-xs hover:bg-surface-2 aria-expanded:bg-surface-2">
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5 text-text-2">
-          <span className={cn("tabular-nums", !wrap && "max-lg:sr-only")}>{event.time}</span>
+          <span className="tabular-nums">{event.time}</span>
           <Badge level="info">{t("calendarPage.agentBadge")}</Badge>
-          {event.next === true && <span className="truncate">{t("calendarPage.nextRun")}</span>}
+          {next}
         </span>
-        <span data-raw className={cn(wrap ? CHIP_TITLE : "block truncate", "font-medium text-text-1")}>{titleOf(event)}</span>
+        <span data-raw className={cn(CHIP_TITLE, "font-medium text-text-1")}>{titleOf(event)}</span>
       </span>
     </EventButton>
   );

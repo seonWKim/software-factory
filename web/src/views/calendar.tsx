@@ -9,8 +9,9 @@ import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { CARD_TITLE, Card } from "../components/ui/card.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { t } from "../i18n/index.js";
+import { readStoredChoice, useStoredChoice, writeStoredChoice } from "../lib/stored-choice.js";
 import { useUrlParam } from "../lib/url-param.js";
-import { SchedulesTab } from "./schedules.js";
+import { NewScheduleDialog, SchedulesTab } from "./schedules.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
@@ -31,8 +32,9 @@ import { MonthGrid, WeekDays } from "./calendar-grid.js";
 // grid still shows the owner's own events, no day shaded, under an info note that links to the Integrations tab of
 // Settings. New event (the toolbar's last button, primary) and a click on a day's empty area open the shared dialog
 // (calendar-event-dialog.tsx); a local event's details offer Edit and Delete (calendar-event.tsx) through
-// CalendarActionsContext, so no props reach the grids.
-// A second SegmentedControl, All / Human / Agent (All on load), filters the entries shown, in the page only: Human hides
+// CalendarActionsContext, so no props reach the grids. With the Agent filter the primary button is New schedule instead,
+// the Schedules tab's Dialog (NewScheduleDialog) starting at Asks an agent; the grid rereads once it closes.
+// A second SegmentedControl, All / Human / Agent (All on a first visit), filters the entries shown, in the page only: Human hides
 // the agent entries (a schedule's runs and next slot), Agent hides the owner's and the calendars' events.
 // Sync (shown once a calendar is connected) and the note's "Sync these days" post one request to sync every calendar
 // for the days shown (POST /api/v1/calendar/sync); both show "Syncing…", disabled, until the request is done (the
@@ -225,11 +227,24 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-/** The Calendar page: a Calendar | Schedules switch starts the toolbar row; the tab is `?tab=schedules` in the URL, Calendar the default. */
+const TAB_KEY = "sf.calendar.tab";
+const VIEW_KEY = "sf.calendar.view";
+const FILTER_KEY = "sf.calendar.filter";
+
+/**
+ * The Calendar page: a Calendar | Schedules switch starts the toolbar row; the tab is `?tab=schedules` in the URL.
+ * The URL wins; with no tab in it the page opens on the tab last chosen in this browser, Calendar on a first visit.
+ * Week | Month and All | Human | Agent come back the same way (local storage); the period always opens on today.
+ */
 export function CalendarPage() {
   const [param, setParam] = useUrlParam("tab", (v) => v === "schedules");
-  const tab: Tab = param === "schedules" ? "schedules" : "calendar";
-  const switcher = <SegmentedControl label={t("calendarTabs.label")} options={TABS} value={tab} onChange={(id) => setParam(id === "schedules" ? id : null)} />;
+  const [tab, setTab] = useState<Tab>(() => param === "schedules" ? "schedules" : readStoredChoice(TAB_KEY, TABS.map((x) => x.id), "calendar"));
+  const choose = (id: Tab) => {
+    setTab(id);
+    setParam(id === "schedules" ? id : null);
+    writeStoredChoice(TAB_KEY, id);
+  };
+  const switcher = <SegmentedControl label={t("calendarTabs.label")} options={TABS} value={tab} onChange={choose} />;
   return (
     <>
       <PageHeader title={t("page.calendar")} />
@@ -239,8 +254,8 @@ export function CalendarPage() {
 }
 
 function CalendarTab({ switcher }: { switcher: ReactNode }) {
-  const [view, setView] = useState<View>("week");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [view, setView] = useStoredChoice<View>(VIEW_KEY, VIEWS.map((x) => x.id), "week");
+  const [filter, setFilter] = useStoredChoice<Filter>(FILTER_KEY, FILTERS.map((x) => x.id), "all");
   const [focus, setFocus] = useState(() => new Date());
   const label = heading(view, period(view, focus));
   const shown = shownDays(view, period(view, focus));
@@ -248,6 +263,9 @@ function CalendarTab({ switcher }: { switcher: ReactNode }) {
   const v = q.data;
   const s = useSyncDays(iso(shown.from), iso(shown.to), v, q.refetch);
   const [dialog, setDialog] = useState<EventDialogTarget | null>(null);
+  // The Agent filter's primary action: New schedule, starting at Asks an agent (an agent entry is a schedule's run, never an event).
+  const [newSchedule, setNewSchedule] = useState(false);
+  const newButton = useRef<HTMLButtonElement>(null);
   const refetch = q.refetch;
   const actions = useMemo(() => ({ newOn: (date: string) => setDialog({ kind: "new", date }), edit: (event: CalendarEvent) => setDialog({ kind: "edit", event }), refetch }), [refetch]);
   return (
@@ -273,10 +291,17 @@ function CalendarTab({ switcher }: { switcher: ReactNode }) {
         <h2 aria-live="polite" className={cn(CARD_TITLE, "min-w-0 tabular-nums")}>{label}</h2>
         <span className="ml-auto flex items-center gap-1">
           {v !== undefined && v.calendar.length > 0 && <SyncIconButton s={s} />}
-          <Button variant="primary" onClick={() => setDialog({ kind: "new", date: iso(new Date()) })}>
-            <Plus aria-hidden className="size-4" />
-            {t("calendarPage.newEvent")}
-          </Button>
+          {filter === "agent" ? (
+            <Button ref={newButton} variant="primary" data-capture-open="new-agent-schedule" onClick={() => setNewSchedule(true)}>
+              <Plus aria-hidden className="size-4" />
+              {t("schedules.new")}
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={() => setDialog({ kind: "new", date: iso(new Date()) })}>
+              <Plus aria-hidden className="size-4" />
+              {t("calendarPage.newEvent")}
+            </Button>
+          )}
         </span>
       </div>
     </PageToolbar>
@@ -284,6 +309,7 @@ function CalendarTab({ switcher }: { switcher: ReactNode }) {
     <Card label={label}>
       {q.isError ? <ErrorNote error={q.error} /> : !v ? <Loading rows={3} label="loading.calendar" onRetry={() => void q.refetch()} /> : <Events v={v} view={view} label={label} month={iso(focus).slice(0, 7)} s={s} filter={filter} />}
     </Card>
+    {newSchedule && <NewScheduleDialog action="agent" returnFocusTo={newButton} onClose={() => { setNewSchedule(false); void refetch(); }} />}
     {dialog !== null && v !== undefined && <EventDialog target={dialog} zone={v.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} onClose={() => setDialog(null)} onSaved={refetch} />}
     </CalendarActionsContext.Provider>
   );
