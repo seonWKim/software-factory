@@ -297,7 +297,7 @@ export const CHAT_BOT = "@software-factory";
 export function chatHelpReply(may: (w: CommandWho) => boolean, state: CommandState | null): string {
   const lines: string[] = [];
   for (const c of COMMAND_TABLE) {
-    if (c.edge || !may(c.who) || c.group === "schedule") continue;
+    if (c.edge || !may(c.who) || c.group === "schedule" || c.chat_args === "no_chat") continue;
     if (c.chat_args === "request" && state !== null) continue;
     if (c.item && (c.name !== "merge" || (state?.phase !== "merge_pending" && !state?.merge_check))) continue;
     lines.push(`- \`${c.chat}\`: ${c.does}.`);

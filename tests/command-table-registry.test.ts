@@ -10,8 +10,10 @@ import { REGISTRY } from "../src/api/index.js";
  */
 const NOT_BY_NAME: Readonly<Record<string, string | null>> = { "task add": "tasks.create", "task create": null, "task list": null };
 
-/** The capability an entry maps to: `<noun> <verb>` is `<noun>s.<verb>` (`schedule list` is `schedules.list`). */
+/** The capability an entry maps to: the one it declares, else `<noun> <verb>` is `<noun>s.<verb>` (`schedule list` is `schedules.list`). */
 const capabilityOf = (name: string): string | null => {
+  const declared = COMMAND_TABLE.find((c) => c.name === name)?.capability;
+  if (declared !== undefined) return declared;
   if (name in NOT_BY_NAME) return NOT_BY_NAME[name]!;
   const [noun, ...verb] = name.split(" ");
   return verb.length === 0 ? null : `${noun}s.${verb.join("-")}`;

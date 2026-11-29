@@ -1,6 +1,6 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
-// feature-map read tools and call_feature, and add_task, the one write a chat turn may make, which chatTurn calls
-// itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
+// feature-map read tools and call_feature, and the chat's two writes, add_task and plugins_import, which chatTurn
+// calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
 // factory tools is kept here. call_feature answers live data from any GET capability through an injected caller, cut
 // to CALL_FEATURE_ROWS rows per list and refused over CALL_FEATURE_MAX_CHARS. core/ imports only core/ and interfaces/,
@@ -9,6 +9,10 @@
 // every result (src/core/chat-agent.ts). add_task parses quick-add words as `factory task add` and tasks.create do and
 // stores the task with the store's addTask under `tk_<turn id>`, so a turn sent again adds nothing new; it is the
 // table's `task add` through authorizeWrite (design 08-permissions): held in ask_all, run in ask_irreversible and full.
+// plugins_import takes the CLI's selection (items, sources, kinds, from, dry_run) and finds it through an injected
+// PluginImport, which chat.send binds to src/import/import-plugins.ts chatPluginImport (core/ cannot import it); a dry
+// run answers what it found and stores nothing; any other call is the table's `plugins import` through authorizeWrite,
+// held in ask_all and ask_irreversible (it is not reversible) and run in full, and stores through plugins.import.
 // A tool call that names a command of the command table (`task_done`, `merge`) is an agent write in a chat turn: the
 // permission gate refuses it in every mode, and the owner types the command instead.
 
@@ -16,7 +20,7 @@ import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../interfaces/tool-broker.js";
 import type { RunId, UserId, WorkItemId } from "./types.js";
-import { CHAT_ADD_TASK, authorizeWrite, permissionGate } from "./authorize.js";
+import { CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "./command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
@@ -42,7 +46,7 @@ function chatToolCommand(name: string): TableCommand | null {
   return COMMAND_TABLE.find((c) => c.name === name || c.name.replaceAll(" ", "_") === name) ?? null;
 }
 
-/** The gate's answer to a chat tool call that names a command: refused, even in `full` (no mode lets an agent write from a chat turn but add_task). */
+/** The gate's answer to a chat tool call that names a command: refused, even in `full` (no mode lets an agent write from a chat turn but the chat's two writes, which chatTurn runs itself). */
 function chatWriteRefusal(c: TableCommand): ToolResult | null {
   const gate = permissionGate({ mode: "full", reversible: c.reversible, origin: "agent", in_chat_turn: true });
   return gate.outcome === "refuse" ? { ok: false, error_code: gate.reason, message: `${c.name} is a command, and an agent runs no command from a chat turn. Type \`factory ${c.name}\` instead.` } : null;
@@ -231,11 +235,22 @@ export class ChatToolBroker implements ToolBroker {
   }
 }
 
-/** The store methods add_task needs: the task write and the permission gate's mode and rows. */
-export type ChatTaskStore = Pick<FactoryStore, "addTask" | "listSettingOverrides" | "holdWrite" | "recordAgentWrite">;
-const TASK_METHODS = ["addTask", "listSettingOverrides", "holdWrite", "recordAgentWrite"] as const;
-/** True when the store can back add_task (chat.send passes the full store; the eval's throwaway store cannot). */
-export const canAddTask = (store: object): store is ChatTaskStore => TASK_METHODS.every((m) => typeof (store as Record<string, unknown>)[m] === "function");
+/** The store methods the chat's writes go through the permission gate with: its mode and rows. */
+export type ChatGateStore = Pick<FactoryStore, "listSettingOverrides" | "holdWrite" | "recordAgentWrite">;
+/** The store methods add_task needs: the task write and the permission gate's. */
+export type ChatTaskStore = ChatGateStore & Pick<FactoryStore, "addTask">;
+const GATE_METHODS = ["listSettingOverrides", "holdWrite", "recordAgentWrite"] as const;
+const hasMethods = (store: object, methods: readonly string[]): boolean => methods.every((m) => typeof (store as Record<string, unknown>)[m] === "function");
+/** True when the store can back the gate (chat.send passes the full store; the eval's throwaway store cannot). */
+export const canGate = (store: object): store is ChatGateStore => hasMethods(store, GATE_METHODS);
+/** True when the store can back add_task. */
+export const canAddTask = (store: object): store is ChatTaskStore => canGate(store) && hasMethods(store, ["addTask"]);
+
+/** A chat tool that writes, which chatTurn runs itself: its descriptor and its call. */
+export interface ChatWriteTool {
+  descriptor: ToolDescriptor;
+  call(args: unknown): Promise<ToolResult>;
+}
 
 /** Who a chat-added task is created by, and who its gate row names: the chat agent. */
 export const CHAT_ACTOR = "service:chat" as UserId;
@@ -244,9 +259,7 @@ export const CHAT_ACTOR = "service:chat" as UserId;
 export interface AddedTask { id: string; title: string }
 
 /** add_task for one chat turn: its descriptor, its call, and the task it stored (null until one is). */
-export interface AddTaskTool {
-  descriptor: ToolDescriptor;
-  call(args: unknown): Promise<ToolResult>;
+export interface AddTaskTool extends ChatWriteTool {
   added(): AddedTask | null;
 }
 
@@ -287,6 +300,102 @@ export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScann
       }
     },
     added: () => added,
+  };
+}
+
+/** One plugin item as plugins.import names it: its kind, its source and its name (a skill's folder name). */
+export interface PluginItem { kind: string; source: string; name: string }
+/** One stored item's result, as plugins.import answers it, with its plain line. */
+export interface PluginResult extends PluginItem { outcome: "stored" | "updated" | "already_added" | "refused" | "not_found"; line: string }
+/** The CLI's selection, as plugins_import takes it: absent fields take the selection's defaults. */
+export interface PluginSelectionInput { items?: PluginItem[]; sources?: string[]; kinds?: string[]; from?: string }
+
+/**
+ * The plugin import plugins_import runs, injected (chat.send binds src/import/import-plugins.ts chatPluginImport):
+ * `find` scans the selection and writes nothing (each found item with its line; `missing`, the named items not
+ * found; `refuse`, a selection it does not take), `store` stores items through plugins.import, each result in order.
+ */
+export interface PluginImport {
+  find(sel: PluginSelectionInput): Promise<{ found: (PluginItem & { line: string })[]; missing: PluginItem[]; errors: string[] } | { refuse: string }>;
+  store(items: readonly PluginItem[]): Promise<{ results: PluginResult[]; errors: string[] }>;
+}
+
+const stringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x !== "");
+const pluginItemList = (v: unknown): v is PluginItem[] =>
+  Array.isArray(v) && v.every((i) => isRecord(i) && ["kind", "source", "name"].every((f) => typeof i[f] === "string" && i[f] !== ""));
+
+/** plugins_import's input as the selection and its dry_run, or why it is not one. */
+function pluginSelection(args: unknown): { sel: PluginSelectionInput; dry_run: boolean } | string {
+  const a = isRecord(args) ? args : {};
+  if (a.items !== undefined && !pluginItemList(a.items)) return "items must be a list of { kind, source, name }";
+  if (a.sources !== undefined && !stringList(a.sources)) return "sources must be a list of source names";
+  if (a.kinds !== undefined && !stringList(a.kinds)) return "kinds must be a list of kinds";
+  if (a.from !== undefined && (typeof a.from !== "string" || a.from === "")) return "from must be a folder's path";
+  if (a.dry_run !== undefined && typeof a.dry_run !== "boolean") return "dry_run must be true or false";
+  const sel: PluginSelectionInput = {
+    ...(a.items !== undefined && { items: a.items as PluginItem[] }), ...(a.sources !== undefined && { sources: a.sources as string[] }),
+    ...(a.kinds !== undefined && { kinds: a.kinds as string[] }), ...(typeof a.from === "string" && { from: a.from }),
+  };
+  return { sel, dry_run: a.dry_run === true };
+}
+
+/** The selection as the held write's words, CLI-like: `--source`, `--kind` and `--from` flags, then each item as `<kind>:<source>:<name>`. */
+const selectionWords = (sel: PluginSelectionInput): string[] => [
+  ...(sel.sources ?? []).flatMap((x) => ["--source", x]), ...(sel.kinds ?? []).flatMap((x) => ["--kind", x]),
+  ...(sel.from !== undefined ? ["--from", sel.from] : []), ...(sel.items ?? []).map((i) => `${i.kind}:${i.source}:${i.name}`),
+];
+
+/**
+ * plugins_import for the turn `turn_id`: the selection through `plugins.find` first (it writes nothing); a dry run
+ * answers the found items there. Otherwise, with anything found, authorizeWrite as the agent's `plugins import` in a
+ * chat turn (chat_tool plugins_import), keyed `pi_<turn_id>_<n>` for its nth call; held, it answers the held write's
+ * `confirm <id>` and stores nothing; run, it stores the found items through `plugins.store` and answers each result,
+ * with the named items not found as not_found.
+ */
+export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string): ChatWriteTool {
+  let calls = 0;
+  return {
+    descriptor: {
+      name: CHAT_PLUGINS_IMPORT.tool,
+      read_only: false,
+      description: "Imports the skills and MCP servers of the owner's Claude Code and Codex configs as `factory plugins import` does, under the permission mode: "
+        + "it may be held for the owner's confirm. Stores pointers only, through plugins.import, and starts, approves and grants nothing. "
+        + "With dry_run true it lists what it finds and stores nothing; call it so first, and import only what the owner asked for.",
+      input_schema: {
+        type: "object",
+        properties: {
+          items: {
+            type: "array", description: "Only these items of the scan, by kind, source and name; absent: every item found.",
+            items: { type: "object", properties: { kind: { type: "string" }, source: { type: "string" }, name: { type: "string" } }, required: ["kind", "source", "name"], additionalProperties: false },
+          },
+          sources: { type: "array", items: { type: "string" }, description: "The sources to scan, as --source names them (claude, codex, ...); absent: claude and codex." },
+          kinds: { type: "array", items: { type: "string" }, description: "The kinds to scan: skill, command, mcp_server; absent: skill and mcp_server." },
+          from: { type: "string", description: "Scan only this folder (skills/<name>/SKILL.md, commands/*.md, .mcp.json), as --from does." },
+          dry_run: { type: "boolean", description: "True: list what is found and store nothing." },
+        },
+        additionalProperties: false,
+      },
+    },
+    async call(args) {
+      const parsed = pluginSelection(args);
+      if (typeof parsed === "string") return { ok: false, error_code: "bad_args", message: parsed };
+      const scan = await plugins.find(parsed.sel);
+      if ("refuse" in scan) return { ok: false, error_code: "bad_args", message: scan.refuse };
+      const not_found = scan.missing.map((i): PluginResult => ({ ...i, outcome: "not_found", line: `not found ${i.kind} ${i.name} from ${i.source}` }));
+      if (parsed.dry_run) {
+        return { ok: true, content: { outcome: "dry_run", found: scan.found, not_found, errors: scan.errors, message: `dry run: ${scan.found.length} found, nothing stored` } };
+      }
+      if (scan.found.length === 0) return { ok: true, content: { outcome: "nothing_found", results: not_found, errors: scan.errors, message: "nothing found to import" } };
+      calls += 1;
+      const gate = await authorizeWrite(d, {
+        command: CHAT_PLUGINS_IMPORT.command, args: selectionWords(parsed.sel), actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true,
+        chat_tool: CHAT_PLUGINS_IMPORT.tool, key: `pi_${turn_id}_${calls}`,
+      });
+      if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      const stored = await plugins.store(scan.found.map(({ kind, source, name }) => ({ kind, source, name })));
+      return { ok: true, content: { outcome: "imported", mode: gate.mode, results: [...stored.results, ...not_found], errors: [...scan.errors, ...stored.errors] } };
+    },
   };
 }
 

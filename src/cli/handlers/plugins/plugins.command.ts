@@ -2,8 +2,8 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Plugins, settingsBase } from "../../../compose.js";
-import { foundLine, importLine, pageItems, storeFound } from "../../../import/import-plugins.js";
-import { type Found, IMPORT_KINDS, IMPORT_SOURCES, type ImportKind, type ImportSource, type ScanResult, scanFolder, scanUserConfigs } from "../../../import/scan.js";
+import { type ImportSelection, foundLine, importLine, parseImportArgs, scanSelection, storeFound, viaCapabilityOf } from "../../../import/import-plugins.js";
+import { type Found, IMPORT_KINDS, IMPORT_SOURCES, type ScanResult } from "../../../import/scan.js";
 import { createPlugin } from "../../../plugins.js";
 import { capabilitySources } from "../../../ui/capabilities-api.js";
 import { PLUGIN_KINDS, type PluginKind, pluginLines, pluginRows } from "../../../ui/plugins-api.js";
@@ -16,6 +16,8 @@ import { cliEnvironment } from "../../support.js";
 // `factory plugins import` stores what Claude Code and Codex use (skills, commands and MCP servers) as pointers. The
 // items of the page's sources and kinds (claude and codex; skill and mcp_server) go through the declared capability
 // plugins.import, in process (design 11-plugin-import); --source, --from, commands and the other sources stay here.
+// The selection (its flags, the scan and which items go through plugins.import) is src/import/import-plugins.ts's,
+// shared with the chat's plugins_import.
 
 const USAGE = `usage: npm run factory -- plugins list [--kind ${PLUGIN_KINDS.join("|")}]
 usage: npm run factory -- plugins import [--dry-run] [--kind ${IMPORT_KINDS.join("|")}|all] [--source ${IMPORT_SOURCES.join("|")}] [--from <path>]`;
@@ -30,35 +32,6 @@ function parseListArgs(args: readonly string[]): readonly PluginKind[] | null {
 }
 
 const HEADINGS: Record<PluginKind, string> = { mcp: "MCP servers", skill: "Skills", tool: "Tools" };
-
-interface ImportArgs {
-  dryRun: boolean;
-  kinds: readonly ImportKind[];
-  sources: readonly ImportSource[];
-  /** `--from <path>`: scan only this folder. */
-  from: string | null;
-}
-
-/** The parsed arguments; null when they are not `import` with known flags and values. */
-function parseImportArgs(args: readonly string[]): ImportArgs | null {
-  const [sub, ...rest] = args;
-  if (sub !== "import") return null;
-  const out: ImportArgs = { dryRun: false, kinds: IMPORT_KINDS, sources: IMPORT_SOURCES, from: null };
-  for (let n = 0; n < rest.length; n++) {
-    const [flag, inline] = rest[n]!.split(/=(.*)/s, 2) as [string, string?];
-    if (flag === "--dry-run" && inline === undefined) {
-      out.dryRun = true;
-      continue;
-    }
-    const value = inline ?? rest[++n];
-    if (flag === "--kind" && value === "all") out.kinds = IMPORT_KINDS;
-    else if (flag === "--kind" && (IMPORT_KINDS as readonly string[]).includes(value ?? "")) out.kinds = [value as ImportKind];
-    else if (flag === "--source" && (IMPORT_SOURCES as readonly string[]).includes(value ?? "")) out.sources = [value as ImportSource];
-    else if (flag === "--from" && value !== undefined && value !== "") out.from = value;
-    else return null;
-  }
-  return out;
-}
 
 export default defineCommand({
   names: ["plugins"],
@@ -87,7 +60,7 @@ export default defineCommand({
     const { found, errors } = await scan(ctx, cmd);
     for (const e of errors) console.error(e.message);
     const code = errors.length > 0 ? 1 : 0;
-    if (cmd.dryRun) {
+    if (cmd.dry_run) {
       for (const item of found) console.log(foundLine(item));
       console.log(`dry run: ${found.length} found, nothing stored`);
       return code;
@@ -100,11 +73,10 @@ export default defineCommand({
   },
 });
 
-/** The folder `--from` names, or every user-level source and the configured repo. Reads only. */
-async function scan(ctx: CommandContext, cmd: ImportArgs): Promise<ScanResult> {
-  if (cmd.from !== null) return scanFolder(cmd.from, cmd.kinds);
-  const { repo } = (await ctx.load()).config;
-  return scanUserConfigs({ home: homedir(), sources: cmd.sources, kinds: cmd.kinds, repos: [{ name: repo.name, path: repo.path }] });
+/** The folder `--from` names, or the selected user-level sources and the configured repo. Reads only. */
+async function scan(ctx: CommandContext, cmd: ImportSelection): Promise<ScanResult> {
+  const repos = cmd.from !== null ? [] : [(({ name, path }) => ({ name, path }))((await ctx.load()).config.repo)];
+  return scanSelection(cmd, { home: homedir(), repos });
 }
 
 /** Prints the Plugins page's rows of the given kinds. */
@@ -134,13 +106,12 @@ async function list(ctx: CommandContext, kinds: readonly PluginKind[]): Promise<
 }
 
 /**
- * Stores what the scan found, as the CLI identity, in the configured store. With every source scanned and no --from,
- * the items of the page's sources and kinds go through plugins.import (pageItems); the rest, and every item of a
- * --source or --from run, through the importer. Prints each item's line in the scan's order.
+ * Stores what the scan found, as the CLI identity, in the configured store: the selection's items of plugins.import
+ * through it (viaCapabilityOf), the rest through the importer. Prints each item's line in the scan's order.
  */
-async function store(ctx: CommandContext, cmd: ImportArgs, found: readonly Found[]): Promise<number> {
+async function store(ctx: CommandContext, cmd: ImportSelection, found: readonly Found[]): Promise<number> {
   const loaded = await ctx.load();
-  const viaCapability = cmd.from === null && cmd.sources.length === IMPORT_SOURCES.length ? pageItems(found) : new Set<Found>();
+  const viaCapability = viaCapabilityOf(cmd, found);
   let results;
   try {
     results = await storeFound(loaded, await cliEnvironment(loaded.root), found, viaCapability);
