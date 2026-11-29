@@ -16,6 +16,46 @@ export type ActivityActorsOutput = { "as_of": string; "retention_days": number; 
 /** Every autonomous actor with its name, what it does now, its last and next run and its recent actions (outcome, reason, transcript or log link; none older than the retention days), and the open factory alerts (clear one with POST /api/v1/alarms/dismiss). (GET /api/v1/activity, permission read) */
 export const activityActors = (input: ActivityActorsInput): Promise<ActivityActorsOutput> => getJson<ActivityActorsOutput>("/api/v1/activity" + query(input));
 
+export type CalendarConnectInput = { "plugin": string; "own_client"?: boolean; "write"?: boolean; "values"?: { [key: string]: unknown } };
+export type CalendarConnectOutput = { [key: string]: unknown };
+/** Connect a calendar plugin (plugin), with write access when write is true; own_client: true sends the plugin's own client secrets as values. 202 with the consent URL while it signs in; 400, 403 (not the owner) and 404 as the handler answers. (POST /api/v1/calendar/connect, permission owner) */
+export const calendarConnect = (token: string, input: CalendarConnectInput, signal?: AbortSignal) => postJson<CalendarConnectOutput & { error?: string }>("/api/v1/calendar/connect", token, input, signal);
+
+export type CalendarDisconnectInput = { "plugin": string };
+export type CalendarDisconnectOutput = { [key: string]: unknown };
+/** Disconnect a calendar plugin (plugin) and forget its tokens; 400 for a plugin no calendar connects here, 403 for anyone but the owner. (POST /api/v1/calendar/disconnect, permission owner) */
+export const calendarDisconnect = (token: string, input: CalendarDisconnectInput, signal?: AbortSignal) => postJson<CalendarDisconnectOutput & { error?: string }>("/api/v1/calendar/disconnect", token, input, signal);
+
+export type CalendarEventsInput = { "from"?: string; "to"?: string };
+export type CalendarEventsOutput = { [key: string]: unknown };
+/** The stored calendar events and tasks of a range (from and to, as days), as the Calendar page shows them; 400 for a range the page does not take. (GET /api/v1/calendar/events, permission read) */
+export const calendarEvents = (input: CalendarEventsInput): Promise<CalendarEventsOutput> => getJson<CalendarEventsOutput>("/api/v1/calendar/events" + query(input));
+
+export type CalendarLocalEventAddInput = { "id"?: string; "sync"?: boolean; "title": string; "starts_at": string; "ends_at": string; "all_day"?: boolean; "repeats"?: string };
+export type CalendarLocalEventAddOutput = { [key: string]: unknown };
+/** Add a local calendar event (title, starts_at, ends_at; all_day, repeats) under the caller's id (le_ and 8 to 64 characters), so a retry stores one; sync: true then copies it to the first connected calendar that takes writes. 400, 503 with no commands actor. (POST /api/v1/calendar/local-events, permission owner) */
+export const calendarLocalEventAdd = (token: string, input: CalendarLocalEventAddInput, signal?: AbortSignal) => postJson<CalendarLocalEventAddOutput & { error?: string }>("/api/v1/calendar/local-events", token, input, signal);
+
+export type CalendarLocalEventDeleteInput = { "id": string };
+export type CalendarLocalEventDeleteOutput = { [key: string]: unknown };
+/** Delete a local calendar event (id) and its copy on a connected calendar. 400 for an id that is not a local event's, 404 for an unknown event. (POST /api/v1/calendar/local-events/delete, permission owner) */
+export const calendarLocalEventDelete = (token: string, input: CalendarLocalEventDeleteInput, signal?: AbortSignal) => postJson<CalendarLocalEventDeleteOutput & { error?: string }>("/api/v1/calendar/local-events/delete", token, input, signal);
+
+export type CalendarLocalEventEditInput = { "id": string; "title"?: string; "starts_at"?: string; "ends_at"?: string; "all_day"?: boolean; "repeats"?: string };
+export type CalendarLocalEventEditOutput = { [key: string]: unknown };
+/** Edit a local calendar event (id): the fields sent replace the stored ones. 400 for a bad field, 404 for an unknown event. (POST /api/v1/calendar/local-events/edit, permission owner) */
+export const calendarLocalEventEdit = (token: string, input: CalendarLocalEventEditInput, signal?: AbortSignal) => postJson<CalendarLocalEventEditOutput & { error?: string }>("/api/v1/calendar/local-events/edit", token, input, signal);
+
+export type CalendarStatusInput = { [key: string]: never };
+export type CalendarStatusOutput = { [key: string]: unknown };
+/** The Calendar section's state: each calendar plugin, whether it is connected, with write access or read-only, what it needs to connect and the page's CSRF token. (GET /api/v1/calendar, permission read) */
+export const calendarStatus = (input: CalendarStatusInput): Promise<CalendarStatusOutput> => getJson<CalendarStatusOutput>("/api/v1/calendar" + query(input));
+
+export type CalendarSyncInput = { "from": string; "to": string };
+export type CalendarSyncOutput = { [key: string]: unknown };
+/** Ask for a sync of the connected calendars over a range (from and to, as days): 202 with the request, created false when the same range was asked already; 400 for a bad range, 403 for anyone but the owner. (POST /api/v1/calendar/sync, permission owner) */
+export const calendarSync = (token: string, input: CalendarSyncInput, signal?: AbortSignal) => postJson<CalendarSyncOutput & { error?: string }>("/api/v1/calendar/sync", token, input, signal);
+
 export type ChatCommandInput = { "item": string; "command": string; "note"?: string; "proposal"?: string };
 export type ChatCommandOutput = { "seq": number; "command": string; "outcome"?: string; "refusal"?: string | null; "state"?: { [key: string]: unknown } };
 /** Send one item command from the chat: a decision's button (command, with the reply box's words as note when it takes one), a reply as a sentence (command sentence, its words as note: the controller reads it into pending proposals), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. It is the item commands route's own request, with the same owner check: Approve and Merge answer their outcome and the item's state. (POST /api/v1/chat/command, permission owner) */
@@ -56,20 +96,245 @@ export type CoordinatorStatusOutput = { "as_of": string; "on": boolean; "next_ch
 /** The coordinator's switch (the coordinator setting), when its next cycle is due (null before the first cycle) and its recent actions, newest first, each with its outcome, reason and the storage key of its cycle's transcript (null when none is stored). (GET /api/v1/coordinator, permission read) */
 export const coordinatorStatus = (input: CoordinatorStatusInput): Promise<CoordinatorStatusOutput> => getJson<CoordinatorStatusOutput>("/api/v1/coordinator" + query(input));
 
+export type DataAskInput = { "question": string };
+export type DataAskOutput = { [key: string]: unknown };
+/** Ask the data a question in words (1 to 1000 characters): a model writes one read-only query, the checks run it, and the answer holds the query and its rows. 400 for a bad question, 403 for anyone but the owner, 409 on a store with no read-only query. (POST /api/v1/data/ask, permission owner) */
+export const dataAsk = (token: string, input: DataAskInput, signal?: AbortSignal) => postJson<DataAskOutput & { error?: string }>("/api/v1/data/ask", token, input, signal);
+
+export type DataAutonomyInput = { [key: string]: never };
+export type DataAutonomyOutput = { [key: string]: unknown };
+/** The autonomy numbers `factory stats` prints: how much of the work the factory did without the owner. (GET /api/v1/data/autonomy, permission read) */
+export const dataAutonomy = (input: DataAutonomyInput): Promise<DataAutonomyOutput> => getJson<DataAutonomyOutput>("/api/v1/data/autonomy" + query(input));
+
+export type DataTableInput = { "name": string; "page"?: string; "limit"?: string; "col"?: string; "val"?: string };
+export type DataTableOutput = { [key: string]: unknown };
+/** One page of a table's rows, newest first (page from 1, limit, and col with val to filter); 400 for a bad page, limit or a col without val, 404 for a table or column the schema lacks or a hidden one. (GET /api/v1/data/tables/:name, permission read) */
+export const dataTable = (input: DataTableInput): Promise<DataTableOutput> => { const { name: _name, ...rest } = input; return getJson<DataTableOutput>(`/api/v1/data/tables/${encodeURIComponent(input.name)}` + query(rest)); };
+
+export type DataTablesInput = { [key: string]: never };
+export type DataTablesOutput = { [key: string]: unknown };
+/** The store's tables with their columns and row counts, hidden columns marked. (GET /api/v1/data/tables, permission read) */
+export const dataTables = (input: DataTablesInput): Promise<DataTablesOutput> => getJson<DataTablesOutput>("/api/v1/data/tables" + query(input));
+
+export type EvalsListInput = { [key: string]: never };
+export type EvalsListOutput = { [key: string]: unknown };
+/** The skills that have an eval suite, sorted, the skill versions held for the owner and why starter drafts are off (null: on). (GET /api/v1/evals, permission read) */
+export const evalsList = (input: EvalsListInput): Promise<EvalsListOutput> => getJson<EvalsListOutput>("/api/v1/evals" + query(input));
+
+export type EvalsWriteInput = { "op": string; "skill"?: string; "title"?: string; "case"?: string; "input"?: string; "expected"?: string; "model"?: string; "run"?: string; "replay"?: number; "check"?: string; "label"?: string; "ref"?: string; "version"?: number; "decision"?: string; "cases"?: Array<{ [key: string]: unknown }> };
+export type EvalsWriteOutput = { [key: string]: unknown };
+/** One test-set op through the CLI's rules (op: suite.add, suite.rename, suite.delete, case.add, case.edit, case.delete, case.try, import, version.settle, label.set, case.from_run, starter.draft or starter.accept), with the fields that op names: skill, title, case, input, expected, model, run, replay, check, label, ref, version, decision, cases. 400 for a field the op lacks, 403 for anyone but the owner, 409 when the rules refuse. (POST /api/v1/evals/write, permission owner) */
+export const evalsWrite = (token: string, input: EvalsWriteInput, signal?: AbortSignal) => postJson<EvalsWriteOutput & { error?: string }>("/api/v1/evals/write", token, input, signal);
+
+export type FailuresListInput = { "window"?: string };
+export type FailuresListOutput = { [key: string]: unknown };
+/** The failed runs of a window (24h or 7d, 24h by default) grouped by error code; 400 for a window it does not take. (GET /api/v1/failures, permission read) */
+export const failuresList = (input: FailuresListInput): Promise<FailuresListOutput> => getJson<FailuresListOutput>("/api/v1/failures" + query(input));
+
+export type HealthReadInput = { [key: string]: never };
+export type HealthReadOutput = { [key: string]: unknown };
+/** The health monitor's report (doctor's checks, rate-limited and egress-scanned) with the host sleeps; a failed read answers an empty list. (GET /api/v1/health, permission read) */
+export const healthRead = (input: HealthReadInput): Promise<HealthReadOutput> => getJson<HealthReadOutput>("/api/v1/health" + query(input));
+
+export type ItemsAttachInput = { "id": string; "kind": string; "url"?: string; "label"?: string; "data"?: string; "name"?: string; "size"?: number };
+export type ItemsAttachOutput = { [key: string]: unknown };
+/** Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. (POST /api/v1/attachments, permission owner) */
+export const itemsAttach = (token: string, input: ItemsAttachInput, signal?: AbortSignal) => postJson<ItemsAttachOutput & { error?: string }>("/api/v1/attachments", token, input, signal);
+
+export type ItemsChangesInput = { "id": string; "path"?: string };
+export type ItemsChangesOutput = { [key: string]: unknown };
+/** The Changes tab: each changed file of the item's branch with its counts, and with path that file's diff (cut at its limit, truncated then). 404 for an unknown item or no branch. (GET /api/v1/items/:id/changes, permission read) */
+export const itemsChanges = (input: ItemsChangesInput): Promise<ItemsChangesOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsChangesOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/changes` + query(rest)); };
+
 export type ItemsCommandInput = { "id": string; "command": string; "note"?: string; "proposal"?: string };
 export type ItemsCommandOutput = { "request_id": string; "seq": number; "command": string; "work_item_id": string; "outcome"?: "applied" | "already_done" | "refused" | "queued"; "state"?: { [key: string]: unknown }; "refusal"?: string | null };
 /** Send one item command from the dashboard: an item command with its note (approve, reject, revise, retry, merge, restart and the others), a sentence (its words as note, for the controller's plain-words reader), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. Recorded as one app command request; Approve and Merge also answer their outcome, the item's state and the refusal, if any. (POST /api/v1/items/:id/commands, permission owner) */
 export const itemsCommand = (token: string, input: ItemsCommandInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<ItemsCommandOutput & { error?: string }>(`/api/v1/items/${encodeURIComponent(input.id)}/commands`, token, rest, signal); };
+
+export type ItemsGetInput = { "id": string };
+export type ItemsGetOutput = { [key: string]: unknown };
+/** One work item as its page shows it: the item, its timeline, runs, sleeps, transcripts, thread, commands and proposals; 404 for an unknown item. (GET /api/v1/items/:id, permission read) */
+export const itemsGet = (input: ItemsGetInput): Promise<ItemsGetOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsGetOutput>(`/api/v1/items/${encodeURIComponent(input.id)}` + query(rest)); };
+
+export type ItemsGraphInput = { "window"?: string };
+export type ItemsGraphOutput = { [key: string]: unknown };
+/** The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
+export const itemsGraph = (input: ItemsGraphInput): Promise<ItemsGraphOutput> => getJson<ItemsGraphOutput>("/api/v1/items/graph" + query(input));
 
 export type ItemsListInput = { "state"?: string; "stage"?: string; "tier"?: string; "kind"?: string; "unblocks"?: string; "closed"?: string; "q"?: string; "project"?: string; "blocked_on"?: string };
 export type ItemsListOutput = { "as_of": string; "total": number; "items": Array<{ "id": string; "source": { [key: string]: unknown }; "title": string | null; "item_phase": string; "state_label": string; "reason_code": string; "stage": string; "tier": number | null; "kind": string | null; "blocked_on": string | null; "blocked_reason": string | null; "close_reason": string | null; "run_status": string | null; "change_ref": string | null; "change_url": string | null; "issue": { [key: string]: unknown } | null; "since": string | null; "updated_at": string; "version": number; "dependents": number; "conflicts": { [key: string]: unknown }; "merge_check": { [key: string]: unknown } | null; "merge": { [key: string]: unknown } | null; "rank_reason"?: string; "held"?: boolean; "need"?: { [key: string]: unknown } | null; "commands"?: Array<{ [key: string]: unknown }>; "overlaps"?: Array<{ [key: string]: unknown }>; "why": { [key: string]: unknown }; "parent_id": string | null; "phase": number | null; "waiting_on_number": number | null; "run": { [key: string]: unknown } | null; "claim": { [key: string]: unknown } | null }>; "facets": { [key: string]: unknown }; "counts": { [key: string]: unknown } };
 /** The work items, ranked, with the list's facets and counts; filtered by state, stage, tier, run kind, unblocks, closed, words (q), task project and blocked_on (human: the items blocked on the owner). (GET /api/v1/items, permission read) */
 export const itemsList = (input: ItemsListInput): Promise<ItemsListOutput> => getJson<ItemsListOutput>("/api/v1/items" + query(input));
 
+export type ItemsRecheckInput = { "id": string };
+export type ItemsRecheckOutput = { [key: string]: unknown };
+/** Re-check an item's merge check: deletes its stored one, so the next read makes a new one; cleared says whether there was one. 404 for an unknown item. (POST /api/v1/items/:id/merge-check/recheck, permission owner) */
+export const itemsRecheck = (token: string, input: ItemsRecheckInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<ItemsRecheckOutput & { error?: string }>(`/api/v1/items/${encodeURIComponent(input.id)}/merge-check/recheck`, token, rest, signal); };
+
+export type ItemsScreenshotInput = { "item"?: string; "run"?: string; "page"?: string; "width"?: string; "theme"?: string };
+export type ItemsScreenshotOutput = { [key: string]: unknown };
+/** One image of an item's screenshot run, as a PNG data URL (item, run, page, width, theme). Only a capture the run's outcome lists is read; 404 for anything else. (GET /api/v1/screenshot, permission read) */
+export const itemsScreenshot = (input: ItemsScreenshotInput): Promise<ItemsScreenshotOutput> => getJson<ItemsScreenshotOutput>("/api/v1/screenshot" + query(input));
+
+export type ItemsTranscriptInput = { "id": string; "run": string; "part"?: string; "filter"?: string; "offset"?: string; "tail"?: string };
+export type ItemsTranscriptOutput = { [key: string]: unknown };
+/** A page of one run's stored transcript (part, filter, offset, tail=1 for the end); 404 for an unknown item or run, 400 for a bad filter or offset. (GET /api/v1/items/:id/runs/:run/transcript, permission read) */
+export const itemsTranscript = (input: ItemsTranscriptInput): Promise<ItemsTranscriptOutput> => { const { id: _id, run: _run, ...rest } = input; return getJson<ItemsTranscriptOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/runs/${encodeURIComponent(input.run)}/transcript` + query(rest)); };
+
+export type MigrateRunInput = { "confirm"?: boolean };
+export type MigrateRunOutput = { [key: string]: unknown };
+/** Migrate now: without confirm the dry run (200 with what would change); with confirm: true the migration starts in the background (202). 403 for anyone but the owner, 409 with no live supervisor or a migration under way. (POST /api/v1/migrate, permission owner) */
+export const migrateRun = (token: string, input: MigrateRunInput, signal?: AbortSignal) => postJson<MigrateRunOutput & { error?: string }>("/api/v1/migrate", token, input, signal);
+
+export type ModelCredentialReadInput = { [key: string]: never };
+export type ModelCredentialReadOutput = { [key: string]: unknown };
+/** The model credential dialog's secret names (never a value) and the page's CSRF token; 404 on a server with no credential dialog. (GET /api/v1/model-credential, permission read) */
+export const modelCredentialRead = (input: ModelCredentialReadInput): Promise<ModelCredentialReadOutput> => getJson<ModelCredentialReadOutput>("/api/v1/model-credential" + query(input));
+
+export type ModelCredentialWriteInput = { "values": { [key: string]: unknown } };
+export type ModelCredentialWriteOutput = { [key: string]: unknown };
+/** Save the model credential (values: secret name to value); the next worker tick that sees it ends the model-stall pause. 400 for a bad body, 403 for anyone but the owner, 404 on a server with no credential dialog. (POST /api/v1/model-credential, permission owner) */
+export const modelCredentialWrite = (token: string, input: ModelCredentialWriteInput, signal?: AbortSignal) => postJson<ModelCredentialWriteOutput & { error?: string }>("/api/v1/model-credential", token, input, signal);
+
+export type NoticesListInput = { [key: string]: never };
+export type NoticesListOutput = { [key: string]: unknown };
+/** The owner notices still pending, newest first. (GET /api/v1/notices, permission read) */
+export const noticesList = (input: NoticesListInput): Promise<NoticesListOutput> => getJson<NoticesListOutput>("/api/v1/notices" + query(input));
+
+export type OverviewReadInput = { "rev"?: string };
+export type OverviewReadOutput = { [key: string]: unknown };
+/** The Status page: the factory's state, its workers, the items by stage, the pauses, the alarms and the system actions; rev is the revision the page was built from, so it can tell it is out of date. (GET /api/v1/overview, permission read) */
+export const overviewRead = (input: OverviewReadInput): Promise<OverviewReadOutput> => getJson<OverviewReadOutput>("/api/v1/overview" + query(input));
+
+export type PacksApprovalsInput = { "action": string; "kind"?: string; "name"?: string; "description_hash"?: string; "path"?: string };
+export type PacksApprovalsOutput = { [key: string]: unknown };
+/** Approve or revoke a pack tool or MCP server (action approve or revoke, kind, name, description_hash), or add a pack from a descriptor file (action add, path). 400 for a bad body, 403 without approve_tool. (POST /api/v1/packs/approvals, permission owner) */
+export const packsApprovals = (token: string, input: PacksApprovalsInput, signal?: AbortSignal) => postJson<PacksApprovalsOutput & { error?: string }>("/api/v1/packs/approvals", token, input, signal);
+
+export type PausesDismissAlarmInput = { "alert_id": string };
+export type PausesDismissAlarmOutput = { [key: string]: unknown };
+/** Dismiss an alarm by its alert_id, as `factory alarm dismiss`; dismissed is false when it already was. 400 for no id, 403 for anyone but the owner, 404 for an unknown alert. (POST /api/v1/alarms/dismiss, permission owner) */
+export const pausesDismissAlarm = (token: string, input: PausesDismissAlarmInput, signal?: AbortSignal) => postJson<PausesDismissAlarmOutput & { error?: string }>("/api/v1/alarms/dismiss", token, input, signal);
+
+export type PausesListInput = { [key: string]: never };
+export type PausesListOutput = { [key: string]: unknown };
+/** Each claim pause in effect with when it ends, the owner pause with when it began, and the page's CSRF token when Resume is wired. (GET /api/v1/pauses, permission read) */
+export const pausesList = (input: PausesListInput): Promise<PausesListOutput> => getJson<PausesListOutput>("/api/v1/pauses" + query(input));
+
+export type PausesResumeInput = { "name": string };
+export type PausesResumeOutput = { [key: string]: unknown };
+/** End one pause by its name, as `factory resume <name>`. 400 for a name that is not a pause, 403 for anyone but the owner. (POST /api/v1/pauses/resume, permission owner) */
+export const pausesResume = (token: string, input: PausesResumeInput, signal?: AbortSignal) => postJson<PausesResumeOutput & { error?: string }>("/api/v1/pauses/resume", token, input, signal);
+
+export type PausesStopAgentsInput = { [key: string]: never };
+export type PausesStopAgentsOutput = { [key: string]: unknown };
+/** Stop all agents (the top bar's button, as `factory stop`): starts the owner pause, which Resume now ends. Takes no field; 403 for anyone but the owner. (POST /api/v1/agents/stop, permission owner) */
+export const pausesStopAgents = (token: string, input: PausesStopAgentsInput, signal?: AbortSignal) => postJson<PausesStopAgentsOutput & { error?: string }>("/api/v1/agents/stop", token, input, signal);
+
 export type PluginsImportInput = { "items": Array<{ "kind": "skill" | "mcp_server"; "source": "claude" | "codex"; "name": string }> };
 export type PluginsImportOutput = { "results": Array<{ "kind": "skill" | "mcp_server"; "source": "claude" | "codex"; "name": string; "outcome": "stored" | "updated" | "already_added" | "refused" | "not_found"; "rules": Array<string>; "line": string }>; "errors": Array<{ "source": string; "message": string }> };
 /** Import the named skills and MCP servers (1 to 500 items) the user-level Claude Code and Codex configs hold, as `factory plugins import`: the server scans again and stores each found item as a pointer (a skill's SKILL.md path and SHA-256, an MCP server's file, key and hash, pending), as the page's factory user. Each result is stored, updated, already_added, refused (with its scan rules; nothing stored) or not_found; errors names each source whose config did not parse. Starts, approves and grants nothing. 400 for an empty or over-long list; 403 when no factory user acts from the page. (POST /api/v1/plugins/import, permission owner) */
 export const pluginsImport = (token: string, input: PluginsImportInput, signal?: AbortSignal) => postJson<PluginsImportOutput & { error?: string }>("/api/v1/plugins/import", token, input, signal);
+
+export type PluginsImportListInput = { [key: string]: never };
+export type PluginsImportListOutput = { [key: string]: unknown };
+/** The skills and MCP servers of the user's own Claude Code and Codex configs that the factory could import. The page reads them behind its CSRF token, since they list files of the user's home folder; a call here (the chat's call_feature) is refused with 403 and reads nothing. (GET /api/v1/plugins/import, permission read) */
+export const pluginsImportList = (input: PluginsImportListInput): Promise<PluginsImportListOutput> => getJson<PluginsImportListOutput>("/api/v1/plugins/import" + query(input));
+
+export type PluginsListInput = { [key: string]: never };
+export type PluginsListOutput = { [key: string]: unknown };
+/** The Plugins page: the plugins and skills the factory discovered, which are selected and which can be written; 404 on a server with no settings. (GET /api/v1/plugins, permission read) */
+export const pluginsList = (input: PluginsListInput): Promise<PluginsListOutput> => getJson<PluginsListOutput>("/api/v1/plugins" + query(input));
+
+export type ProjectsCreateInput = { "id": string; "name": string };
+export type ProjectsCreateOutput = { [key: string]: unknown };
+/** Create a task project from a name under the caller's id (pj_ and 8 to 64 characters), so a retry answers the stored project. 400 for an id or a name the rules refuse; 409 naming the project that holds the name's slug; 503 with no commands actor. (POST /api/v1/projects, permission owner) */
+export const projectsCreate = (token: string, input: ProjectsCreateInput, signal?: AbortSignal) => postJson<ProjectsCreateOutput & { error?: string }>("/api/v1/projects", token, input, signal);
+
+export type ProjectsDeleteInput = { "project": string };
+export type ProjectsDeleteOutput = { [key: string]: unknown };
+/** Delete a task project by its slug, as `factory project delete`: its task links go with it, never a task. 400 for a value that is not a slug, 404 for an unknown project. (POST /api/v1/projects/delete, permission owner) */
+export const projectsDelete = (token: string, input: ProjectsDeleteInput, signal?: AbortSignal) => postJson<ProjectsDeleteOutput & { error?: string }>("/api/v1/projects/delete", token, input, signal);
+
+export type ProjectsFolderInput = { "project": string; "folder": string };
+export type ProjectsFolderOutput = { [key: string]: unknown };
+/** Set a task project's base folder (project: its slug, folder: the path). 400 for an archived project or a folder the rules refuse, 404 for an unknown project. (POST /api/v1/projects/folder, permission owner) */
+export const projectsFolder = (token: string, input: ProjectsFolderInput, signal?: AbortSignal) => postJson<ProjectsFolderOutput & { error?: string }>("/api/v1/projects/folder", token, input, signal);
+
+export type ProjectsReadFileInput = { "project": string; "path": string };
+export type ProjectsReadFileOutput = { [key: string]: unknown };
+/** Read one text file of a task project's base folder (project: its slug, path: the file under it). 400 for a path outside the folder or a file that is not text, 409 for a project with no base folder. (POST /api/v1/projects/files/read, permission owner) */
+export const projectsReadFile = (token: string, input: ProjectsReadFileInput, signal?: AbortSignal) => postJson<ProjectsReadFileOutput & { error?: string }>("/api/v1/projects/files/read", token, input, signal);
+
+export type ProjectsTreeInput = { "project": string; "path": string };
+export type ProjectsTreeOutput = { [key: string]: unknown };
+/** List one folder of a task project's base folder (project: its slug, path: the folder under it), folders first. 409 for a project with no base folder, 400 for a path outside it. (POST /api/v1/projects/files/tree, permission owner) */
+export const projectsTree = (token: string, input: ProjectsTreeInput, signal?: AbortSignal) => postJson<ProjectsTreeOutput & { error?: string }>("/api/v1/projects/files/tree", token, input, signal);
+
+export type ProjectsWriteFileInput = { "project": string; "path": string; "text": string };
+export type ProjectsWriteFileOutput = { [key: string]: unknown };
+/** Save one text file of a task project's base folder (project: its slug, path: the file under it, text: its new content). 400 for a path outside the folder or a text over the limit, 409 for a project with no base folder. (POST /api/v1/projects/files/write, permission owner) */
+export const projectsWriteFile = (token: string, input: ProjectsWriteFileInput, signal?: AbortSignal) => postJson<ProjectsWriteFileOutput & { error?: string }>("/api/v1/projects/files/write", token, input, signal);
+
+export type ProposalsImproveRunInput = { [key: string]: never };
+export type ProposalsImproveRunOutput = { [key: string]: unknown };
+/** Run the improve step now, as `factory improve`: it files its proposals from the stored runs. Takes no field; the answer is the handler's own report. (POST /api/v1/improve/run, permission owner) */
+export const proposalsImproveRun = (token: string, input: ProposalsImproveRunInput, signal?: AbortSignal) => postJson<ProposalsImproveRunOutput & { error?: string }>("/api/v1/improve/run", token, input, signal);
+
+export type ProposalsListInput = { [key: string]: never };
+export type ProposalsListOutput = { [key: string]: unknown };
+/** The improvement proposals of the configured project, newest first, with their state, and the page's CSRF token. (GET /api/v1/proposals, permission read) */
+export const proposalsList = (input: ProposalsListInput): Promise<ProposalsListOutput> => getJson<ProposalsListOutput>("/api/v1/proposals" + query(input));
+
+export type ProposalsVerdictInput = { "id": string; "verdict": string };
+export type ProposalsVerdictOutput = { [key: string]: unknown };
+/** Approve or reject an improvement proposal (id, verdict); unchanged is true for one already decided. 400 for a bad body, 403 for anyone but the approver, 404 for no such proposal in this project. (POST /api/v1/proposals/verdict, permission owner) */
+export const proposalsVerdict = (token: string, input: ProposalsVerdictInput, signal?: AbortSignal) => postJson<ProposalsVerdictOutput & { error?: string }>("/api/v1/proposals/verdict", token, input, signal);
+
+export type QueueListInput = { [key: string]: never };
+export type QueueListOutput = { [key: string]: unknown };
+/** The queued runs in claim order, each with why its item waits. (GET /api/v1/queue, permission read) */
+export const queueList = (input: QueueListInput): Promise<QueueListOutput> => getJson<QueueListOutput>("/api/v1/queue" + query(input));
+
+export type RoutinesRetiredInput = { [key: string]: never };
+export type RoutinesRetiredOutput = { [key: string]: unknown };
+/** The retired routine routes (design 08-schedules): a read answers 404, as every path under it does; the schedules are at /api/v1/schedules. (GET /api/v1/routines, permission read) */
+export const routinesRetired = (input: RoutinesRetiredInput): Promise<RoutinesRetiredOutput> => getJson<RoutinesRetiredOutput>("/api/v1/routines" + query(input));
+
+export type RulesDismissPushbackInput = { "id": string };
+export type RulesDismissPushbackOutput = { [key: string]: unknown };
+/** Dismiss a pushback (id) the owner will not turn into a rule. 400 for a bad id, 403 for anyone but the owner, 409 with no ledger or a plugin that cannot. (POST /api/v1/rules/pushbacks/dismiss, permission owner) */
+export const rulesDismissPushback = (token: string, input: RulesDismissPushbackInput, signal?: AbortSignal) => postJson<RulesDismissPushbackOutput & { error?: string }>("/api/v1/rules/pushbacks/dismiss", token, input, signal);
+
+export type RulesEditInput = { "id": string; "text": string; "default": string; "exception": string };
+export type RulesEditOutput = { [key: string]: unknown };
+/** Edit a rule class (id, a C- id) with its text, default and exception, each 1 to 2000 characters. 400 for a bad id or field, 403 for anyone but the owner, 409 with no ledger, 502 when the write failed. (POST /api/v1/rules/edit, permission owner) */
+export const rulesEdit = (token: string, input: RulesEditInput, signal?: AbortSignal) => postJson<RulesEditOutput & { error?: string }>("/api/v1/rules/edit", token, input, signal);
+
+export type RulesEntryInput = { "id"?: string };
+export type RulesEntryOutput = { [key: string]: unknown };
+/** One rule or proposal by its id (id, as the list gives it) with its full text and history; 400 for no id, 404 for an unknown one. (GET /api/v1/rules/entry, permission read) */
+export const rulesEntry = (input: RulesEntryInput): Promise<RulesEntryOutput> => getJson<RulesEntryOutput>("/api/v1/rules/entry" + query(input));
+
+export type RulesListInput = { [key: string]: never };
+export type RulesListOutput = { [key: string]: unknown };
+/** The Rules page: the tacit-rule ledger's classes and proposals, the pushbacks waiting for a rule, the skill drafts and whether the ledger is on. (GET /api/v1/rules, permission read) */
+export const rulesList = (input: RulesListInput): Promise<RulesListOutput> => getJson<RulesListOutput>("/api/v1/rules" + query(input));
+
+export type RulesSkillVerdictInput = { "id": string; "verdict": string };
+export type RulesSkillVerdictOutput = { [key: string]: unknown };
+/** Judge a skill draft (id) with a verdict. 400 for a bad id or verdict, 403 for anyone but the owner. (POST /api/v1/rules/skill-verdict, permission owner) */
+export const rulesSkillVerdict = (token: string, input: RulesSkillVerdictInput, signal?: AbortSignal) => postJson<RulesSkillVerdictOutput & { error?: string }>("/api/v1/rules/skill-verdict", token, input, signal);
+
+export type RulesVerdictInput = { "id": string; "verdict": string; "reason": string; "text"?: string; "default"?: string; "exception"?: string };
+export type RulesVerdictOutput = { [key: string]: unknown };
+/** Judge a rule or a proposal (id) with a verdict and a reason; promoting a class also sends its text, default and exception. 400 for a bad body, 403 for anyone but the owner, 409 when the ledger refuses. (POST /api/v1/rules/verdict, permission owner) */
+export const rulesVerdict = (token: string, input: RulesVerdictInput, signal?: AbortSignal) => postJson<RulesVerdictOutput & { error?: string }>("/api/v1/rules/verdict", token, input, signal);
+
+export type RunsListInput = { "window"?: string };
+export type RunsListOutput = { [key: string]: unknown };
+/** The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take. (GET /api/v1/runs, permission read) */
+export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
 export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
 export type SchedulesAddOutput = { "schedule": { [key: string]: unknown } };
@@ -126,6 +391,11 @@ export type SchedulesSuggestionsOutput = { "suggestions": Array<{ [key: string]:
 /** One schedule's suggestions, oldest first, each state as of now (?schedule=<id>). (GET /api/v1/schedules/suggestions, permission read) */
 export const schedulesSuggestions = (input: SchedulesSuggestionsInput): Promise<SchedulesSuggestionsOutput> => getJson<SchedulesSuggestionsOutput>("/api/v1/schedules/suggestions" + query(input));
 
+export type SessionReadInput = { [key: string]: never };
+export type SessionReadOutput = { [key: string]: unknown };
+/** Who acts from this page and what that user may do (the item commands the actor may send); 404 on a server with no commands. (GET /api/v1/session, permission read) */
+export const sessionRead = (input: SessionReadInput): Promise<SessionReadOutput> => getJson<SessionReadOutput>("/api/v1/session" + query(input));
+
 export type SettingsCapabilitiesInput = { [key: string]: never };
 export type SettingsCapabilitiesOutput = { "as_of": string; "roles": Array<string>; "capabilities": Array<{ [key: string]: unknown }> };
 /** Every capability source (plugins, skills, MCP servers) with what it gives, and the roles a tool may be granted to. (GET /api/v1/settings/capabilities, permission read) */
@@ -140,6 +410,31 @@ export type SettingsWriteInput = { "action"?: string; "key"?: string; "value"?: 
 export type SettingsWriteOutput = { "ok": boolean; "lines": Array<string>; "item"?: string; "branch"?: string };
 /** Set or reset a settable key (globally or for a project), file an edit of a file-only key, or store the project's label. (POST /api/v1/settings, permission owner) */
 export const settingsWrite = (token: string, input: SettingsWriteInput, signal?: AbortSignal) => postJson<SettingsWriteOutput & { error?: string }>("/api/v1/settings", token, input, signal);
+
+export type SpendReadInput = { "from"?: string; "to"?: string };
+export type SpendReadOutput = { [key: string]: unknown };
+/** The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets; 400 for a bad day. (GET /api/v1/spend, permission read) */
+export const spendRead = (input: SpendReadInput): Promise<SpendReadOutput> => getJson<SpendReadOutput>("/api/v1/spend" + query(input));
+
+export type StandingReadInput = { [key: string]: never };
+export type StandingReadOutput = { [key: string]: unknown };
+/** The standing approvals: each rule with its gate, tier, threshold and whether it is on, when it last fired and the items it approved in the last 7 days. (GET /api/v1/standing, permission read) */
+export const standingRead = (input: StandingReadInput): Promise<StandingReadOutput> => getJson<StandingReadOutput>("/api/v1/standing" + query(input));
+
+export type StandingWriteInput = { "rule": string; "action"?: string; "enabled"?: boolean; "threshold"?: number; "proposal"?: string };
+export type StandingWriteOutput = { [key: string]: unknown };
+/** Turn a standing rule (rule) on or off with enabled (and the proposal that asked), edit its threshold with action edit, or remove it with action remove. 400 for a body the action does not take, 403 for anyone but the owner. (POST /api/v1/standing, permission owner) */
+export const standingWrite = (token: string, input: StandingWriteInput, signal?: AbortSignal) => postJson<StandingWriteOutput & { error?: string }>("/api/v1/standing", token, input, signal);
+
+export type SupervisorReadInput = { [key: string]: never };
+export type SupervisorReadOutput = { [key: string]: unknown };
+/** What Migrate now, Start and Restart now may do, each offer with its reason when it is not offered, and the page's CSRF token; 404 on a server with no supervisor. (GET /api/v1/supervisor, permission read) */
+export const supervisorRead = (input: SupervisorReadInput): Promise<SupervisorReadOutput> => getJson<SupervisorReadOutput>("/api/v1/supervisor" + query(input));
+
+export type SupervisorWriteInput = { "action": string; "confirm"?: boolean };
+export type SupervisorWriteOutput = { [key: string]: unknown };
+/** File a request for the supervisor's next poll: action start or restart, with confirm: true. 202 with the action; 400 for another action or no confirm, 403 for anyone but the owner, 409 when it is not offered. (POST /api/v1/supervisor, permission owner) */
+export const supervisorWrite = (token: string, input: SupervisorWriteInput, signal?: AbortSignal) => postJson<SupervisorWriteOutput & { error?: string }>("/api/v1/supervisor", token, input, signal);
 
 export type TasksBodyInput = { "id": string; "body": string };
 export type TasksBodyOutput = { "task": { [key: string]: unknown } };
@@ -200,3 +495,13 @@ export type TasksSubInput = { "parent": string; "id": string; "words": string };
 export type TasksSubOutput = { "task": { [key: string]: unknown } };
 /** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
 export const tasksSub = (token: string, input: TasksSubInput, signal?: AbortSignal) => postJson<TasksSubOutput & { error?: string }>("/api/v1/tasks/sub", token, input, signal);
+
+export type UnreviewedMergesListInput = { "limit"?: string };
+export type UnreviewedMergesListOutput = { [key: string]: unknown };
+/** The merges nobody reviewed, newest first, with their change links; limit is a whole number from 1 to 200 (400 otherwise). (GET /api/v1/unreviewed-merges, permission read) */
+export const unreviewedMergesList = (input: UnreviewedMergesListInput): Promise<UnreviewedMergesListOutput> => getJson<UnreviewedMergesListOutput>("/api/v1/unreviewed-merges" + query(input));
+
+export type WorkersListInput = { [key: string]: never };
+export type WorkersListOutput = { [key: string]: unknown };
+/** Each lease owner of a running run with how many runs it holds, and each live worker process with its slots and runs; a failed process read answers an empty list and its error. (GET /api/v1/workers, permission read) */
+export const workersList = (input: WorkersListInput): Promise<WorkersListOutput> => getJson<WorkersListOutput>("/api/v1/workers" + query(input));
