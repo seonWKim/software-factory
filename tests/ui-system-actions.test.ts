@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaimDecision, Timestamp, UserId, WorkItemId, WorkerId } from "../src/core/types.js";
 import { reconcileSourceId } from "../src/core/local-merge.js";
 import type { FactoryStore, SchemaVersion } from "../src/interfaces/factory-store.js";
-import { ALERT_DEDUPE_MS } from "../src/core/alarms.js";
+import { ALERT_DEDUPE_MS, chatEvalFailedAlert } from "../src/core/alarms.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { migrationPendingError } from "../src/interfaces/updater.js";
@@ -30,6 +30,7 @@ const REV_B = "b".repeat(40);
 interface Action {
   code: string; text: string; command: string; until: string | null; work_item_id: string | null; pause?: string;
   pattern?: string; error_code?: string; failing_tests?: string[]; output_tail?: string | null; detail?: string | null;
+  chat_check?: { day: string; passed: number; total: number; bar: number; top_failure?: { reason: string; count: number } };
 }
 interface Overview { needs_you: number; unpushed_merges: number; system_actions: Action[]; server_rev: string | null; github_token_days: number | "unknown" | null }
 
@@ -279,11 +280,20 @@ describe("system actions: a failed chat check's alarm (issue #915)", () => {
     const raw = "Chat check failed today: the run stopped with an error: the questions file (docs/eval.md §2) is missing CHAT_EVAL_QUESTIONS (run: npm run eval:chat).";
     await store.recordAlert({ pattern: "chat_eval_failed", pattern_key: "chat_eval_failed:2026-11-27", error_code: "run_error", count: 0, detail: raw }, ALERT_DEDUPE_MS);
     const row = (await overview()).system_actions.find((a) => a.code === "alarm")!;
-    expect(row.text).toBe("Alarm: the daily chat check failed; chat answers may be broken until the cause is fixed");
+    expect(row.text).toBe("Alarm: the daily chat check failed, so chat answers may be wrong");
     expect(row.text).not.toMatch(CODE_NAMES);
-    expect(row.command).toContain("/app/health");
+    expect(row.command).toContain("/app/health?tab=chatcheck");
     expect(row.command).not.toMatch(CODE_NAMES);
     expect(row.detail).toBe(raw);
+    expect(row).not.toHaveProperty("chat_check"); // a run that threw has no counts
+  });
+
+  it("a run below its bar carries its day, passed, total and bar, read from the stored alert (issue #930)", async () => {
+    const { overview, store } = await setup();
+    const { alert } = chatEvalFailedAlert("2026-11-29", { passed: 5, total: 12, bar: 8, results: [{ failure: "model_error" }] });
+    await store.recordAlert(alert, ALERT_DEDUPE_MS);
+    const row = (await overview()).system_actions.find((a) => a.code === "alarm")!;
+    expect(row.chat_check).toEqual({ day: "2026-11-29", passed: 5, total: 12, bar: 8, top_failure: { reason: "the model did not finish", count: 1 } });
   });
 
   it("other alarms carry no separate detail: their sentence keeps it", async () => {

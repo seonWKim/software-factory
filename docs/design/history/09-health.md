@@ -1,5 +1,6 @@
 # 09-health
 
+- **Overview held Claim pauses and Checks only** (until 2026-11-30, the Chat check card decision at the top). Before: `HEALTH_TABS.overview` was `["pauses", "checks"]`, so the failed chat check's "Open Health" link opened an Overview that never named the chat check.
 - **Health's header linked the Activity page** (2026-11-26 until 2026-11-27, the Activity tab decision at the top). Before: `HealthPage`'s `PageHeader` had an Activity link to `/app/activity`, a separate page, and every actor other than Schedules linked back to Health from its About card.
 - **Health had no link to Activity** (until 2026-11-26, the Activity link decision at the top). Before: the Activity page had no route and Health linked nothing to it.
 - **Nine Health tabs** (until 2026-11-24, the four tabs decision at the top). Before: the tabs were Checks, Spend, Failures, Runners, Host sleeps, Merged without review (`?tab=checks|spend|failures|runners|sleeps|merges`), then, shown only with data, Claim pauses, Efficiency, Improve and GitHub budget; each tab drew only its own Card, and the Checks, Host sleeps and Merged without review labels always carried a count ("Checks (22)", "Host sleeps (5)").

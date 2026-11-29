@@ -12,7 +12,7 @@ import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { ChildRestart } from "../src/interfaces/updater.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { alarmCommand, alarmDetail, alarmFullText, alarmText, alarmUntil, alarmsFor, openAlarms } from "../src/ui/alarms.js";
+import { alarmCommand, alarmDetail, alarmFullText, chatCheckResult, alarmText, alarmUntil, alarmsFor, openAlarms } from "../src/ui/alarms.js";
 import { UNKNOWN_FAILURE } from "../src/ui/why.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
@@ -688,8 +688,8 @@ describe("alarms: failed chat check", () => {
     clock.advance(ALERT_DEDUPE_MS * 4);
     const [open] = await openAlarms(store, clock.now());
     expect(open).toMatchObject({ pattern: "chat_eval_failed", pattern_key: "chat_eval_failed:2026-11-27" });
-    expect(alarmText(open!)).toBe("Alarm: the daily chat check failed; chat answers may be broken until the cause is fixed");
-    expect(alarmCommand(open!)).toBe("Health page (/app/health)");
+    expect(alarmText(open!)).toBe("Alarm: the daily chat check failed, so chat answers may be wrong");
+    expect(alarmCommand(open!)).toContain("/app/health?tab=chatcheck");
     expect(alarmFullText(open!)).toBe(alarmText(open!)); // the raw detail stays off the row's sentence
     expect(alarmDetail(open!)).toContain("0 of 12 answered");
     expect(alarmUntil(open!)).toBeNull();
@@ -697,5 +697,13 @@ describe("alarms: failed chat check", () => {
     expect(alarmsFor([open!], item, [])).toEqual([]);
     expect(await store.dismissAlert(open!.id, "owner" as UserId)).toBeTruthy();
     expect((await openAlarms(store, clock.now())).filter((a) => a.pattern === "chat_eval_failed")).toEqual([]);
+  });
+
+  it("chatCheckResult reads the day, passed, total, bar and top failure back from the stored alert; a thrown run has none", () => {
+    const below = chatEvalFailedAlert("2026-11-29", { passed: 3, total: 12, bar: 8, results: [{ failure: "model_error" }, { failure: "model_error" }, { failure: "withheld", detail: "HTTP 529 (overloaded)." }] }).alert;
+    expect(chatCheckResult({ ...below, detail: below.detail })).toEqual({ day: "2026-11-29", passed: 3, total: 12, bar: 8, top_failure: { reason: "the model did not finish", count: 2 } });
+    const plain = chatEvalFailedAlert("2026-11-29", { passed: 0, total: 12, bar: 8 }).alert;
+    expect(chatCheckResult(plain)).toEqual({ day: "2026-11-29", passed: 0, total: 12, bar: 8 });
+    expect(chatCheckResult(chatEvalFailedAlert("2026-11-29", { error: "no answer (3 of 4 tried)." }).alert)).toBeNull();
   });
 });
