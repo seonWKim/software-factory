@@ -1,7 +1,7 @@
 // The implement run's pre-push checks and gates (design §4): the check rounds and their fix step, the base rerun,
 // the agent's gate hooks, and the scope, size and floor gates. Split out of implement.run.ts so parallel items
 // that change different parts of the run do not share one file.
-import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, diffGates, scopeGate, BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkCommands, checkedLinesText, commandText, doneCheckRound, failingTestFiles, toolchainMissing, withTestFiles, IMPLEMENT_SCHEMA, parseImplement, removedPins, isCovered, sizeCaps, CHECKS_ENV, CHECKS_ENV_LIMIT, type Run, type WorkItem, type GateHooks, type PackRefusal, type StopSelection, type SandboxHandle } from "./legacy-imports.js";
+import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, diffGates, scopeGate, BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkCommands, checkedLinesText, commandText, doneCheckRound, failingTestFiles, toolchainMissing, withTestFiles, IMPLEMENT_SCHEMA, type NeedsHuman, parseImplement, removedPins, isCovered, sizeCaps, CHECKS_ENV, CHECKS_ENV_LIMIT, type Run, type WorkItem, type GateHooks, type PackRefusal, type StopSelection, type SandboxHandle } from "./legacy-imports.js";
 import { type FixContext, NO_HOOKS, RunFailure, failingTestNames, gitIdentity, renderWorkItem, scopeReply, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { outputLines } from "./conflict-ask.js";
@@ -12,7 +12,8 @@ import { outputLines } from "./conflict-ask.js";
  * implement prompt with the failing command and its output tail; the agent commits the fix), then the whole
  * list runs again. On a second failure the failing test files run again on the base commit (failsOnBase):
  * when they fail there too, the run fails with `checks_env`; otherwise one comment names the command and the
- * run fails with `checks_failed`. Both rounds run in ratchet shrink mode (SHRINK_ENV). Returns the passing round's results and whether a
+ * run fails with `checks_failed`, naming the failing tests and the fix step's needs_human reason first; the test paths that
+ * needs_human names and that failed in this run are the ones offered for the grant (grantTests). Both rounds run in ratchet shrink mode (SHRINK_ENV). Returns the passing round's results and whether a
  * fix step ran; the caller commits the lowered lists, then runs the scope, size and floor gates again on the final diff.
  */
 export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, s: FixContext, sel: PrePushSelection): Promise<{ results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined }> {
@@ -31,13 +32,14 @@ export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, hand
   // A missing install is the host's, not the branch's: no fix step, and an infra failure (issue #229).
   const missing = toolchainMissing(first.failed.tail);
   if (missing) throw new RunFailure(TOOLCHAIN_MISSING, `\`${ranText(w, first.failed)}\` could not start its tools: ${missing}`.slice(0, 500), true, { output_tail: first.failed.tail });
-  await fixStep(w, run, item, handle, signal, s, first.failed);
+  const ask = await fixStep(w, run, item, handle, signal, s, first.failed);
   await cleanTree(w, handle);
   const second = await round();
   if (!second.failed) return { results: second.results, fixed: true, done: done.results(second) };
   const onBase = second.failed.missing ? null : await failsOnBase(w, run, handle, signal, s.baseSha, second.failed);
   if (onBase) return checksEnv(w, run, item, second.failed, onBase);
-  return checksFailed(w, run, item, first.failed, second.failed, done.results(second), await grantTests(w, handle, s.baseSha, item, second.failed));
+  const grant = await grantTests(w, handle, s.baseSha, item, first.failed, second.failed, ask?.paths ?? []);
+  return checksFailed(w, run, item, first.failed, second.failed, done.results(second), grant, ask?.reason);
 }
 
 /**
@@ -100,6 +102,7 @@ async function removeBaseCheckout(w: Worker, handle: SandboxHandle): Promise<voi
 /**
  * The fix step: one agent call with the implement prompt, write tools and the run's own git folder writable (as the merge step), for a failed
  * check or a before_finish pack check's refusal. The output tail goes through the egress scan first; a finding drops it from the prompt.
+ * Returns the agent's needs_human answer, when it gave one: the check failure names its reason and grants the paths it names.
  */
 export async function fixStep(
   w: Worker,
@@ -109,7 +112,7 @@ export async function fixStep(
   signal: AbortSignal,
   s: FixContext,
   failed: CheckResult | PackRefusal,
-): Promise<void> {
+): Promise<NeedsHuman | undefined> {
   const output = await outputLines(w, "check" in failed ? failed.reason : failed.tail);
   const cmd = "check" in failed ? failed.check : ranText(w, failed);
   const result = await w.agent(run, item, handle, signal, {
@@ -133,6 +136,7 @@ export async function fixStep(
   const out = parseImplement(result.output);
   if (!out.ok) throw new RunFailure("invalid_output", out.error, false, { output_tail: tail(result.transcript) });
   await w.distrustAgentGit(handle, s.dirs);
+  return out.value.needs_human;
 }
 
 /** The fix step's note on a test file check whose file does not exist: the closest existing test file by name, when there is one. */
@@ -144,8 +148,17 @@ function missingNote(m: NonNullable<CheckResult["missing"]>): string {
 /** A check result's command as it is shown: its argv, then `(in <dir>/)` for a folder entry (design 04-gate-commands). */
 const ranText = (w: Worker, r: CheckResult) => commandText(w.checkTools.ranEntry(r));
 
-/** A failed check as the outcome says it: a missing test file's text with its command, else the command and how it failed. */
-const failedText = (w: Worker, r: CheckResult) => (r.missing ? `${r.how} (\`${ranText(w, r)}\`)` : `\`${ranText(w, r)}\` ${r.how}`);
+/** The longest command a checks_failed detail shows (design 04-pre-push-gates): a longer one is cut, so the failing tests before it stay. */
+const DETAIL_COMMAND_MAX = 120;
+
+/** `text` cut to at most `max` characters, ending in `…` when cut. */
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** A failed check as the outcome says it: a missing test file's text with its command, else the command (cut to `max`) and how it failed. */
+const failedText = (w: Worker, r: CheckResult, max = Number.POSITIVE_INFINITY) => {
+  const cmd = cut(ranText(w, r), max);
+  return r.missing ? `${r.how} (\`${cmd}\`)` : `\`${cmd}\` ${r.how}`;
+};
 
 /** The architecture ratchet lists, and the env under which the pre-push checks lower (never raise) them (design §4). */
 export const RATCHET_LISTS = "tests/architecture/known-violations/";
@@ -155,12 +168,16 @@ const SHRINK_ENV = { env: { SF_RATCHET_SHRINK: "1" } };
 type GrantTest = { file: string; quotes: string[] };
 
 /**
- * The failing test files the controller may grant once (design 04-pre-push-gates, 2026-11-25): every test file the
- * output names is outside allowed_paths, and each one's text at HEAD quotes a string (the triage pin rule) that a
- * removed line of the branch diff contains. undefined: no file named, one is covered or quotes nothing removed.
+ * The failing test files the controller may grant once (design 04-pre-push-gates, 2026-11-25; the asked paths since
+ * 2026-11-29): the paths the fix step's needs_human names that failed in this run (either round) and are outside
+ * allowed_paths, else every test file the second round's output names, all outside allowed_paths. Each one's text at
+ * HEAD quotes a string (the triage pin rule) that a removed line of the branch diff contains. undefined: no file,
+ * one is covered or one quotes nothing removed.
  */
-async function grantTests(w: Worker, handle: SandboxHandle, baseSha: string, item: WorkItem, failed: CheckResult): Promise<GrantTest[] | undefined> {
-  const files = failingTestFiles(failed.tail);
+async function grantTests(w: Worker, handle: SandboxHandle, baseSha: string, item: WorkItem, first: CheckResult, second: CheckResult, asked: readonly string[]): Promise<GrantTest[] | undefined> {
+  const failed = new Set([...failingTestFiles(first.tail), ...failingTestFiles(second.tail)]);
+  const named = [...new Set(asked.map((p) => p.trim()))].filter((p) => failed.has(p) && !isCovered(p, item.allowed_paths));
+  const files = named.length > 0 ? named : failingTestFiles(second.tail);
   if (files.length === 0 || files.some((f) => isCovered(f, item.allowed_paths))) return undefined;
   const diff = await w.gitRaw(handle, ["diff", "-U0", "--no-renames", `${baseSha}...HEAD`]);
   if (diff.exit_code !== 0) return undefined;
@@ -174,22 +191,30 @@ async function grantTests(w: Worker, handle: SandboxHandle, baseSha: string, ite
   return grants;
 }
 
-/** `checks_failed` (a task failure): one comment naming the command, keyed on the run; nothing is pushed. */
-async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckResult, second: CheckResult, done: DoneCheckResult[] | undefined, grant: GrantTest[] | undefined): Promise<never> {
+/**
+ * `checks_failed` (a task failure): one comment keyed on the run, naming the failing tests and the fix step's reason
+ * right after its heading, then the full command; nothing is pushed. The stored detail starts the same way, with
+ * the command cut to DETAIL_COMMAND_MAX, so the names survive the detail's 500-character cut (design 04-pre-push-gates).
+ */
+async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckResult, second: CheckResult, done: DoneCheckResult[] | undefined, grant: GrantTest[] | undefined, reason: string | undefined): Promise<never> {
   const cmd = ranText(w, second);
   const before = ranText(w, first);
+  // The failing tests by name (design §5 Restarts), so the detail says what broke, not only the exit code.
+  const tests = failingTestNames(second.tail);
+  const said = reason?.trim().replace(/\s+/g, " ") ?? "";
   const body = [
     "## Factory pre-push checks: push blocked",
     "",
+    ...(tests.length > 0 ? ["Failing tests:", "", ...tests.map((t) => `- \`${t.replace(/`/g, "'")}\``), ""] : []),
+    ...(said ? [`The fix step said: ${said}`, ""] : []),
     `Before pushing, the implement run ran the checks (\`repo.check_commands\`). \`${before}\` failed (${first.how}); after one fix step, \`${cmd}\` failed (${second.how})${checkedLinesText(second)}.`,
     "",
     "Nothing was pushed to the change's branch. The run failed with `checks_failed`; the factory retries it from the kept commits until `max_attempts`.",
   ].join("\n");
   await w.comment(item, { pr: null, body, marker: `<!-- factory:checks:${run.id} -->` });
-  // The failing tests by name (design §5 Restarts), so the detail says what broke, not only the exit code.
-  const tests = failingTestNames(second.tail);
-  const named = tests.length > 0 ? `; failing tests: ${tests.join(", ")}` : "";
-  throw new RunFailure(CHECKS_FAILED_RUN, `${failedText(w, second)} after one fix step${checkedLinesText(second)} (before it: ${failedText(w, first)})${named}`.slice(0, 500), false, {
+  const lead = [...(tests.length > 0 ? [`failing tests: ${tests.join(", ")}`] : []), ...(said ? [`the fix step said: ${said}`] : [])];
+  const failure = `${failedText(w, second, DETAIL_COMMAND_MAX)} after one fix step${checkedLinesText(second)} (before it: ${failedText(w, first, DETAIL_COMMAND_MAX)})`;
+  throw new RunFailure(CHECKS_FAILED_RUN, [...lead, failure].join("; ").slice(0, 500), false, {
     output_tail: second.tail, ...(done ? { done_checks: done } : {}), // each done-when line's result, on the failed outcome
     ...(grant ? { grant_tests: grant } : {}), // the test files the controller may grant once (auto-grant.ts checksGrant)
   } as RunFailure["extra"]);

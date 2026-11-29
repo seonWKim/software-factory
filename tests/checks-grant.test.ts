@@ -57,6 +57,13 @@ class GitPushBroker implements ToolBroker {
 
 /** The label test: fails while the test still asserts OLD and src/label.txt no longer has it. */
 const LABEL = ["sh", "-c", `if grep -q '${OLD}' ${TEST} && ! grep -q '${OLD}' src/label.txt; then echo ' FAIL  ${TEST} > shows the label'; exit 1; fi`, "label-tests"];
+/** A neighbouring test file that quotes OLD too, and that the label check reports while the label test is broken. */
+const NEIGHBOUR = "tests/label-view.test.ts";
+/** The label check that also reports NEIGHBOUR as failing, as a downstream failure of the label test. */
+const LABEL_AND_NEIGHBOUR = ["sh", "-c", `if grep -q '${OLD}' ${TEST} && ! grep -q '${OLD}' src/label.txt; then echo ' FAIL  ${NEIGHBOUR} > shows the view'; echo ' FAIL  ${TEST} > shows the label'; exit 1; fi`, "label-tests"];
+/** A fix step that changes nothing and stops, asking for `paths`. */
+const asks = (paths: string[]): Partial<AgentRunResult> => ({ output: { needs_human: { reason: `${paths.join(", ")} fails and is outside the allowed paths`, question: "allow it?", paths } } });
+
 /** A lint check that fails while src/label.txt lacks OLD, naming no test file. */
 const LINT = ["sh", "-c", `if ! grep -q '${OLD}' src/label.txt; then echo 'src/label.txt:1:1 error label-changed'; exit 1; fi`, "lint"];
 
@@ -74,7 +81,7 @@ const repos = gitTemplate((root) => {
 type Step = (workdir: string, n: number) => Partial<AgentRunResult> | void;
 
 /** An item whose implementer changes the label (removing OLD) unless `implement` says otherwise; the fix step changes nothing. */
-async function setup(opts: { checks?: string[][]; allowed?: string[]; test?: string; implement?: Step; repeated?: boolean; max_attempts?: number } = {}) {
+async function setup(opts: { checks?: string[][]; allowed?: string[]; test?: string; base?: Record<string, string>; implement?: Step; fix?: () => Partial<AgentRunResult>; repeated?: boolean; max_attempts?: number } = {}) {
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   const root = repos.copy();
@@ -83,6 +90,8 @@ async function setup(opts: { checks?: string[][]; allowed?: string[]; test?: str
     commitFile(repo, TEST, opts.test, "base: the label test");
     git(repo, "push", "--quiet", "origin", "HEAD:main");
   }
+  for (const [path, content] of Object.entries(opts.base ?? {})) commitFile(repo, path, content, `base: ${path}`);
+  if (opts.base) git(repo, "push", "--quiet", "origin", "HEAD:main");
   const cfg: FactoryConfig = {
     ...config, repo: { ...config.repo, path: repo, check_commands: opts.checks ?? [LABEL] },
     settings: { ...config.settings, defaults: { ...config.settings.defaults, max_attempts: opts.max_attempts ?? 3 } },
@@ -98,7 +107,7 @@ async function setup(opts: { checks?: string[][]; allowed?: string[]; test?: str
   const runner = new FakeRunner({
     triage: () => ({ output: spec }),
     implement: (s: AgentRunSpec) => {
-      if (s.prompt.includes("## Checks failed before push")) return done;
+      if (s.prompt.includes("## Checks failed before push")) return opts.fix?.() ?? done;
       n++;
       const r = opts.implement?.(s.sandbox.workdir, n);
       if (r) return r;
@@ -178,7 +187,8 @@ describe("checks grant on checks_failed", { timeout: 60_000 }, () => {
     expect(posted.map((c) => c.marker)).toEqual([`<!-- factory:auto-grant:${first!.id} -->`]);
     expect(posted[0]!.body).toContain(`\`${TEST}\``);
     expect(posted[0]!.body).toContain(`"${OLD}"`);
-    expect(posted[0]!.body).toContain("label-tests");
+    // It quotes the stored detail: the failing tests first, then the check command cut to 120 characters.
+    expect(posted[0]!.body).toContain(`(failing tests: ${TEST} > shows the label; \`${LABEL.join(" ").slice(0, 119)}…\` exited 1)`);
   });
 
   it("the granted run is not counted toward repeated_failure: the next run's same failure is a first one", async () => {
@@ -255,6 +265,32 @@ describe("checks grant on checks_failed", { timeout: 60_000 }, () => {
     expect(grants[0]!.detail).toMatchObject({ run_id: runs[0]!.id });
     expect((await f.item()).allowed_paths).toEqual(["src/", "tests/other.test.ts"]);
     expect((await f.changes()).at(-1)).toMatchObject({ reason: "run_retry_scheduled" });
+  });
+
+  it("a fix-step needs_human naming a failing test outside allowed_paths grants that exact path, not its failing neighbour; the retry passes", async () => {
+    // Without the ask, the grant would be both failing files of the output (NEIGHBOUR first).
+    const f = await setup({
+      checks: [LABEL_AND_NEIGHBOUR], base: { [NEIGHBOUR]: `expect(view()).toContain("${OLD}");\n` }, fix: () => asks([TEST]),
+      implement: (wd, n) => {
+        if (n === 2) commitFile(wd, TEST, `expect(label()).toBe("New label (2)");\n`, "follow the label in its test");
+      },
+    });
+    await f.run();
+    const runs = await f.implementRuns();
+    expect(runs[0]!.outcome).toMatchObject({ status: "failed", error_code: "checks_failed" });
+    expect(grantTestsOf(runs[0]!.outcome)).toEqual([{ file: TEST, quotes: [OLD] }]);
+    const it1 = await f.item();
+    expect(it1.allowed_paths).toEqual(["src/", TEST]);
+    expect(await f.codes()).toEqual(["checks_failed", "succeeded"]);
+    expect(it1).toMatchObject({ stage: "REVIEW" });
+  });
+
+  it("a path the fix step names that did not fail in this run is not granted: the grant is the output's failing files", async () => {
+    const f = await setup({ fix: () => asks(["tests/other.test.ts"]), repeated: false });
+    await f.run();
+    const [first] = await f.implementRuns();
+    expect(grantTestsOf(first!.outcome)).toEqual([{ file: TEST, quotes: [OLD] }]);
+    expect((await f.item()).allowed_paths).not.toContain("tests/other.test.ts");
   });
 
   it("max_attempts still blocks before the grant", async () => {
