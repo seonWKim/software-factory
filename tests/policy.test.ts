@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  IMPLEMENT_KINDS, TAKEOVER_OUTCOME, effectiveTier, failureClass, floorTier, isCovered, pathsOverlap, retryDelayMs, retryKey, runKey,
+  IMPLEMENT_KINDS, TAKEOVER_OUTCOME, effectiveTier, failureClass, floorTier, retryDelayMs, retryKey, runKey,
   sameStep, takenOver, workItemIdFromBranch, SETUP_MISSING, retryClears,
 } from "../src/core/policy.js";
 import { harnessCredential } from "../src/impl/runner/claude-code-runner.js";
