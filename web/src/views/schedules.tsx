@@ -1,7 +1,7 @@
 import { Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { API, type ScheduleFields, type ScheduleRow, type ScheduleRunRow, type ScheduleVerb, type Session, isPaused, postSchedule, useApi, useScheduleRuns, useSchedules } from "../api.js";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { API, type ActionKind, type ScheduleFields, type ScheduleRow, type ScheduleRunRow, type ScheduleVerb, type Session, isPaused, postSchedule, useApi, useScheduleRuns, useSchedules } from "../api.js";
 import { Badge } from "../components/ui/badge.js";
 import { Button } from "../components/ui/button.js";
 import { Card } from "../components/ui/card.js";
@@ -121,6 +121,26 @@ function ScheduleRows({ rows, selected, onSelect, onEdit, onDelete, w }: {
 }
 
 type FormState = { kind: "edit"; schedule: ScheduleRow | null } | { kind: "delete"; schedule: ScheduleRow };
+
+/**
+ * New schedule's Dialog on its own, for a page other than this tab (the Calendar tab's Agent filter): it adds the
+ * schedule as the tab's New schedule does, its first Does `action`, and closes once it is stored.
+ */
+export function NewScheduleDialog({ action, returnFocusTo, onClose }: { action: ActionKind; returnFocusTo: RefObject<HTMLElement | null>; onClose: () => void }) {
+  const taken = (useSchedules().data?.schedules ?? []).map((s) => s.id);
+  const w = useScheduleWrites();
+  return (
+    <ScheduleDialog
+      schedule={null}
+      action={action}
+      busy={w.busy}
+      error={w.error}
+      returnFocusTo={returnFocusTo}
+      onSave={(fields) => w.write("add", newScheduleId(fields.title ?? "", taken), fields)}
+      onClose={onClose}
+    />
+  );
+}
 
 /** The Schedules tab: its toolbar (starting with the Calendar page's `switcher`), the schedules Card, the detail Card and the runs Card. */
 export function SchedulesTab({ switcher }: { switcher: ReactNode }) {
