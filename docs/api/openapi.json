@@ -3472,7 +3472,7 @@
     "/api/v1/plugins/import": {
       "post": {
         "operationId": "plugins.import",
-        "summary": "Import the selected items (each kind, source and name, 1 to the handler's limit) as the page's factory user; the answer lists each item's outcome. 400 for a bad list, 403 for anyone but the owner.",
+        "summary": "Import the named skills and MCP servers (1 to 500 items) the user-level Claude Code and Codex configs hold, as `factory plugins import`: the server scans again and stores each found item as a pointer (a skill's SKILL.md path and SHA-256, an MCP server's file, key and hash, pending), as the page's factory user. Each result is stored, updated, already_added, refused (with its scan rules; nothing stored) or not_found; errors names each source whose config did not parse. Starts, approves and grants nothing. 400 for an empty or over-long list; 403 when no factory user acts from the page.",
         "tags": [
           "plugins"
         ],
@@ -3487,7 +3487,32 @@
                   "items": {
                     "type": "array",
                     "items": {
-                      "type": "object"
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "skill",
+                            "mcp_server"
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "claude",
+                            "codex"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "source",
+                        "name"
+                      ],
+                      "additionalProperties": false
                     }
                   }
                 },
@@ -3505,7 +3530,86 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "skill",
+                              "mcp_server"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "claude",
+                              "codex"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "stored",
+                              "updated",
+                              "already_added",
+                              "refused",
+                              "not_found"
+                            ]
+                          },
+                          "rules": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "line": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "source",
+                          "name",
+                          "outcome",
+                          "rules",
+                          "line"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "results",
+                    "errors"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

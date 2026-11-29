@@ -1,12 +1,26 @@
-// The Plugins page's capabilities and the model credential's (design 09-dashboard-settings, docs/plugins): the plugins and
-// skills discovered, the import of the user's own Claude Code and Codex configs, and the model credential's secret names
-// and save. The handlers stay in src/ui/plugins-api.ts, plugins-import-api.ts and model-credential.ts; each run calls the
-// one its hand-wired route calls (src/api/legacy.ts), through a dynamic import.
+// The Plugins page's capabilities and the model credential's (design 09-dashboard-settings, 11-plugin-import,
+// docs/plugins): the plugins and skills discovered, the import of the user's own Claude Code and Codex configs, and the
+// model credential's secret names and save. The handlers stay in src/ui/plugins-api.ts, plugins-import-api.ts and
+// model-credential.ts; each run calls its handler through a dynamic import, so scripts/gen-api.mjs never loads it.
+// plugins.import is the Plugins page's Import and `factory plugins import` for the page's sources and kinds (POST
+// /api/v1/plugins/import, no hand-wired route). The registry's write route checks the pauses token, the same
+// per-process token the page reads as csrf_token. Its input schema types the items as the page sends them; the handler
+// keeps its own 400 for an empty or over-long list and its 403 when no factory user acts.
+
 import { type Declared, declare, refuse } from "../registry.js";
-import { type Answer, hasPauses, wiredGet, wiredPost } from "../legacy.js";
-import { array, jsonObject, object } from "../schema.js";
+import { type Answer, answered, wiredGet, wiredPost } from "../legacy.js";
+import { array, jsonObject, object, oneOf, string } from "../schema.js";
 
 const OUT = jsonObject();
+
+const KIND = oneOf(["skill", "mcp_server"] as const);
+const SOURCE = oneOf(["claude", "codex"] as const);
+
+/** One selected item's outcome, with its rules (refused only) and its plain line (no hash). */
+const RESULT = object({
+  kind: KIND, source: SOURCE, name: string(),
+  outcome: oneOf(["stored", "updated", "already_added", "refused", "not_found"] as const), rules: array(string()), line: string(),
+});
 
 export const PLUGINS: readonly Declared[] = [
   declare({
@@ -23,10 +37,19 @@ export const PLUGINS: readonly Declared[] = [
     run: () => refuse(403, "Listing the configs to import needs the page's CSRF token: use the Plugins page."),
   }),
   declare({
-    id: "plugins.import", area: "plugins", permission: "owner", method: "POST", path: "/api/v1/plugins/import",
-    description: "Import the selected items (each kind, source and name, 1 to the handler's limit) as the page's factory user; the answer lists each item's outcome. 400 for a bad list, 403 for anyone but the owner.",
-    input: object({ items: array(jsonObject()) }), output: OUT,
-    run: wiredPost(hasPauses, async (d, i: Answer) => (await import("../../ui/plugins-import-api.js")).writePluginsImport(d, d.pauses!, i)),
+    id: "plugins.import", area: "plugins",
+    description: "Import the named skills and MCP servers (1 to 500 items) the user-level Claude Code and Codex configs hold, as `factory plugins import`: the server scans again "
+      + "and stores each found item as a pointer (a skill's SKILL.md path and SHA-256, an MCP server's file, key and hash, pending), as the page's factory user. "
+      + "Each result is stored, updated, already_added, refused (with its scan rules; nothing stored) or not_found; errors names each source whose config did not parse. "
+      + "Starts, approves and grants nothing. 400 for an empty or over-long list; 403 when no factory user acts from the page.",
+    permission: "owner", method: "POST", path: "/api/v1/plugins/import",
+    input: object({ items: array(object({ kind: KIND, source: SOURCE, name: string() })) }),
+    output: object({ results: array(RESULT), errors: array(object({ source: string(), message: string() })) }),
+    run: async (c, i) => {
+      const pauses = c.d.pauses; // write-routes.ts serves the registry's writes only with pauses wired
+      if (pauses === undefined) return refuse(404, "Not found.");
+      return answered((await import("../../ui/plugins-import-api.js")).writePluginsImport(c.d, pauses, i));
+    },
   }),
   declare({
     id: "model.credential-read", area: "model", permission: "read", method: "GET", path: "/api/v1/model-credential",

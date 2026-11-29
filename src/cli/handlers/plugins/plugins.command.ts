@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Plugins, settingsBase } from "../../../compose.js";
-import { foundLine, importLine, storeFound } from "../../../import/import-plugins.js";
+import { foundLine, importLine, pageItems, storeFound } from "../../../import/import-plugins.js";
 import { type Found, IMPORT_KINDS, IMPORT_SOURCES, type ImportKind, type ImportSource, type ScanResult, scanFolder, scanUserConfigs } from "../../../import/scan.js";
 import { createPlugin } from "../../../plugins.js";
 import { capabilitySources } from "../../../ui/capabilities-api.js";
@@ -13,7 +13,9 @@ import { cliEnvironment } from "../../support.js";
 // `factory plugins list [--kind mcp|skill|tool]` (design 09-dashboard-app, 2026-11-15): the Plugins page's rows,
 // built by the same builder as GET /api/v1/plugins (pluginRows). "Plugins" are what the agents can use, not the
 // factory's implementation plugins. Approve and revoke stay `factory pack approve|revoke` (decision 3).
-// `factory plugins import` stores what Claude Code and Codex use (skills, commands and MCP servers) as pointers.
+// `factory plugins import` stores what Claude Code and Codex use (skills, commands and MCP servers) as pointers. The
+// items of the page's sources and kinds (claude and codex; skill and mcp_server) go through the declared capability
+// plugins.import, in process (design 11-plugin-import); --source, --from, commands and the other sources stay here.
 
 const USAGE = `usage: npm run factory -- plugins list [--kind ${PLUGIN_KINDS.join("|")}]
 usage: npm run factory -- plugins import [--dry-run] [--kind ${IMPORT_KINDS.join("|")}|all] [--source ${IMPORT_SOURCES.join("|")}] [--from <path>]`;
@@ -94,7 +96,7 @@ export default defineCommand({
       console.log("nothing found to import");
       return code;
     }
-    return Math.max(code, await store(ctx, found));
+    return Math.max(code, await store(ctx, cmd, found));
   },
 });
 
@@ -131,16 +133,21 @@ async function list(ctx: CommandContext, kinds: readonly PluginKind[]): Promise<
   }
 }
 
-/** Stores what the scan found, as the CLI identity, in the configured store. */
-async function store(ctx: CommandContext, found: readonly Found[]): Promise<number> {
+/**
+ * Stores what the scan found, as the CLI identity, in the configured store. With every source scanned and no --from,
+ * the items of the page's sources and kinds go through plugins.import (pageItems); the rest, and every item of a
+ * --source or --from run, through the importer. Prints each item's line in the scan's order.
+ */
+async function store(ctx: CommandContext, cmd: ImportArgs, found: readonly Found[]): Promise<number> {
   const loaded = await ctx.load();
+  const viaCapability = cmd.from === null && cmd.sources.length === IMPORT_SOURCES.length ? pageItems(found) : new Set<Found>();
   let results;
   try {
-    results = await storeFound(loaded, await cliEnvironment(loaded.root), found);
+    results = await storeFound(loaded, await cliEnvironment(loaded.root), found, viaCapability);
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     return 1;
   }
-  for (const r of results) (r.outcome === "refused" ? console.error : console.log)(importLine(r));
-  return results.some((r) => r.outcome === "refused") ? 1 : 0;
+  for (const r of results) (r.outcome === "refused" || r.outcome === "not_found" ? console.error : console.log)(r.outcome === "not_found" ? r.line : importLine(r));
+  return results.some((r) => r.outcome === "refused" || r.outcome === "not_found") ? 1 : 0;
 }

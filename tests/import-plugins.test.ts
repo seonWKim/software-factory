@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import pluginsCommand from "../src/cli/handlers/plugins/plugins.command.js";
 import { Plugins } from "../src/plugin-set.js";
 import { loadConfig } from "../src/load-config.js";
+import { cliUserConfig } from "../src/core/config.js";
+import { cliIdentity } from "../src/core/local-cli.js";
+import { cliEnvironment } from "../src/cli/support.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { scanUserConfigs } from "../src/import/scan.js";
 import { SkillRefsStore } from "../src/import/import-plugins.js";
@@ -226,6 +229,67 @@ describe("plugins import: storing", () => {
       expect.objectContaining({ source: "claude", kind: "skill", name: "review-helper", path, sha256: createHash("sha256").update(SKILL_TEXT).digest("hex") }),
     ]);
     expect(JSON.stringify(skills)).not.toContain("Review the diff");
+  });
+});
+
+describe("plugins import: through plugins.import", () => {
+  /** The declared capability, its run spied on, and the items each call named. */
+  async function spied() {
+    const { REGISTRY } = await import("../src/api/index.js");
+    const cap = REGISTRY.capabilities.find((c) => c.id === "plugins.import")!;
+    const calls: { kind: string; source: string; name: string }[][] = [];
+    const real = cap.run;
+    vi.spyOn(cap, "run").mockImplementation(async (c, input) => {
+      calls.push((input as { items: { kind: string; source: string; name: string }[] }).items);
+      return real(c, input);
+    });
+    return calls;
+  }
+
+  it("stores the page's sources and kinds through the capability in process, as the CLI identity, with the CLI's lines and exit code", async () => {
+    const calls = await spied();
+    const root = codeRoot();
+    const r = await run(root, home(), ["import"]);
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(calls.flat().map((i) => `${i.kind} ${i.source} ${i.name}`).sort()).toEqual([
+      "mcp_server claude docs", "mcp_server claude remote", "mcp_server codex notes", "mcp_server codex search", "skill claude review-helper", "skill codex deploy",
+    ]);
+    // The CLI's own lines, in the scan's order: a skill keeps its sha256 prefix.
+    expect(r.out).toEqual([
+      expect.stringMatching(/^stored skill review-helper from claude \(sha256 [0-9a-f]{12}\)$/),
+      "stored mcp_server docs from claude as pending",
+      "stored mcp_server remote from claude as pending",
+      expect.stringMatching(/^stored skill deploy from codex \(sha256 [0-9a-f]{12}\)$/),
+      "stored mcp_server notes from codex as pending",
+      "stored mcp_server search from codex as pending",
+    ]);
+    const { entries, skills } = await rows(root);
+    const loaded = await loadConfig(root);
+    const me = cliIdentity(cliUserConfig(loaded.file), await cliEnvironment(loaded.root)).user;
+    expect([...entries, ...skills].map((x) => x.added_by)).toEqual(Array(6).fill(me));
+  });
+
+  it("matches each result to its item by position, so a name the output withholds still gets the CLI's line", async () => {
+    const { REGISTRY } = await import("../src/api/index.js");
+    const cap = REGISTRY.capabilities.find((c) => c.id === "plugins.import")!;
+    const real = cap.run;
+    vi.spyOn(cap, "run").mockImplementation(async (c, input) => {
+      const r = (await real(c, input)) as { results: { name: string }[] };
+      return { ...r, results: r.results.map((x) => ({ ...x, name: "[withheld]" })) };
+    });
+    const r = await run(codeRoot(), home(), ["import"]);
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("stored mcp_server docs from claude as pending");
+    expect(r.out.find((l) => l.startsWith("stored skill review-helper from claude (sha256 "))).toBeDefined();
+  });
+
+  it("--source and --from stay in the CLI: the capability is not called", async () => {
+    const calls = await spied();
+    const root = codeRoot();
+    expect((await run(root, home(), ["import", "--source", "claude"])).code).toBe(0);
+    expect(calls).toEqual([]);
   });
 });
 

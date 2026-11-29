@@ -231,9 +231,9 @@ export type PausesStopAgentsOutput = { [key: string]: unknown };
 /** Stop all agents (the top bar's button, as `factory stop`): starts the owner pause, which Resume now ends. Takes no field; 403 for anyone but the owner. (POST /api/v1/agents/stop, permission owner) */
 export const pausesStopAgents = (token: string, input: PausesStopAgentsInput, signal?: AbortSignal) => postJson<PausesStopAgentsOutput & { error?: string }>("/api/v1/agents/stop", token, input, signal);
 
-export type PluginsImportInput = { "items": Array<{ [key: string]: unknown }> };
-export type PluginsImportOutput = { [key: string]: unknown };
-/** Import the selected items (each kind, source and name, 1 to the handler's limit) as the page's factory user; the answer lists each item's outcome. 400 for a bad list, 403 for anyone but the owner. (POST /api/v1/plugins/import, permission owner) */
+export type PluginsImportInput = { "items": Array<{ "kind": "skill" | "mcp_server"; "source": "claude" | "codex"; "name": string }> };
+export type PluginsImportOutput = { "results": Array<{ "kind": "skill" | "mcp_server"; "source": "claude" | "codex"; "name": string; "outcome": "stored" | "updated" | "already_added" | "refused" | "not_found"; "rules": Array<string>; "line": string }>; "errors": Array<{ "source": string; "message": string }> };
+/** Import the named skills and MCP servers (1 to 500 items) the user-level Claude Code and Codex configs hold, as `factory plugins import`: the server scans again and stores each found item as a pointer (a skill's SKILL.md path and SHA-256, an MCP server's file, key and hash, pending), as the page's factory user. Each result is stored, updated, already_added, refused (with its scan rules; nothing stored) or not_found; errors names each source whose config did not parse. Starts, approves and grants nothing. 400 for an empty or over-long list; 403 when no factory user acts from the page. (POST /api/v1/plugins/import, permission owner) */
 export const pluginsImport = (token: string, input: PluginsImportInput, signal?: AbortSignal) => postJson<PluginsImportOutput & { error?: string }>("/api/v1/plugins/import", token, input, signal);
 
 export type PluginsImportListInput = { [key: string]: never };

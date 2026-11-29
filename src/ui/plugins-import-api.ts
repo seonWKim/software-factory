@@ -8,12 +8,13 @@
 // added_by is the page's factory user (403 when there is none). Nothing is started, approved or granted. Each result's
 // `line` is plain words without the CLI's sha256 (design 11-plugin-import, 2026-11-16): "stored skill deploy from
 // codex". The page offers the sources and kinds it has labels for (PAGE_SOURCES, PAGE_KINDS); the CLI imports the
-// others. server.ts runs the request guards first: Host and the CSRF token for the read; Host, Origin, Content-Type,
-// CSRF token, body size and JSON for the write.
+// others. The write is the declared capability plugins.import (src/api/capabilities/plugins.ts), which the page and
+// `factory plugins import` call; the read is still hand-wired (read-routes.ts). server.ts runs the request guards
+// first: Host and the CSRF token for the read; Host, Origin, Content-Type, CSRF token, body size and JSON for the write.
 
 import { storeSql } from "../impl/store/sql/store-sql.js";
-import { type ImportOutcome, importItem, importLine, isStored, sharedKeys } from "../import/import-plugins.js";
-import { type ImportKind, type ImportSource, scanUserConfigs } from "../import/scan.js";
+import { type ImportOutcome, MAX_IMPORT_ITEMS, PAGE_KINDS, PAGE_SOURCES, importItem, importLine, isStored, itemKey, sharedKeys } from "../import/import-plugins.js";
+import { type ImportKind, scanUserConfigs } from "../import/scan.js";
 import { canonicalJson } from "../packs/pack-entries.store.js";
 import { scanDescriptor } from "../packs/pack-scans.js";
 import { skillFolderPath } from "../runtime/capabilities/capabilities.js";
@@ -23,21 +24,12 @@ import { Withholder } from "./withhold.js";
 
 export const PLUGINS_IMPORT_PATH = "/api/v1/plugins/import";
 
-/** The most items one POST may name. */
-const MAX_ITEMS = 500;
-
-/** The sources and kinds the page lists and imports. */
-const PAGE_SOURCES: readonly ImportSource[] = ["claude", "codex"];
-const PAGE_KINDS: readonly ImportKind[] = ["skill", "mcp_server"];
-
 /** What the browser names an item by: its kind, its source and its name (a skill's folder name). */
 interface ItemKey {
   kind: ImportKind;
   source: string;
   name: string;
 }
-
-const keyOf = (i: ItemKey): string => `${i.kind}\n${i.source}\n${i.name}`;
 
 /**
  * Everything both user configs hold, under the owner's home folder: `~` as the Plugins page's skill folders resolve
@@ -74,7 +66,7 @@ export async function readPluginsImport(d: ApiDeps): Promise<ApiResult> {
 /** The body's item keys, or why it is not a list of them. */
 function selection(body: unknown): ItemKey[] | string {
   const items = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>).items : undefined;
-  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return `items must be a list of 1 to ${MAX_ITEMS} items`;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_IMPORT_ITEMS) return `items must be a list of 1 to ${MAX_IMPORT_ITEMS} items`;
   const out: ItemKey[] = [];
   for (const i of items) {
     const o = typeof i === "object" && i !== null ? (i as Record<string, unknown>) : {};
@@ -89,21 +81,21 @@ function selection(body: unknown): ItemKey[] | string {
 /** An item's line for the page: importLine without the stored skill's sha256. */
 const pageLine = (r: ImportOutcome): string => (r.item.kind !== "mcp_server" && (r.outcome === "stored" || r.outcome === "updated") ? `${r.outcome} ${r.item.kind} ${r.item.name} from ${r.item.source}` : importLine(r));
 
-/** POST /api/v1/plugins/import, after the request guards: stores the selected items as the page's factory user. */
-export async function writePluginsImport(d: ApiDeps, p: UiPauses, body: unknown): Promise<ApiResult> {
+/** POST /api/v1/plugins/import (plugins.import), after the request guards: stores the selected items as the caller's factory user. */
+export async function writePluginsImport(d: Pick<ApiDeps, "store" | "scanner" | "clock">, p: Pick<UiPauses, "principal">, body: unknown): Promise<ApiResult> {
   const keys = selection(body);
   if (typeof keys === "string") return { status: 400, value: { error: keys } };
   const added_by = await p.principal();
   if (added_by === null) return { status: 403, value: { error: "No factory user acts from this page: link your local account or set cli_user." } };
   const { found, errors } = await scanAll();
-  const byKey = new Map(found.map((f) => [keyOf(f), f]));
+  const byKey = new Map(found.map((f) => [itemKey(f), f]));
   const shared = sharedKeys(found);
   const o = { db: storeSql(d.store), now: () => d.clock.now().toISOString(), scanner: d.scanner, added_by };
   const w = new Withholder(d.scanner);
   const text = async (v: string) => (await w.plain(v)).text;
   const results = [];
   for (const key of keys) {
-    const item = byKey.get(keyOf(key));
+    const item = byKey.get(itemKey(key));
     if (item === undefined) {
       results.push({ ...key, outcome: "not_found", rules: [], line: await text(`not found ${key.kind} ${key.name} from ${key.source}`) });
       continue;

@@ -54,7 +54,6 @@ export const plugins = {
   "plugins.removeFolderLabel": "Remove the skill folder {folder}",
   "plugins.folderListed": "{folder} is already a skill folder.",
   "plugins.import": "Import…",
-  "plugins.importFromCli": "Import is not available in the dashboard yet. Run `factory plugins import` in a terminal.",
   "plugins.importTitleMcp": "Import MCP servers from Claude Code and Codex",
   "plugins.importTitleSkills": "Import skills from Claude Code and Codex",
   "plugins.importIntro": "Found in your user-level configs (~/.claude.json, ~/.claude/skills, ~/.codex/config.toml, ~/.codex/skills).",
