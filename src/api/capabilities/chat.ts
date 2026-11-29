@@ -1,6 +1,8 @@
 // The chat capabilities (design 04-chat-agent, 09-api-registry): chat.send runs one chat turn (src/core/chat-agent.ts)
 // with the Ask model (settings.ask.llm, as schedules.draft uses) and the chat's read-only broker: the feature map and
 // call_feature, bound to callCapability over the same registry, so the chat reads every GET capability's live data;
+// and its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
+// plugins.import through the same registry's write (registryWrite) as the page's factory user;
 // chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
 // controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
 // end), then answered, refused or failed. With no Ask model
@@ -15,7 +17,7 @@
 
 import type { ChatTurnResult } from "../../core/chat-agent.js";
 import { withoutContext } from "../../shared/chat-context.js";
-import { type Declared, callCapability, declare, refuse } from "../registry.js";
+import { type Declared, callCapability, declare, refuse, registryWrite } from "../registry.js";
 import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 
 const OUTCOMES = ["answered", "refused", "failed"] as const;
@@ -68,9 +70,9 @@ export const CHAT: readonly Declared[] = [
     run: async (c, i) => {
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, "Chat is off: no model is configured (plugins.llm).");
-      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }] = await Promise.all([
+      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }] = await Promise.all([
         import("node:crypto"), import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
-        import("../../core/attachments.js"), import("../../core/authorize.js"), import("../../ui/withhold.js"),
+        import("../../core/attachments.js"), import("../../core/authorize.js"), import("../../ui/withhold.js"), import("../../import/import-plugins.js"),
       ]);
       const checked = chatImages(i.images ?? [], c.d.commands?.actor ?? ANONYMOUS_USER, randomUUID);
       if ("refuse" in checked) return refuse(400, checked.refuse);
@@ -82,10 +84,11 @@ export const CHAT: readonly Declared[] = [
       const registry = registryOf(c.d);
       const w = new Withholder(c.d.scanner);
       const broker = new ChatToolBroker(chatToolsOf((p) => readFeatureMap(registry, p), (id, input) => callCapability(registry, c.d, id, input, w)));
+      const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
       let result: ChatTurnResult | null = null;
       let thrown = "";
       try {
-        result = await chatTurn({ store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id }, session_id, i.text, checked.images);
+        result = await chatTurn({ store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins }, session_id, i.text, checked.images);
       } catch (err) {
         // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
         // when the scan finds nothing in it.

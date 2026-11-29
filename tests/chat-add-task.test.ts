@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry } from "../src/api/registry.js";
-import { AGENT_WRITE_IN_CHAT, authorizeWrite, permissionGate } from "../src/core/authorize.js";
+import { AGENT_WRITE_IN_CHAT, CHAT_WRITES, authorizeWrite, permissionGate } from "../src/core/authorize.js";
 import { CHAT_SYSTEM, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker, chatCallContext, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { COMMAND_TABLE } from "../src/core/command-table.js";
@@ -113,10 +113,10 @@ describe("the chat's add through permissionGate", () => {
 });
 
 describe("any other command from a chat turn", () => {
-  it("is refused by the gate in every mode (agent_write_in_chat), with or without the add_task tool's name", () => {
+  it("is refused by the gate in every mode (agent_write_in_chat), with or without a chat write's tool name", () => {
     for (const mode of PERMISSION_MODES) {
-      for (const c of COMMAND_TABLE.filter((x) => x.name !== "task add")) {
-        for (const chat_tool of [undefined, "add_task", c.name.replaceAll(" ", "_")]) {
+      for (const c of COMMAND_TABLE.filter((x) => !CHAT_WRITES.some((w) => w.command === x.name))) {
+        for (const chat_tool of [undefined, ...CHAT_WRITES.map((w) => w.tool), c.name.replaceAll(" ", "_")]) {
           const gate = permissionGate({ mode, reversible: c.reversible, origin: "agent", in_chat_turn: true, command: c.name, ...(chat_tool && { chat_tool }) });
           expect(gate, `${mode} ${c.name} ${chat_tool}`).toEqual({ outcome: "refuse", reason: AGENT_WRITE_IN_CHAT });
         }

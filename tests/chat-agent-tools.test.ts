@@ -6,8 +6,12 @@ import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, callCapability, declare, refuse } from "../src/api/registry.js";
 import { array, integer, jsonObject, object, optional, string } from "../src/api/schema.js";
 import {
-  CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, type ChatTool, ChatToolBroker, type FeatureCaller, callFeatureTool, chatCallContext, chatToolsOf, featureMapTools,
+  CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, type ChatTool, ChatToolBroker, type FeatureCaller, type PluginImport, type PluginItem, type PluginResult,
+  type PluginSelectionInput, callFeatureTool, chatCallContext, chatToolsOf, featureMapTools, pluginsImportTool,
 } from "../src/core/chat-agent-tools.js";
+import { AGENT_WRITE_IN_CHAT, permissionGate } from "../src/core/authorize.js";
+import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
+import { newStore } from "./helpers/store.js";
 import { type ChatDeps, CHAT_SYSTEM, chatTools, chatTurn } from "../src/core/chat-agent.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -209,5 +213,103 @@ describe("call_feature", () => {
       await turn(llm, (id) => viaRegistry(id, {}));
       expect(JSON.stringify(llm.seen)).not.toContain(SECRET);
     });
+  });
+});
+
+// plugins_import (design 04-chat-agent, 08-permissions): the chat's second write, the CLI's selection through an
+// injected PluginImport (a fake here), gated as the table's `plugins import`. A real store; no live model.
+describe("plugins_import, the chat's plugin import", () => {
+  const scanner = new PatternEgressScanner(async () => []);
+  const FOUND = [
+    { kind: "skill", source: "claude", name: "deploy", line: "found skill deploy from claude" },
+    { kind: "mcp_server", source: "codex", name: "docs", line: "found mcp_server docs from codex" },
+  ];
+  const OUTCOMES = ["stored", "updated", "already_added", "refused", "not_found"] as const;
+  function fakeImport() {
+    const finds: PluginSelectionInput[] = [];
+    const stores: PluginItem[][] = [];
+    const plugins: PluginImport = {
+      async find(sel) {
+        finds.push(sel);
+        return { found: FOUND, missing: [], errors: [] };
+      },
+      async store(items) {
+        stores.push([...items]);
+        return { results: items.map((i, n): PluginResult => ({ ...i, outcome: OUTCOMES[n % OUTCOMES.length]!, line: `${OUTCOMES[n % OUTCOMES.length]} ${i.name}` })), errors: [] };
+      },
+    };
+    return { plugins, finds, stores };
+  }
+  async function setup(mode: (typeof PERMISSION_MODES)[number]) {
+    const { store } = await newStore(new FakeClock("2026-11-30T09:00:00.000Z"));
+    await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: "local:owner" });
+    const f = fakeImport();
+    return { store, ...f, tool: pluginsImportTool({ store, scanner }, f.plugins, "ct_1") };
+  }
+
+  it("is offered to a chat turn with the CLI's selection as its inputs: items, sources, kinds, from and dry_run", async () => {
+    const { store, plugins } = await setup("full");
+    const seen: LLMRequest[] = [];
+    const llm: LLMProvider = { async complete(req) { seen.push(req); return { text: "ok", stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 } }; } };
+    await chatTurn({ store, llm, broker: broker(), scanner, clock: new FakeClock(), newTurnId: () => "ct_1", plugins }, "s1", "import my skills");
+    const offered = seen[0]!.tools!.find((t) => t.name === "plugins_import");
+    expect(Object.keys((offered!.parameters as { properties: object }).properties)).toEqual(["items", "sources", "kinds", "from", "dry_run"]);
+  });
+
+  it.each(["ask_all", "ask_irreversible"] as const)("%s holds it: nothing stored, one held `plugins import` row, answered with confirm <id>", async (mode) => {
+    const { store, stores, tool } = await setup(mode);
+    const r = await tool.call({ sources: ["claude"], kinds: ["skill"] });
+    expect(stores).toEqual([]);
+    const held = await store.listHeldWrites(10);
+    expect(held.map((h) => [h.command, h.args, h.write_origin, h.mode, h.status])).toEqual([["plugins import", ["--source", "claude", "--kind", "skill"], "agent", mode, "pending"]]);
+    expect(r).toMatchObject({ ok: true, content: { outcome: "held", held_write: held[0]!.id, mode } });
+    expect((r as { content: { message: string } }).content.message).toContain(`confirm ${held[0]!.id}`);
+    expect(await store.listCliCommandsAfter(0, 100)).toEqual([]);
+  });
+
+  it("full runs it: each found item is stored through the import and each result is answered", async () => {
+    const { store, stores, tool } = await setup("full");
+    const r = await tool.call({ items: [{ kind: "skill", source: "claude", name: "deploy" }] });
+    expect(stores).toEqual([FOUND.map(({ kind, source, name }) => ({ kind, source, name }))]);
+    expect(r).toMatchObject({ ok: true, content: { outcome: "imported", mode: "full", results: [{ name: "deploy", outcome: "stored" }, { name: "docs", outcome: "updated" }] } });
+    expect(await store.listHeldWrites(10)).toEqual([]);
+    expect((await store.listCliCommandsAfter(0, 100)).map((c) => [c.command, c.write_origin, c.permission_mode])).toEqual([["plugins import", "agent", "full"]]);
+  });
+
+  it("answers every outcome the import gives: stored, updated, already_added, refused and not_found", async () => {
+    const { store } = await setup("full");
+    const many = Array.from({ length: 5 }, (_, n) => ({ kind: "skill", source: "claude", name: `s${n}`, line: `found s${n}` }));
+    const f = fakeImport();
+    const tool = pluginsImportTool({ store, scanner }, { ...f.plugins, find: async () => ({ found: many, missing: [], errors: [] }) }, "ct_1");
+    const r = await tool.call({});
+    expect((r as { content: { results: PluginResult[] } }).content.results.map((x) => x.outcome)).toEqual([...OUTCOMES]);
+  });
+
+  it("dry_run true answers the found items and stores nothing, in every mode", async () => {
+    for (const mode of PERMISSION_MODES) {
+      const { store, stores, tool } = await setup(mode);
+      const r = await tool.call({ dry_run: true, from: "/tmp/plugin" });
+      expect(r).toMatchObject({ ok: true, content: { outcome: "dry_run", found: FOUND, message: "dry run: 2 found, nothing stored" } });
+      expect(stores).toEqual([]);
+      expect(await store.listHeldWrites(10)).toEqual([]);
+      expect(await store.listCliCommandsAfter(0, 100)).toEqual([]);
+    }
+  });
+
+  it("refuses a malformed selection before it scans", async () => {
+    const { finds, tool } = await setup("full");
+    for (const args of [{ sources: "claude" }, { items: [{ kind: "skill" }] }, { dry_run: "yes" }, { from: "" }]) expect(await tool.call(args)).toMatchObject({ ok: false, error_code: "bad_args" });
+    expect(finds).toEqual([]);
+  });
+
+  it("passes the gate only as the plugins_import tool; task_done and merge stay refused from a chat turn in every mode", async () => {
+    for (const mode of PERMISSION_MODES) {
+      expect(permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command: "plugins import", chat_tool: "plugins_import" }).outcome).toBe(mode === "full" ? "run" : "hold");
+      expect(permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command: "plugins import" })).toEqual({ outcome: "refuse", reason: AGENT_WRITE_IN_CHAT });
+      for (const command of ["task done", "merge"]) {
+        expect(permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command, chat_tool: "plugins_import" })).toEqual({ outcome: "refuse", reason: AGENT_WRITE_IN_CHAT });
+      }
+    }
+    for (const name of ["task_done", "merge", "plugins_import"]) expect(await broker().call(CTX, name, {})).toMatchObject({ ok: false, error_code: AGENT_WRITE_IN_CHAT });
   });
 });

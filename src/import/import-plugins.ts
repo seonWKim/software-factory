@@ -12,10 +12,12 @@
 // stored, `factory plugins import` runs one new-version gate pass (gatedImport, src/skill-evals.ts): each
 // pending gate, and each running one whose lease ended, has its skill's suite run on its version. The CLI's items of
 // the page's sources and kinds go through the declared capability plugins.import in process (storeFound's
-// viaCapability), the same write the Plugins page posts.
+// viaCapability), the same write the Plugins page posts. The selection (`--source`, `--kind`, `--from`, `--dry-run`)
+// is here too, shared by the CLI (parseImportArgs) and the chat's plugins_import (selectionOf, chatPluginImport).
 
 import { sha256Hex } from "../shared/hash.js";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { insertOrSkip } from "../bus/index.js";
 import type { Loaded } from "../load-config.js";
@@ -31,7 +33,8 @@ import { PackEntriesStore, canonicalJson, descriptionHash } from "../packs/pack-
 import { scanDescriptor } from "../packs/pack-scans.js";
 import type { SqlDriver } from "../state/index.js";
 import type { ServerDeps } from "../ui/server.js";
-import type { Found, FoundFile, FoundMcpServer, ImportKind, ImportSource } from "./scan.js";
+import type { PluginImport, PluginSelectionInput } from "../core/chat-agent-tools.js";
+import { type Found, type FoundFile, type FoundMcpServer, IMPORT_KINDS, IMPORT_SOURCES, type ImportKind, type ImportSource, type ManagedRepo, type ScanResult, scanFolder, scanUserConfigs } from "./scan.js";
 
 export type ImportOutcome =
   | { readonly outcome: "stored" | "updated" | "already_added"; readonly item: Found }
@@ -143,7 +146,7 @@ export const PAGE_KINDS: readonly ImportKind[] = ["skill", "mcp_server"];
 export const MAX_IMPORT_ITEMS = 500;
 
 /** What the page and plugins.import name an item by: its kind, its source and its name (a skill's folder name). */
-export const itemKey = (i: { kind: ImportKind; source: string; name: string }): string => `${i.kind}\n${i.source}\n${i.name}`;
+export const itemKey = (i: { kind: string; source: string; name: string }): string => `${i.kind}\n${i.source}\n${i.name}`;
 
 /** One item's result: an import outcome, or a page item plugins.import no longer found, with its line. */
 export type StoreResult = ImportOutcome | { readonly outcome: "not_found"; readonly item: Found; readonly line: string };
@@ -169,31 +172,152 @@ interface CapabilityResult {
   line: string;
 }
 
+/** One POST of plugins.import, `{ items }` as its input declares them: the registry's write in process. */
+export type PostImport = (body: { items: ItemKey[] }) => Promise<{ status: number; value: unknown }>;
+
+/**
+ * Posts `items` to plugins.import through `post`, in batches of MAX_IMPORT_ITEMS: each item with its result, in order,
+ * and the source errors of every batch. Throws on a refusal. Results are matched by position, since the output's
+ * names may come back withheld.
+ */
+async function postInBatches<T extends ItemKey>(post: PostImport, items: readonly T[]): Promise<{ results: [T, CapabilityResult][]; errors: string[] }> {
+  const results: [T, CapabilityResult][] = [];
+  const errors: string[] = [];
+  for (let n = 0; n < items.length; n += MAX_IMPORT_ITEMS) {
+    const batch = items.slice(n, n + MAX_IMPORT_ITEMS);
+    const r = await post({ items: batch.map(({ kind, source, name }) => ({ kind, source, name })) });
+    const value = r.value as { results?: CapabilityResult[]; errors?: { message: string }[]; error?: string };
+    if (r.status !== 200 || value.results?.length !== batch.length) throw new Error(value.error ?? `plugins.import answered ${r.status}`);
+    for (const [k, x] of value.results.entries()) results.push([batch[k]!, x]);
+    errors.push(...(value.errors ?? []).map((e) => e.message));
+  }
+  return { results, errors };
+}
+
 /**
  * Posts `items` to the declared capability plugins.import in process (the registry's own write: its input check, run
- * and output check), as `added_by`, in batches of MAX_IMPORT_ITEMS. Throws on a refusal. Each result keeps the
- * caller's item, so its line is the CLI's (a skill with its sha256). The registry is imported here, at the call, so
- * loading this module never loads the capabilities (whose run imports the page's handler, which imports this module).
+ * and output check), as `added_by`. Throws on a refusal. Each result keeps the caller's item, so its line is the
+ * CLI's (a skill with its sha256). The registry is imported here, at the call, so loading this module never loads the
+ * capabilities (whose run imports the page's handler, which imports this module).
  */
 async function importThroughCapability(d: Pick<ServerDeps, "store" | "scanner"> & { clock: { now(): Date } }, added_by: string, items: readonly Found[]): Promise<StoreResult[]> {
   const [{ REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([import("../api/index.js"), import("../api/registry.js"), import("../ui/withhold.js")]);
   const cap = REGISTRY.capabilities.find((c) => c.id === "plugins.import")!;
   // plugins.import's run reads only these: the store, clock, scanner and the acting factory user.
   const deps = { ...d, pauses: { principal: async () => added_by } } as unknown as ServerDeps;
-  const out: StoreResult[] = [];
-  for (let n = 0; n < items.length; n += MAX_IMPORT_ITEMS) {
-    const batch = items.slice(n, n + MAX_IMPORT_ITEMS);
-    const body = { items: batch.map(({ kind, source, name }) => ({ kind, source, name })) };
-    const r = await registryWrite(REGISTRY, deps, cap.path, body, new Withholder(d.scanner));
-    const value = r.value as { results?: CapabilityResult[]; error?: string };
-    if (r.status !== 200 || value.results?.length !== batch.length) throw new Error(value.error ?? `plugins.import answered ${r.status}`);
-    // One result per posted item, in order: matched by position, since the output's names may come back withheld.
-    for (const [k, x] of value.results.entries()) {
-      const item = batch[k]!;
-      out.push(x.outcome === "not_found" ? { outcome: x.outcome, item, line: x.line } : x.outcome === "refused" ? { outcome: x.outcome, item, rules: x.rules } : { outcome: x.outcome, item });
+  const { results } = await postInBatches((body) => registryWrite(REGISTRY, deps, cap.path, body, new Withholder(d.scanner)), items);
+  return results.map(([item, x]): StoreResult => (x.outcome === "not_found" ? { outcome: x.outcome, item, line: x.line } : x.outcome === "refused" ? { outcome: x.outcome, item, rules: x.rules } : { outcome: x.outcome, item }));
+}
+
+/** What an item is named by in a selection: its kind, its source and its name. */
+export interface ItemKey {
+  readonly kind: ImportKind;
+  readonly source: string;
+  readonly name: string;
+}
+
+/**
+ * The CLI's selection (`--source`, `--kind`, `--from`, `--dry-run`), shared by `factory plugins import` and the chat's
+ * plugins_import (design 11-plugin-import): which sources and kinds to scan, or one folder, and, from the chat, the
+ * items to keep of that scan.
+ */
+export interface ImportSelection {
+  readonly dry_run: boolean;
+  readonly kinds: readonly ImportKind[];
+  readonly sources: readonly ImportSource[];
+  /** `--from <path>`: scan only this folder. */
+  readonly from: string | null;
+  /** Only these items of the scan; null: every item found. */
+  readonly items: readonly ItemKey[] | null;
+}
+
+const isKind = (v: unknown): v is ImportKind => (IMPORT_KINDS as readonly unknown[]).includes(v);
+const isSource = (v: unknown): v is ImportSource => (IMPORT_SOURCES as readonly unknown[]).includes(v);
+
+/** The CLI's arguments after `plugins` as a selection; null when they are not `import` with known flags and values. */
+export function parseImportArgs(args: readonly string[]): ImportSelection | null {
+  const [sub, ...rest] = args;
+  if (sub !== "import") return null;
+  let out: ImportSelection = { dry_run: false, kinds: IMPORT_KINDS, sources: IMPORT_SOURCES, from: null, items: null };
+  for (let n = 0; n < rest.length; n++) {
+    const [flag, inline] = rest[n]!.split(/=(.*)/s, 2) as [string, string?];
+    if (flag === "--dry-run" && inline === undefined) {
+      out = { ...out, dry_run: true };
+      continue;
     }
+    const value = inline ?? rest[++n];
+    if (flag === "--kind" && value === "all") out = { ...out, kinds: IMPORT_KINDS };
+    else if (flag === "--kind" && isKind(value)) out = { ...out, kinds: [value] };
+    else if (flag === "--source" && isSource(value)) out = { ...out, sources: [value] };
+    else if (flag === "--from" && value !== undefined && value !== "") out = { ...out, from: value };
+    else return null;
   }
   return out;
+}
+
+/**
+ * The chat's plugins_import input as a selection: the same choices as the CLI's flags, `sources` and `kinds` as lists
+ * (absent: the page's, the ones plugins.import stores), or why it is not one.
+ */
+export function selectionOf(input: PluginSelectionInput & { dry_run?: boolean }): ImportSelection | string {
+  const sources = input.sources ?? PAGE_SOURCES;
+  const kinds = input.kinds ?? PAGE_KINDS;
+  if (sources.length === 0 || !sources.every(isSource)) return `sources must name one or more of ${IMPORT_SOURCES.join(", ")}`;
+  if (kinds.length === 0 || !kinds.every(isKind)) return `kinds must name one or more of ${IMPORT_KINDS.join(", ")}`;
+  const items = input.items ?? null;
+  if (items !== null && (items.length === 0 || items.length > MAX_IMPORT_ITEMS || !items.every((i) => isKind(i.kind)))) {
+    return `items must be 1 to ${MAX_IMPORT_ITEMS} items, each of kind ${IMPORT_KINDS.join(", ")}`;
+  }
+  return { dry_run: input.dry_run ?? false, kinds, sources, from: input.from ?? null, items: items as readonly ItemKey[] | null };
+}
+
+/**
+ * What a selection finds: the folder `from` names, or its sources under `home` and in `repos`, with only its items
+ * when it names some (`missing`: the named items the scan did not find). Reads only.
+ */
+export async function scanSelection(sel: ImportSelection, where: { home: string; repos: readonly ManagedRepo[] }): Promise<ScanResult & { missing: ItemKey[] }> {
+  const { found, errors } = sel.from !== null ? await scanFolder(sel.from, sel.kinds) : await scanUserConfigs({ home: where.home, sources: sel.sources, kinds: sel.kinds, repos: where.repos });
+  if (sel.items === null) return { found, errors, missing: [] };
+  const named = new Set(sel.items.map(itemKey));
+  const seen = new Set(found.map(itemKey));
+  return { found: found.filter((f) => named.has(itemKey(f))), errors, missing: sel.items.filter((i) => !seen.has(itemKey(i))) };
+}
+
+/**
+ * The CLI's items that go through plugins.import: with every source scanned and no `--from`, the page's (pageItems);
+ * none for a `--source` or `--from` run, whose items the importer here stores.
+ */
+export const viaCapabilityOf = (sel: ImportSelection, found: readonly Found[]): ReadonlySet<Found> =>
+  sel.from === null && sel.sources.length === IMPORT_SOURCES.length ? pageItems(found) : new Set();
+
+/** True for an item plugins.import takes: one of the page's sources and kinds. */
+const isPageItem = (i: ItemKey): boolean => (PAGE_SOURCES as readonly string[]).includes(i.source) && PAGE_KINDS.includes(i.kind);
+
+/**
+ * The chat's plugins_import (design 04-chat-agent): finds the selection's items under `home` (no managed repo: the
+ * server's deps name none, as the page scans), and stores them through plugins.import with `post`. An item of
+ * another source or kind is not posted: it answers not_found, naming `factory plugins import`, which stores it.
+ */
+export function chatPluginImport(post: PostImport, home: string = homedir()): PluginImport {
+  return {
+    async find(input) {
+      const sel = selectionOf(input);
+      if (typeof sel === "string") return { refuse: sel };
+      const { found, errors, missing } = await scanSelection(sel, { home, repos: [] });
+      return { found: found.map((f) => ({ kind: f.kind, source: f.source, name: f.name, line: foundLine(f) })), missing, errors: errors.map((e) => e.message) };
+    },
+    async store(items) {
+      const keys = items.filter((i): i is ItemKey => isKind(i.kind));
+      const posted = await postInBatches(post, keys.filter(isPageItem));
+      const byItem = new Map(posted.results.map(([i, x]) => [i, x]));
+      const results = keys.map((i) => {
+        const x = byItem.get(i);
+        if (x) return { kind: i.kind, source: i.source, name: i.name, outcome: x.outcome, line: x.line };
+        return { kind: i.kind, source: i.source, name: i.name, outcome: "not_found" as const, line: `not imported ${i.kind} ${i.name} from ${i.source}: the chat imports ${PAGE_KINDS.join(" and ")} items from ${PAGE_SOURCES.join(" and ")} only; run \`factory plugins import\` for it` };
+      });
+      return { results, errors: posted.errors };
+    },
+  };
 }
 
 /**
