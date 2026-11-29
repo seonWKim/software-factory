@@ -116,12 +116,62 @@ export type SchedulesSuggestionsOutput = { "suggestions": Array<{ [key: string]:
 /** One schedule's suggestions, oldest first, each state as of now (?schedule=<id>). (GET /api/v1/schedules/suggestions, permission read) */
 export const schedulesSuggestions = (input: SchedulesSuggestionsInput): Promise<SchedulesSuggestionsOutput> => getJson<SchedulesSuggestionsOutput>("/api/v1/schedules/suggestions" + query(input));
 
+export type TasksBodyInput = { "id": string; "body": string };
+export type TasksBodyOutput = { "task": { [key: string]: unknown } };
+/** Set a task's description, trimmed; an empty one clears it. A built task's work item keeps the text it was built with. 400 for a description over the limit; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/body, permission owner) */
+export const tasksBody = (token: string, input: TasksBodyInput, signal?: AbortSignal) => postJson<TasksBodyOutput & { error?: string }>("/api/v1/tasks/body", token, input, signal);
+
+export type TasksBuildInput = { "id": string };
+export type TasksBuildOutput = { "task_id": string; "work_item_id": string; "created": boolean };
+/** Build a task (Build this, as `factory task build`): a work item from its title and description; created is false when the task already had one. 503 with no actor; 409 for a done or unknown task or no stored project key. (POST /api/v1/tasks/build, permission owner) */
+export const tasksBuild = (token: string, input: TasksBuildInput, signal?: AbortSignal) => postJson<TasksBuildOutput & { error?: string }>("/api/v1/tasks/build", token, input, signal);
+
 export type TasksCreateInput = { "id": string; "words": string; "project"?: string };
 export type TasksCreateOutput = { "task": { [key: string]: unknown } };
 /** Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one. (POST /api/v1/tasks, permission owner) */
 export const tasksCreate = (token: string, input: TasksCreateInput, signal?: AbortSignal) => postJson<TasksCreateOutput & { error?: string }>("/api/v1/tasks", token, input, signal);
 
+export type TasksCreateInProjectInput = { "id": string; "title": string; "body": string; "project": string };
+export type TasksCreateInProjectOutput = { "task_id": string; "work_item_id": string; "created": boolean };
+/** Add a task to a task project and build it at once, as `factory task create --project`: a local work item whose problem holds body, under the caller's id, so a retry answers the same item. 409 for an unknown or archived project or no stored project key. (POST /api/v1/tasks/create, permission owner) */
+export const tasksCreateInProject = (token: string, input: TasksCreateInProjectInput, signal?: AbortSignal) => postJson<TasksCreateInProjectOutput & { error?: string }>("/api/v1/tasks/create", token, input, signal);
+
+export type TasksDeleteInput = { "id": string; "with_sub_tasks"?: boolean };
+export type TasksDeleteOutput = { "task_id": string; "deleted_sub_tasks": Array<string> };
+/** Delete a task, as `factory task delete`; with_sub_tasks true deletes every sub-task with it in one transaction. 404 for an unknown task; 409 naming its open sub-tasks while it has any and with_sub_tasks is not true. (POST /api/v1/tasks/delete, permission owner) */
+export const tasksDelete = (token: string, input: TasksDeleteInput, signal?: AbortSignal) => postJson<TasksDeleteOutput & { error?: string }>("/api/v1/tasks/delete", token, input, signal);
+
+export type TasksDoneInput = { "id": string };
+export type TasksDoneOutput = { "task_id": string; "completed": boolean; "next_id": string | null };
+/** Complete a task, as `factory task done`: completed is false when it was already done, next_id the next occurrence of a recurring one. 404 for an unknown task. (POST /api/v1/tasks/done, permission owner) */
+export const tasksDone = (token: string, input: TasksDoneInput, signal?: AbortSignal) => postJson<TasksDoneOutput & { error?: string }>("/api/v1/tasks/done", token, input, signal);
+
+export type TasksEditInput = { "id": string; "words": string };
+export type TasksEditOutput = { "task": { [key: string]: unknown } };
+/** Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. 400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/edit, permission owner) */
+export const tasksEdit = (token: string, input: TasksEditInput, signal?: AbortSignal) => postJson<TasksEditOutput & { error?: string }>("/api/v1/tasks/edit", token, input, signal);
+
 export type TasksListInput = { "project"?: string };
 export type TasksListOutput = { "as_of": string; "today_date": string; "today": { [key: string]: unknown }; "upcoming": Array<{ [key: string]: unknown }>; "projects": Array<{ [key: string]: unknown }>; "active_projects": Array<{ [key: string]: unknown }>; "calendar": Array<{ [key: string]: unknown }>; "csrf_token": string | null; "can_build": boolean; "add_key": string };
 /** The plain tasks' views (Today, Upcoming and Projects by #list): the open tasks and the recently done ones, with the stored calendar events; ?project=<slug> keeps only that task project's tasks (400 for an archived project, 404 for an unknown one). (GET /api/v1/tasks, permission read) */
 export const tasksList = (input: TasksListInput): Promise<TasksListOutput> => getJson<TasksListOutput>("/api/v1/tasks" + query(input));
+
+export type TasksPreviewInput = { "words": string };
+export type TasksPreviewOutput = { "ok": boolean; "reason"?: string; "title"?: string; "due_date"?: string | null; "due_time"?: string | null; "recurrence"?: string | null; "projects"?: Array<string>; "priority"?: number | null; "list"?: string | null; "duration_minutes"?: number | null; "unread"?: Array<string> };
+/** What tasks.create would store for these quick-add words, from the same parser, with the due day resolved at the server's clock, and the words that look like quick-add words but were not read; words the parser refuses answer ok false with its reason. Reads no store row and writes nothing. (GET /api/v1/tasks/preview, permission read) */
+export const tasksPreview = (input: TasksPreviewInput): Promise<TasksPreviewOutput> => getJson<TasksPreviewOutput>("/api/v1/tasks/preview" + query(input));
+
+export type TasksProjectInput = { "id": string; "project": string; "add": boolean };
+export type TasksProjectOutput = { "task_id": string; "project": string; "changed": boolean };
+/** Add a task to a task project (add true) or remove it (add false); changed is false when it was in that state already. 404 for an unknown task or project; 400 when add names an archived project. (POST /api/v1/tasks/project, permission owner) */
+export const tasksProject = (token: string, input: TasksProjectInput, signal?: AbortSignal) => postJson<TasksProjectOutput & { error?: string }>("/api/v1/tasks/project", token, input, signal);
+
+export type TasksReopenInput = { "id": string };
+export type TasksReopenOutput = { "task_id": string; "reopened": boolean; "removed_next": string | null };
+/** Reopen a done task, as `factory task reopen` (the Tasks page's undo): reopened is false when it was not done, removed_next the open next occurrence it deleted. 404 for an unknown task; 409 when a recurring task's next occurrence is done. (POST /api/v1/tasks/reopen, permission owner) */
+export const tasksReopen = (token: string, input: TasksReopenInput, signal?: AbortSignal) => postJson<TasksReopenOutput & { error?: string }>("/api/v1/tasks/reopen", token, input, signal);
+
+export type TasksSubInput = { "parent": string; "id": string; "words": string };
+export type TasksSubOutput = { "task": { [key: string]: unknown } };
+/** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
+export const tasksSub = (token: string, input: TasksSubInput, signal?: AbortSignal) => postJson<TasksSubOutput & { error?: string }>("/api/v1/tasks/sub", token, input, signal);

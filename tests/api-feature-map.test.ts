@@ -48,11 +48,11 @@ describe("the feature map", () => {
   });
 
   it("counts an area's undeclared paths by their first segment after /api/v1/", async () => {
-    const tasks = declare({ ...fixture("tasks.read", "tasks", "GET"), path: "/api/v1/tasks/read" });
-    const r = buildRegistry([tasks]);
+    const calendar = declare({ ...fixture("calendar.read", "calendar", "GET"), path: "/api/v1/calendar/read" });
+    const r = buildRegistry([calendar]);
     const { readFeatureMap } = await import("../src/api/feature-map.js");
     const area = (readFeatureMap(r, "/api/v1/feature-map/areas")?.value as { areas: { id: string; undeclared: number }[] }).areas[0]!;
-    expect(area).toMatchObject({ id: "tasks", undeclared: UNREGISTERED.filter((p) => p.startsWith("/api/v1/tasks/") || p === "/api/v1/tasks").length });
+    expect(area).toMatchObject({ id: "calendar", undeclared: UNREGISTERED.filter((p) => p.startsWith("/api/v1/calendar/") || p === "/api/v1/calendar").length });
     expect(area.undeclared).toBeGreaterThan(0);
   });
 
