@@ -1,5 +1,6 @@
 ## History
 
+- **The Calendar's only add was New event, under every filter** (until 2026-11-29, the agent entries decision in 09-dashboard-tasks-calendar.md, owner report "schedule > add agent schedules is gone"). Before: with Agent picked the toolbar still offered only New event, which adds a human event the filter then hides; an agent schedule could be added only from the Schedules tab.
 - **The Calendar showed only calendar and local events, with no filter** (until 2026-11-28, the agent entries decision at the top of 09-dashboard-tasks-calendar.md, phase 1 of local-task-tk_00ebf1cf). Before: schedules, their runs and next slots were not on the page, and the toolbar had only the Week / Month switch.
 - **The New event dialog only saved here** (until 2026-11-25, the "Also add to Google Calendar" decision at the top of 09-dashboard-tasks-calendar.md, phase 3 of local-task-tk_dc8c579a). Before: the dialog had no copy option and showed no copy error; an event stayed local.
 - **The Calendar page was read-only, and with no calendar connected it showed an empty state instead of the grid** (until 2026-11-25, the New event decision at the top of 09-dashboard-tasks-calendar.md, phase 2 of local-task-tk_dc8c579a). Before: no way to add, edit or delete an event on the page, and local events stayed hidden with no calendar connected.

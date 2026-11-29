@@ -23,6 +23,7 @@ import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { StatTile } from "../components/ui/stat-tile.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { cn } from "../lib/cn.js";
+import { useStoredChoice } from "../lib/stored-choice.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
@@ -233,15 +234,6 @@ function initialIds(): ReadonlySet<string> | null {
   return ids ? new Set(ids.split(",").filter(Boolean)) : null;
 }
 
-/** The saved view: the tree unless the browser chose the list. */
-function savedView(): View {
-  try {
-    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "tree";
-  } catch {
-    return "tree";
-  }
-}
-
 /** The queued runs: the one source of Work's Queued list, its filter count and its "N queued" (the same runs as overview.queued). */
 function useQueuedRuns() {
   return useApi<{ queue: QueueRow[] }>(API.queue);
@@ -250,7 +242,8 @@ function useQueuedRuns() {
 /** Every work item as a tree (the default) or, with the List toggle, the flat list; filterable by state and search. */
 export function ItemsPage() {
   const now = useNow();
-  const [view, setViewState] = useState<View>(savedView);
+  // The saved view: the tree unless the browser chose the list.
+  const [view, setView] = useStoredChoice<View>(VIEW_KEY, ["tree", "list"], "tree");
   const [state, setState] = useState<string | null>(initialState);
   const [q, setQ] = useState("");
   const [ids, setIds] = useState<ReadonlySet<string> | null>(initialIds);
@@ -258,14 +251,6 @@ export function ItemsPage() {
   const [showSystem, setShowSystem] = useState(false);
   const tree = view === "tree";
   const queuedView = state === "queued";
-  const setView = (v: View) => {
-    setViewState(v);
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // Storage is blocked: the choice lasts until reload.
-    }
-  };
   // One request per poll: the tree reads every row once and filters in the page, the list asks the server.
   const params = new URLSearchParams();
   if (tree || ids) params.set("closed", "1");

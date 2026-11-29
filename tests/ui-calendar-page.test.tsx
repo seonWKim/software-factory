@@ -32,9 +32,13 @@ let reads: { from: string; to: string }[];
 /** The range of the sync request that waits, as the read answers `sync_pending`. */
 let pending: { from: string; to: string } | null;
 let syncPosts: { body: unknown; token: string | null }[];
+/** The schedule writes (POST /api/v1/schedules/<verb>) the page sent. */
+let schedulePosts: { path: string; body: unknown; token: string | null }[];
 /** What POST /api/v1/calendar/sync answers. */
 let syncAnswer: { status: number; body: unknown };
 const TOKEN = "tok_page";
+/** The browser's local storage, where the page keeps its toggles. */
+let store: Map<string, string>;
 
 /** Each date from `from` through `to`, as the route answers it. */
 function answer(from: string, to: string): CalendarEvents {
@@ -62,7 +66,12 @@ beforeEach(() => {
   reads = [];
   pending = null;
   syncPosts = [];
+  schedulePosts = [];
   syncAnswer = { status: 202, body: { state: "pending" } };
+  // A fresh browser storage per test (Node's own experimental localStorage would otherwise shadow jsdom's).
+  store = new Map();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+  history.replaceState(null, "", "/");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://127.0.0.1");
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -72,6 +81,10 @@ beforeEach(() => {
       syncPosts.push({ body, token: new Headers(init.headers).get("x-csrf-token") });
       if (syncAnswer.status === 202) pending = body;
       return json(syncAnswer.status, syncAnswer.body);
+    }
+    if (init?.method === "POST" && u.pathname.startsWith("/api/v1/schedules/")) {
+      schedulePosts.push({ path: u.pathname.slice("/api/v1/schedules/".length), body: JSON.parse(String(init.body)), token: new Headers(init.headers).get("x-csrf-token") });
+      return json(200, { schedule: null });
     }
     if (u.pathname !== "/api/v1/calendar/events") return new Response(JSON.stringify({ error: "Not found." }), { status: 404, headers: { "content-type": "application/json" } });
     const range = { from: u.searchParams.get("from")!, to: u.searchParams.get("to")! };
@@ -434,6 +447,57 @@ describe("Calendar page", () => {
 
 // Event details (design 09-dashboard-tasks-calendar, event details, 2026-11-24): a chip is a button that opens the
 // whole event beside it (a Popover from sm up, a sheet below), with notes shown as text, never as HTML.
+describe("Calendar page: remembered toggles", () => {
+  /** The checked segment of the radiogroup named `name`. */
+  const checked = async (name: string) => {
+    const group = await screen.findByRole("radiogroup", { name }, SLOW);
+    return within(group).getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.textContent);
+  };
+
+  it("Week | Month and All | Human | Agent open on the last choice, kept across a return to the page; the period still opens on today", async () => {
+    show();
+    await shownRange("2026-11-09", "2026-11-15");
+    press("Month");
+    press("Agent");
+    press("Next month");
+    await shownRange("2026-11-30", "2027-01-03");
+    cleanup();
+    show();
+    expect(await checked("Calendar view")).toEqual(["Month"]);
+    expect(await checked("Show entries")).toEqual(["Agent"]);
+    // The month holding today (Nov 12), not December where the owner left it.
+    await shownRange("2026-10-26", "2026-12-06");
+  });
+
+  it("storage that throws (WebKit private mode) leaves the defaults and the toggles still switch", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceededError"); } });
+    show();
+    expect(await checked("Calendar view")).toEqual(["Week"]);
+    press("Month");
+    expect(await checked("Calendar view")).toEqual(["Month"]);
+  });
+
+  it("Calendar | Schedules opens on the last tab when the URL names none; a tab in the URL wins", async () => {
+    show();
+    press("Schedules");
+    expect(location.search).toBe("?tab=schedules");
+    cleanup();
+    history.replaceState(null, "", "/");
+    show();
+    expect(await checked("Page")).toEqual(["Schedules"]);
+    press("Calendar");
+    expect(location.search).toBe("");
+    cleanup();
+    history.replaceState(null, "", "/?tab=schedules");
+    show();
+    expect(await checked("Page")).toEqual(["Schedules"]);
+    cleanup();
+    history.replaceState(null, "", "/");
+    show();
+    expect(await checked("Page")).toEqual(["Calendar"]);
+  });
+});
+
 describe("Calendar page: event details", () => {
   const LONG = "Your interview with Acme Platform Infrastructure: final round with the hiring committee and a system design session";
   const NOTES = '<b>Agenda</b><br>Prep: <a href="https://example.com/prep">prep doc</a> and <a href="javascript:alert(1)">run me</a><img src=x onerror="alert(2)"><script>alert(3)</script> &lt;not a tag&gt;';
@@ -570,6 +634,25 @@ describe("Calendar page: event details", () => {
       expect(chips().every((c) => c?.startsWith("agent:"))).toBe(true);
       pick("Human");
       expect(chips().some((c) => c?.startsWith("agent:"))).toBe(false);
+    });
+
+    it("with Agent picked the toolbar's primary action is New schedule, starting at Asks an agent, and it adds the agent schedule (owner: add agent schedules was gone)", async () => {
+      show();
+      await screen.findByText("event holiday", undefined, SLOW);
+      const toolbar = document.querySelector<HTMLElement>("[data-calendar-toolbar]")!;
+      expect(within(toolbar).queryByRole("button", { name: "New schedule" })).toBeNull();
+      pick("Agent");
+      expect(within(toolbar).queryByRole("button", { name: "New event" })).toBeNull();
+      fireEvent.click(within(toolbar).getByRole("button", { name: "New schedule" }));
+      const dialog = await screen.findByRole("dialog", { name: "New schedule" }, SLOW);
+      expect(within(dialog).getByLabelText("Does").textContent).toContain("Asks an agent");
+      fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Morning review" } });
+      fireEvent.change(within(dialog).getByLabelText("Text"), { target: { value: "Review yesterday's merges." } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Add schedule" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "New schedule" })).toBeNull(), SLOW);
+      expect(schedulePosts).toEqual([{ path: "add", token: TOKEN, body: expect.objectContaining({ id: "morning-review", title: "Morning review", action: "agent", body: "Review yesterday's merges." }) }]);
+      pick("Human");
+      expect(within(toolbar).getByRole("button", { name: "New event" })).toBeTruthy();
     });
 
     it("an agent entry has the Agent Badge (info), the next slot says Next run, and its details have no Edit or Delete", async () => {
