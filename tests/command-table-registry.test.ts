@@ -19,7 +19,7 @@ const capabilityOf = (name: string): string | null => {
 
 /** The command-table entries with no capability yet (design 09-api-registry): each moves off this list when declared. */
 const NO_CAPABILITY: readonly string[] = [
-  "task create", "task done", "task reopen", "task edit", "task delete", "task sub", "task build", "task list", "task project",
+  "task create", "task list",
   "project create", "project list", "project rename", "project archive", "project restore", "project delete", "task show",
   "approve", "retry", "revise", "reject", "resolve", "task paths", "task note", "hold", "verdict", "merge", "run-next", SENTENCE_FORM, "confirm",
   "settings list", "settings set", "settings reset", "settings history", "mode",
