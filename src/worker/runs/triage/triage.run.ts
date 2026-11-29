@@ -33,18 +33,14 @@ async function testFiles(w: Worker, handle: SandboxHandle): Promise<string[] | n
   }
 }
 
-/**
- * The base's test files that hold `text`, from a git grep of the run folder's index (a fixed string, under tests/); none
- * when nothing matches (exit 1) or git cannot run (a narrow test fake).
- */
-async function testsHolding(w: Worker, handle: SandboxHandle, text: string): Promise<string[]> {
+/** Git on the run folder's index for the pin rules (design 04-triage); a sandbox that cannot run git (a narrow test fake) reads as a failed call. */
+const pinGit = (w: Worker, handle: SandboxHandle) => async (args: string[]) => {
   try {
-    const r = await w.gitRaw(handle, ["grep", "--cached", "-l", "-z", "-F", "-e", text, "--", "tests"]);
-    return r.exit_code === 0 ? r.stdout.split("\0").filter(Boolean) : [];
+    return await w.gitRaw(handle, args);
   } catch {
-    return [];
+    return { exit_code: 128, stdout: "" };
   }
-}
+};
 
 async function triage(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, model: RunCall["model"], step: RunCall["step"]) {
   // One journaled step: a takeover after it returns the stored spec.
@@ -67,9 +63,10 @@ async function triage(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle
     // The run folder is a checkout of the base (no clone of its own): its tests/ files are what the spec's test file names are checked against (design 04-pre-push-gates).
     const tests = await testFiles(w, handle);
     // A done-check test file the base lacks must be marked new and covered by allowed_paths (design 04-triage).
-    // The base tests that hold a string the answer quotes join its paths, as "Tests that pin this" (design 04-triage).
+    // The base tests that hold a string the answer quotes, import a module it changes or assert on its lists or counts
+    // join its paths, as "Tests that pin this" (design 04-triage).
     const parse = async (output: unknown) => {
-      const pinned = await pinTests(output, (text) => testsHolding(w, handle, text));
+      const pinned = await pinTests(output, pinGit(w, handle));
       const checked = tests ? checkTestFiles(pinned, tests) : { answer: pinned, refusal: null };
       const spec = parseTriage(checked.answer);
       if (!spec.ok) return { ...spec, retry: spec.error.endsWith(MARKUP_REFUSAL) ? RETRY.markup : null };
