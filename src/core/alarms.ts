@@ -597,29 +597,3 @@ export function chatEvalFailedAlert(day: string, f: ChatEvalFailure): { alert: N
     + (provider === undefined ? "" : ` First provider detail: ${provider}`);
   return { alert: { ...base, error_code: "below_bar", count: f.passed, detail }, dedupe_ms: DAY_MS };
 }
-
-/** A failed chat check's result as Health's Chat check card shows it: its UTC day, passed of total, the bar, the most common failure. */
-export interface ChatCheckResult {
-  day: string;
-  passed: number;
-  total: number;
-  bar: number;
-  /** The most common failure reason in plain words, and how many questions failed that way; absent when none was counted. */
-  top_failure?: { reason: string; count: number };
-}
-
-/**
- * The result chatEvalFailedAlert stored, read back from its key and detail (no column holds the total or the bar):
- * null for a run that threw (`run_error`, no counts) or a detail this reader cannot parse.
- */
-export function chatCheckResult(a: Pick<Alert, "pattern" | "pattern_key" | "error_code" | "detail">): ChatCheckResult | null {
-  if (a.pattern !== "chat_eval_failed" || a.error_code !== "below_bar" || a.detail === null) return null;
-  const counts = /^Chat check failed today: (\d+) of (\d+) answered \(needs (\d+)\)\./.exec(a.detail);
-  if (!counts) return null;
-  const top = /^ Most failures: (.+?) \((\d+)\)\./.exec(a.detail.slice(counts[0].length));
-  return {
-    day: a.pattern_key.slice("chat_eval_failed:".length),
-    passed: Number(counts[1]), total: Number(counts[2]), bar: Number(counts[3]),
-    ...(top && { top_failure: { reason: top[1]!, count: Number(top[2]) } }),
-  };
-}
