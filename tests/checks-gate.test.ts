@@ -207,10 +207,13 @@ describe("Forge.baseChecks", () => {
     expect(await new LocalForge("factory/").baseChecks()).toEqual({ state: "passed", head_sha: null });
   });
 
-  /** Answers the base branch `main` at "b1", and b1's check runs and commit statuses. */
+  type CheckRun = { name: string; status: string; conclusion: string | null };
+  type Status = { context: string; state: string };
+  /** Answers the base branch `main`'s commits (`shas`, newest first) and each commit's check runs and statuses. */
   class BaseClient extends RecordingGitHubClient {
-    runs: { name: string; status: string; conclusion: string | null }[] = [];
-    statuses: { context: string; state: string }[] = [];
+    shas = ["b1"];
+    runs: Record<string, CheckRun[]> = {};
+    statuses: Record<string, Status[]> = {};
     budgetLow = false;
     override lowBudget(): boolean {
       return this.budgetLow;
@@ -218,9 +221,10 @@ describe("Forge.baseChecks", () => {
     override async request<T>(method: string, path: string, body?: unknown): Promise<T> {
       this.calls.push({ method, path, body });
       const bare = path.split("?")[0]!;
-      if (bare === "/repos/o/r/branches/main") return { name: "main", commit: { sha: "b1" } } as T;
-      if (bare === "/repos/o/r/commits/b1/check-runs") return { total_count: this.runs.length, check_runs: this.runs } as T;
-      if (bare === "/repos/o/r/commits/b1/status") return { statuses: this.statuses } as T;
+      if (bare === "/repos/o/r/commits") return this.shas.map((sha) => ({ sha })) as T;
+      const m = /^\/repos\/o\/r\/commits\/([^/]+)\/(check-runs|status)$/.exec(bare);
+      if (m && m[2] === "check-runs") return { total_count: (this.runs[m[1]!] ?? []).length, check_runs: this.runs[m[1]!] ?? [] } as T;
+      if (m) return { statuses: this.statuses[m[1]!] ?? [] } as T;
       throw new Error(`unexpected ${method} ${path}`);
     }
   }
@@ -229,22 +233,47 @@ describe("Forge.baseChecks", () => {
     const client = new BaseClient();
     return { client, forge: new GitHubForge(client, { owner: "o", name: "r" }, "factory/", "main", noWrites) };
   };
+  const LIST = ["GET", "/repos/o/r/commits?sha=main&per_page=5"];
+  const reads = (sha: string) => [
+    ["GET", `/repos/o/r/commits/${sha}/check-runs?per_page=100&page=1`],
+    ["GET", `/repos/o/r/commits/${sha}/status?per_page=100`],
+  ];
+  const run = (name: string, conclusion: string | null): CheckRun => ({ name, status: conclusion === null ? "in_progress" : "completed", conclusion });
 
-  it("GitHub reads the base head's check runs and statuses, summed up as prChecks are", async () => {
+  it("GitHub reads a finished base head's check runs and statuses, summed up as prChecks are, with no read past it", async () => {
     const { client, forge } = make();
-    client.runs = [{ name: "test", status: "completed", conclusion: "failure" }, { name: "ok", status: "completed", conclusion: "success" }];
-    client.statuses = [{ context: "ci/legacy", state: "error" }];
+    client.shas = ["b1", "b0"];
+    client.runs.b1 = [run("test", "failure"), run("ok", "success")];
+    client.statuses.b1 = [{ context: "ci/legacy", state: "error" }];
     expect(await forge.baseChecks()).toEqual({ state: "failed", failed: ["test", "ci/legacy"], head_sha: "b1" });
-    expect(client.calls.map((c) => [c.method, c.path])).toEqual([
-      ["GET", "/repos/o/r/branches/main"],
-      ["GET", "/repos/o/r/commits/b1/check-runs?per_page=100&page=1"],
-      ["GET", "/repos/o/r/commits/b1/status?per_page=100"],
-    ]);
-    client.runs = [{ name: "test", status: "in_progress", conclusion: null }];
-    client.statuses = [];
-    expect(await forge.baseChecks()).toEqual({ state: "pending", head_sha: "b1" });
-    client.runs = [];
+    expect(client.calls.map((c) => [c.method, c.path])).toEqual([LIST, ...reads("b1")]);
+    client.runs.b1 = [];
+    client.statuses.b1 = [];
     expect(await forge.baseChecks()).toEqual({ state: "passed", head_sha: "b1" });
+  });
+
+  it.each([
+    ["still running", [run("test", null), run("lint", "failure")]],
+    ["cancelled", [run("test", "cancelled"), run("ok", "success")]],
+    ["timed out", [run("test", "timed_out")]],
+  ])("a base head whose checks are %s reads the newest earlier finished commit", async (_name, headRuns) => {
+    const { client, forge } = make();
+    client.shas = ["b3", "b2", "b1", "b0"];
+    client.runs.b3 = headRuns;
+    client.runs.b2 = [run("test", "success")];
+    client.statuses.b2 = [{ context: "ci/legacy", state: "pending" }];
+    client.runs.b1 = [run("test", "failure"), run("responsive", "cancelled")];
+    client.runs.b0 = [run("test", "success")];
+    expect(await forge.baseChecks()).toEqual({ state: "failed", failed: ["test", "responsive"], cancelled: ["responsive"], head_sha: "b1" });
+    expect(client.calls.map((c) => [c.method, c.path])).toEqual([LIST, ...reads("b3"), ...reads("b2"), ...reads("b1")]);
+  });
+
+  it("no finished commit within 5: pending at the head (not red), reading no sixth commit", async () => {
+    const { client, forge } = make();
+    client.shas = ["b6", "b5", "b4", "b3", "b2", "b1"];
+    for (const sha of client.shas) client.runs[sha] = [run("test", sha === "b1" ? "failure" : null)];
+    expect(await forge.baseChecks()).toEqual({ state: "pending", head_sha: "b6" });
+    expect(client.calls.map((c) => [c.method, c.path])).toEqual([LIST, ...["b6", "b5", "b4", "b3", "b2"].flatMap(reads)]);
   });
 
   it("GitHub under the request budget: pending, with no read", async () => {
@@ -575,5 +604,56 @@ describe("CI gate: red main decided per failing test (design 05-ci-gate, Red mai
     await f.controller.tickChecks();
     expect(g.logReads.filter((s) => s === "b1")).toEqual(["b1"]);
     expect(g.logReads.filter((s) => s === "h1").length).toBeGreaterThan(1);
+  });
+});
+
+describe("CI gate: red main read at the base's newest finished commit (design 05-ci-gate, Red main)", () => {
+  const rerunForge = (f: { forge: BaseForge }) => f.forge as RerunForge;
+  /** The base head b3 cancelled or still running, so baseChecks answers its newest finished commit, b1. */
+  const redAtFinished = (...names: string[]): BaseChecks => ({ state: "failed", failed: names, head_sha: "b1" });
+
+  it.each([
+    ["a pushed head", {}],
+    ["an unchanged head", { noPush: true }],
+  ])("with %s, a check failing on the finished base holds the item: no loop, run, max_loops, unchanged_head or owner comment", async (_name, o) => {
+    const f = await factory([failed("test")], { rerun: true, head: "h1", ...o });
+    f.forge.base = redAtFinished("test");
+    const it0 = await f.toReview(60);
+    for (let i = 0; i < 4; i++) {
+      f.forge.checkResults = [failed("test")];
+      await f.controller.tickChecks();
+    }
+    expect(await f.item(it0.id)).toMatchObject({ stage: "REVIEW", blocked_on: "ci", blocked_reason: "main is red: test", loop_count: 0, version: it0.version });
+    expect(await f.implementRuns(it0.id)).toHaveLength(1);
+    expect(rerunForge(f).reruns).toEqual([]);
+    const reasons = (await f.store.listStateChanges(it0.id)).map((c) => c.reason);
+    expect(reasons).toContain("main_red");
+    expect(reasons).not.toContain("max_loops");
+    expect(reasons).not.toContain("unchanged_head");
+    expect(reasons).not.toContain("checks_failed");
+    const markers = (await f.store.listItemMessages(it0.id)).map((m) => m.marker);
+    expect(markers.filter((m) => /factory:(max-loops|unchanged-head|checks-failed):/.test(m))).toEqual([]);
+  });
+
+  it("once the finished base is green the held item's failed jobs rerun once by themselves, then a failure goes on as before", async () => {
+    const f = await factory([failed("test")], { rerun: true, head: "h1" });
+    f.forge.base = redAtFinished("test");
+    const it0 = await f.toReview(61);
+    expect(it0).toMatchObject({ blocked_reason: "main is red: test", loop_count: 0 });
+
+    f.forge.base = { state: "passed", head_sha: "b3" };
+    f.forge.checkResults = [failed("test")];
+    await f.controller.tickChecks();
+    expect(await f.item(it0.id)).toMatchObject({ stage: "REVIEW", blocked_on: "ci", blocked_reason: "checks_rerun", loop_count: 0 });
+    expect(rerunForge(f).reruns).toEqual(["h1"]);
+    const last = (await f.store.listStateChanges(it0.id)).at(-1)!;
+    expect(last).toMatchObject({ reason: "checks_rerun", detail: { rerun_head: "h1" } });
+    expect(last.changes).not.toHaveProperty("loop_count");
+    expect(await f.implementRuns(it0.id)).toHaveLength(1);
+
+    f.forge.checkResults = [failed("test")];
+    await f.controller.tickChecks();
+    expect(rerunForge(f).reruns).toEqual(["h1"]);
+    expect(await f.item(it0.id)).toMatchObject({ stage: "RUNNING", loop_count: 1 });
   });
 });
