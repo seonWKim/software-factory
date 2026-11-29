@@ -391,13 +391,14 @@ export function lastApproval(changes: readonly StateChange[]): StateChange | nul
 
 /**
  * A late `/approve`'s refusal: a "the spec is not waiting" refusal on a spec that was approved already names that
- * approval instead (who, when, from which source); any other refusal, or one with no approval, as it is.
+ * approval instead (who, when, from which source) and keeps the phase it named; any other refusal, or one with no
+ * approval, as it is.
  */
 export function approvedRefusal(refusal: string, changes: readonly StateChange[]): string {
   const a = refusal.startsWith(NOT_WAITING) ? lastApproval(changes) : null;
   if (!a) return refusal;
-  const source = approvalSourceOf(a);
-  return `the spec was already approved by \`${a.actor.id}\` at ${a.at} through ${SOURCE_WORDS[source]} (source \`${source}\`), so this \`/approve\` changed nothing`;
+  const source = approvalSourceOf(a), phase = / \(the item is [^)]*\)$/.exec(refusal)?.[0] ?? "";
+  return `the spec was already approved by \`${a.actor.id}\` at ${a.at} through ${SOURCE_WORDS[source]} (source \`${source}\`), so this \`/approve\` changed nothing${phase}`;
 }
 
 /** The reason for `/approve` on a spec that changes no file in this repo (design 04-spec-gate-commands, 2026-11-20); the spec comment says it too. */

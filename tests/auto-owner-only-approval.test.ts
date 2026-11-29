@@ -112,7 +112,7 @@ describe("a late /approve", { timeout: 60_000 }, () => {
     expect((await f.store.getWorkItem(id))!.blocked_reason).not.toBe("spec_pending");
     const late = await f.cli(ME, { action: "command", command: "approve", id, text: "1: Fail the job" });
     expect(late.code).toBe(1);
-    expect(late.lines.join("\n")).toBe(`\`/approve\` was not applied: the spec was already approved by \`${AUTO_ACTOR}\` at ${a.at} through auto mode (source \`auto\`), so this \`/approve\` changed nothing.`);
+    expect(late.lines.join("\n")).toMatch(new RegExp(`^\`/approve\` was not applied: the spec was already approved by \`${AUTO_ACTOR}\` at ${a.at} through auto mode \\(source \`auto\`\\), so this \`/approve\` changed nothing \\(the item is [^)]+\\)\\.$`));
   });
 
   it("the controller's refusal of a late /approve on an implementing item names the approval too", async () => {
@@ -129,7 +129,7 @@ describe("a late /approve", { timeout: 60_000 }, () => {
     await f.controller.tickIntake();
     await f.controller.tickRuns();
     const refused = (await f.store.listItemMessages(id)).filter((m) => m.marker.startsWith("<!-- factory:refused:")).map((m) => m.body);
-    expect(refused).toContain(`\`/approve\` was not applied: the spec was already approved by \`${ME}\` at ${a.at} through the CLI (source \`cli\`), so this \`/approve\` changed nothing.`);
+    expect(refused).toContain(`\`/approve\` was not applied: the spec was already approved by \`${ME}\` at ${a.at} through the CLI (source \`cli\`), so this \`/approve\` changed nothing (the item is implementing).`);
   });
 
   it("keeps a refusal that is not about an approved spec, and one with no approval before it", () => {
