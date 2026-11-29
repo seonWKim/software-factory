@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { buildRegistry, declare } from "../src/api/registry.js";
+import { UNREGISTERED } from "../src/api/unregistered.js";
 import { boolean, nullable, object, string } from "../src/api/schema.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -31,7 +32,7 @@ describe("the feature map", () => {
   it("lists the areas, each with its capability ids, sorted", async () => {
     expect(await get("/api/v1/feature-map/areas")).toEqual({
       status: 200,
-      value: { areas: [{ id: "alpha", capabilities: ["alpha.list", "alpha.read"] }, { id: "beta", capabilities: ["beta.write"] }] },
+      value: { areas: [{ id: "alpha", capabilities: ["alpha.list", "alpha.read"], undeclared: 0 }, { id: "beta", capabilities: ["beta.write"], undeclared: 0 }] },
     });
   });
 
@@ -40,6 +41,19 @@ describe("the feature map", () => {
     expect(r.status).toBe(200);
     expect(r.value.capabilities).toContainEqual({ id: "beta.write", area: "beta", description: "The beta.write fixture.", permission: "owner", method: "POST", path: "/api/v1/fixture-map/beta.write" });
     expect(r.value.capabilities.map((c: { id: string }) => c.id)).toEqual(["alpha.list", "alpha.read", "beta.write"]);
+  });
+
+  it("lists the undeclared paths in list order", async () => {
+    expect(await get("/api/v1/feature-map/undeclared")).toEqual({ status: 200, value: { undeclared: [...UNREGISTERED] } });
+  });
+
+  it("counts an area's undeclared paths by their first segment after /api/v1/", async () => {
+    const tasks = declare({ ...fixture("tasks.read", "tasks", "GET"), path: "/api/v1/tasks/read" });
+    const r = buildRegistry([tasks]);
+    const { readFeatureMap } = await import("../src/api/feature-map.js");
+    const area = (readFeatureMap(r, "/api/v1/feature-map/areas")?.value as { areas: { id: string; undeclared: number }[] }).areas[0]!;
+    expect(area).toMatchObject({ id: "tasks", undeclared: UNREGISTERED.filter((p) => p.startsWith("/api/v1/tasks/") || p === "/api/v1/tasks").length });
+    expect(area.undeclared).toBeGreaterThan(0);
   });
 
   it("gives one capability with its input and output schemas; an unknown id or path is a 404", async () => {

@@ -38,7 +38,10 @@ describe("the feature-map read tools", () => {
   });
 
   it("list_areas gives every area with its feature ids", async () => {
-    expect(await broker().call(CTX, "list_areas", {})).toEqual({ ok: true, content: { areas: [{ id: "store", capabilities: ["store.ping"] }, { id: "tasks", capabilities: ["tasks.add"] }] } });
+    expect(await broker().call(CTX, "list_areas", {})).toEqual({ ok: true, content: { areas: [
+      { id: "store", capabilities: ["store.ping"], undeclared: expect.any(Number) },
+      { id: "tasks", capabilities: ["tasks.add"], undeclared: expect.any(Number) },
+    ] } });
   });
 
   it("list_features gives one area's features, and none for an area with none", async () => {
