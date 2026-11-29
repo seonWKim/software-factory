@@ -15,7 +15,7 @@ import { type UiDeps, respond, wire } from "../src/ui/server.js";
 import { type FileKeysView, type UiSettings, fileKeysOf, newCsrfToken, storeProjectResolver, writeSettings } from "../src/ui/settings-api.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
 import { localProjectKey } from "../src/core/project.js";
-import { PROJECT } from "./helpers/fakes/config.js";
+import { PROJECT, silent } from "./helpers/fakes/config.js";
 import type { ConfigEditRequest, ConfigEditResult } from "../src/core/config-writer.js";
 import { type PauseDeps, resumePause } from "../src/ui/pause-api.js";
 import { OTHER_PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
@@ -724,7 +724,9 @@ describe("ui api: rank reason, held asks and review_time (design 09-status-page)
       base: { file: {}, layers: { defaults: {}, projects: {} } }, repo: { owner: "o", name: "r" }, actor: "local:owner",
       resolveProject: storeProjectResolver(s.store, { owner: "o", name: "r" }), csrfToken: newCsrfToken(),
     };
-    return { ...s, d: { ...s.d, settings } as UiDeps };
+    // POST /api/v1/settings is the registry's settings.write, served with pauses wired on the settings token.
+    const pauses = { principal: async () => "local:owner" as UserId, authorize: async () => ({ allow: true }) as AuthDecision, csrfToken: settings.csrfToken, log: silent };
+    return { ...s, d: { ...s.d, settings, pauses } as UiDeps };
   }
   const post = (d: UiDeps, body: unknown) =>
     respond(d, { method: "POST", url: "/api/v1/settings", host: "127.0.0.1:4310", origin: ORIGIN, contentType: "application/json", csrfToken: d.settings!.csrfToken, body: JSON.stringify(body) });
