@@ -1,4 +1,3 @@
-export { sha256Hex } from "../shared/hash.js"; // kernel code, so adapters and features import it from src/shared/
 /**
  * A short stable hash (cyrb53) as 14 hex characters. It builds stored keys (alarm pattern keys, filed-pattern keys),
  * so its output must never change: tests/hash.test.ts pins it.
