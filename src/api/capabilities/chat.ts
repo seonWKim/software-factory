@@ -2,7 +2,8 @@
 // with the Ask model (settings.ask.llm, as schedules.draft uses) and the chat's read-only broker: the feature map and
 // call_feature, bound to callCapability over the same registry, so the chat reads every GET capability's live data;
 // chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
-// controller_chat_turns row per turn, running at its start, then answered, refused or failed. With no Ask model
+// controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
+// end), then answered, refused or failed. With no Ask model
 // chat.send refuses (503) and stores nothing. chat.send takes up to 5 images with the text (design 04-chat-agent),
 // checked by core/attachments.ts chatImages and stored with the turn's user message; chat.transcript names each
 // message's images and chat.image answers one image's bytes. Code outside src/api/ is imported inside each run, so
@@ -125,6 +126,7 @@ export const CHAT: readonly Declared[] = [
   declare({
     id: "chat.turns", area: "chat",
     description: `The recent chat turns, newest first, at most limit (default ${CHAT_TURNS_LIMIT}): each with its turn_id, session_id, status, reason and times, `
+      + `its phase while it runs (writing, reading or adding_task; null when it is not running), `
       + `and its session's preview: the first question without its context line, cut to ${CHAT_PREVIEW_MAX} characters (null when it has none).`,
     permission: "owner", method: "GET", path: "/api/v1/chat/turns",
     input: object({ limit: optional(number()) }), output: object({ turns: array(jsonObject()) }),

@@ -407,6 +407,41 @@ describe("chatTurn", () => {
     }
   });
 
+  it("the turn's row holds its phase while it runs: writing before each model call, reading in a read tool, adding_task in add_task; never a tool name", async () => {
+    const seen: (string | null)[] = [];
+    const sets: unknown[] = [];
+    let store!: SqlFactoryStore;
+    const phaseNow = async () => (await store.listChatTurns(1))[0]!.phase;
+    const count: ChatTool = { name: "store.count", read_only: true, description: "Counts items.", input_schema: { type: "object" }, call: async () => (seen.push(await phaseNow()), { ok: true, content: { count: 7 } }) };
+    const steps = scripted([{ text: "", tool_calls: [call("made.up", {}), call("store.count", {}), call("add_task", { words: "call the bank" })] }, { text: "Seven, and added." }]);
+    const llm: LLMProvider = { complete: async (req) => (seen.push(await phaseNow()), steps.complete(req)) };
+    const built = await turnDeps(llm, new ChatToolBroker([...mapTools(), count]));
+    store = built.store;
+    try {
+      const d: ChatDeps = {
+        ...built.d,
+        store: Object.assign(Object.create(store) as SqlFactoryStore, {
+          addTask: async (...a: Parameters<SqlFactoryStore["addTask"]>) => (seen.push(await phaseNow()), store.addTask(...a)),
+          setChatTurnPhase: async (...a: Parameters<SqlFactoryStore["setChatTurnPhase"]>) => (sets.push(a[1]), store.setChatTurnPhase(...a)),
+        }),
+      };
+      expect(await store.startChatTurn("ct_0", "s1")).toBe(true);
+      expect((await store.listChatTurns(1))[0]!.phase).toBeNull();
+      expect((await chatTurn(d, "s1", "How many?")).ok).toBe(true);
+      expect(seen).toEqual(["writing", "reading", "adding_task", "writing"]);
+      expect(sets.every((p) => ["writing", "reading", "adding_task"].includes(String(p)))).toBe(true);
+      // The store refuses any other phase, and a turn that ended keeps none.
+      expect(await store.setChatTurnPhase("ct_0", "made.up" as never)).toBe(false);
+      expect((await store.listChatTurns(1))[0]!.phase).toBe("writing");
+      expect(await store.finishChatTurn("ct_0", "answered", null)).toBe(true);
+      expect((await store.db.all("SELECT phase FROM controller_chat_turns WHERE turn_id = 'ct_0'"))).toEqual([{ phase: null }]);
+      expect(await store.setChatTurnPhase("ct_0", "reading")).toBe(false);
+      expect((await store.listChatTurns(1))[0]!.phase).toBeNull();
+    } finally {
+      await store.close();
+    }
+  });
+
   it("a secret in a tool result stores no message and returns nothing; the model never sees it", async () => {
     const leak: ChatTool = { name: "store.leak", read_only: true, description: "Leaks.", input_schema: { type: "object" }, call: async () => ({ ok: true, content: SECRET }) };
     const llm = scripted([{ text: "", tool_calls: [call("store.leak", {})] }, { text: "never" }]);

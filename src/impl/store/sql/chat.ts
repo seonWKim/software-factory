@@ -8,7 +8,7 @@
 
 import type { Timestamp } from "../../../core/types.js";
 import type { ChatSpend } from "../../../core/spend.js";
-import type { ChatMessageRecord, ChatSpendKind, ChatTurnRecord, ChatTurnStatus, NewChatMessage } from "../../../interfaces/factory-store.js";
+import { CHAT_TURN_PHASES, type ChatMessageRecord, type ChatSpendKind, type ChatTurnPhase, type ChatTurnRecord, type ChatTurnStatus, type NewChatMessage } from "../../../interfaces/factory-store.js";
 import type { LLMToolCall } from "../../../interfaces/llm-provider.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { insertChatImages, listChatImages } from "./attachments.js";
@@ -75,10 +75,19 @@ export async function startChatTurn(db: SqlDriver, turn_id: string, session_id: 
   return db.transaction((tx) => insertOnce(db, tx, INSERT_TURN, [turn_id, session_id, at]));
 }
 
-/** Ends a running turn in one transaction; false when no running turn has this id, so an ended turn keeps its end. */
+/** Ends a running turn in one transaction, its phase cleared; false when no running turn has this id, so an ended turn keeps its end. */
 export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp): Promise<boolean> {
-  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ? WHERE turn_id = ? AND status = 'running'";
+  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL WHERE turn_id = ? AND status = 'running'";
   return (await db.transaction((tx) => tx.run(sql, [status, reason, at, turn_id]))) > 0;
+}
+
+const isPhase = (v: unknown): v is ChatTurnPhase => (CHAT_TURN_PHASES as readonly unknown[]).includes(v);
+
+/** Sets a running turn's phase, a conditional update; false, nothing written, when no running turn has this id or the phase is not one of the list. */
+export async function setChatTurnPhase(db: SqlDriver, turn_id: string, phase: ChatTurnPhase): Promise<boolean> {
+  if (!isPhase(phase)) return false;
+  const sql = "UPDATE controller_chat_turns SET phase = ? WHERE turn_id = ? AND status = 'running'";
+  return (await db.transaction((tx) => tx.run(sql, [phase, turn_id]))) > 0;
 }
 
 /** The newest turns first (insertion order breaks a tie of times), at most `limit`, each with its session's first user message text as `preview` (null without text). Read-only, one transaction. */
@@ -87,7 +96,8 @@ export async function listChatTurns(db: SqlDriver, limit: number): Promise<ChatT
     FROM controller_chat_turns t ORDER BY t.created_at DESC, t.${db.dialect.seq} DESC LIMIT ?`;
   const rows = await db.transaction((tx) => tx.all(sql, [Math.max(0, Math.floor(limit))]));
   return rows.map((r) => ({
-    turn_id: String(r.turn_id), session_id: String(r.session_id), status: String(r.status) as ChatTurnStatus, reason: r.reason == null ? null : String(r.reason),
+    turn_id: String(r.turn_id), session_id: String(r.session_id), status: String(r.status) as ChatTurnStatus,
+    phase: String(r.status) === "running" && isPhase(r.phase) ? r.phase : null, reason: r.reason == null ? null : String(r.reason),
     preview: r.preview == null || String(r.preview) === "" ? null : String(r.preview),
     created_at: String(r.created_at) as Timestamp, finished_at: r.finished_at == null ? null : (String(r.finished_at) as Timestamp),
   }));
