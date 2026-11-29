@@ -399,7 +399,7 @@ export function ChatPage() {
       >
         {/* Out of the flow, just above the composer: it moves neither the composer nor the conversation. */}
         {missed && (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
+          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2 rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
             <ArrowDown aria-hidden className="size-4" />
           </Button>
         )}
