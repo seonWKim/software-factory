@@ -9,6 +9,8 @@ import { CLI_TOP_WORDS, parseLocalCliArgs, parseSentence } from "../src/core/loc
 import { SETTINGS_TOP_WORDS, parseModeArgs, parseSettingsArgs } from "../src/settings-cmd.js";
 import { APP_COMMANDS } from "../src/ui/commands.js";
 import RUN_NEXT from "../src/cli/handlers/run-next/run-next.command.js";
+import PLUGINS from "../src/cli/handlers/plugins/plugins.command.js";
+import { parseImportArgs } from "../src/import/import-plugins.js";
 
 /** The flags a `schedule add` or `schedule edit` chat form's `<flags>` stands for. */
 const SCHEDULE_FLAGS = "--title Feedback --cadence daily --spec 09:00 --zone Asia/Seoul --action build";
@@ -30,6 +32,7 @@ function cliParse(c: TableCommand): { error: string } | object {
   if (c.group === "sentence") return parseSentence(["approve", "the", "spec"]);
   const [word, ...args] = example(cliUsageOf(c)).split(" ");
   if (c.group === "queue") return RUN_NEXT.names.includes(word!) && args.length === 1 ? {} : { error: `the run-next handler does not take ${word}` };
+  if (c.group === "plugins") return PLUGINS.names.includes(word!) && parseImportArgs(args) !== null ? {} : { error: `the plugins handler does not take ${args.join(" ")}` };
   if ((SETTINGS_TOP_WORDS as readonly string[]).includes(word!)) return word === "mode" ? parseModeArgs(args) : parseSettingsArgs(args);
   if ((CLI_TOP_WORDS as readonly string[]).includes(word!)) return parseLocalCliArgs(word!, args);
   return { error: `no CLI handler takes ${word}` };
@@ -98,6 +101,10 @@ describe("the command table", () => {
       "mode", "project archive", "project rename", "project restore", "run-next", "schedule pause", "schedule resume",
       "settings reset", "settings set", "task add", "task done", "task project", "task reopen",
     ]);
+  });
+
+  it("`plugins import` is the owner's, not reversible, with the capability plugins.import, and has no chat form of its own (the chat's plugins_import runs it)", () => {
+    expect(COMMAND_TABLE.find((c) => c.name === "plugins import")).toMatchObject({ who: "owner", group: "plugins", reversible: false, capability: "plugins.import", chat_args: "no_chat" });
   });
 
   it("every item command is a command the dashboard may send", () => {

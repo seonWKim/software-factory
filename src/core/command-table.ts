@@ -13,10 +13,10 @@ export type CommandWho = "anyone" | "submit_work" | "approve_spec" | "approve_me
 
 /**
  * The CLI handler that runs it: local tasks, item commands, settings and the mode, (`queue`) the queue's own
- * handler (src/cli/handlers/run-next), schedules, or (`sentence`) the plain-words reader, which `factory` runs for
- * any first word no handler claims (src/main.ts).
+ * handler (src/cli/handlers/run-next), schedules, (`plugins`) the plugins handler (src/cli/handlers/plugins), or
+ * (`sentence`) the plain-words reader, which `factory` runs for any first word no handler claims (src/main.ts).
  */
-export type CommandGroup = "task" | "item" | "settings" | "queue" | "sentence" | "schedule";
+export type CommandGroup = "task" | "item" | "settings" | "queue" | "sentence" | "schedule" | "plugins";
 
 /** The sentence form's name: `factory "<words>"`, a command in the owner's own words (design 04-gate-commands). */
 export const SENTENCE_FORM = '"<words>"';
@@ -61,6 +61,8 @@ export interface TableCommand {
    * reversible write without asking and holds any other. Required; an entry that declares neither counts as irreversible.
    */
   reversible: boolean;
+  /** The declared capability it runs as, when its name does not give it (`plugins import` is plugins.import). */
+  capability?: string;
 }
 
 const ITEM_PRINTS = "the stored command's number; the controller applies it and answers in the item's thread";
@@ -221,6 +223,13 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
     prints: "the mode's new and old value", chat: "mode auto|manual [--project <owner/name>]", chat_args: "any", item: false, edge: true, reversible: true,
   },
   ...scheduleCommands(),
+  {
+    name: "plugins import", args: "[--dry-run] [--kind skill|command|mcp_server|all] [--source <source>] [--from <path>]", who: "owner", group: "plugins",
+    does: "Store the skills, commands and MCP servers Claude Code and Codex use as pointers (a path or file and its SHA-256; an MCP server pending), " +
+      "never a copy; `--dry-run` lists them and stores nothing. Starts, approves and grants nothing; the chat's plugins_import runs it under the permission mode",
+    prints: "one line per item: stored, updated, already added, refused or not found", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
+    capability: "plugins.import",
+  },
 ];
 
 /** `factory schedule …` (design 08-schedules): list, add, edit, pause, resume, run, runs, delete, draft and improve, in that order; the writes are the owner's only. */
