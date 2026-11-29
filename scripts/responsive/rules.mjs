@@ -404,15 +404,18 @@ export function checkLayout(limits) {
     }
     return false;
   };
-  /** The first line box of `el`'s first painted text: [top, bottom], or null. */
+  /**
+   * The first line box of `el`'s first painted text: [top, bottom, wraps], or null. `wraps` is true when that text
+   * runs onto a second line (a line box starting at or below the first one's bottom).
+   */
   const firstLine = (el, accept) => {
     const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = texts.nextNode(); n; n = texts.nextNode()) {
       if (!n.textContent.trim() || !accept(n.parentElement)) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      const q = [...range.getClientRects()].find((x) => x.width > 0 && x.height > 0);
-      if (q) return [q.top, q.bottom];
+      const rects = [...range.getClientRects()].filter((x) => x.width > 0 && x.height > 0);
+      if (rects.length > 0) return [rects[0].top, rects[0].bottom, rects.some((x) => x.top >= rects[0].bottom - 1)];
     }
     return null;
   };
@@ -428,12 +431,12 @@ export function checkLayout(limits) {
       seen.push(el);
       let [top, bottom] = [el.getBoundingClientRect().top, el.getBoundingClientRect().bottom];
       if (bottom <= line[0] || top >= line[1]) continue; // on another line of the row
-      // A control whose text wraps (a long title link) is measured by its first line.
+      // A control whose text wraps (a long title link) is measured by its first line: by its text's line boxes, so a
+      // two-line 13px link (36px, CI's Health > Cost title at 1440) counts as wrapped, not as one 36px control; by its
+      // height when the text gives no second line box.
       const lh = parseFloat(style(el).lineHeight) || parseFloat(style(el).fontSize) * 1.2;
-      if (bottom - top > lh * 1.5 && bottom - top > 40) {
-        const first = firstLine(el, () => true);
-        if (first) [top, bottom] = first;
-      }
+      const first = firstLine(el, () => true);
+      if (first && (first[2] || (bottom - top > lh * 1.5 && bottom - top > 40))) [top, bottom] = first;
       const off = (top + bottom) / 2 - centre;
       if (Math.abs(off) > limits.rowAlignPx) {
         fail("row-align", el, `centre ${off > 0 ? "+" : ""}${Math.round(off * 10) / 10}px from the row's first text line (${Math.round(bottom - top)}px tall), over ${limits.rowAlignPx}px`);

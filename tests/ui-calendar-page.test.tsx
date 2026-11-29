@@ -667,5 +667,18 @@ describe("Calendar page: event details", () => {
       expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
     });
+
+    it("in Month an agent entry is one line like the other chips (a two-line chip pushed a cell's \"+N more\" past its h-28 in CI's WebKit)", async () => {
+      show();
+      await screen.findByText("event holiday", undefined, SLOW);
+      fireEvent.click(screen.getByRole("radio", { name: "Month" }));
+      await screen.findAllByText("Daily digest", undefined, SLOW);
+      const next = document.querySelector<HTMLElement>('[data-event="agent:sch_1:next"]')!;
+      // Badge, (hidden) Next run and the title are the chip's own children on its one line; nothing stacks under a time line.
+      expect(next.className).toContain("items-center");
+      expect(within(next).getByText("Next run").className).toContain("sr-only");
+      expect(within(next).getByText("Daily digest").className).toContain("truncate");
+      expect(within(next).getByText("Daily digest").parentElement).toBe(next);
+    });
   });
 });
