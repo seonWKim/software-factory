@@ -35,8 +35,7 @@ export function canAutoMerge(tier: Tier, dials: FactoryConfig["dials"], incomple
   return autoMergeRefusal({ tier, max_tier: dials.auto_merge_max_tier, incomplete, gate_path: null, local: true, rule: "met", dropped_back: false }) === null;
 }
 
-/** The actor of every automatic approval, merge and stop in auto mode (design 03-risk). */
-export const AUTO_ACTOR = "system:auto";
+export { AUTO_ACTOR } from "./types/coordination.js";
 /** The lowest tier auto mode never approves or merges, whatever the settings say. */
 export const AUTO_NEVER_TIER = 4;
 
