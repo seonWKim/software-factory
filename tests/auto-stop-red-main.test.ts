@@ -3,7 +3,7 @@
 /// <reference lib="dom.iterable" />
 import { cleanup, act, fireEvent, within, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alarm, checks, confirmAuto, FULL, installFetch, menuOf, modeDialog, modeSection, mount, sentence, settingsView, stop, stub, time, turnAutoOn } from "./ui-api-fixtures.js";
+import { alarm, checks, confirmAuto, FULL, installFetch, menuOf, modeDialog, modeSection, mount, sentence, settingsView, stop, stub, time, turnAutoOn } from "./ui-auto-stop-fixtures.js";
 
 beforeEach(installFetch);
 
