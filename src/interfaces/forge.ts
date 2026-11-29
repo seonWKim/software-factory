@@ -86,8 +86,8 @@ export interface ForgePollResult {
 export type PrChecks = { state: "pending" } | { state: "passed" } | { state: "failed"; failed: string[]; cancelled?: string[] };
 
 /**
- * The checks on the base branch's head commit, summed up as PrChecks are, with the commit read (`head_sha`; null
- * when the forge read no commit, e.g. under its request budget, which answers pending).
+ * The checks on the base branch's newest finished commit, summed up as PrChecks are, with that commit (`head_sha`;
+ * the head when none finished, which answers pending; null when the forge read no commit, e.g. under its request budget).
  */
 export type BaseChecks = PrChecks & { head_sha: string | null };
 
@@ -207,9 +207,12 @@ export interface Forge {
   /** The checks on PR `pr`'s current head commit (design §5 CI gate): `prCheckResults` summed up. Read-only. */
   prChecks(pr: number): Promise<PrChecks>;
   /**
-   * The checks on the configured base branch's current head commit, with the same summary rule as `prChecks`. Read
-   * by the CI gate only after a PR's checks failed, at most once per checks step (design 05-ci-gate, Red main).
-   * Throws when the forge cannot be read. Read-only. Absent: the base is never read and counts as not red.
+   * The checks on the configured base branch at its newest finished commit, with the same summary rule as `prChecks`,
+   * and that commit as `head_sha`: newest first, at most 5 commits back, the first whose checks have all finished
+   * (passed, or failed with at least one check not cancelled); a commit with a pending check or only cancelled
+   * failures is skipped. None finished: pending, which counts as not red. Read by the CI gate only after a PR's checks
+   * failed, at most once per checks step (design 05-ci-gate, Red main). Throws when the forge cannot be read.
+   * Read-only. Absent: the base is never read and counts as not red.
    */
   baseChecks?(): Promise<BaseChecks>;
   /**
