@@ -109,7 +109,8 @@ const SQLITE = failsWhile("sqlite-tests", "src/sqlite-fail.txt", "FAIL tests/sto
 const LINT = failsWhile("lint", "src/lint-fail.txt", "src/a.ts:1:1 error no-unused-vars");
 const CHECKS = [TYPECHECK, SQLITE, LINT];
 
-type AgentStep = (workdir: string, spec: AgentRunSpec) => void;
+/** An agent step; a fix step may return its own answer object (a needs_human, say) instead of the default summary. */
+type AgentStep = (workdir: string, spec: AgentRunSpec) => unknown;
 
 /** A bare origin with main (README, src/a.txt), a dev clone and a factory checkout. */
 const repos = gitTemplate((root) => {
@@ -160,8 +161,8 @@ async function setup(opts: {
     implement: (s) => {
       if (s.prompt.includes("## Checks failed before push")) {
         fixSteps.push(s);
-        opts.fix?.(s.sandbox.workdir, s);
-        return reply();
+        const answer = opts.fix?.(s.sandbox.workdir, s);
+        return typeof answer === "object" && answer !== null ? (answer as Partial<AgentRunResult>) : reply();
       }
       implementCount++;
       commitFile(s.sandbox.workdir, "src/a.txt", `a from the implementer, run ${implementCount}\n`, `implementer edits a (${implementCount})`);
@@ -360,6 +361,33 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     // The output tail is kept as before, with vitest's FAIL summary lines.
     expect(run.outcome.output_tail).toContain(` FAIL  ${names[11]}`);
     expect(run.outcome.output_tail).toContain("Tests  12 failed | 1 passed (13)");
+  });
+
+  it("with a long check command, the detail and the comment lead with the failing tests and the fix step's reason; only the detail cuts the command", async () => {
+    // `npm test -- <~120 files>` as on wi_c4ce260a: the command alone is longer than the detail's 500 characters.
+    const files = Array.from({ length: 120 }, (_, i) => `tests/suite-${i + 1}.test.ts`);
+    const names = ["tests/chat-agent-tools.test.ts > lists the tools", "tests/chat-agent-tools.test.ts > runs a tool"];
+    const LONG = ["sh", "-c", `if [ -f src/long-fail.txt ]; then ${names.map((n) => `echo ' FAIL  ${n}'`).join("; ")}; exit 1; fi`, "npm-test", ...files];
+    const reason = "tests/chat-agent-tools.test.ts pins the old tool list and is outside the allowed paths";
+    const f = await setup({
+      checks: [LONG],
+      implement: (wd) => commitFile(wd, "src/long-fail.txt", "broken\n", "add a fault"),
+      fix: () => ({ output: { needs_human: { reason, question: "allow it?", paths: ["tests/chat-agent-tools.test.ts"] } } }),
+    });
+    const item = await f.approveAndImplement();
+    const run = (await f.implementRuns(item.id))[0]!;
+    expect(run.outcome).toMatchObject({ status: "failed", error_code: "checks_failed" });
+    if (run.outcome?.status !== "failed") throw new Error("expected a failed run");
+    const detail = run.outcome.detail;
+    const cmd = LONG.join(" ");
+    expect(detail.startsWith(`failing tests: ${names.join(", ")}; the fix step said: ${reason}; \``)).toBe(true);
+    expect(detail).toContain(`\`${cmd.slice(0, 119)}…\` exited 1 after one fix step`);
+    expect(detail).not.toContain(files.at(-1)!);
+    const [comment] = (await runComments(f.store, item.id)).filter((c) => c.marker.includes("factory:checks:"));
+    const body = comment!.body;
+    const heading = "## Factory pre-push checks: push blocked\n\n";
+    expect(body.startsWith(`${heading}Failing tests:\n\n${names.map((n) => `- \`${n}\``).join("\n")}\n\nThe fix step said: ${reason}\n\n`)).toBe(true);
+    expect(body).toContain(`\`${cmd}\``);
   });
 
   it("a failing test name the egress scan flags makes the outcome egress_blocked, as for any other detail", async () => {
