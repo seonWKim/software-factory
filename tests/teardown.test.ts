@@ -14,7 +14,8 @@ import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/interfac
 import { hostId } from "../src/runtime/host-id.js";
 import type { SetupIo } from "../src/setup.js";
 import { STATE_PATHS, statePath } from "../src/setup-paths.js";
-import { type TeardownDeps, type TeardownOptions, teardown } from "../src/teardown.js";
+import { buildStatsStore } from "../src/compose.js";
+import { type TeardownDeps, type TeardownOptions, OVERRIDES_FILE, teardown, teardownSaveDir } from "../src/teardown.js";
 import { git } from "./helpers/git-fixture.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -64,12 +65,12 @@ async function machine(config: Record<string, unknown> = SOLO): Promise<Machine>
   return { dir, loaded, stateDir: loaded.stateDir, worktreesDir: loaded.worktreesDir, secretsFile, saveDir: join(cfg, "saved") };
 }
 
-/** The solo setup under --yes, from its first step through Mode (the steps that write to this machine). */
-async function setup(m: Machine): Promise<void> {
+/** The solo setup under --yes, from its first step through `last` (default Mode: the steps that write to this machine). */
+async function setup(m: Machine, last = "mode"): Promise<void> {
   const print = () => undefined;
   const io: SetupIo = { ask: defaultsAsk(print), secret: async () => "unused", print };
   const s: GuidedState = { loaded: m.loaded, github: false, rotate: [], ctx: { name: "setup", usage: "", load: () => loadConfig(m.dir, { platform: "linux" }) } };
-  await runSetup(SETUP_STEPS.slice(0, SETUP_STEPS.findIndex((x) => x.name === "mode") + 1), s, io);
+  await runSetup(SETUP_STEPS.slice(0, SETUP_STEPS.findIndex((x) => x.name === last) + 1), s, io);
 }
 
 /** What a few factory commands leave: a host id, a run's clone, a version copy, a merged branch and a ref. */
@@ -297,5 +298,81 @@ describe("teardown: config and secrets", () => {
     expect(prompts).toHaveLength(1);
     expect(readFileSync(m.secretsFile, "utf8")).toBe("# mine\nMY_OWN=1\n");
     expect(statSync(m.secretsFile).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("teardown: runtime settings survive a start over", () => {
+  /** The store's override rows and settings audit rows. */
+  async function settings(m: Machine) {
+    const store = await buildStatsStore(m.loaded);
+    try {
+      await store.migrate();
+      return { overrides: await store.listSettingOverrides(), changes: await store.listSettingChanges(1000) };
+    } finally {
+      await store.close();
+    }
+  }
+  async function set(m: Machine, key: string, value: string, actor: string) {
+    const store = await buildStatsStore(m.loaded);
+    try {
+      await store.migrate();
+      await store.setSettingOverride({ key, project: "", value, actor });
+    } finally {
+      await store.close();
+    }
+  }
+  const SAVED = [
+    { key: "auto_merge_max_tier", value: "2", actor: "local:someone-else" },
+    { key: "mode", value: '"auto"', actor: "local:owner-a" },
+  ];
+
+  /** Setup, two overrides set by two actors, teardown into the default save folder; returns the printed lines. */
+  async function startOver(m: Machine): Promise<string[]> {
+    await setup(m);
+    for (const o of SAVED) await set(m, o.key, o.value, o.actor);
+    const { d, out } = deps(m, { saveDir: teardownSaveDir(m.loaded) });
+    expect(await teardown(m.loaded, OPTS, d)).toBe(0);
+    return out;
+  }
+
+  it("teardown saves every override row (key, project, value, actor, set time) and prints the count and the file", async () => {
+    const m = await machine();
+    const out = await startOver(m);
+    const line = out.find((l) => l.startsWith("saved 2 settings overrides: "))!;
+    const file = line.slice("saved 2 settings overrides: ".length);
+    expect(file.startsWith(teardownSaveDir(m.loaded))).toBe(true);
+    expect(file.endsWith(OVERRIDES_FILE)).toBe(true);
+    const rows = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>[];
+    for (const o of SAVED) {
+      expect(rows).toContainEqual({ key: o.key, project: "", value: o.value, set_by: o.actor, set_at: expect.any(String) });
+    }
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("setup restores them once into the new store, each as its original actor with one audit row; a rerun writes nothing", async () => {
+    const m = await machine();
+    await startOver(m);
+    await setup(m);
+    const after = await settings(m);
+    for (const o of SAVED) {
+      expect(after.overrides).toContainEqual(expect.objectContaining({ key: o.key, project: "", value: o.value, set_by: o.actor }));
+      expect(after.changes.filter((c) => c.key === o.key)).toEqual([expect.objectContaining({ old_value: null, new_value: o.value, actor: o.actor })]);
+    }
+
+    // A plain setup rerun: no override row changes and no audit row is written.
+    await setup(m);
+    expect(await settings(m)).toEqual(after);
+  });
+
+  it("setup restores nothing into a store that already has an override", async () => {
+    const m = await machine();
+    await startOver(m);
+    await setup(m, "database");
+    await set(m, "mode", '"manual"', "local:owner-b");
+    const before = await settings(m);
+    await setup(m);
+    const after = await settings(m);
+    expect(after).toEqual(before);
+    expect(after.overrides.some((o) => o.key === "auto_merge_max_tier")).toBe(false);
   });
 });

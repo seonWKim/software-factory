@@ -26,10 +26,12 @@ import {
   neededSecrets,
   openBrowser,
   pluginSetupStep,
+  restoreOverrides,
   runStep,
   secretFileStep,
   secretsToPrompt,
   setSecret,
+  teardownSaveDir,
 } from "../../../setup.js";
 import { type CommandCall, loadCommands } from "../../index.js";
 import { gitUserName, loadedIdentity } from "../../support.js";
@@ -250,6 +252,17 @@ const databaseStep: SetupStep<GuidedState> = {
   },
 };
 
+/** Puts back once the settings overrides a teardown saved (design 08-teardown); a store with settings keeps its own. */
+const savedSettingsStep: SetupStep<SetupState> = {
+  name: "saved-settings", title: "Saved settings", why: "Runtime settings saved by a teardown come back once into a new store.",
+  async run({ loaded }, io) {
+    if (!(await io.ask.yesNo("   Restore the settings the last teardown saved, if this store has none?", true))) return { ok: true, line: "not restored" };
+    const store = await openStore(loaded, io.print);
+    if (!store) return { ok: false, line: "skipped: the store is not ready" };
+    return { ok: true, line: await restoreOverrides(store, teardownSaveDir(loaded)).finally(() => store.close()) };
+  },
+};
+
 /** Registers the person (`registerYou`): the ID, a display name, the owner claim. */
 export interface YouDeps {
   store: { claimOwner(user_id: CliIdentity["user"]): Promise<string> };
@@ -452,6 +465,7 @@ export const SETUP_STEPS: readonly SetupStep<GuidedState>[] = [
   secretFileStep,
   secretsStep,
   databaseStep,
+  savedSettingsStep,
   youStep,
   modeStep,
   improveScheduleStep,
