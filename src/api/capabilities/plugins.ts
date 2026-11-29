@@ -7,14 +7,11 @@
 // per-process token the page reads as csrf_token. Its input schema types the items as the page sends them; the handler
 // keeps its own 400 for an empty or over-long list and its 403 when no factory user acts.
 
-import type { ApiResult } from "../../ui/api.js";
-import { type Declared, type Refusal, declare, refuse } from "../registry.js";
-import { type Answer, wiredGet, wiredPost } from "../legacy.js";
+import { type Declared, declare, refuse } from "../registry.js";
+import { type Answer, answered, wiredGet, wiredPost } from "../legacy.js";
 import { array, jsonObject, object, oneOf, string } from "../schema.js";
 
 const OUT = jsonObject();
-
-const answer = async <T>(r: Promise<ApiResult>): Promise<T | Refusal> => (await import("../../ui/api.js")).answerOf<T>(await r);
 
 const KIND = oneOf(["skill", "mcp_server"] as const);
 const SOURCE = oneOf(["claude", "codex"] as const);
@@ -51,7 +48,7 @@ export const PLUGINS: readonly Declared[] = [
     run: async (c, i) => {
       const pauses = c.d.pauses; // write-routes.ts serves the registry's writes only with pauses wired
       if (pauses === undefined) return refuse(404, "Not found.");
-      return answer((await import("../../ui/plugins-import-api.js")).writePluginsImport(c.d, pauses, i));
+      return answered((await import("../../ui/plugins-import-api.js")).writePluginsImport(c.d, pauses, i));
     },
   }),
   declare({
