@@ -12,7 +12,7 @@
 // stored, `factory plugins import` runs one new-version gate pass (gatedImport, src/skill-evals.ts): each
 // pending gate, and each running one whose lease ended, has its skill's suite run on its version.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../shared/hash.js";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { insertOrSkip } from "../bus/index.js";
@@ -35,7 +35,7 @@ export type ImportOutcome =
   | { readonly outcome: "refused"; readonly item: Found; readonly rules: readonly string[] };
 
 /** A ref's ID: it follows from the unique key, so a rerun or a second worker makes the same row. */
-export const skillRefId = (s: Pick<FoundFile, "source" | "path">): string => `sr_${createHash("sha256").update(`${s.source}\n${s.path}`).digest("hex").slice(0, 32)}`;
+export const skillRefId = (s: Pick<FoundFile, "source" | "path">): string => `sr_${sha256Hex(`${s.source}\n${s.path}`, 32)}`;
 
 export class SkillRefsStore {
   constructor(

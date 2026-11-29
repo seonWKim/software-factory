@@ -7,7 +7,7 @@
 // and writes proposal rows through the store, since the kernel has no proposal write yet. A held write's `confirm <id>`
 // (design 08-permissions, phase 3) follows the same claim-then-apply pattern (`confirmHeldWrite`).
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../shared/hash.js";
 import { COMMAND, type CommandEvent } from "../support.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
@@ -95,7 +95,7 @@ export async function appProposal(c: Ctx, r: AppRequest, item: Item, key: string
 
 /** The proposal ID of the reply to comment `comment_id` on item `item`: the same for every delivery of that comment. */
 export function proposalId(item: string, comment_id: string): string {
-  return `prop_${createHash("sha256").update(`${item}\n${comment_id}`).digest("hex").slice(0, 32)}`;
+  return `prop_${sha256Hex(`${item}\n${comment_id}`, 32)}`;
 }
 
 /**

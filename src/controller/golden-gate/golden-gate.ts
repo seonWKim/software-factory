@@ -6,7 +6,7 @@
 // last verdict are stored (FactoryStore.recordGoldenVerdict), never kept in memory, so an entity whose content matches its
 // last passing run is not re-run, on any worker. With no `golden` block in factory.config.json the gate is off.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../shared/hash.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { goldenCasesByRole } from "../../runtime/index.js";
@@ -45,7 +45,7 @@ interface CaseRef { role: string; id: string; uses: string[] }
 export interface ReplayResult { id: string; expect: "should_flag" | "should_pass"; verdict: "bug" | "pass" | "errored" }
 const passed = (r: ReplayResult) => r.verdict === (r.expect === "should_flag" ? "bug" : "pass");
 
-export const fingerprint = (content: string): string => createHash("sha256").update(content).digest("hex");
+export const fingerprint = (content: string): string => sha256Hex(content);
 
 /** Every case of every role with its `uses` list ([] when absent). A malformed `uses` throws before any replay. */
 export function listCases(rolesDir: string): CaseRef[] {

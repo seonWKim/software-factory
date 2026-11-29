@@ -2,7 +2,7 @@
 // SQLite migration that creates their table. SQLite only: no MySQL store exists. SqlProjectStore extends this class, so
 // these methods add no line to sql-factory-store.ts's budget.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../shared/hash.js";
 import type { GoldenEvidence, Proposal, ProposalState, ProposalStore, ProposalVerdict } from "../../../core/proposals.js";
 import type { SourceRef, Timestamp, UserId } from "../../../core/types.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
@@ -11,7 +11,7 @@ import { SqlGoldenStore } from "./golden-fingerprints.js";
 /** The state each verdict sets; the conditional update in decideProposal allows it only from `pending` (or `held`). */
 const VERDICT_STATE: Readonly<Record<ProposalVerdict, ProposalState>> = { promote: "promoted", reject: "rejected", hold: "held" };
 /** The proposal ID of (report, pattern key): the same in every retry, so a retried run stores nothing twice. */
-const proposalId = (report_id: string, pattern_key: string) => `prop_${createHash("sha256").update(`${report_id}\n${pattern_key}`).digest("hex").slice(0, 16)}`;
+const proposalId = (report_id: string, pattern_key: string) => `prop_${sha256Hex(`${report_id}\n${pattern_key}`, 16)}`;
 
 /**
  * SQLite migration 45. One row per (improve report, pattern key): its state (watching, skipped, withheld, pending, held,

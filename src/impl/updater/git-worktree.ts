@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../shared/hash.js";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
@@ -803,7 +803,7 @@ export class GitWorktreeUpdater implements Updater {
    */
   private async install(dir: string, rev: string): Promise<boolean> {
     const lock = await readFile(join(dir, "package-lock.json")).catch(() => Buffer.alloc(0));
-    const hash = createHash("sha256").update(lock).digest("hex").slice(0, 16);
+    const hash = sha256Hex(lock, 16);
     const dep = join(this.depsDir, hash);
     const modules = join(dir, "node_modules");
     if (!existsSync(join(dep, "node_modules"))) {

@@ -13,7 +13,7 @@
 // A missing file or folder means that source holds nothing. Reads only: it writes nothing, and never changes a
 // scanned file. A config that does not parse stops its source with an error that names the file and never quotes it.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../shared/hash.js";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import type { Json } from "../packs/pack-scans.js";
@@ -79,8 +79,6 @@ export interface ManagedRepo {
   readonly path: string;
 }
 
-const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
-
 /** The visible entries of a folder; none when it is missing. */
 async function entries(dir: string) {
   try {
@@ -110,7 +108,7 @@ async function skills(source: string, dir: string): Promise<FoundFile[]> {
     if (!e.isDirectory() && !e.isSymbolicLink()) continue;
     const path = join(dir, e.name, "SKILL.md");
     const bytes = await bytesOf(path);
-    if (bytes !== null) out.push({ kind: "skill", source, name: e.name, path, sha256: sha256(bytes) });
+    if (bytes !== null) out.push({ kind: "skill", source, name: e.name, path, sha256: sha256Hex(bytes) });
   }
   return out;
 }
@@ -122,7 +120,7 @@ async function commands(source: string, dir: string): Promise<FoundFile[]> {
     if (!e.name.endsWith(".md") || e.isDirectory()) continue;
     const path = join(dir, e.name);
     const bytes = await bytesOf(path);
-    if (bytes !== null) out.push({ kind: "command", source, name: e.name.slice(0, -".md".length), path, sha256: sha256(bytes) });
+    if (bytes !== null) out.push({ kind: "command", source, name: e.name.slice(0, -".md".length), path, sha256: sha256Hex(bytes) });
   }
   return out;
 }
