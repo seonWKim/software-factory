@@ -349,7 +349,7 @@ describe("chatTurn", () => {
     try {
       expect(await chatTurn(d, "s1", "What areas are there?")).toEqual({ ok: true, reply: "One area: store." });
       expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["list_areas", "list_features", "get_feature", "get_feature_schema", "add_task"]);
-      const tool = { role: "tool", content: JSON.stringify({ areas: [{ id: "store", capabilities: ["store.ping"] }] }), tool_call_id: "c_list_areas" };
+      const tool = { role: "tool", content: JSON.stringify({ areas: [{ id: "store", capabilities: ["store.ping"], undeclared: 0 }] }), tool_call_id: "c_list_areas" };
       expect(llm.seen[1]!.messages).toContainEqual(tool);
       const stored = (await store.listChatMessages("s1")).map((m) => [m.seq, m.role, m.content]);
       expect(stored).toEqual([[0, "user", "What areas are there?"], [1, "assistant", ""], [2, "tool", tool.content], [3, "assistant", "One area: store."]]);
@@ -402,6 +402,41 @@ describe("chatTurn", () => {
       const refused = llm.seen[1]!.messages.find((m) => m.tool_call_id === "c_git.store_branch")!;
       expect(refused.content).toMatch(/not a read-only tool/);
       expect(llm.seen[1]!.messages.find((m) => m.tool_call_id === "c_no.such_tool")!.content).toMatch(/not a read-only tool/);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("the turn's row holds its phase while it runs: writing before each model call, reading in a read tool, adding_task in add_task; never a tool name", async () => {
+    const seen: (string | null)[] = [];
+    const sets: unknown[] = [];
+    let store!: SqlFactoryStore;
+    const phaseNow = async () => (await store.listChatTurns(1))[0]!.phase;
+    const count: ChatTool = { name: "store.count", read_only: true, description: "Counts items.", input_schema: { type: "object" }, call: async () => (seen.push(await phaseNow()), { ok: true, content: { count: 7 } }) };
+    const steps = scripted([{ text: "", tool_calls: [call("made.up", {}), call("store.count", {}), call("add_task", { words: "call the bank" })] }, { text: "Seven, and added." }]);
+    const llm: LLMProvider = { complete: async (req) => (seen.push(await phaseNow()), steps.complete(req)) };
+    const built = await turnDeps(llm, new ChatToolBroker([...mapTools(), count]));
+    store = built.store;
+    try {
+      const d: ChatDeps = {
+        ...built.d,
+        store: Object.assign(Object.create(store) as SqlFactoryStore, {
+          addTask: async (...a: Parameters<SqlFactoryStore["addTask"]>) => (seen.push(await phaseNow()), store.addTask(...a)),
+          setChatTurnPhase: async (...a: Parameters<SqlFactoryStore["setChatTurnPhase"]>) => (sets.push(a[1]), store.setChatTurnPhase(...a)),
+        }),
+      };
+      expect(await store.startChatTurn("ct_0", "s1")).toBe(true);
+      expect((await store.listChatTurns(1))[0]!.phase).toBeNull();
+      expect((await chatTurn(d, "s1", "How many?")).ok).toBe(true);
+      expect(seen).toEqual(["writing", "reading", "adding_task", "writing"]);
+      expect(sets.every((p) => ["writing", "reading", "adding_task"].includes(String(p)))).toBe(true);
+      // The store refuses any other phase, and a turn that ended keeps none.
+      expect(await store.setChatTurnPhase("ct_0", "made.up" as never)).toBe(false);
+      expect((await store.listChatTurns(1))[0]!.phase).toBe("writing");
+      expect(await store.finishChatTurn("ct_0", "answered", null)).toBe(true);
+      expect((await store.db.all("SELECT phase FROM controller_chat_turns WHERE turn_id = 'ct_0'"))).toEqual([{ phase: null }]);
+      expect(await store.setChatTurnPhase("ct_0", "reading")).toBe(false);
+      expect((await store.listChatTurns(1))[0]!.phase).toBeNull();
     } finally {
       await store.close();
     }

@@ -18,7 +18,6 @@ const pages = await mod("pages");
 const WorkersPage = pages.RunnersTab!;
 // The code-revision line Health shows once above its tabs (the Runners page drew it before 2026-11-22).
 const CodeRevision = pages.CodeRevision as unknown as FunctionComponent<{ factory: unknown }>;
-const ActivityPage = pages.ActivityPage!;
 const PluginsPage = (await mod("plugins")).PluginsPage!;
 const failuresMod = await mod("failures");
 const FailuresSection = failuresMod.FailuresSection!;
@@ -202,14 +201,6 @@ describe("plain words on the Runners tab and the Plugins page", () => {
     expect(text).toContain("Couldn't start chrome-devtools");
     expect(INTERNAL_WORDS.exec(text)?.[0] ?? null).toBeNull();
     expect(tools.textContent).toContain("git.store_branch");
-  });
-});
-
-describe("Activity", () => {
-  it("links the failed count in the last 24 hours to Health's Failures tab with the 24h window", async () => {
-    show(ActivityPage);
-    const link = await screen.findByRole("link", { name: "7" });
-    expect(link.getAttribute("href")).toBe("/app/health?tab=failures&window=24h");
   });
 });
 

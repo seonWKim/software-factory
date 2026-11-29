@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, RotateCw } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { API, type Session, useApi } from "../api.js";
-import { chatSend, itemsList } from "../api/generated.js";
+import { chatSend, chatTurns, itemsList } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
@@ -28,6 +28,8 @@ type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?
 interface Conversation {
   said: Said[];
   sessionId?: string;
+  /** The unsent composer text, kept across a visit to another page. Pictures are not kept. */
+  draft?: string;
   /** The send on its way: its AbortController (Stop) and when it started (the elapsed line). */
   pending?: { controller: AbortController; startedAt: number } | undefined;
 }
@@ -82,15 +84,40 @@ const withheldNote = (names: readonly string[] | undefined): string | undefined 
 /** Seconds of waiting before the elapsed count shows. */
 const ELAPSED_AFTER_S = 5;
 
-/** Beside Stop: "Answering…", and from 5 s on "Answering… N s", counted once a second. Plain text, no live role. */
-function Elapsed({ startedAt }: { startedAt: number }) {
+/** How often the page reads the running turn's phase while an answer is pending. */
+const PHASE_POLL_MS = 1000;
+
+/** A turn's phase (chat.turns) and its words beside Stop, before 5 s and from 5 s on. Only these words are shown, never the stored value. */
+const PHASE_WORDS: Record<string, readonly [MessageKey, MessageKey]> = {
+  writing: ["chat.phase.writing", "chat.phase.writingFor"],
+  reading: ["chat.phase.reading", "chat.phase.readingFor"],
+  adding_task: ["chat.phase.adding_task", "chat.phase.adding_taskFor"],
+};
+const NO_PHASE = ["chat.sending", "chat.sendingFor"] as const;
+
+/** The phase of the newest turn while it runs (chat.turns, limit 1, once a second while `pending`); null when none is known. */
+function useRunningPhase(pending: boolean): string | null {
+  const q = useQuery({
+    queryKey: ["chat", "turns", "phase"], queryFn: () => chatTurns({ limit: 1 }), enabled: pending,
+    refetchInterval: PHASE_POLL_MS, refetchIntervalInBackground: false, gcTime: 0,
+  });
+  const newest = pending ? q.data?.turns[0] : undefined;
+  return newest?.status === "running" && typeof newest.phase === "string" ? newest.phase : null;
+}
+
+/**
+ * Beside Stop: the running turn's phase in words ("Writing the answer…"), or "Answering…" with none known, and from 5 s
+ * on with "N s" after it, counted once a second. Plain text, no live role.
+ */
+function Elapsed({ startedAt, phase }: { startedAt: number; phase: string | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
-  return <p className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t("chat.sending") : t("chat.sendingFor", { seconds })}</p>;
+  const [before, after] = phase !== null && Object.hasOwn(PHASE_WORDS, phase) ? PHASE_WORDS[phase]! : NO_PHASE;
+  return <p className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t(before) : t(after, { seconds })}</p>;
 }
 
 /** The item a message is about (`/app/chat?item=<id>`), or null. */
@@ -107,7 +134,16 @@ export function ChatPage() {
   // Its query function hands back what is cached, so a refresh (r) keeps the conversation.
   const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => client.getQueryData<Conversation>(KEY) ?? EMPTY, initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
   const update = (f: (c: Conversation) => Conversation) => client.setQueryData<Conversation>(KEY, (c) => f(c ?? EMPTY));
-  const [text, setText] = useState("");
+  const text = chat.draft ?? "";
+  const setText = (draft: string) => update((c) => ({ ...c, draft }));
+  // The query cache tells its observers a tick late, so the textarea is not given `value`: a controlled field that renders
+  // a tick after the keystroke loses its caret. The field keeps what is typed; the cached draft is written beside it and
+  // written back to the field only when it did not come from typing (a visit's return, an example, Send, New chat).
+  const typed = useRef<string | null>(null);
+  const putText = (draft: string) => {
+    typed.current = null;
+    setText(draft);
+  };
   const field = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
   // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
@@ -116,6 +152,7 @@ export function ChatPage() {
   const hint = useId();
   const composer = useComposerImages();
   const drop = useImageDrop(composer.add);
+  const phase = useRunningPhase(chat.pending !== undefined);
 
   // The app's content column scrolls (App.tsx `data-scroll-root`): follow new messages only while it is read to its end.
   useEffect(() => {
@@ -142,6 +179,14 @@ export function ChatPage() {
     setMissed(false);
   };
 
+  // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    if (typed.current === text) typed.current = null;
+    else if (typed.current === null && el.value !== text) el.value = text;
+  });
+
   // One line, growing with the text up to MAX_LINES, then it scrolls.
   useLayoutEffect(() => {
     const el = field.current;
@@ -167,6 +212,8 @@ export function ChatPage() {
     };
     update((c) => ({
       ...c,
+      // A new message empties the draft in the same update; a retry leaves what is being typed.
+      ...(retry === undefined && { draft: "" }),
       pending: { controller, startedAt: Date.now() },
       said: retry === undefined
         ? [...c.said, { id, who: "you", text: message, ...(images.length > 0 && { images }) }]
@@ -219,7 +266,7 @@ export function ChatPage() {
   const submit = () => {
     if (!canSend) return;
     const message = text.trim();
-    setText("");
+    typed.current = null;
     void send(message, composer.take());
   };
 
@@ -243,8 +290,8 @@ export function ChatPage() {
    */
   const reset = () => {
     client.getQueryData<Conversation>(KEY)?.pending?.controller.abort();
+    typed.current = null;
     update(() => EMPTY);
-    setText("");
     for (const i of composer.images) composer.remove(i.key);
   };
 
@@ -281,7 +328,7 @@ export function ChatPage() {
                 <Button
                   className="rounded-pill!"
                   onClick={() => {
-                    setText(t(key));
+                    putText(t(key));
                     field.current?.focus();
                   }}
                 >
@@ -352,7 +399,7 @@ export function ChatPage() {
       >
         {/* Out of the flow, just above the composer: it moves neither the composer nor the conversation. */}
         {missed && (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
+          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
             <ArrowDown aria-hidden className="size-4" />
           </Button>
         )}
@@ -366,8 +413,11 @@ export function ChatPage() {
             placeholder={t("chat.placeholder")}
             rows={1}
             className="block w-full resize-none rounded-card! py-3 pr-14 pl-12 leading-5 shadow-sm"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            defaultValue={text}
+            onChange={(e) => {
+              typed.current = e.target.value;
+              setText(e.target.value);
+            }}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />
@@ -386,7 +436,7 @@ export function ChatPage() {
         </div>
         {chat.pending !== undefined && (
           <div className="flex items-center justify-end gap-3 pt-2">
-            <Elapsed startedAt={chat.pending.startedAt} />
+            <Elapsed startedAt={chat.pending.startedAt} phase={phase} />
             <Button type="button" variant="secondary" size="md" onClick={stop}>
               {t("chat.stop")}
             </Button>

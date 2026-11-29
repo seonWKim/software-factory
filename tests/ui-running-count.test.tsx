@@ -4,10 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { API } from "../web/src/api.js";
-import { ActivityPage, ItemsPage } from "../web/src/views/pages.js";
+import { ItemsPage } from "../web/src/views/pages.js";
 
-// Work's Running chip and Activity's Running now both count runs whose status is running (the server's
-// `counts.running`, which the overview's `running` repeats), never items by level: the same data gives one number.
+// Work's Running chip counts runs whose status is running (the server's `counts.running`), never items by level.
 
 const AT = "2026-11-07T00:00:00.000Z";
 const row = (n: number) => ({
@@ -35,13 +34,9 @@ function client() {
 
 afterEach(cleanup);
 
-describe("the running count on Work and Activity", () => {
-  it("is the same number of running runs on both pages, in the tree and in the list", () => {
+describe("the running count on Work", () => {
+  it("is the number of running runs, in the tree and in the list", () => {
     const c = client();
-    render(<QueryClientProvider client={c}><ActivityPage /></QueryClientProvider>);
-    const section = screen.getByRole("region", { name: "Running now" });
-    expect(within(section).getByRole("heading", { name: "Running now" }).parentElement.textContent).toBe("Running now3");
-    cleanup();
     render(<QueryClientProvider client={c}><ItemsPage /></QueryClientProvider>);
     // Running is a second-row tab under the Active group.
     fireEvent.click(screen.getByRole("tab", { name: "Active 3" }));

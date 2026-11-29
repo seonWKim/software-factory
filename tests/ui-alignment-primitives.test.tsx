@@ -68,8 +68,8 @@ describe("StatTile", () => {
     expect(note!.textContent).toBe("12k tokens");
   });
 
-  it("is the only tile style: Work's Last 24 hours, Spend and Efficiency draw no tile of their own", () => {
-    for (const f of ["pages.tsx", "spend.tsx", "efficiency.tsx"]) {
+  it("is the only tile style: Spend and Efficiency draw no tile of their own", () => {
+    for (const f of ["spend.tsx", "efficiency.tsx"]) {
       const src = readFileSync(`web/src/views/${f}`, "utf8");
       // A hand-drawn tile writes its own figure type; a StatTile figure comes from STAT_VALUE.
       expect(src, f).not.toContain("text-lg font-semibold tabular-nums");
