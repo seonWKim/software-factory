@@ -53,7 +53,7 @@ describe("the feature map", () => {
     const { readFeatureMap } = await import("../src/api/feature-map.js");
     const area = (readFeatureMap(r, "/api/v1/feature-map/areas")?.value as { areas: { id: string; undeclared: number }[] }).areas[0]!;
     expect(area).toMatchObject({ id: "calendar", undeclared: UNREGISTERED.filter((p) => p.startsWith("/api/v1/calendar/") || p === "/api/v1/calendar").length });
-    expect(area.undeclared).toBeGreaterThan(0);
+    expect(area.undeclared).toBe(0);
   });
 
   it("gives one capability with its input and output schemas; an unknown id or path is a 404", async () => {

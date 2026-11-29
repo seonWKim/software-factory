@@ -53,6 +53,8 @@ export interface Capability<I, O> {
   /** The status of an answer that is not a refusal: 200, or 202 for a request the controller still handles. */
   status?: 200 | 202;
   output: Schema<O>;
+  /** True when the handler already scans every text of its answer on its own channel (the transcript's `ui`): the registry does not scan it again. */
+  scanned?: true;
   run(c: CapabilityCtx, input: I): O | Refusal | Promise<O | Refusal>;
 }
 
@@ -148,7 +150,7 @@ async function serve(m: Match, d: ServerDeps, raw: unknown, w: Pick<Withholder, 
   const input = c.input.parse(withParams(raw, m.params));
   if (!input.ok) return { status: 400, value: { error: input.error } };
   const result = await c.run({ d, now: d.clock.now() }, input.value);
-  const text = async (v: string) => (await w.plain(v)).text;
+  const text = c.scanned ? async (v: string) => v : async (v: string) => (await w.plain(v)).text;
   if (isRefusal(result)) return { status: result.status, value: { error: await text(result.error) } };
   const out = await c.output.render(result, text);
   return out.ok ? { status: c.status ?? 200, value: out.value } : { status: 500, value: { error: `The capability's answer does not match its schema: ${out.error}` } };

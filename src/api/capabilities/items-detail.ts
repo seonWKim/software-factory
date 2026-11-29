@@ -32,6 +32,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
     id: "items.transcript", area: "items", permission: "read", method: "GET", path: "/api/v1/items/:id/runs/:run/transcript",
     description: "A page of one run's stored transcript (part, filter, offset, tail=1 for the end); 404 for an unknown item or run, 400 for a bad filter or offset.",
     input: object({ id: string(), run: string(), part: optional(string()), filter: optional(string()), offset: optional(string()), tail: optional(string()) }), output: OUT,
+    scanned: true,
     run: (c, i) => viaApi(c, "/api/v1/items/:id/runs/:run/transcript", i),
   }),
   declare({

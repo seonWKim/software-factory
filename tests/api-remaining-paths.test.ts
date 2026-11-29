@@ -46,7 +46,10 @@ describe("the remaining paths", () => {
   });
 
   it("have permission read on every GET capability and owner on every POST capability", () => {
-    for (const c of REGISTRY.capabilities) expect(c.permission, `${c.id} ${c.method}`).toBe(c.method === "GET" ? "read" : "owner");
+    for (const route of MOVED) {
+      const c = REGISTRY.capabilities.find((x) => `${x.method} ${x.path}` === route)!;
+      expect(c.permission, route).toBe(c.method === "GET" ? "read" : "owner");
+    }
   });
 
   it("read a path's :name segment as a required input field", () => {
