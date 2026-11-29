@@ -12,7 +12,7 @@
 //
 // A skill's version (skillVersion) is the one place a skill folder's bodies are read: they are hashed, never kept.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../core/hash.js";
 import { open, readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -222,7 +222,7 @@ export async function readSkillRefs(refs: readonly SkillRef[]): Promise<Skill[]>
   const out: Skill[] = [];
   for (const r of refs.filter((x) => x.kind === "skill")) {
     const bytes = await readFile(r.path).catch(() => null);
-    const state: SkillState = bytes === null ? "missing" : createHash("sha256").update(bytes).digest("hex") === r.sha256 ? "ok" : "changed";
+    const state: SkillState = bytes === null ? "missing" : sha256Hex(bytes) === r.sha256 ? "ok" : "changed";
     const description = state === "ok" ? frontMatterDescription(bytes!.subarray(0, FRONT_MATTER_BYTES).toString("utf8")) : null;
     out.push({ name: r.name, folder: dirname(dirname(r.path)), description, imported: { source: r.source, path: r.path, state } });
   }
@@ -246,13 +246,13 @@ async function filesUnder(dir: string): Promise<string[]> {
  * another version, and the same contents always the same one. Throws when the folder cannot be read.
  */
 export async function skillVersion(folder: string): Promise<string> {
-  const hash = createHash("sha256");
+  const parts: (string | Uint8Array)[] = [];
   const files = (await filesUnder(folder)).map((f) => ({ f, name: relative(folder, f).split(sep).join("/") }));
   for (const { f, name } of files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     const bytes = await readFile(f);
-    hash.update(`${Buffer.byteLength(name)}:${name}\0${bytes.length}:`).update(bytes);
+    parts.push(`${Buffer.byteLength(name)}:${name}\0${bytes.length}:`, bytes);
   }
-  return hash.digest("hex");
+  return sha256Hex(parts);
 }
 
 /** One stored run, as the registry reads it: newest first. `model`: the model its usage reports, null when none. */

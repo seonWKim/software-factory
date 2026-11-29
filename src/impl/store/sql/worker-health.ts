@@ -2,7 +2,7 @@
 // history (design 05-restarts), kept out of sql-factory-store.ts so that file stays
 // within its line budget. Every write is keyed, so a repeat or another replica stores one row.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../core/hash.js";
 import type { HostSleep, Timestamp, WorkerId, WorkItemId } from "../../../core/types.js";
 import type { WorkerProcess, WorkerProcessReport } from "../../../interfaces/factory-store.js";
 import type { ChildRestart } from "../../../interfaces/updater.js";
@@ -76,7 +76,7 @@ async function selectHostSleep(db: SqlDriver, worker_id: WorkerId, woke_at: Time
 // supervisor's `restart` Activity row (design 08-schedules-actions) in the same transaction, at the restart's time.
 
 export async function recordChildRestart(db: SqlDriver, restart: ChildRestart): Promise<{ created: boolean }> {
-  const key = `${restart.at}:${createHash("sha256").update(restart.reason).digest("hex").slice(0, 16)}`;
+  const key = `${restart.at}:${sha256Hex(restart.reason, 16)}`;
   return db.transaction(async (tx) => {
     const created = await insertOnce(db, tx, "INSERT INTO runtime_child_restarts (restart_key, at, reason) VALUES (?, ?, ?)", [key, restart.at, restart.reason]);
     if (created) {

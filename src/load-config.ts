@@ -1,7 +1,7 @@
 // Reading factory.config.json into a Loaded config (moved out of the composition root, RFC 0023 step 2e):
 // a test or command that only reads config does not load the wiring in compose.ts.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./core/hash.js";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -500,7 +500,7 @@ function knownZone(zone: string): boolean {
 
 /** The configured repo as a local project: `local:local:<sha-256 of owner/name>`, labelled `local/owner/name`. */
 export function localProject(repo: RepoRef): ProjectRef {
-  const digest = createHash("sha256").update(`${repo.owner}/${repo.name}`).digest("hex").slice(0, 32);
+  const digest = sha256Hex(`${repo.owner}/${repo.name}`, 32);
   return { key: localProjectKey(digest), label: projectLabel("local", repo.owner, repo.name) };
 }
 

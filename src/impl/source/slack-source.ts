@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../core/hash.js";
 import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
 import { type CommandName, commandFooter, commandState, parseComment, parseLink } from "../../core/commands.js";
 import type { Logger } from "../../core/log.js";
@@ -85,10 +85,6 @@ export interface SlackSourceDeps {
 
 /** A request's title: its first line, at most TITLE_MAX characters. */
 const titleOf = (text: string): string => (text.split(/\r?\n/)[0] ?? "").trim().slice(0, TITLE_MAX) || "Slack request";
-
-
-/** A marker as it is stored in Slack metadata: a hash, so no marker text is posted. */
-const markerHash = (marker: string): string => createHash("sha256").update(marker).digest("hex").slice(0, 32);
 
 /**
  * The `slack` stream source (issue #109): Slack Socket Mode in, thread replies out.
@@ -423,7 +419,7 @@ export class SlackSource implements StreamSource {
     if (stored?.comment_id) return { url: stored.url };
     const t = this.thread(source);
     const me = await this.identity();
-    const hash = markerHash(marker);
+    const hash = sha256Hex(marker, 32);
     const replies = await this.d.api.threadReplies(t.channel, t.thread_ts);
     const prior = replies.find((m) => this.ours(m, me.user_id) && m.metadata?.event_type === META_MESSAGE && m.metadata.event_payload.marker === hash);
     if (prior) {
@@ -509,7 +505,7 @@ export class SlackSource implements StreamSource {
     const t = this.thread(source);
     const scan = await this.d.scanner.scan("comment", `${msg.text}\n${JSON.stringify(msg.blocks)}`);
     if (!scan.clean) {
-      this.d.log.warn("slack message update blocked by the egress scan; not edited", { source_id: source.id, marker_hash: markerHash(of) });
+      this.d.log.warn("slack message update blocked by the egress scan; not edited", { source_id: source.id, marker_hash: sha256Hex(of, 32) });
       return;
     }
     try {
@@ -576,7 +572,7 @@ export class SlackSource implements StreamSource {
     const scan = await this.d.scanner.scan("comment", `${msg.text}\n${JSON.stringify(msg.blocks)}`);
     if (scan.clean) return { msg, withheld: false };
     const rules = [...new Set(scan.findings.map((f) => f.rule))].join(",");
-    this.d.log.warn("slack message blocked by the egress scan; withheld", { source_id: source.id, marker_hash: markerHash(marker), rules });
+    this.d.log.warn("slack message blocked by the egress scan; withheld", { source_id: source.id, marker_hash: sha256Hex(marker, 32), rules });
     return { msg: withheldNotice(rules), withheld: true };
   }
 

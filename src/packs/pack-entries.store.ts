@@ -9,7 +9,7 @@
 // there and the SHA-256 of its allow-listed descriptor, never a copy of the descriptor. Its descriptor is read from
 // the file each time the entry is read (`current`): gone is `missing`, another hash is `changed`, else `ok`.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/hash.js";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { insertOrSkip } from "../bus/index.js";
@@ -55,13 +55,11 @@ export function canonicalJson(value: Json): string {
   return JSON.stringify(value);
 }
 
-const sha256 = (data: string | Uint8Array): string => createHash("sha256").update(data).digest("hex");
-
 /** A pack tool's module, beside its descriptor: `tools/<file>.tool.js`. */
 export const PACK_TOOL_MODULE = ".tool.js";
 
 /** A tool module's module_hash: the SHA-256 of its bytes. */
-export const moduleHash = (bytes: Uint8Array): string => sha256(bytes);
+export const moduleHash = (bytes: Uint8Array): string => sha256Hex(bytes);
 
 /**
  * A descriptor's description_hash, what an approval is keyed by: the SHA-256 of its canonical JSON, or with a
@@ -69,7 +67,7 @@ export const moduleHash = (bytes: Uint8Array): string => sha256(bytes);
  */
 export const descriptionHash = (descriptor: Json, module_hash: string | null = null): string => {
   const canonical = canonicalJson(descriptor);
-  return sha256(module_hash === null ? canonical : `${canonical}\nmodule_hash:${module_hash}`);
+  return sha256Hex(module_hash === null ? canonical : `${canonical}\nmodule_hash:${module_hash}`);
 };
 
 /** The module beside a tool's descriptor file; null when there is none. Read at add, startup and every call. */
@@ -93,7 +91,7 @@ export class PackEntriesStore {
   async insert(e: NewPackEntry): Promise<boolean> {
     const at = this.now();
     // The ID follows from the unique key, so a rerun or a second worker makes the same row.
-    const id = `pe_${sha256(`${e.kind}\n${e.name}\n${e.description_hash}`).slice(0, 32)}`;
+    const id = `pe_${sha256Hex(`${e.kind}\n${e.name}\n${e.description_hash}`, 32)}`;
     return insertOrSkip(
       this.db,
       "ext_packs_entries (id, kind, name, description_hash, module_hash, descriptor, credential_name, status, added_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
@@ -157,7 +155,7 @@ export class PackEntriesStore {
     const taken = (await this.db.all("SELECT 1 AS hit FROM ext_packs_entries WHERE kind = 'mcp_server' AND name = ? LIMIT 1", [p.key])).length > 0;
     const name = shared || taken ? `${p.key}@${p.source.replace(/\s+/g, "-")}` : p.key;
     // The ID follows from the pointer, so a rerun or a second worker makes the same row.
-    const id = `pe_${sha256(`mcp_server\n${p.source}\n${p.file}\n${p.key}`).slice(0, 32)}`;
+    const id = `pe_${sha256Hex(`mcp_server\n${p.source}\n${p.file}\n${p.key}`, 32)}`;
     const stored = await insertOrSkip(
       this.db,
       "ext_packs_entries (id, kind, name, description_hash, module_hash, descriptor, credential_name, source, source_file, source_key, status, added_by, created_at, updated_at) VALUES (?, 'mcp_server', ?, ?, NULL, NULL, NULL, ?, ?, ?, 'pending', ?, ?, ?)",

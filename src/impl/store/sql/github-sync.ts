@@ -2,7 +2,7 @@
 // comments and label states, shared by replicas. Kept out of sql-factory-store.ts so that file stays within its line
 // budget; the reads for reactions are in posted-comments.ts.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../core/hash.js";
 import type { Timestamp, WorkItemId } from "../../../core/types.js";
 import type { LabelState, LabelTarget, MergeCheck, NewMergeCheck, NewPostedComment, PostedComment } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
@@ -140,7 +140,7 @@ export async function listLabelStates(db: SqlDriver, source_ids: readonly string
 
 /** A posted comment's body is stored only as this hash: enough to tell that a repeat post changed it. */
 function bodyHash(body: string): string {
-  return createHash("sha256").update(body).digest("hex");
+  return sha256Hex(body);
 }
 
 function rowToLabelState(row: Row): LabelState {
