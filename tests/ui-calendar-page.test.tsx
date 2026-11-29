@@ -35,6 +35,8 @@ let syncPosts: { body: unknown; token: string | null }[];
 /** What POST /api/v1/calendar/sync answers. */
 let syncAnswer: { status: number; body: unknown };
 const TOKEN = "tok_page";
+/** The browser's local storage, where the page keeps its toggles. */
+let store: Map<string, string>;
 
 /** Each date from `from` through `to`, as the route answers it. */
 function answer(from: string, to: string): CalendarEvents {
@@ -63,6 +65,10 @@ beforeEach(() => {
   pending = null;
   syncPosts = [];
   syncAnswer = { status: 202, body: { state: "pending" } };
+  // A fresh browser storage per test (Node's own experimental localStorage would otherwise shadow jsdom's).
+  store = new Map();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+  history.replaceState(null, "", "/");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://127.0.0.1");
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -434,6 +440,57 @@ describe("Calendar page", () => {
 
 // Event details (design 09-dashboard-tasks-calendar, event details, 2026-11-24): a chip is a button that opens the
 // whole event beside it (a Popover from sm up, a sheet below), with notes shown as text, never as HTML.
+describe("Calendar page: remembered toggles", () => {
+  /** The checked segment of the radiogroup named `name`. */
+  const checked = async (name: string) => {
+    const group = await screen.findByRole("radiogroup", { name }, SLOW);
+    return within(group).getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.textContent);
+  };
+
+  it("Week | Month and All | Human | Agent open on the last choice, kept across a return to the page; the period still opens on today", async () => {
+    show();
+    await shownRange("2026-11-09", "2026-11-15");
+    press("Month");
+    press("Agent");
+    press("Next month");
+    await shownRange("2026-11-30", "2027-01-03");
+    cleanup();
+    show();
+    expect(await checked("Calendar view")).toEqual(["Month"]);
+    expect(await checked("Show entries")).toEqual(["Agent"]);
+    // The month holding today (Nov 12), not December where the owner left it.
+    await shownRange("2026-10-26", "2026-12-06");
+  });
+
+  it("storage that throws (WebKit private mode) leaves the defaults and the toggles still switch", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceededError"); } });
+    show();
+    expect(await checked("Calendar view")).toEqual(["Week"]);
+    press("Month");
+    expect(await checked("Calendar view")).toEqual(["Month"]);
+  });
+
+  it("Calendar | Schedules opens on the last tab when the URL names none; a tab in the URL wins", async () => {
+    show();
+    press("Schedules");
+    expect(location.search).toBe("?tab=schedules");
+    cleanup();
+    history.replaceState(null, "", "/");
+    show();
+    expect(await checked("Page")).toEqual(["Schedules"]);
+    press("Calendar");
+    expect(location.search).toBe("");
+    cleanup();
+    history.replaceState(null, "", "/?tab=schedules");
+    show();
+    expect(await checked("Page")).toEqual(["Schedules"]);
+    cleanup();
+    history.replaceState(null, "", "/");
+    show();
+    expect(await checked("Page")).toEqual(["Calendar"]);
+  });
+});
+
 describe("Calendar page: event details", () => {
   const LONG = "Your interview with Acme Platform Infrastructure: final round with the hiring committee and a system design session";
   const NOTES = '<b>Agenda</b><br>Prep: <a href="https://example.com/prep">prep doc</a> and <a href="javascript:alert(1)">run me</a><img src=x onerror="alert(2)"><script>alert(3)</script> &lt;not a tag&gt;';
