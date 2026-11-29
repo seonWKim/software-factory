@@ -27,11 +27,11 @@ interface Node {
   attrs: Record<string, string>;
   parent: Node | null;
   kids: Node[];
-  /** The element's own text node's first line box, [top, height], when it has text. */
-  text?: [number, number];
+  /** The element's own text node's first line box, [top, height], when it has text; a third number is its line count (default 1). */
+  text?: [number, number] | [number, number, number];
 }
 
-function box(kind: Kind, tag: string, top: number, height: number, opts: { attrs?: Record<string, string>; text?: [number, number]; kids?: Node[] } = {}): Node {
+function box(kind: Kind, tag: string, top: number, height: number, opts: { attrs?: Record<string, string>; text?: [number, number] | [number, number, number]; kids?: Node[] } = {}): Node {
   const n: Node = { kind, tag, top, height, attrs: opts.attrs ?? {}, parent: null, kids: opts.kids ?? [], ...(opts.text ? { text: opts.text } : {}) };
   for (const k of n.kids) k.parent = n;
   return n;
@@ -73,7 +73,7 @@ function el(n: Node): Record<string, unknown> {
     },
     getBoundingClientRect: () => ({ left: 0, right: 100, width: 100, top: n.top, bottom: n.top + n.height, height: n.height }),
     get texts() {
-      return all(n).filter((x) => x.text).map((x) => ({ textContent: "text", parentElement: el(x), rects: [{ top: x.text![0], bottom: x.text![0] + x.text![1], width: 40, height: x.text![1] }] }));
+      return all(n).filter((x) => x.text).map((x) => ({ textContent: "text", parentElement: el(x), rects: Array.from({ length: x.text![2] ?? 1 }, (_, i) => ({ top: x.text![0] + i * x.text![1], bottom: x.text![0] + (i + 1) * x.text![1], width: 40, height: x.text![1] })) }));
     },
   };
   elements.set(n, e);
@@ -133,6 +133,14 @@ describe("check:responsive row-align", () => {
   it("passes a button, a switch and a badge centred on the text line, and one within 3px", () => {
     pageOf([row(box("aligned", "button", 1, 32), box("aligned", "button", 5, 24), box("aligned", "span", 8, 18, { attrs: { "data-level": "ok" } }), box("aligned", "a", 10, 18))]);
     expect(found("row-align")).toEqual([]);
+  });
+
+  it("measures a link whose text wraps onto two lines by its first line (Health > Cost's title at 1440 in CI, 36px tall)", () => {
+    pageOf([row(box("aligned", "a", 8, 36, { text: [8, 18, 2] }))]);
+    expect(found("row-align")).toEqual([]);
+    // Its first line 6px under the row's text line still fails.
+    pageOf([row(box("aligned", "a", 14, 36, { text: [14, 18, 2] }))]);
+    expect(found("row-align").map((f) => f.detail.split(" ")[1])).toEqual(["+6px"]);
   });
 
   it("does not compare a control on a later line of the row (its details line)", () => {
