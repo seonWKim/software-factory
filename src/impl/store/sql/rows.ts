@@ -34,8 +34,7 @@ import type {
   WorkItemPatch,
   WorkerId,
 } from "../../../core/types.js";
-import { APPROVAL_SOURCE, AUTO_ACTOR } from "../../../core/policy.js";
-import { APP_REQUEST } from "../../../core/request-transition.js";
+import { APPROVAL_SOURCE, APP_REQUEST_DETAIL, AUTO_ACTOR } from "../../../core/types.js";
 import type { NewWorkItem } from "../../../interfaces/factory-store.js";
 import type { ChangeFields } from "./change-fields.js";
 import type { Row, SqlValue } from "../../../state/index.js";
@@ -285,7 +284,7 @@ export function rowToRun(r: Row): Run {
  */
 export function withApprovalSource(actor: Actor, reason: string, detail: StateChangeDetail | null): StateChangeDetail | null {
   if (reason !== "spec_approved" || typeof detail?.[APPROVAL_SOURCE] === "string") return detail;
-  const source: ApprovalSource | null = actor.id === AUTO_ACTOR ? "auto" : detail?.[APP_REQUEST] != null ? "dashboard" : null;
+  const source: ApprovalSource | null = actor.id === AUTO_ACTOR ? "auto" : detail?.[APP_REQUEST_DETAIL] != null ? "dashboard" : null;
   return source === null ? detail : { ...detail, [APPROVAL_SOURCE]: source };
 }
 

@@ -90,6 +90,12 @@ export interface UnreviewedMerge {
  * source's thread). A change stored before the source was kept has none and reads as `unknown`; nothing is backfilled.
  */
 export type ApprovalSource = "auto" | "cli" | "dashboard" | "chat";
+/** The state change detail key that holds a spec approval's source (ApprovalSource). */
+export const APPROVAL_SOURCE = "approval_source";
+/** The actor of every automatic approval, merge and stop in auto mode (design 03-risk). */
+export const AUTO_ACTOR = "system:auto";
+/** The detail key a dashboard request tags its state changes with; core request-transition's `APP_REQUEST` is this key. */
+export const APP_REQUEST_DETAIL = "app_request";
 
 /** How a dependency edge was found (design 2026-11-03). Each kind is the same edge to the scheduler. */
 export type DependencyKind = "depends_on" | "sub_issue" | "blocked_by";

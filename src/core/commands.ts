@@ -3,9 +3,9 @@ import { LOCAL_SOURCE } from "./local-merge.js";
 import { type TriageOutput, parseTriage } from "./outputs.js";
 import { type ItemPhase, isClosedPhase, phaseOf } from "./phase.js";
 import { CLI_KEY_PREFIX } from "./local-cli-identity.js";
-import { AGENT_NEEDS_HUMAN, APPROVAL_SOURCE, REPEATED_FAILURE, SESSION_RELEASED, blockingRunKind } from "./policy.js";
+import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED, blockingRunKind } from "./policy.js";
 import { SCHEDULE_CHECKPOINT } from "./schedule.js";
-import type { ApprovalSource, Run, RunKind, StateChange, StateChangeDetail, WorkItem } from "./types.js";
+import { APPROVAL_SOURCE, type ApprovalSource, type Run, type RunKind, type StateChange, type StateChangeDetail, type WorkItem } from "./types.js";
 import { BY_NAME, COMMANDS, COMMAND_PHASES, OPEN_PHASES, VERDICT_PHASES, type CommandName, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js";
 import { MERGE_CHECK_HELP_LINE, awaitingSpec } from "./request-transition.js";
 export * from "./commands-reexports.js"; // the re-export hub for the controller units

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { approvalSourceFor, approvalSourceOf, approvedRefusal, lastApproval, specNotWaiting } from "../src/core/commands.js";
-import { APPROVAL_SOURCE, AUTO_ACTOR, autoApproveRefusal } from "../src/core/policy.js";
+import { AUTO_ACTOR, autoApproveRefusal } from "../src/core/policy.js";
+import { APPROVAL_SOURCE, APP_REQUEST_DETAIL } from "../src/core/types.js";
 import { APP_REQUEST } from "../src/core/request-transition.js";
 import type { StateChange, UserId, WorkItemId } from "../src/core/types.js";
 import { withApprovalSource } from "../src/impl/store/sql/rows.js";
@@ -74,6 +75,10 @@ describe("the approval source", () => {
     expect(approvalSourceFor("app-7", true)).toEqual({ [APPROVAL_SOURCE]: "dashboard" });
     expect(approvalSourceFor("proposal:p1:0", false)).toEqual({ [APPROVAL_SOURCE]: "chat" });
     expect(approvalSourceFor("github:42", false)).toEqual({ [APPROVAL_SOURCE]: "chat" });
+  });
+
+  it("the store reads a dashboard request's tag by the key the request path writes", () => {
+    expect(APP_REQUEST_DETAIL).toBe(APP_REQUEST);
   });
 
   it("the store stamps auto mode's and the dashboard's approvals, and keeps a source its writer named", () => {
