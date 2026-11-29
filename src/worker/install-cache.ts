@@ -7,7 +7,8 @@
 // own folder: the updater's `deps/` cleanup never reaches it. Clone and copy go through `Sandbox.exec`; a failure
 // of the cache itself is a warning, never a run failure.
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { sha256Hex } from "../shared/hash.js";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ export async function cachedInstall<R extends { failed: unknown }>(
   const exec = (argv: string[]) => w.d.sandbox.exec(handle, argv, { env: w.d.toolEnv });
   const lock = root ? await exec(["cat", "--", "package-lock.json"]).catch(() => null) : null;
   if (!root || !lock || lock.exit_code !== 0) return install();
-  const hash = createHash("sha256").update(lock.stdout).digest("hex").slice(0, 16);
+  const hash = sha256Hex(lock.stdout, 16);
   const entry = join(root, hash);
   const hit = existsSync(join(entry, MODULES));
   if (hit) {

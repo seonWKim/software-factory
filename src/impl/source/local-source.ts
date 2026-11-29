@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../shared/hash.js";
 import { type DependencyLink, type DependencySource, dependsOnLines, localItemOf } from "../../core/coordination.js";
 import type { WorkStatus } from "../../core/status-label.js";
 import type { DependencyState, SourceRef } from "../../core/types.js";
@@ -86,7 +86,7 @@ export class LocalSource implements PollSource, DependencySource {
 
   /** A new local work item for `input` with its triage run queued, idempotent on its marker-derived source id. */
   async fileIssue(input: IssueInput): Promise<SourceRef> {
-    const id = `local-filed-${createHash("sha256").update(input.marker).digest("hex").slice(0, 16)}`;
+    const id = `local-filed-${sha256Hex(input.marker, 16)}`;
     const source = { type: "local", id, link: `local:${id}` };
     await this.store.createWorkItem(
       {

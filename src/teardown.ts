@@ -2,12 +2,13 @@
 // state folder, the factory's own worktrees, its merged `factory/*` branches and its `refs/factory/*` refs; it keeps
 // and lists everything else (a person's folders in the worktrees folder, dirty worktrees, unmerged branches, branches
 // checked out somewhere). Nothing is forced. It refuses while the factory runs here, never touches a shared store,
-// and saves the SQLite store before removing it.
+// and saves the SQLite store, and its settings overrides as a file setup restores, before removing it.
 
 import { existsSync } from "node:fs";
 import { chmod, cp, readFile, readdir, realpath, rename, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { basename, dirname, join, sep } from "node:path";
+import type { FactoryStore, SettingOverride } from "./interfaces/factory-store.js";
 import { type Loaded } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 import { folderUnsafe, mergedRule } from "./cleanup/index.js";
@@ -40,7 +41,15 @@ export interface TeardownDeps {
   run: CommandRunner;
   /** Where the SQLite store's save copy goes: outside the state folder and outside the repository. */
   saveDir: string;
+  /** The store's settings overrides, read before the state folder goes. */
+  overrides(): Promise<SettingOverride[]>;
 }
+
+/** The file in each `teardown-<time>/` save folder that holds the settings override rows. */
+export const OVERRIDES_FILE = "settings-overrides.json";
+
+/** Where teardown saves and setup looks: `backups/` in the secret file's folder. */
+export const teardownSaveDir = (loaded: Loaded): string => join(dirname(loaded.secretsFile), "backups");
 
 /** One thing a real run removes, as the plan prints it. */
 interface Removal {
@@ -124,7 +133,16 @@ async function defaultDeps(loaded: Loaded): Promise<TeardownDeps> {
     pidAlive,
     stopPid: (pid) => process.kill(pid, "SIGTERM"),
     run: runProcess,
-    saveDir: join(dirname(loaded.secretsFile), "backups"),
+    saveDir: teardownSaveDir(loaded),
+    overrides: async () => {
+      const p = new Plugins(loaded);
+      const store = await p.store(await p.secrets(), await p.clock());
+      try {
+        return await store.listSettingOverrides();
+      } finally {
+        await store.close();
+      }
+    },
   };
 }
 
@@ -311,7 +329,7 @@ function printPlan(loaded: Loaded, plan: Plan, d: TeardownDeps): void {
     d.print(`  state folder ${plan.state.dir}${plan.keepInState.length > 0 ? " (except the kept worktrees in it)" : ""}:`);
     for (const e of plan.state.entries) d.print(`    ${e}: ${statePath(e)?.what ?? "not in the setup list"}`);
   }
-  if (plan.saveDb) d.print(`  (the store folder ${plan.saveDb} is copied to ${d.saveDir} first)`);
+  if (plan.saveDb) d.print(`  (the store folder ${plan.saveDb} and its settings overrides are copied to ${d.saveDir} first)`);
   if (plan.secretNames.length > 0) d.print(`  secret entries ${plan.secretNames.join(", ")} in ${loaded.secretsFile} (other lines stay)`);
 }
 
@@ -333,9 +351,14 @@ async function apply(loaded: Loaded, plan: Plan, d: TeardownDeps): Promise<void>
   if (plan.saveDb) {
     const stamp = d.clock.now().toISOString().replace(/[:.]/g, "-");
     const to = join(d.saveDir, `teardown-${stamp}`);
+    const overrides = await d.overrides();
     await cp(plan.saveDb, to, { recursive: true });
     const db = join(to, "factory.db");
     d.print(existsSync(db) ? `saved the SQLite store: ${db}` : `saved the store folder: ${to}`);
+    const file = join(to, OVERRIDES_FILE);
+    const rows = overrides.map(({ key, project, value, set_by, set_at }) => ({ key, project, value, set_by, set_at }));
+    await writeFile(file, `${JSON.stringify(rows, null, 2)}\n`, { mode: 0o600 });
+    d.print(`saved ${rows.length} settings override${rows.length === 1 ? "" : "s"}: ${file}`);
   }
   let pruned = false;
   for (const r of plan.removals) {
@@ -378,4 +401,38 @@ export async function removeSecretEntries(file: string, names: readonly string[]
   await writeFile(tmp, lines.join("\n"), { mode: 0o600 });
   await rename(tmp, file);
   await chmod(file, 0o600);
+}
+
+type RestoreStore = Pick<FactoryStore, "listSettingOverrides" | "listSettingChanges" | "setSettingOverride">;
+
+/** The override rows of the newest `teardown-<time>/` folder in `saveDir` that holds the file, with its path; null when none does. */
+async function newestSaved(saveDir: string): Promise<{ file: string; rows: SettingOverride[] } | null> {
+  const folders = (await readdir(saveDir).catch(() => [] as string[])).filter((n) => n.startsWith("teardown-")).sort().reverse();
+  for (const f of folders) {
+    const file = join(saveDir, f, OVERRIDES_FILE);
+    const text = await readFile(file, "utf8").catch(() => null);
+    if (text === null) continue;
+    const parsed = JSON.parse(text) as unknown;
+    const rows = (Array.isArray(parsed) ? parsed : []).filter(
+      (r): r is SettingOverride => ["key", "project", "value", "set_by"].every((k) => typeof (r as Record<string, unknown>)?.[k] === "string"),
+    );
+    return { file, rows };
+  }
+  return null;
+}
+
+/**
+ * Setup's restore (design 08-teardown): on a store no setting was ever set in (no override and no audit row), sets
+ * each override teardown saved last through the store's normal set path, as its original actor, one audit row
+ * each. Any override or audit row in the store means it already holds its settings: nothing is restored, so a
+ * rerun writes nothing. Returns the step's line.
+ */
+export async function restoreOverrides(store: RestoreStore, saveDir: string): Promise<string> {
+  const saved = await newestSaved(saveDir);
+  if (!saved) return "no saved settings to restore";
+  if ((await store.listSettingOverrides()).length > 0 || (await store.listSettingChanges(1)).length > 0) {
+    return `the store already has its settings: nothing restored from ${saved.file}`;
+  }
+  for (const r of saved.rows) await store.setSettingOverride({ key: r.key, project: r.project, value: r.value, actor: r.set_by });
+  return `restored ${saved.rows.length} settings override${saved.rows.length === 1 ? "" : "s"} from ${saved.file}`;
 }

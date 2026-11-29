@@ -8,7 +8,8 @@
 // can add a link (narrow it); nobody can remove one, because sig_{i-1} cannot be recovered from sig_i.
 // Verification recomputes the chain with the key named by link_0 and compares in constant time.
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { sha256Hex } from "../../shared/hash.js";
 import { canonicalRestrictions, checkRestrictions, widens } from "./restrictions.js";
 import type { Origin, Passport, PassportKind, Provider, Restrictions } from "./types.js";
 
@@ -85,7 +86,7 @@ function encode(links: readonly Link[], sig: string): string {
 
 /** sha256 of the token: what the store keeps instead of the token. */
 export function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
+  return sha256Hex(token);
 }
 
 /** Signs a root link with `key`. */

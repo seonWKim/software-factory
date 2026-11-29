@@ -2,7 +2,7 @@
 // row in runtime_schema_migrations (D10). A breaking or contract migration first backs up the tables it names
 // (D1, D4) when the caller gives a backup folder, and a breaking one is verified right after it runs (D2).
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../shared/hash.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { findDescriptorFiles, forgetOnFailure } from "../discovery.js";
@@ -154,7 +154,7 @@ export async function applyMigrations(db: MigrationDb, opts: ApplyOptions): Prom
     if (problems.length > 0) throw new Error(`${m.id} failed verification, not recorded as applied: ${problems.join("; ")}`);
     await db.run(
       `INSERT INTO ${MIGRATIONS_TABLE} (id, component, change_kind, checksum, backup_dir, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [m.id, m.component, m.change, createHash("sha256").update(String(m.up)).digest("hex"), backup, started_at, opts.now()],
+      [m.id, m.component, m.change, sha256Hex(String(m.up)), backup, started_at, opts.now()],
     );
     out.push(m.id);
   }

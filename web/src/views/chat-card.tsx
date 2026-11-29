@@ -158,6 +158,17 @@ function TranscriptDialog({ turn, onClose }: { turn: Turn; onClose: () => void }
   );
 }
 
+/** Turns the Chat Card reads and the characters of a row's title (design 09-dashboard-chat). */
+export const CHAT_CARD_TURNS = 50;
+const TITLE_CHARS = 60;
+
+/** A row's title: the session's first question cut to 60 characters with an ellipsis; `fallback` (the relative time) when it has none. */
+export function turnTitle(preview: string | null | undefined, fallback: string): string {
+  const text = (preview ?? "").trim();
+  if (text === "") return fallback;
+  return text.length > TITLE_CHARS ? `${text.slice(0, TITLE_CHARS)}…` : text;
+}
+
 /**
  * The Runners tab's Chat Card (design 09-dashboard-chat, patterns.md "Autonomous work is visible"): what the chat is
  * answering now, its recent turns with outcome and reason, and a Transcript button for each, opened in a dialog.
@@ -165,7 +176,7 @@ function TranscriptDialog({ turn, onClose }: { turn: Turn; onClose: () => void }
 export function ChatCard(): ReactNode {
   const now = useNow();
   const [open, setOpen] = useState<Turn | null>(null);
-  const q = useQuery({ queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: 10 }), refetchInterval: POLL_MS, refetchIntervalInBackground: false });
+  const q = useQuery({ queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS }), refetchInterval: POLL_MS, refetchIntervalInBackground: false });
   const turns = (q.data?.turns ?? []) as unknown as Turn[];
   const running = turns.filter((x) => x.status === "running").length;
   return (
@@ -186,6 +197,7 @@ export function ChatCard(): ReactNode {
             rowKey={(x) => x.turn_id}
             empty={<EmptyState title={t("chat.turnsNone")} description={t("chat.turnsNoneBody")} />}
             columns={[
+              { key: "title", header: t("chat.colTitle"), render: (x) => <span title={localDateTime(x.created_at)}>{turnTitle(x.preview, relativeTime(x.created_at, now))}</span> },
               { key: "when", header: t("chat.colWhen"), render: (x) => <span title={localDateTime(x.created_at)}>{relativeTime(x.created_at, now)}</span> },
               { key: "outcome", header: t("chat.colOutcome"), render: (x) => <Badge level={OUTCOME_TONE[x.status]}>{OUTCOME_WORDS[x.status]()}</Badge> },
               { key: "reason", header: t("chat.colReason"), render: (x) => (x.reason === null ? "" : reasonWords(x.reason)) },

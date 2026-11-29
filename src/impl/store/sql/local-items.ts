@@ -2,7 +2,7 @@
 // inbox (`inbound_commands`, issue #245), kept out of sql-factory-store.ts so that file stays within its line budget.
 // Outbox claims are fenced by a token that only a claim bumps, like run leases.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../shared/hash.js";
 import type { NewHeldWrite } from "../../../core/authorize.js";
 import type { SourceRef, SourceType, Timestamp, UserId, WorkItemId } from "../../../core/types.js";
 import type {
@@ -305,7 +305,7 @@ function rowToDelivery(row: Row): ThreadDelivery {
 /** An app request by seq (RFC 0015 D7): one recorded before the merge keeps its old seq as `legacy_seq`; `?` twice. */
 const APP_REQUEST_SEQ = "origin = 'app' AND ((legacy_table = 'app_command_requests' AND legacy_seq = ?) OR (legacy_table IS NULL AND seq = ?))";
 /** A command's id from its key, so a repeated append computes the same one; its origin from the key's prefix. */
-const commandId = (key: string) => `cmd_${createHash("sha256").update(key).digest("hex").slice(0, 32)}`;
+const commandId = (key: string) => `cmd_${sha256Hex(key, 32)}`;
 const commandOrigin = (key: string) => (key.startsWith("github:") ? "github" : key.startsWith("app:") ? "app" : "cli");
 
 function rowToCliCommand(row: Row): CliCommand {

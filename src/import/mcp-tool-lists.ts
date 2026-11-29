@@ -8,7 +8,7 @@
 // Owner answer 1: an imported server is never started for an agent run (importedMcpRefusals refuses it as
 // `not_started`). Owner answer 3: the server starts once per request, in the worker, never in the UI process.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../shared/hash.js";
 import { tmpdir } from "node:os";
 import { insertOrSkip } from "../bus/index.js";
 import type { PackMcpServer } from "../interfaces/agent-runner.js";
@@ -50,7 +50,7 @@ export async function approvedImportedServers(db: SqlDriver): Promise<StoredEntr
   return out;
 }
 
-const listId = (r: PackEntryRef): string => `ml_${createHash("sha256").update(`${r.name}\n${r.description_hash}`).digest("hex").slice(0, 32)}`;
+const listId = (r: PackEntryRef): string => `ml_${sha256Hex(`${r.name}\n${r.description_hash}`, 32)}`;
 
 export class McpToolListsStore {
   constructor(
