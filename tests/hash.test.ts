@@ -2,8 +2,8 @@
 // output must never change. The expected values were taken from the copy in src/core/alarms.ts before it moved.
 
 import { describe, expect, it } from "vitest";
-import { cyrb53 } from "../src/core/hash.js";
-import { sha256Hex } from "../src/shared/hash.js";
+import { cyrb53, sha256Hex } from "../src/core/hash.js";
+import { sha256Hex as kernelSha256Hex } from "../src/shared/hash.js";
 import { patternKey } from "../src/core/improver.js";
 
 describe("cyrb53", () => {
@@ -29,5 +29,9 @@ describe("sha256Hex", () => {
   it("hashes a list of parts in order, as one stream", () => {
     expect(sha256Hex(["hello", Buffer.from(" "), "world"])).toBe(sha256Hex("hello world"));
     expect(sha256Hex(["world", "hello"])).not.toBe(sha256Hex(["hello", "world"]));
+  });
+
+  it("is re-exported from src/core/hash.ts as the kernel helper", () => {
+    expect(sha256Hex).toBe(kernelSha256Hex);
   });
 });
