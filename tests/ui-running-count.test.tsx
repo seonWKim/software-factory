@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { API } from "../web/src/api.js";
-import { ItemsPage } from "../web/src/views/pages.js";
+import { WorkTab } from "../web/src/views/tasks/work-tab.js";
 
 // Work's Running chip counts runs whose status is running (the server's `counts.running`), never items by level.
 
@@ -37,7 +37,7 @@ afterEach(cleanup);
 describe("the running count on Work", () => {
   it("is the number of running runs, in the tree and in the list", () => {
     const c = client();
-    render(<QueryClientProvider client={c}><ItemsPage /></QueryClientProvider>);
+    render(<QueryClientProvider client={c}><WorkTab switcher={null} toTasks={() => undefined} /></QueryClientProvider>);
     // Running is a second-row tab under the Active group.
     fireEvent.click(screen.getByRole("tab", { name: "Active 3" }));
     const states = () => screen.getByRole("tablist", { name: "Filter Active by state" });

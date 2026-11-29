@@ -200,7 +200,7 @@ describe("item links", () => {
   it("the breadcrumb and every item link point to /app/items/<id>; no link has a local: or other non-web address", async () => {
     await mountAt(`items/${LOCAL_ITEM}`, "A local task");
     const crumbs = [...screen.getByRole("navigation", { name: "Breadcrumb" }).querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
-    expect(crumbs).toEqual([["Work", "/app/items"], ["c86970ff", `/app/items/${LOCAL_ITEM}`]]);
+    expect(crumbs).toEqual([["Tasks", "/app/tasks"], ["Work", "/app/tasks?tab=work"], ["c86970ff", `/app/items/${LOCAL_ITEM}`]]);
     for (const path of [`items/${LOCAL_ITEM}`, "items", ""]) {
       cleanup();
       await mountAt(path, path === "" ? "Spec waiting" : "A local task");

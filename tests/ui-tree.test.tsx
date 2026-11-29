@@ -163,13 +163,13 @@ describe("items tree", () => {
     expect(titles(await screen.findByRole("treegrid", { name: "Work items" }))).toContain("Closed alone");
   });
 
-  it("has no summary line; the state filter is five group tabs with the counts, empty ones hidden, and a group's Held tab filters the tree", async () => {
+  it("has no summary line; the state filter is the group tabs but Needs you (the Tasks tab lists those) with the counts, empty ones hidden, and a group's Held tab filters the tree", async () => {
     await mount();
     expect(screen.queryByTestId("summary")).toBeNull();
     expect(screen.queryByText(/rate limit: ok/)).toBeNull();
     const groups = screen.getByRole("tablist", { name: "Filter by state" });
     // No row is failed or stuck: the Problem group is hidden.
-    expect(within(groups).getAllByRole("tab").map((t) => t.textContent)).toEqual(["All 0", "Needs you 2", "Active 1", "Waiting 7", "Finished 3"]);
+    expect(within(groups).getAllByRole("tab").map((t) => t.textContent)).toEqual(["All 0", "Active 1", "Waiting 7", "Finished 3"]);
     fireEvent.click(within(groups).getByRole("tab", { name: "Waiting 7" }));
     const states = screen.getByRole("tablist", { name: "Filter Waiting by state" });
     expect(within(states).getAllByRole("tab").map((t) => t.textContent)).toEqual(["All 7", "Needs triage 1", "Held 1", "Blocked by another task 5"]);
@@ -185,16 +185,6 @@ describe("items tree", () => {
     const view = screen.getByRole("radiogroup", { name: "View" });
     expect(within(view).getByRole("radio", { name: "Tree" }).getAttribute("aria-checked")).toBe("true");
     expect(within(view).getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("the Needs you group shows Needs approval and Needs you, never Needs triage or Blocked by another task", async () => {
-    await mount();
-    fireEvent.click(screen.getByRole("tab", { name: /^Needs you 2/ }));
-    await settle();
-    const shown = titles(screen.getByRole("treegrid", { name: "Work items" }));
-    // The count is the rows the filter shows.
-    expect(shown).toEqual(["Spec waiting", "Agent asks"]);
-    for (const t of ["Triage asks", "Dependency held", "Held by coordination", "Phase two"]) expect(shown).not.toContain(t);
   });
 
   it("search matches in the tree and keeps the matching item's parent for context", async () => {
