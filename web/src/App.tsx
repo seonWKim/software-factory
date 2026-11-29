@@ -54,7 +54,15 @@ export function App() {
   const client = useQueryClient();
   // System listens for the system colour scheme; Settings' Appearance changes the choice (theme.ts chooseTheme).
   useEffect(() => startTheme(), []);
-  const [path, navigate] = useLocationPath();
+  const [path, go] = useLocationPath();
+  // A page's tab switch rewrites the address in place (useUrlParam), so `path` can still hold the tab it left: a link
+  // back to that tab (`g w` after Tasks was chosen) would set the same path and change nothing. Such a visit counts up,
+  // and the count joins the page's key below, so the page starts again on the tab the address names.
+  const [revisits, setRevisits] = useState(0);
+  const navigate = (to: string, replace?: boolean) => {
+    if (to === path && to !== location.pathname + location.search) setRevisits((n) => n + 1);
+    go(to, replace);
+  };
   const [dialog, setDialog] = useState<"search" | "help" | null>(null);
   useShortcuts({ navigate, openSearch: () => setDialog("search"), openHelp: () => setDialog("help"), refresh: () => void client.invalidateQueries(), path });
   const route = routeFor(path);
@@ -134,7 +142,7 @@ export function App() {
               <ItemPage key={route.itemId} id={route.itemId} />
             ) : moved ? null : (
               // An old path shows nothing while it swaps itself, so the new page starts with its own query.
-              <View key={tab ?? ""} />
+              <View key={`${tab ?? ""}/${revisits}`} />
             )}
           </main>
         </div>

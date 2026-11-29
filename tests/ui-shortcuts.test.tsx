@@ -77,6 +77,23 @@ describe("shortcuts", () => {
     expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
   });
 
+  it("g w opens the Work tab again after the Tasks segment switched back", async () => {
+    history.replaceState(null, "", "/app/tasks");
+    mount();
+    expect(await screen.findByRole("radio", { name: "Tasks", checked: true })).toBeTruthy();
+    press("g");
+    press("w");
+    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Tasks" }));
+    expect(await screen.findByRole("radio", { name: "Tasks", checked: true })).toBeTruthy();
+    expect(location.pathname + location.search).toBe("/app/tasks");
+    press("g");
+    press("w");
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
+    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
+    expect(screen.getByRole("tablist", { name: "Filter by state" })).toBeTruthy();
+  });
+
   it("⌘K opens the search of pages and loaded items; choosing one goes there; Escape closes", async () => {
     mount();
     await screen.findByText("First spec");
