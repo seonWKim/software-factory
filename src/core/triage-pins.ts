@@ -50,7 +50,7 @@ export function addPinnedTests(answer: unknown, files: readonly string[]): unkno
 }
 
 /** A git call on the triage run's base checkout: its exit code and output (`Worker.gitRaw`). A git that cannot run reads as a failure. */
-export type PinGit = (args: string[]) => Promise<{ exit_code: number; stdout: string }>;
+export type PinGit = (args: string[]) => Promise<{ exit_code: number | null; stdout: string }>;
 
 /**
  * More tests than this hitting one rule for one module make it a hub (src/core/types.ts: 383 importers): the rule then
