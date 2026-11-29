@@ -1,7 +1,7 @@
 import { ListTodo } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
-  API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView, type QueueRow, type RunRow,
+  API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView, type QueueRow,
   type RulesView, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
 import { Button } from "../components/ui/button.js";
@@ -20,7 +20,6 @@ import { EfficiencyTab } from "./efficiency.js";
 import { Improve } from "./rules-improve.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
-import { StatTile } from "../components/ui/stat-tile.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { cn } from "../lib/cn.js";
 import { useUrlParam } from "../lib/url-param.js";
@@ -30,7 +29,7 @@ import { duration, groupedInteger, localClock, localDateTime, relativeTime, runS
 import { GROUP_LABELS, ITEM_STATES, STATE_GROUPS, type StateGroup, groupOf, groupStates, isGroup, stateLabel } from "../../../src/shared/states.js";
 import { Link } from "../nav.js";
 import { BASE, itemPath } from "../pages.js";
-import { InteractiveBadge, ItemsTable, MergeCheckNote, RawDetails, RawNames, When, byId, QueueTable, RunningTable, WhyText, WorkerName, isInteractiveRun, runKindLabel, runTitle, tryOf, useNow, useViewer } from "./common.js";
+import { InteractiveBadge, ItemsTable, MergeCheckNote, RawDetails, RawNames, When, byId, QueueTable, WhyText, WorkerName, isInteractiveRun, runKindLabel, runTitle, tryOf, useNow, useViewer } from "./common.js";
 import { ItemTable, type ItemTableRow } from "./item-row.js";
 import { ItemDecision } from "./decision-card.js";
 import { ItemAbout } from "./item-about.js";
@@ -171,44 +170,6 @@ export function FloorStatus() {
   const o = overview.data;
   const view = o?.factory === undefined ? null : factoryView(o.factory, now);
   return view?.notice ? <Notice tone={view.tone === "bad" ? "bad" : "warn"}>{view.text}</Notice> : null;
-}
-
-/** Work's Activity section, below its list: what runs now, the unreviewed-merges line, then the numbers of the last 24 hours. */
-export function ActivityPage() {
-  const now = useNow();
-  const overview = useApi<Overview>(API.overview);
-  // The tree's own read (`closed=1`), so under Work's tree this section adds no request.
-  const items = useApi<Items>(`${API.items}?closed=1`);
-  const runs = useApi<{ runs: RunRow[] }>(API.runs);
-  const map = useMemo(() => byId(items.data?.items), [items.data]);
-  const o = overview.data;
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="min-w-0"><Card title={t("running.label")} count={o?.running}>
-        {runs.isError ? <ErrorNote error={runs.error} /> : !runs.data ? <Loading rows={2} label="loading.running" onRetry={() => void runs.refetch()} /> : <RunningTable runs={runs.data.runs} items={map} now={now} />}
-      </Card></div>
-      {o && (o.unreviewed_merges_7d ?? 0) > 0 && (
-        <p data-testid="unreviewed-merges-line" className="text-sm">
-          {t("activity.unreviewed", { count: o.unreviewed_merges_7d ?? 0 })}{" "}
-          <Link href={`${BASE}health`} className={LINK_CLASS}>{t("activity.unreviewedLink")}</Link>
-        </p>
-      )}
-      {o && (
-        <div className="min-w-0"><Card title={t("activity.last24h")}>
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              [t("activity.succeeded"), String(o.last_24h.succeeded)],
-              [t("activity.failed"), String(o.last_24h.failed), `${BASE}health?tab=failures&window=24h`],
-              [t("col.tokens"), tokens(o.last_24h.tokens)],
-              [t("activity.openItems"), String(o.open)],
-            ].map(([k, v, href]) => (
-              <StatTile key={k} label={k} value={href ? <Link href={href} className={cn("min-w-6", LINK_CLASS)}>{v}</Link> : v} />
-            ))}
-          </dl>
-        </Card></div>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -369,7 +330,6 @@ export function ItemsPage() {
         </Card>
       )}
       </div>
-      <ActivityPage />
       </div>
     </>
   );
