@@ -118,7 +118,9 @@ describe("the capture set", () => {
   it("reads the sidebar pages from the checkout's web/src/pages.ts, as check:responsive does", async () => {
     const real = await readFile(join(import.meta.dirname, "..", "web", "src", "pages.ts"), "utf8");
     const pages = capturePages(real).map((p) => p.name);
-    expect(pages).toEqual(expect.arrayContaining(["items", "settings", "item", "transcript"]));
+    expect(pages).toEqual(expect.arrayContaining(["tasks", "settings", "item", "transcript", "tasks-work"]));
+    expect(pages).not.toContain("items");
+    expect(capturePages(real).find((p) => p.name === "tasks-work")?.path).toBe("tasks?tab=work");
     // Every sidebar page keeps its default-URL capture, then the item and transcript pages, as before the tabs.
     expect(pages.indexOf("transcript")).toBe(pages.indexOf("item") + 1);
     expect(pages.slice(0, pages.indexOf("item"))).not.toContain("item");

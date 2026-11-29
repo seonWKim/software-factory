@@ -211,6 +211,8 @@ export function ItemPage({ id }: { id: string }) {
   return (
     <>
       <nav aria-label={t("item.breadcrumb")} className="mb-1 text-sm">
+        <Link href={`${BASE}tasks`} className={LINK_CLASS}>{t("page.tasks")}</Link>
+        <span className="text-text-3"> / </span>
         <Link href={WORK_PATH} className={LINK_CLASS}>{t("page.work")}</Link>
         <span className="text-text-3"> / </span>
         <Link href={itemPath(item.id)} aria-current="page" title={item.id} className={cn("inline-block max-w-[16ch] truncate align-bottom tabular-nums", ID_CLASS)}>{short}</Link>
