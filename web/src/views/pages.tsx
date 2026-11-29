@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView,
-  type RulesView, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
+  type RulesView, type SystemAction, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { CopyText } from "../components/ui/copy.js";
@@ -21,7 +21,7 @@ import { cn } from "../lib/cn.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import { duration, groupedInteger, localClock, localDateTime, relativeTime, runStatusLabel, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
+import { duration, groupedInteger, localClock, localDateTime, localShortDate, relativeTime, runStatusLabel, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { BASE, WORK_PATH, itemPath } from "../pages.js";
 import { InteractiveBadge, MergeCheckNote, RawDetails, RawNames, When, byId, WhyText, WorkerName, isInteractiveRun, runKindLabel, runTitle, tryOf, useNow, useViewer } from "./common.js";
@@ -588,7 +588,7 @@ function CheckList({ checks }: { checks: HealthCheck[] }) {
  * it had before the merge, so an old link (`?tab=sleeps`) still names it: it opens the tab that holds it, scrolled to it.
  */
 const HEALTH_TABS = {
-  overview: ["pauses", "checks"],
+  overview: ["pauses", "chatcheck", "checks"],
   runs: ["runners", "timeline", "graph", "failures", "sleeps"],
   cost: ["spend", "efficiency", "github"],
   review: ["merges", "improve"],
@@ -622,6 +622,25 @@ function GitHubBudgetTab({ budget, tokenDays }: { budget: GitHubBudget; tokenDay
           <p data-token-days className="tabular-nums">{tokenDays === "unknown" ? t("health.tokenUnknown") : t("health.tokenDays", { days: tokenDays })}</p>
         )}
         <RawDetails><code className="font-mono text-xs whitespace-pre-wrap break-all">{JSON.stringify(raw, null, 1)}</code></RawDetails>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The failed daily chat check's card (design 09-health, issue #930), the target of its Needs-you row's "See the chat
+ * check": the day, passed of total against the bar and the most common failure, read from the overview's alarm (a run
+ * that threw has no counts and says so), what happens next, and the stored text under Details.
+ */
+function ChatCheckCard({ alarm }: { alarm: SystemAction }) {
+  const r = alarm.chat_check;
+  return (
+    <Card title={t("health.chatCheck")}>
+      <div data-chat-check className="space-y-2 text-sm text-pretty">
+        <p className="tabular-nums">{r ? t("health.chatCheckFailed", { day: localShortDate(`${r.day}T12:00:00.000Z`), passed: r.passed, total: r.total, bar: r.bar }) : t("health.chatCheckThrew")}</p>
+        {r?.top_failure && <p className="text-text-2">{t("health.chatCheckTop", { reason: r.top_failure.reason, count: r.top_failure.count })}</p>}
+        <p>{t("health.chatCheckNext")}</p>
+        {alarm.detail && <RawDetails><p className="text-xs wrap-anywhere text-text-2">{alarm.detail}</p></RawDetails>}
       </div>
     </Card>
   );
@@ -699,6 +718,8 @@ export function HealthPage() {
   const failing = checks.some((c) => c.status === "fail");
   const mergeList = merges.data?.merges;
   const budget = overview.data?.github_budget ?? null;
+  // The failed chat check's alarm, while one is open in Needs you: its Chat check card (design 09-health, issue #930).
+  const chatAlarm = overview.data?.system_actions?.find((a) => a.code === "alarm" && a.pattern === "chat_eval_failed");
   // The improve report (design 09-dashboard-system, 2026-11-21): from the rules read's `improve`; no section without one.
   const improve = rules.data?.improve ?? null;
   // A count in a tab's label only for what waits on the owner: checks that need attention and held pauses; merges to sample.
@@ -718,6 +739,7 @@ export function HealthPage() {
         <PauseList view={pauses.data} now={now} />
       </Card>
     ),
+    chatcheck: () => chatAlarm && <ChatCheckCard alarm={chatAlarm} />,
     checks: () => (
       <Card title={checksTitle(checks.length, open.length, relativeTime(health.data!.checked_at, now))}>
         <CheckList checks={open} />
