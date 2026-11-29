@@ -17,7 +17,7 @@
 // landing that threw leaves its entry `merging` for the next step. A result or timer of a check that was replaced
 // moves nothing: every such move names the run.
 
-import { sha256Hex } from "../../../core/hash.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import { runKey } from "../../../core/policy.js";
 import type { EntryFields, MergeQueue, MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
 import { MergeQueueStore } from "../../actors/merge-queue/merge-queue.store.js";

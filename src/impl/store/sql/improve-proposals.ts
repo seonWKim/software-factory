@@ -2,7 +2,7 @@
 // SQLite migration that creates their table. SQLite only: no MySQL store exists. SqlProjectStore extends this class, so
 // these methods add no line to sql-factory-store.ts's budget.
 
-import { sha256Hex } from "../../../core/hash.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import type { GoldenEvidence, Proposal, ProposalState, ProposalStore, ProposalVerdict } from "../../../core/proposals.js";
 import type { SourceRef, Timestamp, UserId } from "../../../core/types.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";

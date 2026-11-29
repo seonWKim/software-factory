@@ -12,7 +12,7 @@
 //
 // A skill's version (skillVersion) is the one place a skill folder's bodies are read: they are hashed, never kept.
 
-import { sha256Hex } from "../../core/hash.js";
+import { sha256Hex } from "../../shared/hash.js";
 import { open, readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";

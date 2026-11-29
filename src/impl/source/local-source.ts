@@ -1,4 +1,4 @@
-import { sha256Hex } from "../../core/hash.js";
+import { sha256Hex } from "../../shared/hash.js";
 import { type DependencyLink, type DependencySource, dependsOnLines, localItemOf } from "../../core/coordination.js";
 import type { WorkStatus } from "../../core/status-label.js";
 import type { DependencyState, SourceRef } from "../../core/types.js";

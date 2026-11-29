@@ -6,7 +6,7 @@
 // last verdict are stored (FactoryStore.recordGoldenVerdict), never kept in memory, so an entity whose content matches its
 // last passing run is not re-run, on any worker. With no `golden` block in factory.config.json the gate is off.
 
-import { sha256Hex } from "../../core/hash.js";
+import { sha256Hex } from "../../shared/hash.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { goldenCasesByRole } from "../../runtime/index.js";

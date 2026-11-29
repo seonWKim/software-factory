@@ -8,7 +8,7 @@
 // Owner answer 1: an imported server is never started for an agent run (importedMcpRefusals refuses it as
 // `not_started`). Owner answer 3: the server starts once per request, in the worker, never in the UI process.
 
-import { sha256Hex } from "../core/hash.js";
+import { sha256Hex } from "../shared/hash.js";
 import { tmpdir } from "node:os";
 import { insertOrSkip } from "../bus/index.js";
 import type { PackMcpServer } from "../interfaces/agent-runner.js";

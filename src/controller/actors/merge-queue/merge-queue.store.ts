@@ -2,7 +2,7 @@
 // `controller_merge_queue_entries` (queue order by `seq`). Every state change is a conditional update on the state
 // it leaves and bumps `version`, so two replicas deciding on one entry commit once; the loser reads false.
 
-import { sha256Hex } from "../../../core/hash.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import { insertOrSkip } from "../../../bus/index.js";
 import type { Row, SqlDriver } from "../../../state/index.js";
 import { LIVE_ENTRY_STATES, type MergeQueueEntryState } from "../merge-queue-entry/merge-queue-entry.actor.js";

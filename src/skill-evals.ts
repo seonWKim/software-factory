@@ -23,7 +23,7 @@
 // runSkillEvalFor on that stored version, after a plugin import records one.
 
 import { randomUUID } from "node:crypto";
-import { sha256Hex } from "./core/hash.js";
+import { sha256Hex } from "./shared/hash.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { codeVersion } from "./config-values.js";

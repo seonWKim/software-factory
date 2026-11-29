@@ -2,7 +2,7 @@
 // history (design 05-restarts), kept out of sql-factory-store.ts so that file stays
 // within its line budget. Every write is keyed, so a repeat or another replica stores one row.
 
-import { sha256Hex } from "../../../core/hash.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import type { HostSleep, Timestamp, WorkerId, WorkItemId } from "../../../core/types.js";
 import type { WorkerProcess, WorkerProcessReport } from "../../../interfaces/factory-store.js";
 import type { ChildRestart } from "../../../interfaces/updater.js";

@@ -9,7 +9,7 @@
 // there and the SHA-256 of its allow-listed descriptor, never a copy of the descriptor. Its descriptor is read from
 // the file each time the entry is read (`current`): gone is `missing`, another hash is `changed`, else `ok`.
 
-import { sha256Hex } from "../core/hash.js";
+import { sha256Hex } from "../shared/hash.js";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { insertOrSkip } from "../bus/index.js";

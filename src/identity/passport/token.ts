@@ -9,7 +9,7 @@
 // Verification recomputes the chain with the key named by link_0 and compares in constant time.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { sha256Hex } from "../../core/hash.js";
+import { sha256Hex } from "../../shared/hash.js";
 import { canonicalRestrictions, checkRestrictions, widens } from "./restrictions.js";
 import type { Origin, Passport, PassportKind, Provider, Restrictions } from "./types.js";
 

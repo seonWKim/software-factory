@@ -1,7 +1,7 @@
 // Reading factory.config.json into a Loaded config (moved out of the composition root, RFC 0023 step 2e):
 // a test or command that only reads config does not load the wiring in compose.ts.
 
-import { sha256Hex } from "./core/hash.js";
+import { sha256Hex } from "./shared/hash.js";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {

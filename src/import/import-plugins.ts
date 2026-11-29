@@ -12,7 +12,7 @@
 // stored, `factory plugins import` runs one new-version gate pass (gatedImport, src/skill-evals.ts): each
 // pending gate, and each running one whose lease ended, has its skill's suite run on its version.
 
-import { sha256Hex } from "../core/hash.js";
+import { sha256Hex } from "../shared/hash.js";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { insertOrSkip } from "../bus/index.js";

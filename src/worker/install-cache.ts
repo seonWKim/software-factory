@@ -8,7 +8,7 @@
 // of the cache itself is a warning, never a run failure.
 
 import { randomUUID } from "node:crypto";
-import { sha256Hex } from "../core/hash.js";
+import { sha256Hex } from "../shared/hash.js";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";

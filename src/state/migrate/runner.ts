@@ -2,7 +2,7 @@
 // row in runtime_schema_migrations (D10). A breaking or contract migration first backs up the tables it names
 // (D1, D4) when the caller gives a backup folder, and a breaking one is verified right after it runs (D2).
 
-import { sha256Hex } from "../../core/hash.js";
+import { sha256Hex } from "../../shared/hash.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { findDescriptorFiles, forgetOnFailure } from "../discovery.js";

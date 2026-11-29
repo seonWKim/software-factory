@@ -13,7 +13,7 @@
 // A missing file or folder means that source holds nothing. Reads only: it writes nothing, and never changes a
 // scanned file. A config that does not parse stops its source with an error that names the file and never quotes it.
 
-import { sha256Hex } from "../core/hash.js";
+import { sha256Hex } from "../shared/hash.js";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import type { Json } from "../packs/pack-scans.js";

@@ -2,7 +2,8 @@
 // output must never change. The expected values were taken from the copy in src/core/alarms.ts before it moved.
 
 import { describe, expect, it } from "vitest";
-import { cyrb53, sha256Hex } from "../src/core/hash.js";
+import { cyrb53 } from "../src/core/hash.js";
+import { sha256Hex } from "../src/shared/hash.js";
 import { patternKey } from "../src/core/improver.js";
 
 describe("cyrb53", () => {

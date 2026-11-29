@@ -2,7 +2,7 @@
 // inbox (`inbound_commands`, issue #245), kept out of sql-factory-store.ts so that file stays within its line budget.
 // Outbox claims are fenced by a token that only a claim bumps, like run leases.
 
-import { sha256Hex } from "../../../core/hash.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import type { NewHeldWrite } from "../../../core/authorize.js";
 import type { SourceRef, SourceType, Timestamp, UserId, WorkItemId } from "../../../core/types.js";
 import type {

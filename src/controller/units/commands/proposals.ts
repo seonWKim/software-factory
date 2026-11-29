@@ -7,7 +7,7 @@
 // and writes proposal rows through the store, since the kernel has no proposal write yet. A held write's `confirm <id>`
 // (design 08-permissions, phase 3) follows the same claim-then-apply pattern (`confirmHeldWrite`).
 
-import { sha256Hex } from "../../../core/hash.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import { COMMAND, type CommandEvent } from "../support.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
