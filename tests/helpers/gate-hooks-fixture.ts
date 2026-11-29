@@ -111,6 +111,8 @@ class GateSandbox implements Sandbox {
   gitThrows = false;
   agent: (a: Agent) => Promise<void> = async () => {};
   claudeArgs: string[] = [];
+  /** The timeout the claude exec got: the runner's backstop. */
+  claudeTimeoutMs: number | undefined;
 
   async create(): Promise<SandboxHandle> {
     throw new Error("unused");
@@ -122,6 +124,7 @@ class GateSandbox implements Sandbox {
     const res = (exit_code: number, stdout = ""): ExecResult => ({ exit_code, signal: null, stdout, stderr: "", timed_out: false });
     if (cmd[0] === BIN) {
       this.claudeArgs = [...cmd];
+      this.claudeTimeoutMs = o.timeout_ms;
       const settings = JSON.parse(cmd[cmd.indexOf("--settings") + 1]!) as { hooks?: Hooks };
       const hooks = settings.hooks;
       // The real sandboxes kill the CLI on its signal or its timeout; the fake agent is left behind.
