@@ -82,7 +82,11 @@ const kindRule = (when: RegExp, fixed: readonly string[], reason: string): Compa
  * `docs/settings/<owner>.md` (`npm run settings:catalog`; decided 2026-11-27, wi_b228bcc9): a setting's file sits in
  * its owner's folder (tests/architecture/settings-monotonic.test.ts), and the catalog has one page per owner, so the
  * path names the one page; never the index `docs/settings.md`, which changes only for a new owner.
- * A later rule is one entry here plus its test in tests/path-companions.test.ts.
+ * A later rule is one entry here plus its test in the file for its family: tests/path-companions-docs-web.test.ts
+ * (design topics, web i18n, covering tests), tests/path-companions-migrations.test.ts (migrations, schema snapshot,
+ * API capabilities), tests/path-companions-settings.test.ts (Settings and catalog pages) or
+ * tests/path-companions-general.test.ts (fixed paths, refusals, floors, the spec); a checked-in config entry's test
+ * goes in tests/path-companions-startup.test.ts. Shared builders are in tests/helpers/classifier.ts.
  */
 export const COMPANION_RULES: readonly CompanionRule[] = [
   {

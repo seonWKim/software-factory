@@ -43,6 +43,8 @@ import { LocalSource } from "../../src/impl/source/local-source.js";
 import { parseModeArgs, runSettings } from "../../src/settings-cmd.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
+import { type PathCompanion, applyCompanions, companionNote } from "../../src/core/companions.js";
+import type { Floor } from "../../src/core/settings.js";
 
 // Fake LLMs written for the interpreter answer the classifier in front of it (design 04-gate-commands) with this,
 // so their scripted interpreter answers stay as they were.
@@ -326,4 +328,25 @@ export const stopped = async (f: Awaited<ReturnType<typeof autoFactory>>, cause:
   expect(rows.map((r) => [r.new_value, r.actor])).toEqual([['"manual"', AUTO_ACTOR], ['"auto"', ME]]);
   const alerts = (await f.store.listAlerts({ limit: 10 })).filter((a) => a.pattern === "auto_stopped");
   expect(alerts.map((a) => a.error_code)).toEqual([cause]);
+};
+
+// Shared by the path-companions test files (design 04-triage.md): a triage answer, a schema entry and the repo root.
+
+export const REPO_ROOT = join(import.meta.dirname, "..", "..");
+export const SCHEMA: PathCompanion[] = [
+  { when: "src/impl/store/sqlite/schema.ts", also: ["src/impl/store/sql/sql-factory-store.ts", "tests/store-contract.test.ts"] },
+];
+
+export const answer = (over: Record<string, unknown>) => ({ ...triageSpec, ...over });
+
+/** The allowed paths and added paths after the built-in rules, for an answer naming `files` in both lists. */
+export const allowedAfter = (files: string[], floors: Floor[] = []) => {
+  const out = applyCompanions(answer({ allowed_paths: files, files_to_change: files }), [], floors);
+  return { paths: (out.answer as { allowed_paths: string[] }).allowed_paths, added: out.added };
+};
+
+/** The applied-defaults lines that are the kind rule note for `reason` (wi_06303973). */
+export const kindNote = (files: string[], reason: string) => {
+  const out = applyCompanions(answer({ allowed_paths: files, files_to_change: files }), [], []);
+  return ((out.answer as { applied_defaults?: string[] }).applied_defaults ?? []).filter((d) => d === companionNote(reason));
 };
