@@ -516,7 +516,7 @@ export async function setSecret(file: string, name: SecretName, value: string): 
 // connect (`factory setup <kind> <command>`, src/cli/handlers/setup/guided.ts, and the dashboard's Calendar section)
 
 export type { ConnectContext };
-export { connectHooks };
+export { connectHooks }; export { restoreOverrides, teardownSaveDir } from "./teardown.js"; // the Saved settings step (design 08-teardown)
 
 /** Every connect command of the built-in registry, for the usage text: `setup <kind> <command>`. */
 export const CONNECT_COMMANDS = connectHooks(REGISTRY).map((h) => ({ kind: h.kind, name: h.name, command: h.hook.command, configKey: REGISTRY[h.kind].configKey }));
