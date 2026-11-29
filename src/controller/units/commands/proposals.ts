@@ -11,6 +11,7 @@ import { sha256Hex } from "../../../shared/hash.js";
 import { COMMAND, type CommandEvent } from "../support.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
+import { HELD_CAPABILITIES, runHeldCapability } from "./held-writes.js";
 
 type Store = Ctx["k"]["d"]["store"];
 type Proposal = Awaited<ReturnType<Store["listCommandProposals"]>>[number];
@@ -166,26 +167,34 @@ async function apply(c: Ctx, r: Proposal, deps: ConfirmDeps): Promise<string | n
 export type HeldRun = (held: Held, item: Item) => Promise<{ refusal: string | null; replied: boolean }>;
 
 /**
- * A held write's `confirm <id>` row (`args.held`), modelled on confirmProposal: the held write is claimed (pending →
- * confirmed, conditional, so a second confirm, a redelivery or another replica runs it once), then run through the
- * typed command's path (`run`) on the item its first argument names; a refusal stores it refused and gets one reply
+ * A held write's `confirm <id>` row (`args.held`), modelled on confirmProposal, the one confirm path of the CLI, the
+ * chat and the dashboard: the held write is read by its own ID and claimed (pending → confirmed, conditional, so a
+ * second confirm, a redelivery or another replica runs it once). A command HELD_CAPABILITIES maps (the chat's
+ * `task add`, `plugins import`) passes the owner check a typed command passes, then runs through its declared
+ * capability as the confirmer (runHeldCapability), whatever its first argument is. Any other command runs through the
+ * typed command's path (`run`) on the item its first argument names. A refusal stores it refused and gets one reply
  * saying why, keyed on the held write. A confirm that finds it already confirmed or refused applies nothing and gets
- * one reply, keyed on its command row, saying so. The replies go to the item's thread; with no stored item, the log.
+ * one reply, keyed on its command row, saying so. The replies go to the item's thread; with no item (a capability's
+ * write), the confirm's command row stores the reply as its refusal.
  */
-export async function confirmHeldWrite(c: Ctx, cmd: Pick<InboxCommand, "key" | "actor" | "args">, run: HeldRun): Promise<void> {
+export async function confirmHeldWrite(c: Ctx, cmd: Pick<InboxCommand, "id" | "key" | "actor" | "args">, run: HeldRun): Promise<void> {
   const store = c.k.d.store, log = c.k.d.log;
   const id = typeof cmd.args.held === "string" ? cmd.args.held : "";
   const held = await store.getHeldWrite(id);
   if (!held) return log.info("held write not applied: it is not stored", { held_write: id, by: cmd.actor });
-  const item = held.args[0] ? await c.k.reader.getWorkItem(held.args[0] as Item["id"]) : null;
+  const viaCapability = Object.hasOwn(HELD_CAPABILITIES, held.command);
+  const item = !viaCapability && held.args[0] ? await c.k.reader.getWorkItem(held.args[0] as Item["id"]) : null;
   const line = `\`${[held.command, ...held.args].join(" ")}\``;
-  const say = async (body: string, marker: string) => { if (item) await c.unit("outbox").post(item, item.source, body, marker); };
+  const say = async (body: string, marker: string) => {
+    if (item) await c.unit("outbox").post(item, item.source, body, marker);
+    else await store.refuseCommand(cmd.id, body);
+  };
   if (!(await store.answerHeldWrite({ id, from: "pending", to: "confirmed" }))) {
     const now = await store.getHeldWrite(id);
     log.info("held write not applied: already answered", { held_write: id, status: now?.status, by: cmd.actor });
     return say(`Nothing was applied this time: ${line} (${id}) was already ${now?.status ?? "answered"}.`, `<!-- factory:held-answered:${cmd.key} -->`);
   }
-  const { refusal, replied } = item ? await run(held, item) : { refusal: "the work item is no longer stored", replied: false };
+  const { refusal, replied } = item ? await run(held, item) : { refusal: await runHeldCapability(c, held, cmd.actor), replied: false };
   if (refusal === null) return log.info("held write confirmed", { held_write: id, command: held.command, by: cmd.actor });
   await store.answerHeldWrite({ id, from: "confirmed", to: "refused" });
   log.info("held write refused", { held_write: id, command: held.command, by: cmd.actor, reason: refusal });

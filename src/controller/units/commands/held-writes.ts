@@ -1,12 +1,18 @@
 // What the permission gate on the commands unit's writes reads and writes (design 08-permissions, local-task-tk_cad55672):
 // a sibling of the commands unit, as proposals.ts is. It hands `authorizeWrite` (src/core/authorize.ts) the store,
 // for the mode read at each write, the held-write rows (controller_held_writes) and the run agent writes' command
-// rows, since the kernel has no such write yet, and the egress scanner, one of the guards.
+// rows, since the kernel has no such write yet, and the egress scanner, one of the guards. A held write that names
+// no work item runs on confirm through its declared capability (HELD_CAPABILITIES, runHeldCapability). The API
+// registry is imported at that call, as src/import/import-plugins.ts does, so loading the controller never loads the
+// capabilities and their handlers.
 
+import type { AuthUnit } from "../auth/auth.unit.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
 
 type InboxCommand = Parameters<CommandsUnit["handleInboxCommand"]>[0];
+type Held = NonNullable<Awaited<ReturnType<Ctx["k"]["d"]["store"]["getHeldWrite"]>>>;
+type Principal = Parameters<AuthUnit["allowed"]>[0];
 /** `authorizeWrite` on a typed command's name and `args`, as the commands unit calls it: refused with its reason and why, or not. */
 type TypedGate = (args: string[]) => Promise<{ outcome: string; reason?: string; why?: string }>;
 /** Replies a guard's refusal (`why`) where typed command `cmd` was written, as the commands unit replies any refused command. */
@@ -34,4 +40,45 @@ export async function inboxApplies(c: Ctx, cmd: InboxCommand, gate: TypedGate, r
   c.k.d.log.warn("typed command refused", { command_key: cmd.key, command: cmd.command, reason: d.reason });
   await reply(cmd, d.why ?? String(d.reason));
   return false;
+}
+
+/** A held write that runs a declared capability on confirm: the capability's id, and its input from the held write. */
+interface HeldCapability {
+  capability: string;
+  input(held: Pick<Held, "key" | "args">): unknown;
+}
+
+/** One `<kind>:<source>:<name>` argument of a held `plugins import` as plugins.import's item; the name keeps any `:`. */
+function importItem(arg: string): { kind: string; source: string; name: string } {
+  const [kind = "", source = "", ...name] = arg.split(":");
+  return { kind, source, name: name.join(":") };
+}
+
+/**
+ * The held commands that name no work item, each run on confirm through its declared capability (design
+ * 08-permissions): the chat's add_task (`task add`, its words as the arguments) as tasks.create under the held
+ * write's own key `tk_<turn id>`, so a second run adds no second task; the chat's plugins import (`plugins import`,
+ * one `<kind>:<source>:<name>` argument per item) as plugins.import.
+ */
+export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
+  "task add": { capability: "tasks.create", input: (h) => ({ id: h.key, words: h.args.join(" ") }) },
+  "plugins import": { capability: "plugins.import", input: (h) => ({ items: h.args.map(importItem) }) },
+};
+
+/**
+ * Runs held write `held`, which names no stored work item, as the confirmer `actor`: the owner check a typed command
+ * passes (approve_spec, audited), then its mapped capability in process (the registry's callWrite: the same input
+ * check, run and output check as its HTTP route). The refusal (not the owner, or the capability's error), else null;
+ * a command with no mapped capability, or a confirmer who is not the owner, runs nothing.
+ */
+export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command" | "key" | "args">, actor: string): Promise<string | null> {
+  const mapped = Object.hasOwn(HELD_CAPABILITIES, held.command) ? HELD_CAPABILITIES[held.command] : undefined;
+  if (!mapped) return "it names no stored work item and no capability a confirm can run";
+  const principal = await c.unit("auth").allowed({ user_id: actor as Principal["user_id"] }, "approve_spec", held.id);
+  if ("refuse" in principal) return principal.refuse;
+  const [{ REGISTRY }, { callWrite }] = await Promise.all([import("../../../api/index.js"), import("../../../api/registry.js")]);
+  const r = await callWrite(REGISTRY, { store: c.k.d.store, scanner: c.k.d.scanner, clock: c.k.d.clock }, mapped.capability, mapped.input(held), principal.user_id);
+  if (r.status === 200) return null;
+  const error = (r.value as { error?: unknown }).error;
+  return `${mapped.capability} refused it (${r.status}): ${typeof error === "string" ? error : "no reason given"}`;
 }

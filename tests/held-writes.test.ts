@@ -1,0 +1,177 @@
+// A held write that names no work item, confirmed by `confirm <id>` (design 08-permissions): confirmHeldWrite reads
+// it by its own ID, checks the confirmer is the owner, and runs it through its declared capability (HELD_CAPABILITIES:
+// the chat's `task add` as tasks.create, `plugins import` as plugins.import) in process through the registry's
+// callWrite. A refusal (not the owner, the capability, no mapped capability) stores it refused with one reply, the
+// confirm row's refusal, and it never runs again.
+
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { REGISTRY } from "../src/api/index.js";
+import { callWrite } from "../src/api/registry.js";
+import { HELD_CAPABILITIES } from "../src/controller/units/commands/held-writes.js";
+import { OwnerAuth } from "../src/core/authorize.js";
+import { addTaskTool } from "../src/core/chat-agent-tools.js";
+import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
+import type { UserId } from "../src/core/types.js";
+import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { storeSql } from "../src/impl/store/sql/store-sql.js";
+import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import { ControllerRole } from "../src/runtime/roles/controller-role.js";
+import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { FakeSource } from "./helpers/fakes/source.js";
+import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { PROJECT_KEY, newStore } from "./helpers/store.js";
+
+const OWNER = "local:owner@example.com" as UserId;
+const HELPER = "local:helper@example.com" as UserId;
+const WORDS = "call the bank tomorrow 09:00";
+
+const dirs: string[] = [];
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+/** A HOME with one Claude Code skill, `review-helper`, which plugins.import scans. */
+function home(): void {
+  const h = realpathSync(mkdtempSync(join(tmpdir(), "sf-held-import-")));
+  dirs.push(h);
+  const skill = join(h, ".claude", "skills", "review-helper", "SKILL.md");
+  mkdirSync(dirname(skill), { recursive: true });
+  writeFileSync(skill, "# Review helper\n");
+  vi.stubEnv("HOME", h);
+}
+
+/** The owner, permission_mode ask_all, and the controller; `confirm(id, user)` is `confirm <id>` then the command step. */
+async function harness() {
+  const clock = new FakeClock("2026-11-30T09:00:00.000Z");
+  const { store } = await newStore(clock);
+  await store.claimOwner(OWNER);
+  await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify("ask_all"), actor: OWNER });
+  const controller = new ControllerRole({ store, source: new FakeSource(), auth: new OwnerAuth(store), clock, config, log: silent, scanner: cleanScanner, repeated_failure_rule: false });
+  let n = 0;
+  const cli = (user: UserId): LocalCliDeps => ({ answers: { split: splitAnswers, detail: answersDetail }, store, identity: { user, from: "git user.email" }, project: async () => PROJECT_KEY, read: async () => "", newId: () => `k${++n}` });
+  const confirm = async (id: string, user: UserId = OWNER) => {
+    const out = await runLocalCli(cli(user), { action: "confirm_held", held: id });
+    await controller.tickCommands();
+    return out;
+  };
+  const status = async (id: string) => (await store.getHeldWrite(id))?.status;
+  /** The confirm rows' stored replies (their refusal), in order. */
+  const replies = async () => (await storeSql(store).all("SELECT refusal FROM inbound_commands WHERE refusal IS NOT NULL ORDER BY seq")).map((r) => r.refusal as string);
+  return { store, confirm, status, replies };
+}
+
+/** The chat's add_task in a turn under ask_all: held, its `confirm <id>`. */
+async function heldAddTask(store: FactoryStore, turn = "turn00000001"): Promise<string> {
+  const r = await addTaskTool({ store, scanner: cleanScanner }, turn).call({ words: WORDS });
+  expect(r).toMatchObject({ ok: true, content: { outcome: "held" } });
+  return (r as { content: { held_write: string } }).content.held_write;
+}
+
+/** A chat plugins import held under ask_all, as the chat's write stores it: one `<kind>:<source>:<name>` per argument. */
+async function heldImport(store: FactoryStore, args = ["skill:claude:review-helper"]): Promise<string> {
+  const { write } = await store.holdWrite({ key: "chat:import:turn1", command: "plugins import", args, actor: "service:chat" as UserId, mode: "ask_all" });
+  return write.id;
+}
+
+describe("HELD_CAPABILITIES: the held commands confirm runs through a declared capability", () => {
+  it("maps task add to tasks.create and plugins import to plugins.import, each a declared owner POST", () => {
+    expect(HELD_CAPABILITIES["task add"]?.capability).toBe("tasks.create");
+    expect(HELD_CAPABILITIES["plugins import"]?.capability).toBe("plugins.import");
+    for (const m of Object.values(HELD_CAPABILITIES)) {
+      expect(REGISTRY.capabilities.find((c) => c.id === m.capability)).toMatchObject({ method: "POST", permission: "owner" });
+    }
+  });
+
+  it("builds tasks.create's input from the held write's own key and words, and plugins.import's items from its arguments", () => {
+    expect(HELD_CAPABILITIES["task add"]!.input({ key: "tk_t1", args: [WORDS] })).toEqual({ id: "tk_t1", words: WORDS });
+    expect(HELD_CAPABILITIES["plugins import"]!.input({ key: "k", args: ["skill:claude:a", "mcp_server:codex:x:y"] }))
+      .toEqual({ items: [{ kind: "skill", source: "claude", name: "a" }, { kind: "mcp_server", source: "codex", name: "x:y" }] });
+  });
+});
+
+describe("callWrite: a POST capability in process", () => {
+  it("answers 404 for an unknown id and 405 for a GET capability, running neither", async () => {
+    const { store } = await newStore();
+    const d = { store, scanner: cleanScanner, clock: new FakeClock() };
+    expect(await callWrite(REGISTRY, d, "no.such", {}, OWNER)).toMatchObject({ status: 404 });
+    expect(await callWrite(REGISTRY, d, "tasks.list", {}, OWNER)).toMatchObject({ status: 405 });
+  });
+
+  it("runs tasks.create as the actor, with the route's input check", async () => {
+    const { store } = await newStore();
+    const d = { store, scanner: cleanScanner, clock: new FakeClock() };
+    expect(await callWrite(REGISTRY, d, "tasks.create", { id: "tk_cw_00000001" }, OWNER)).toMatchObject({ status: 400 });
+    expect(await callWrite(REGISTRY, d, "tasks.create", { id: "tk_cw_00000001", words: "water the plants" }, OWNER)).toMatchObject({ status: 200 });
+    expect((await store.listTasks(100)).map((t) => [t.id, t.title, t.created_by])).toEqual([["tk_cw_00000001", "water the plants", OWNER]]);
+  });
+});
+
+describe("confirm <id> runs a held chat write through its capability", () => {
+  it("a chat add_task held under ask_all, confirmed by the owner, adds the task once and stores the held write confirmed", async () => {
+    const h = await harness();
+    const id = await heldAddTask(h.store);
+    expect(await h.store.listTasks(100)).toEqual([]);
+    await h.confirm(id);
+    expect((await h.store.listTasks(100)).map((t) => [t.id, t.title, t.created_by])).toEqual([["tk_turn00000001", "call the bank", OWNER]]);
+    expect(await h.status(id)).toBe("confirmed");
+    expect(await h.replies()).toEqual([]);
+    // A row stored anyway (a race with the CLI's own check) applies nothing and says so; still one task.
+    await h.store.appendCliCommand({ key: "cli:race", actor: OWNER, command: "held_write_confirm", args: { held: id } });
+    await h.confirm(id);
+    expect((await h.store.listTasks(100)).map((t) => t.id)).toEqual(["tk_turn00000001"]);
+    expect(await h.replies()).toEqual([expect.stringMatching(/^Nothing was applied this time: `task add call the bank tomorrow 09:00` \(hw_[0-9a-f]{32}\) was already confirmed\.$/)]);
+  });
+
+  it("a chat plugins import held write, confirmed by the owner, runs the import and stores the held write confirmed", async () => {
+    home();
+    const h = await harness();
+    const id = await heldImport(h.store);
+    await h.confirm(id);
+    expect(await storeSql(h.store).all("SELECT source, name, added_by FROM ext_skill_refs")).toEqual([{ source: "claude", name: "review-helper", added_by: OWNER }]);
+    expect(await h.status(id)).toBe("confirmed");
+    expect(await h.replies()).toEqual([]);
+  });
+
+  it("a confirm by someone who is not the owner runs nothing: no task, no import; each is stored refused with one reply", async () => {
+    home();
+    const h = await harness();
+    const task = await heldAddTask(h.store), imp = await heldImport(h.store);
+    await h.confirm(task, HELPER);
+    await h.confirm(imp, HELPER);
+    expect(await h.store.listTasks(100)).toEqual([]);
+    expect(await storeSql(h.store).all("SELECT * FROM ext_skill_refs")).toEqual([]);
+    expect([await h.status(task), await h.status(imp)]).toEqual(["refused", "refused"]);
+    const replies = await h.replies();
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toMatch(new RegExp(`^\`task add ${WORDS}\` \\(${task}\\) was not applied: only the owner may send this command\\.$`));
+    expect(replies[1]).toMatch(new RegExp(`^\`plugins import skill:claude:review-helper\` \\(${imp}\\) was not applied: only the owner may send this command\\.$`));
+    // Refused, it never runs again, not even for the owner.
+    expect((await h.confirm(task)).lines[0]).toContain("was already refused");
+    expect(await h.store.listTasks(100)).toEqual([]);
+  });
+
+  it("a held write the capability refuses is stored refused with one reply saying why, and is never applied again", async () => {
+    const h = await harness();
+    const { write } = await h.store.holdWrite({ key: "tk_bad00000001", command: "task add", args: [""], actor: "service:chat" as UserId, mode: "ask_all" });
+    await h.confirm(write.id);
+    expect(await h.store.listTasks(100)).toEqual([]);
+    expect(await h.status(write.id)).toBe("refused");
+    const replies = await h.replies();
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatch(new RegExp(`^\`task add \` \\(${write.id}\\) was not applied: tasks\\.create refused it \\(400\\): `));
+    expect((await h.confirm(write.id)).lines[0]).toContain("was already refused");
+    expect(await h.replies()).toHaveLength(1);
+  });
+
+  it("a held write that names no stored item and no mapped capability is refused with one reply, running nothing", async () => {
+    const h = await harness();
+    const { write } = await h.store.holdWrite({ key: "coordinator:done:tk_1", command: "task done", args: ["tk_1"], actor: "service:coordinator" as UserId, mode: "ask_all" });
+    await h.confirm(write.id);
+    expect(await h.status(write.id)).toBe("refused");
+    expect(await h.replies()).toEqual([`\`task done tk_1\` (${write.id}) was not applied: it names no stored work item and no capability a confirm can run.`]);
+  });
+});
