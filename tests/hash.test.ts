@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { cyrb53 } from "../src/core/hash.js";
+import { sha256Hex } from "../src/shared/hash.js";
 import { patternKey } from "../src/core/improver.js";
 
 describe("cyrb53", () => {
@@ -14,5 +15,19 @@ describe("cyrb53", () => {
 
   it("is what the improver's pattern key hashes: code and detail on two lines", () => {
     expect(patternKey({ error_code: "agent_failed", detail: "boom" })).toBe("04d6866ebb64f1");
+  });
+});
+
+describe("sha256Hex", () => {
+  it("gives the hex SHA-256 of a string or bytes, cut to len when given", () => {
+    expect(sha256Hex("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect(sha256Hex("hello world")).toBe("b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
+    expect(sha256Hex(Buffer.from("hello world"))).toBe("b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
+    expect(sha256Hex("hello world", 16)).toBe("b94d27b9934d3e08");
+  });
+
+  it("hashes a list of parts in order, as one stream", () => {
+    expect(sha256Hex(["hello", Buffer.from(" "), "world"])).toBe(sha256Hex("hello world"));
+    expect(sha256Hex(["world", "hello"])).not.toBe(sha256Hex(["hello", "world"]));
   });
 });

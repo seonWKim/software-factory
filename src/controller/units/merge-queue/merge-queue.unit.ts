@@ -17,7 +17,7 @@
 // landing that threw leaves its entry `merging` for the next step. A result or timer of a check that was replaced
 // moves nothing: every such move names the run.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../shared/hash.js";
 import { runKey } from "../../../core/policy.js";
 import type { EntryFields, MergeQueue, MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
 import { MergeQueueStore } from "../../actors/merge-queue/merge-queue.store.js";
@@ -90,7 +90,7 @@ export class MergeQueueUnit {
       return { refusal: `its review could not check the UI (\`ui_unverified\`), so it needs a human look; a person merges it: \`factory merge ${item.id}\` (approver role)` };
     }
     const q = await this.queueOf();
-    const entry_id = `mqe_${createHash("sha256").update(`${item.id}\n${key}`).digest("hex").slice(0, 24)}`;
+    const entry_id = `mqe_${sha256Hex(`${item.id}\n${key}`, 24)}`;
     const r = await this.store().enter({ entry_id, queue_id: q.queue_id, work_item_id: item.id, entered_by: by, merge_key: key, detail });
     if ("refused" in r) return { already: alreadyQueued(item, r.refused.state) };
     // On every try while the entry is live, so a crash between the entry and the move moves it on the replay.

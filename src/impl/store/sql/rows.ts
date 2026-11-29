@@ -3,6 +3,8 @@
 
 import { randomUUID } from "node:crypto";
 import type {
+  Actor,
+  ApprovalSource,
   BudgetCheckpoint,
   BudgetCheckpointId,
   ClaimDecision,
@@ -16,6 +18,7 @@ import type {
   RunInput,
   SourceType,
   StateChange,
+  StateChangeDetail,
   StateChangeId,
   Timestamp,
   UnreviewedMerge,
@@ -31,6 +34,7 @@ import type {
   WorkItemPatch,
   WorkerId,
 } from "../../../core/types.js";
+import { APPROVAL_SOURCE, APP_REQUEST_DETAIL, AUTO_ACTOR } from "../../../core/types.js";
 import type { NewWorkItem } from "../../../interfaces/factory-store.js";
 import type { ChangeFields } from "./change-fields.js";
 import type { Row, SqlValue } from "../../../state/index.js";
@@ -271,6 +275,17 @@ export function rowToRun(r: Row): Run {
     created_at: r.created_at as Timestamp,
     updated_at: r.updated_at as Timestamp,
   };
+}
+
+/**
+ * The detail a `spec_approved` state change is stored with: its writer's `approval_source` as it is, else the source
+ * the change itself shows (auto mode's actor, a dashboard request's tag). Any other change, or an approval that shows
+ * neither, is stored as written; a change stored before sources were kept is never rewritten.
+ */
+export function withApprovalSource(actor: Actor, reason: string, detail: StateChangeDetail | null): StateChangeDetail | null {
+  if (reason !== "spec_approved" || typeof detail?.[APPROVAL_SOURCE] === "string") return detail;
+  const source: ApprovalSource | null = actor.id === AUTO_ACTOR ? "auto" : detail?.[APP_REQUEST_DETAIL] != null ? "dashboard" : null;
+  return source === null ? detail : { ...detail, [APPROVAL_SOURCE]: source };
 }
 
 export function rowToStateChange(r: Row): StateChange {

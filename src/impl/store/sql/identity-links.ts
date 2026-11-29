@@ -1,7 +1,7 @@
 // Identity links (design 2026-11-01) and the one owner (issue #577), kept out of sql-factory-store.ts so that file
 // stays within its line budget. Link codes are stored only as a hash.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../shared/hash.js";
 import type { Timestamp, UserId } from "../../../core/types.js";
 import type { LinkedAccount } from "../../../interfaces/auth-provider.js";
 import type { OwnerDecision, RedeemLinkResult } from "../../../interfaces/factory-store.js";
@@ -78,5 +78,5 @@ export async function recordOwnerDecision(db: SqlDriver, time: StoreTime, d: Own
 
 /** Link codes are stored only as this hash (design 2026-11-01). */
 function hashCode(code: string): string {
-  return createHash("sha256").update(code.trim().toUpperCase()).digest("hex");
+  return sha256Hex(code.trim().toUpperCase());
 }

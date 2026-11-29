@@ -11,6 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const PAGE_MODULE = "../web/src/views/chat-page.js";
 const { ChatPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { ChatPage: FunctionComponent };
 
+const CARD_MODULE = "../web/src/views/chat-card.js";
+const { ChatCard, CHAT_CARD_TURNS, turnTitle } = (await import(/* @vite-ignore */ CARD_MODULE)) as {
+  ChatCard: FunctionComponent;
+  CHAT_CARD_TURNS: number;
+  turnTitle: (preview: string | null | undefined, fallback: string) => string;
+};
+
 const REPLY = "Done.\n\n```ts\nconst a = 1;\n```";
 const SLOW = { timeout: 5_000 };
 const AT = "2026-11-27T10:00:00.000Z";
@@ -145,6 +152,33 @@ describe("New chat", () => {
   it("leaves the Chat Card's key and limit alone, and the page reads neither chat.turns nor chat.transcript", () => {
     const page = readFileSync("web/src/views/chat-page.tsx", "utf8");
     expect(page).not.toMatch(/chatTurns|chatTranscript/);
-    expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: 10 })');
+    expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
+  });
+});
+
+describe("Chat Card rows", () => {
+  it("reads 50 turns", () => {
+    expect(CHAT_CARD_TURNS).toBe(50);
+  });
+
+  it("titles a row by its first question, cut to 60 characters with an ellipsis, else by the time", () => {
+    expect(turnTitle("What failed?", "3 min ago")).toBe("What failed?");
+    expect(turnTitle("x".repeat(60), "3 min ago")).toBe("x".repeat(60));
+    expect(turnTitle("x".repeat(61), "3 min ago")).toBe(`${"x".repeat(60)}…`);
+    expect(turnTitle(null, "3 min ago")).toBe("3 min ago");
+    expect(turnTitle("  ", "3 min ago")).toBe("3 min ago");
+  });
+
+  it("shows the title and keeps the Transcript button", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const u = new URL(url, "http://127.0.0.1");
+      if (u.pathname === "/api/v1/chat/turns") {
+        return json(200, { turns: [{ turn_id: "ct_1", session_id: "cs_1", status: "answered", reason: null, preview: "What needs me today?", created_at: AT }] });
+      }
+      return json(404, { error: "Not found." });
+    }));
+    render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(ChatCard)));
+    expect(await screen.findByText("What needs me today?", {}, SLOW)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Transcript" })).toBeTruthy();
   });
 });

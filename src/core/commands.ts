@@ -2,9 +2,10 @@ import { COMMAND_TABLE, type CommandWho, cliHelpLine } from "./command-table.js"
 import { LOCAL_SOURCE } from "./local-merge.js";
 import { type TriageOutput, parseTriage } from "./outputs.js";
 import { type ItemPhase, isClosedPhase, phaseOf } from "./phase.js";
+import { CLI_KEY_PREFIX } from "./local-cli-identity.js";
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED, blockingRunKind } from "./policy.js";
 import { SCHEDULE_CHECKPOINT } from "./schedule.js";
-import type { Run, RunKind, WorkItem } from "./types.js";
+import { APPROVAL_SOURCE, type ApprovalSource, type Run, type RunKind, type StateChange, type StateChangeDetail, type WorkItem } from "./types.js";
 import { BY_NAME, COMMANDS, COMMAND_PHASES, OPEN_PHASES, VERDICT_PHASES, type CommandName, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js";
 import { MERGE_CHECK_HELP_LINE, awaitingSpec } from "./request-transition.js";
 export * from "./commands-reexports.js"; // the re-export hub for the controller units
@@ -355,9 +356,49 @@ export function dependencyHoldRefusal(held: string | null): string {
     "dependency hold: the implement run starts on its own once the dependency merges";
 }
 
+/** How every "the spec is not waiting" refusal of `/approve` starts (specNotWaiting, the commands unit's approveHold). */
+const NOT_WAITING = "the spec is not waiting for approval";
+
 /** The reason for a spec command on an item whose spec is not waiting for approval. */
 export function specNotWaiting(phase: CommandPhase): string {
-  return `the spec is not waiting for approval (the item is ${phaseLabel(phase)})`;
+  return `${NOT_WAITING} (the item is ${phaseLabel(phase)})`;
+}
+
+/** Each approval source as a refusal names it. */
+const SOURCE_WORDS: Record<ApprovalSource | "unknown", string> = { auto: "auto mode", cli: "the CLI", dashboard: "the dashboard", chat: "chat", unknown: "an unknown source" };
+
+/**
+ * The source a person's `/approve` is stored with (`approval_source`): an app request's is the dashboard's, a
+ * `factory` command row's (key `cli:`) the CLI's, any other (a confirmed proposal, a comment in a source's thread)
+ * chat's. Auto mode's approvals are stamped `auto` by the store.
+ */
+export function approvalSourceFor(comment_id: string, app: boolean): StateChangeDetail {
+  const source: ApprovalSource = app ? "dashboard" : comment_id.startsWith(CLI_KEY_PREFIX) ? "cli" : "chat";
+  return { [APPROVAL_SOURCE]: source };
+}
+
+/** The source a `spec_approved` change stored; `unknown` for one stored before sources were kept (no backfill). */
+export function approvalSourceOf(c: Pick<StateChange, "detail">): ApprovalSource | "unknown" {
+  const s = c.detail?.[APPROVAL_SOURCE];
+  return s === "auto" || s === "cli" || s === "dashboard" || s === "chat" ? s : "unknown";
+}
+
+/** The approval of the item's current spec: its last `spec_approved` change, unless a `/revise` came after it. */
+export function lastApproval(changes: readonly StateChange[]): StateChange | null {
+  const last = changes.filter((c) => c.reason === "spec_approved" || c.reason === "spec_revision_requested").at(-1);
+  return last?.reason === "spec_approved" ? last : null;
+}
+
+/**
+ * A late `/approve`'s refusal: a "the spec is not waiting" refusal on a spec that was approved already names that
+ * approval instead (who, when, from which source) and keeps the phase it named; any other refusal, or one with no
+ * approval, as it is.
+ */
+export function approvedRefusal(refusal: string, changes: readonly StateChange[]): string {
+  const a = refusal.startsWith(NOT_WAITING) ? lastApproval(changes) : null;
+  if (!a) return refusal;
+  const source = approvalSourceOf(a), phase = / \(the item is [^)]*\)$/.exec(refusal)?.[0] ?? "";
+  return `the spec was already approved by \`${a.actor.id}\` at ${a.at} through ${SOURCE_WORDS[source]} (source \`${source}\`), so this \`/approve\` changed nothing${phase}`;
 }
 
 /** The reason for `/approve` on a spec that changes no file in this repo (design 04-spec-gate-commands, 2026-11-20); the spec comment says it too. */

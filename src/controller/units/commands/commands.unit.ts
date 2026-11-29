@@ -6,7 +6,7 @@
 // 04-gate-commands, 2026-11-15); the dashboard's request path runs them too, and `afterRequestApprove` does its rest.
 
 import { BUDGET_CHECKPOINT, parseBudgetAmount } from "../../../core/budget.js";
-import { latestSpec, overCap, overCapApproval,
+import { latestSpec, overCap, overCapApproval, approvalSourceFor, approvedRefusal,
   APPROVED_RUN_QUEUED, APP_REQUEST, CHECKPOINT_REFUSAL, CLOSED_REFUSAL, HOLD_PATHS, RECHECK_PATHS_REFUSAL, appliesLocally, noFilesRefusal, appliesOnPr, approveCheck, approvesHold, awaitingSpec, commandFooter, commandNote, commandPhase, commandSpec,
   commandState, failedRunKind, floorCommand, floorTierNeeded, floorWip, helpReply, parseLink, phaseLabel, refusalText, ruleOfTwoCommand, scanNote, specDecision,
   specNotWaiting, unknownCommandReply, withTag, COORDINATOR_LIMIT_KEY, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND, localIdentity, specKind, localMergeRefusal, mergeReturned, prMergeRefusal, queuedRun, awaitingMerge, mergeCheckAgain, mergeCheckRetryRefusal, mergeCheckStopped, LOCAL_SOURCE, MERGE_COMMAND, RESTART_COMMAND, type WriteRequest, authorizeWrite,
@@ -264,7 +264,7 @@ export class CommandsUnit {
     if ("refuse" in principal) return principal.refuse;
     const input = await this.commandInput(item.id, e, app === null || APP_PATHS.includes(e.kind));
     if ("refuse" in input) return input.refuse;
-    const refusal = await this.applyCommand(item.id, e, { kind: "user", id: principal.user_id }, input.note, tag, input.paths);
+    const applied = await this.applyCommand(item.id, e, { kind: "user", id: principal.user_id }, input.note, e.kind === "spec_approved" ? { ...tag, ...approvalSourceFor(e.comment_id, app !== null) } : tag, input.paths), refusal = e.kind === "spec_approved" && applied !== null ? approvedRefusal(applied, await this.c.k.reader.listStateChanges(item.id)) : applied; // the approval's source; a late `/approve` names the approval before it
     const said = refusal === null ? alreadyAllowed(item, e, input.paths) : null; if (said) await this.c.unit("outbox").post(item, said.target, said.body, said.marker); if (refusal === null) await this.c.k.guard("standing", () => this.c.unit("standing").afterSpecCommand(item.id, e, principal.user_id));
     if (refusal === null && e.kind === "spec_rejected") await this.c.unit("closes").afterReject(item.id);
     if (refusal === null && (e.kind === "spec_rejected" || e.kind === "revise_requested")) { const words = e.kind === "spec_rejected" ? e.reason : e.feedback; await this.c.unit("outbox").captureTacit(item, e.comment_id, words); await this.c.unit("improve").captureCorrection(item, "pushback", e.comment_id, words); }

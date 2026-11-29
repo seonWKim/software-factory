@@ -22,7 +22,8 @@
 // The new-version gate pass (gatedImport, design 07-self-improvement) runs a new version's suite through
 // runSkillEvalFor on that stored version, after a plugin import records one.
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { sha256Hex } from "./shared/hash.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { codeVersion } from "./config-values.js";
@@ -140,9 +141,7 @@ export interface SkillEvalWiring {
  * length first), so a run judged by another prompt is told apart; either file changing gives a new version.
  */
 export function judgeVersion(judge: string, pairwise: string): string {
-  const h = createHash("sha256");
-  for (const p of [judge, pairwise]) h.update(`${Buffer.byteLength(p)}:`).update(p);
-  return h.digest("hex");
+  return sha256Hex([judge, pairwise].flatMap((p) => [`${Buffer.byteLength(p)}:`, p]));
 }
 
 /**
