@@ -180,15 +180,16 @@ async function importThroughCapability(d: Pick<ServerDeps, "store" | "scanner"> 
   const cap = REGISTRY.capabilities.find((c) => c.id === "plugins.import")!;
   // plugins.import's run reads only these: the store, clock, scanner and the acting factory user.
   const deps = { ...d, pauses: { principal: async () => added_by } } as unknown as ServerDeps;
-  const byKey = new Map(items.map((f) => [itemKey(f), f]));
   const out: StoreResult[] = [];
   for (let n = 0; n < items.length; n += MAX_IMPORT_ITEMS) {
-    const batch = items.slice(n, n + MAX_IMPORT_ITEMS).map(({ kind, source, name }) => ({ kind, source, name }));
-    const r = await registryWrite(REGISTRY, deps, cap.path, { items: batch }, new Withholder(d.scanner));
+    const batch = items.slice(n, n + MAX_IMPORT_ITEMS);
+    const body = { items: batch.map(({ kind, source, name }) => ({ kind, source, name })) };
+    const r = await registryWrite(REGISTRY, deps, cap.path, body, new Withholder(d.scanner));
     const value = r.value as { results?: CapabilityResult[]; error?: string };
-    if (r.status !== 200 || value.results === undefined) throw new Error(value.error ?? `plugins.import answered ${r.status}`);
-    for (const x of value.results) {
-      const item = byKey.get(itemKey(x))!;
+    if (r.status !== 200 || value.results?.length !== batch.length) throw new Error(value.error ?? `plugins.import answered ${r.status}`);
+    // One result per posted item, in order: matched by position, since the output's names may come back withheld.
+    for (const [k, x] of value.results.entries()) {
+      const item = batch[k]!;
       out.push(x.outcome === "not_found" ? { outcome: x.outcome, item, line: x.line } : x.outcome === "refused" ? { outcome: x.outcome, item, rules: x.rules } : { outcome: x.outcome, item });
     }
   }

@@ -270,6 +270,21 @@ describe("plugins import: through plugins.import", () => {
     expect([...entries, ...skills].map((x) => x.added_by)).toEqual(Array(6).fill(me));
   });
 
+  it("matches each result to its item by position, so a name the output withholds still gets the CLI's line", async () => {
+    const { REGISTRY } = await import("../src/api/index.js");
+    const cap = REGISTRY.capabilities.find((c) => c.id === "plugins.import")!;
+    const real = cap.run;
+    vi.spyOn(cap, "run").mockImplementation(async (c, input) => {
+      const r = (await real(c, input)) as { results: { name: string }[] };
+      return { ...r, results: r.results.map((x) => ({ ...x, name: "[withheld]" })) };
+    });
+    const r = await run(codeRoot(), home(), ["import"]);
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("stored mcp_server docs from claude as pending");
+    expect(r.out.find((l) => l.startsWith("stored skill review-helper from claude (sha256 "))).toBeDefined();
+  });
+
   it("--source and --from stay in the CLI: the capability is not called", async () => {
     const calls = await spied();
     const root = codeRoot();
