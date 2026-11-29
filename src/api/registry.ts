@@ -5,9 +5,10 @@
 // write-routes.ts's guards (Origin, Content-Type, CSRF token, body size); every string a route answers goes through
 // the Withholder by its output schema. The permission is declared only: no guard reads it yet.
 // scripts/gen-api.mjs loads the declarations (src/api/index.ts) through its resolve hook with Node's type stripping: this
-// file imports outside src/api/ only as types, and a declaration file imports code outside src/api/ inside its run
+// file imports outside src/api/ only as types or inside callWrite (a dynamic import), and a declaration file imports code outside src/api/ inside its run
 // (a dynamic import), so the script never loads a handler.
 
+import type { UserId } from "../core/types.js";
 import type { ApiResult } from "../ui/api.js";
 import type { ServerDeps } from "../ui/server.js";
 import type { Withholder } from "../ui/withhold.js";
@@ -176,10 +177,34 @@ export async function registryWrite(r: Registry, d: ServerDeps, path: string, bo
  * answers 404 and a POST capability 405; neither runs.
  */
 export async function callCapability(r: Registry, d: ServerDeps, id: string, input: unknown, w: Pick<Withholder, "plain">): Promise<ApiResult> {
+  const m = byId(r, id, "GET");
+  return "c" in m ? serve(m, d, input, w) : m.answer;
+}
+
+/** The capability of this method with this id, or the answer that it has none: 404 for an unknown id, 405 for the other method. */
+function byId(r: Registry, id: string, method: Method): Match | { answer: ApiResult } {
   const c = r.capabilities.find((x) => x.id === id);
-  if (!c) return { status: 404, value: { error: `No feature ${id}.` } };
-  if (c.method !== "GET") return { status: 405, value: { error: `${id} is a ${c.method} feature; only GET features are called here.` } };
-  return serve({ c, params: {} }, d, input, w);
+  if (!c) return { answer: { status: 404, value: { error: `No feature ${id}.` } } };
+  return c.method === method ? { c, params: {} } : { answer: { status: 405, value: { error: `${id} is a ${c.method} feature; only ${method} features are called here.` } } };
+}
+
+/** What a POST capability called in process is given: the store, the egress scanner and the clock. */
+export type WriteCallDeps = Pick<ServerDeps, "store" | "scanner" | "clock">;
+
+/**
+ * A POST capability called in process by its id as `actor` (a held write's `confirm <id>`, design 08-permissions):
+ * the same serve as its HTTP route (input check, run, withholding, output check), with `actor` as the page's factory
+ * user (`commands.actor` and `pauses.principal`), so tasks.create and plugins.import store as that user. The caller
+ * makes the owner check first: the registry does not read the permission yet. An unknown id answers 404 and a GET
+ * capability 405; neither runs.
+ */
+export async function callWrite(r: Registry, d: WriteCallDeps, id: string, input: unknown, actor: UserId): Promise<ApiResult> {
+  const m = byId(r, id, "POST");
+  if (!("c" in m)) return m.answer;
+  const { Withholder } = await import("../ui/withhold.js");
+  // The in-process caller has no page: the capabilities called here read only these, and the acting user.
+  const deps = { ...d, commands: { actor, source: "config", token: "" }, pauses: { principal: async () => actor } } as unknown as ServerDeps;
+  return serve(m, deps, input, new Withholder(d.scanner));
 }
 
 /**
