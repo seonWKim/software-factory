@@ -45,9 +45,9 @@ const capOf = (usd: number | null) => (usd === null ? "" : String(usd));
 
 const zoneName = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const valuesOf = (s: ScheduleRow | null): Values =>
+const valuesOf = (s: ScheduleRow | null, start: ActionKind = "build"): Values =>
   s === null
-    ? { title: "", cadence: "daily", spec: "09:00", zone: zoneName(), action: "build", body: "", missed: "catch_up", cap: "", url: "", runCap: "", dailyCap: "" }
+    ? { title: "", cadence: "daily", spec: "09:00", zone: zoneName(), action: start, body: "", missed: "catch_up", cap: "", url: "", runCap: "", dailyCap: "" }
     : {
         title: s.title, cadence: s.cadence?.kind ?? ON_MERGE, spec: s.cadence?.spec ?? "", zone: s.zone, action: s.action?.kind ?? "build", body: actionText(s), missed: missedOf(s.skip_when_busy),
         cap: s.token_cap === null ? "" : String(s.token_cap), url: pageUrl(s), runCap: capOf(s.run_cap_usd), dailyCap: capOf(s.daily_cap_usd),
@@ -120,8 +120,10 @@ export function newScheduleId(title: string, taken: readonly string[]): string {
   return id;
 }
 
-export function ScheduleDialog({ schedule, busy, error, returnFocusTo, onSave, onClose }: {
+export function ScheduleDialog({ schedule, action, busy, error, returnFocusTo, onSave, onClose }: {
   schedule: ScheduleRow | null;
+  /** A new schedule's first Does (Build when left out); the Calendar's Agent filter starts it at Asks an agent. */
+  action?: ActionKind;
   busy: boolean;
   error: string | null;
   returnFocusTo: RefObject<HTMLElement | null>;
@@ -129,7 +131,7 @@ export function ScheduleDialog({ schedule, busy, error, returnFocusTo, onSave, o
   onSave: (fields: ScheduleFields) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [v, setV] = useState<Values>(() => valuesOf(schedule));
+  const [v, setV] = useState<Values>(() => valuesOf(schedule, action));
   // The stored kind the form can't write (improve) stays listed, disabled, after another kind is picked.
   const stored = valuesOf(schedule).action;
   const token = useApi<Session>(API.session, false).data?.csrf_token ?? null;

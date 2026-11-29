@@ -359,6 +359,24 @@ describe("the Gongbang mark in the dashboard", () => {
     for (const name of ["ApproveDialog", "RejectDialog", "ReviseDialog", "VerdictDialog"]) expect(commands + decisions).toContain(`function ${name}(`);
   });
 
+  it("the item page renders a primary Button only in PageHeader or the decision card", () => {
+    const source = readFileSync(join(WEB_SRC, "views", "pages.tsx"), "utf8");
+    const outside = (src: string) =>
+      src
+        .replace(/const decisionCard = \(\n[\s\S]*?\n  \);/, "")
+        .replace(/<PageHeader\b[^\n]*/g, "")
+        .match(/<Button\b[^>]*variant="primary"/g) ?? [];
+    const start = source.indexOf("export function ItemPage(");
+    expect(start).toBeGreaterThan(-1);
+    const rest = source.slice(start + 1);
+    const end = rest.search(/\n(export )?(function|const) /);
+    const page = source.slice(start, end < 0 ? undefined : start + 1 + end);
+    expect(page).toContain("const decisionCard = (");
+    expect(outside(page)).toEqual([]);
+    // The guard itself: it catches a primary Button placed in the main column.
+    expect(outside(page.replace("{decisionCard}", '<Button variant="primary">Go</Button>'))).toHaveLength(1);
+  });
+
   it("maps every token of tokens.css in index.css @theme inline, and sidebar links use FOCUS", () => {
     const tokens = [...new Set([...readFileSync(join(WEB_SRC, "tokens.css"), "utf8").matchAll(/^\s+(--[\w-]+):/gm)].map((m) => m[1]!))];
     const unmapped = (css: string) => tokens.filter((n) => !css.includes(`var(${n})`));
