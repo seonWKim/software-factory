@@ -56,7 +56,7 @@ export const work = {
   "items.showClosed": "Show closed",
   "items.showSystem": "Show system items",
   "items.emptyTitle": "No work item yet",
-  "items.emptyBody": "File the first one on this machine with the Tasks page or the command factory task create; a GitHub issue or a Slack thread works once that plugin is on.",
+  "items.emptyBody": "Add the first one with the Add a task box on the Tasks page; a GitHub issue or a Slack thread works once that plugin is on.",
   "items.emptyAction": "Add a task",
   "items.expandAll": "Expand all",
   "items.collapseAll": "Collapse all",

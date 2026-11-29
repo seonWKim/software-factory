@@ -34,7 +34,7 @@ describe("Runners banner and Needs-you reasons", () => {
 describe("Runners banner: Migrate now, Start and Restart now (design 08-self-update)", () => {
   const NOW = Date.parse(AT);
   const offer = (offered: boolean, reason: string | null = null) => ({ offered, reason });
-  const NOT_LIVE = "No factory supervisor is running, so this page cannot reach it. Start the factory from a terminal with factory dev.";
+  const NOT_LIVE = "No factory supervisor is running, so this page cannot reach it. Start the factory again from a terminal.";
   function banner(factory: unknown, view: object) {
     RESPONSES["/api/v1/supervisor"] = { live: true, state: null, csrf_token: "tok", migrate: offer(true), start: offer(false, "A factory process already runs and claims work: use Restart now for a fresh one."), restart: offer(true), ...view };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -82,6 +82,7 @@ describe("Runners banner: Migrate now, Start and Restart now (design 08-self-upd
   it("with no live supervisor no button shows and the page says why in plain words", async () => {
     const el = banner(null, { live: false, migrate: offer(false, NOT_LIVE), start: offer(false, NOT_LIVE), restart: offer(false, NOT_LIVE) });
     await within(el).findByText(NOT_LIVE);
+    expect(el.textContent).not.toContain("factory dev");
     expect(within(el).queryByRole("button")).toBeNull();
   });
 });
