@@ -51,10 +51,25 @@ interface FactoryView {
   text: string;
   /** Stopped or failing: the states that get a page Notice. */
   notice: boolean;
+  /** The terminal command that fixes it, a secondary line under `text` (design-system/writing.md). */
+  command?: string;
+}
+
+/** The factory's Notice: its sentence, then "From a terminal: `command`" on a second line when it has one. */
+function FactoryNotice({ view, tone }: { view: FactoryView; tone: FactoryView["tone"] }) {
+  if (!view.command) return <Notice tone={tone}>{view.text}</Notice>;
+  return (
+    <Notice tone={tone}>
+      <p>{view.text}</p>
+      <p>
+        {t("factory.fromTerminal")} <code className="font-mono text-xs break-all">{view.command}</code>
+      </p>
+    </Notice>
+  );
 }
 
 function factoryView(factory: FactoryState | null, now: number): FactoryView {
-  if (factory === null || factory.state === "stopped") return { tone: "bad", text: t("factory.stopped"), notice: true };
+  if (factory === null || factory.state === "stopped") return { tone: "bad", text: t("factory.stopped"), notice: true, command: "factory dev" };
   const rev = shortRev(factory.rev);
   const target = shortRev(factory.target_rev);
   const updating = (text: string): FactoryView => ({ tone: "warn", text, notice: false });
@@ -90,7 +105,7 @@ export function FactoryBanner({ factory, now }: { factory: FactoryState | null |
   const actions: SupervisorActionName[] = factory?.state === "migration_pending" ? ["migrate"] : ["start", "restart"];
   return (
     <div data-testid="factory-banner" className="space-y-2">
-      <Notice tone={v.tone}>{v.text}</Notice>
+      <FactoryNotice view={v} tone={v.tone} />
       <SupervisorActions actions={actions} />
     </div>
   );
@@ -161,7 +176,7 @@ export function FloorStatus() {
   const overview = useApi<Overview>(API.overview);
   const o = overview.data;
   const view = o?.factory === undefined ? null : factoryView(o.factory, now);
-  return view?.notice ? <Notice tone={view.tone === "bad" ? "bad" : "warn"}>{view.text}</Notice> : null;
+  return view?.notice ? <FactoryNotice view={view} tone={view.tone === "bad" ? "bad" : "warn"} /> : null;
 }
 
 /** The item page's tabs (design 04-screenshots): its overview, and the Changes tab with the changed files and the screenshots. */

@@ -484,6 +484,76 @@ describe("supervisor: in place (updater none)", () => {
     });
   }
 
+  // Bug #929: on a first start the state folder did not exist yet, so the one status write failed and the page read "stopped".
+  it("on a first start, writes running into a state folder that does not exist yet, with no failure logged", async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "sf-inplace-first-")), "state", "missing");
+    const statusFile = join(dir, "supervisor.json");
+    const log = recordingLog();
+    const updater = new NoneUpdater({ repoPath: dir, run: async () => ok("c9\n"), env: {}, clock: new FakeClock(), log, statusFile });
+    await updater.start();
+    expect(JSON.parse(readFileSync(statusFile, "utf8"))).toMatchObject({ state: "running", rev: "c9" });
+    expect(log.lines.some((l) => l.msg === "could not write the supervisor status")).toBe(false);
+  });
+
+  it("a failed status write is tried again on poll(), and then not rewritten", async () => {
+    const root = mkdtempSync(join(tmpdir(), "sf-inplace-retry-"));
+    const blocked = join(root, "state");
+    writeFileSync(blocked, "a file where the folder goes");
+    const statusFile = join(blocked, "supervisor.json");
+    const log = recordingLog();
+    const updater = new NoneUpdater({ repoPath: root, run: async () => ok("c9\n"), env: {}, clock: new FakeClock(), log, statusFile });
+    await updater.start();
+    expect(existsSync(statusFile)).toBe(false);
+    expect(log.lines.some((l) => l.msg === "could not write the supervisor status")).toBe(true);
+    rmSync(blocked);
+    await updater.poll();
+    const first = readFileSync(statusFile, "utf8");
+    expect(JSON.parse(first)).toMatchObject({ state: "running", child_pid: process.pid, rev: "c9" });
+    writeFileSync(statusFile, "untouched");
+    await updater.poll();
+    expect(readFileSync(statusFile, "utf8")).toBe("untouched");
+  });
+
+  it("while the in-place run goes on, the updater's poll() runs once per poll interval, and stops with the run", async () => {
+    const clock = new FakeClock();
+    const signals = new EventEmitter();
+    let polls = 0;
+    let started = false;
+    const updater = {
+      mode: "in-place" as const,
+      start: async () => {},
+      check: async () => null,
+      poll: async () => void polls++,
+      childPid: () => null,
+      shutdown: async () => {},
+    };
+    const running = supervise({
+      updater,
+      clock,
+      pollMs: POLL,
+      log: recordingLog(),
+      signals,
+      inPlace: (signal) =>
+        new Promise<void>((resolve) => {
+          started = true;
+          signal.addEventListener("abort", () => resolve(), { once: true });
+        }),
+    });
+    await waitFor(() => started, "in-place run started");
+    await idle(clock);
+    expect(polls).toBe(0);
+    clock.advance(POLL);
+    await waitFor(() => polls === 1, "first poll");
+    await idle(clock);
+    clock.advance(POLL);
+    await waitFor(() => polls === 2, "second poll");
+    signals.emit("SIGTERM");
+    expect(await running).toBe(0);
+    clock.advance(POLL * 3);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(polls).toBe(2);
+  });
+
   it("an in-place run that throws still ends stopped, and the error reaches the caller", async () => {
     const s = inPlaceSetup();
     const running = supervise({

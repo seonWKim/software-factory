@@ -45,11 +45,24 @@ export interface SuperviseDeps {
 export async function supervise(d: SuperviseDeps): Promise<number> {
   const stop = new AbortController();
   for (const sig of ["SIGINT", "SIGTERM"] as const) d.signals.once(sig, () => stop.abort());
+  const step = (name: string, fn: () => Promise<void>) =>
+    fn().catch((err: unknown) => d.log.error(`updater ${name} failed`, { error: errorText(err) }));
   if (d.updater.mode === "in-place") {
     await d.updater.start();
+    // Polls beside the in-place run (the none updater retries a failed status write there), until the run ends.
+    const ran = new AbortController();
+    const polls = (async () => {
+      while (!ran.signal.aborted) {
+        await d.clock.sleep(d.pollMs, ran.signal).catch(() => undefined);
+        if (ran.signal.aborted) break;
+        await step("poll", () => d.updater.poll());
+      }
+    })();
     try {
       await d.inPlace(stop.signal);
     } finally {
+      ran.abort();
+      await polls;
       await d.updater.shutdown();
     }
     return 0;
@@ -63,8 +76,6 @@ export async function supervise(d: SuperviseDeps): Promise<number> {
     },
     { once: true },
   );
-  const step = (name: string, fn: () => Promise<void>) =>
-    fn().catch((err: unknown) => d.log.error(`updater ${name} failed`, { error: errorText(err) }));
 
   await step("start", () => d.updater.start());
   while (!stop.signal.aborted) {
