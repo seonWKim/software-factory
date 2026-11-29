@@ -34,6 +34,8 @@ export interface SystemAction {
   error_code?: string;
   /** On an alarm whose detail is raw text (a failed chat check): that detail, shown under the row's Details only. */
   detail?: string | null;
+  /** On a failed chat check below its bar: its UTC day, passed of total, the bar and the most common failure; absent for a run that threw. */
+  chat_check?: ChatCheck;
   /** On a red_main alarm: the failing tests and output tail the red-main check kept (empty and null: none kept). */
   failing_tests?: string[];
   output_tail?: string | null;
@@ -41,6 +43,16 @@ export interface SystemAction {
   auto_stop?: AutoStop;
   /** On a claim pause: the pause's name, which the row's Resume now posts (`text` is its plain name). */
   pause?: string;
+}
+
+/** A failed daily chat check's result, read from its stored alert: Health's Chat check card shows it. */
+export interface ChatCheck {
+  /** The UTC day it ran, YYYY-MM-DD. */
+  day: string;
+  passed: number;
+  total: number;
+  bar: number;
+  top_failure?: { reason: string; count: number };
 }
 
 /** The last auto-mode stop while it is in force (design 03-risk): its alarm, when, and its cause code. */

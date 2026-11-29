@@ -455,16 +455,23 @@ function HeldVersionAlarmRow({ action }: { action: SystemAction }) {
 
 /**
  * A non-auto-stop alarm's row: Dismiss and its refusal, then the "⋯" menu when the alarm has a dialog. A failed chat
- * check (issue #915) links Health before Dismiss; an alarm with a raw `detail` shows it under a closed Details toggle
- * only, and its plain sentence wraps instead of being cut, so its first clause reads in full at 390 px.
+ * check (issues #915, #930) has "See the chat check", a link to Health's Chat check card, before Dismiss, both in the
+ * row's action slot, so below `sm` they take the line under the full-width sentence. An alarm with a raw `detail` shows
+ * it under a closed Details toggle only, and its plain sentence wraps instead of being cut.
  */
 function PlainAlarmRow({ action }: { action: SystemAction }) {
   const what = action.pattern === "red_main" ? "what_failed" : action.pattern === "repeated_error" && action.error_code ? "show_failures" : null;
   const dismiss = useDismissAlarm(action.alert_id ?? null);
-  const health = action.pattern === "chat_eval_failed" && <Link data-alarm-health href={`${BASE}health`} className={cn(LINK_CLASS, "shrink-0 text-sm")}>{t("system.openHealth")}</Link>;
+  const chat = action.pattern === "chat_eval_failed";
   const detail = action.detail ?? null;
+  const buttons = chat ? (
+    <span className="flex items-center gap-3">
+      <Link data-alarm-chat-check href={`${BASE}health?tab=chatcheck`} className={cn(LINK_CLASS, "shrink-0 text-sm")}>{t("system.seeChatCheck")}</Link>
+      {dismiss.button}
+    </span>
+  ) : null;
   return (
-    <AlarmMenuRow action={action} title={action.text} wrap={action.detail !== undefined} lead={[]} dialog={what} output={action} end={health || dismiss.button ? <>{health}{dismiss.button}</> : null}>
+    <AlarmMenuRow action={action} title={action.text} wrap={action.detail !== undefined} lead={[]} dialog={what} output={action} buttons={buttons} end={chat ? null : dismiss.button}>
       {detail !== null && (
         <Disclosure data-alarm-details lazy summary={t("needs.alarmDetails")}>
           <p data-raw className="text-xs text-pretty wrap-anywhere text-text-2">{detail}</p>
@@ -529,10 +536,11 @@ function AutoStopRow({ action, stop }: { action: SystemAction; stop: AutoStop })
 }
 
 /**
- * An alarm row's ListRow: its title on one line (or wrapped), `end` (Dismiss) in the row's end slot before the "⋯" menu, `lead` then
- * the item that opens its dialog in that menu, and the dialog.
+ * An alarm row's ListRow: its title on one line (or wrapped), `buttons` in the row's action slot (below the title under
+ * `sm`), `end` (Dismiss) in the row's end slot before the "⋯" menu, `lead` then the item that opens its dialog in that
+ * menu, and the dialog.
  */
-function AlarmMenuRow({ action, id, title, wrap = false, lead, dialog, output, end, children }: {
+function AlarmMenuRow({ action, id, title, wrap = false, lead, dialog, output, buttons, end, children }: {
   action: SystemAction;
   id?: string;
   title: string;
@@ -541,6 +549,8 @@ function AlarmMenuRow({ action, id, title, wrap = false, lead, dialog, output, e
   lead: MenuItem[];
   dialog: "what_failed" | "show_failures" | null;
   output: Pick<SystemAction, "failing_tests" | "output_tail">;
+  /** The row's visible buttons in ListRow's action slot. */
+  buttons?: ReactNode;
   end?: ReactNode;
   children?: ReactNode;
 }) {
@@ -552,6 +562,7 @@ function AlarmMenuRow({ action, id, title, wrap = false, lead, dialog, output, e
       data-check="alarm"
       {...(id ? { id } : {})}
       title={<p data-alarm-summary data-raw title={title} className={cn(wrap ? "block text-sm text-pretty" : ROW_TITLE, "text-text-1")}>{title}</p>}
+      {...(buttons ? { action: buttons } : {})}
       {...(items.length > 0 || end ? { menu: <span className="flex items-center gap-2">{end}{items.length > 0 && <OverflowMenu label={t("commands.more")} items={items} />}</span> } : {})}
     >
       {children}

@@ -52,7 +52,7 @@ export function alarmText(a: Alert): string {
   if (a.pattern === "skill_draft_limit") return `Alarm: a skill draft limit was reached (${a.error_code} is ${a.count})`;
   if (a.pattern === "skill_version_gate") return `Alarm: version ${a.count} of a skill is held: its eval pass rate fell`;
   if (a.pattern === "coordinator_limit") return "Alarm: the coordinator reached its daily spend limit; its cycles are stopped until you answer or the UTC day ends";
-  if (a.pattern === "chat_eval_failed") return "Alarm: the daily chat check failed; chat answers may be broken until the cause is fixed";
+  if (a.pattern === "chat_eval_failed") return "Alarm: the daily chat check failed, so chat answers may be wrong";
   if (a.pattern === "ci_rerun_failed") return "Alarm: an item's cancelled CI jobs could not be rerun; it waits on its checks with no loop counted";
   return `Alarm: the factory restarted ${a.count} times in ${RESTART_WINDOW_MS / 60_000} minutes`;
 }
@@ -111,6 +111,32 @@ const DETAIL_APART: ReadonlySet<Alert["pattern"]> = new Set(["chat_eval_failed"]
 /** An alarm's raw detail, kept off its sentence, for its row's Details; null for a pattern whose sentence carries it. */
 export function alarmDetail(a: Alert): string | null {
   return DETAIL_APART.has(a.pattern) ? a.detail : null;
+}
+
+/** A failed chat check's result as Health's Chat check card shows it: its UTC day, passed of total, the bar, the most common failure. */
+export interface ChatCheckResult {
+  day: string;
+  passed: number;
+  total: number;
+  bar: number;
+  /** The most common failure reason in plain words, and how many questions failed that way; absent when none was counted. */
+  top_failure?: { reason: string; count: number };
+}
+
+/**
+ * The result chatEvalFailedAlert (core/alarms.ts) stored, read back from its key and detail (no column holds the total or the bar):
+ * null for a run that threw (`run_error`, no counts) or a detail this reader cannot parse.
+ */
+export function chatCheckResult(a: Pick<Alert, "pattern" | "pattern_key" | "error_code" | "detail">): ChatCheckResult | null {
+  if (a.pattern !== "chat_eval_failed" || a.error_code !== "below_bar" || a.detail === null) return null;
+  const counts = /^Chat check failed today: (\d+) of (\d+) answered \(needs (\d+)\)\./.exec(a.detail);
+  if (!counts) return null;
+  const top = /^ Most failures: (.+?) \((\d+)\)\./.exec(a.detail.slice(counts[0].length));
+  return {
+    day: a.pattern_key.slice("chat_eval_failed:".length),
+    passed: Number(counts[1]), total: Number(counts[2]), bar: Number(counts[3]),
+    ...(top && { top_failure: { reason: top[1]!, count: Number(top[2]) } }),
+  };
 }
 
 /** An alarm's sentence with its detail, as Needs you and the alarms API show it (a DETAIL_APART pattern: the sentence alone). */
@@ -194,7 +220,7 @@ export function alarmCommand(a: Alert): string {
   if (a.pattern === "dead_letter") return `bus_${deadLetterTopic(a).replace(/\./g, "_")}_dead_letters (replay once the cause is fixed)`;
   if (a.pattern === "skill_draft_limit") return `${a.error_code} in factory.config.json`;
   if (a.pattern === "coordinator_limit") return "factory approve <usd> (sets spend.coordinator_daily_usd and resumes cycles) or factory reject (cycles stay stopped until the UTC day ends)";
-  if (a.pattern === "chat_eval_failed") return "Health page (/app/health)";
+  if (a.pattern === "chat_eval_failed") return "See the chat check on the Health page (/app/health?tab=chatcheck); the next daily run checks again";
   if (a.pattern === "ci_rerun_failed") return "Rerun the cancelled jobs on the PR's checks, or push a new commit; the factory reads the checks again each checks step";
   if (a.pattern === "skill_version_gate") return "Use this version or Keep the current version on the alarm or the skill's Evals page, or factory approve (the newest held version becomes current) or factory reject (the version current before it stays current); factory eval compare shows the held version's gate run against the current version's run";
   return "factory doctor";

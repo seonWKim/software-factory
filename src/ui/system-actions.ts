@@ -12,7 +12,7 @@ import type { AlertPattern, FactoryStore } from "../interfaces/factory-store.js"
 import { MIGRATION_PENDING } from "../interfaces/updater.js";
 import { type Check, TOKEN_WARN_DAYS } from "../core/health-check.js";
 import type { FactoryStatus } from "./factory-status.js";
-import { type AutoStopNote, alarmCommand, alarmDetail, alarmFullText, alarmUntil, lastAutoStop, openAlarms, redMainDetail } from "./alarms.js";
+import { type AutoStopNote, type ChatCheckResult, alarmCommand, alarmDetail, alarmFullText, alarmUntil, chatCheckResult, lastAutoStop, openAlarms, redMainDetail } from "./alarms.js";
 import type { ResumablePause } from "../resume-cmd.js";
 import { RESUME_IN_NEEDS_YOU, activePauses } from "./pause-api.js";
 import { MODEL_CREDENTIAL } from "../core/policy.js";
@@ -44,6 +44,8 @@ export interface SystemAction {
   error_code?: string;
   /** On an alarm whose detail is raw text (a failed chat check): that detail, which its row shows under Details only. */
   detail?: string | null;
+  /** On a failed chat check below its bar: its day, passed, total and bar, read from the stored alert (a run that threw has none). */
+  chat_check?: ChatCheckResult;
   /** On a red_main alarm: what the red-main check printed (empty and null when it kept nothing). */
   failing_tests?: string[];
   output_tail?: string | null;
@@ -193,6 +195,8 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
     const row = Object.assign(out.at(-1)!, { alert_id: a.id, pattern: a.pattern, error_code: a.error_code });
     const detail = alarmDetail(a);
     if (detail !== null) row.detail = detail;
+    const chat = chatCheckResult(a);
+    if (chat !== null) row.chat_check = chat;
     if (a.pattern === "red_main") {
       const output = redMainDetail(a).output;
       Object.assign(row, { failing_tests: output?.failing_tests ?? [], output_tail: output?.output_tail ?? null });

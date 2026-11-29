@@ -124,16 +124,17 @@ describe("the Needs you section", () => {
     expect(screen.getByRole("alert").textContent).toContain("Factory stopped");
   });
 
-  // design-system/writing.md: the command is never the main text, but a secondary "From a terminal" line.
-  it("the stopped notice leads with a plain sentence and puts factory dev on a second line, in a code element", async () => {
+  // design-system/writing.md: user-facing text names no CLI commands, only plain words.
+  it("the stopped notice reads two plain lines and names no command", async () => {
     overview.factory = null;
     mount();
     await ready();
     const alert = await screen.findByRole("alert");
-    const [main, command] = [...alert.querySelectorAll("p")];
+    const [main, next] = [...alert.querySelectorAll("p")];
     expect(main?.textContent).toBe("Factory stopped. No runs start.");
-    expect(command?.textContent).toBe("From a terminal: factory dev");
-    expect(command?.querySelector("code")?.textContent).toBe("factory dev");
+    expect(next?.textContent).toBe("Start the factory again from a terminal.");
+    expect(alert.querySelector("code")).toBeNull();
+    expect(alert.textContent).not.toContain("factory dev");
   });
 
   it("shows a compact row per item without a table: title, a PR as a muted number, the state once, and no Issue", async () => {
