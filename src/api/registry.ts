@@ -259,7 +259,7 @@ export function clientText(r: Registry): string {
     } else {
       // The path's fields go into the URL, each through encodeURIComponent; the other fields are the query or the body.
       const url = `\`${c.path.split("/").map((s) => (s.startsWith(":") ? `\${encodeURIComponent(input.${s.slice(1)})}` : s)).join("/")}\``;
-      const rest = `const { ${inPath.join(", ")}: _${inPath.join(", _")}, ...rest } = input;`;
+      const rest = `const { ${inPath.map((f) => `${f}: _${f}`).join(", ")}, ...rest } = input;`;
       lines.push(c.method === "GET"
         ? `export const ${camel(c.id)} = (input: ${In}): Promise<${Out}> => { ${rest} return getJson<${Out}>(${url} + query(rest)); };`
         : `export const ${camel(c.id)} = (token: string, input: ${In}, signal?: AbortSignal) => { ${rest} return postJson<${Out} & { error?: string }>(${url}, token, rest, signal); };`);
