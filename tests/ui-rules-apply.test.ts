@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { type FunctionComponent, createElement } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/environments";
+import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import type { UserId } from "../src/core/types.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
@@ -33,7 +34,7 @@ const { newStore } = await import("./helpers/store.js");
 const dom = await builtinEnvironments.jsdom.setup(globalThis, {});
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { cleanup, fireEvent, render, screen, waitFor, within } = await import("@testing-library/react");
-afterAll(() => dom.teardown(globalThis));
+afterAll(() => settleAndTeardownDom(() => dom.teardown(globalThis)));
 
 const PAGE_MODULE = "../web/src/views/rules.js";
 const { RulesPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { RulesPage: FunctionComponent };

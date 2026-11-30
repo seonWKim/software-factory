@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/environments";
+import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId, WorkItemId } from "../src/core/types.js";
 import { recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
@@ -70,7 +71,7 @@ describe("the run page: a run's wait for a test slot", () => {
     rtl.cleanup();
     vi.unstubAllGlobals();
   });
-  afterAll(() => teardown(globalThis));
+  afterAll(() => settleAndTeardownDom(() => teardown(globalThis)));
 
   /** Mounts the item page on the item detail the API returns for `id`, and gives that detail and the Runs table. */
   async function runsOf(d: Awaited<ReturnType<typeof waitingStore>>["d"], id: string) {

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import { uiCommandsActor } from "../src/config-values.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
@@ -858,9 +859,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     const send = await import("../web/src/views/command-send.js");
     views = { NeedActions: commands.NeedActions, useCommandSend: send.useCommandSend, MergeButton: merge.MergeButton };
   });
-  afterAll(async () => {
-    await teardown?.();
-  });
+  afterAll(() => settleAndTeardownDom(teardown));
   beforeEach(() => {
     itemReplies = [];
     itemMore = {};

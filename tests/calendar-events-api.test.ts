@@ -3,6 +3,7 @@
 import type { FunctionComponent } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
+import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { syncCalendars } from "../src/calendar/index.js";
@@ -69,7 +70,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-afterAll(() => dom.teardown(globalThis));
+afterAll(() => settleAndTeardownDom(() => dom.teardown(globalThis)));
 
 describe("Calendar page over the server read", () => {
   it("a connected, synced calendar shows its stored events", async () => {
