@@ -21,7 +21,8 @@ import { MERGE_CONFLICT_PENDING } from "./resolve.js";
 import { SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED } from "./schedule.js";
 import { PHASES_OPEN, SPLIT_FILING } from "./split.js";
 import { SPEC_DECISIONS, specChanged, specDecisionDetail, specKind } from "./standing.js";
-import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, closingAnswer, closingNote, optionChange } from "./outputs.js";
+import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, optionChange } from "./outputs.js";
+import { closingAnswer, closingNote } from "./spec-comment.js";
 import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "./types.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
