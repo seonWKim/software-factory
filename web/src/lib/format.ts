@@ -88,6 +88,25 @@ export function isPreviousLocalDay(start: string, end: string, made: string): bo
   return s.getTime() === new Date(s.getFullYear(), s.getMonth(), s.getDate()).getTime() && e.getTime() === nextDay.getTime() && e.getTime() === madeDay.getTime();
 }
 
+/**
+ * An ISO time as the viewer's short local form: "Dec 1, 12:30 AM", or the clock time alone ("12:30 AM") when it is on
+ * the local day of `now`; the text itself when it is not a time. The full time goes in a title (`localDateTime`).
+ */
+export function localShortDateTime(at: string, now: number): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return at;
+  const today = new Date(now);
+  const sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
+  if (sameDay) return localClock(at);
+  return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d);
+}
+
+/** A UTC calendar day ("2026-11-01") as a short date ("Nov 1"), the same in every time zone; the text itself when it is not one. */
+export function utcDayShort(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", timeZone: "UTC" }).format(d) : day;
+}
+
 /** A whole number grouped by thousands in the active locale ("4,844"). */
 export function groupedInteger(n: number): string {
   return new Intl.NumberFormat(locale(), { maximumFractionDigits: 0 }).format(n);

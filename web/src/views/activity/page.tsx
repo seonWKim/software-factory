@@ -11,7 +11,7 @@ import { KeyValue } from "../../components/ui/key-value.js";
 import { Notice } from "../../components/ui/notice.js";
 import { ErrorNote, Loading } from "../../components/ui/parts.js";
 import { t } from "../../i18n/index.js";
-import { localDateTime, relativeTime } from "../../lib/format.js";
+import { localDateTime, localShortDateTime, relativeTime } from "../../lib/format.js";
 import { LINK_CLASS } from "../../components/ui/link-style.js";
 import { useUrlParam } from "../../lib/url-param.js";
 import { Link, useNavigate } from "../../nav.js";
@@ -45,7 +45,7 @@ function ActionLink({ a }: { a: ActivityAction }) {
 }
 
 /** Open factory alerts, each with a Clear button that dismisses it. */
-function Alerts({ alerts }: { alerts: readonly ActivityAlert[] }) {
+function Alerts({ alerts, now }: { alerts: readonly ActivityAlert[]; now: number }) {
   const client = useQueryClient();
   const token = useApi<Session>(API.session, false).data?.csrf_token ?? null;
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +65,7 @@ function Alerts({ alerts }: { alerts: readonly ActivityAlert[] }) {
         rows={alerts}
         columns={[
           { key: "text", header: t("actors.col.reason") },
-          { key: "created_at", header: t("actors.col.at"), render: (a) => localDateTime(a.created_at) },
+          { key: "created_at", header: t("actors.col.at"), render: (a) => <span title={localDateTime(a.created_at)}>{localShortDateTime(a.created_at, now)}</span> },
           { key: "clear", header: "", render: (a) => <Button size="sm" aria-label={t("actors.clearFor", { text: a.text })} disabled={token === null} onClick={() => void clear(a.alert_id)}>{t("actors.clear")}</Button> },
         ]}
       />
@@ -74,9 +74,9 @@ function Alerts({ alerts }: { alerts: readonly ActivityAlert[] }) {
 }
 
 /** The recent actions of one actor: outcome, reason and a Transcript or log link. */
-function ActionsTable({ actor, days }: { actor: ActivityActor; days: number }) {
+function ActionsTable({ actor, days, now }: { actor: ActivityActor; days: number; now: number }) {
   const columns: Column<ActivityAction>[] = [
-    { key: "at", header: t("actors.col.at"), render: (a) => localDateTime(a.at), className: "whitespace-nowrap" },
+    { key: "at", header: t("actors.col.at"), render: (a) => <span title={localDateTime(a.at)}>{localShortDateTime(a.at, now)}</span>, className: "whitespace-nowrap" },
     { key: "subject", header: t("actors.col.subject") },
     { key: "outcome", header: t("actors.col.outcome") },
     { key: "reason", header: t("actors.col.reason") },
@@ -99,7 +99,7 @@ function ActorDetail({ actor, days, now }: { actor: ActivityActor; days: number;
             { key: "next", term: t("actors.detail.next"), value: when(actor.next_run_at, now, t("actors.noNext")) },
           ]}
         />
-        <ActionsTable actor={actor} days={days} />
+        <ActionsTable actor={actor} days={days} now={now} />
       </div>
     </Card>
   );
@@ -120,7 +120,7 @@ export function ActivityBody({ view, now }: { view: ActivityView; now: number })
   ];
   return (
     <>
-      <Alerts alerts={view.alerts} />
+      <Alerts alerts={view.alerts} now={now} />
       <Card title={t("actors.actors")} label={t("actors.actorsLabel")} count={view.actors.length}>
         <DataTable<ActivityActor>
           label={t("actors.actorsLabel")} empty={t("actors.noActors")} rowKey={(a) => a.actor_id} dataKey
