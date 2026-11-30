@@ -591,6 +591,17 @@ describe("images in the composer", () => {
     expect(within(dialog).getByRole("img", { name: "chart.png" })).toBeTruthy();
   });
 
+  it("a message of yours with an image has Copy but no Edit, even when it is the newest", async () => {
+    page();
+    fireEvent.change(await field(), { target: { value: "What is this chart?" } });
+    fireEvent.change(await picker(), { target: { files: [png("chart.png")] } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    fireEvent.click(sendButton());
+    await screen.findByText("This is a build task.", {}, SLOW);
+    expect(screen.getByRole("button", { name: "Copy your message" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
   it("names a file of another type, one over 5 MB and a sixth image, and sends none of them", async () => {
     page();
     await field();
@@ -701,6 +712,63 @@ describe("Regenerate on the newest reply", () => {
 
   it("is not on a reply opened from Recent that follows no message of yours", () => {
     expect(readFileSync("web/src/views/chat-page.tsx", "utf8")).toContain('chat.said[at - 1]?.who === "you"');
+  });
+});
+
+describe("Edit on your newest message", () => {
+  const edits = () => screen.queryAllByRole("button", { name: "Edit" }) as HTMLButtonElement[];
+
+  it("only your newest message has it, an icon before Copy in its ButtonRow", async () => {
+    page();
+    await ask("First?");
+    await screen.findByText("This is a build task.", {}, SLOW);
+    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
+    await ask("Second?");
+    await screen.findByText("Second answer.", {}, SLOW);
+    expect(edits()).toHaveLength(1);
+    const edit = edits()[0]!;
+    expect(edit.title).toBe("Edit");
+    const copy = screen.getAllByRole("button", { name: "Copy your message" }).at(-1)!;
+    const row = copy.closest("span")?.parentElement;
+    expect(edit.parentElement).toBe(row);
+    expect([...row!.children].indexOf(edit)).toBeLessThan([...row!.children].indexOf(copy.closest("span")!));
+    expect(edit.closest("li")).toBe(screen.getByText("Second?").closest("li"));
+    expect(edit.querySelector("svg")).not.toBeNull();
+  });
+
+  it("puts your message in the composer; Send replaces it and its reply, with replace_last_turn on the session", async () => {
+    page();
+    await ask("First?");
+    await screen.findByText("This is a build task.", {}, SLOW);
+    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
+    await ask("Secnd?");
+    await screen.findByText("Second answer.", {}, SLOW);
+    fireEvent.click(edits()[0]!);
+    await waitFor(async () => expect((await field()).value).toBe("Secnd?"));
+    sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
+    await ask("Second?");
+    await screen.findByText("Better answer.", {}, SLOW);
+    expect(sends[2]?.body).toEqual({ session_id: "cs_1", text: "Second?", replace_last_turn: true });
+    expect(sends.slice(0, 2).map((x) => x.body)).not.toContainEqual(expect.objectContaining({ replace_last_turn: true }));
+    expect(screen.queryByText("Secnd?")).toBeNull();
+    expect(screen.queryByText("Second answer.")).toBeNull();
+    expect(screen.getAllByText("Second?")).toHaveLength(1);
+    expect(screen.getByText("First?")).toBeTruthy();
+    expect((await field()).value).toBe("");
+    expect(edits()).toHaveLength(1);
+  });
+
+  it("is hidden while an answer is pending", async () => {
+    const base = fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (!String(url).includes("/api/v1/chat/send")) return base(url, init);
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    }));
+    page();
+    await ask("Hi");
+    await screen.findByRole("button", { name: "Stop" });
+    expect(screen.getByRole("button", { name: "Copy your message" })).toBeTruthy();
+    expect(edits()).toHaveLength(0);
   });
 });
 

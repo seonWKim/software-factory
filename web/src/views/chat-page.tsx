@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, RotateCw } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { API, type Session, useApi } from "../api.js";
 import { chatSend, chatTurns, itemsList } from "../api/generated.js";
@@ -20,10 +20,10 @@ import { AttachImages, ComposerTray, type SentImage, SentImages, pastedImages, u
 // it. It reads and writes through the generated typed client (web/src/api/generated.ts) only.
 
 /**
- * One message: yours (its images, and the error of its send, if it failed) or the chat's reply (with a note naming any
- * image that was not sent).
+ * One message: yours (its images, the error of its send, if it failed, and `replace` when it was sent by Edit to replace
+ * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
  */
-type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string } | { id: number; who: "chat"; text: string; note?: string };
+type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; replace?: true } | { id: number; who: "chat"; text: string; note?: string };
 
 interface Conversation {
   said: Said[];
@@ -32,6 +32,8 @@ interface Conversation {
   draft?: string;
   /** The send on its way: its AbortController (Stop) and when it started (the elapsed line). */
   pending?: { controller: AbortController; startedAt: number } | undefined;
+  /** Edit: your message whose text is in the composer, and whether its Send replaces the server's newest turn. */
+  editing?: { id: number; replace: boolean } | undefined;
 }
 
 const EMPTY: Conversation = { said: [] };
@@ -199,9 +201,18 @@ export function ChatPage() {
     el.style.overflowY = el.scrollHeight + 2 > max ? "auto" : "hidden";
   }, [text]);
 
-  /** Sends `message` and its `images` (a new one, or the failed message `retry` again) and adds the reply or the error under it. */
-  const send = async (message: string, images: SentImage[], retry?: number) => {
-    if ((message === "" && images.length === 0) || token === undefined || client.getQueryData<Conversation>(KEY)?.pending) return;
+  /**
+   * Sends `message` and its `images` (a new one, or the failed message `retry` again) and adds the reply or the error
+   * under it. With `edit`, `retry` is your newest message: `message` replaces it, everything after it is dropped, and
+   * chat.send replaces the server's newest turn when `edit.replace` is set (or a failed Edit's Try again).
+   */
+  const send = async (message: string, images: SentImage[], retry?: number, edit?: { replace: boolean }) => {
+    const cached = client.getQueryData<Conversation>(KEY);
+    if ((message === "" && images.length === 0) || token === undefined || cached?.pending) return;
+    const at = retry === undefined ? -1 : (cached?.said ?? []).findIndex((m) => m.id === retry && m.who === "you");
+    if (edit && at < 0) return;
+    const before = cached?.said[at];
+    const replace = edit?.replace ?? (before?.who === "you" && before.error !== undefined && before.replace === true);
     const id = retry ?? Date.now();
     follow.current = true;
     const controller = new AbortController();
@@ -212,12 +223,14 @@ export function ChatPage() {
     };
     update((c) => ({
       ...c,
-      // A new message empties the draft in the same update; a retry leaves what is being typed.
-      ...(retry === undefined && { draft: "" }),
+      // A new message or an Edit empties the draft in the same update; a retry leaves what is being typed.
+      ...((retry === undefined || edit) && { draft: "", editing: undefined }),
       pending: { controller, startedAt: Date.now() },
       said: retry === undefined
         ? [...c.said, { id, who: "you", text: message, ...(images.length > 0 && { images }) }]
-        : c.said.map((m) => (m.id === retry && m.who === "you" ? { id, who: "you", text: m.text, ...(m.images && { images: m.images }) } : m)),
+        : edit
+          ? [...c.said.slice(0, at), { id, who: "you", text: message, ...(replace && { replace: true }) }]
+          : c.said.map((m) => (m.id === retry && m.who === "you" ? { id, who: "you", text: m.text, ...(m.images && { images: m.images }), ...(m.replace && { replace: true }) } : m)),
     }));
     const fail = (error: string) => settle((c) => ({ ...c, said: c.said.map((m) => (m.id === id && m.who === "you" ? { ...m, error } : m)) }));
     try {
@@ -233,6 +246,7 @@ export function ChatPage() {
           ...(sessionId === undefined ? {} : { session_id: sessionId }),
           text: message === "" ? message : `${context}${message}`,
           ...(images.length > 0 && { images: images.map(({ name, data }) => ({ name, data })) }),
+          ...(replace && { replace_last_turn: true }),
         },
         signal,
       );
@@ -267,7 +281,18 @@ export function ChatPage() {
     if (!canSend) return;
     const message = text.trim();
     typed.current = null;
-    void send(message, composer.take());
+    const editing = chat.editing;
+    void (editing === undefined ? send(message, composer.take()) : send(message, [], editing.id, editing));
+  };
+
+  /**
+   * Edit: your newest message's text in the composer; Send then replaces it and its reply (send's retry branch). A
+   * message the server stored (no error), or a failed Edit, replaces the server's newest turn; a failed new message does not.
+   */
+  const edit = (m: Extract<Said, { who: "you" }>) => {
+    putText(m.text);
+    update((c) => ({ ...c, editing: { id: m.id, replace: m.error === undefined || m.replace === true } }));
+    field.current?.focus();
   };
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -304,6 +329,7 @@ export function ChatPage() {
   };
 
   const empty = chat.said.length === 0;
+  const newestYours = chat.said.findLastIndex((m) => m.who === "you");
   return (
     <div data-page-fill className="mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
@@ -351,7 +377,17 @@ export function ChatPage() {
                     {m.text}
                   </p>
                   )}
-                  {m.text !== "" && <ButtonRow><CopyIcon value={m.text} what={t("chat.copyYours")} /></ButtonRow>}
+                  {m.text !== "" && (
+                    <ButtonRow>
+                      {/* Edit: your newest message with text and no images, while no answer is pending. */}
+                      {at === newestYours && !m.images && chat.pending === undefined && (
+                        <Button type="button" variant="ghost" size="icon" aria-label={t("chat.edit")} title={t("chat.edit")} onClick={() => edit(m)}>
+                          <Pencil aria-hidden className="size-4" />
+                        </Button>
+                      )}
+                      <CopyIcon value={m.text} what={t("chat.copyYours")} />
+                    </ButtonRow>
+                  )}
                 </li>
                 {/*
                   A failed send reads as the chat's turn: where its answer would be, at the left. The text may hold one long
@@ -417,6 +453,8 @@ export function ChatPage() {
             onChange={(e) => {
               typed.current = e.target.value;
               setText(e.target.value);
+              // An emptied composer ends an Edit: the next Send is a new message.
+              if (e.target.value === "" && chat.editing !== undefined) update((c) => ({ ...c, editing: undefined }));
             }}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
