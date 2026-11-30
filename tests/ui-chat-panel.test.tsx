@@ -91,7 +91,8 @@ describe("New chat", () => {
       calls.push(`${u.pathname}${u.search}`);
       if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
       if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") {
-        sends.push(JSON.parse(String(init.body)));
+        const { stream: _stream, ...body } = JSON.parse(String(init.body)) as { stream?: boolean; session_id?: string; text: string };
+        sends.push(body);
         return json(200, { turn_id: "ct_n", session_id: "cs_new", outcome: "answered", reply: "Fine." });
       }
       return json(404, { error: "Not found." });
@@ -149,11 +150,10 @@ describe("New chat", () => {
     expect(readFileSync("src/api/capabilities/chat.ts", "utf8")).toContain("withoutContext(");
   });
 
-  it("leaves the Chat Card's key and limit alone; the page reads chat.turns only for the phase, and never chat.transcript", () => {
+  it("leaves the Chat Card's key and limit alone; the page reads neither chat.turns nor chat.transcript", () => {
     const page = readFileSync("web/src/views/chat-page.tsx", "utf8");
     expect(page).not.toMatch(/chatTranscript/);
-    expect(page.match(/chatTurns\(/g)).toEqual(["chatTurns("]);
-    expect(page).toContain('queryKey: ["chat", "turns", "phase"], queryFn: () => chatTurns({ limit: 1 })');
+    expect(page).not.toMatch(/chatTurns|"phase"/);
     expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
   });
 });
