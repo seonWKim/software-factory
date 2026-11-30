@@ -2,8 +2,7 @@
 // and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 
-import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, runChecks, runKey } from "../../../core/local-merge.js";
-import { missingToolchain } from "../../../core/checks.js";
+import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, missingToolchain, runChecks, runKey } from "../../../core/local-merge.js";
 import { touchesUi } from "../../../shared/screenshots.js";
 import { failingTestNames } from "../../../worker/index.js";
 import { AUTO, SYSTEM } from "../support.js";
@@ -86,7 +85,7 @@ async function checkTip(c: Ctx, where: string): Promise<Round> {
         env: { ...c.k.d.check_env }, timeout_ms: c.k.cfg.run_timeout_ms, signal: new AbortController().signal, redact: [],
       });
       if (!round.failed) return { tip, failed: null, command: null, how: null };
-      // Named as core/checks.ts commandText names a folder entry.
+      // Named as core/checks.ts commandText names a folder entry; this unit reaches core only through core/local-merge.js.
       const { dir } = round.failed;
       const command = `${round.failed.command.join(" ")}${dir === undefined ? "" : ` (in ${dir}/)`}`;
       const missing = missingToolchain(round.failed.tail);
