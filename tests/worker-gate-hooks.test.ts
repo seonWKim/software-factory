@@ -11,6 +11,7 @@ import { SqlHookAudit } from "../src/runtime/index.js";
 import { HOOK_REFUSED, Worker } from "../src/worker/runner.js";
 import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT, cleanScanner, config, prompts } from "./helpers/fakes/config.js";
+import { markGenerated } from "./helpers/gate-hooks-fixture.js";
 import { pipeline } from "./helpers/harness.js";
 
 // The gate hooks (design §4 Pre-push gates, issue #302): the worker gives the implement run's main and fix steps
@@ -437,5 +438,41 @@ describe("worker: pack checks in the implement run", () => {
     const c = await size.submit();
     await size.step();
     expect((await size.runs(c, "implement"))[0]!.outcome).toMatchObject({ status: "failed", error_code: "diff_too_large" });
+  });
+});
+
+describe("worker: the pre-push size gate and generated files", () => {
+  const cfg = { settings: { ...config.settings, projects: { [PROJECT.key]: { max_diff_lines: 5000, max_diff_files: 80 } } } };
+  const gen = ".github/workflows/openapi.json";
+
+  async function run(hand: number, generated: string[]) {
+    const f = await pipeline({ config: cfg });
+    f.sandbox.changedFiles = [".github/workflows/hand.yml", gen];
+    f.sandbox.numstat = `${hand}\t0\t.github/workflows/hand.yml\0` + `3000\t0\t${gen}\0`;
+    markGenerated(f.sandbox, generated);
+    const item = await f.submit();
+    await f.step();
+    return { f, outcome: (await f.runs(item, "implement"))[0]!.outcome! };
+  }
+
+  it("4000 hand-written lines plus 3000 in a file the base marks generated pass the 5000-line gate", async () => {
+    const { f, outcome } = await run(4000, [gen]);
+    expect(outcome).toMatchObject({ status: "succeeded" });
+    expect(f.sandbox.gitCalls.some((c) => c.includes("check-attr -z --source=basesha linguist-generated --") && c.includes(gen))).toBe(true);
+  });
+
+  it("the same diff with the 3000 lines in a file that is not generated fails with diff_too_large", async () => {
+    const { outcome } = await run(4000, []);
+    expect(outcome).toMatchObject({ status: "failed", error_code: "diff_too_large" });
+    if (outcome.status !== "failed") throw new Error("not failed");
+    expect(outcome.detail).toContain("7000 lines (limit max_diff_lines = 5000)");
+  });
+
+  it("an over-limit diff names the generated files it left out", async () => {
+    const { outcome } = await run(5001, [gen]);
+    expect(outcome).toMatchObject({ status: "failed", error_code: "diff_too_large" });
+    if (outcome.status !== "failed") throw new Error("not failed");
+    expect(outcome.detail).toContain("5001 lines (limit max_diff_lines = 5000)");
+    expect(outcome.detail).toContain(`not counting 1 generated files (${gen})`);
   });
 });

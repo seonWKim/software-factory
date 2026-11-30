@@ -91,6 +91,20 @@ interface Agent {
   stop(): Promise<string | null>;
 }
 
+/** A fake `git check-attr -z linguist-generated -- <paths>` reply for `cmd`: `set` for the paths in `generated`. */
+export function checkAttrOut(cmd: readonly string[], generated: readonly string[]): string {
+  return cmd.slice(cmd.indexOf("--") + 1).map((p) => `${p}\0linguist-generated\0${generated.includes(p) ? "set" : "unspecified"}\0`).join("");
+}
+
+/** Makes `sandbox`'s `git check-attr` report `generated` as the base's linguist-generated files; other calls go through. */
+export function markGenerated(sandbox: Pick<Sandbox, "exec">, generated: readonly string[]): void {
+  const exec = sandbox.exec.bind(sandbox);
+  sandbox.exec = async (h, cmd, o) => {
+    const r = await exec(h, cmd, o);
+    return cmd[0] === "git" && cmd.includes("check-attr") ? { ...r, exit_code: 0, stdout: checkAttrOut(cmd, generated) } : r;
+  };
+}
+
 class GateSandbox implements Sandbox {
   async updateBase(): Promise<string> {
     return "base";
@@ -98,6 +112,8 @@ class GateSandbox implements Sandbox {
   /** `git rev-list` output by argument line; default: none. */
   revLists: Record<string, string> = {};
   numstat = "";
+  /** The paths `git check-attr` reports `linguist-generated: set` for (the base's generated marks). */
+  generated: string[] = [];
   /** What test selection reads: the changed files, the tracked files and `git grep`'s import lines (each `path\0line`). */
   changed: string[] = [];
   tracked: string[] = [];
@@ -170,6 +186,9 @@ class GateSandbox implements Sandbox {
       const args = cmd.slice(1).join(" ");
       if (args.startsWith("rev-list")) return res(0, this.revLists[args] ?? "");
       if (args.startsWith("diff --numstat")) return res(0, this.numstat);
+      if (args.includes("check-attr")) {
+        return res(0, checkAttrOut(cmd, this.generated));
+      }
       if (args.startsWith("diff --name-only")) return res(0, this.changed.map((p) => `${p}\0`).join(""));
       if (args.startsWith("ls-files")) return res(0, this.tracked.map((p) => `${p}\0`).join(""));
       if (args.startsWith("grep")) return res(this.imports.length > 0 ? 0 : 1, this.imports.join("\n"));

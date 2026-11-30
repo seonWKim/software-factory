@@ -3,6 +3,7 @@ import { DIFF_CHECK_MS } from "../src/worker/index.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
 import { PROJECT, config, waitFor } from "./helpers/fakes/config.js";
+import { markGenerated } from "./helpers/gate-hooks-fixture.js";
 import { pipeline } from "./helpers/harness.js";
 
 // The implement run's diff budget (design §4 Pre-push gates, issue #217): the prompt states the item's project's
@@ -123,5 +124,35 @@ describe("implement diff budget", () => {
     expect(f.sandbox.gitCalls.some((c) => c.startsWith("init --bare"))).toBe(true);
     // The folder is removed after the read.
     expect(f.sandbox.commands.some((c) => c.startsWith("rm -rf -- ") && c.endsWith(env.GIT_DIR!))).toBe(true);
+  });
+
+  describe("generated files (the base's linguist-generated marks)", () => {
+    const numstat = `4000\t0\t.github/workflows/hand.yml\0` + `3000\t0\t.github/workflows/openapi.json\0`;
+    const cfg = { settings: { ...config.settings, projects: { [PROJECT.key]: { max_diff_lines: 5000, max_diff_files: 80 } } } };
+
+    it("4000 hand-written lines plus 3000 generated ones stay within 5000: the watch does not stop the run", async () => {
+      const f = await harness(numstat, cfg);
+      markGenerated(f.sandbox, [".github/workflows/openapi.json"]);
+      const it0 = await f.submit();
+      await f.step();
+      expect(f.runner.aborted).toHaveLength(0);
+      expect((await f.runs(it0, "implement"))[0]!.outcome).toMatchObject({ status: "succeeded" });
+      // The mid-run read asks the base commit for the marks, in its own git folder as the diff.
+      const i = f.sandbox.gitCalls.findIndex((c) => c.includes("check-attr -z --source=basesha linguist-generated"));
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(f.sandbox.gitEnvs[i]!.GIT_DIR).not.toBe("/repo/.git");
+    });
+
+    it("the same diff with the 3000 lines in a file that is not generated stops the run with diff_too_large", async () => {
+      const f = await harness(numstat, cfg);
+      markGenerated(f.sandbox, []);
+      const it0 = await f.submit();
+      await f.step();
+      expect(f.runner.aborted.map((s) => s.role)).toEqual(["implement"]);
+      const outcome = (await f.runs(it0, "implement"))[0]!.outcome!;
+      expect(outcome).toMatchObject({ status: "failed", error_code: "diff_too_large" });
+      if (outcome.status !== "failed") throw new Error("not failed");
+      expect(outcome.detail).toContain("7000 lines (limit max_diff_lines = 5000)");
+    });
   });
 });

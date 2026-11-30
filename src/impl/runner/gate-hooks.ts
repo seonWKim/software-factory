@@ -2,7 +2,7 @@
 // and fix steps the runner writes a per-run hook folder into its harness config dir (outside the workdir): the
 // hook script, the spec file it reads and the block record. Claude Code runs the script on PreToolUse (Edit,
 // Write) and on Stop; the script forwards the event over a local socket to this module in the runner's process,
-// which answers with the worker's own rules (isCovered, runCommits, diffStat and sizeDetail, runChecks) and the
+// which answers with the worker's own rules (isCovered, runCommits, diffGates' size gate, runChecks) and the
 // egress scanner. Advisory only: a hook that crashes, times out or cannot reach the host allows, and the worker's
 // gates still decide. A Stop check that runs out its own limit (the spec's stop_check_ms) also allows, and the runner then fails
 // the run with `stop_check_timed_out`. With `selection` the Stop check narrows the test command as the check before
@@ -13,7 +13,7 @@ import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/pr
 import type { Socket } from "node:net";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { commandText, ranEntry, runChecks, selectedChecks } from "../../core/checks.js";
-import { diffStat, overSizeLimit, sizeDetail } from "../../core/diff-gate.js";
+import { diffGates } from "../../core/pre-push.js";
 import { isCovered } from "../../core/policy.js";
 import { NO_COMMITS_DETAIL, TRUSTED_GIT_ENV, fenced, runCommits } from "../../worker/index.js";
 import type { GateEntry } from "../../core/config.js";
@@ -283,9 +283,10 @@ export async function gateAnswerer(o: GateHooksOptions, signal: AbortSignal): Pr
       return stopBlock("no_commits", `no commits yet: commit your work, or answer \`already_done\` naming the passing checks if the work is already on the base. ${NO_COMMITS_DETAIL} since this run started, and without either the factory fails the run with \`no_commits\`.`);
     }
     at("diff_too_large");
-    const stat = diffStat(await git(["diff", "--numstat", "-z", "-M", `${g.base_sha}...HEAD`], sig));
-    if (overSizeLimit(stat, g.limits)) {
-      return stopBlock("diff_too_large", `${sizeDetail(stat, g.limits)}, so the factory would fail the run with \`diff_too_large\`. Make the committed change smaller, then finish.`);
+    // The size gate alone: the floor check has no send-back.
+    const { size } = await diffGates((args) => git(args, sig), g.base_sha, { tier: null }, { ...g.limits, floors: [] });
+    if (size) {
+      return stopBlock("diff_too_large", `${size}, so the factory would fail the run with \`diff_too_large\`. Make the committed change smaller, then finish.`);
     }
     // The test command narrowed as the check before push narrows it (design §4); its log line goes back on the result.
     const commands = g.selection

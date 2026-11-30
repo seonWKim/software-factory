@@ -1,7 +1,7 @@
 // The implement run's diff budget, WIP and bundle handling: the mid-run diff check, keeping a stopped or paused
 // run's commits (wip branch, bundle), the preflight and a retry's resume from its wip branch. Split out of
 // implement.run.ts so parallel items that change different parts of the run do not share one file.
-import { type DiffStat, diffStat, overSizeLimit, sizeDetail, PREFLIGHT_FAILED, wipBranchFor, errorText, type Run, type RunResume, type WipRef, type WorkItem, type SandboxHandle, PREFLIGHT, type ToolCallContext } from "./legacy-imports.js";
+import { type DiffStat, diffGates, overSizeLimit, sizeDetail, PREFLIGHT_FAILED, wipBranchFor, errorText, type Run, type RunResume, type WipRef, type WorkItem, type SandboxHandle, PREFLIGHT, type ToolCallContext } from "./legacy-imports.js";
 import { type ContinueWip, DIFF_CHECK_MS, NO_HOOKS, PAUSE_NEXT_STEPS, RunFailure, RunPaused, WIP_TEXT_CHARS, baseRefspec, gitIdentity, hasTool } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { fetchBundle, saveBundle } from "../../bundle.js";
@@ -44,7 +44,7 @@ export async function watchDiff(w: Worker, run: Run, handle: SandboxHandle, base
   await w.every("diff-watch", DIFF_CHECK_MS, ended, async (t) => {
     // The first tick is the agent step's start: the first check comes one DIFF_CHECK_MS later.
     if (!t.due) return;
-    const stat = await branchDiff(w, handle, baseSha, dirs).catch((err: unknown) => {
+    const stat = await branchDiff(w, handle, baseSha, dirs, b.limits).catch((err: unknown) => {
       w.d.log.warn("mid-run diff check failed; trying again", { run_id: run.id, error: errorText(err) });
       return null;
     });
@@ -61,9 +61,10 @@ export async function watchDiff(w: Worker, run: Run, handle: SandboxHandle, base
  * The branch diff while the agent may still be writing its git folder: HEAD is read through the trusted env, then
  * the diff runs in an empty git folder the worker makes for it, reading only the run's objects. No repository,
  * global or system config is read there, and hooks are off, so nothing the agent wrote into its `.git` (diff
- * drivers, textconv, includes, hooks) changes the counts. The folder is removed after the read.
+ * drivers, textconv, includes, hooks, info/attributes) changes the counts; the generated marks come from the base
+ * commit's `.gitattributes` (`diffGates`). The folder is removed after the read.
  */
-async function branchDiff(w: Worker, handle: SandboxHandle, baseSha: string, dirs: string): Promise<DiffStat> {
+async function branchDiff(w: Worker, handle: SandboxHandle, baseSha: string, dirs: string, limits: DiffBudget["limits"]): Promise<DiffStat> {
   const head = (await w.git(handle, ["rev-parse", "--verify", "--end-of-options", "HEAD^{commit}"])).trim();
   const made = await w.d.sandbox.exec(handle, ["mktemp", "-d"], { env: w.d.toolEnv });
   const dir = made.stdout.trim();
@@ -71,12 +72,9 @@ async function branchDiff(w: Worker, handle: SandboxHandle, baseSha: string, dir
   const isolated = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
   try {
     await w.gitWith(handle, ["init", "--bare", "--quiet", "--template=", dir], isolated);
-    const numstat = await w.gitWith(handle, ["diff", "--numstat", "-z", "-M", `${baseSha}...${head}`], {
-      ...isolated,
-      GIT_DIR: dir,
-      GIT_OBJECT_DIRECTORY: `${dirs.split("\n").at(-1)}/objects`,
-    });
-    return diffStat(numstat);
+    const env = { ...isolated, GIT_DIR: dir, GIT_OBJECT_DIRECTORY: `${dirs.split("\n").at(-1)}/objects` };
+    // The pre-push size gate's count (generated files left out); the floors are the post-sync gate's.
+    return (await diffGates((args) => w.gitWith(handle, args, env), baseSha, { tier: null }, { ...limits, floors: [] }, head)).stat;
   } finally {
     await w.d.sandbox.exec(handle, ["rm", "-rf", "--", dir], { env: w.d.toolEnv }).catch(() => undefined);
   }
