@@ -51,7 +51,9 @@ beforeEach(() => {
     fetched.push(`${init?.method ?? "GET"} ${u.pathname}`);
     if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: TOKEN, commands_enabled: true, actor: "local:owner", actor_source: "environment" });
     if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") {
-      sends.push({ token: new Headers(init.headers).get("x-csrf-token"), body: JSON.parse(String(init.body)) });
+      const { stream, ...body } = JSON.parse(String(init.body)) as { stream?: boolean };
+      expect(stream).toBe(true);
+      sends.push({ token: new Headers(init.headers).get("x-csrf-token"), body: body as (typeof sends)[number]["body"] });
       return json(sendStatus, sendBody);
     }
     if (u.pathname === "/api/v1/chat/turns") return json(200, { turns });
@@ -290,40 +292,85 @@ describe("Stop and the elapsed line", () => {
     }
   });
 
-  it("reads the newest running turn's phase once a second while pending and shows its words, with no ID or tool name", async () => {
+  /** A chat.send answering ndjson: `pieces` as text events, then (when `finish`) the done event; the stream stays open otherwise. */
+  const streamed = (pieces: string[], finish: boolean) => {
+    const base = fetch;
+    let push: (line: object) => void = () => {};
+    let close: () => void = () => {};
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (!String(url).includes("/api/v1/chat/send")) return base(url, init);
+      const enc = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          push = (line) => c.enqueue(enc.encode(`${JSON.stringify(line)}\n`));
+          close = () => c.close();
+          for (const text of pieces) push({ type: "text", text });
+          if (finish) {
+            push({ type: "done", answer: { turn_id: "ct_s", session_id: "cs_s", outcome: "answered", reply: pieces.join("") } });
+            c.close();
+          }
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } }));
+    }));
+    return { push: (text: string) => push({ type: "text", text }), close: () => close() };
+  };
+  const startSend = async () => {
+    page();
+    fireEvent.change(await field(), { target: { value: "Hi" } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    fireEvent.click(sendButton());
+  };
+
+  it("shows the streamed text in the pending message, dots only until the first text, and no chat.turns read", async () => {
+    const { push } = streamed([], false);
+    await startSend();
+    const stopBtn = await screen.findByRole("button", { name: "Stop" });
+    const line = stopBtn.parentElement!.querySelector("p")!;
+    expect(line.textContent).toBe("Answering…");
+    expect(screen.queryByText("Hello")).toBeNull();
+    push("Hello");
+    await screen.findByText("Hello", {}, SLOW);
+    push(" there");
+    await screen.findByText("Hello there", {}, SLOW);
+    expect(line.textContent).toBe("Writing the answer…");
+    expect(fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toEqual([]);
+  });
+
+  it("counts the seconds after the writing words from 5 s on", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     try {
-      hang();
-      turns = [{ turn_id: "ct_run", session_id: "cs_run", status: "running", phase: "writing", reason: null, created_at: AT, finished_at: null }];
-      page();
-      const box = await field();
-      fireEvent.change(box, { target: { value: "Hi" } });
-      await waitFor(() => expect(sendButton().disabled).toBe(false));
-      fireEvent.click(sendButton());
+      streamed(["Part"], false);
+      await startSend();
       const line = (await screen.findByRole("button", { name: "Stop" })).parentElement!.querySelector("p")!;
-      await waitFor(() => expect(line.textContent).toBe("Writing the answer…"), SLOW);
-      const asked = () => (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/api/v1/chat/turns"));
-      expect(asked().every((u) => u.includes("limit=1"))).toBe(true);
-      const before = asked().length;
-      turns = [{ ...turns[0]!, phase: "reading" }];
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(asked().length).toBeGreaterThan(before);
-      await waitFor(() => expect(line.textContent).toBe("Reading your data…"), SLOW);
-      turns = [{ ...turns[0]!, phase: "adding_task" }];
-      await vi.advanceTimersByTimeAsync(11_000);
-      await waitFor(() => expect(line.textContent).toBe("Adding a task… 12 s"), SLOW);
-      // A turn that is not running, or a phase outside the list, shows the plain words.
-      turns = [{ ...turns[0]!, status: "answered", phase: "adding_task" }];
-      await vi.advanceTimersByTimeAsync(1_000);
-      await waitFor(() => expect(line.textContent).toBe("Answering… 13 s"), SLOW);
-      turns = [{ ...turns[0]!, status: "running", phase: "call_feature" }];
-      await vi.advanceTimersByTimeAsync(1_000);
-      await waitFor(() => expect(line.textContent).toBe("Answering… 14 s"), SLOW);
-      const shown = document.body.textContent ?? "";
-      for (const raw of ["ct_run", "cs_run", "call_feature", "adding_task", ITEM]) expect(shown).not.toContain(raw);
+      await screen.findByText("Part", {}, SLOW);
+      expect(line.textContent).toBe("Writing the answer…");
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(line.textContent).toBe("Writing the answer… 12 s");
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("Stop keeps the text that arrived as the chat's reply, with no Stopped line, and later text is not shown", async () => {
+    const { push } = streamed(["Half an answer"], false);
+    await startSend();
+    await screen.findByText("Half an answer", {}, SLOW);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(), SLOW);
+    expect(screen.getByText("Half an answer")).toBeTruthy();
+    expect(screen.queryByText(/^Stopped\./)).toBeNull();
+    push(" and more");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/and more/)).toBeNull();
+  });
+
+  it("a finished stream shows the done answer once, replacing the pending text", async () => {
+    streamed(["Whole ", "answer"], true);
+    await startSend();
+    await screen.findByText("Whole answer", {}, SLOW);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(), SLOW);
+    expect(screen.getAllByText("Whole answer")).toHaveLength(1);
   });
 });
 
@@ -780,7 +827,14 @@ describe("the typed client only", () => {
       expect(source).not.toMatch(/XMLHttpRequest|postJson|getJson/);
       expect(source).toContain('from "../api/generated.js"');
     }
-    for (const name of ["chatSend", "chatTurns", "chatTranscript"]) expect(sources.join("\n")).toContain(name);
+    for (const name of ["chatSendStream", "chatTurns", "chatTranscript"]) expect(sources.join("\n")).toContain(name);
+  });
+
+  it("the Chat page sends through chatSendStream and writes no fetch, no phase poll", () => {
+    const source = readFileSync("web/src/views/chat-page.tsx", "utf8");
+    expect(source).not.toMatch(/\bfetch\b/);
+    expect(source).toContain("chatSendStream");
+    expect(source).not.toMatch(/PHASE_POLL_MS|refetchInterval|chatTurns|"phase"/);
   });
 
   it("names no ID field in its texts", () => {
