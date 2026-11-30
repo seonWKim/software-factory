@@ -283,7 +283,7 @@ describe("Plugins stored listing and the UI server", () => {
     }
   });
 
-  it("the server: a successful write returns at once, marks both stale and refreshes them; a refused one does not", async () => {
+  it("the server: a successful write returns at once, marks Health stale and refreshes Plugins; a refused one does not", async () => {
     const clock = new FakeClock("2026-11-19T10:00:00.000Z");
     const g = held<Check[]>(() => []);
     g.state.hold = false;
@@ -309,7 +309,8 @@ describe("Plugins stored listing and the UI server", () => {
       listing.hold = true;
       clock.advance(1_000);
       expect((await fetch(`${base}/api/v1/settings`, { method: "POST", headers, body })).status).toBe(200);
-      expect([g.state.runs, listing.calls]).toEqual([2, 2]);
+      // Plugins refreshed at once; Health only marked stale.
+      expect([g.state.runs, listing.calls]).toEqual([1, 2]);
       // The old list and its as-of time while the refresh is held.
       expect(await (await fetch(`${base}/api/v1/plugins`)).json()).toMatchObject({ as_of: before.as_of, refreshing: true });
       listing.release();

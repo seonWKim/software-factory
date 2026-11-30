@@ -147,7 +147,8 @@ export interface UiServer {
 /** Listens on 127.0.0.1:`port` (0 picks a free port). */
 export async function startUi(d: ServerDeps, port: number): Promise<UiServer> {
   // The Health and Plugins reads answer from their stored results, refreshed in the background when a read finds them
-  // older than their interval, and at once after each successful write (design 09-health, 2026-11-19). No timer.
+  // older than their interval or marked stale by a successful write; a write starts a Plugins refresh at once, Health's
+  // only on its next read (design 09-health). No timer.
   d.health.serveStored();
   const plugins = servePluginsStored(d);
   const refreshAll = () => {

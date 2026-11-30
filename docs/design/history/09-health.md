@@ -1,5 +1,6 @@
 # 09-health
 
+- **A write also started the next Health run at once** (until 2026-11-30, the lazy write decision at the top). Before: after a successful write the UI server marked the stored report stale and also started a background run, so every write ran the full check set whether or not anyone opened Health. Now a write only marks it stale; the next read starts the run.
 - **Overview held Claim pauses and Checks only** (until 2026-11-30, the Chat check card decision at the top). Before: `HEALTH_TABS.overview` was `["pauses", "checks"]`, so the failed chat check's "Open Health" link opened an Overview that never named the chat check.
 - **Health's header linked the Activity page** (2026-11-26 until 2026-11-27, the Activity tab decision at the top). Before: `HealthPage`'s `PageHeader` had an Activity link to `/app/activity`, a separate page, and every actor other than Schedules linked back to Health from its About card.
 - **Health had no link to Activity** (until 2026-11-26, the Activity link decision at the top). Before: the Activity page had no route and Health linked nothing to it.
