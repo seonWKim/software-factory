@@ -42,6 +42,18 @@ function checkSources(d: Pick<ControllerDeps, "source" | "sources">): readonly S
 
 type Store = ControllerDeps["store"];
 type LogFields = NonNullable<Parameters<ControllerDeps["log"]["warn"]>[1]>;
+/** Settings audit rows read to find the newest mode change: far more than the mode changes between two stops. */
+const MODE_CHANGES_READ = 500;
+/** One settings audit row, as the store lists it. */
+type SettingChange = Awaited<ReturnType<Store["listSettingChanges"]>>[number];
+
+/**
+ * The newest `mode` change (design 03-risk), at `level` ("" global) when one is given, else at any level; null when
+ * none is found. The one lookup the kernel, the local-merge unit, the red-main code and the alarms page use.
+ */
+export async function newestModeChange(store: Pick<Store, "listSettingChanges">, level?: string): Promise<SettingChange | null> {
+  return (await store.listSettingChanges(MODE_CHANGES_READ)).find((c) => c.key === "mode" && (level === undefined || c.project === level)) ?? null;
+}
 
 /** The store reads a pure unit's `load` may use (RFC 0015 §6.2). Each a plain read: none writes or locks. */
 const READS = [
@@ -114,6 +126,13 @@ export type ControllerWrite =
    * mode is manual; while it is still auto (the first stop's settings write failed) it sets manual.
    */
   | { kind: "stop_auto"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number; project: string; level: string; actor: string; mode_change: number | null }
+  /**
+   * Main green again (design 03-risk): the `alert_ids` red_main alerts dismissed by `actor`, with `note` (the passing
+   * check) in the log. With `restore`, the red main's auto-mode stop is undone: the mode is set back to auto at
+   * `level` and the `auto_stopped` alert dismissed, only while `mode_change` is still the newest mode change (a mode
+   * a person set since is left). A second commit dismisses nothing new and finds the mode change no longer newest.
+   */
+  | { kind: "resolve_red_main"; alert_ids: readonly string[]; actor: string; note: string; restore: { level: string; mode_change: number; alert_id: string } | null }
   /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`. */
   | { kind: "alert"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
   /**
@@ -301,6 +320,7 @@ export class Kernel {
       else if (w.kind === "link_delivery") await store.linkDelivery(w.seq);
       else if (w.kind === "cli_mirrored") await store.markCliCommandMirrored(w.key);
       else if (w.kind === "stop_auto") await this.stopAuto(w);
+      else if (w.kind === "resolve_red_main") await this.resolveRedMain(w);
       else if (w.kind === "alert") await store.recordAlert(w.alert, w.dedupe_ms);
       else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal);
       else if (w.kind === "standing_rule") await store.putStandingRule(w.rule);
@@ -402,6 +422,21 @@ export class Kernel {
     await this.d.store.setSettingOverride({ key: "mode", project: w.level, value: JSON.stringify("manual"), actor: w.actor });
     await this.live.refresh();
     this.d.log.warn("auto mode stopped; the mode is manual again", { cause: w.alert.error_code, alert_id: r.created ? r.alert.id : null, mode_change: w.mode_change });
+  }
+
+  private async resolveRedMain(w: Extract<ControllerWrite, { kind: "resolve_red_main" }>): Promise<void> {
+    const { store, log } = this.d;
+    for (const id of w.alert_ids) await store.dismissAlert(id, w.actor as UserId);
+    // Only while the stop is still the newest mode change: a mode a person set since is left as it is.
+    const r = w.restore;
+    let restored = false;
+    if (r !== null && (await newestModeChange(store))?.seq === r.mode_change) {
+      await store.setSettingOverride({ key: "mode", project: r.level, value: JSON.stringify("auto"), actor: w.actor });
+      await store.dismissAlert(r.alert_id, w.actor as UserId);
+      await this.live.refresh();
+      restored = true;
+    }
+    log.info("red main resolved: the checks pass again", { alert_ids: w.alert_ids.join(","), note: w.note, auto_restored: restored });
   }
 
   private async limitAnswer(w: Extract<ControllerWrite, { kind: "coordinator_limit_answer" }>): Promise<void> {
