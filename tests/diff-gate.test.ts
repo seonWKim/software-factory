@@ -12,7 +12,7 @@ function diffLimits(raw: Record<string, unknown>) {
   return { max_diff_lines: s.max_diff_lines, max_diff_files: s.max_diff_files };
 }
 import { DIFF_LIMIT_DEFAULTS, diffStat, floorHits, generatedFromCheckAttr, overSizeLimit, requiredTier, sizeDetail } from "../src/core/diff-gate.js";
-import { branchStat, diffGates } from "../src/core/pre-push.js";
+import { diffGates } from "../src/core/pre-push.js";
 
 const limits = { max_diff_lines: 1500, max_diff_files: 40 };
 /** numstat -z text for plain entries [added, deleted, path]. */
@@ -210,9 +210,8 @@ describe("diffStat on real git output", () => {
     sh("add", "-A");
     sh("commit", "-q", "-m", "change");
 
-    const s = await branchStat(trusted, base);
-    expect(s).toEqual({ lines: 4001, files: 2, paths: [".gitattributes", "gen.json", "hand.ts"], generated: ["gen.json"] });
     const gates = await diffGates(trusted, base, { tier: 1 }, { max_diff_lines: 5000, max_diff_files: 80, floors: [{ prefix: "gen.json", tier: 3 }] });
+    expect(gates.stat).toEqual({ lines: 4001, files: 2, paths: [".gitattributes", "gen.json", "hand.ts"], generated: ["gen.json"] });
     expect(gates.size).toBeNull();
     // Still in the paths the scope gate and the floor check read.
     expect(gates.paths).toContain("gen.json");
