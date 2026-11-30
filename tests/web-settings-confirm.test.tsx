@@ -10,6 +10,10 @@ type Body = { action: "set"; key: string; value: string } | { action: "reset"; k
 
 // Loaded by a specifier the node typecheck skips, as in tests/ui-settings-page.test.tsx.
 const MODULE = "../web/src/views/settings-file-keys.js";
+const EDITOR = "../web/src/views/settings/editor.js";
+const { Editor } = (await import(/* @vite-ignore */ EDITOR)) as {
+  Editor: FunctionComponent<{ row: { key: string; kind: string }; label: string; value: string; token: string }>;
+};
 const { Outcome, useWrite } = (await import(/* @vite-ignore */ MODULE)) as {
   Outcome: FunctionComponent<{ error: string | null; done: string | null }>;
   useWrite: (token: string) => { done: string | null; error: string | null; write: (body: Body) => Promise<boolean> };
@@ -60,5 +64,22 @@ describe("Settings confirmations", () => {
 
   it("a project label save reads plainly", async () => {
     expect(await confirm({ action: "project-label", value: "github.com/o/r" })).toBe("Project label saved.");
+  });
+
+  it("an out-of-range risk level shows a plain sentence, not the CLI refusal", async () => {
+    const refusal = "refused: auto_merge_max_tier must be a whole number from 0 to 3; tier 4 and the gate list never merge automatically";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, error: refusal }), { status: 400, headers: { "content-type": "application/json" } })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(createElement(QueryClientProvider, { client }, createElement(Editor, { row: { key: "auto_merge_max_tier", kind: "number" }, label: "Risk", value: "2", token: "tok" })));
+    const input = screen.getByLabelText("Risk") as HTMLInputElement;
+    expect([input.min, input.max, input.step]).toEqual(["0", "3", "1"]);
+    expect(input.form?.noValidate).toBe(true);
+    fireEvent.change(input, { target: { value: "9" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^Save/ })));
+    const text = (await screen.findByRole("alert")).textContent ?? "";
+    expect(text).toBe("Pick a risk level from 0 to 3. High risk (4) always waits for you.");
+    expect(text).not.toMatch(/[a-z]+_[a-z_]+/);
+    expect(text).not.toMatch(/refused:/);
+    expect(text).not.toMatch(/\btier\b/);
   });
 });

@@ -176,15 +176,16 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
         form
       );
   } else if (row.kind === "number") {
+    const isTier = row.key === "auto_merge_max_tier";
     // A key with no value (`null`: a spend budget left unset) shows an empty field.
     const shown = draft ?? (value === "null" ? "" : value);
     control = (
-      <form className="flex items-center gap-2" onSubmit={(e) => (e.preventDefault(), void save(shown))}>
+      <form className="flex items-center gap-2" noValidate={isTier} onSubmit={(e) => (e.preventDefault(), void save(shown))}>
         {/* step any: a fraction such as 12.50 (a dollar budget) is a valid value; whole-number keys are the server's to check. */}
         <Input
           aria-label={label}
           type="number"
-          step="any"
+          {...(isTier ? { min: 0, max: 3, step: 1 } : { step: "any" })}
           className="w-32 tabular-nums"
           value={shown}
           onChange={(e) => setDraft(e.target.value)}
@@ -209,7 +210,7 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
   return (
     <div>
       {control}
-      <Outcome error={error} done={done} />
+      <Outcome error={error && row.key === "auto_merge_max_tier" ? t("settings.tierRefused") : error} done={done} />
     </div>
   );
 }
