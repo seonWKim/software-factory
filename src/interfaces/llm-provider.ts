@@ -50,9 +50,9 @@ export interface LLMRequest {
   signal?: AbortSignal;
   /**
    * Each piece of the answer's text as the model writes it, in order (design 04-chat-agent); with tools offered, the
-   * pieces of the answer, never of a tool call. The response's `text` is still the whole answer. A provider that does
-   * not stream (openai-compatible, the fallback chain) never calls it. The pieces are unscanned model text: the caller
-   * scans them before they leave the process.
+   * pieces of the answer of a reply that asks for no tool (one that asks for a tool streams nothing). The response's
+   * `text` is still the whole answer. A provider that does not stream (openai-compatible, the fallback chain) never
+   * calls it. The pieces are unscanned model text: the caller scans them before they leave the process.
    */
   onText?: (piece: string) => void;
 }

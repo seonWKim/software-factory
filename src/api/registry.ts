@@ -56,10 +56,23 @@ const isStreamed = (v: unknown): v is Streamed<unknown> => typeof v === "object"
 
 /**
  * The characters of streamed text held back until more text follows or the run ends, so a secret cut across two
- * pieces is scanned whole before any of it is sent: longer than a token the scanner's patterns match (a GitHub token
- * is 40).
+ * pieces is scanned whole before any of it is sent: longer than the part of a token the scanner's patterns need to
+ * match (a GitHub token is 40). A stored secret (the known_secret rule, any length) is covered by `sendable`.
  */
 export const STREAM_HOLD = 64;
+
+/**
+ * How much of the text so far may be sent: all of it at the end; else nothing of its last STREAM_HOLD characters, nor
+ * of its trailing run of non-space characters, however long. A stored secret of any length with no space in it is in
+ * one such run, so none of it is sent before the whole value is there for the scan to match. Not covered: a stored
+ * value longer than STREAM_HOLD with a space in it (the scanner does not name a stored value's length).
+ */
+export function sendable(text: string, end: boolean): number {
+  if (end) return text.length;
+  let word = text.length;
+  while (word > 0 && !/\s/.test(text[word - 1]!)) word--;
+  return Math.min(text.length - STREAM_HOLD, word);
+}
 
 /** One event of a streamed answer: a piece of text, or the done event with the capability's answer (or its refusal's error). */
 export type StreamEvent = { type: "text"; text: string } | { type: "done"; answer: unknown } | { type: "done"; error: string };
@@ -225,7 +238,7 @@ function eventQueue<T>(): { push(e: T): void; end(): void; events: AsyncIterable
 
 /**
  * The text a streamed run writes, scanned before any of it is sent (channel ui, through the Withholder): each piece
- * scans all the text so far, and only what lies more than STREAM_HOLD characters before its end is sent; `end`
+ * scans all the text so far, and only its `sendable` part is sent; `end`
  * scans it once more and sends the tail. A finding sends nothing more.
  */
 function textStream(w: Pick<Withholder, "plain">, push: (e: StreamEvent) => void): TextStream {
@@ -246,7 +259,7 @@ function textStream(w: Pick<Withholder, "plain">, push: (e: StreamEvent) => void
         return;
       }
     }
-    const upto = end ? now.length : now.length - STREAM_HOLD;
+    const upto = sendable(now, end);
     if (upto > sent) {
       push({ type: "text", text: now.slice(sent, upto) });
       sent = upto;

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
-import { API_VERSION, STREAM_HOLD, registryMaxBody } from "../src/api/registry.js";
+import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
 import { MAX_IMAGE_BYTES } from "../src/core/attachments.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -38,13 +38,13 @@ function scripted(steps: Step[], during: () => Promise<void> = async () => {}): 
   };
 }
 
-/** The server's deps with the registry's chat capabilities; `llm` null: no Ask model configured. */
-async function setup(llm: LLMProvider | null) {
+/** The server's deps with the registry's chat capabilities; `llm` null: no Ask model configured; `known`: the stored secret values. */
+async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
   const clock = new FakeClock("2026-11-26T09:00:00.000Z");
   const { store } = await newStore(clock);
   const pauses: UiPauses = { principal: async () => "local:owner@example.com" as UserId, authorize: async () => ({ allow: true }), csrfToken: newCsrfToken(), log: silent };
   const settings = { ask: { llm, log: silent } } as unknown as UiSettings;
-  const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings };
+  const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => known), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings };
   const post = (body: unknown) =>
     respond(d, { method: "POST", url: "/api/v1/chat/send", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body) });
   const send = async (body: unknown) => {
@@ -455,7 +455,8 @@ describe("chat.send with stream: true", () => {
     const it = r.stream![Symbol.asyncIterator]();
     // The first text arrives while the model is still writing: all but the held-back tail.
     const first = JSON.parse((await it.next()).value as string);
-    expect(first).toEqual({ type: "text", text: head.slice(0, head.length - STREAM_HOLD) });
+    expect(first).toEqual({ type: "text", text: head.slice(0, sendable(head, false)) });
+    expect(first.text).not.toBe("");
     expect(llm.returned).toBe(false);
     open();
     const rest = await eventsOf({ [Symbol.asyncIterator]: () => it });
@@ -480,6 +481,16 @@ describe("chat.send with stream: true", () => {
     expect(events.at(-1)).toEqual({ type: "done", answer: expect.objectContaining({ outcome: "refused", reason: "withheld" }) });
     expect(events.at(-1)!.answer).not.toHaveProperty("reply");
     expect(await turns()).toEqual([expect.objectContaining({ status: "refused", reason: "withheld" })]);
+  });
+
+  it("sends no part of a stored secret longer than the held-back tail before the scan sees it whole", async () => {
+    // A 100-character stored value, no pattern rule matches it: only the known_secret rule's exact match finds it.
+    const stored = "Zq7".repeat(33) + "Z";
+    const pieces = ["Your stored token is ", ...Array.from({ length: 10 }, (_, n) => stored.slice(n * 10, n * 10 + 10)), " and that is all."];
+    const { post } = await setup(streaming(pieces, "Nothing to see."), [stored]);
+    const events = await eventsOf((await post({ text: "Tell me.", stream: true })).stream!);
+    expect(JSON.stringify(events)).not.toContain(stored.slice(0, 8));
+    expect(events.at(-1)).toEqual({ type: "done", answer: expect.objectContaining({ outcome: "refused", reason: "withheld" }) });
   });
 
   it("refuses before the stream starts as plain JSON: 503 with no model, 400 for a bad image or an empty message", async () => {

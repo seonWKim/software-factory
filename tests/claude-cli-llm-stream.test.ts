@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ClaudeCliLLMProvider, answerSoFar, textPieces } from "../src/impl/llm/claude-cli-llm-provider.js";
+import { ClaudeCliLLMProvider, replySoFar, textPieces } from "../src/impl/llm/claude-cli-llm-provider.js";
 import type { LLMRequest } from "../src/interfaces/llm-provider.js";
 import type { SecretStore } from "../src/interfaces/secret-store.js";
 
@@ -81,15 +81,43 @@ describe("claude-cli provider with a text callback", () => {
 
   it("with tools offered, streams the structured reply's answer field, never its tool calls", async () => {
     const f = fakeClaude(
-      [start, text("thinking out loud"), json('{"tool_calls":[{"name":"list_features","arguments":{"area":"a\\"b"}}],"ans'), json('wer":"Two '), json("are\\u0020th")],
+      [start, text("thinking out loud"), json('{"tool_calls": [ ],"ans'), json('wer":"Two '), json("are\\u0020th")],
       [json('ere\\n\\"ok\\""}'), result({ result: "", structured_output: { answer: 'Two are there\n"ok"', tool_calls: [] } })],
     );
-    const pieces: string[] = [];
-    const r = await provider(f).complete({ ...REQ, tools: TOOLS, onText: (p) => { pieces.push(p); writeFileSync(f.marker, ""); } });
+    const pieces: { piece: string; cliDone: boolean }[] = [];
+    const r = await provider(f).complete({
+      ...REQ,
+      tools: TOOLS,
+      onText: (piece) => {
+        pieces.push({ piece, cliDone: existsSync(join(f.dir, "waited")) });
+        writeFileSync(f.marker, "");
+      },
+    });
     expect(r).toMatchObject({ text: 'Two are there\n"ok"', stop_reason: "end" });
-    expect(pieces.join("")).toBe('Two are there\n"ok"');
-    expect(pieces[0]).toBe("Two ");
-    expect(pieces.join("")).not.toContain("thinking");
+    expect(pieces.map((p) => p.piece).join("")).toBe('Two are there\n"ok"');
+    expect(pieces[0]).toEqual({ piece: "Two ", cliDone: false });
+    expect(pieces.map((p) => p.piece).join("")).not.toContain("thinking");
+  });
+
+  it("with tools offered, a reply that asks for a tool streams none of its answer", async () => {
+    const f = fakeClaude(
+      [start, json('{"tool_calls":[{"name":"list_features","arguments":{"area":"a\\"b"}}],"answer":"Let me check."}')],
+      [result({ result: "", structured_output: { answer: "Let me check.", tool_calls: [{ name: "list_features", arguments: {} }] } })],
+    );
+    writeFileSync(f.marker, "");
+    const pieces: string[] = [];
+    const r = await provider(f).complete({ ...REQ, tools: TOOLS, onText: (p) => pieces.push(p) });
+    expect(r.tool_calls?.map((c) => c.name)).toEqual(["list_features"]);
+    expect(pieces).toEqual([]);
+  });
+
+  it("puts tool_calls before answer in the reply schema, so a final answer streams as it is written", async () => {
+    const f = fakeClaude([], [result({ result: "", structured_output: { answer: "x", tool_calls: [] } })]);
+    writeFileSync(f.marker, "");
+    await provider(f).complete({ ...REQ, tools: TOOLS, onText: () => {} });
+    const argv = f.argv()[0]!;
+    const schema = JSON.parse(argv[argv.indexOf("--json-schema") + 1]!) as { properties: Record<string, unknown> };
+    expect(Object.keys(schema.properties)).toEqual(["tool_calls", "answer"]);
   });
 
   it("without a callback runs the CLI with json output, as before", async () => {
@@ -105,22 +133,28 @@ describe("claude-cli provider with a text callback", () => {
 });
 
 describe("textPieces and answerSoFar", () => {
-  it("joins lines cut across chunks and starts a new message's answer again", () => {
+  it("joins lines cut across chunks, starts a new message's answer again, and holds an answer written before its tool_calls", () => {
     const pieces: string[] = [];
     const read = textPieces(true, (p) => pieces.push(p));
-    const line = `${json('{"answer":"ab')}\n`;
+    const line = `${json('{"tool_calls":[],"answer":"ab')}\n`;
     read(line.slice(0, 10));
     read(line.slice(10));
-    read(`${start}\n${json('{"answer":"cd"}')}\n`);
+    read(`${start}\n${json('{"answer":"cd",')}\n`);
+    expect(pieces).toEqual(["ab"]);
+    read(`${json('"tool_calls":[]}')}\n`);
     expect(pieces).toEqual(["ab", "cd"]);
   });
 
-  it("reads the top-level answer string as far as it goes", () => {
-    expect(answerSoFar("")).toBe("");
-    expect(answerSoFar('{"answer"')).toBe("");
-    expect(answerSoFar('{"answer": "a\\')).toBe("a");
-    expect(answerSoFar('{"answer": "a\\u00')).toBe("a");
-    expect(answerSoFar('{"x":{"answer":"no"},"answer":"yes')).toBe("yes");
-    expect(answerSoFar('{"x":"answer","answer":"y"}')).toBe("y");
+  it("reads the top-level answer string as far as it goes, and whether tool_calls is empty", () => {
+    expect(replySoFar("")).toEqual({ answer: "", calls: null });
+    expect(replySoFar('{"answer"')).toEqual({ answer: "", calls: null });
+    expect(replySoFar('{"answer": "a\\').answer).toBe("a");
+    expect(replySoFar('{"answer": "a\\u00').answer).toBe("a");
+    expect(replySoFar('{"x":{"answer":"no"},"answer":"yes').answer).toBe("yes");
+    expect(replySoFar('{"x":"answer","answer":"y"}').answer).toBe("y");
+    expect(replySoFar('{"tool_calls": [').calls).toBeNull();
+    expect(replySoFar('{"tool_calls": [ ]').calls).toBe("none");
+    expect(replySoFar('{"tool_calls":[{').calls).toBe("some");
+    expect(replySoFar('{"x":{"tool_calls":[]},"answer":"y"}').calls).toBeNull();
   });
 });
