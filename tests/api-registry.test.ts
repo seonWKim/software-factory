@@ -70,7 +70,7 @@ async function setup(registry = FIXTURE) {
     const r = await respond(d, { method: "POST", url: SAVE.path, host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body), ...over });
     return { status: r.status, value: JSON.parse(r.body) };
   };
-  return { base, get, post, token: pauses.csrfToken };
+  return { base, d, get, post, token: pauses.csrfToken };
 }
 
 describe("a capability declared in a fixture", () => {
@@ -244,8 +244,8 @@ const STREAMS = declare({
 
 describe("a streamed capability", () => {
   const talk = async (body: unknown) => {
-    const { base, token } = await setup(buildRegistry([STREAMS]));
-    const r = await respond({ ...base, api_registry: buildRegistry([STREAMS]) }, { method: "POST", url: STREAMS.path, host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: token, body: JSON.stringify(body) });
+    const { d, token } = await setup(buildRegistry([STREAMS]));
+    const r = await respond(d, { method: "POST", url: STREAMS.path, host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: token, body: JSON.stringify(body) });
     const events: unknown[] = [];
     if (r.stream) for await (const line of r.stream) events.push(JSON.parse(line));
     return { r, events };
