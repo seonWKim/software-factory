@@ -17,10 +17,12 @@ function HomeCheck({ home, inUse }: { home: AgentsHomeView; inUse: string }) {
         <Notice tone="ok">{t("rules.homeOk", { path: home.path })}</Notice>
       ) : (
         <Notice tone="warn">
-          {t("rules.homeMissingFile", { path: home.path })}
-          <Disclosure summary={t("rules.details")} className="mt-1">
-            <p data-raw className="font-mono">{t("rules.homeMissingDetail", { file: home.missing })}</p>
-          </Disclosure>
+          <div className="space-y-1">
+            <p>{t("rules.homeMissingFile", { path: home.path })}</p>
+            <Disclosure summary={t("rules.details")}>
+              <p data-raw className="font-mono">{t("rules.homeMissingDetail", { file: home.missing })}</p>
+            </Disclosure>
+          </div>
         </Notice>
       )}
       {home.path !== inUse && <p className="text-xs text-pretty text-text-2">{t("rules.homeNotUsed", { path: inUse })}</p>}
