@@ -8,6 +8,7 @@
 import { ALERT_DEDUPE_MS, RESTART_WINDOW_MS } from "../core/alarms.js";
 import { MODEL_RUN_KINDS } from "../core/model-choice.js";
 import { AUTO_ACTOR } from "../core/policy.js";
+import { newestModeChange } from "../controller/units/kernel.js";
 import { type Run, type WorkItem, runTokenCount } from "../core/types.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
 import { failureWords } from "./why.js";
@@ -63,9 +64,6 @@ const AUTO_STOP_TEXT: Readonly<Record<string, string>> = {
   failure_alert: "a failure alarm",
   budget_checkpoint: "a budget checkpoint",
 };
-
-/** The newest mode changes read to find the last one; far more than the mode changes between two stops. */
-const MODE_CHANGES_READ = 200;
 
 /** What a failed check printed, as the red-main check keeps it: the failing tests by name, and the output tail (null: none kept). */
 export interface CheckOutput {
@@ -161,12 +159,13 @@ export interface AutoStopNote {
 
 /**
  * The last auto-mode stop (design 03-risk), or null when none is in force: the newest `mode` change was not the
- * stop's (`system:auto` setting manual), so the owner set the mode since. A red_main stop carries the output of the
+ * stop's (`system:auto` setting manual), so the owner set the mode since, or auto mode came back once the base was
+ * green again. A red_main stop carries the output of the
  * newest red_main alert raised up to the stop. Store reads only.
  */
 export async function lastAutoStop(store: Pick<FactoryStore, "listAlerts" | "listSettingChanges">): Promise<AutoStopNote | null> {
-  const last = (await store.listSettingChanges(MODE_CHANGES_READ)).find((c) => c.key === "mode");
-  if (!last || last.actor !== AUTO_ACTOR) return null;
+  const last = await newestModeChange(store);
+  if (!last || last.actor !== AUTO_ACTOR || last.new_value !== JSON.stringify("manual")) return null;
   const alerts = await store.listAlerts({ limit: ALERTS_READ });
   const a = alerts.find((x) => x.pattern === "auto_stopped");
   if (!a) return null;
