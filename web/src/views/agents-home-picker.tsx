@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { AgentsHomeView } from "../api.js";
+import { Disclosure } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
 import { Notice } from "../components/ui/notice.js";
 import { Radio } from "../components/ui/radio.js";
 import { t } from "../i18n/index.js";
 
 // The agents home picker the Rules page (ledger off) and the Settings Turn on dialog both render: the known homes
-// (AGENTS_HOME when set, ~/.agents) with the one in use chosen first, and the chosen one's check. Choosing stores nothing.
+// (the one in use, ~/.agents) with the one in use chosen first, and the chosen one's check. Choosing stores nothing.
 
 /** The chosen home's check: both CLIs executable, else the first missing file; and whether the ledger reads it. */
 function HomeCheck({ home, inUse }: { home: AgentsHomeView; inUse: string }) {
@@ -15,7 +16,12 @@ function HomeCheck({ home, inUse }: { home: AgentsHomeView; inUse: string }) {
       {home.missing === null ? (
         <Notice tone="ok">{t("rules.homeOk", { path: home.path })}</Notice>
       ) : (
-        <Notice tone="warn">{t("rules.homeMissingFile", { file: home.missing, path: home.path })}</Notice>
+        <Notice tone="warn">
+          {t("rules.homeMissingFile", { path: home.path })}
+          <Disclosure summary={t("rules.details")} className="mt-1">
+            <p data-raw className="font-mono">{t("rules.homeMissingDetail", { file: home.missing })}</p>
+          </Disclosure>
+        </Notice>
       )}
       {home.path !== inUse && <p className="text-xs text-pretty text-text-2">{t("rules.homeNotUsed", { path: inUse })}</p>}
     </div>
