@@ -18,14 +18,30 @@ export async function scopeGate(git: TrustedGit, baseSha: string, allowed: reado
   return scopeViolations(await git(["diff", "--name-only", "-z", "--no-renames", `${baseSha}...HEAD`]), allowed, conflicts);
 }
 
+/** The empty blob's id (SHA-1 and SHA-256): an empty `info/attributes` marks nothing. */
+const EMPTY_BLOB = new Set(["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"]);
+
+/**
+ * Whether the run folder's `$GIT_DIR/info/attributes` holds anything. `check-attr --source` still reads that file,
+ * and it wins over the base tree's `.gitattributes`, so a branch could mark its own file generated through it.
+ * `hash-object` reads the file without writing it; a missing file fails, an empty one gives the empty blob.
+ */
+async function localAttributes(git: TrustedGit): Promise<boolean> {
+  const path = (await git(["rev-parse", "--git-path", "info/attributes"])).trim();
+  const id = await git(["hash-object", "--no-filters", "--", path]).then((o) => o.trim(), () => "");
+  return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(id) && !EMPTY_BLOB.has(id);
+}
+
 /**
  * The `paths` the base commit marks generated (`linguist-generated` in its `.gitattributes`, design 04-pre-push-gates):
  * read with `check-attr --source=<baseSha>`, so a branch that marks its own file gets nothing left out. No global
- * attributes file is read. A failed read marks nothing, so every file counts.
+ * attributes file is read, and a non-empty `info/attributes` in the run folder marks nothing. A failed read marks
+ * nothing, so every file counts.
  */
 async function generatedPaths(git: TrustedGit, baseSha: string, paths: readonly string[]): Promise<Set<string>> {
   if (paths.length === 0) return new Set();
-  return git(["-c", "core.attributesFile=/dev/null", "check-attr", "-z", `--source=${baseSha}`, GENERATED_ATTR, "--", ...paths])
+  return localAttributes(git)
+    .then((local) => (local ? "" : git(["-c", "core.attributesFile=/dev/null", "check-attr", "-z", `--source=${baseSha}`, GENERATED_ATTR, "--", ...paths])))
     .then(generatedFromCheckAttr, () => new Set<string>());
 }
 

@@ -219,6 +219,37 @@ describe("diffStat on real git output", () => {
     const tight = await diffGates(trusted, base, { tier: 1 }, { max_diff_lines: 4000, max_diff_files: 80, floors: [] });
     expect(tight.size).toContain("not counting 1 generated files (gen.json)");
   });
+
+  it("a mark in the run folder's .git/info/attributes leaves nothing out", async () => {
+    dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "diff-gate-"));
+    const env = {
+      PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com",
+    };
+    const sh = (...args: string[]) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" });
+    const trusted = async (args: string[]) => sh(...args);
+    sh("init", "-q", "-b", "main");
+    writeFileSync(join(dir, ".gitattributes"), "gen.json linguist-generated\n");
+    writeFileSync(join(dir, "keep.ts"), "x\n");
+    sh("add", "-A");
+    sh("commit", "-q", "-m", "base");
+    const base = sh("rev-parse", "HEAD").trim();
+    sh("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "gen.json"), "g\n".repeat(3000));
+    writeFileSync(join(dir, "hand.ts"), "h\n".repeat(4000));
+    sh("add", "-A");
+    sh("commit", "-q", "-m", "change");
+    const limits = { max_diff_lines: 5000, max_diff_files: 80, floors: [] };
+    mkdirSync(join(dir, ".git", "info"), { recursive: true });
+    // An empty file marks nothing, so the base's marks still apply.
+    writeFileSync(join(dir, ".git", "info", "attributes"), "");
+    expect((await diffGates(trusted, base, { tier: 1 }, limits)).stat.generated).toEqual(["gen.json"]);
+    // The agent marks its own file generated there: no mark is trusted, every file counts.
+    writeFileSync(join(dir, ".git", "info", "attributes"), "hand.ts linguist-generated\n");
+    const gates = await diffGates(trusted, base, { tier: 1 }, limits);
+    expect(gates.stat).toMatchObject({ lines: 7000, files: 2, generated: [] });
+    expect(gates.size).toContain("7000 lines");
+  });
 });
 
 describe("diff limit config keys", () => {
