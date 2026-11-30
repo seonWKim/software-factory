@@ -4,6 +4,8 @@ import type { ChainMember } from "./fallback-runner.js";
 // The LLMProvider fallback chain (design 2026-11-07): `plugins.llm` lists several providers, tried in order.
 // A thrown error, or an "error" stop with no output, falls over; any other answer (also refused or max_tokens)
 // is the answer. No state between calls: each call starts at the first member.
+// The text callback (design 04-chat-agent) reaches a lone member only: with more than one, each member is called
+// without it, so the partial text of a member that then fails never reaches the caller.
 
 export class FallbackLLM implements LLMProvider {
   constructor(private readonly members: readonly ChainMember<LLMProvider>[]) {
@@ -15,10 +17,12 @@ export class FallbackLLM implements LLMProvider {
     const usage: LLMResponse["usage"] = { input_tokens: 0, output_tokens: 0, cost_usd: null };
     let last: LLMResponse | undefined;
     let thrown: unknown;
+    const { onText: _onText, ...unstreamed } = req;
+    const memberReq = this.members.length === 1 ? req : unstreamed;
     for (const m of this.members) {
       if (req.signal?.aborted) break;
       try {
-        const r = await m.impl.complete(req);
+        const r = await m.impl.complete(memberReq);
         usage.input_tokens += r.usage.input_tokens;
         usage.output_tokens += r.usage.output_tokens;
         if (r.usage.cost_usd !== null) usage.cost_usd = (usage.cost_usd ?? 0) + r.usage.cost_usd;
