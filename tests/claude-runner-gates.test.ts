@@ -134,6 +134,24 @@ for (const mode of MODES) describe(`gate hooks: Stop (${mode})`, () => {
     expect(result.gate_blocks?.map((b) => [b.check, b.attempt])).toEqual([["diff_too_large", 1], ["diff_too_large", 2]]);
   });
 
+  it("leaves the base's generated files out of the size count, and names them when the diff is still over", async () => {
+    const f = setup();
+    f.sandbox.numstat = "90\t0\tsrc/a.ts\0" + "3000\t0\tdocs/api/openapi.json\0";
+    f.sandbox.generated = ["docs/api/openapi.json"];
+    const reasons: (string | null)[] = [];
+    f.sandbox.agent = async (a) => {
+      reasons.push(await a.stop());
+      f.sandbox.numstat = "101\t0\tsrc/a.ts\0" + "3000\t0\tdocs/api/openapi.json\0";
+      reasons.push(await a.stop());
+    };
+    await drive(f, mode);
+    // 90 hand-written lines pass the 100-line limit: the stop goes on to the checks, which pass.
+    expect(reasons[0]).toBeNull();
+    expect(f.sandbox.commands.some((c) => c.includes(`check-attr -z --source=${GATES.base_sha} linguist-generated`))).toBe(true);
+    expect(reasons[1]).toContain(sizeDetail({ lines: 101, files: 1, generated: ["docs/api/openapi.json"] }, GATES.limits));
+    expect(reasons[1]).toContain("not counting 1 generated files (docs/api/openapi.json)");
+  });
+
   it("blocks at most stop_checks times, then allows the next stop: no loop", async () => {
     const f = setup();
     f.sandbox.checks["npm run typecheck"] = { exit: 2, out: "src/a.ts(3,1): error TS2304" };

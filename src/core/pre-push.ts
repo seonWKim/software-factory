@@ -1,4 +1,4 @@
-import { type FloorHit, diffStat, floorHits, overSizeLimit, sizeDetail } from "./diff-gate.js";
+import { type DiffStat, type FloorHit, GENERATED_ATTR, diffStat, floorHits, generatedFromCheckAttr, overSizeLimit, sizeDetail } from "./diff-gate.js";
 import { scopeViolations } from "./policy.js";
 import type { ProjectSettings } from "./settings.js";
 import type { Tier } from "./types.js";
@@ -19,19 +19,43 @@ export async function scopeGate(git: TrustedGit, baseSha: string, allowed: reado
 }
 
 /**
+ * The `paths` the base commit marks generated (`linguist-generated` in its `.gitattributes`, design 04-pre-push-gates):
+ * read with `check-attr --source=<baseSha>`, so a branch that marks its own file gets nothing left out. No global
+ * attributes file is read. A failed read marks nothing, so every file counts.
+ */
+export async function generatedPaths(git: TrustedGit, baseSha: string, paths: readonly string[]): Promise<Set<string>> {
+  if (paths.length === 0) return new Set();
+  return git(["-c", "core.attributesFile=/dev/null", "check-attr", "-z", `--source=${baseSha}`, GENERATED_ATTR, "--", ...paths])
+    .then(generatedFromCheckAttr, () => new Set<string>());
+}
+
+/**
+ * The size gate's count of the branch diff `<baseSha>...<head>` (three-dot, renames found): the files the base marks
+ * generated add no lines and no file but stay in `paths`. The one rule for the pre-push gate, the Stop check and the
+ * mid-run watch. Throws NumstatError on numstat text it cannot read.
+ */
+export async function branchStat(git: TrustedGit, baseSha: string, head = "HEAD"): Promise<DiffStat> {
+  const numstat = await git(["diff", "--numstat", "-z", "-M", `${baseSha}...${head}`]);
+  const read = (generated?: Set<string>): DiffStat => {
+    try {
+      return diffStat(numstat, generated);
+    } catch (err) {
+      throw new NumstatError(`git diff --numstat: ${err instanceof Error ? err.message : "unparsable"}`);
+    }
+  };
+  const all = read();
+  const generated = await generatedPaths(git, baseSha, all.paths);
+  return generated.size === 0 ? all : read(generated);
+}
+
+/**
  * Size gate then floor check on the branch diff against `baseSha`. `size`: the refusal text, or null within
  * `max_diff_lines` and `max_diff_files`. `floor`: changed paths under a floor above the item's tier, or null.
  */
 export async function diffGates(
   git: TrustedGit, baseSha: string, item: { tier: Tier | null }, s: Pick<ProjectSettings, "max_diff_lines" | "max_diff_files" | "floors">,
 ): Promise<{ size: string | null; floor: FloorHit[] | null; paths: string[] }> {
-  const numstat = await git(["diff", "--numstat", "-z", "-M", `${baseSha}...HEAD`]);
-  let stat;
-  try {
-    stat = diffStat(numstat);
-  } catch (err) {
-    throw new NumstatError(`git diff --numstat: ${err instanceof Error ? err.message : "unparsable"}`);
-  }
+  const stat = await branchStat(git, baseSha);
   const limits = { max_diff_lines: s.max_diff_lines, max_diff_files: s.max_diff_files };
   const hits = floorHits(stat.paths, s.floors, item.tier ?? 1);
   return { size: overSizeLimit(stat, limits) ? sizeDetail(stat, limits) : null, floor: hits.length > 0 ? hits : null, paths: stat.paths };

@@ -11,7 +11,8 @@ function diffLimits(raw: Record<string, unknown>) {
   const s = settingValues("o/n", settingsLayers(raw, "o/n"));
   return { max_diff_lines: s.max_diff_lines, max_diff_files: s.max_diff_files };
 }
-import { DIFF_LIMIT_DEFAULTS, diffStat, floorHits, overSizeLimit, requiredTier, sizeDetail } from "../src/core/diff-gate.js";
+import { DIFF_LIMIT_DEFAULTS, diffStat, floorHits, generatedFromCheckAttr, overSizeLimit, requiredTier, sizeDetail } from "../src/core/diff-gate.js";
+import { branchStat, diffGates } from "../src/core/pre-push.js";
 
 const limits = { max_diff_lines: 1500, max_diff_files: 40 };
 /** numstat -z text for plain entries [added, deleted, path]. */
@@ -22,17 +23,17 @@ const files = (n: number) => Array.from({ length: n }, (_, i): [number, number, 
 
 describe("diffStat (pure)", () => {
   it("adds added plus deleted lines and counts files", () => {
-    expect(diffStat(z([10, 2, "a.ts"], [0, 5, "b.ts"]))).toEqual({ lines: 17, files: 2, paths: ["a.ts", "b.ts"] });
-    expect(diffStat("")).toEqual({ lines: 0, files: 0, paths: [] });
+    expect(diffStat(z([10, 2, "a.ts"], [0, 5, "b.ts"]))).toEqual({ lines: 17, files: 2, paths: ["a.ts", "b.ts"], generated: [] });
+    expect(diffStat("")).toEqual({ lines: 0, files: 0, paths: [], generated: [] });
   });
 
   it("a binary file counts as one changed file and zero lines", () => {
-    expect(diffStat(z(["-", "-", "img.png"], [3, 1, "a.ts"]))).toEqual({ lines: 4, files: 2, paths: ["a.ts", "img.png"] });
+    expect(diffStat(z(["-", "-", "img.png"], [3, 1, "a.ts"]))).toEqual({ lines: 4, files: 2, paths: ["a.ts", "img.png"], generated: [] });
   });
 
   it("a rename is one file with both its old and new path", () => {
     const s = diffStat(renamed(1, 1, "src/old.ts", "src/impl/broker/new.ts") + z([2, 0, "x.ts"]));
-    expect(s).toEqual({ lines: 4, files: 2, paths: ["src/impl/broker/new.ts", "src/old.ts", "x.ts"] });
+    expect(s).toEqual({ lines: 4, files: 2, paths: ["src/impl/broker/new.ts", "src/old.ts", "x.ts"], generated: [] });
   });
 
   it("rejects text that is not numstat output", () => {
@@ -65,6 +66,55 @@ describe("size limit (pure)", () => {
     expect(d).toContain("max_diff_lines = 1500");
     expect(d).toContain("3 files");
     expect(d).toContain("max_diff_files = 40");
+  });
+});
+
+describe("generated files and the size gate (pure)", () => {
+  const gate = { max_diff_lines: 5000, max_diff_files: 80 };
+  const diff = z([4000, 0, "src/hand.ts"], [3000, 0, "docs/api/openapi.json"]);
+
+  it("4000 hand-written lines plus 3000 lines in a generated file pass the 5000-line gate", () => {
+    const s = diffStat(diff, new Set(["docs/api/openapi.json"]));
+    expect(s).toEqual({ lines: 4000, files: 1, paths: ["docs/api/openapi.json", "src/hand.ts"], generated: ["docs/api/openapi.json"] });
+    expect(overSizeLimit(s, gate)).toBe(false);
+  });
+
+  it("the same diff with the 3000 lines in a file that is not generated fails", () => {
+    const s = diffStat(diff, new Set(["web/src/api/generated.ts"]));
+    expect(s).toMatchObject({ lines: 7000, files: 2, generated: [] });
+    expect(overSizeLimit(s, gate)).toBe(true);
+  });
+
+  it("a generated file adds no file to the count, and a rename into one is left out by its new path", () => {
+    const many = z(...files(80), [10, 0, "gen.ts"]);
+    expect(overSizeLimit(diffStat(many), gate)).toBe(true);
+    expect(overSizeLimit(diffStat(many, new Set(["gen.ts"])), gate)).toBe(false);
+    const r = diffStat(renamed(5, 5, "old.ts", "gen.ts"), new Set(["gen.ts"]));
+    expect(r).toEqual({ lines: 0, files: 0, paths: ["gen.ts", "old.ts"], generated: ["gen.ts"] });
+  });
+
+  it("the detail lists the generated files left out", () => {
+    const d = sizeDetail({ lines: 5001, files: 2, generated: ["docs/api/openapi.json", "web/src/api/generated.ts"] }, gate);
+    expect(d).toContain("5001 lines");
+    expect(d).toContain("not counting 2 generated files (docs/api/openapi.json, web/src/api/generated.ts)");
+    expect(sizeDetail({ lines: 5001, files: 2, generated: [] }, gate)).not.toContain("generated");
+  });
+
+  it("reads `git check-attr -z` output: set or true is generated, anything else is not", () => {
+    const out = ["a.json", "linguist-generated", "set", "b.ts", "linguist-generated", "unspecified", "c.ts", "linguist-generated", "true",
+      "d.ts", "linguist-generated", "unset", "e.ts", "linguist-generated", "false", ""].join("\0");
+    expect([...generatedFromCheckAttr(out)]).toEqual(["a.json", "c.ts"]);
+  });
+});
+
+describe("the repo's generated marks", () => {
+  it("marks docs/api/openapi.json and web/src/api/generated.ts linguist-generated in .gitattributes", () => {
+    const root = new URL("..", import.meta.url).pathname;
+    expect(readFileSync(`${root}.gitattributes`, "utf8")).toMatch(/^docs\/api\/openapi\.json .*linguist-generated/m);
+    const out = execFileSync("git", ["check-attr", "-z", "linguist-generated", "--", "docs/api/openapi.json", "web/src/api/generated.ts", "src/core/diff-gate.ts"], {
+      cwd: root, encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+    });
+    expect([...generatedFromCheckAttr(out)]).toEqual(["docs/api/openapi.json", "web/src/api/generated.ts"]);
   });
 });
 
@@ -136,6 +186,39 @@ describe("diffStat on real git output", () => {
     expect(s.files).toBe(3);
     expect(s.lines).toBe(3); // a.ts: +2 -1; the binary and the pure rename add none
     expect(s.paths).toEqual(["a.ts", "img.bin", "src/impl/broker/tool.ts", "src/tool.ts"]);
+  });
+
+  it("leaves out the files the base commit marks generated, not the ones the branch marks", async () => {
+    dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "diff-gate-"));
+    const env = {
+      PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com",
+    };
+    const sh = (...args: string[]) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" });
+    const trusted = async (args: string[]) => sh(...args);
+    sh("init", "-q", "-b", "main");
+    writeFileSync(join(dir, ".gitattributes"), "gen.json linguist-generated\n");
+    writeFileSync(join(dir, "keep.ts"), "x\n");
+    sh("add", "-A");
+    sh("commit", "-q", "-m", "base");
+    const base = sh("rev-parse", "HEAD").trim();
+    sh("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "gen.json"), "g\n".repeat(3000));
+    writeFileSync(join(dir, "hand.ts"), "h\n".repeat(4000));
+    // The branch marks its own hand-written file generated: the base's marks decide, so it still counts.
+    writeFileSync(join(dir, ".gitattributes"), "gen.json linguist-generated\nhand.ts linguist-generated\n");
+    sh("add", "-A");
+    sh("commit", "-q", "-m", "change");
+
+    const s = await branchStat(trusted, base);
+    expect(s).toEqual({ lines: 4001, files: 2, paths: [".gitattributes", "gen.json", "hand.ts"], generated: ["gen.json"] });
+    const gates = await diffGates(trusted, base, { tier: 1 }, { max_diff_lines: 5000, max_diff_files: 80, floors: [{ prefix: "gen.json", tier: 3 }] });
+    expect(gates.size).toBeNull();
+    // Still in the paths the scope gate and the floor check read.
+    expect(gates.paths).toContain("gen.json");
+    expect(gates.floor).toEqual([{ path: "gen.json", tier: 3 }]);
+    const tight = await diffGates(trusted, base, { tier: 1 }, { max_diff_lines: 4000, max_diff_files: 80, floors: [] });
+    expect(tight.size).toContain("not counting 1 generated files (gen.json)");
   });
 });
 
