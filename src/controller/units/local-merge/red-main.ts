@@ -6,6 +6,8 @@ import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, missi
 import { touchesUi } from "../../../shared/screenshots.js";
 import { failingTestNames } from "../../../worker/index.js";
 import { AUTO, SYSTEM } from "../support.js";
+import type { UserId } from "../../../core/types.js";
+import type { Alert } from "../../../interfaces/factory-store.js";
 import type { Ctx } from "../context.js";
 import { GreenBaseStore } from "./green-base.js";
 import type { LocalMergeUnit } from "./local-merge.unit.js";
@@ -25,10 +27,21 @@ const MERGE_CHECK_FAILED = "merge_check_failed";
 /** The error code of the red_main alert for a check the host could not run (design 03-risk): the run failure class's word. */
 const CHECKS_ENV = "checks_env";
 /**
- * One environment alert per tip in this window, the alarms' 6 hours (core/alarms.ts, ALERT_DEDUPE_MS): re-exporting it
- * through core/local-merge.js makes an import cycle, and importing core/alarms.js here adds a legacy import.
+ * The alarms' 6 hours (core/alarms.ts, ALERT_DEDUPE_MS): one environment alert per tip in this window, and a red_main
+ * alert raised within it is open. Re-exporting it through core/local-merge.js makes an import cycle, and importing
+ * core/alarms.js here adds a legacy import.
  */
-const ENV_ALERT_DEDUPE_MS = 6 * 3_600_000;
+const ALERT_WINDOW_MS = 6 * 3_600_000;
+/** Alerts read to find the open red mains and the last stop, as the status views read them (src/ui/alarms.ts). */
+const ALERTS_READ = 100;
+/** Settings audit rows read to find the newest mode change, as the local-merge unit reads them. */
+const MODE_READ = 500;
+/** The state change reason of a fix item closed as already done (run-results). */
+const ALREADY_DONE = "already_done";
+/** A full commit sha: only these reach git as arguments. */
+const SHA = /^[0-9a-f]{40,64}$/;
+/** One ancestry read in the checkout; it reads objects only. */
+const ANCESTRY_TIMEOUT_MS = 60_000;
 
 /** One round of checks on the base tip: the tip checked, and what failed (null: all passed). */
 interface Round {
@@ -117,7 +130,7 @@ async function environment(c: Ctx, tip: string | null, r: Round): Promise<void> 
   // G5: the alert reaches the status page, so its text is scanned as UI text first.
   const clean = (await c.k.reader.scan("ui", text)).clean;
   await c.k.commit({ writes: [{
-    kind: "alert", dedupe_ms: ENV_ALERT_DEDUPE_MS,
+    kind: "alert", dedupe_ms: ALERT_WINDOW_MS,
     alert: { pattern: "red_main", pattern_key: `red_main:${tip}:${CHECKS_ENV}`, error_code: CHECKS_ENV, count: 1, detail: clean ? text : null },
   }] });
 }
@@ -135,8 +148,9 @@ export async function redMainCheck(c: Ctx, it: WorkItem): Promise<void> {
   const lm = c.unit("local-merge");
   const first = await checkTip(c, "the new tip");
   if (first.failed === null) {
-    if (first.tip !== null) await greenBases(c)?.set(it.project, first.tip);
-    return;
+    if (first.tip === null) return;
+    await greenBases(c)?.set(it.project, first.tip);
+    return redMainPassed(c, first.tip, `the red-main check after the merge of ${it.id}`);
   }
   if (first.env) return environment(c, first.tip ?? (await lm.baseTip()), first);
   const merge = first.command !== null ? await revertable(c, it, first.tip) : null;
@@ -148,6 +162,103 @@ export async function redMainCheck(c: Ctx, it: WorkItem): Promise<void> {
   const reverted = `the factory reverted the merge of ${it.id} (\`${merge.item.merge_sha}\`) as \`${done.sha}\``;
   if (again.failed === null) return lm.redMain(it.project, first.tip, `${first.failed}; ${reverted}, and the checks pass on it`, first.output, done.sha);
   await lm.redMain(it.project, again.tip ?? done.sha, `${again.failed}; ${reverted} after \`${first.command}\` ${first.how} on the merge`, again.output);
+}
+
+/**
+ * Main is green again (design 03-risk): `check` passed on `tip`, so each open red_main alert on a tip that `tip`
+ * descends from (`git merge-base --is-ancestor`, in a fresh checkout) resolves (`resolveRedMain`). A red tip that
+ * `tip` does not descend from stays open. Called after a red-main check and a merge check that pass.
+ */
+export async function redMainPassed(c: Ctx, tip: string, check: string): Promise<void> {
+  const open = await openRedMains(c);
+  if (open.length === 0) return;
+  const below = await ancestorsOf(c, open.map(redSha), tip);
+  const fixed = open.filter((a) => below.has(redSha(a)));
+  await resolveRedMain(c, fixed, open, `${check} passed on \`${tip.slice(0, 12)}\`, which descends from it`);
+}
+
+/**
+ * A red main whose fix item closed as already done (design 03-risk): its implement run found the work on the base
+ * and the checks passed there, so the open red_main alert resolves (`resolveRedMain`). The fix item is the one its
+ * `file_fix_item` action filed. A poll step: store reads only while a red_main alert is open.
+ */
+export async function redMainFixedStep(c: Ctx): Promise<void> {
+  const open = await openRedMains(c);
+  for (const a of open) {
+    const fix = await fixItem(c, redSha(a));
+    if (!fix || fix.stage !== "CLOSED" || fix.close_reason !== "completed" || fix.merge_sha !== null) continue;
+    if (!(await c.k.reader.listStateChanges(fix.id)).some((s) => s.reason === ALREADY_DONE)) continue;
+    await resolveRedMain(c, [a], open, `the fix item ${fix.id} closed as already done: its checks passed on \`${c.k.cfg.repo.base_branch}\``);
+  }
+}
+
+/** The base sha of a red_main alert, from its key `red_main:<sha>`. */
+const redSha = (a: Alert): string => a.pattern_key.slice("red_main:".length).split(":")[0]!;
+
+/** The open red_main alerts of a red base (not a host check's), newest first, one per tip: not dismissed since raised. */
+async function openRedMains(c: Ctx): Promise<Alert[]> {
+  const since = c.k.nowMs() - ALERT_WINDOW_MS;
+  const seen = new Set<string>();
+  const out: Alert[] = [];
+  for (const a of await c.k.reader.listAlerts({ limit: ALERTS_READ })) {
+    if (a.pattern !== "red_main" || seen.has(a.pattern_key)) continue;
+    seen.add(a.pattern_key);
+    if (a.error_code === "red_main" && Date.parse(a.created_at) > since && (a.dismissed_at === undefined || a.dismissed_at < a.created_at)) out.push(a);
+  }
+  return out;
+}
+
+/** The shas among `shas` that `tip` is or descends from; none without a sandbox, or for a check that fails to run. */
+async function ancestorsOf(c: Ctx, shas: readonly string[], tip: string): Promise<Set<string>> {
+  const out = new Set(shas.filter((s) => s === tip));
+  const rest = shas.filter((s) => s !== tip && SHA.test(s));
+  const sandbox = c.k.d.sandbox;
+  if (rest.length === 0 || !sandbox || !SHA.test(tip)) return out;
+  const { repo } = c.k.cfg;
+  const handle = await sandbox.create({ repo: repo.path, branch: null, base_ref: repo.base_branch });
+  try {
+    for (const sha of rest) {
+      const r = await sandbox.exec(handle, ["git", "merge-base", "--is-ancestor", sha, tip], { env: { ...c.k.d.check_env }, timeout_ms: ANCESTRY_TIMEOUT_MS });
+      if (r.exit_code === 0) out.add(sha);
+    }
+  } finally {
+    await sandbox.destroy(handle);
+  }
+  return out;
+}
+
+/** The item the red main on `sha` filed to fix it (its delivered `file_fix_item` action); null before it is filed. */
+async function fixItem(c: Ctx, sha: string): Promise<WorkItem | null> {
+  const row = await c.k.actionByKey(`file_fix_item:red_main:${sha}`);
+  return row?.delivered_ref ? c.k.reader.getWorkItemBySource(row.target.type, row.delivered_ref) : null;
+}
+
+/**
+ * Resolves the `fixed` red_main alerts (of the `open` ones) by `system:controller`, with `note` (the passing check) in
+ * the log and on each one's fix item. When no other red main stays open and the stop in force is a red main's (the
+ * newest mode change is `system:auto` setting manual, its `auto_stopped` alert raised by red main after one of them),
+ * auto mode is set back at that level and `auto_stopped` resolves too, conditionally on that mode change still being
+ * the newest (`resolve_red_main`): a mode a person set since is left as it is. Safe to run twice: a dismissal is
+ * conditional, the note keyed, and a repeat finds no open alert.
+ */
+async function resolveRedMain(c: Ctx, fixed: readonly Alert[], open: readonly Alert[], note: string): Promise<void> {
+  if (fixed.length === 0) return;
+  const restore = fixed.length === open.length ? await redMainStop(c, fixed) : null;
+  await c.k.commit({ writes: [{ kind: "resolve_red_main", alert_ids: fixed.map((a) => a.id), actor: SYSTEM.id as UserId, note, restore }] });
+  for (const a of fixed) {
+    const fix = await fixItem(c, redSha(a));
+    const body = `\`${c.k.cfg.repo.base_branch}\` is green again: ${note}. The red_main alarm on \`${redSha(a).slice(0, 12)}\` is resolved${restore ? " and auto mode is back on" : ""}.`;
+    if (fix) await c.unit("outbox").post(fix, fix.source, body, `<!-- factory:red-main-resolved:${redSha(a)} -->`);
+  }
+}
+
+/** The auto-mode stop in force when it is the red main's (`resolveRedMain`); null otherwise. */
+async function redMainStop(c: Ctx, fixed: readonly Alert[]): Promise<{ level: string; mode_change: number; alert_id: string } | null> {
+  const last = (await c.k.reader.listSettingChanges(MODE_READ)).find((s) => s.key === "mode");
+  if (!last || last.actor !== AUTO.id || last.new_value !== JSON.stringify("manual")) return null;
+  const stop = (await c.k.reader.listAlerts({ limit: ALERTS_READ })).find((a) => a.pattern === "auto_stopped");
+  if (!stop || stop.error_code !== "red_main" || !fixed.some((a) => a.created_at <= stop.created_at)) return null;
+  return { level: last.project, mode_change: last.seq, alert_id: stop.id };
 }
 
 /**
