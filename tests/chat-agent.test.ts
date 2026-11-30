@@ -520,6 +520,33 @@ describe("chatTurn", () => {
     }
   });
 
+  it("with a text callback, passes it to each provider call and hears the reply's pieces; the stored reply is whole", async () => {
+    const seen: LLMRequest[] = [];
+    const llm: LLMProvider = {
+      async complete(req) {
+        seen.push(req);
+        const usage = { input_tokens: 1, output_tokens: 1, cost_usd: 0 };
+        if (seen.length === 1) return { text: "", tool_calls: [call("list_areas", {})], stop_reason: "end", usage };
+        for (const piece of ["One ", "area: ", "store."]) req.onText?.(piece);
+        return { text: "One area: store.", stop_reason: "end", usage };
+      },
+    };
+    const { d, store } = await turnDeps(llm);
+    try {
+      const pieces: string[] = [];
+      expect(await chatTurn(d, "s1", "What areas?", [], (p) => pieces.push(p))).toEqual({ ok: true, reply: "One area: store." });
+      expect(seen.map((r) => typeof r.onText)).toEqual(["function", "function"]);
+      expect(pieces).toEqual(["One ", "area: ", "store."]);
+      expect((await store.listChatMessages("s1")).at(-1)).toMatchObject({ role: "assistant", content: "One area: store." });
+      // Without one, no provider call gets a callback.
+      const plain = scripted([{ text: "Hi." }]);
+      await chatTurn({ ...d, llm: plain }, "s2", "Hello");
+      expect(plain.seen[0]).not.toHaveProperty("onText");
+    } finally {
+      await store.close();
+    }
+  });
+
   it("a spend row already stored for the turn is not stored twice", async () => {
     const { store } = await turnDeps(scripted([]));
     try {

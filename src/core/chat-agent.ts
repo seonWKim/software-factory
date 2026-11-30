@@ -14,6 +14,9 @@
 // printable text in its bytes) passes the scanner (channel ui) before any model call; one with a finding is withheld,
 // never sent or stored, and the result names it. The rest go to the model after the text, in order, are stored with
 // the user message, and each later turn of the session sends them again with that message.
+// With `onText`, each provider call gets it, so the reply's text reaches the caller as the model writes it (and the
+// line naming an added task after it); the pieces are unscanned, the caller scans them (chat.send, through the
+// registry's stream). The turn's messages are still stored only when it ends, whole.
 
 import type { EgressChannel, EgressScanner } from "../interfaces/egress-scanner.js";
 import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
@@ -131,9 +134,12 @@ const toLLM = ({ role, content, tool_calls, tool_call_id, images }: LLMMessage):
 
 /**
  * Runs one turn of `session_id` for the owner's `text` and `images` (checked already): stores its messages and returns
- * the reply, or why not. A message whose text is empty and whose every image is withheld sends nothing.
+ * the reply, or why not. A message whose text is empty and whose every image is withheld sends nothing. `onText`
+ * hears each piece of the model's text as it is written.
  */
-export async function chatTurn(d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = []): Promise<ChatTurnResult> {
+export async function chatTurn(
+  d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = [], onText?: (piece: string) => void,
+): Promise<ChatTurnResult> {
   if (!(await clean(d.scanner, "ui", text))) return { ok: false, reason: "withheld" };
   const sent: ChatImage[] = [];
   const withheld: ChatImage[] = [];
@@ -162,7 +168,7 @@ export async function chatTurn(d: ChatDeps, session_id: string, text: string, im
   for (let step = 0; step < CHAT_MAX_STEPS; step++) {
     const messages = [...before, ...turn.map(toLLM)];
     await phase("writing");
-    const r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test" });
+    const r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }) });
     usage.tokens += r.usage.input_tokens + r.usage.output_tokens;
     usage.cost_usd = usage.cost_usd === null || r.usage.cost_usd === null ? null : usage.cost_usd + r.usage.cost_usd;
     if (r.stop_reason !== "end") {
@@ -176,6 +182,7 @@ export async function chatTurn(d: ChatDeps, session_id: string, text: string, im
     const calls = r.tool_calls ?? [];
     if (calls.length === 0) {
       const reply = namingAdded(r.text, add?.added() ?? null);
+      if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
       result = { ok: true, reply };
       break;
