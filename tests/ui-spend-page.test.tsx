@@ -155,10 +155,10 @@ describe("Spend page", () => {
 
   it("draws one bar per day, the highest day full height, each named with its day and cost", async () => {
     show(SpendSection);
-    const chart = await screen.findByRole("list", { name: "Cost per UTC day, last 30 days" });
+    const chart = await screen.findByRole("list", { name: "Cost per day, last 30 days" });
     const bars = chart.querySelectorAll("li");
     expect(bars).toHaveLength(SPEND.days.length);
-    expect(bars[0]!.textContent).toBe("2025-12-16: $10.00");
+    expect(bars[0]!.textContent).toBe("Dec 16: $10.00");
     expect(bars[0]!.querySelector<HTMLElement>("[aria-hidden]")!.style.height).toBe("100%");
     expect(bars[29]!.querySelector<HTMLElement>("[aria-hidden]")!.style.height).toBe("15%");
     expect(bars[1]!.querySelector<HTMLElement>("[aria-hidden]")!.style.height).toBe("0%");
@@ -220,7 +220,7 @@ describe("Spend page: the daily chart", () => {
     view = NOV_VIEW;
     dayViews = { "2026-11-07": NOV7_VIEW };
   });
-  const chart = () => screen.findByRole("list", { name: "Cost per UTC day, last 30 days" });
+  const chart = () => screen.findByRole("list", { name: "Cost per day, last 30 days" });
   const bar = async (d: string) => within((await chart()).querySelector<HTMLElement>(`[data-day="${d}"]`)!).getByRole("button");
   const taskLinks = () => [...screen.getByRole("table", { name: "Tasks by cost" }).querySelectorAll("tbody a")].map((a) => a.textContent);
 
@@ -230,7 +230,7 @@ describe("Spend page: the daily chart", () => {
     const tip = screen.getByRole("tooltip");
     expect(tip.className).toContain("top-0"); // beside the bar, so the chart's scroller does not clip it
     expect(tip.className).toMatch(/\b(left|right)-full\b/);
-    expect(tip.textContent).toContain("2026-11-07");
+    expect(tip.textContent).toContain("Nov 7");
     expect(tip.textContent).toContain("$568.79");
     expect(tip.textContent).toContain("14 runs");
     expect(tip.textContent).toContain("1.2M tokens");
@@ -256,7 +256,7 @@ describe("Spend page: the daily chart", () => {
     show(SpendSection);
     await chart();
     const x = document.querySelector<HTMLElement>('[data-axis="x"]')!;
-    expect([...x.children].map((c) => c.textContent)).toEqual(["2026-10-17", "2026-11-15"]);
+    expect([...x.children].map((c) => c.textContent)).toEqual(["Oct 17", "Nov 15"]);
     expect(x.textContent).not.toContain("$");
     const y = [...document.querySelectorAll<HTMLElement>('[data-axis="y"] [data-tick]')];
     expect(y.length).toBeGreaterThanOrEqual(2);
