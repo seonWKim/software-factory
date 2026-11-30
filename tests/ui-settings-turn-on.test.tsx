@@ -86,7 +86,7 @@ describe("Settings → Integrations: turning the TacitLedger on", () => {
     open(settings("none", "config"));
     flip();
     const d = await dialog();
-    await d.findByText("The rules tools are missing or not executable in /h/.agents.", {}, SLOW);
+    await d.findByText(/The rules tools are missing or cannot run in \/h\/\.agents\./, {}, SLOW);
     const on = d.getByRole("button", { name: "Turn on" }) as HTMLButtonElement;
     expect(on.disabled).toBe(true);
     fireEvent.click(on);

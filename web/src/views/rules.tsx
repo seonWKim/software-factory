@@ -202,18 +202,25 @@ function LedgerOff({ view }: { view: RulesView }) {
     }
   };
   const canTurnOn = view.turn_on !== null && view.csrf_token !== null;
+  const toolsMissing = view.home?.missing != null;
   return (
     <div className="space-y-3">
       <EmptyState
-        title={t("rules.ledgerOff")}
+        title={t("rules.ledgerOffTitle")}
         action={
-          canTurnOn && (
+          canTurnOn ? (
             <Button variant="primary" disabled={busy} onClick={() => void turnOn(view.csrf_token!, view.turn_on!)}>
               {t("rules.turnOn")}
             </Button>
+          ) : (
+            toolsMissing && view.setup_url && (
+              <a href={view.setup_url} target="_blank" rel="noopener noreferrer" data-setup-link className={LINK_CLASS}>
+                {t("rules.setupLink")}
+              </a>
+            )
           )
         }
-        description={canTurnOn ? t("rules.turnOnHint") : undefined}
+        description={canTurnOn ? t("rules.turnOnHint") : toolsMissing ? `${t("rules.ledgerOff")}${view.setup_url ? "" : ` ${t("rules.setupNoLink")}`}` : undefined}
       />
       {view.home !== null && <AgentsHomePicker home={view.home} />}
       {view.judge !== null && <Notice tone="warn">{view.judge}</Notice>}
