@@ -57,6 +57,11 @@ const ITEM_SLEEPS = 100;
 export interface ApiResult {
   status: number;
   value: unknown;
+  /**
+   * A streamed answer's events, in order (a capability run with `stream: true`, design 04-chat-agent): sent instead
+   * of `value`, each as one line of JSON (application/x-ndjson), as it is produced.
+   */
+  stream?: AsyncIterable<unknown>;
 }
 
 const ok = (value: unknown): ApiResult => ({ status: 200, value });
