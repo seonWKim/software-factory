@@ -34,28 +34,46 @@ export const TOOLCHAIN_MISSING = "toolchain_missing";
  */
 export const BASE_CHECKOUT_DIR = ".factory-base";
 
-const SETUP_LINES = [
+/** The tool a missing-toolchain line is about, in the alert's words (design 03-risk). */
+export type MissingTool = "the JDK" | "Gradle" | "the Node tools";
+
+/** The patterns of a missing toolchain, each with the tool it is about. */
+const SETUP_LINES: readonly { readonly re: RegExp; readonly tool: MissingTool }[] = [
   // Node: a dependency the check imports is not installed where it looks.
-  /Cannot find (?:module|package) ['"][^'"]*node_modules[^'"]*['"]/,
+  { re: /Cannot find (?:module|package) ['"][^'"]*node_modules[^'"]*['"]/, tool: "the Node tools" },
   // A tool binary the check runs is not there.
-  /node_modules\/\.bin\/[\w.-]+[^\n]*(?:ENOENT|No such file|not found)/,
-  /(?:ENOENT|No such file)[^\n]*node_modules\/\.bin\//,
-  /(?:command not found|not found): (?:tsc|vitest|npx|node)\b/,
-  /\b(?:tsc|vitest): (?:command )?not found/,
+  { re: /node_modules\/\.bin\/[\w.-]+[^\n]*(?:ENOENT|No such file|not found)/, tool: "the Node tools" },
+  { re: /(?:ENOENT|No such file)[^\n]*node_modules\/\.bin\//, tool: "the Node tools" },
+  { re: /(?:command not found|not found): (?:tsc|vitest|npx|node)\b/, tool: "the Node tools" },
+  { re: /\b(?:tsc|vitest): (?:command )?not found/, tool: "the Node tools" },
   // JDK and Gradle: no JDK configured, a build tool binary missing, or a Gradle wrapper that cannot run. The
   // name starts the line or follows a space, `/` or `:`, so `Main.java: not found` is not read as one.
-  /JAVA_HOME is not set/,
-  /(?:command not found|not found): (?:\S*\/)?(?:gradlew?|javac?)\b/,
-  /(?:^|[\s/:])(?:gradlew?|javac?): (?:command )?not found/,
-  /(?:^|[\s/:])gradlew: Permission denied/,
+  { re: /JAVA_HOME is not set/, tool: "the JDK" },
+  // A path's last name is the tool (`/opt/java/bin/gradle` is Gradle); a name that a `/` follows only after those.
+  { re: /(?:command not found|not found): (?:\S*\/)?gradlew?\b(?!\/)/, tool: "Gradle" },
+  { re: /(?:command not found|not found): (?:\S*\/)?javac?\b(?!\/)/, tool: "the JDK" },
+  { re: /(?:command not found|not found): (?:\S*\/)?gradlew?\b/, tool: "Gradle" },
+  { re: /(?:command not found|not found): (?:\S*\/)?javac?\b/, tool: "the JDK" },
+  { re: /(?:^|[\s/:])gradlew?: (?:command )?not found/, tool: "Gradle" },
+  { re: /(?:^|[\s/:])javac?: (?:command )?not found/, tool: "the JDK" },
+  { re: /(?:^|[\s/:])gradlew: Permission denied/, tool: "Gradle" },
 ];
+
+/**
+ * The first line of `text` that shows the check's tools are missing (see TOOLCHAIN_MISSING), with the tool of the
+ * pattern it matched; null otherwise.
+ */
+export function missingToolchain(text: string): { line: string; tool: MissingTool } | null {
+  for (const line of stripAnsi(text).split("\n")) {
+    const hit = SETUP_LINES.find((p) => p.re.test(line));
+    if (hit) return { line: line.trim().slice(0, 300), tool: hit.tool };
+  }
+  return null;
+}
 
 /** The first line of `text` that shows the check's tools are missing (see TOOLCHAIN_MISSING); null otherwise. */
 export function toolchainMissing(text: string): string | null {
-  for (const line of stripAnsi(text).split("\n")) {
-    if (SETUP_LINES.some((re) => re.test(line))) return line.trim().slice(0, 300);
-  }
-  return null;
+  return missingToolchain(text)?.line ?? null;
 }
 
 /** Characters of a failed check's output kept for the fix step's prompt and the outcome. */

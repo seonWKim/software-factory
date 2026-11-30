@@ -2,7 +2,7 @@
 // and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 
-import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, runChecks, runKey, toolchainMissing } from "../../../core/local-merge.js";
+import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, missingToolchain, runChecks, runKey } from "../../../core/local-merge.js";
 import { touchesUi } from "../../../shared/screenshots.js";
 import { failingTestNames } from "../../../worker/index.js";
 import { AUTO, SYSTEM } from "../support.js";
@@ -40,7 +40,7 @@ interface Round {
   output?: RedMainOutput;
   /**
    * Why the failure is the host's, not the merge's (design 03-risk): the output line that shows a missing toolchain
-   * (`toolchainMissing`), or the command's "could not run: …"; absent for a plain failure.
+   * (`missingToolchain`), or the command's "could not run: …"; absent for a plain failure.
    */
   env?: { tool: string | null; line: string };
 }
@@ -88,8 +88,8 @@ async function checkTip(c: Ctx, where: string): Promise<Round> {
       // Named as core/checks.ts commandText names a folder entry; this unit reaches core only through core/local-merge.js.
       const { dir } = round.failed;
       const command = `${round.failed.command.join(" ")}${dir === undefined ? "" : ` (in ${dir}/)`}`;
-      const missing = toolchainMissing(round.failed.tail);
-      const env = round.failed.how.startsWith("could not run") ? { tool: null, line: round.failed.how } : missing !== null ? { tool: toolOf(missing), line: missing } : undefined;
+      const missing = missingToolchain(round.failed.tail);
+      const env = round.failed.how.startsWith("could not run") ? { tool: null, line: round.failed.how } : (missing ?? undefined);
       return {
         tip, command, how: round.failed.how, failed: `\`${command}\` ${round.failed.how} on ${where} of \`${repo.base_branch}\``,
         output: { failing_tests: failingTestNames(round.failed.tail), output_tail: round.failed.tail }, ...(env ? { env } : {}),
@@ -101,14 +101,6 @@ async function checkTip(c: Ctx, where: string): Promise<Round> {
     const why = err instanceof Error ? err.message.slice(0, 200) : "unknown error";
     return { tip, failed: `the checks could not run on ${where} of \`${repo.base_branch}\`: ${why}`, command: null, how: null };
   }
-}
-
-/** The tool a `toolchainMissing` line shows missing, in the alert's words; null when the line names none of them. */
-function toolOf(line: string): string | null {
-  if (line.includes("JAVA_HOME") || line.includes("java")) return "the JDK";
-  if (line.includes("gradle")) return "Gradle";
-  if (line.includes("node_modules") || ["tsc", "vitest", "npx", "node"].some((t) => line.includes(t))) return "the Node tools";
-  return null;
 }
 
 /**

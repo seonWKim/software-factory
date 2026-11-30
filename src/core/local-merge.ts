@@ -14,7 +14,7 @@ export * from "./restart.js";
 export { droppedBack, tierRule } from "./stats.js";
 // The red-main check's runner, its missing-toolchain match and the revert's loop key (design 03-risk), read by the
 // unit through this module too.
-export { checkCommands, runChecks, toolchainMissing } from "./checks.js";
+export { checkCommands, missingToolchain, runChecks } from "./checks.js";
 export { runKey } from "./policy.js";
 
 /**

@@ -146,7 +146,7 @@ describe("red main after an automatic merge: a missing toolchain or a command th
   it("output with `JAVA_HOME is not set` reverts nothing, reopens nothing, and raises one checks_env alert naming the JDK, with no fix item and auto mode on", async () => {
     const f = await factory({ ui_check: uiCheck("ERROR: JAVA_HOME is not set and no java command could be found") });
     const alert = await kept(f);
-    expect(alert.detail).toContain("JDK");
+    expect(alert.detail).toContain("the JDK is missing");
     expect(alert.detail).toContain("JAVA_HOME is not set");
     expect(alert.detail).toContain("not a red main");
     // The dashboard names it an environment problem, not a red base, and says no fix item was filed.
@@ -157,6 +157,22 @@ describe("red main after an automatic merge: a missing toolchain or a command th
     expect(shown).not.toContain("fails its checks on its own");
     expect(shown).not.toContain("fix item is filed");
     expect(shown).not.toContain("wait until it moves");
+  });
+
+  it("a `gradlew: Permission denied` line on a path through a `java` folder names Gradle, not the JDK", async () => {
+    const f = await factory({ ui_check: uiCheck("sh: 1: backend/src/main/java/../gradlew: Permission denied") });
+    const alert = await kept(f);
+    expect(alert.detail).toContain("Gradle is missing");
+    expect(alert.detail).not.toContain("JDK");
+    expect(alert.detail).toContain("gradlew: Permission denied");
+  });
+
+  it("a missing module under node_modules names the Node tools, though the line holds the words gradle and java", async () => {
+    const f = await factory({ ui_check: uiCheck("Error: Cannot find module \"/w/gradle-java/node_modules/typescript/bin/tsc\"") });
+    const alert = await kept(f);
+    expect(alert.detail).toContain("the Node tools is missing");
+    expect(alert.detail).not.toContain("JDK");
+    expect(alert.detail).not.toContain("Gradle is missing");
   });
 
   it("a command that could not run (a sandbox exec error) reverts nothing, reopens nothing, and the alert names the command", async () => {
