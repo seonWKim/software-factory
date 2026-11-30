@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
-import { API_VERSION, registryMaxBody } from "../src/api/registry.js";
+import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
 import { MAX_IMAGE_BYTES } from "../src/core/attachments.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -38,15 +38,17 @@ function scripted(steps: Step[], during: () => Promise<void> = async () => {}): 
   };
 }
 
-/** The server's deps with the registry's chat capabilities; `llm` null: no Ask model configured. */
-async function setup(llm: LLMProvider | null) {
+/** The server's deps with the registry's chat capabilities; `llm` null: no Ask model configured; `known`: the stored secret values. */
+async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
   const clock = new FakeClock("2026-11-26T09:00:00.000Z");
   const { store } = await newStore(clock);
   const pauses: UiPauses = { principal: async () => "local:owner@example.com" as UserId, authorize: async () => ({ allow: true }), csrfToken: newCsrfToken(), log: silent };
   const settings = { ask: { llm, log: silent } } as unknown as UiSettings;
-  const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings };
+  const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => known), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings };
+  const post = (body: unknown) =>
+    respond(d, { method: "POST", url: "/api/v1/chat/send", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body) });
   const send = async (body: unknown) => {
-    const r = await respond(d, { method: "POST", url: "/api/v1/chat/send", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body) });
+    const r = await post(body);
     return { status: r.status, value: JSON.parse(r.body) };
   };
   const get = async (url: string) => {
@@ -54,7 +56,7 @@ async function setup(llm: LLMProvider | null) {
     return { status: r.status, value: JSON.parse(r.body) };
   };
   const turns = (): Promise<ChatTurnRecord[]> => store.listChatTurns(1000);
-  return { store, clock, send, get, turns };
+  return { store, clock, post, send, get, turns };
 }
 
 describe("the chat declarations", () => {
@@ -406,5 +408,127 @@ describe("chat.send with images", () => {
     expect(registryMaxBody(REGISTRY, "/api/v1/chat/send")).toBe(CHAT_SEND_MAX_BODY);
     expect(CHAT_SEND_MAX_BODY).toBeGreaterThan(5 * Math.ceil((MAX_IMAGE_BYTES * 4) / 3));
     expect(registryMaxBody(REGISTRY, "/api/v1/chat/transcript")).toBeUndefined();
+  });
+});
+
+// ---- Streamed (design 04-chat-agent) ----
+
+/** A provider that writes `pieces` to the request's text callback, waiting for `gate` after the first, and answers `text`. */
+function streaming(pieces: string[], text: string, gate: Promise<void> = Promise.resolve()): LLMProvider & { returned: boolean } {
+  const p = {
+    returned: false,
+    async complete(req: LLMRequest): Promise<LLMResponse> {
+      for (const [n, piece] of pieces.entries()) {
+        req.onText?.(piece);
+        if (n === 0) await gate;
+      }
+      p.returned = true;
+      return { text, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 } };
+    },
+  };
+  return p;
+}
+
+/** Every event of a streamed answer, each line parsed. */
+async function eventsOf(lines: AsyncIterable<string>): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for await (const line of lines) {
+    expect(line.endsWith("\n")).toBe(true);
+    out.push(JSON.parse(line));
+  }
+  return out;
+}
+
+const LONG = "The factory has three items blocked on you today, and two runs going: one implement and one review.";
+
+describe("chat.send with stream: true", () => {
+  it("answers newline-delimited events: text as it is written, then one done event carrying what chat.send answers", async () => {
+    let open = () => {};
+    const gate = new Promise<void>((r) => (open = r));
+    const head = LONG.slice(0, 80), tail = LONG.slice(80);
+    const llm = streaming([head, tail], LONG, gate);
+    const { post, turns } = await setup(llm);
+    const r = await post({ text: "What needs me?", stream: true });
+    expect(r.status).toBe(200);
+    expect(r.headers["content-type"]).toBe("application/x-ndjson; charset=utf-8");
+    expect(r.headers).not.toHaveProperty("content-length");
+    const it = r.stream![Symbol.asyncIterator]();
+    // The first text arrives while the model is still writing: all but the held-back tail.
+    const first = JSON.parse((await it.next()).value as string);
+    expect(first).toEqual({ type: "text", text: head.slice(0, sendable(head, false)) });
+    expect(first.text).not.toBe("");
+    expect(llm.returned).toBe(false);
+    open();
+    const rest = await eventsOf({ [Symbol.asyncIterator]: () => it });
+    const events = [first, ...rest];
+    expect(events.filter((e) => e.type === "text").map((e) => e.text).join("")).toBe(LONG);
+    expect(events.filter((e) => e.type === "done")).toHaveLength(1);
+    const done = events.at(-1)!;
+    expect(done).toEqual({ type: "done", answer: { turn_id: expect.stringMatching(/^ct_/), session_id: expect.stringMatching(/^cs_/), outcome: "answered", reply: LONG } });
+    const answer = done.answer as { turn_id: string; session_id: string };
+    expect(await turns()).toEqual([expect.objectContaining({ turn_id: answer.turn_id, status: "answered", phase: null })]);
+  });
+
+  it("scans the streamed text with a held-back tail: a secret split across pieces is never sent, the stream ends and done answers refused", async () => {
+    // The final text is clean, so only the stream's own scan finds the secret.
+    const llm = streaming(["Here it is: ", SECRET.slice(0, 20), SECRET.slice(20), " and more text after it."], "Nothing to see.");
+    const { post, turns } = await setup(llm);
+    const r = await post({ text: "Tell me.", stream: true });
+    const events = await eventsOf(r.stream!);
+    const sent = events.filter((e) => e.type === "text").map((e) => e.text).join("");
+    expect(sent).not.toContain(SECRET.slice(0, 4));
+    expect(JSON.stringify(events)).not.toContain(SECRET.slice(0, 20));
+    expect(events.at(-1)).toEqual({ type: "done", answer: expect.objectContaining({ outcome: "refused", reason: "withheld" }) });
+    expect(events.at(-1)!.answer).not.toHaveProperty("reply");
+    expect(await turns()).toEqual([expect.objectContaining({ status: "refused", reason: "withheld" })]);
+  });
+
+  it("sends no part of a stored secret longer than the held-back tail before the scan sees it whole", async () => {
+    // A 100-character stored value, no pattern rule matches it: only the known_secret rule's exact match finds it.
+    const stored = "Zq7".repeat(33) + "Z";
+    const pieces = ["Your stored token is ", ...Array.from({ length: 10 }, (_, n) => stored.slice(n * 10, n * 10 + 10)), " and that is all."];
+    const { post } = await setup(streaming(pieces, "Nothing to see."), [stored]);
+    const events = await eventsOf((await post({ text: "Tell me.", stream: true })).stream!);
+    expect(JSON.stringify(events)).not.toContain(stored.slice(0, 8));
+    expect(events.at(-1)).toEqual({ type: "done", answer: expect.objectContaining({ outcome: "refused", reason: "withheld" }) });
+  });
+
+  it("refuses before the stream starts as plain JSON: 503 with no model, 400 for a bad image or an empty message", async () => {
+    const off = await setup(null);
+    const r503 = await off.post({ text: "Hi", stream: true });
+    expect(r503.status).toBe(503);
+    expect(r503.stream).toBeUndefined();
+    expect(r503.headers["content-type"]).toBe("application/json; charset=utf-8");
+    expect(JSON.parse(r503.body).error).toMatch(/no model/);
+    const on = await setup(streaming([], "unused"));
+    for (const body of [{ text: "  ", stream: true }, { text: "Look", images: [{ name: "notes.pdf", data: Buffer.from("%PDF-1.7").toString("base64") }], stream: true }]) {
+      const r = await on.post(body);
+      expect(r.status).toBe(400);
+      expect(r.stream).toBeUndefined();
+      expect(JSON.parse(r.body)).toHaveProperty("error");
+    }
+    expect(await on.turns()).toEqual([]);
+  });
+
+  it("a client that never reads the stream does not stop the turn: it ends answered and stores the whole reply", async () => {
+    const llm = streaming([LONG.slice(0, 30), LONG.slice(30)], LONG);
+    const { post, turns, get } = await setup(llm);
+    await post({ text: "What needs me?", stream: true });
+    for (let n = 0; n < 100 && (await turns())[0]?.status !== "answered"; n++) await new Promise((r) => setTimeout(r, 10));
+    const [row] = await turns();
+    expect(row).toMatchObject({ status: "answered" });
+    const t = await get(`/api/v1/chat/transcript?session_id=${row!.session_id}`);
+    expect(t.value.messages.map((m: { role: string; content: string }) => [m.role, m.content])).toEqual([["user", "What needs me?"], ["assistant", LONG]]);
+  });
+
+  it("without stream: true answers one JSON body, and the provider gets no text callback", async () => {
+    const llm = scripted([{ text: "Plain." }]);
+    const { post } = await setup(llm);
+    for (const body of [{ text: "Hi" }, { text: "Hi", stream: false }]) {
+      const r = await post(body);
+      expect(r.stream).toBeUndefined();
+      expect(JSON.parse(r.body)).toMatchObject({ outcome: "answered" });
+    }
+    expect(llm.seen.map((q) => "onText" in q)).toEqual([false, false]);
   });
 });

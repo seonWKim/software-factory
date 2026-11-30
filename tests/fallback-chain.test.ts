@@ -182,9 +182,11 @@ describe("FallbackRunner: tools and sessions", () => {
 
 class ScriptedLLM implements LLMProvider {
   calls = 0;
+  reqs: LLMRequest[] = [];
   constructor(private readonly answer: LLMResponse | Error) {}
-  async complete(_req: LLMRequest) {
+  async complete(req: LLMRequest) {
     this.calls++;
+    this.reqs.push(req);
     if (this.answer instanceof Error) throw this.answer;
     return this.answer;
   }
@@ -224,6 +226,24 @@ describe("FallbackLLM", () => {
   it("every provider throwing: the chain throws, naming each failure in order", async () => {
     const c = llmChain(new ScriptedLLM(new Error("first down")), new ScriptedLLM(new Error("second down")));
     await expect(c.complete(req)).rejects.toThrow("every LLM provider failed: claude-cli: first down; openai-compatible: second down");
+  });
+
+  it("more than one member: each is called without the text callback, so no partial text of a failed member leaks", async () => {
+    const a = new ScriptedLLM(new Error("first down"));
+    const b = new ScriptedLLM(answer("end"));
+    await llmChain(a, b).complete({ ...req, onText: () => {} });
+    for (const m of [a, b]) {
+      expect(m.reqs).toHaveLength(1);
+      expect(m.reqs[0]!.onText).toBeUndefined();
+      expect(m.reqs[0]!.messages).toEqual(req.messages);
+    }
+  });
+
+  it("a single member keeps the text callback", async () => {
+    const a = new ScriptedLLM(answer("end"));
+    const onText = () => {};
+    await llmChain(a).complete({ ...req, onText });
+    expect(a.reqs[0]!.onText).toBe(onText);
   });
 
   it("the last provider answering an error stop: that answer, with the failures as its text", async () => {

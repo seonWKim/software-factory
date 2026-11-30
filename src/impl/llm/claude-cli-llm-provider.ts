@@ -9,13 +9,17 @@ import { buildAgentEnv, harnessCredential, parseJsonResult } from "../runner/cla
 /**
  * Anthropic via the Claude Code CLI on the subscription login (D2). One turn. The CLI runs with no tools of its own
  * (`--tools ""`), so offered tools are carried in the reply's shape (docs/plugins/llm-provider.md): the system prompt
- * lists each tool with its arguments' schema, `--json-schema` makes the reply `{ answer, tool_calls }`, and a reply
+ * lists each tool with its arguments' schema, `--json-schema` makes the reply `{ tool_calls, answer }`, and a reply
  * with tool calls is returned as `tool_calls` for the caller to run. Earlier tool calls and their results are sent as
  * text in the prompt. The provider never runs a tool. Tools with an output schema are refused (stop_reason "error").
  * A call whose messages carry images (design 04-chat-agent) sends the prompt as one stream-json user message on stdin
  * (`--input-format stream-json`, which needs `--output-format stream-json` and `--verbose`): each message's text, and
  * after a message's text its images as base64 image blocks, in order, so no image is written to a file. The last
  * `result` event is the object `--output-format json` prints.
+ * A call with `onText` (design 04-chat-agent) runs with `--output-format stream-json --verbose
+ * --include-partial-messages` and hands each text piece of the answer to it as the CLI prints it (`textPieces`): the
+ * text deltas, or with tools offered the answer field of the structured reply as its JSON streams in, only in a reply
+ * that asks for no tool. The last `result` event is the answer, as without it.
  */
 export class ClaudeCliLLMProvider implements LLMProvider {
   constructor(
@@ -43,11 +47,14 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       path: process.env.PATH ?? "/usr/bin:/bin",
     });
     const withImages = req.messages.some((m) => (m.images?.length ?? 0) > 0);
+    const streamed = withImages || req.onText !== undefined;
     const system = tools.length > 0 ? [req.system, toolsSection(tools)].filter((x) => x).join("\n\n") : req.system;
     const schema = tools.length > 0 ? toolReplySchema(tools) : req.output_schema;
     const args = [
       this.opts.claudeBin ?? "claude", "-p",
-      ...(withImages ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]),
+      ...(withImages ? ["--input-format", "stream-json"] : []),
+      ...(streamed ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]),
+      ...(req.onText !== undefined ? ["--include-partial-messages"] : []),
       "--tools", "",
       "--setting-sources", "project",
       "--strict-mcp-config",
@@ -61,6 +68,7 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       env,
       stdin: withImages ? imageInput(req.messages) : req.messages.map(promptPart).join("\n\n"),
       ...(req.signal !== undefined && { signal: req.signal }),
+      ...(req.onText !== undefined && { onStdout: textPieces(tools.length > 0, req.onText) }),
     });
     try {
       const out = parseJsonResult(r.stdout);
@@ -79,6 +87,118 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       return { text: "", stop_reason: "error", usage };
     }
   }
+}
+
+/**
+ * A stdout reader for `--include-partial-messages` that hands `onText` each new piece of the answer: the
+ * `text_delta`s, or with tools (`structured`) the `answer` string of the structured reply's JSON as its
+ * `input_json_delta`s arrive, decoded, once its `tool_calls` is known to be empty. A step that asks for tools streams
+ * nothing, so the pieces are only the final answer (the schema puts `tool_calls` first, so that answer streams as it is
+ * written). A new message starts its answer again. A line that is not an event is skipped.
+ */
+export function textPieces(structured: boolean, onText: (piece: string) => void): (chunk: string) => void {
+  let partial = "";
+  let json = "";
+  let sent = 0;
+  const event = (line: string): void => {
+    let e: { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown; partial_json?: unknown } } };
+    try {
+      e = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (e.type !== "stream_event" || e.event === undefined) return;
+    if (e.event.type === "message_start") {
+      json = "";
+      sent = 0;
+      return;
+    }
+    const delta = e.event.type === "content_block_delta" ? e.event.delta : undefined;
+    if (!structured && delta?.type === "text_delta" && typeof delta.text === "string" && delta.text !== "") onText(delta.text);
+    if (structured && delta?.type === "input_json_delta" && typeof delta.partial_json === "string") {
+      json += delta.partial_json;
+      const reply = replySoFar(json);
+      if (reply.calls === "none" && reply.answer.length > sent) {
+        onText(reply.answer.slice(sent));
+        sent = reply.answer.length;
+      }
+    }
+  };
+  return (chunk) => {
+    partial += chunk;
+    const lines = partial.split("\n");
+    partial = lines.pop()!;
+    for (const line of lines) if (line.trim() !== "") event(line.trim());
+  };
+}
+
+const ESCAPES: Record<string, string> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+
+/**
+ * A structured reply's JSON object that may still be cut off, as far as it goes: the decoded text of its top-level
+ * `answer` string, up to its last whole character or escape (empty before the field starts), and whether its
+ * top-level `tool_calls` is an empty list (`none`), holds a call (`some`), or is not known yet (null).
+ */
+export function replySoFar(json: string): { answer: string; calls: "none" | "some" | null } {
+  let depth = 0;
+  let i = 0;
+  let key: string | null = null;
+  let answer = "";
+  let calls: "none" | "some" | null = null;
+  while (i < json.length) {
+    const ch = json[i]!;
+    if (ch === '"') {
+      const atTop = depth === 1;
+      const { text, end } = readString(json, i + 1);
+      if (key === "answer" && atTop) answer = text;
+      if (end === -1) break;
+      if (atTop && key === null) {
+        let j = end;
+        while (j < json.length && /\s/.test(json[j]!)) j++;
+        key = json[j] === ":" ? text : null;
+        i = j + 1;
+        continue;
+      }
+      i = end;
+      continue;
+    }
+    if (ch === "[" && depth === 1 && key === "tool_calls") {
+      const next = json.slice(i + 1).trimStart()[0];
+      if (next !== undefined) calls = next === "]" ? "none" : "some";
+    }
+    if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") depth--;
+    else if (ch === "," && depth === 1) key = null;
+    i++;
+  }
+  return { answer, calls };
+}
+
+/** A JSON string read from `start` (after its quote): its decoded text and the index after its closing quote, -1 when cut off. */
+function readString(json: string, start: number): { text: string; end: number } {
+  let text = "";
+  let i = start;
+  while (i < json.length) {
+    const ch = json[i]!;
+    if (ch === '"') return { text, end: i + 1 };
+    if (ch !== "\\") {
+      text += ch;
+      i++;
+      continue;
+    }
+    const next = json[i + 1];
+    if (next === undefined) break;
+    if (next === "u") {
+      const hex = json.slice(i + 2, i + 6);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
+      text += String.fromCharCode(Number.parseInt(hex, 16));
+      i += 6;
+      continue;
+    }
+    text += ESCAPES[next] ?? next;
+    i += 2;
+  }
+  return { text, end: -1 };
 }
 
 /**
@@ -133,7 +253,6 @@ export function toolReplySchema(tools: readonly LLMTool[]): Record<string, unkno
   return {
     type: "object",
     properties: {
-      answer: { type: "string" },
       tool_calls: {
         type: "array",
         items: {
@@ -143,8 +262,9 @@ export function toolReplySchema(tools: readonly LLMTool[]): Record<string, unkno
           additionalProperties: false,
         },
       },
+      answer: { type: "string" },
     },
-    required: ["answer", "tool_calls"],
+    required: ["tool_calls", "answer"],
     additionalProperties: false,
   };
 }

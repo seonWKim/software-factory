@@ -35,6 +35,48 @@ export interface Refusal {
 export const refuse = (status: number, error: string): Refusal => ({ [REFUSED]: true, status, error });
 const isRefusal = (v: unknown): v is Refusal => typeof v === "object" && v !== null && REFUSED in v;
 
+/**
+ * Where a streamed run writes its text (design 04-chat-agent). `write` takes each piece as it is written; `end`
+ * flushes the held-back tail and answers true when a scan finding ended the stream (the run then answers its refusal
+ * in the done event). The registry scans the text, never the run.
+ */
+export interface TextStream {
+  write(piece: string): void;
+  end(): Promise<boolean>;
+}
+
+const STREAMED: unique symbol = Symbol("streamed");
+/** A run that streams: the registry starts it at once, sends its text as `text` events and its answer as the `done` event. */
+export interface Streamed<O> {
+  [STREAMED]: true;
+  run(text: TextStream): Promise<O | Refusal>;
+}
+export const streamed = <O>(run: (text: TextStream) => Promise<O | Refusal>): Streamed<O> => ({ [STREAMED]: true, run });
+const isStreamed = (v: unknown): v is Streamed<unknown> => typeof v === "object" && v !== null && STREAMED in v;
+
+/**
+ * The characters of streamed text held back until more text follows or the run ends, so a secret cut across two
+ * pieces is scanned whole before any of it is sent: longer than the part of a token the scanner's patterns need to
+ * match (a GitHub token is 40). A stored secret (the known_secret rule, any length) is covered by `sendable`.
+ */
+export const STREAM_HOLD = 64;
+
+/**
+ * How much of the text so far may be sent: all of it at the end; else nothing of its last STREAM_HOLD characters, nor
+ * of its trailing run of non-space characters, however long. A stored secret of any length with no space in it is in
+ * one such run, so none of it is sent before the whole value is there for the scan to match. Not covered: a stored
+ * value longer than STREAM_HOLD with a space in it (the scanner does not name a stored value's length).
+ */
+export function sendable(text: string, end: boolean): number {
+  if (end) return text.length;
+  let word = text.length;
+  while (word > 0 && !/\s/.test(text[word - 1]!)) word--;
+  return Math.min(text.length - STREAM_HOLD, word);
+}
+
+/** One event of a streamed answer: a piece of text, or the done event with the capability's answer (or its refusal's error). */
+export type StreamEvent = { type: "text"; text: string } | { type: "done"; answer: unknown } | { type: "done"; error: string };
+
 export interface Capability<I, O> {
   /** `<area>.<name>`, lowercase words joined by `-`. */
   id: string;
@@ -56,7 +98,13 @@ export interface Capability<I, O> {
   output: Schema<O>;
   /** True when the handler already scans every text of its answer on its own channel (the transcript's `ui`): the registry does not scan it again. */
   scanned?: true;
-  run(c: CapabilityCtx, input: I): O | Refusal | Promise<O | Refusal>;
+  /**
+   * True when a run may answer `streamed(...)` (a POST whose input asks for it, chat.send's `stream: true`): the
+   * answer is then newline-delimited events, `text` pieces and one `done` event holding the output. The OpenAPI
+   * document names that content too; the typed client gets a second call that reads it.
+   */
+  streams?: true;
+  run(c: CapabilityCtx, input: I): O | Refusal | Streamed<O> | Promise<O | Refusal | Streamed<O>>;
 }
 
 /** A capability as the registry keeps it, its input type erased (the registry parses the input before run). */
@@ -152,9 +200,110 @@ async function serve(m: Match, d: ServerDeps, raw: unknown, w: Pick<Withholder, 
   if (!input.ok) return { status: 400, value: { error: input.error } };
   const result = await c.run({ d, now: d.clock.now() }, input.value);
   const text = c.scanned ? async (v: string) => v : async (v: string) => (await w.plain(v)).text;
+  if (isStreamed(result)) return { status: c.status ?? 200, value: null, stream: eventsOf(c, result, w, text) };
   if (isRefusal(result)) return { status: result.status, value: { error: await text(result.error) } };
   const out = await c.output.render(result, text);
   return out.ok ? { status: c.status ?? 200, value: out.value } : { status: 500, value: { error: `The capability's answer does not match its schema: ${out.error}` } };
+}
+
+/** A queue of events read as an async iterable: pushed as they come, read in order, buffered until read. */
+function eventQueue<T>(): { push(e: T): void; end(): void; events: AsyncIterable<T> } {
+  const items: T[] = [];
+  let ended = false;
+  let wake: (() => void) | null = null;
+  const poke = () => {
+    wake?.();
+    wake = null;
+  };
+  return {
+    push: (e) => {
+      items.push(e);
+      poke();
+    },
+    end: () => {
+      ended = true;
+      poke();
+    },
+    events: {
+      async *[Symbol.asyncIterator]() {
+        for (;;) {
+          if (items.length > 0) yield items.shift()!;
+          else if (ended) return;
+          else await new Promise<void>((r) => (wake = r));
+        }
+      },
+    },
+  };
+}
+
+/**
+ * The text a streamed run writes, scanned before any of it is sent (channel ui, through the Withholder): each piece
+ * scans all the text so far, and only its `sendable` part is sent; `end`
+ * scans it once more and sends the tail. A finding sends nothing more.
+ */
+function textStream(w: Pick<Withholder, "plain">, push: (e: StreamEvent) => void): TextStream {
+  let full = "";
+  let sent = 0;
+  let found = false;
+  let scanned = -1;
+  let chain = Promise.resolve();
+  const flush = (end: boolean) => async () => {
+    // The text as it is now: a piece written during the scan waits for the next one. Pieces queued behind one scan
+    // are all in its text, so the same text is not scanned again.
+    const now = full;
+    if (found || (now.length === scanned && !end)) return;
+    if (now.length !== scanned) {
+      scanned = now.length;
+      if ((await w.plain(now, { channel: "ui" })).withheld) {
+        found = true;
+        return;
+      }
+    }
+    const upto = sendable(now, end);
+    if (upto > sent) {
+      push({ type: "text", text: now.slice(sent, upto) });
+      sent = upto;
+    }
+  };
+  return {
+    write: (piece) => {
+      if (piece === "" || found) return;
+      full += piece;
+      chain = chain.then(flush(false));
+    },
+    end: async () => {
+      chain = chain.then(flush(true));
+      await chain;
+      return found;
+    },
+  };
+}
+
+/**
+ * A streamed run's events: started at once, so the run goes to its end whether or not anyone reads them (a client
+ * that disconnects stops nothing). Its text, then one done event: the answer checked and withheld by the output
+ * schema as a JSON answer is, or a refusal's or a thrown error's text.
+ */
+function eventsOf(c: Declared, s: Streamed<unknown>, w: Pick<Withholder, "plain">, text: (v: string) => Promise<string>): AsyncIterable<StreamEvent> {
+  const q = eventQueue<StreamEvent>();
+  const t = textStream(w, q.push);
+  void (async () => {
+    let done: StreamEvent;
+    try {
+      const result = await s.run(t);
+      await t.end();
+      if (isRefusal(result)) done = { type: "done", error: await text(result.error) };
+      else {
+        const out = await c.output.render(result, text);
+        done = out.ok ? { type: "done", answer: out.value } : { type: "done", error: `The capability's answer does not match its schema: ${out.error}` };
+      }
+    } catch {
+      done = { type: "done", error: "The capability failed." };
+    }
+    q.push(done);
+    q.end();
+  })();
+  return q.events;
 }
 
 /** A GET the registry answers (registryReads): the feature map or a capability with its query as input. */
@@ -219,6 +368,15 @@ const ERROR_BODY = { type: "object", properties: { error: { type: "string" } }, 
 /** A declared path as OpenAPI writes it: each `:name` segment as `{name}`. */
 const openApiPath = (path: string): string => path.split("/").map((s) => (s.startsWith(":") ? `{${s.slice(1)}}` : s)).join("/");
 
+/** One line of a streamed answer (StreamEvent): a text piece, or the done event with the output or an error. */
+const streamEventSchema = (output: Record<string, unknown>): Record<string, unknown> => ({
+  oneOf: [
+    { type: "object", properties: { type: { const: "text" }, text: { type: "string" } }, required: ["type", "text"] },
+    { type: "object", properties: { type: { const: "done" }, answer: output }, required: ["type", "answer"] },
+    { type: "object", properties: { type: { const: "done" }, error: { type: "string" } }, required: ["type", "error"] },
+  ],
+});
+
 /** The OpenAPI 3.1 document of the registry's capabilities. */
 export function openApi(r: Registry): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
@@ -235,7 +393,10 @@ export function openApi(r: Registry): Record<string, unknown> {
       "x-permission": c.permission,
       ...io,
       responses: {
-        [String(c.status ?? 200)]: { description: c.status === 202 ? "Accepted" : "OK", content: { "application/json": { schema: c.output.json() } } },
+        [String(c.status ?? 200)]: {
+          description: c.status === 202 ? "Accepted" : "OK",
+          content: { "application/json": { schema: c.output.json() }, ...(c.streams && { "application/x-ndjson": { schema: streamEventSchema(c.output.json()) } }) },
+        },
         default: { description: "Refused", content: { "application/json": { schema: ERROR_BODY } } },
       },
     };
@@ -253,6 +414,52 @@ export const openApiText = (r: Registry): string => `${JSON.stringify(openApi(r)
 const words = (id: string): string[] => id.split(/[.-]/);
 const pascal = (id: string): string => words(id).map((w) => w[0]!.toUpperCase() + w.slice(1)).join("");
 const camel = (id: string): string => { const p = pascal(id); return p[0]!.toLowerCase() + p.slice(1); };
+
+/**
+ * The generated client's streamed POST, written into it when a capability streams (client.ts has none): the input
+ * with stream: true; each text event to onText as it arrives, then the done event's answer as value. An answer that
+ * is not a stream (a refusal before it starts, plain JSON) is returned as postJson returns it, without its
+ * stale-token retry; a stream that ends without an answer is not ok, with the done event's error.
+ */
+const POST_STREAM = [
+  "/** A streamed POST's answer: as postJson's, the done event's answer as value. */",
+  "type Answer<T> = { ok: boolean; status: number; value: T & { error?: string } };",
+  "/** A streamed POST (input with stream: true): each text event to onText as it arrives, then the done event's answer; a plain JSON answer (a refusal) as postJson gives it. */",
+  "async function postStream<T>(url: string, token: string, input: object, onText: (text: string) => void, signal?: AbortSignal): Promise<Answer<T>> {",
+  "  const res = await fetch(url, {",
+  "    method: \"POST\",",
+  "    headers: { accept: \"application/x-ndjson\", \"content-type\": \"application/json\", \"x-csrf-token\": token },",
+  "    body: JSON.stringify({ ...input, stream: true }),",
+  "    signal: signal ?? null,",
+  "  });",
+  "  if (!(res.headers.get(\"content-type\") ?? \"\").startsWith(\"application/x-ndjson\") || res.body === null) {",
+  "    let value = {} as T & { error?: string };",
+  "    try {",
+  "      value = (await res.json()) as T & { error?: string };",
+  "    } catch {",
+  "      // An error without a JSON body: the caller says the status.",
+  "    }",
+  "    return { ok: res.ok, status: res.status, value };",
+  "  }",
+  "  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();",
+  "  let rest = \"\";",
+  "  let done: { answer?: T; error?: string } | null = null;",
+  "  for (;;) {",
+  "    const chunk = await reader.read();",
+  "    if (chunk.done) break;",
+  "    const lines = (rest + chunk.value).split(\"\\n\");",
+  "    rest = lines.pop() ?? \"\";",
+  "    for (const line of lines) {",
+  "      if (line.trim() === \"\") continue;",
+  "      const e = JSON.parse(line) as { type?: string; text?: unknown; answer?: T; error?: string };",
+  "      if (e.type === \"text\" && typeof e.text === \"string\") onText(e.text);",
+  "      else if (e.type === \"done\") done = e;",
+  "    }",
+  "  }",
+  "  if (done?.answer !== undefined) return { ok: true, status: res.status, value: done.answer as T & { error?: string } };",
+  "  return { ok: false, status: res.status, value: { error: done?.error ?? \"The stream ended without an answer.\" } as unknown as T & { error?: string } };",
+  "}",
+];
 
 /** web/src/api/generated.ts's text: per capability its input and output types and one call through client.ts. */
 export function clientText(r: Registry): string {
@@ -275,6 +482,7 @@ export function clientText(r: Registry): string {
       "",
     );
   }
+  if (r.capabilities.some((c) => c.streams)) lines.push(...POST_STREAM, "");
   for (const c of r.capabilities) {
     const [In, Out] = [`${pascal(c.id)}Input`, `${pascal(c.id)}Output`];
     lines.push(`export type ${In} = ${c.input.ts()};`, `export type ${Out} = ${c.output.ts()};`, `/** ${c.description} (${c.method} ${c.path}, permission ${c.permission}) */`);
@@ -290,6 +498,14 @@ export function clientText(r: Registry): string {
       lines.push(c.method === "GET"
         ? `export const ${camel(c.id)} = (input: ${In}): Promise<${Out}> => { ${rest} return getJson<${Out}>(${url} + query(rest)); };`
         : `export const ${camel(c.id)} = (token: string, input: ${In}, signal?: AbortSignal) => { ${rest} return postJson<${Out} & { error?: string }>(${url}, token, rest, signal); };`);
+    }
+    if (c.streams && c.method === "POST") {
+      const url = inPath.length === 0 ? JSON.stringify(c.path) : `\`${c.path.split("/").map((s) => (s.startsWith(":") ? `\${encodeURIComponent(input.${s.slice(1)})}` : s)).join("/")}\``;
+      const body = inPath.length === 0 ? "input" : `(({ ${inPath.map((f) => `${f}: _${f}`).join(", ")}, ...rest }) => rest)(input)`;
+      lines.push(
+        `/** ${c.id} streamed: each text piece to onText as it is written, then the done event's answer as value. */`,
+        `export const ${camel(c.id)}Stream = (token: string, input: Omit<${In}, "stream">, onText: (text: string) => void, signal?: AbortSignal) => postStream<${Out}>(${url}, token, ${body}, onText, signal);`,
+      );
     }
     lines.push("");
   }

@@ -8,6 +8,8 @@
 // Three areas, the same guards for each: the rest (/ redirects to the app, /api/health, the HTML error pages), the
 // JSON API under /api/v1 (read-routes.ts and api.ts; errors as JSON) and the app under /app (app.ts; its own CSP,
 // errors as text). A new route edits write-routes.ts or read-routes.ts, not this file.
+// A streamed answer (ApiResult.stream, chat.send with stream: true) is sent as newline-delimited JSON
+// (application/x-ndjson), each event as it is produced; a socket closed meanwhile stops only the sending.
 
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -68,6 +70,8 @@ export interface UiResponse {
   body: string;
   /** A file's bytes (the app's static files); when set, sent instead of `body`. */
   bytes?: Buffer;
+  /** A streamed answer's lines, each one JSON event and its newline; when set, sent as they come instead of `body`. */
+  stream?: AsyncIterable<string>;
 }
 
 /** True when `host` (a Host header) names 127.0.0.1 or localhost, with or without a port. */
@@ -83,6 +87,14 @@ function html(status: number, body: string, extra: Record<string, string> = {}):
 
 function json(status: number, value: unknown): UiResponse {
   return { status, headers: { "content-type": "application/json; charset=utf-8", ...SECURITY_HEADERS }, body: `${JSON.stringify(value)}\n` };
+}
+
+/** A streamed answer: one JSON line per event, sent as each is produced. */
+function ndjson(status: number, events: AsyncIterable<unknown>): UiResponse {
+  async function* lines() {
+    for await (const e of events) yield `${JSON.stringify(e)}\n`;
+  }
+  return { status, headers: { "content-type": "application/x-ndjson; charset=utf-8", ...SECURITY_HEADERS }, body: "", stream: lines() };
 }
 
 function error(status: number, message: string, extra: Record<string, string> = {}): UiResponse {
@@ -114,6 +126,7 @@ export async function respond(d: ServerDeps, req: UiRequest): Promise<UiResponse
   if (req.method === "POST") {
     const r = await post(d, req);
     // A POST anywhere else is a JSON 405, whatever the area: a script that posts reads one error format.
+    if (r?.stream) return ndjson(r.status, r.stream);
     return r !== null ? json(r.status, r.value) : areaError("api", 405, POST_ONLY, { allow: ALLOW });
   }
   if (req.method !== "GET" && req.method !== "HEAD") return areaError(area, 405, "This page is read-only.", { allow: ALLOW });
@@ -226,7 +239,25 @@ export function wire(r: UiResponse, head: boolean): { status: number; headers: R
 }
 
 function send(res: ServerResponse, head: boolean, r: UiResponse): void {
+  if (r.stream) {
+    void sendStream(res, r.stream, r);
+    return;
+  }
   const w = wire(r, head);
   res.writeHead(w.status, w.headers);
   res.end(head ? undefined : w.body);
+}
+
+/**
+ * A streamed answer on the wire, with no content-length: each line written as it comes. The lines are read to their
+ * end even after the client closed the socket, so the run behind them is never left waiting on a reader.
+ */
+async function sendStream(res: ServerResponse, lines: AsyncIterable<string>, r: UiResponse): Promise<void> {
+  res.writeHead(r.status, r.headers);
+  try {
+    for await (const line of lines) if (!res.destroyed) res.write(line);
+  } catch (err) {
+    console.error(`ui: stream failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (!res.destroyed) res.end();
 }

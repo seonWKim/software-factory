@@ -8,8 +8,8 @@ import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
-import { DECLARATION_DIR, buildRegistry, clientText, declare, indexGaps, openApi, refuse, registryMaxBody } from "../src/api/registry.js";
-import { integer, jsonObject, object, oneOf, optional, string } from "../src/api/schema.js";
+import { DECLARATION_DIR, buildRegistry, clientText, declare, indexGaps, openApi, refuse, registryMaxBody, streamed } from "../src/api/registry.js";
+import { boolean, integer, jsonObject, object, oneOf, optional, string } from "../src/api/schema.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -70,7 +70,7 @@ async function setup(registry = FIXTURE) {
     const r = await respond(d, { method: "POST", url: SAVE.path, host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body), ...over });
     return { status: r.status, value: JSON.parse(r.body) };
   };
-  return { base, get, post, token: pauses.csrfToken };
+  return { base, d, get, post, token: pauses.csrfToken };
 }
 
 describe("a capability declared in a fixture", () => {
@@ -226,6 +226,55 @@ function typeErrors(client: string): string[] {
   const program = ts.createProgram(["/virtual/generated.ts"], options, host);
   return ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
 }
+
+/** A streaming POST fixture: with stream true it writes `pieces`, then answers `answer`, or refuses. */
+const STREAMS = declare({
+  id: "fixture.talk", area: "fixture", description: "Talks back.", permission: "owner", method: "POST", path: "/api/v1/fixture/talk", streams: true,
+  input: object({ pieces: optional(string()), answer: string(), stream: optional(boolean()) }),
+  output: object({ said: string() }),
+  run: (_c, i) => {
+    const answer = () => (i.answer === "refuse" ? refuse(409, `no ${SECRET}`) : i.answer === "bad" ? ({ said: 1 } as unknown as { said: string }) : { said: i.answer });
+    if (i.stream !== true) return answer();
+    return streamed(async (t) => {
+      for (const p of (i.pieces ?? "").split("|")) t.write(p);
+      return answer();
+    });
+  },
+});
+
+describe("a streamed capability", () => {
+  const talk = async (body: unknown) => {
+    const { d, token } = await setup(buildRegistry([STREAMS]));
+    const r = await respond(d, { method: "POST", url: STREAMS.path, host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: token, body: JSON.stringify(body) });
+    const events: unknown[] = [];
+    if (r.stream) for await (const line of r.stream) events.push(JSON.parse(line));
+    return { r, events };
+  };
+
+  it("sends its text pieces, then one done event with the answer checked by the output schema; a refusal or a bad answer is the done event's error", async () => {
+    expect((await talk({ pieces: "Hel|lo", answer: "Hello", stream: true })).events).toEqual([{ type: "text", text: "Hello" }, { type: "done", answer: { said: "Hello" } }]);
+    expect((await talk({ answer: "refuse", stream: true })).events).toEqual([{ type: "done", error: "[withheld: github_token]" }]);
+    expect((await talk({ answer: "bad", stream: true })).events).toEqual([{ type: "done", error: expect.stringMatching(/does not match its schema/) }]);
+    // Without stream: one JSON body, as every capability.
+    const plain = await talk({ answer: "Hi" });
+    expect(plain.r.stream).toBeUndefined();
+    expect(JSON.parse(plain.r.body)).toEqual({ said: "Hi" });
+  });
+
+  it("sends no text after a scan finding in the text so far", async () => {
+    const { events } = await talk({ pieces: `ok ${SECRET.slice(0, 10)}|${SECRET.slice(10)}|${"x".repeat(200)}`, answer: "done", stream: true });
+    expect(events).toEqual([{ type: "done", answer: { said: "done" } }]);
+  });
+
+  it("names its event lines in the OpenAPI document, and the typed client gets a streamed call that typechecks", () => {
+    const doc = openApi(buildRegistry([STREAMS])) as { paths: Record<string, { post: { responses: { "200": { content: Record<string, unknown> } } } }> };
+    expect(Object.keys(doc.paths[STREAMS.path]!.post.responses["200"].content)).toEqual(["application/json", "application/x-ndjson"]);
+    const client = clientText(buildRegistry([STREAMS]));
+    expect(client).toContain('export const fixtureTalkStream = (token: string, input: Omit<FixtureTalkInput, "stream">, onText: (text: string) => void, signal?: AbortSignal)');
+    expect(typeErrors(client)).toEqual([]);
+    expect(clientText(FIXTURE)).not.toContain("postStream");
+  });
+});
 
 describe("web/src/api/generated.ts", () => {
   it("is the client of the declared capabilities (npm run gen:api)", () => {

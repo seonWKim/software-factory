@@ -15,10 +15,14 @@
 // the item the chat is opened on (?item=) from the item detail (src/ui/api.ts), chat.command sends a button press, a
 // reply (sentence) or a proposal's Confirm all and Cancel through itemCommandSend (src/ui/commands.ts), the item
 // commands route's own path after its guards, and chat.mode reads the stored permission_mode (one owner setting).
+// chat.send with stream: true answers, after the same refusals as plain JSON, newline-delimited events (design
+// 04-chat-agent): the reply's text as the model writes it, scanned by the registry with a held-back tail, then one
+// done event with the answer chat.send gives without it. A scan finding ends the text and the done event answers
+// refused (withheld). The turn runs to its end and stores the whole reply whether or not the client still reads.
 
 import type { ChatTurnResult } from "../../core/chat-agent.js";
 import { withoutContext } from "../../shared/chat-context.js";
-import { type Declared, callCapability, declare, refuse, registryWrite } from "../registry.js";
+import { type Declared, type TextStream, callCapability, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 
 const OUTCOMES = ["answered", "refused", "failed"] as const;
@@ -63,9 +67,14 @@ export const CHAT: readonly Declared[] = [
       + "A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. "
       + "A withheld turn answers no reply; a failed model call answers the provider's own words in detail. "
       + "replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them "
-      + "and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept.",
-    permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY,
-    input: object({ session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))), replace_last_turn: optional(boolean()) }),
+      + "and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. "
+      + "With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, "
+      + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused.",
+    permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
+    input: object({
+      session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
+      replace_last_turn: optional(boolean()), stream: optional(boolean()),
+    }),
     output: object({
       turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
       images_withheld: optional(array(string())),
@@ -87,28 +96,34 @@ export const CHAT: readonly Declared[] = [
       }
       const session_id = i.session_id ?? `cs_${randomUUID()}`;
       const turn_id = `ct_${randomUUID()}`;
-      await store.startChatTurn(turn_id, session_id);
       const registry = registryOf(c.d);
       const w = new Withholder(c.d.scanner);
       const broker = new ChatToolBroker(chatToolsOf((p) => readFeatureMap(registry, p), (id, input) => callCapability(registry, c.d, id, input, w)));
       const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
-      let result: ChatTurnResult | null = null;
-      let thrown = "";
-      try {
-        result = await chatTurn({ store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins }, session_id, i.text, checked.images, { replace_last_turn: replace });
-      } catch (err) {
-        // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
-        // when the scan finds nothing in it.
-        thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
-      }
-      const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: thrown } : {};
-      const { outcome, reason, detail } = result === null ? { outcome: "failed" as const, reason: "error", ...thrownDetail } : outcomeOf(result);
-      await store.finishChatTurn(turn_id, outcome, reason);
-      const withheld = result?.images_withheld;
-      return {
-        turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
-        ...(withheld !== undefined && { images_withheld: withheld }),
+      const turn = async (text?: TextStream) => {
+        await store.startChatTurn(turn_id, session_id);
+        let result: ChatTurnResult | null = null;
+        let thrown = "";
+        try {
+          const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins };
+          result = await chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...(text && { onText: (piece: string) => text.write(piece) }) });
+        } catch (err) {
+          // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
+          // when the scan finds nothing in it.
+          thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
+        }
+        // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
+        if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
+        const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: thrown } : {};
+        const { outcome, reason, detail } = result === null ? { outcome: "failed" as const, reason: "error", ...thrownDetail } : outcomeOf(result);
+        await store.finishChatTurn(turn_id, outcome, reason);
+        const withheld = result?.images_withheld;
+        return {
+          turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
+          ...(withheld !== undefined && { images_withheld: withheld }),
+        };
       };
+      return i.stream === true ? streamed(turn) : turn();
     },
   }),
   declare({

@@ -11,6 +11,44 @@ function query(input: Record<string, unknown>): string {
   return s === "" ? "" : `?${s}`;
 }
 
+/** A streamed POST's answer: as postJson's, the done event's answer as value. */
+type Answer<T> = { ok: boolean; status: number; value: T & { error?: string } };
+/** A streamed POST (input with stream: true): each text event to onText as it arrives, then the done event's answer; a plain JSON answer (a refusal) as postJson gives it. */
+async function postStream<T>(url: string, token: string, input: object, onText: (text: string) => void, signal?: AbortSignal): Promise<Answer<T>> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { accept: "application/x-ndjson", "content-type": "application/json", "x-csrf-token": token },
+    body: JSON.stringify({ ...input, stream: true }),
+    signal: signal ?? null,
+  });
+  if (!(res.headers.get("content-type") ?? "").startsWith("application/x-ndjson") || res.body === null) {
+    let value = {} as T & { error?: string };
+    try {
+      value = (await res.json()) as T & { error?: string };
+    } catch {
+      // An error without a JSON body: the caller says the status.
+    }
+    return { ok: res.ok, status: res.status, value };
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  let done: { answer?: T; error?: string } | null = null;
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    const lines = (rest + chunk.value).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line.trim() === "") continue;
+      const e = JSON.parse(line) as { type?: string; text?: unknown; answer?: T; error?: string };
+      if (e.type === "text" && typeof e.text === "string") onText(e.text);
+      else if (e.type === "done") done = e;
+    }
+  }
+  if (done?.answer !== undefined) return { ok: true, status: res.status, value: done.answer as T & { error?: string } };
+  return { ok: false, status: res.status, value: { error: done?.error ?? "The stream ended without an answer." } as unknown as T & { error?: string } };
+}
+
 export type ActivityActorsInput = { [key: string]: never };
 export type ActivityActorsOutput = { "as_of": string; "retention_days": number; "actors": Array<{ "actor_id": string; "name": string; "about": string; "state": "idle" | "running" | "attention"; "now": string; "last_at": string | null; "next_run_at": string | null; "transcript": { "kind": "transcript" | "log"; "href": string | null; "text": string } | null; "actions": Array<{ "seq": number; "kind": string; "subject": string; "outcome": string; "reason": string; "at": string; "link": { "kind": "transcript" | "log"; "href": string | null; "text": string } | null }> }>; "alerts": Array<{ "alert_id": string; "text": string; "created_at": string }> };
 /** Every autonomous actor with its name, what it does now, its last and next run and its recent actions (outcome, reason, transcript or log link; none older than the retention days), and the open factory alerts (clear one with POST /api/v1/alarms/dismiss). (GET /api/v1/activity, permission read) */
@@ -76,10 +114,12 @@ export type ChatModeOutput = { "mode": string };
 /** The stored permission mode (permission_mode, one setting for the owner): ask_all, ask_irreversible (the default) or full. Read only: the chat shows it in its mode badge. (GET /api/v1/chat/mode, permission owner) */
 export const chatMode = (input: ChatModeInput): Promise<ChatModeOutput> => getJson<ChatModeOutput>("/api/v1/chat/mode" + query(input));
 
-export type ChatSendInput = { "session_id"?: string; "text": string; "images"?: Array<{ "name": string; "data": string }>; "replace_last_turn"?: boolean };
+export type ChatSendInput = { "session_id"?: string; "text": string; "images"?: Array<{ "name": string; "data": string }>; "replace_last_turn"?: boolean; "stream"?: boolean };
 export type ChatSendOutput = { "turn_id": string; "session_id": string; "outcome": "answered" | "refused" | "failed"; "reason"?: string; "detail"?: string; "reply"?: string; "images_withheld"?: Array<string> };
-/** Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail. replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. (POST /api/v1/chat/send, permission owner) */
+/** Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail. replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. (POST /api/v1/chat/send, permission owner) */
 export const chatSend = (token: string, input: ChatSendInput, signal?: AbortSignal) => postJson<ChatSendOutput & { error?: string }>("/api/v1/chat/send", token, input, signal);
+/** chat.send streamed: each text piece to onText as it is written, then the done event's answer as value. */
+export const chatSendStream = (token: string, input: Omit<ChatSendInput, "stream">, onText: (text: string) => void, signal?: AbortSignal) => postStream<ChatSendOutput>("/api/v1/chat/send", token, input, onText, signal);
 
 export type ChatTranscriptInput = { "session_id": string };
 export type ChatTranscriptOutput = { "messages": Array<{ [key: string]: unknown }> };
