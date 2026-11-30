@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, declare } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
+import type { ChatImage } from "../src/core/attachments.js";
 import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { type ChatTool, ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -88,6 +89,28 @@ describe("chat messages in the store", () => {
       expect(await store.listChatMessages("s1")).toEqual(before);
       // The same seq in another session is no clash.
       expect(await store.appendChatMessages("s2", [TURN[0]!, TURN[1]!])).toBe(true);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("an append that replaces from a seq removes that message, every later one and their images in the same write; a taken seq removes nothing", async () => {
+    const store = await open(dbFile());
+    try {
+      const image = { id: "at_old", name: "old.png", media_type: "image/png", data: Buffer.from("x").toString("base64"), size_bytes: 1, created_by: "local:owner" } as ChatImage;
+      expect(await store.appendChatMessages("s1", [TURN[0]!, TURN[3]!])).toBe(true);
+      expect(await store.appendChatMessages("s1", [{ seq: 4, role: "user", content: "Wrong?", images: [image] }, { seq: 5, role: "assistant", content: "Wrong answer." }])).toBe(true);
+      expect(await store.appendChatMessages("s2", [{ seq: 4, role: "user", content: "another session" }])).toBe(true);
+      const before = await store.listChatMessages("s1");
+      // A seq taken meanwhile: false, and the replaced turn is still there.
+      expect(await store.appendChatMessages("s1", [{ seq: 5, role: "user", content: "Right?" }], 4)).toBe(false);
+      expect(await store.listChatMessages("s1")).toEqual(before);
+      expect(await store.getChatImage("at_old")).not.toBeNull();
+
+      expect(await store.appendChatMessages("s1", [{ seq: 6, role: "user", content: "Right?" }, { seq: 7, role: "assistant", content: "Right answer." }], 4)).toBe(true);
+      expect((await store.listChatMessages("s1")).map((m) => [m.seq, m.content])).toEqual([[0, TURN[0]!.content], [3, TURN[3]!.content], [6, "Right?"], [7, "Right answer."]]);
+      expect(await store.getChatImage("at_old")).toBeNull();
+      expect((await store.listChatMessages("s2")).map((m) => m.content)).toEqual(["another session"]);
     } finally {
       await store.close();
     }
