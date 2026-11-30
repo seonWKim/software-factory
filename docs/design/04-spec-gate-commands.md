@@ -1,5 +1,7 @@
 # 4. Agents: commands at the spec gate and after a run
 
+**An answer that picks an option marked `closes_item` closes the item at `/approve`** (decided 2026-11-30, wi_aaed6721; full decision in 04-triage). CLOSED / `wont_do`, no implement run; auto mode too.
+
 **`/approve` applies at `too_large`, with a note** (decision changed 2026-11-24, phase 3 of local-task-tk_8bb1417c; replaces "accepted there but not listed", see History; full decision in 04-split-specs). `too_large` is one of `/approve`'s phases, so footers, `/help`, `SET_UP.md` and the dashboard list it; over the cap it needs a note (`/approve <why>`, `factory approve <id> <why>`) and is refused without one. The dashboard's over-cap Approve opens a note dialog and sends the same note.
 
 **`/revise` on a New or in-triage item adds context, queued for one re-triage** (decision changed 2026-11-23, wi_c3c370c8; replaces "`/revise` is refused while the item is triaging", see History; full decision in design 02-attachments). At `triaging` it is a `revise_queued` row with `at: triage` (same empty-text refusal and egress scan, a "queued" reply); when the triage run ends, `applyQueued` starts exactly one more triage run, which reads the filed and the added text. `revision_count` stays.
