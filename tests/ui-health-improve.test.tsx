@@ -5,7 +5,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ImproveView } from "../web/src/api.js";
 import { localShortDate } from "../web/src/lib/format.js";
-import { FILE_PATH, ISO, SLOW, json, show, useHealthFetch } from "./helpers/classifier.js";
+import { FILE_PATH, ISO, SLOW, json, show, useHealthFetch } from "./ui-health-helpers.js";
 
 // The improve report is the Health page's Improve tab (design 09-dashboard-system, 2026-11-21; it left the Rules page),
 // read from GET /api/v1/rules's `improve`; with no such read there is no tab. Each failure group is titled in plain words (a

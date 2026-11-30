@@ -7,7 +7,7 @@ import { type FunctionComponent, createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Overview } from "../web/src/api.js";
 import { localShortDate } from "../web/src/lib/format.js";
-import { SLOW, health, json, overview, show, useHealthFetch, visibleText } from "./helpers/classifier.js";
+import { SLOW, health, json, overview, show, useHealthFetch, visibleText } from "./ui-health-helpers.js";
 
 // The failed chat check's Needs-you row (issues #915, #930), which points to this page's Chat check card: its plain
 // sentence naming what to do, wrapped and never cut, "See the chat check" and Dismiss in the row's action slot (below

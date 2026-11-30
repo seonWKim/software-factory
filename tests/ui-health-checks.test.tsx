@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { SANDBOX_LINES } from "../src/impl/runner/os-sandbox.js";
 import { type Check, credentialPlain, sandboxChecks } from "../src/core/health-check.js";
 import { reportRows } from "../src/ui/health.js";
-import { FILE_PATH, RESET, SLOW, health, renderHealth, show, useHealthFetch, visibleText } from "./helpers/classifier.js";
+import { FILE_PATH, RESET, SLOW, health, renderHealth, show, useHealthFetch, visibleText } from "./ui-health-helpers.js";
 
 useHealthFetch();
 

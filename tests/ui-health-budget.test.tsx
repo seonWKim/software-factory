@@ -3,7 +3,7 @@
 /// <reference lib="dom.iterable" />
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ISO, RESET, SLOW, budget, clock, health, overview, show, tabNames, useHealthFetch, visibleText } from "./helpers/classifier.js";
+import { ISO, RESET, SLOW, budget, clock, health, overview, show, tabNames, useHealthFetch, visibleText } from "./ui-health-helpers.js";
 
 // The Health page's GitHub budget tab (design 09-dashboard-app, 2026-11-16): shown only while overview.github_budget
 // is stored; it shows remaining of limit, the reset, the counted calls, a banner while waiting or low, and the token's
