@@ -6,8 +6,6 @@ import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, missi
 import { touchesUi } from "../../../shared/screenshots.js";
 import { failingTestNames } from "../../../worker/index.js";
 import { AUTO, SYSTEM } from "../support.js";
-import type { UserId } from "../../../core/types.js";
-import type { Alert } from "../../../interfaces/factory-store.js";
 import type { Ctx } from "../context.js";
 import { GreenBaseStore } from "./green-base.js";
 import type { LocalMergeUnit } from "./local-merge.unit.js";
@@ -23,6 +21,8 @@ export interface RedMainOutput {
 /** Only an automatic merge this recent is reverted (design 03-risk): older ones take the stop. */
 const REVERT_WINDOW_MS = 3_600_000;
 /** The loop reason of a reopen after a revert: the merge check's, so it counts and is shown as that loop is. */
+/** A stored alert, as the reader lists it. */
+type Alert = Awaited<ReturnType<Ctx["k"]["reader"]["listAlerts"]>>[number];
 const MERGE_CHECK_FAILED = "merge_check_failed";
 /** The error code of the red_main alert for a check the host could not run (design 03-risk): the run failure class's word. */
 const CHECKS_ENV = "checks_env";
@@ -244,7 +244,7 @@ async function fixItem(c: Ctx, sha: string): Promise<WorkItem | null> {
 async function resolveRedMain(c: Ctx, fixed: readonly Alert[], open: readonly Alert[], note: string): Promise<void> {
   if (fixed.length === 0) return;
   const restore = fixed.length === open.length ? await redMainStop(c, fixed) : null;
-  await c.k.commit({ writes: [{ kind: "resolve_red_main", alert_ids: fixed.map((a) => a.id), actor: SYSTEM.id as UserId, note, restore }] });
+  await c.k.commit({ writes: [{ kind: "resolve_red_main", alert_ids: fixed.map((a) => a.id), actor: SYSTEM.id, note, restore }] });
   for (const a of fixed) {
     const fix = await fixItem(c, redSha(a));
     const body = `\`${c.k.cfg.repo.base_branch}\` is green again: ${note}. The red_main alarm on \`${redSha(a).slice(0, 12)}\` is resolved${restore ? " and auto mode is back on" : ""}.`;

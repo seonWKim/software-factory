@@ -122,7 +122,7 @@ export type ControllerWrite =
    * `level` and the `auto_stopped` alert dismissed, only while `mode_change` is still the newest mode change (a mode
    * a person set since is left). A second commit dismisses nothing new and finds the mode change no longer newest.
    */
-  | { kind: "resolve_red_main"; alert_ids: readonly string[]; actor: UserId; note: string; restore: { level: string; mode_change: number; alert_id: string } | null }
+  | { kind: "resolve_red_main"; alert_ids: readonly string[]; actor: string; note: string; restore: { level: string; mode_change: number; alert_id: string } | null }
   /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`. */
   | { kind: "alert"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
   /**
@@ -416,13 +416,13 @@ export class Kernel {
 
   private async resolveRedMain(w: Extract<ControllerWrite, { kind: "resolve_red_main" }>): Promise<void> {
     const { store, log } = this.d;
-    for (const id of w.alert_ids) await store.dismissAlert(id, w.actor);
+    for (const id of w.alert_ids) await store.dismissAlert(id, w.actor as UserId);
     let restored = false;
     if (w.restore) {
       const last = (await store.listSettingChanges(MODE_CHANGES_READ)).find((s) => s.key === "mode");
       if (last?.seq === w.restore.mode_change) {
         await store.setSettingOverride({ key: "mode", project: w.restore.level, value: JSON.stringify("auto"), actor: w.actor });
-        await store.dismissAlert(w.restore.alert_id, w.actor);
+        await store.dismissAlert(w.restore.alert_id, w.actor as UserId);
         await this.live.refresh();
         restored = true;
       }

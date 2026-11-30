@@ -81,7 +81,7 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
     expect((await f.store.listVerdicts(id)).filter((v) => v.verdict === "reverted").map((v) => v.reason)).toEqual([`reverted by commit ${tip}`]);
   });
 
-  it("a second run for the same merge (another replica) changes nothing and adds no loop", async () => {
+  it("a second run for the same merge (another replica) adds no loop and no alert; its pass on the revert resolves the red_main alarm", async () => {
     const { f, id, merge, tip } = await reverted();
     const before = { item: await f.store.getWorkItem(id), changes: await f.changes(id), alerts: await f.store.listAlerts({ limit: 50 }), modes: await f.modeRows() };
     const atMerge = { ...before.item!, stage: "CLOSED" as const, close_reason: "completed" as const, merge_sha: merge };
@@ -89,7 +89,10 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
     expect(git(f.repo, "rev-parse", "main")).toBe(tip);
     expect(await f.store.getWorkItem(id)).toEqual(before.item);
     expect(await f.changes(id)).toEqual(before.changes);
-    expect(await f.store.listAlerts({ limit: 50 })).toEqual(before.alerts);
+    // The checks pass on the revert, which descends from the red merge: the same alerts, the red_main one resolved.
+    const after = await f.store.listAlerts({ limit: 50 });
+    expect(after.map((a) => a.id)).toEqual(before.alerts.map((a) => a.id));
+    expect(after.find((a) => a.pattern_key === `red_main:${merge}`)?.dismissed_at).toBeDefined();
     expect(await f.modeRows()).toEqual(before.modes);
   });
 
