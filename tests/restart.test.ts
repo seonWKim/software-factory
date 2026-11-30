@@ -61,6 +61,33 @@ describe("restartReply", () => {
     }
   });
 
+  it("a health check that passed: the restart head as before, and that the check passed", () => {
+    const body = restartReply(succeeded({
+      result: "ok", command: ["bin/restart"], exit_code: 0, timed_out: false, output_tail: "",
+      health: { result: "passed", command: ["bin/health"], exit_code: 0, timed_out: false, output_tail: "UP" },
+    }));
+    expect(body).toContain("Restarted the app: `bin/restart` exited 0 in the base checkout");
+    expect(body).toContain("The health check `bin/health` passed.");
+    expect(body).not.toContain("unchanged");
+  });
+
+  it("a health check that never passed: a failed restart naming the check, with its output tail", () => {
+    const body = restartReply(succeeded({
+      result: "failed", command: ["bin/restart"], exit_code: 0, timed_out: false, output_tail: "restarted",
+      health: { result: "failed", command: ["bin/health"], exit_code: 1, timed_out: false, output_tail: "port 8080 in use" },
+    }));
+    expect(body).toMatch(/^The restart failed: .*health check .*did not pass.*The item is unchanged\./);
+    expect(body).toContain("`bin/restart` exited 0");
+    expect(body).toContain("`bin/health`");
+    expect(body).toContain("port 8080 in use");
+    expect(body).toContain("factory restart wi_1");
+    const withheld = restartReply(succeeded({
+      result: "failed", command: ["bin/restart"], exit_code: 0, output_tail: "",
+      health: { result: "failed", command: ["bin/health"], exit_code: 1, output_tail: null, output_withheld: true },
+    }));
+    expect(withheld).toContain("withheld");
+  });
+
   it("a withheld tail is said, never shown; a run that failed before the command names its error", () => {
     expect(restartReply(succeeded({ result: "failed", command: ["bin/restart"], exit_code: 1, output_tail: null, output_withheld: true }))).toContain("withheld");
     const failed = restartReply({ work_item_id: "wi_1" as WorkItemId, outcome: { status: "failed", error_code: "no_host_exec", detail: "no host", infra: true } });

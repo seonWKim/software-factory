@@ -205,7 +205,7 @@ export interface LoadedConfig {
    * branch, the resolve run after install. Absent: `[test_command]` (checkCommands in src/core/checks.ts).
    * `ui_check`: the UI check (design §4), run only by the merge-check run, after the install command and the checks,
    * on a merged result that changes a path under one of its `paths` prefixes. Absent: off. `restart_command`: argv
-   * the restart run runs in the base checkout (design 04-gate-commands, restart); absent: no Restart app, off. `test_selection`: the test files the check before push runs (src/core/test-selection.ts); absent: the full test command. `check_tz`: the IANA zone every merge-check command gets as TZ (checkTzConfig); absent: off. */
+   * the restart run runs in the base checkout (design 04-gate-commands, restart); absent: no Restart app, off. `health_command`: argv the restart run retries after it until it exits 0; absent: no check. `test_selection`: the test files the check before push runs (src/core/test-selection.ts); absent: the full test command. `check_tz`: the IANA zone every merge-check command gets as TZ (checkTzConfig); absent: off. */
   repo: {
     owner: string;
     name: string;
@@ -215,7 +215,7 @@ export interface LoadedConfig {
     install_commands?: GateEntry[];
     test_command: string[];
     check_commands?: GateEntry[];
-    ui_check?: UiCheck; check_tz?: string; restart_command?: string[]; test_selection?: { hubs: string[]; always: string[] };
+    ui_check?: UiCheck; check_tz?: string; restart_command?: string[]; health_command?: string[]; test_selection?: { hubs: string[]; always: string[] };
   };
   /**
    * True when config selects no forge plugin (design 05-sources, Local startup; set by the composition root from

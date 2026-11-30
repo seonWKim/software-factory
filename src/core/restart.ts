@@ -48,7 +48,8 @@ export function restartHow(d: Record<string, unknown>): string {
 /**
  * The thread reply of a finished restart run: its command with how it ended (exit status, timed out, could not
  * start) and its output tail, already scanned by the worker (a flagged tail is withheld whole). A run that failed
- * before the command (no host exec, a lost lease) says so. Every failure says the item is unchanged.
+ * before the command (no host exec, a lost lease) says so. With a health check (`health`), it says whether it passed;
+ * one that never passed is a failed restart with its own output tail. Every failure says the item is unchanged.
  */
 export function restartReply(run: Pick<Run, "outcome" | "work_item_id">): string {
   const again = `Press Restart app, or run \`factory restart ${run.work_item_id}\`, to try again.`;
@@ -58,14 +59,31 @@ export function restartReply(run: Pick<Run, "outcome" | "work_item_id">): string
     return [`The restart did not run (${why}). The item is unchanged.`, "", again].join("\n");
   }
   const d = o.data;
-  const argv = Array.isArray(d.command) && d.command.every((a) => typeof a === "string") ? (d.command as string[]) : null;
-  const cmd = argv ? `\`${commandText(argv)}\`` : "the restart command";
+  const cmd = argvText(d.command, "the restart command");
   const ok = d.result === "ok";
-  const head = ok ? `Restarted the app: ${cmd} exited 0 in the base checkout.` : `The restart failed: ${cmd} ${restartHow(d)}. The item is unchanged.`;
-  const output = typeof d.output_tail === "string" && d.output_tail !== ""
-    ? ["", "Output (its last lines):", fence(d.output_tail)]
-    : d.output_withheld === true ? ["", "Its output is withheld: the egress scan flagged it."] : [];
+  // With `repo.health_command`, the check that ran after the command exited 0 decides (the run sets `result`).
+  const h = typeof d.health === "object" && d.health !== null ? (d.health as Record<string, unknown>) : null;
+  const check = ["health check", ...(h ? [argvText(h.command, "")] : [])].filter((p) => p !== "").join(" ");
+  const head = ok
+    ? `Restarted the app: ${cmd} exited 0 in the base checkout.${h ? ` The ${check} passed.` : ""}`
+    : h ? `The restart failed: ${cmd} exited 0, but the ${check} did not pass before \`run_timeout_ms\` ended (its last try ${restartHow(h)}). The item is unchanged.`
+    : `The restart failed: ${cmd} ${restartHow(d)}. The item is unchanged.`;
+  const output = [
+    ...outputLines(d, "Output (its last lines):", "Its output is withheld"),
+    ...(h && !ok ? outputLines(h, "Health check output (its last lines):", "The health check's output is withheld") : []),
+  ];
   return [head, ...output, ...(ok ? [] : ["", again])].join("\n");
+}
+
+/** `argv` as inline code, or `fallback` when it is not a list of strings. */
+function argvText(argv: unknown, fallback: string): string {
+  return Array.isArray(argv) && argv.every((a) => typeof a === "string") ? `\`${commandText(argv as string[])}\`` : fallback;
+}
+
+/** A command's output tail (scanned by the worker) under `title`, fenced; a withheld tail is said, never shown. */
+function outputLines(d: Record<string, unknown>, title: string, withheld: string): string[] {
+  if (typeof d.output_tail === "string" && d.output_tail !== "") return ["", title, fence(d.output_tail)];
+  return d.output_withheld === true ? ["", `${withheld}: the egress scan flagged it.`] : [];
 }
 
 /**
