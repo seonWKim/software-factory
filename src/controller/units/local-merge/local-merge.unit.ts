@@ -19,7 +19,7 @@ import { AUTO, CONFLICT_PENDING, SYSTEM, awaitingMerge } from "../support.js";
 import type { ControllerReader, ControllerWrite } from "../kernel.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { type RedMainOutput, redMainCheck } from "./red-main.js";
+import { type RedMainOutput, redMainCheck, redMainFixedStep, redMainPassed } from "./red-main.js";
 
 /** The reason of the state change that sends a branch fixed by hand to its fresh review. */
 const HAND_FIXED = "conflict_fixed_by_hand";
@@ -229,6 +229,8 @@ export class LocalMergeUnit {
       throw new Error(`the close of ${item.id} after its local merge did not apply; applied again`);
     }
     await this.c.unit("pr-events").closeLinkedTasks(item.id);
+    // Its merge check passed on the tree now at `r.sha`: a red main on a tip it descends from is green again (design 03-risk).
+    await this.c.k.guard("red main", () => redMainPassed(this.c, r.sha, `the merge check of ${item.id}`));
     this.c.k.d.log.info("local merge", { work_item_id: item.id, merge_sha: r.sha, user_id: by, base_push: push });
     const how = auto ? " in auto mode" : "";
     const body = [
@@ -503,6 +505,11 @@ export class LocalMergeUnit {
     return redMainCheck(this.c, it);
   }
 
+  /** A red main whose fix item closed as already done resolves (design 03-risk, red-main.ts): a poll step. */
+  redMainFixedStep(): Promise<void> {
+    return redMainFixedStep(this.c);
+  }
+
   /**
    * The base branch fails a check on its own at `base_sha` (design 03-risk): one `red_main` alert keyed on that sha, in
    * manual and auto mode; one fix item filed through outbound (`file_fix_item`, keyed on that sha) by the first source
@@ -583,4 +590,5 @@ declare module "../../router/unit.js" {
 export default controllerUnit({
   name: "local-merge",
   create: (c: Ctx) => new LocalMergeUnit(c),
+  steps: [{ name: "red main fixed", every: "poll", order: 72, run: (u) => u.redMainFixedStep() }],
 });
