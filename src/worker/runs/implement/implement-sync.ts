@@ -87,7 +87,7 @@ export async function syncBase(
       renderWorkItem(item, { includeSpec: true }),
       "## Merge conflicts",
       "",
-      `The factory merged \`${baseRef}\` (${baseSha.slice(0, 8)}) into this branch before pushing, and the merge conflicts. Your work is already committed. Resolve the conflicts so both the base's changes and this work item's changes are kept, then \`git add\` each resolved file. Do not commit, abort the merge, rebase or reset: the factory checks that no unmerged paths remain, runs the tests and commits the merge. Change nothing beyond what the resolution needs.`,
+      `The factory merged \`${baseRef}\` (${baseSha.slice(0, 8)}) into this branch before pushing, and the merge conflicts. Your work is already committed. Resolve the conflicts so both the base's changes and this work item's changes are kept: read the base commits listed below (\`git show <sha>\`) to see what the base intended. Remove every conflict marker, then \`git add\` each resolved file. Do not commit, abort the merge, rebase, reset or force anything: the factory checks that no unmerged paths remain, runs the tests and commits the merge. Change nothing beyond what the resolution needs. The allowed paths still apply; a change outside them blocks the push. Migrations: name and place each migration by the repository's own migration naming rule. When both sides add a migration that clashes under that rule, keep the base's migration as it is and rename ours to the next free name the rule allows.`,
       "",
       "Conflicting files:",
       ...conflicts.map((f) => `- \`${f}\``),
