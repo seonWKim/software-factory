@@ -1,5 +1,7 @@
 // Health page jsdom helpers (tests/ui-health-*.test.tsx): fixtures, the fetch stub, show() and visibleText.
 // Only modules with no store behind them are imported for the page: under jsdom on Node 22, node:sqlite cannot load.
+// So these helpers do not live in tests/helpers/classifier.ts: it imports the store and src/ui/*, and src/ui/rules-api.ts
+// fails at import under jsdom ("The URL must be of scheme file"), which empties every Health suite.
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
