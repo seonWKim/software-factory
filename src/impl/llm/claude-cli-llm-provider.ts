@@ -16,6 +16,10 @@ import { buildAgentEnv, harnessCredential, parseJsonResult } from "../runner/cla
  * (`--input-format stream-json`, which needs `--output-format stream-json` and `--verbose`): each message's text, and
  * after a message's text its images as base64 image blocks, in order, so no image is written to a file. The last
  * `result` event is the object `--output-format json` prints.
+ * A call with `onText` (design 04-chat-agent) runs with `--output-format stream-json --verbose
+ * --include-partial-messages` and hands each text piece of the answer to it as the CLI prints it (`textPieces`): the
+ * text deltas, or with tools offered the answer field of the structured reply as its JSON streams in. The last
+ * `result` event is the answer, as without it.
  */
 export class ClaudeCliLLMProvider implements LLMProvider {
   constructor(
@@ -43,11 +47,14 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       path: process.env.PATH ?? "/usr/bin:/bin",
     });
     const withImages = req.messages.some((m) => (m.images?.length ?? 0) > 0);
+    const streamed = withImages || req.onText !== undefined;
     const system = tools.length > 0 ? [req.system, toolsSection(tools)].filter((x) => x).join("\n\n") : req.system;
     const schema = tools.length > 0 ? toolReplySchema(tools) : req.output_schema;
     const args = [
       this.opts.claudeBin ?? "claude", "-p",
-      ...(withImages ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]),
+      ...(withImages ? ["--input-format", "stream-json"] : []),
+      ...(streamed ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]),
+      ...(req.onText !== undefined ? ["--include-partial-messages"] : []),
       "--tools", "",
       "--setting-sources", "project",
       "--strict-mcp-config",
@@ -61,6 +68,7 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       env,
       stdin: withImages ? imageInput(req.messages) : req.messages.map(promptPart).join("\n\n"),
       ...(req.signal !== undefined && { signal: req.signal }),
+      ...(req.onText !== undefined && { onStdout: textPieces(tools.length > 0, req.onText) }),
     });
     try {
       const out = parseJsonResult(r.stdout);
@@ -79,6 +87,110 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       return { text: "", stop_reason: "error", usage };
     }
   }
+}
+
+/**
+ * A stdout reader for `--include-partial-messages` that hands `onText` each new piece of the answer: the
+ * `text_delta`s, or with tools (`structured`) the `answer` string of the structured reply's JSON as its
+ * `input_json_delta`s arrive, decoded. A new message starts its answer again. A line that is not an event is skipped.
+ */
+export function textPieces(structured: boolean, onText: (piece: string) => void): (chunk: string) => void {
+  let partial = "";
+  let json = "";
+  let sent = 0;
+  const event = (line: string): void => {
+    let e: { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown; partial_json?: unknown } } };
+    try {
+      e = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (e.type !== "stream_event" || e.event === undefined) return;
+    if (e.event.type === "message_start") {
+      json = "";
+      sent = 0;
+      return;
+    }
+    const delta = e.event.type === "content_block_delta" ? e.event.delta : undefined;
+    if (!structured && delta?.type === "text_delta" && typeof delta.text === "string" && delta.text !== "") onText(delta.text);
+    if (structured && delta?.type === "input_json_delta" && typeof delta.partial_json === "string") {
+      json += delta.partial_json;
+      const answer = answerSoFar(json);
+      if (answer.length > sent) {
+        onText(answer.slice(sent));
+        sent = answer.length;
+      }
+    }
+  };
+  return (chunk) => {
+    partial += chunk;
+    const lines = partial.split("\n");
+    partial = lines.pop()!;
+    for (const line of lines) if (line.trim() !== "") event(line.trim());
+  };
+}
+
+const ESCAPES: Record<string, string> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+
+/**
+ * The decoded text of the top-level `answer` string in a JSON object that may still be cut off: as far as it goes,
+ * up to its last whole character or escape; empty before the field starts.
+ */
+export function answerSoFar(json: string): string {
+  let depth = 0;
+  let i = 0;
+  let key: string | null = null;
+  while (i < json.length) {
+    const ch = json[i]!;
+    if (ch === '"') {
+      const atTop = depth === 1;
+      const { text, end } = readString(json, i + 1);
+      const isValue = key === "answer" && atTop;
+      if (isValue) return text;
+      if (end === -1) return "";
+      if (atTop) {
+        let j = end;
+        while (j < json.length && /\s/.test(json[j]!)) j++;
+        key = json[j] === ":" ? text : null;
+        i = j + 1;
+        continue;
+      }
+      i = end;
+      continue;
+    }
+    if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") depth--;
+    else if (ch === "," && depth === 1) key = null;
+    i++;
+  }
+  return "";
+}
+
+/** A JSON string read from `start` (after its quote): its decoded text and the index after its closing quote, -1 when cut off. */
+function readString(json: string, start: number): { text: string; end: number } {
+  let text = "";
+  let i = start;
+  while (i < json.length) {
+    const ch = json[i]!;
+    if (ch === '"') return { text, end: i + 1 };
+    if (ch !== "\\") {
+      text += ch;
+      i++;
+      continue;
+    }
+    const next = json[i + 1];
+    if (next === undefined) break;
+    if (next === "u") {
+      const hex = json.slice(i + 2, i + 6);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
+      text += String.fromCharCode(Number.parseInt(hex, 16));
+      i += 6;
+      continue;
+    }
+    text += ESCAPES[next] ?? next;
+    i += 2;
+  }
+  return { text, end: -1 };
 }
 
 /**
