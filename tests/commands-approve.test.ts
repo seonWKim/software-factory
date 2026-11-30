@@ -232,6 +232,45 @@ describe("answers to the spec's decisions on /approve (issue #526)", () => {
       expect(await implementRuns(h, it.id)).toHaveLength(1);
     });
   });
+
+  describe("an answer that picks an option marked closes_item (design 04-spec-gate-commands, 2026-11-30)", () => {
+    const CLOSING = [{
+      question: "Reverse decision 1 so the empty Chat page offers Continue your last chat?", reason: "It changes the empty page.", options: ["yes", "no"], default: "no", owner_only: false,
+      option_changes: [{ option: "no", extra_paths: [], done_when: ["The task closes with no edit"], closes_item: true }],
+    }];
+    const implementRuns = async (h: Awaited<ReturnType<typeof harness>>, id: WorkItemId) => (await h.store.listRuns(id)).filter((r) => r.kind === "implement");
+
+    it("closes the item as wont_do on /approve, queues no implement run, and the note names the decision and the answer", async () => {
+      const h = await harness();
+      const it = await h.triaged(issueRef(110), CLOSING);
+      await h.comment(it, "/approve");
+      expect(await h.store.getWorkItem(it.id)).toMatchObject({ stage: "CLOSED", close_reason: "wont_do", blocked_on: "none" });
+      expect(await implementRuns(h, it.id)).toEqual([]);
+      const a = (await h.approval(it.id))!;
+      expect(a.detail?.note).toContain('decision 1 answered "no"');
+      expect(storedAnswers(a.detail)[0]).toEqual({ question: CLOSING[0]!.question, answer: "no", accepted_default: true });
+    });
+
+    it("an explicit answer picking the marked option closes too, from the dashboard", async () => {
+      const h = await harness();
+      const it = await h.triaged(issueRef(111), [{ ...CLOSING[0]!, default: "yes" }]);
+      await h.store.recordAppCommandRequest({ key: "k111", actor: ME, command: "approve", args: { work_item_id: it.id, note: "1: no\nnot needed" } });
+      await h.controller.tickCommands();
+      expect(await h.store.getWorkItem(it.id)).toMatchObject({ stage: "CLOSED", close_reason: "wont_do" });
+      expect(await implementRuns(h, it.id)).toEqual([]);
+      const note = String((await h.approval(it.id))!.detail?.note);
+      expect(note).toContain('decision 1 answered "no"');
+      expect(note).toContain("not needed");
+    });
+
+    it("the same spec answered with the other option queues one implement run, as before", async () => {
+      const h = await harness();
+      const it = await h.triaged(issueRef(112), CLOSING);
+      await h.comment(it, "/approve\n1: yes");
+      expect(await h.store.getWorkItem(it.id)).toMatchObject({ stage: "RUNNING", blocked_on: "none" });
+      expect(await implementRuns(h, it.id)).toHaveLength(1);
+    });
+  });
 });
 
 describe("decisions for the spec in the implement and review prompts (issue #526)", () => {

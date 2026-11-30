@@ -21,7 +21,7 @@ import { MERGE_CONFLICT_PENDING } from "./resolve.js";
 import { SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED } from "./schedule.js";
 import { PHASES_OPEN, SPLIT_FILING } from "./split.js";
 import { SPEC_DECISIONS, specChanged, specDecisionDetail, specKind } from "./standing.js";
-import { type SpecDecision, type TriagePhase, optionChange } from "./outputs.js";
+import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, closingAnswer, closingNote, optionChange } from "./outputs.js";
 import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "./types.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
@@ -191,7 +191,8 @@ export async function floorTierNeeded(r: ItemReads, it: WorkItem): Promise<numbe
  * checkpoint, a schedule's checkpoint (closed as completed), the floor block and the Rule of Two (their own
  * approvals), a split being filed (the approval that claimed it is answered: null), a dependency hold, a spec not
  * waiting, `+paths` on a split, the decision answers;
- * then the transition: a split's filing (`split`, the controller's), else RUNNING with one implement run.
+ * then the transition: a split's filing (`split`, the controller's), CLOSED when an answer picks an option marked
+ * closes_item, else RUNNING with one implement run.
  */
 export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkItem, a: ApproveArgs<A>): Promise<ApproveChecked> {
   if (it.stage === "CLOSED") return { refuse: CLOSED_REFUSAL };
@@ -218,6 +219,12 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
   const ans = a.answers.split(a.note, spec?.decision_items ?? []);
   if ("refuse" in ans) return ans;
   if (phases) return { split: phases, note: ans.note, tag: ans.answers.length ? { ...a.tag, ...a.answers.detail(ans.answers) } : a.tag };
+  // An answer picking an option marked closes_item (design 04-spec-gate-commands, 2026-11-30): closed, nothing queued.
+  const closing = closingAnswer(spec?.decision_items ?? [], ans.answers);
+  if (closing) {
+    const note = [closingNote(closing), ans.note].filter((l) => l).join("\n\n");
+    return { patch: { stage: "CLOSED", close_reason: CLOSES_ITEM_REASON, blocked_on: "none", blocked_reason: null }, actor: a.actor, reason: "spec_approved", detail: { note, ...a.answers.detail(ans.answers) } };
+  }
   const uncovered = uncoveredOptionPaths(spec?.decision_items ?? [], ans.answers, [...it.allowed_paths, ...a.paths]);
   if (uncovered.length > 0) return { refuse: optionPathsRefusal(uncovered) };
   const w = a.widen(a.paths);

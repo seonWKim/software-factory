@@ -5,9 +5,9 @@
 
 import { prNumber } from "../../../core/change-ref.js";
 import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, retryPathsReply, withholdReplyLines } from "../../../core/commands.js";
-import { type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, doneCheckCommands, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../core/outputs.js";
+import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, closingAnswer, closingNote, doneCheckCommands, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../core/outputs.js";
 import { AGENT_NEEDS_HUMAN, AUTO_ACTOR, AUTO_RESOLVE_LIMIT, autoApproveRefusal, REPEATED_FAILURE, type FailureClass, failureLine, repeatsFastInfraFailure, repeatsLastFailure, preflightCheck, PREFLIGHT_ACCESS, autoResolveAttempts, autoResolveKey, effectiveTier, failureClass, floorTier, isCovered, needsSpecApproval, nextAutoResolveAttempt, parseAutoResolveKey, retryDelayMs, retryKey, retryNotBefore, GITHUB_RATE_LIMITED, runKey, sameStep, STALL_STREAK_HOLD, stallStreak, takenOver, FORGE_AUTH, NO_AUTO_RETRY, CHECKS_ENV, CHECKS_ENV_LIMIT, SESSION_RELEASED, freeMigrationStamps, takenStamps } from "../../../core/policy.js";
-import { FIX_SPEC_APPROVED, gatePathTouched } from "../../../core/improver.js"; import { autoApprovalDetail, ownerAnswersFor } from "../../../shared/command-notes.js";
+import { FIX_SPEC_APPROVED, gatePathTouched } from "../../../core/improver.js"; import { autoApprovalDetail, defaultAnswers, ownerAnswersFor } from "../../../shared/command-notes.js";
 import { isScreenshotStep, queueScreenshots, screenshotStep } from "./screenshots.js";
 import { conflictCounts, conflictCountsLine } from "../../../core/resolve.js";
 import { autoApprovedFooter, droppedAnswers, droppedValues, heldNote, renderSpec } from "../../../core/spec-comment.js";
@@ -169,12 +169,13 @@ export class RunResultsUnit {
             token_cost: tokens,
           };
           const missing = droppedValues(spec, it.issue_text), answers = droppedAnswers(spec, await ownerAnswersFor(it, (id) => this.c.k.reader.listStateChanges(id))), held = missing.length + answers.length > 0, noFiles = changesNoFile(spec), oversize = atSizeCheckpoint(spec, caps), waitsAnyway = held || noFiles || oversize; // dropped request values or owner answers, no file changed here (design 04-spec-gate-commands), or over the split threshold with no phases (its size checkpoint): no approval without a person
-          // Each approval below without a person's reply: the spec comment with its note, no answer block and `footer`, RUNNING, the implement run queued.
-          const approved = async (note: readonly string[], how: { actor: Actor; reason: string; detail?: StateChangeDetail }, footer = footerAfter(it, { stage: "RUNNING" })): Promise<Decision> => {
-            const patch = { ...fields, stage: "RUNNING" as const };
+          // Each approval below without a person's reply: the spec comment with its note, no answer block and `footer`, RUNNING, the implement run queued;
+          // `closes`: CLOSED as wont_do with nothing queued (a default marked closes_item, design 04-spec-gate-commands, 2026-11-30).
+          const approved = async (note: readonly string[], how: { actor: Actor; reason: string; detail?: StateChangeDetail }, footer = footerAfter(it, { stage: "RUNNING" }), closes = false): Promise<Decision> => {
+            const patch = closes ? { ...fields, stage: "CLOSED" as const, close_reason: CLOSES_ITEM_REASON, blocked_on: "none" as const, blocked_reason: null } : { ...fields, stage: "RUNNING" as const };
             const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`,
               renderSpec(spec, tier, { floor, previous: it.tier, added }, [...note, "", footer].join("\n"), { approved: true }), "spec_comment_url");
-            return { patch: { ...patch, spec_comment_url: url }, ...how, ack_run: run.id, enqueue: { kind: "implement", idempotency_key: runKey({ ...it, ...fields }, "implement") } };
+            return { patch: { ...patch, spec_comment_url: url }, ...how, ack_run: run.id, ...(closes ? {} : { enqueue: { kind: "implement" as const, idempotency_key: runKey({ ...it, ...fields }, "implement") } }) };
           };
           // A split spec always waits for a human: its /approve files issues on the source.
           const byParent = !noFiles && (await this.c.unit("phases").approvedByParent(it, spec));
@@ -237,11 +238,10 @@ export class RunResultsUnit {
               ?? (await this.c.unit("auth").automatic("approve_spec", it))
             : null;
           if (auto && refusal === null) {
-            return approved([autoAnswers(spec)], {
-              actor: AUTO,
-              reason: "spec_approved",
-              detail: autoApprovalDetail({ approved_by: AUTO_ACTOR, mode_change: auto.seq }, spec.decision_items ?? []),
-            }, autoApprovedFooter(commandState({ ...it, stage: "RUNNING" }), tier, this.c.k.d.clock.now().toISOString()));
+            const detail = autoApprovalDetail({ approved_by: AUTO_ACTOR, mode_change: auto.seq }, spec.decision_items ?? []);
+            const closing = closingAnswer(spec.decision_items ?? [], defaultAnswers(spec.decision_items ?? []));
+            if (closing) return approved([autoAnswers(spec), "", closingNote(closing)], { actor: AUTO, reason: "spec_approved", detail: { ...detail, note: closingNote(closing) } }, footerAfter(it, { stage: "CLOSED" }), true);
+            return approved([autoAnswers(spec)], { actor: AUTO, reason: "spec_approved", detail }, autoApprovedFooter(commandState({ ...it, stage: "RUNNING" }), tier, this.c.k.d.clock.now().toISOString()));
           }
           const patch = { ...fields, stage: "READY" as const, blocked_on: "human" as const, blocked_reason: "spec_pending" };
           const waits = noFiles ? `This spec cannot be approved: ${NO_FILES_REFUSAL}.\n\n` : oversize ? `${sizeCheckpointNote(spec, caps)}\n\n${held ? heldNote(missing, answers) : ""}` : held ? heldNote(missing, answers) : auto ? `Auto mode is on, but this spec waits for \`/approve\`: ${refusal}.\n\n` : "";
