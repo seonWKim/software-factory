@@ -2,7 +2,7 @@ import { DONE_CHECKS_SCHEMA, type DoneCheck, parseDoneChecks } from "./done-chec
 import { isCovered } from "./policy.js";
 import { MAX_PHASES, MIN_PHASES, type SplitLimits, parseGoalLines, splitError } from "./split.js";
 import { DEPENDENCY_OPTIONS, proposedDependency } from "./task-build.js";
-import type { Tier } from "./types.js";
+import type { CloseReason, Tier } from "./types.js";
 export { checkTestFiles, doneCheckCommands } from "./done-checks.js"; export { sizeCaps } from "./size-cap.js"; export { pinTests, removedPins } from "./triage-pins.js"; // the triage branch's check_commands, test file check and pinned tests (removedPins: the checks grant's); an item's size caps for the implement run
 
 // Structured outputs of each agent role: JSON Schema for the harness + a validator for the control plane.
@@ -58,12 +58,12 @@ export interface SpecDecision {
   layout?: boolean; // a layout decision: each option is a text sketch of a page, shown in monospace
 }
 
-/** One option's changes to the spec: the paths it needs beyond allowed_paths, and the done-when lines it changes. */
-export type OptionChange = { option: string; extra_paths: string[]; done_when: string[] };
+/** One option's changes to the spec; `closes_item`: picking it means no change, so the approval closes the item (design 04-triage, 2026-11-30). */
+export type OptionChange = { option: string; extra_paths: string[]; done_when: string[]; closes_item?: true };
+export const CLOSES_ITEM_REASON: CloseReason = "wont_do"; // the close reason of that approval (design 04-spec-gate-commands, 2026-11-30)
 
 /** The changes of the option `answer` picks on decision `d`, or null when it changes nothing (or is no option). */
-export const optionChange = (d: Pick<SpecDecision, "option_changes">, answer: string | null): OptionChange | null =>
-  d.option_changes?.find((c) => c.option === answer) ?? null;
+export const optionChange = (d: Pick<SpecDecision, "option_changes">, answer: string | null): OptionChange | null => d.option_changes?.find((c) => c.option === answer) ?? null;
 
 /** How many options a decision with options offers (issue #526); a decision may also have none. */
 export const MIN_OPTIONS = 2, MAX_OPTIONS = 4, MAX_LAYOUT_OPTIONS = 3; // a layout decision offers MIN_OPTIONS to MAX_LAYOUT_OPTIONS
@@ -190,10 +190,10 @@ export const TRIAGE_SCHEMA = {
           options: { ...strings, maxItems: MAX_OPTIONS, description: `[] for a free answer, or ${MIN_OPTIONS} to ${MAX_OPTIONS} answers to pick from.` },
           default: { type: "string", description: "The answer you propose, one of the options when there are any; the factory takes it when it approves on its own." },
           owner_only: { type: "boolean", description: "true when only the owner may answer: no default fits, or the choice is risky." },
-          option_changes: { type: "array", maxItems: MAX_OPTIONS, description: "[] when no option changes the spec. Otherwise one entry per option that does: the paths it needs outside allowed_paths and the done-when lines it changes.", items: closed({
+          option_changes: { type: "array", maxItems: MAX_OPTIONS, description: "[] when no option changes the spec. Otherwise one entry per option that does: the paths it needs outside allowed_paths, the done-when lines it changes, and whether it closes the item.", items: closed({
               option: { type: "string", description: "One of the options, as written there." },
               extra_paths: { ...strings, description: "Repo-relative paths this option needs that allowed_paths does not cover. [] when none." },
-              done_when: { ...strings, description: "The done-when lines this option changes, each as the line it becomes. [] when none." } }) },
+              done_when: { ...strings, description: "The done-when lines this option changes, each as the line it becomes. [] when none." }, closes_item: { type: "boolean", description: "true only when picking this option means no change is made: the approval closes the item instead of running implement." } }) },
           layout: { type: "boolean", description: `true only for a layout decision: ${MIN_OPTIONS} to ${MAX_LAYOUT_OPTIONS} options, each a text sketch of the page.` },
       }),
     },
@@ -354,7 +354,7 @@ function parseQuestion(d: Record<string, unknown>, at: string): SpecDecision | s
 /** The optional layout flag and option changes of a parsed decision. */
 const extras = (d: Record<string, unknown>, changes: OptionChange[]) => ({ ...(d.layout === true ? { layout: true } : {}), ...(changes.length > 0 ? { option_changes: changes } : {}) });
 
-/** `option_changes` (design 04-triage): absent is none; each entry names an option once, with safe `extra_paths` (no `.claude/`) and `done_when` lines. */
+/** `option_changes` (design 04-triage): absent is none; each entry names an option once, with safe `extra_paths` (no `.claude/`), `done_when` lines and an optional `closes_item` flag. */
 function parseOptionChanges(v: unknown, options: readonly string[], at: string): OptionChange[] | string {
   if (v === undefined || v === null) return [];
   const field = `${at}.option_changes`;
@@ -366,11 +366,11 @@ function parseOptionChanges(v: unknown, options: readonly string[], at: string):
     if (out.some((o) => o.option === c.option)) return `${here}.option: names an option twice`;
     const extra_paths = c.extra_paths ?? [];
     if (!isStrs(extra_paths) || !extra_paths.every(isSafePath)) return `${here}.extra_paths: must be repo-relative paths`;
-    const ownerOnly = ownerOnlyError(`${here}.extra_paths`, extra_paths), done_when = c.done_when ?? [];
-    if (ownerOnly) return ownerOnly;
+    const ownerOnly = ownerOnlyError(`${here}.extra_paths`, extra_paths), done_when = c.done_when ?? []; if (ownerOnly) return ownerOnly;
     if (!isStrs(done_when)) return `${here}.done_when: must be a list of strings`;
-    const lines = done_when.filter((l) => l.trim() !== ""); // an entry that changes nothing is dropped
-    if (extra_paths.length > 0 || lines.length > 0) out.push({ option: c.option, extra_paths, done_when: lines });
+    if (c.closes_item !== undefined && typeof c.closes_item !== "boolean") return `${here}.closes_item: must be true or false`;
+    const lines = done_when.filter((l) => l.trim() !== ""), closes = c.closes_item === true; // an entry that changes nothing is dropped
+    if (extra_paths.length > 0 || lines.length > 0 || closes) out.push({ option: c.option, extra_paths, done_when: lines, ...(closes ? { closes_item: true as const } : {}) });
   }
   return out;
 }

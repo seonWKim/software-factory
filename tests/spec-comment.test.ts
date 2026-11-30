@@ -318,6 +318,39 @@ describe("triage decisions as questions (issue #526)", () => {
     });
   });
 
+  describe("an option that closes the item (design 04-triage, 2026-11-30)", () => {
+    const closing = { ...ask, options: ["yes", "no"], default: "no", option_changes: [{ option: "no", extra_paths: [], done_when: [], closes_item: true }, { option: "yes", extra_paths: [], done_when: [], closes_item: false }] };
+
+    it("the schema asks each option change for closes_item", () => {
+      const changes = TRIAGE_SCHEMA.properties.decisions.items.properties.option_changes as { items: { required: string[]; properties: Record<string, { type: string }> } };
+      expect(changes.items.required).toContain("closes_item");
+      expect(changes.items.properties.closes_item!.type).toBe("boolean");
+    });
+
+    it("the parser keeps an entry whose only change is closes_item: true, drops one with closes_item false, and refuses a non-boolean", () => {
+      const r = parseTriage({ ...current, decisions: [closing] });
+      if (!r.ok) throw new Error(r.error);
+      expect(r.value.decision_items?.[0]?.option_changes).toEqual([{ option: "no", extra_paths: [], done_when: [], closes_item: true }]);
+      const again = parseTriage(r.value);
+      expect(again.ok && again.value.decision_items).toEqual(r.value.decision_items);
+      const bad = parseTriage({ ...current, decisions: [{ ...closing, option_changes: [{ option: "no", extra_paths: [], done_when: [], closes_item: "yes" }] }] });
+      expect(bad.ok ? null : bad.error).toBe("decisions[0].option_changes[0].closes_item: must be true or false");
+    });
+
+    it("the spec comment says under the marked option that the approval closes the item", () => {
+      const r = parseTriage({ ...current, decisions: [closing] });
+      if (!r.ok) throw new Error(r.error);
+      const body = renderSpec(r.value, 2);
+      expect(body).toContain("   - If you answer \"no\": the approval closes the item at approval, with no implement run (`wont_do`)\n");
+      expect(body).not.toContain("If you answer \"yes\"");
+    });
+
+    it("the triage prompt says when to set closes_item", () => {
+      const triage = readFileSync(new URL("../prompts/triage.md", import.meta.url), "utf8");
+      expect(triage).toContain('"closes_item"');
+    });
+  });
+
   it("the triage prompt asks for option changes, and an explicit instruction in revise feedback sets the default of the decision it answers", () => {
     const triage = readFileSync(new URL("../prompts/triage.md", import.meta.url), "utf8");
     for (const field of ['"option_changes"', '"extra_paths"', '"done_when"']) expect(triage).toContain(field);

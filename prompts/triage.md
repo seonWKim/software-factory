@@ -29,11 +29,14 @@ Produce:
   decisions, and the human answers decision N with an `N: <answer>` line when approving. In auto mode the factory
   approves a spec with each default, unless a decision is owner-only. Do not repeat the done criteria here.
   option_changes says what picking an option changes in the spec, one entry per option that changes anything:
-  `{ "option": "<one of the options>", "extra_paths": ["..."], "done_when": ["..."] }`. extra_paths are the paths
-  that option needs outside allowed_paths; done_when are the done criteria it changes, each written as the line it
-  becomes. The default's paths belong in allowed_paths, never in extra_paths. Write `[]` when no option changes
-  anything. The spec shows these next to each option, and an approval that picks an option whose extra_paths the
-  allowed paths do not cover is refused until the owner adds them with `+paths`.
+  `{ "option": "<one of the options>", "extra_paths": ["..."], "done_when": ["..."], "closes_item": false }`.
+  extra_paths are the paths that option needs outside allowed_paths; done_when are the done criteria it changes,
+  each written as the line it becomes. The default's paths belong in allowed_paths, never in extra_paths. Write
+  `[]` when no option changes anything. The spec shows these next to each option, and an approval that picks an
+  option whose extra_paths the allowed paths do not cover is refused until the owner adds them with `+paths`.
+  Set "closes_item" to true only on an option that means "make no change" (for example "no, keep it as it is"),
+  so the item has nothing left to build once that answer is picked: the approval then closes the item as
+  `wont_do` and no implement run starts. Otherwise it is false. An entry whose only change is closes_item is kept.
 - Dependencies: when the request says it must run after, builds on or waits for another item named by its id
   (for example "after wi_X merges"), propose the dependency in the yes/no form, never as a free-text decision:
   `{ "question": "Depends on wi_X? yes/no", "reason": "...", "options": ["yes", "no"], "default": "yes", "option_changes": [], "owner_only": false }`,

@@ -1,10 +1,23 @@
 import { type CommandState, commandFooter } from "./commands.js";
 import type { AddedPath } from "./companions.js";
 import { doneCheckText } from "./done-checks.js";
-import { MAX_DECISIONS, type OptionChange, type TriageOutput, type TriagePhase } from "./outputs.js";
+import { CLOSES_ITEM_REASON, MAX_DECISIONS, type OptionChange, type SpecDecision, type TriageOutput, type TriagePhase, optionChange } from "./outputs.js";
 import { type MissingAnswer, missingAnswers, missingValues, specText } from "./given-values.js";
 import { inShortParagraphs } from "./pr-body.js";
 import type { Tier } from "./types.js";
+
+/** The first answer that picks an option marked closes_item: its decision's number (1-based) and the answer; null when none does. */
+export function closingAnswer(decisions: readonly Pick<SpecDecision, "option_changes">[], answers: readonly { answer: string | null }[]): { n: number; answer: string } | null {
+  for (const [i, d] of decisions.entries()) {
+    const answer = answers[i]?.answer ?? null;
+    if (answer !== null && optionChange(d, answer)?.closes_item) return { n: i + 1, answer };
+  }
+  return null;
+}
+
+/** The note of an approval that closes the item: the decision and the answer that close it. */
+export const closingNote = (c: { n: number; answer: string }): string =>
+  `Closed at approval: decision ${c.n} answered "${c.answer}", an option that closes the item with no change, so no implement run was queued.`;
 
 /** What else fed the effective tier, so a raise above the agent's tier can be explained, and what triage's paths gained. */
 export interface TierSources {
@@ -91,13 +104,15 @@ export function repeatsDone(desired: string, done: readonly string[]): boolean {
 
 /**
  * What each option of a decision changes (design 04-triage, 2026-11-21), one nested bullet per option that changes
- * anything, under the decision's line: the paths it needs outside the allowed paths and the done-when lines it changes.
+ * anything, under the decision's line: the paths it needs outside the allowed paths, the done-when lines it changes,
+ * and that the approval closes the item when the option is marked closes_item (2026-11-30).
  */
 function optionLines(changes: readonly OptionChange[]): string[] {
   return changes.map((c) => {
     const parts = [
       ...(c.extra_paths.length ? [`needs ${c.extra_paths.map((p) => `\`${p}\``).join(", ")} (add with \`+paths\`)`] : []),
       ...(c.done_when.length ? [`changes done when: ${c.done_when.join("; ")}`] : []),
+      ...(c.closes_item ? [`the approval closes the item at approval, with no implement run (\`${CLOSES_ITEM_REASON}\`)`] : []),
     ];
     return `   - If you answer "${c.option}": ${parts.join("; ")}`;
   });
