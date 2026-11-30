@@ -237,7 +237,7 @@ describe("health: the model credential and sandbox checks in plain words", () =>
   it("doctor prints the same credential and sandbox lines as before", async () => {
     const missing = await secretChecks(MODEL_CREDENTIAL, new MemorySecretStore(), SECRET_WORDS);
     expect(missing.map(checkLine)).toEqual(["FAIL  model credential missing: one of CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY (run: npm run setup)"]);
-    // The check tests/ui-health-page.test.tsx builds by hand (that jsdom test cannot load src/setup.ts).
+    // The check tests/ui-health-checks.test.tsx builds by hand (that jsdom test cannot load src/setup.ts).
     expect(missing).toEqual([{ ok: false, msg: missing[0]!.msg, ...credentialPlain(false) }]);
     const present = await secretChecks(MODEL_CREDENTIAL, new MemorySecretStore({ ANTHROPIC_API_KEY: "k" }), SECRET_WORDS);
     expect(present.map(checkLine)).toEqual(["ok    model credential present (ANTHROPIC_API_KEY)"]);
