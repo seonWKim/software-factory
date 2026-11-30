@@ -42,8 +42,18 @@ function checkSources(d: Pick<ControllerDeps, "source" | "sources">): readonly S
 
 type Store = ControllerDeps["store"];
 type LogFields = NonNullable<Parameters<ControllerDeps["log"]["warn"]>[1]>;
-/** Settings audit rows read to find the newest mode change (a red main's restore), as the local-merge unit reads them. */
+/** Settings audit rows read to find the newest mode change: far more than the mode changes between two stops. */
 const MODE_CHANGES_READ = 500;
+/** One settings audit row, as the store lists it. */
+type SettingChange = Awaited<ReturnType<Store["listSettingChanges"]>>[number];
+
+/**
+ * The newest `mode` change (design 03-risk), at `level` ("" global) when one is given, else at any level; null when
+ * none is found. The one lookup the kernel, the local-merge unit, the red-main code and the alarms page use.
+ */
+export async function newestModeChange(store: Pick<Store, "listSettingChanges">, level?: string): Promise<SettingChange | null> {
+  return (await store.listSettingChanges(MODE_CHANGES_READ)).find((c) => c.key === "mode" && (level === undefined || c.project === level)) ?? null;
+}
 
 /** The store reads a pure unit's `load` may use (RFC 0015 §6.2). Each a plain read: none writes or locks. */
 const READS = [
@@ -417,15 +427,14 @@ export class Kernel {
   private async resolveRedMain(w: Extract<ControllerWrite, { kind: "resolve_red_main" }>): Promise<void> {
     const { store, log } = this.d;
     for (const id of w.alert_ids) await store.dismissAlert(id, w.actor as UserId);
+    // Only while the stop is still the newest mode change: a mode a person set since is left as it is.
+    const r = w.restore;
     let restored = false;
-    if (w.restore) {
-      const last = (await store.listSettingChanges(MODE_CHANGES_READ)).find((s) => s.key === "mode");
-      if (last?.seq === w.restore.mode_change) {
-        await store.setSettingOverride({ key: "mode", project: w.restore.level, value: JSON.stringify("auto"), actor: w.actor });
-        await store.dismissAlert(w.restore.alert_id, w.actor as UserId);
-        await this.live.refresh();
-        restored = true;
-      }
+    if (r !== null && (await newestModeChange(store))?.seq === r.mode_change) {
+      await store.setSettingOverride({ key: "mode", project: r.level, value: JSON.stringify("auto"), actor: w.actor });
+      await store.dismissAlert(r.alert_id, w.actor as UserId);
+      await this.live.refresh();
+      restored = true;
     }
     log.info("red main resolved: the checks pass again", { alert_ids: w.alert_ids.join(","), note: w.note, auto_restored: restored });
   }

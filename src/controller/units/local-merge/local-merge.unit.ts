@@ -16,7 +16,7 @@ import { type Actor, RECURRING_FAILURE, type Run, type SourceRef, type StateChan
 import type { ExternalIdentity } from "../../../interfaces/auth-provider.js";
 import { LOCAL_GIT_HOST, basePushOutcome, basePushTarget, gitTarget, type ActionRow } from "../../../outbound/index.js";
 import { AUTO, CONFLICT_PENDING, SYSTEM, awaitingMerge } from "../support.js";
-import type { ControllerReader, ControllerWrite } from "../kernel.js";
+import { type ControllerReader, type ControllerWrite, newestModeChange } from "../kernel.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import { type RedMainOutput, redMainCheck, redMainFixedStep, redMainPassed } from "./red-main.js";
@@ -43,8 +43,6 @@ const AUTO_MERGE = { auto: true } as const;
 interface AppActor {
   readonly user_id: UserId;
 }
-/** Settings audit rows read to find the mode change an automatic action ran under. */
-const MODE_HISTORY = 500;
 /** Items waiting for a merge looked at per auto-merge step. */
 const AUTO_MERGE_BATCH = 20;
 /** Why auto mode went back to manual: the alert's error code (design 03-risk, stop conditions). */
@@ -497,7 +495,7 @@ export class LocalMergeUnit {
   /** The audit seq of the newest `mode` change stored at `level` ("" global); null when none is found. */
   async modeChangeSeq(level: string | null): Promise<number | null> {
     if (level === null) return null;
-    return (await this.c.k.reader.listSettingChanges(MODE_HISTORY)).find((c) => c.key === "mode" && c.project === level)?.seq ?? null;
+    return (await newestModeChange(this.c.k.reader, level))?.seq ?? null;
   }
 
   /** Red main after an automatic merge (design 03-risk): the checks on the new base tip, and the revert (red-main.ts). */
