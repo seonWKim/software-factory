@@ -2,6 +2,8 @@
 
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
 
+- **Edit and resend was not built** (until 2026-11-30, schedule chat-vs-top-llm-apps-review; the Copy decision in 09-dashboard-chat-replies.md). Before: "Edit and resend of your last message was offered and not built (owner answer: Copy only)." A typo meant retyping, and the wrong turn stayed in the session for every later answer; your newest message now has Edit, and chat.send's replace_last_turn drops the turn on the server.
+
 - **The Elapsed line beside Stop said only "Answering…"** (until 2026-11-29, wi_c3f78bd8; the Stop decision in 09-dashboard-chat.md). Before: "a plain `text-sm text-text-2` line beside it (no ID, no live role): “Answering…” for the first 5 s, then “Answering… N s”, N the whole seconds since the send, updated once a second." A long answer or a turn reading data looked stuck for tens of seconds; the line now names the running turn's phase.
 
 - **The Chat Card read 10 turns and titled no row** (until 2026-11-29, wi_85d5d24a; the Chat Card decision in 09-dashboard-chat.md). Before: "`ChatCard` ... reads `chat.turns` (10, polled every 3 s while visible) ... a table of recent turns with when, outcome ..., the reason ... and a Transcript Button". The relative time was the only mark of a row, so rows looked alike after a few days and a chat older than the 10 shown could not be reached.

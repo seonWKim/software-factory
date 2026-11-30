@@ -1111,7 +1111,7 @@
     "/api/v1/chat/send": {
       "post": {
         "operationId": "chat.send",
-        "summary": "Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail. With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused.",
+        "summary": "Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail. replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused.",
         "tags": [
           "chat"
         ],
@@ -1148,6 +1148,9 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "replace_last_turn": {
+                    "type": "boolean"
                   },
                   "stream": {
                     "type": "boolean"

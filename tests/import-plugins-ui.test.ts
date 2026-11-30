@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import type { FunctionComponent } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/environments";
+import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -449,11 +450,7 @@ beforeAll(async () => {
   ReactQuery = await import("@tanstack/react-query");
   ({ PluginsPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { PluginsPage: FunctionComponent });
 });
-afterAll(async () => {
-  // React Query notifies on a 0 ms timer: let the last one run while the window is still there.
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await teardown?.();
-});
+afterAll(() => settleAndTeardownDom(teardown));
 afterEach(() => rtl?.cleanup());
 
 const PAGE: PluginsView = { as_of: "2026-11-15T00:00:00.000Z", csrf_token: TOKEN, mcp: [], skills: [], tools: [] };

@@ -4,7 +4,8 @@
 // and controller_chat_turns (design 04-chat-agent,
 // src/state/migrations/20261126T1400-state-chat-turns), kept out of sql-factory-store.ts so that file stays within
 // its line budget. Store data only: no model call, no sync plugin. A user message's images are written in the same
-// append transaction into controller_attachments (attachments.ts, design 04-chat-agent) and read back with it.
+// append transaction into controller_attachments (attachments.ts, design 04-chat-agent) and read back with it; an
+// append that replaces the newest turn removes it and its images in that transaction too.
 
 import type { Timestamp } from "../../../core/types.js";
 import type { ChatSpend } from "../../../core/spend.js";
@@ -20,10 +21,19 @@ const INSERT = `INSERT INTO controller_chat_messages (session_id, seq, role, con
 /** Thrown inside the transaction to roll back the batch when one of its seqs is taken. */
 class SeqTaken extends Error {}
 
-/** Every message in one transaction; a seq the session already has (or twice in the batch) refuses all: false, nothing written. */
-export async function appendChatMessages(db: SqlDriver, session_id: string, messages: readonly NewChatMessage[], at: Timestamp): Promise<boolean> {
+/**
+ * Every message in one transaction; a seq the session already has (or twice in the batch) refuses all: false, nothing
+ * written. With `replace_from`, the same transaction first removes the session's messages from that seq up to the
+ * batch's first seq, and their images, so a seq taken meanwhile rolls the removal back too.
+ */
+export async function appendChatMessages(db: SqlDriver, session_id: string, messages: readonly NewChatMessage[], at: Timestamp, replace_from?: number): Promise<boolean> {
   try {
     return await db.transaction(async (tx) => {
+      if (replace_from !== undefined && messages.length > 0) {
+        const range = [session_id, replace_from, Math.min(...messages.map((m) => m.seq))];
+        await tx.run("DELETE FROM controller_attachments WHERE chat_session_id = ? AND chat_seq >= ? AND chat_seq < ?", range);
+        await tx.run("DELETE FROM controller_chat_messages WHERE session_id = ? AND seq >= ? AND seq < ?", range);
+      }
       for (const m of messages) {
         const tool_calls = m.tool_calls !== undefined && m.tool_calls.length > 0 ? JSON.stringify(m.tool_calls) : null;
         if (!(await insertOnce(db, tx, INSERT, [session_id, m.seq, m.role, m.content, tool_calls, m.tool_call_id ?? null, at]))) throw new SeqTaken();

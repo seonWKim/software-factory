@@ -17,6 +17,9 @@
 // With `onText`, each provider call gets it, so the reply's text reaches the caller as the model writes it (and the
 // line naming an added task after it); the pieces are unscanned, the caller scans them (chat.send, through the
 // registry's stream). The turn's messages are still stored only when it ends, whole.
+// With replace_last_turn (chat.send's Edit, design 04-chat-agent), the turn runs on the history before the session's
+// newest user message, and its answered append removes that message and every later one in the same conditional
+// write; a refused, failed or seq-taken turn removes nothing.
 
 import type { EgressChannel, EgressScanner } from "../interfaces/egress-scanner.js";
 import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
@@ -132,14 +135,21 @@ const toLLM = ({ role, content, tool_calls, tool_call_id, images }: LLMMessage):
   ...(images?.length && { images: images.map(({ media_type, data }) => ({ media_type, data })) }),
 });
 
+/** The index of the session's newest user message (the owner's), -1 when it has none. */
+export const lastUserMessage = (history: readonly LLMMessage[]): number => history.findLastIndex((m) => m.role === "user");
+
 /**
  * Runs one turn of `session_id` for the owner's `text` and `images` (checked already): stores its messages and returns
- * the reply, or why not. A message whose text is empty and whose every image is withheld sends nothing. `onText`
- * hears each piece of the model's text as it is written.
+ * the reply, or why not. A message whose text is empty and whose every image is withheld sends nothing. With
+ * `replace_last_turn`, the session's newest user message and every later one are left out of the model's history and
+ * removed with the answered turn's append; a session with no user message is a seq_taken failure. `onText` hears each
+ * piece of the model's text as it is written.
  */
 export async function chatTurn(
-  d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = [], onText?: (piece: string) => void,
+  d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = [],
+  opts: { replace_last_turn?: boolean; onText?: (piece: string) => void } = {},
 ): Promise<ChatTurnResult> {
+  const { onText } = opts;
   if (!(await clean(d.scanner, "ui", text))) return { ok: false, reason: "withheld" };
   const sent: ChatImage[] = [];
   const withheld: ChatImage[] = [];
@@ -148,6 +158,8 @@ export async function chatTurn(
   if (text.trim() === "" && sent.length === 0) return { ok: false, reason: "withheld", ...named };
   const history = await d.store.listChatMessages(session_id);
   const seq = (history.at(-1)?.seq ?? -1) + 1;
+  const replaced = opts.replace_last_turn ? lastUserMessage(history) : history.length;
+  if (replaced < 0) return { ok: false, reason: "seq_taken", ...named };
   const turn_id = d.newTurnId();
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
@@ -161,7 +173,7 @@ export async function chatTurn(
     if (p !== null) await d.store.setChatTurnPhase?.(turn_id, p);
   };
 
-  const before = history.map(toLLM);
+  const before = history.slice(0, replaced).map(toLLM);
   const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
   const usage = { tokens: 0, cost_usd: 0 as number | null };
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
@@ -206,5 +218,6 @@ export async function chatTurn(
 
   await d.store.recordChatSpend({ turn_id, session_id, day: utcDay(d.clock.now().getTime()), cost_usd: usage.cost_usd, tokens: usage.tokens });
   if (!result.ok) return { ...result, ...named };
-  return (await d.store.appendChatMessages(session_id, turn)) ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
+  const from = history[replaced]?.seq;
+  return (await d.store.appendChatMessages(session_id, turn, ...(from === undefined ? [] : [from]))) ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
 }

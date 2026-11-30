@@ -7,6 +7,7 @@
 // controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
 // end), then answered, refused or failed. With no Ask model
 // chat.send refuses (503) and stores nothing. chat.send takes up to 5 images with the text (design 04-chat-agent),
+// and replace_last_turn (the page's Edit) drops the session's newest owner turn with the answered one,
 // checked by core/attachments.ts chatImages and stored with the turn's user message; chat.transcript names each
 // message's images and chat.image answers one image's bytes. Code outside src/api/ is imported inside each run, so
 // scripts/gen-api.mjs never loads it.
@@ -65,11 +66,14 @@ export const CHAT: readonly Declared[] = [
       + "It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. "
       + "A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. "
       + "A withheld turn answers no reply; a failed model call answers the provider's own words in detail. "
+      + "replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them "
+      + "and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. "
       + "With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, "
       + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
-      session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))), stream: optional(boolean()),
+      session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
+      replace_last_turn: optional(boolean()), stream: optional(boolean()),
     }),
     output: object({
       turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
@@ -78,16 +82,20 @@ export const CHAT: readonly Declared[] = [
     run: async (c, i) => {
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, "Chat is off: no model is configured (plugins.llm).");
-      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }] = await Promise.all([
+      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX, lastUserMessage }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }] = await Promise.all([
         import("node:crypto"), import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
         import("../../core/attachments.js"), import("../../core/authorize.js"), import("../../ui/withhold.js"), import("../../import/import-plugins.js"),
       ]);
       const checked = chatImages(i.images ?? [], c.d.commands?.actor ?? ANONYMOUS_USER, randomUUID);
       if ("refuse" in checked) return refuse(400, checked.refuse);
       if (i.text.trim() === "" && checked.images.length === 0) return refuse(400, "Nothing was sent: the message has no text and no image.");
+      const store = c.d.store;
+      const replace = i.replace_last_turn === true;
+      if (replace && (i.session_id === undefined || lastUserMessage(await store.listChatMessages(i.session_id)) < 0)) {
+        return refuse(400, "Nothing was replaced: replace_last_turn needs a session with a message of yours.");
+      }
       const session_id = i.session_id ?? `cs_${randomUUID()}`;
       const turn_id = `ct_${randomUUID()}`;
-      const store = c.d.store;
       const registry = registryOf(c.d);
       const w = new Withholder(c.d.scanner);
       const broker = new ChatToolBroker(chatToolsOf((p) => readFeatureMap(registry, p), (id, input) => callCapability(registry, c.d, id, input, w)));
@@ -98,7 +106,7 @@ export const CHAT: readonly Declared[] = [
         let thrown = "";
         try {
           const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins };
-          result = await chatTurn(deps, session_id, i.text, checked.images, text && ((piece: string) => text.write(piece)));
+          result = await chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...(text && { onText: (piece: string) => text.write(piece) }) });
         } catch (err) {
           // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
           // when the scan finds nothing in it.

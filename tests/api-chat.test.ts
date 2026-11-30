@@ -276,6 +276,57 @@ const png = (body: string, size?: number): string => {
 const GIF = Buffer.from("GIF89a....").toString("base64");
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64");
 
+describe("chat.send with replace_last_turn", () => {
+  /** A session of two answered turns, the second with an image. */
+  async function twoTurns(steps: Step[]) {
+    const llm = scripted([{ text: "First." }, { text: "Wrong answer." }, ...steps]);
+    const s = await setup(llm);
+    const first = await s.send({ text: "Hi" });
+    const session_id = first.value.session_id as string;
+    await s.send({ session_id, text: "Wrong?", images: [{ name: "old.gif", data: GIF }] });
+    const transcript = async () => (await s.get(`/api/v1/chat/transcript?session_id=${session_id}`)).value.messages as { content: string; images?: { id: string }[] }[];
+    const imageId = (await transcript())[2]!.images![0]!.id;
+    return { ...s, llm, session_id, transcript, imageId };
+  }
+
+  it("when answered, removes the newest owner message, its reply and its images, and stores the new turn; spend rows are kept", async () => {
+    const s = await twoTurns([{ text: "Right answer." }]);
+    const r = await s.send({ session_id: s.session_id, text: "Right?", replace_last_turn: true });
+    expect(r.value).toMatchObject({ session_id: s.session_id, outcome: "answered", reply: "Right answer." });
+    // The model never saw the replaced turn.
+    expect(s.llm.seen[2]!.messages.map((m) => m.content)).toEqual(["Hi", "First.", "Right?"]);
+    expect((await s.transcript()).map((m) => m.content)).toEqual(["Hi", "First.", "Right?", "Right answer."]);
+    expect((await s.get(`/api/v1/chat/image?id=${s.imageId}`)).status).toBe(404);
+    expect(await s.store.listChatSpendBetween("2026-11-26", "2026-11-26")).toHaveLength(3);
+  });
+
+  it("a refused or failed turn removes nothing", async () => {
+    for (const step of [{ text: `Here: ${SECRET}` }, { text: "", stop_reason: "error" as const }]) {
+      const s = await twoTurns([step]);
+      const before = await s.transcript();
+      const r = await s.send({ session_id: s.session_id, text: "Right?", replace_last_turn: true });
+      expect(r.value.outcome).not.toBe("answered");
+      expect(await s.transcript()).toEqual(before);
+      expect((await s.get(`/api/v1/chat/image?id=${s.imageId}`)).status).toBe(200);
+    }
+  });
+
+  it("with no session_id, or a session with no owner message, is refused with 400 and stores nothing", async () => {
+    const { send, turns, store, llm } = await (async () => { const llm = scripted([]); return { ...(await setup(llm)), llm }; })();
+    const none = await send({ text: "Right?", replace_last_turn: true });
+    expect(none.status).toBe(400);
+    const unknown = await send({ session_id: "cs_none", text: "Right?", replace_last_turn: true });
+    expect(unknown.status).toBe(400);
+    expect(await turns()).toEqual([]);
+    expect(await store.listChatMessages("cs_none")).toEqual([]);
+    expect(llm.seen).toEqual([]);
+  });
+
+  it("chat.send's description names replace_last_turn", () => {
+    expect(CHAT.find((c) => c.id === "chat.send")!.description).toContain("replace_last_turn");
+  });
+});
+
 describe("chat.send with images", () => {
   it("sends the images to the model after the text, in order; stores them with the message; chat.transcript names them and chat.image answers their bytes", async () => {
     const llm = scripted([{ text: "Two screenshots: a login and an error." }]);
