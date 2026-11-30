@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkFileRefusal, closestTestFile, doneCheckCommands } from "../src/core/done-checks.js";
+import { checkFileRefusal, checkTestFiles, closestTestFile, doneCheckCommands } from "../src/core/done-checks.js";
 import { TRIAGE_SCHEMA, parseTriage } from "../src/core/outputs.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { unsupportedKeyword } from "../src/impl/runner/output-schema.js";
@@ -149,7 +149,7 @@ describe("the spec comment's Done when", () => {
 describe("closestTestFile", () => {
   const FILES = ["tests/data-table-docs.test.ts", "tests/docs.test.ts", "tests/schedule.test.ts", "tests/fixtures/table-docs.json"];
 
-  it("is the existing file sharing the most words with the missing name, of the same suffix", () => {
+  it("is the existing file in the same folder, of the same suffix, sharing at least half the name's words, most first", () => {
     expect(closestTestFile("tests/table-docs.test.ts", FILES)).toBe("tests/data-table-docs.test.ts");
     expect(closestTestFile("tests/schedule-feedback.test.ts", FILES)).toBe("tests/schedule.test.ts");
   });
@@ -162,6 +162,26 @@ describe("closestTestFile", () => {
   it("is null when no file shares a word with the missing name", () => {
     expect(closestTestFile("tests/zzz.test.ts", FILES)).toBeNull();
     expect(closestTestFile("tests/zzz.test.ts", [])).toBeNull();
+  });
+
+  it("never swaps a planned new file for one in another folder that shares a folder name's word (wi_04b6ef98)", () => {
+    const planned = "tests/ui-health-helpers.ts";
+    const v = { done_criteria: [`${planned} probes the page`], allowed_paths: ["src/", planned], files_to_change: [planned], decisions: [] };
+    const r = checkTestFiles(v, ["tests/helpers/classifier.ts", "tests/ui.test.ts"]);
+    expect(r.answer).toMatchObject({ allowed_paths: ["src/", planned], files_to_change: [planned], decisions: [] });
+    expect(closestTestFile(planned, ["tests/helpers/classifier.ts"])).toBeNull();
+  });
+
+  it("still swaps a close rename in the same folder, with a decision naming the swap", () => {
+    expect(closestTestFile("tests/helpers/ui-health-check.ts", ["tests/helpers/ui-health-probe.ts"])).toBe("tests/helpers/ui-health-probe.ts");
+    const v = { done_criteria: ["the probe works"], allowed_paths: ["tests/helpers/ui-health-check.ts"], files_to_change: ["tests/helpers/ui-health-check.ts"] };
+    const r = checkTestFiles(v, ["tests/helpers/ui-health-probe.ts", "tests/ui-health-probe.ts", "tests/helpers/ui-health-probe.test.ts"]);
+    expect(r.answer).toMatchObject({ allowed_paths: ["tests/helpers/ui-health-probe.ts"], files_to_change: ["tests/helpers/ui-health-probe.ts"] });
+    expect((r.answer as { decisions: { question: string }[] }).decisions.map((d) => d.question)).toEqual([expect.stringContaining("it now names `tests/helpers/ui-health-probe.ts`")]);
+  });
+
+  it("is null when the best file shares less than half the name's words", () => {
+    expect(closestTestFile("tests/schedule-feedback-retry-loop.test.ts", ["tests/schedule.test.ts"])).toBeNull();
   });
 });
 

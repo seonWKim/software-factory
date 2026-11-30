@@ -110,27 +110,34 @@ export function parseDoneChecks(v: unknown, lines: readonly string[], commands?:
   return { ok: true, value: out };
 }
 
-/** A file's name split at its first dot: the words before it (under tests/, lower case), and the suffix (`.test.ts`). */
-function nameParts(path: string): { words: string[]; suffix: string } {
+/** A file's folder under tests/, its file-name words before the first dot (`words`), and the suffix (`.test.ts`). */
+function nameParts(path: string): { folder: string; words: Set<string>; suffix: string } {
   const rest = path.replace(/^tests\//, "");
   const slash = rest.lastIndexOf("/");
-  const dot = rest.indexOf(".", slash + 1);
-  const stem = dot < 0 ? rest : rest.slice(0, dot);
-  return { words: stem.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), suffix: dot < 0 ? "" : rest.slice(dot) };
+  const name = rest.slice(slash + 1);
+  const dot = name.indexOf(".");
+  return { folder: rest.slice(0, slash + 1), words: words(dot < 0 ? name : name.slice(0, dot)), suffix: dot < 0 ? "" : name.slice(dot) };
 }
 
 /**
- * The existing test file closest by name to `missing` (design 04-pre-push-gates): of the files in `files` with the same
- * suffix, the one sharing the most words with it, ties in sorted order; null when none shares a word.
+ * How alike (`alike`) two file names' words must be for one to stand for the other: half. A shared folder name or one
+ * shared word made `tests/ui-health-helpers.ts` stand for `tests/helpers/classifier.ts` (wi_04b6ef98).
+ */
+const SAME_FILE = 0.5;
+
+/**
+ * The existing test file closest by name to `missing` (design 04-pre-push-gates): of the files in `files` in the same
+ * folder with the same suffix, the one whose file-name words are most alike to it, at least SAME_FILE, ties in sorted
+ * order; null when none is that alike.
  */
 export function closestTestFile(missing: string, files: readonly string[]): string | null {
   const want = nameParts(missing);
   let best: { file: string; score: number } | null = null;
   for (const file of [...files].sort()) {
     const got = nameParts(file);
-    if (file === missing || got.suffix !== want.suffix) continue;
-    const score = new Set(got.words.filter((w) => want.words.includes(w))).size;
-    if (score > 0 && (!best || score > best.score)) best = { file, score };
+    if (file === missing || got.folder !== want.folder || got.suffix !== want.suffix) continue;
+    const score = alike(got.words, want.words);
+    if (score >= SAME_FILE && (!best || score > best.score)) best = { file, score };
   }
   return best?.file ?? null;
 }
