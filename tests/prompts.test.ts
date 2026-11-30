@@ -292,6 +292,41 @@ describe("prompts/implement.md on generated files", () => {
   });
 });
 
+// The conflict rules live once in the conflict step's own prompt (implement-sync.ts) and in prompts/resolve.md,
+// not in every implement run's prompt (wi_314a66e5).
+describe("prompts/implement.md carries no merge-conflict rules", () => {
+  const text = prompt("implement");
+
+  it("has no Merge conflicts section", () => {
+    expect(text.split("\n").some((l) => /^-?\s*Merge conflicts:/.test(l))).toBe(false);
+    expect(text).not.toMatch(/Merge conflicts/);
+  });
+
+  it.each([
+    "Keep both sides",
+    "git show <sha>",
+    "Remove every conflict marker",
+    "abort the merge",
+    "the next free name the rule allows",
+  ])("does not give the conflict rule %j", (rule) => {
+    expect(text).not.toContain(rule);
+  });
+});
+
+describe("prompts/resolve.md keeps its conflict rules", () => {
+  const text = prompt("resolve");
+
+  it.each([
+    "Remove all conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).",
+    "Keep both sides' intent: the branch's change for the work item, and whatever the base branch changed.",
+    "- Migrations: migrations follow the repository's own naming rule. When both sides added a migration that clashes under that rule, the base's migration stays as it is and this branch's migration is renamed to the next free name the rule allows, in every file that names it.",
+    "Do not run `git merge --abort`, `git reset`, `git rebase` or `git push`.",
+    "Change only the conflicting files and files under the work item's allowed paths.",
+  ])("gives %j", (rule) => {
+    expect(text).toContain(rule);
+  });
+});
+
 // Where the change lives (issue: prompts say "change", not "pull request"): the forge name, filled at load.
 describe.each(CORE)("prompts/%s.md names the forge", (name) => {
   const text = prompt(name);
