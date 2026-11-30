@@ -104,6 +104,17 @@ describe("config keys: unknown keys fail at load", () => {
     }
   });
 
+  it("repo.health_command: absent is off, an argv of non-empty strings loads, any other value fails startup naming the key", async () => {
+    const repo = REAL.repo as Record<string, unknown>;
+    expect((await loadConfig(root({ ...REAL, repo }))).config.repo.health_command).toBeUndefined();
+    const set = await loadConfig(root({ ...REAL, repo: { ...repo, health_command: ["curl", "-fsS", "http://localhost:8080/health"] } }));
+    expect(set.config.repo.health_command).toEqual(["curl", "-fsS", "http://localhost:8080/health"]);
+    for (const bad of ["curl -f localhost:8080 || exit 1", [], ["curl", ""], [1], null]) {
+      const err = await loadError({ ...REAL, repo: { ...repo, health_command: bad } });
+      expect(err.message, JSON.stringify(bad)).toContain("repo.health_command must be a non-empty array of non-empty strings (argv)");
+    }
+  });
+
   it("repo.test_selection: absent is off, this repo's hubs and always lists load, a bad value fails startup naming the key", async () => {
     const { test_selection, ...repo } = REAL.repo as Record<string, unknown>;
     expect(test_selection).toBeDefined();
