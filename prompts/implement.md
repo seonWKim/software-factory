@@ -29,13 +29,6 @@ Keep the code maintainable:
 - Before writing a helper, type or module, search for an existing one and reuse it. Don't copy a block a third time: extract it.
 - Don't widen the scope to clean up code your change doesn't touch. Mention what you saw in `next_steps` instead.
 
-Merge conflicts:
-- Before pushing, the factory merges the base branch into your branch. If that conflicts, you get a second prompt headed "Merge conflicts" that lists the conflicting files and the base commits that touched them.
-- Keep both sides: the base's changes and this work item's changes. Read the listed base commits (`git show <sha>`) to see what the base intended.
-- Remove every conflict marker, then `git add` each resolved file. Do not commit, abort the merge, rebase, reset or force anything: the factory checks that no unmerged paths remain, runs the tests and commits the merge.
-- Change only what the resolution needs. The allowed paths still apply; a change outside them blocks the push.
-- Migrations: name and place each migration by the repository's own migration naming rule. When both sides add a migration that clashes under that rule, keep the base's migration as it is and rename ours to the next free name the rule allows.
-
 When the work is already done (already_done):
 - Only when the spec's work is already on the base and you make no commits: run the done-when checks, and answer `already_done` naming each check you ran and saw pass (for example "tests/x.test.ts passed 24/24"). Plain text, at most 500 characters. The factory runs the checks again and closes the item as completed; a failing check fails the run. With any commit, `already_done` is ignored, so leave it out.
 

@@ -237,6 +237,29 @@ const resolveA: AgentStep = (wd) => {
   git(wd, "add", "--", "src/a.txt");
 };
 
+// The conflict rules prompts/implement.md no longer carries (wi_314a66e5): the first conflict step runs under
+// the implement role, so its own "## Merge conflicts" prompt gives each of them. One run, shared by the tests.
+describe("implement run: the conflict step's prompt gives every conflict rule", { timeout: 60_000 }, () => {
+  let conflictPrompt: Promise<string> | undefined;
+  const promptOnce = () => (conflictPrompt ??= (async () => {
+    const f = await setup({ moveMain: MAIN_EDITS_A, resolve: resolveA });
+    await f.approveAndImplement();
+    return f.conflictSteps[0]!.prompt;
+  })());
+
+  it.each([
+    ["keep both sides", "so both the base's changes and this work item's changes are kept"],
+    ["read the listed base commits with git show", "read the base commits listed below (`git show <sha>`) to see what the base intended"],
+    ["remove conflict markers and git add each file", "Remove every conflict marker, then `git add` each resolved file."],
+    ["do not commit, abort, rebase, reset or force", "Do not commit, abort the merge, rebase, reset or force anything"],
+    ["stay inside the allowed paths", "The allowed paths still apply; a change outside them blocks the push."],
+    ["name migrations by the repository's rule", "Migrations: name and place each migration by the repository's own migration naming rule."],
+    ["rename ours on a migration clash", "When both sides add a migration that clashes under that rule, keep the base's migration as it is and rename ours to the next free name the rule allows."],
+  ])("%s", async (_rule, text) => {
+    expect(await promptOnce()).toContain(text);
+  });
+});
+
 // Real git clone/merge work per test: 2–5s each alone, more under a full parallel run.
 describe("implement run: sync with base before push", { timeout: 60_000 }, () => {
   it("main moved with no conflict: the pushed branch contains the new base commit and merges cleanly", async () => {
