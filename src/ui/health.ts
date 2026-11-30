@@ -175,10 +175,9 @@ export class HealthMonitor {
     this.stored ??= new BackgroundSnapshot(() => this.execute(this.clock.now()), this.clock, this.min_interval_ms);
   }
 
-  /** After a write: marks the stored run stale and starts the next run now. Does nothing before `serveStored()`. */
+  /** After a write: marks the stored run stale and starts no run; the next read starts it. Does nothing before `serveStored()`. */
   refreshNow(): void {
     this.stored?.markStale();
-    this.stored?.refreshInBackground();
   }
 
   private async current(): Promise<{ run: RawRun | null; refreshing: boolean }> {
