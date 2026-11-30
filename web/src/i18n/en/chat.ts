@@ -15,6 +15,7 @@ export const chat = {
   "chat.regenerate": "Regenerate",
   "chat.jumpLatest": "Jump to latest",
   "chat.copyYours": "your message",
+  "chat.edit": "Edit",
   "chat.copyCode": "code",
   "chat.field": "Your message",
   "chat.placeholder": "Ask about your factory",
