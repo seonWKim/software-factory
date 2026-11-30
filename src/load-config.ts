@@ -51,10 +51,11 @@ export interface FileConfig {
    * check_commands: a list of gate entries, the pre-push checks (design §4); absent: [test_command]. ui_check: the
    * merge-time UI check (uiCheckConfig).
    * check_tz: the merge check's time zone (checkTzConfig).
-   * restart_command: argv, the restart run's command (design 04-gate-commands, restart); absent: off. test_selection: testSelectionConfig. */
+   * restart_command: argv, the restart run's command (design 04-gate-commands, restart); absent: off. health_command: argv,
+   * the restart run's health check, retried until it exits 0; absent: no check. test_selection: testSelectionConfig. */
   repo: {
     owner: string; name: string; path: string; base_branch: string; install_command?: unknown; install_commands?: unknown;
-    test_command?: unknown; check_commands?: unknown; ui_check?: unknown; check_tz?: unknown; restart_command?: unknown; test_selection?: unknown };
+    test_command?: unknown; check_commands?: unknown; ui_check?: unknown; check_tz?: unknown; restart_command?: unknown; health_command?: unknown; test_selection?: unknown };
   intake_label: string;
   /** Prefix of the status labels (docs/plugins.md, SourceAdapter). Absent: "sf: ". */
   status_label_prefix?: string;
@@ -368,7 +369,7 @@ export async function loadConfig(
   const secretsFile = defaultSecretsFile();
 
   const home = process.env.HOME ?? "";
-  const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, test_selection: rawSelection, ...fileRepo } = file.repo;
+  const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, health_command: rawHealth, test_selection: rawSelection, ...fileRepo } = file.repo;
   const test_command = testCommand(file.repo.test_command);
   const config: LoadedConfig = {
     repo: {
@@ -377,6 +378,7 @@ export async function loadConfig(
       install_command: argvConfig("repo.install_command", file.repo.install_command, ["npm", "ci"]),
       test_command,
       ...installCommandsConfig(rawInstalls), ...checkCommandsConfig(rawChecks), ...uiCheckConfig(rawUiCheck), ...checkTzConfig(rawTz), ...testSelectionConfig(rawSelection, test_command), ...(rawRestart === undefined ? {} : { restart_command: argvConfig("repo.restart_command", rawRestart, ["bin/restart"]) }),
+      ...(rawHealth === undefined ? {} : { health_command: argvConfig("repo.health_command", rawHealth, ["bin/health"]) }),
     },
     ...(local ? { local_only: true as const } : {}),
     intake_label: intakeLabel(file.intake_label),
