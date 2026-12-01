@@ -66,8 +66,8 @@ export function extraDenyPaths(raw: unknown, ctx: ExtraDenyContext): { paths: st
 export const OS_SANDBOX_REQUIRED = "os_sandbox_required";
 
 /**
- * `runner` as every agent run of the process gets it (compose.ts wraps the one runner the worker, schedule, review,
- * triage and coordinator runs take): with `extra_deny_paths` entries in `file`, it refuses every run, before it
+ * `runner` as every agent run of the process gets it (load-config.ts extraDenyRunner, which compose.ts, golden,
+ * skill-eval and canary runs build their runner through): with `extra_deny_paths` entries in `file`, it refuses every run, before it
  * starts, while `probe` says OS read denial is not enforced on this host: the extra folders are never left to the
  * shared tools' check alone. The probe runs at most once per process (changing `extra_deny_paths` takes a restart).
  * The refusal is a `failed` result whose error starts with `os_sandbox_required: `, with no usage. No entries:

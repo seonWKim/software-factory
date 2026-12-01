@@ -31,7 +31,7 @@ import type { RepoRef } from "./impl/github/github-client.js";
 import type { OpenAICompatibleConfig } from "./impl/openai/config.js";
 import type { SlackConfig } from "./impl/source/slack-config.js";
 import { defaultSecretsFile } from "./impl/secrets/env-file-secret-store.js";
-import { REGISTRY, type Registry, type Selection, selectPlugins, selectedSources, withPackPlugins } from "./plugins.js";
+import { REGISTRY, type Registry, type Selection, selectPlugins, selectedRunners, selectedSources, withPackPlugins } from "./plugins.js";
 import { batchingPolicies } from "./outbound/index.js";
 import { type Pack, autoApproveReadOnly, findPacks, packPluginFiles, packPrompts } from "./packs/packs.js";
 import {
@@ -39,7 +39,9 @@ import {
   statsConfig, testCommand, toolchainConfig, uiPort, uiUserId,
 } from "./config-values.js";
 import { testSelectionConfig } from "./core/test-selection.js";
-import { extraDenyPaths } from "./core/extra-deny-paths.js";
+import { extraDenyPaths, osSandboxRunner } from "./core/extra-deny-paths.js";
+import type { AgentRunner } from "./interfaces/agent-runner.js";
+import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import { isRecord } from "./core/is-record.js";
 
 /** The store is SQLite (design 05-coordination.md): another type fails at startup as an unknown FactoryStore plugin. */
@@ -455,6 +457,18 @@ export async function loadConfig(
   const prompts = await packPrompts(packs, (text) => fillPrompt(text, config.repo, plugins.forge ?? "local", config.toolchain, settingValues(`${file.repo.owner}/${file.repo.name}`, settings)));
   return { root, codeRoot, configFile, externalConfig, worktreesDir, file, config, prompts, secretsFile, stateDir, store, plugins, registry, packs, pack_tools, stats, models, model_by };
 }
+
+/** Whether reads, writes and network are OS-enforced for the selected runners (doctor's probe), asked before `mode` becomes auto. */
+export const sandboxEnforcement = (loaded: Pick<Loaded, "plugins">): Promise<SandboxEnforcement> => probeOsSandbox({ runners: selectedRunners(loaded.plugins) });
+
+/**
+ * `runner` as every agent run takes it (design 05-sandbox.md): with `extra_deny_paths` set, each run is refused before
+ * it starts while the OS sandbox does not enforce reads (osSandboxRunner). compose.ts (worker, schedule, review, triage,
+ * coordinator and skill-improve runs), golden, skill-eval and canary runs all build their runner through it.
+ */
+export type ExtraDenyLoaded = { file: Pick<FileConfig, "extra_deny_paths">; plugins: Selection };
+export const extraDenyRunner = (loaded: ExtraDenyLoaded, runner: AgentRunner): AgentRunner =>
+  osSandboxRunner(loaded.file, runner, () => sandboxEnforcement(loaded));
 
 /** A path's real path when it exists, else null. */
 function realOrNull(p: string): string | null {

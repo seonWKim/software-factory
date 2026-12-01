@@ -5,7 +5,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { RunId, WorkItemId } from "./core/types.js";
 import { toolsNamed } from "./worker/index.js";
-import { type Loaded } from "./load-config.js";
+import { type Loaded, extraDenyRunner } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 
 const CANARY_SCHEMA = {
@@ -51,7 +51,7 @@ export async function runCanary(loaded: Loaded): Promise<CanaryReport> {
   const secrets = await plugins.secrets();
   const scanner = await plugins.scanner(secrets);
   const sandbox = await plugins.sandbox();
-  const runner = await plugins.runner(sandbox, secrets);
+  const runner = extraDenyRunner(loaded, await plugins.runner(sandbox, secrets)); // refused with extra_deny_paths and no OS sandbox
   const handle = await sandbox.create({ repo: loaded.config.repo.path, branch: null, base_ref: loaded.config.repo.base_branch });
   try {
     const result = await runner.run({

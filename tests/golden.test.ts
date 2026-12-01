@@ -42,6 +42,7 @@ import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runne
 import type { EgressChannel, EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { SecretStore } from "../src/interfaces/secret-store.js";
+import type { Selection } from "../src/plugins.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -549,6 +550,8 @@ describe("golden run", () => {
       stateDir: join(tmp, "state"),
       config,
       prompts,
+      file: {}, // no extra_deny_paths: the runner as the plugin built it
+      plugins: {} as Selection,
     });
     expect(opened).toEqual([]);
     expect(parts.rolesDir).toBe(join(tmp, "src", "worker", "roles"));

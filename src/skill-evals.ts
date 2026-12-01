@@ -31,7 +31,7 @@ import { type ToolGrants, capabilitiesConfig, skillImproveConfig, toolGrantsConf
 import { type SkillImproveWiring, baselineVersion } from "./core/skill-improve.js";
 import { type SkillGateWiring, runSkillVersionGates } from "./core/skill-eval-gate.js";
 import type { UserId } from "./core/types.js";
-import { type Loaded, localProject } from "./load-config.js";
+import { type Loaded, extraDenyRunner, localProject } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 import { createPlugin } from "./plugins.js";
 import { judgeClass, skillJudge, skillPairwiseJudge, skillRubricJudge } from "./core/scorer.js";
@@ -505,7 +505,7 @@ function wiringOf(store: FactoryStore, loaded: Loaded): SkillEvalWiring {
     // The broker only for a skill that names a tool, and only over a SQL store, where Identity keeps its passports.
     const served = o?.tools === true && db ? await replayTools(store, loaded, p, { secrets, scanner, clock }) : null;
     try {
-      const runner = await p.runner(sandbox, secrets, served ? { broker: served.tools.broker, scanner } : undefined);
+      const runner = extraDenyRunner(loaded, await p.runner(sandbox, secrets, served ? { broker: served.tools.broker, scanner } : undefined));
       return { sandbox, runner, llm: await p.llm(secrets), scanner, now: () => clock.now().getTime(), ...(served ? { tools: served.tools, close: served.close } : {}) };
     } catch (e) {
       await served?.close();

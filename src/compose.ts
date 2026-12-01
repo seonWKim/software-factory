@@ -6,7 +6,6 @@ import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type FactoryConfig, cliUserConfig, toolGrantsConfig } from "./core/config.js";
-import { osSandboxRunner } from "./core/extra-deny-paths.js";
 import type { ProjectRef } from "./core/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
@@ -64,11 +63,10 @@ import { INTEGRATION_KINDS, createPlugin, selectedRunners, selectedSources } fro
 import { packChecks, packSkills } from "./packs/packs.js";
 import { importedMcpRefusals, listRequestedMcpTools } from "./import/mcp-tool-lists.js";
 import { startPackMcpServer } from "./impl/runner/pack-mcp-client.js";
-import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import { PackGuidance } from "./impl/capability/project-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
 import { checkToolchainEnv, codeVersion, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
-import { type Loaded, loadConfig, localProject, resolvedConfig } from "./load-config.js";
+import { type Loaded, extraDenyRunner, loadConfig, localProject, resolvedConfig, sandboxEnforcement } from "./load-config.js";
 import { reviewReplay } from "./golden-replay.js";
 import { brokerGuard, skillImproveWiring } from "./skill-evals.js";
 import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft, withHandOff } from "./core/skill-improve.js";
@@ -239,7 +237,7 @@ export async function build(
   const local = { ...unguardedLocal, broker: guard(unguardedLocal.broker) };
   const guarded = guard(broker);
   const grants = feedbackGrants({ store, deps: nodeGrantDeps, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
-  const runner = osSandboxRunner(loaded.file, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner }), () => sandboxEnforcement(loaded)); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
+  const runner = extraDenyRunner(loaded, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner })); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
   const granted = [...new Set(Object.values(tool_grants ?? {}).flat())];
   if (granted.length > 0 && !runner.exposes_tools) {
     throw new Error(`tool_grants grants ${granted.join(", ")}, but the ${selectedRunners(sel).join(", ")} agent runner cannot expose broker tools; remove tool_grants or pick a runner that can`);
@@ -501,7 +499,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   }); // its Calendar section
   const modelCredential = modelCredentialDialog(loaded);
   if (modelCredential) settings.modelCredential = modelCredential; // the Add model credential dialog (Needs you, Failures)
-  const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: osSandboxRunner(loaded.file, runner, () => sandboxEnforcement(loaded)), llm, scanner }), () => undefined) : undefined;
+  const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders
   const cliUser = cliUserConfig(loaded.file);
@@ -520,9 +518,6 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
 }
 
 const refusalOf = (d: AuthDecision): string | null => (d.allow ? null : d.reason);
-
-/** Whether reads, writes and network are OS-enforced for the selected runners (doctor's probe), asked before `mode` becomes auto. */
-export const sandboxEnforcement = (loaded: Pick<Loaded, "plugins">): Promise<SandboxEnforcement> => probeOsSandbox({ runners: selectedRunners(loaded.plugins) });
 
 /** The owner check, with no forge call: how a CLI command is authorized (approve_tool, `factory settings`, `factory resume`). */
 export async function localAuth(_loaded: Loaded, store: FactoryStore): Promise<AuthProvider> {
@@ -591,7 +586,7 @@ export { settingsBase } from "./core/settings-base.js"; export { addSchedule } f
 export { writeSkillVerdict } from "./ui/rules-api.js"; // `factory improve skill`: the Rules page's skill verdict
 // Config reading moved to load-config.ts and config-values.ts (RFC 0023 step 2e); re-exported for the code that also wires.
 export {
-  CHECK_COMMANDS_PLACEHOLDER, cliConfig, CONFIG_FILE, type FileConfig, fillPrompt, FORGE_PLACEHOLDER, loadConfig, type Loaded, localProject, resolvedConfig, selectsGitHub, SPLIT_PLACEHOLDERS, type StoreConfig, TOOLCHAIN_PLACEHOLDER, UI_CHECK_PLACEHOLDER, withForgeDefault,
+  CHECK_COMMANDS_PLACEHOLDER, cliConfig, CONFIG_FILE, type FileConfig, fillPrompt, FORGE_PLACEHOLDER, loadConfig, type Loaded, sandboxEnforcement, localProject, resolvedConfig, selectsGitHub, SPLIT_PLACEHOLDERS, type StoreConfig, TOOLCHAIN_PLACEHOLDER, UI_CHECK_PLACEHOLDER, withForgeDefault,
 } from "./load-config.js";
 export {
   agentStopChecks, alarmConfig, argvConfig, checkCommandsConfig, checkToolchainEnv, codeVersion, DEFAULT_UI_PORT, hookNames, isLoopback, MERGE_QUEUE_DEPTH_MAX, mergeQueueDepth, readRestarts, retryConfig, stallConfig, STATS_MIN_SAMPLE_DEFAULT, statsConfig, testCommand, toolchainConfig, uiCommandsActor, uiPort, uiUserId, workerIndexBase,
