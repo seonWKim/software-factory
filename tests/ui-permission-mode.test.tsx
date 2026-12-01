@@ -114,7 +114,7 @@ describe("the Settings row", () => {
     refuse = "Full needs approve_merge on the project.";
     const row = await open();
     fireEvent.click(within(row).getByRole("radio", { name: "Full" }));
-    expect((await within(row).findByRole("alert")).textContent).toContain("Full needs approve_merge on the project.");
+    expect((await within(row).findByRole("alert")).textContent).toContain("Full needs approve merge on the project.");
     expect(stored).toBe('"ask_irreversible"');
     expect(within(row).getByRole("radio", { name: "Ask irreversible" }).getAttribute("aria-checked")).toBe("true");
   });

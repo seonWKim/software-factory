@@ -55,6 +55,20 @@ function confirmation(body: SettingsWrite, named?: string): string {
   return value === "" ? t("settings.savedPlain", { label }) : t("settings.savedValue", { label, value });
 }
 
+/** A setting key as the CLI names it: snake case with at least one underscore, such as `auto_merge_max_tier`. */
+const SETTING_KEY = /\b[a-z]+(?:_[a-z]+)+\b/g;
+
+/**
+ * A refusal in plain words for the page (design 09-dashboard-settings): the CLI's `refused:` prefix dropped and each
+ * setting key swapped for its catalog label, or for the key with spaces when the catalog has none. The CLI text is unchanged.
+ */
+export function plainSettingsRefusal(text: string): string {
+  return text.replace(/^refused:\s*/, "").replace(SETTING_KEY, (key) => {
+    const label = keyLabel(key);
+    return label === key ? key.replace(/_/g, " ") : label;
+  });
+}
+
 /** A write and its outcome for one field (`named` is a row's label when the key's own differs, as a plugin kind's): the refusal stays next to the field until the next try. */
 export function useWrite(token: string) {
   const client = useQueryClient();
@@ -69,7 +83,7 @@ export function useWrite(token: string) {
     try {
       const r = await postSettings(token, body);
       if (!r.ok) {
-        setError(r.error);
+        setError(plainSettingsRefusal(r.error));
         return false;
       }
       setDone(confirmation(body, named));

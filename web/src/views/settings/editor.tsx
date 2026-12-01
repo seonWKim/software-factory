@@ -26,12 +26,15 @@ const PERMISSION_SEGMENTS = [
 const STYLE_HINT = t("settings.styleHint");
 const STYLE_EXAMPLE = t("settings.styleExample");
 
+/** A risk level `auto_merge_max_tier` takes (design 03-risk): a whole number from 0 to 3. */
+const RISK_LEVEL = /^[0-3]$/;
+
 /**
- * The edit control for one value: a number field, a switch, a text field per tier, or JSON. No min or max on
- * the field: the server's checks decide, and their message shows next to the field.
+ * The edit control for one value: a number field, a switch, a text field per tier, or JSON. The server's checks
+ * decide, and their message shows next to the field; the risk-level field alone also checks its range first.
  */
 export function Editor({ row, label, value, token, project }: { row: SettingRow; label: string; value: string; token: string; project?: string }) {
-  const { busy, error, done, write } = useWrite(token);
+  const { busy, error, done, write, fail } = useWrite(token);
   // The mode the Mode switch asks to change to, while its confirmation is open.
   const [pendingMode, setPendingMode] = useState<ModeTarget | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -176,15 +179,21 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
         form
       );
   } else if (row.kind === "number") {
+    const isTier = row.key === "auto_merge_max_tier";
     // A key with no value (`null`: a spend budget left unset) shows an empty field.
     const shown = draft ?? (value === "null" ? "" : value);
     control = (
-      <form className="flex items-center gap-2" onSubmit={(e) => (e.preventDefault(), void save(shown))}>
+      <form
+        className="flex items-center gap-2"
+        noValidate={isTier}
+        // The risk level is a whole number from 0 to 3: anything else gets its own sentence and is not sent.
+        onSubmit={(e) => (e.preventDefault(), isTier && !RISK_LEVEL.test(shown.trim()) ? fail(t("settings.tierRefused")) : void save(shown))}
+      >
         {/* step any: a fraction such as 12.50 (a dollar budget) is a valid value; whole-number keys are the server's to check. */}
         <Input
           aria-label={label}
           type="number"
-          step="any"
+          {...(isTier ? { min: 0, max: 3, step: 1 } : { step: "any" })}
           className="w-32 tabular-nums"
           value={shown}
           onChange={(e) => setDraft(e.target.value)}

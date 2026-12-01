@@ -367,7 +367,7 @@ describe("Settings page", () => {
     const workers = rowOf(table, "workers");
     fireEvent.change(within(workers).getByLabelText(`${keyLabel("workers")}`), { target: { value: "9" } });
     await act(async () => fireEvent.click(within(workers).getByRole("button", { name: `Save ${keyLabel("workers")}` })));
-    expect(within(workers).getByRole("alert").textContent).toBe("refused: workers 9 is above the config file's max_workers (8)");
+    expect(within(workers).getByRole("alert").textContent).toBe(`workers 9 is above the config file's max workers (8)`);
     expect(within(rowOf(table, "max_loops")).queryByRole("alert")).toBeNull();
   });
 
