@@ -75,6 +75,7 @@ export const settings = {
   "settings.modeConfirmAuto": "Turn on auto",
   "settings.modeConfirmManualTitle": "Switch to manual mode?",
   "settings.modeConfirmManual": "Switch to manual",
+  "settings.modeSandboxInstall": "How to install it",
   "settings.tierLabel": "Merge on its own up to risk level…",
   "settings.tierRefused": "Pick a risk level from 0 to 3. High risk (4) always waits for you.",
   "settings.tierLevel0": "0: none",

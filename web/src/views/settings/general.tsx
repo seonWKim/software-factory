@@ -139,8 +139,8 @@ export function AutoStopNote({ stop, view }: { stop: AutoStop; view: SettingsVie
           </Button>
         )}
       </span>
+      {/* The dialog is the one place a refusal shows (design 09-dashboard-settings, 2026-12-02). */}
       {confirming && <ModeDialog to="auto" busy={busy} error={error} onConfirm={() => void turnOn()} onClose={() => setConfirming(false)} />}
-      <Outcome error={error} done={null} />
     </div>
   );
 }

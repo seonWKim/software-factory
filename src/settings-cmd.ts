@@ -24,6 +24,7 @@ import {
   settingsFor,
   workersCap,
 } from "./core/settings.js";
+import { SANDBOX_OFF } from "./core/health-check.js";
 import { learnedFromRows } from "./core/learned-settings.js";
 import type { ConfigEditRequest, ConfigEditResult } from "./core/config-writer.js";
 import type { EgressScanner } from "./interfaces/egress-scanner.js";
@@ -144,6 +145,11 @@ export interface SettingsDeps {
    * naming each one that is not (design 05-sandbox.md). Never asked for `manual`. Absent: no check.
    */
   sandbox?(): Promise<Readonly<Record<string, { enforced: boolean; why: string }>>>;
+  /**
+   * The dashboard's write (settings-api.ts writeSettings): a `mode` auto refused for the OS sandbox answers Health's one
+   * sentence (SANDBOX_OFF), which the page's Mode dialog links to Health from. Absent: the CLI's text, naming each line and its cause.
+   */
+  brief?: boolean;
 }
 
 export interface SettingsResult {
@@ -266,6 +272,7 @@ async function change(deps: SettingsDeps, a: Extract<SettingsAction, { action: "
   if (key === "mode" && now.value === "auto" && deps.sandbox) {
     const off = Object.entries(await deps.sandbox()).filter(([, e]) => !e.enforced);
     if (off.length > 0) {
+      if (deps.brief) return fail(SANDBOX_OFF);
       const names = off.map(([k]) => k).join(", ");
       return fail(`auto mode needs the OS sandbox, and on this host ${names} ${off.length === 1 ? "is" : "are"} not OS-enforced (${off.map(([k, e]) => `${k}: ${e.why}`).join("; ")}); mode stays ${fmt(was.raw)}. See factory doctor`);
     }

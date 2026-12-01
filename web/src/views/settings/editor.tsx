@@ -218,7 +218,8 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
   return (
     <div>
       {control}
-      <Outcome error={error} done={done} />
+      {/* A Mode refusal shows only in its dialog (design 09-dashboard-settings, 2026-12-02). */}
+      <Outcome error={row.key === "mode" ? null : error} done={done} />
     </div>
   );
 }

@@ -28,10 +28,16 @@ export function checkStatus(c: Check): CheckStatus {
 export const TOKEN_FAIL_DAYS = 0;
 export const TOKEN_WARN_DAYS = 3;
 
+/**
+ * Why auto mode is off on a host with no OS sandbox, in one sentence: Health's sandbox row leads with it, and the
+ * dashboard's Settings write answers it when auto is refused for that reason (design 09-dashboard-settings).
+ */
+export const SANDBOX_OFF = "Auto mode is off: this computer has no OS sandbox.";
+
 /** Health's sentences (design 09-health, 2026-11-23): no variable name, command or URL; doctor's `msg` keeps those. */
 const PLAIN = {
   sandbox_on: "Auto mode can run: this computer's OS sandbox guards agent runs",
-  sandbox_off: "Auto mode is off: this computer has no OS sandbox. Details: how to install it",
+  sandbox_off: `${SANDBOX_OFF} Details: how to install it`,
   credential_saved: "A model credential is saved",
   credential_missing: "No model credential is saved, so agent runs wait until you add one",
 };
