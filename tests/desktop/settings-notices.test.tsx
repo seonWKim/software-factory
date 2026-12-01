@@ -91,14 +91,14 @@ describe("Settings page: Notices", () => {
     fireEvent.change(within(s).getByLabelText("Quiet hours"), { target: { value: "late" } });
     fireEvent.click(within(s).getByRole("button", { name: "Save Quiet hours" }));
     const alert = await within(s).findByRole("alert");
-    expect(alert.textContent).toContain("quiet_hours must be");
+    expect(alert.textContent).toContain("Quiet hours must be");
     expect(alert.parentElement!.contains(within(s).getByLabelText("Quiet hours"))).toBe(true);
     expect(alert.parentElement!.contains(within(s).getByRole("switch", { name: "Notice: spec" }))).toBe(false);
 
     answer = { status: 400, body: { ok: false, error: "notice_kinds must be a list of distinct kinds" } };
     fireEvent.click(within(s).getByRole("switch", { name: "Notice: spec" }));
     await waitFor(() => expect(within(s).getAllByRole("alert")).toHaveLength(2));
-    const kindsAlert = within(s).getAllByRole("alert").find((a) => a.textContent?.includes("notice_kinds"))!;
+    const kindsAlert = within(s).getAllByRole("alert").find((a) => a.textContent?.includes("Notice kinds must be"))!;
     expect(kindsAlert.parentElement!.contains(within(s).getByRole("switch", { name: "Notice: spec" }))).toBe(true);
     expect(kindsAlert.parentElement!.contains(within(s).getByLabelText("Quiet hours"))).toBe(false);
   });
