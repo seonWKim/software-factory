@@ -16,7 +16,8 @@ describe("auto stop: a burst of agent-run failures", () => {
   it("leaves the mode auto with no stop line; its repeated-error alarm's row shows the server's sentence and Show failures", async () => {
     stub.view = settingsView("auto", null);
     const section = await modeSection();
-    expect(section.textContent).toContain("auto");
+    expect(section.querySelector("[role='switch']")!.getAttribute("aria-checked")).toBe("true");
+    expect(section.textContent).toContain("Auto");
     expect(section.querySelector("[data-auto-stop]")).toBeNull();
     expect(within(section).queryByRole("button", { name: "Turn auto back on" })).toBeNull();
     cleanup();

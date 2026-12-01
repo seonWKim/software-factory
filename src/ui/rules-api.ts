@@ -129,11 +129,8 @@ export async function ownerOf(d: Pick<PauseDeps, "store">, p: UiPauses, does: st
   return { user };
 }
 
-/** The setup guide for the rules tools on the factory's GitHub repo, or null when the repo is not on GitHub. */
-function setupUrl(d: Pick<PauseDeps, "plugins" | "settings">): string | null {
-  const repo = d.settings?.repo;
-  return d.plugins?.issues === "github" && repo ? `https://github.com/${repo.owner}/${repo.name}/blob/main/docs/plugins/tacit-ledger.md` : null;
-}
+/** The rules setup guide in the factory's own repository: one fixed URL, whatever the owner's project or issue plugin. */
+export const RULES_SETUP_URL = "https://github.com/seonWKim/software-factory/blob/main/docs/plugins/tacit-ledger.md";
 
 /** GET /api/v1/rules. Every ledger text leaves through the Withholder (G5, `ui`). */
 export async function readRules(d: PauseDeps): Promise<ApiResult> {
@@ -147,7 +144,7 @@ export async function readRules(d: PauseDeps): Promise<ApiResult> {
     return "error" in who ? await text(who.error) : null;
   };
   if (!tacit?.enabled) {
-    if (!d.tacit) return { status: 200, value: { enabled: false, entries: [], applied: null, retired: null, pushbacks: null, error: null, csrf_token: null, judge: null, home: null, turn_on: null, setup_url: setupUrl(d), improve } };
+    if (!d.tacit) return { status: 200, value: { enabled: false, entries: [], applied: null, retired: null, pushbacks: null, error: null, csrf_token: null, judge: null, home: null, turn_on: null, setup_url: RULES_SETUP_URL, improve } };
     const judge = await judgeOf("turns the ledger on");
     const home = d.tacit.home();
     // The whole entry with `tacit` set to the plugin name: other integrations keep theirs, and no path goes in.
@@ -157,7 +154,7 @@ export async function readRules(d: PauseDeps): Promise<ApiResult> {
       status: 200,
       value: {
         enabled: false, entries: [], applied: null, retired: null, pushbacks: null, error: null, csrf_token: judge === null ? d.pauses!.csrfToken : null, judge,
-        home: { path: await text(home.path), missing: home.missing, homes }, turn_on: turnOn, setup_url: setupUrl(d), improve,
+        home: { path: await text(home.path), missing: home.missing, homes }, turn_on: turnOn, setup_url: RULES_SETUP_URL, improve,
       },
     };
   }

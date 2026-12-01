@@ -2,6 +2,8 @@
 
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
 
+- **A missing model credential showed the runner's raw text and Try again** (decision changed 2026-12-02, issue #951; moved from 09-dashboard-chat-replies). Before: reason `error` showed "No answer came back. Something went wrong while answering: {detail}" with the env var names and `npm run setup`, and only Try again. Now the sentence "Chat needs a model credential to answer." and Add model credential.
+
 - **Edit and resend was not built** (until 2026-11-30, schedule chat-vs-top-llm-apps-review; the Copy decision in 09-dashboard-chat-replies.md). Before: "Edit and resend of your last message was offered and not built (owner answer: Copy only)." A typo meant retyping, and the wrong turn stayed in the session for every later answer; your newest message now has Edit, and chat.send's replace_last_turn drops the turn on the server.
 
 - **The Elapsed line beside Stop said only "Answering…"** (until 2026-11-29, wi_c3f78bd8; the Stop decision in 09-dashboard-chat.md). Before: "a plain `text-sm text-text-2` line beside it (no ID, no live role): “Answering…” for the first 5 s, then “Answering… N s”, N the whole seconds since the send, updated once a second." A long answer or a turn reading data looked stuck for tens of seconds; the line now names the running turn's phase.

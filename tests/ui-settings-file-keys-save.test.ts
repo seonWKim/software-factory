@@ -193,6 +193,6 @@ describe("the project label control", () => {
     fireEvent.change(input(), { target: { value: "github.com/o/r" } });
     await save();
     const form_ = document.querySelector<HTMLElement>("form[data-project-label]")!;
-    expect(within(form_).getByRole("alert").textContent).toBe("refused: no project key is stored for o/r yet");
+    expect(within(form_).getByRole("alert").textContent).toBe("no project key is stored for o/r yet");
   });
 });

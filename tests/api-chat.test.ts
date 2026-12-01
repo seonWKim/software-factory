@@ -151,6 +151,17 @@ describe("chat.send", () => {
     expect(r.value).not.toHaveProperty("detail");
   });
 
+  it("answers a missing model credential as reason setup_missing with no detail, also when the fallback chain wraps it", async () => {
+    const missing = Object.assign(new Error("no model credential in the secret file (docs/setup.md §3): one of A_B_C_D (run: npm run setup)"), { code: "setup_missing" });
+    for (const err of [missing, new Error("every LLM provider failed: x", { cause: missing })]) {
+      const { send, turns } = await setup({ complete: async () => { throw err; } });
+      const r = await send({ text: "Hi" });
+      expect(r.value).toMatchObject({ outcome: "failed", reason: "setup_missing" });
+      expect(r.value).not.toHaveProperty("detail");
+      expect(await turns()).toEqual([expect.objectContaining({ status: "failed", reason: "setup_missing" })]);
+    }
+  });
+
   it("with no Ask model configured refuses and stores no turn row", async () => {
     const { send, turns, store } = await setup(null);
     const r = await send({ text: "Hi" });
