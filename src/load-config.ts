@@ -2,6 +2,7 @@
 // a test or command that only reads config does not load the wiring in compose.ts.
 
 import { sha256Hex } from "./shared/hash.js";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -38,6 +39,8 @@ import {
   statsConfig, testCommand, toolchainConfig, uiPort, uiUserId,
 } from "./config-values.js";
 import { testSelectionConfig } from "./core/test-selection.js";
+import { extraDenyPaths } from "./core/extra-deny-paths.js";
+import { isRecord } from "./core/is-record.js";
 
 /** The store is SQLite (design 05-coordination.md): another type fails at startup as an unknown FactoryStore plugin. */
 export type StoreConfig = { type: "sqlite" };
@@ -189,6 +192,11 @@ export interface FileConfig {
    * read and never write, with the toolchain caches' rules. Absent: none. Checked by readOnlyInputsConfig.
    */
   read_only_inputs?: unknown;
+  /**
+   * More folders no agent run may read (design 05-sandbox.md): absolute or `~/` folders appended to the built-in
+   * `deny_paths` at load. It only adds. Absent: the built-in list as it is. File only, read at startup. Checked by extraDenyPaths.
+   */
+  extra_deny_paths?: unknown;
   /**
    * Packs (design 11-packs.md): `order`, the layers in order (absent: base, org, project, learned; base first,
    * learned last), `org`, the org pack's folder (absent: no org layer), and `auto_approve_read_only` (absent: false).
@@ -434,6 +442,8 @@ export async function loadConfig(
     // Coordination (design §5): the threshold, hotspots and mechanical paths, checked at load by checkConfigKeys.
     coordination: coordinationConfig(raw),
   };
+  // The owner's extra denied folders (design 05-sandbox.md), appended before the checks below read the list.
+  config.deny_paths.push(...extraDenyEntries(file, { home, repoPath, worktreesDir, stateDir }));
   if (externalConfig !== null) checkStatePaths({ state_dir: stateDir, worktrees_dir: worktreesDir }, config.deny_paths);
   // The toolchain block (design 05-sandbox.md): its caches checked against every denied path, the secret folder included.
   const toolchain = toolchainConfig(file.toolchain, { home, install_command: config.repo.install_command, deny_paths: config.deny_paths });
@@ -444,6 +454,30 @@ export async function loadConfig(
   // prompt no layer has fails startup; owner-defaults is appended to triage.
   const prompts = await packPrompts(packs, (text) => fillPrompt(text, config.repo, plugins.forge ?? "local", config.toolchain, settingValues(`${file.repo.owner}/${file.repo.name}`, settings)));
   return { root, codeRoot, configFile, externalConfig, worktreesDir, file, config, prompts, secretsFile, stateDir, store, plugins, registry, packs, pack_tools, stats, models, model_by };
+}
+
+/** A path's real path when it exists, else null. */
+function realOrNull(p: string): string | null {
+  try {
+    return realpathSync(p);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `extra_deny_paths`, checked (extraDenyPaths): the entries to append to `deny_paths`. An entry may not overlap the repo,
+ * the run folders, the state folder or a declared toolchain cache; every refused entry fails startup at once, one per line.
+ */
+function extraDenyEntries(file: FileConfig, d: { home: string; repoPath: string; worktreesDir: string; stateDir: string }): string[] {
+  const caches = isRecord(file.toolchain) && Array.isArray(file.toolchain.caches) ? file.toolchain.caches.filter((c): c is string => typeof c === "string") : [];
+  const kept = [
+    { name: "repo path", path: d.repoPath }, { name: "run folders (worktrees_dir)", path: d.worktreesDir }, { name: "state folder (state_dir)", path: d.stateDir },
+    ...caches.map(expandHome(d.home)).filter((c) => c.startsWith("/")).map((path) => ({ name: "toolchain cache", path })),
+  ];
+  const { paths, problems } = extraDenyPaths(file.extra_deny_paths, { home: d.home, real: realOrNull, kept });
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  return paths;
 }
 
 /**

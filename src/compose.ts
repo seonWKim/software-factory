@@ -6,6 +6,8 @@ import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type FactoryConfig, cliUserConfig, toolGrantsConfig } from "./core/config.js";
+import { requireOsSandbox } from "./core/extra-deny-paths.js";
+import type { AgentRunner } from "./interfaces/agent-runner.js";
 import type { ProjectRef } from "./core/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
@@ -238,7 +240,7 @@ export async function build(
   const local = { ...unguardedLocal, broker: guard(unguardedLocal.broker) };
   const guarded = guard(broker);
   const grants = feedbackGrants({ store, deps: nodeGrantDeps, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
-  const runner = await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner }); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
+  const runner = osSandboxRunner(loaded, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner })); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
   const granted = [...new Set(Object.values(tool_grants ?? {}).flat())];
   if (granted.length > 0 && !runner.exposes_tools) {
     throw new Error(`tool_grants grants ${granted.join(", ")}, but the ${selectedRunners(sel).join(", ")} agent runner cannot expose broker tools; remove tool_grants or pick a runner that can`);
@@ -500,7 +502,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   }); // its Calendar section
   const modelCredential = modelCredentialDialog(loaded);
   if (modelCredential) settings.modelCredential = modelCredential; // the Add model credential dialog (Needs you, Failures)
-  const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner, llm, scanner }), () => undefined) : undefined;
+  const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: osSandboxRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders
   const cliUser = cliUserConfig(loaded.file);
@@ -523,6 +525,16 @@ const refusalOf = (d: AuthDecision): string | null => (d.allow ? null : d.reason
 /** Whether reads, writes and network are OS-enforced for the selected runners (doctor's probe), asked before `mode` becomes auto. */
 export function sandboxEnforcement(loaded: Pick<Loaded, "plugins">): Promise<SandboxEnforcement> {
   return probeOsSandbox({ runners: selectedRunners(loaded.plugins) });
+}
+
+/**
+ * `runner` as every agent run of this process gets it (design 05-sandbox.md): with `extra_deny_paths` entries, a run
+ * is refused before it starts unless the OS sandbox enforces reads on this host (probed once, at the first run).
+ * The worker, schedule, review, triage and coordinator runs all take this one runner.
+ */
+export function osSandboxRunner(loaded: Pick<Loaded, "plugins" | "file">, runner: AgentRunner, probe = () => sandboxEnforcement(loaded)): AgentRunner {
+  const extra = Array.isArray(loaded.file.extra_deny_paths) && loaded.file.extra_deny_paths.length > 0;
+  return requireOsSandbox(runner, extra, async () => (await probe()).reads);
 }
 
 /** The owner check, with no forge call: how a CLI command is authorized (approve_tool, `factory settings`, `factory resume`). */
