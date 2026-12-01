@@ -10,7 +10,7 @@ import { STAT_LABEL, STAT_TILE, STAT_VALUE } from "../components/ui/stat-tile.js
 import type { MessageKey } from "../i18n/en.js";
 import { locale, t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
-import { duration, tokens } from "../lib/format.js";
+import { duration, localDateTime, localHour, tokens, utcDayShort } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 
@@ -33,10 +33,12 @@ function Change({ value, current }: { value: number | null; current: boolean }) 
 }
 
 /** One small chart: its title and total as text, one bar per period, the first and last period under it. */
-function MiniChart({ title, chart, label, selected, onSelect }: {
+function MiniChart({ title, chart, label, axisTitle, selected, onSelect }: {
   title: string;
   chart: EfficiencyChart;
   label(start: string): string;
+  /** The full text for an axis end's title, when the short label hides it. */
+  axisTitle?(start: string): string;
   selected?: string;
   onSelect?(start: string): void;
 }) {
@@ -68,15 +70,15 @@ function MiniChart({ title, chart, label, selected, onSelect }: {
         })}
       </ol>
       <div aria-hidden className="mt-1 flex justify-between gap-2 text-xs text-text-2 tabular-nums">
-        <span>{chart.bars[0] && label(chart.bars[0].start)}</span>
-        <span>{chart.bars.at(-1) && label(chart.bars.at(-1)!.start)}</span>
+        <span title={chart.bars[0] && axisTitle?.(chart.bars[0].start)}>{chart.bars[0] && label(chart.bars[0].start)}</span>
+        <span title={chart.bars.at(-1) && axisTitle?.(chart.bars.at(-1)!.start)}>{chart.bars.at(-1) && label(chart.bars.at(-1)!.start)}</span>
       </div>
     </div>
   );
 }
 
-const hourLabel = (s: string): string => `${s.slice(11, 16)} UTC`;
-const dayLabel = (s: string): string => s.slice(0, 10);
+const hourLabel = localHour;
+const dayLabel = (s: string): string => utcDayShort(s.slice(0, 10));
 
 interface Row { key: MessageKey; fig: EfficiencyFigure; format(n: number): string }
 
@@ -220,19 +222,19 @@ export function EfficiencyTab() {
             <CardSection title={t("efficiency.finished")}>
               <p className={CARD_INTRO}>{t("efficiency.finishedNote")}</p>
               <div className="grid gap-3 lg:grid-cols-3">
-                <MiniChart title={t("efficiency.last24h")} chart={v.hours} label={hourLabel} />
+                <MiniChart title={t("efficiency.last24h")} chart={v.hours} label={hourLabel} axisTitle={localDateTime} />
                 <MiniChart title={t("efficiency.last14d")} chart={v.days} label={dayLabel} />
                 <MiniChart title={t("efficiency.last8w")} chart={v.weeks} label={dayLabel} selected={weekStart} onSelect={pick} />
               </div>
               {v.left_out.total > 0 && <p data-left-out className="mt-2 text-sm text-pretty tabular-nums">{t("efficiency.leftOut", v.left_out)}</p>}
               {v.runs_without_usage > 0 && <p className="mt-2 text-sm text-pretty text-text-2 tabular-nums">{t("efficiency.runsWithoutUsage", { count: v.runs_without_usage })}</p>}
             </CardSection>
-            <CardSection title={t(week.current ? "efficiency.weekSoFar" : "efficiency.week", { week: week.start })}>
+            <CardSection title={t(week.current ? "efficiency.weekSoFar" : "efficiency.week", { week: utcDayShort(week.start) })}>
               <p className={CARD_INTRO}>{t("efficiency.pickWeek")}</p>
               <WeekFigures week={week} />
             </CardSection>
             <CardSection title={t("efficiency.owner")}>
-              <OwnerSection owner={(week as EfficiencyWeek & { owner?: OwnerFigures }).owner} week={week.start} />
+              <OwnerSection owner={(week as EfficiencyWeek & { owner?: OwnerFigures }).owner} week={utcDayShort(week.start)} />
             </CardSection>
             <CardSection title={t("efficiency.slowest")}>
               <ItemList label={t("efficiency.slowest")} items={week.slowest} figure={(i) => duration(i.total_ms)} empty={t("efficiency.noItems")} />
