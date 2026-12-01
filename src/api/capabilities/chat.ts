@@ -21,6 +21,7 @@
 // refused (withheld). The turn runs to its end and stores the whole reply whether or not the client still reads.
 
 import type { ChatTurnResult } from "../../core/chat-agent.js";
+import { SETUP_MISSING, isSetupMissing } from "../../core/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
 import { type Declared, type TextStream, callCapability, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
@@ -59,13 +60,20 @@ function outcomeOf(r: ChatTurnResult): { outcome: Outcome; reason: string | null
   return { outcome: r.reason === "withheld" ? "refused" : "failed", reason: r.reason, ...(r.detail !== undefined && { detail: r.detail }) };
 }
 
+/** An error and its causes, outermost first (the LLM fallback chain wraps the last provider's error as the cause). */
+function causes(err: unknown): unknown[] {
+  const seen: unknown[] = [];
+  for (let e = err; e !== undefined && !seen.includes(e) && seen.length < 8; e = e instanceof Error ? e.cause : undefined) seen.push(e);
+  return seen;
+}
+
 export const CHAT: readonly Declared[] = [
   declare({
     id: "chat.send", area: "chat",
     description: "Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. "
       + "It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. "
       + "A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. "
-      + "A withheld turn answers no reply; a failed model call answers the provider's own words in detail. "
+      + "A withheld turn answers no reply; a failed model call answers the provider's own words in detail; a missing model credential answers reason setup_missing with no detail. "
       + "replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them "
       + "and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. "
       + "With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, "
@@ -104,18 +112,23 @@ export const CHAT: readonly Declared[] = [
         await store.startChatTurn(turn_id, session_id);
         let result: ChatTurnResult | null = null;
         let thrown = "";
+        let setupMissing = false;
         try {
           const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins };
           result = await chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...(text && { onText: (piece: string) => text.write(piece) }) });
         } catch (err) {
           // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
-          // when the scan finds nothing in it.
+          // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
+          // keeps as the error's cause) is its own reason, setup_missing, with no detail.
+          setupMissing = causes(err).some(isSetupMissing);
           thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
         }
         // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
         if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
         const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: thrown } : {};
-        const { outcome, reason, detail } = result === null ? { outcome: "failed" as const, reason: "error", ...thrownDetail } : outcomeOf(result);
+        const { outcome, reason, detail } = result === null
+          ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
+          : outcomeOf(result);
         await store.finishChatTurn(turn_id, outcome, reason);
         const withheld = result?.images_withheld;
         return {

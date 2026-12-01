@@ -479,6 +479,18 @@ describe("sending a message", () => {
     await ask("Hi");
     expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model refused to answer.");
   });
+
+  it("a missing model credential reads as one sentence with Add model credential, not Try again", async () => {
+    sendBody = { turn_id: "ct_5", session_id: "cs_5", outcome: "failed", reason: "setup_missing" };
+    page();
+    await ask("Hi");
+    const text = (await screen.findByRole("alert", {}, SLOW)).textContent ?? "";
+    expect(text).toBe("Chat needs a model credential to answer.");
+    expect(text).not.toMatch(/[A-Z][A-Z0-9_]{3,}/);
+    expect(text).not.toMatch(/npm run|docs\/setup\.md|No answer came back/);
+    expect(screen.getByRole("button", { name: "Add model credential" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
 });
 
 describe("Jump to latest", () => {
