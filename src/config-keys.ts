@@ -100,6 +100,7 @@ export const TOP_LEVEL_KEYS = [
   "cli_user",
   "toolchain",
   "read_only_inputs",
+  "extra_deny_paths",
   "packs",
   "calendar",
   "calendar_ids",

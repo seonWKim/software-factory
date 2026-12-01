@@ -20,7 +20,7 @@ import { loadTriageCases, triageReplayRunner } from "./controller/golden-gate/tr
 export { genTriageDrafts, parseGenArgs } from "./controller/golden-gate/triage-gen.js"; // golden gen (drafts triage cases from a closed item)
 import { ROLE_NAME, type RoleDescriptor } from "./shared/role.js";
 import { toolsNamed } from "./worker/index.js"; import { JUDGE_SCHEMA } from "./worker/runs/judge/judge.run.js"; import { ROUTINE_SCHEMA, parseRoutine } from "./worker/runs/routine/routine.run.js";
-import type { AgentRunner } from "./interfaces/agent-runner.js";
+import type { AgentRunner } from "./interfaces/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressChannel, EgressScanner } from "./interfaces/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
@@ -273,12 +273,12 @@ export interface GoldenPlugins {
 /** Builds golden run's parts through the configured plugins: no store, no broker, no GitHub client. */
 export async function buildGoldenRunDeps(
   p: GoldenPlugins,
-  loaded: { root: string; stateDir: string; config: LoadedConfig; prompts: Prompts; model_by?: ModelTable },
+  loaded: { root: string; stateDir: string; config: LoadedConfig; prompts: Prompts; model_by?: ModelTable } & ExtraDenyLoaded,
 ): Promise<GoldenRunDeps> {
   const clock = await p.clock();
   const secrets = await p.secrets();
   const scanner = await p.scanner(secrets);
-  const rolesDir = join(loaded.root, ROLES_DIR), sandbox = await p.sandbox(), runner = triageReplayRunner(implementReplayRunner(await p.runner(sandbox, secrets), sandbox, rolesDir), rolesDir, TRIAGE_PARTS);
+  const rolesDir = join(loaded.root, ROLES_DIR), sandbox = await p.sandbox(), runner = triageReplayRunner(implementReplayRunner(extraDenyRunner(loaded, await p.runner(sandbox, secrets)), sandbox, rolesDir), rolesDir, TRIAGE_PARTS);
   // The loaded prompts carry their placeholders filled; a prompt file outside them is read as it is.
   const loadedPrompts: Record<string, string | undefined> = { ...loaded.prompts };
   const prompt = async (file: string) => loadedPrompts[file.replace(/\.md$/, "")] ?? readFile(join(loaded.root, "prompts", file), "utf8");
