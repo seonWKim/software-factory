@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { doneCheckRound } from "../src/core/checks.js";
+import { config } from "./helpers/fakes/config.js";
 import { commitFile, LINES, NEW_TEST, TESTS, manual, setup, testFile } from "./helpers/done-checks-fixture.js";
 
 // Done-when checks in the implement run (design 04-pre-push-gates, RFC 0024 WP3 phase 2): the item's done checks run in
@@ -61,5 +63,18 @@ describe("implement run: the item's done checks run before push", { timeout: 60_
     const implemented = (await f.store.listStateChanges(f.item.id)).find((c) => c.reason === "implemented");
     expect(JSON.parse(String(implemented?.detail?.done_checks))).toEqual((run!.outcome as { data: Record<string, unknown> }).data.done_checks);
     expect(f.broker.prBody()).toContain(`Not run, a person checks it: "${LINES[2]}" (a person looks at the page)`);
+  });
+});
+
+// A test file done check with a Gradle test command (design 04-gate-commands): the file becomes a class filter.
+describe("doneCheckRound with a Gradle test command", () => {
+  it("a test file check runs a `--tests \"*.<BaseName>\"` filter, not the raw path", () => {
+    const gradle = { ...config.repo, test_command: ["./gradlew", "--offline", "test"], check_commands: [["./gradlew", "--offline", "test"]] };
+    const java = "src/test/java/com/acme/FooTest.java";
+    const d = doneCheckRound(gradle, [testFile("a", java)]);
+    expect(d.commands).toContainEqual(["./gradlew", "--offline", "test", "--tests", "*.FooTest"]);
+    expect(d.commands.flatMap((c) => ("argv" in c ? c.argv : c))).not.toContain(java);
+    const results = [true, false].map((ok, k) => ({ command: [`c${k}`], ok, how: ok ? "passed" : "exited 1", tail: "" }));
+    expect(d.testFile({ results, failed: results[1]! })).toBe(java);
   });
 });
