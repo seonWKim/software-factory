@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { failingTestFiles, toolchainMissing } from "../src/core/checks.js";
 import { failingTestDetails, failingTests, failingTestsAndSuites, firstErrorLine, stripAnsi } from "../src/core/output-summary.js";
+import { failingTestNames } from "../src/worker/support.js";
 
 // What a person reads first in a failure comment (issue #229).
 describe("output summary", () => {
@@ -86,6 +87,42 @@ describe("failingTestsAndSuites", () => {
   it("failingTestFiles still reads no file from suite-only output, so no rerun or conflict ask changes", () => {
     expect(failingTestFiles(suiteOnly)).toEqual([]);
     expect(failingTests(suiteOnly)).toEqual([]);
+  });
+});
+
+// Gradle prints a failed test as an indented `<class> > <method> FAILED` line (design 10-event-driven, the merge queue).
+describe("failingTestNames: Gradle test failures", () => {
+  const gradle = [
+    "> Task :compileJava",
+    "> Task :test FAILED",
+    "",
+    "\u001b[31mcom.example.CartTest > addsItem() FAILED\u001b[39m",
+    "    org.opentest4j.AssertionFailedError at CartTest.java:21",
+    "",
+    "    com.example.OrderTest > Nested > rejects empty order() FAILED",
+    "        java.lang.IllegalStateException at OrderTest.java:40",
+    "com.example.CartTest > addsItem() FAILED",
+    "",
+    "3 tests completed, 2 failed",
+    "",
+    "FAILURE: Build failed with an exception.",
+    "BUILD FAILED in 4s",
+  ].join("\n");
+
+  it("names each failed Gradle test as `<class> > <method>`, in output order, each once", () => {
+    expect(failingTestNames(gradle)).toEqual(["com.example.CartTest > addsItem()", "com.example.OrderTest > Nested > rejects empty order()"]);
+  });
+
+  it("lists vitest and Gradle failures together in output order, at most 10", () => {
+    const mixed = [" FAIL  tests/a.test.ts > adds", "AppTest > greets() FAILED", " FAIL  tests/b.test.ts [ tests/b.test.ts ]"].join("\n");
+    expect(failingTestNames(mixed)).toEqual(["tests/a.test.ts > adds", "AppTest > greets()", "tests/b.test.ts > (suite failed)"]);
+    const many = Array.from({ length: 12 }, (_, i) => `T${i}Test > case() FAILED`).join("\n");
+    expect(failingTestNames(many)).toEqual(Array.from({ length: 10 }, (_, i) => `T${i}Test > case()`));
+  });
+
+  it("keeps Gradle classes out of the vitest file list", () => {
+    expect(failingTestFiles(gradle)).toEqual([]);
+    expect(failingTests(gradle)).toEqual([]);
   });
 });
 

@@ -176,14 +176,19 @@ export function failingTestFiles(text: string): string[] {
   return [...new Set(failingTests(text, Number.POSITIVE_INFINITY).map((t) => t.split(" > ")[0]!.trim()))];
 }
 
+/** A Gradle command: its program is `gradle` or a Gradle wrapper (`gradlew`, `gradlew.bat`), with or without a path. */
+const GRADLE = /(?:^|[/\\])(?:gradle|gradlew(?:\.bat)?)$/;
+
 /**
  * `cmd` run on `files` only, for the base rerun (design §4): npm needs `--` before arguments for the script;
+ * a Gradle command takes test classes, one `--tests <class>` each (the merge check's rerun, design 10-event-driven);
  * a command that already has `--`, or any other runner, takes the files as they are.
  */
 export function withTestFiles(cmd: readonly string[], files: readonly string[]): string[];
 export function withTestFiles(cmd: GateEntry, files: readonly string[]): GateEntry;
 export function withTestFiles(cmd: GateEntry, files: readonly string[]): GateEntry {
   const argv = gateArgv(cmd);
+  if (GRADLE.test(argv[0] ?? "")) return withArgv(cmd, [...argv, ...files.flatMap((c) => ["--tests", c])]);
   return withArgv(cmd, argv[0] === "npm" && !argv.includes("--") ? [...argv, "--", ...files] : [...argv, ...files]);
 }
 
