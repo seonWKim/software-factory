@@ -34,7 +34,6 @@ export const rules = {
   "rules.ledgerOffTitle": "Rules are off",
   "rules.ledgerOff": "Rules turn your corrections into guidance that every agent follows. The rules tools are not set up on this computer, so there is nothing to review yet.",
   "rules.setupLink": "How to set up rules",
-  "rules.setupNoLink": "The setup guide is in the factory's docs folder.",
   "rules.homePick": "Agents home",
   "rules.homePickHelp": "The factory reads the rules tools from the home in use. The other known homes are listed too.",
   "rules.homeInUse": "{path} (in use)",

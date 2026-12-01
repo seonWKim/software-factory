@@ -171,8 +171,8 @@ export interface RulesView {
   judge: string | null;
   home: (AgentsHomeView & { homes?: AgentsHomeView[] }) | null;
   turn_on: string | null;
-  /** With the ledger off: the setup guide's URL on the factory's GitHub repo, or null when the repo is not on GitHub. */
-  setup_url?: string | null;
+  /** With the ledger off: the setup guide's fixed URL in the factory's repository. */
+  setup_url?: string;
   /** The latest improve report and Run now (absent from an older server), with the ledger on or off. */
   improve?: ImproveView;
 }
