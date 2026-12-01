@@ -9,6 +9,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { loadConfig } from "../src/load-config.js";
 import { type SettingsDeps, parseSettingsArgs, runSettings } from "../src/settings-cmd.js";
 import { checkLine, doctorChecks } from "../src/setup.js";
+import { SANDBOX_OFF } from "../src/core/health-check.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { UiDeps } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken, writeSettings } from "../src/ui/settings-api.js";
@@ -263,12 +264,17 @@ describe("mode auto needs the OS sandbox, through the settings path the CLI and 
     expect(await store.listSettingChanges(10)).toEqual([]);
   });
 
-  it("the dashboard's settings write gets the same refusal", async () => {
+  it("the dashboard's settings write gets Health's one sentence, with no command, CLI name or URL; the CLI keeps its detail", async () => {
     const { store, clock } = await newStore();
     const settings: UiSettings = { base, repo: { owner: "o", name: "r" }, actor: "local:owner", resolveProject: async () => PROJECT, csrfToken: newCsrfToken(), sandbox: async () => READS_OFF };
     const d: UiDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), settings };
-    expect(await writeSettings(d, settings, { action: "set", key: "mode", value: '"auto"' })).toEqual({ status: 422, value: { error: REFUSAL } });
+    const page = await writeSettings(d, settings, { action: "set", key: "mode", value: '"auto"' });
+    expect(page).toEqual({ status: 422, value: { error: `refused: ${SANDBOX_OFF}` } });
+    expect(SANDBOX_OFF).toBe("Auto mode is off: this computer has no OS sandbox.");
+    expect(JSON.stringify(page)).not.toMatch(/\bapt\b|factory doctor|https?:\/\/|bubblewrap/);
     expect(await store.listSettingChanges(10)).toEqual([]);
+    // The CLI, through the same function, still names each line and its cause.
+    expect((await set(deps(store, async () => READS_OFF), "auto")).lines).toEqual([REFUSAL]);
   });
 
   it("sets auto when all three are enforced; manual is never asked about, whatever the sandbox", async () => {

@@ -490,6 +490,7 @@ export async function writeSettings(d: PauseDeps, s: UiSettings, body: unknown):
     scanner: d.scanner,
     ...(s.mayApproveMerge ? { mayApproveMerge: s.mayApproveMerge } : {}),
     ...(s.sandbox ? { sandbox: s.sandbox } : {}),
+    brief: true,
     ...(editFile
       ? {
           editFile: async (req: ConfigEditRequest) => {
