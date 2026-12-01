@@ -268,7 +268,7 @@ export const health = {
   "efficiency.noCost": "No item finished this week has a known cost.",
   "efficiency.untitled": "Untitled item",
   "efficiency.owner": "What finished items took from you",
-  "efficiency.ownerNote": "Items merged in the week of {week}. An ask is each time an item waited on you, recorded from 2026-11-22; the wait runs until the item's next step.",
+  "efficiency.ownerNote": "Items merged in the week of {week}. An ask is each time an item waited on you, recorded from Nov 22; the wait runs until the item's next step.",
   "efficiency.touches": "Human touches per merged item, week of {week}",
   "efficiency.touchesValue": "{value} ({asks} asks, {merged} merged)",
   "efficiency.ownerWait": "Median hours waiting on you, week of {week}",
