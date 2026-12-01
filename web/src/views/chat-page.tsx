@@ -12,6 +12,7 @@ import { TypingDots } from "../components/ui/typing-dots.js";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
+import { AddModelCredential } from "./model-credential-dialog.js";
 import { ReplyTable, reasonWords, replyParts } from "./chat-card.js";
 import { ChatDecision, ModeBadge } from "./chat-decision.js";
 import { AttachImages, ComposerTray, type SentImage, SentImages, pastedImages, useComposerImages, useImageDrop } from "./chat-images.js";
@@ -23,7 +24,7 @@ import { AttachImages, ComposerTray, type SentImage, SentImages, pastedImages, u
  * One message: yours (its images, the error of its send, if it failed, and `replace` when it was sent by Edit to replace
  * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
  */
-type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; replace?: true } | { id: number; who: "chat"; text: string; note?: string };
+type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true } | { id: number; who: "chat"; text: string; note?: string };
 
 interface Conversation {
   said: Said[];
@@ -210,7 +211,8 @@ export function ChatPage() {
           ? [...c.said.slice(0, at), { id, who: "you", text: message, ...(replace && { replace: true }) }]
           : c.said.map((m) => (m.id === retry && m.who === "you" ? { id, who: "you", text: m.text, ...(m.images && { images: m.images }), ...(m.replace && { replace: true }) } : m)),
     }));
-    const fail = (error: string) => settle((c) => ({ ...c, said: c.said.map((m) => (m.id === id && m.who === "you" ? { ...m, error } : m)) }));
+    const fail = (error: string, needsCredential = false) =>
+      settle((c) => ({ ...c, said: c.said.map((m) => (m.id === id && m.who === "you" ? { ...m, error, ...(needsCredential && { needsCredential: true as const }) } : m)) }));
     try {
       // The item's title, state and stage come from the stored items list, so the chat can answer "What is this?".
       const list = itemId === null ? null : await client.fetchQuery({ queryKey: ["chat", "items"], queryFn: () => itemsList({}), staleTime: 10_000 });
@@ -238,7 +240,8 @@ export function ChatPage() {
       else if (res.value.outcome !== "answered" || res.value.reply === undefined) {
         update((c) => ({ ...c, sessionId: res.value.session_id }));
         const note = withheldNote(res.value.images_withheld);
-        fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }));
+        if (res.value.reason === "setup_missing" && note === undefined) fail(reasonWords(res.value.reason), true);
+        else fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }));
       } else {
         const reply = res.value.reply;
         const note = withheldNote(res.value.images_withheld);
@@ -379,9 +382,13 @@ export function ChatPage() {
                   <li data-from="chat" data-send-error className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                     <span className="sr-only">{t("chat.reply")}</span>
                     <p role="alert" data-raw className="max-w-full min-w-0 text-sm text-pretty text-failed wrap-anywhere">{m.error}</p>
-                    <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void send(m.text, m.images ?? [], m.id)}>
-                      {t("chat.retry")}
-                    </Button>
+                    {m.needsCredential ? (
+                      <AddModelCredential />
+                    ) : (
+                      <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void send(m.text, m.images ?? [], m.id)}>
+                        {t("chat.retry")}
+                      </Button>
+                    )}
                   </li>
                 )}
               </Fragment>
