@@ -4,6 +4,7 @@
 // look classes up.
 
 import type { RunKind, Tier } from "./types.js";
+import { isRecord } from "./is-record.js";
 
 /** Model classes, cheapest first. A class maps to a model name through `models` in factory.config.json. */
 export const MODEL_CLASSES = ["cheap", "standard", "strong"] as const;
@@ -39,10 +40,6 @@ export const DEFAULT_MODEL_BY = {
   retry_up: true,
 } as const;
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function isClass(v: unknown): v is ModelClass {
   return typeof v === "string" && (MODEL_CLASSES as readonly string[]).includes(v);
 }
@@ -59,7 +56,7 @@ function classAt(v: unknown, at: string): ModelClass {
  */
 export function parseModelBy(raw: unknown): ModelTable {
   const src: unknown = raw === undefined ? DEFAULT_MODEL_BY : raw;
-  if (!isObject(src)) throw new Error("model_by must be an object");
+  if (!isRecord(src)) throw new Error("model_by must be an object");
   const valid = [...MODEL_RUN_KINDS, "retry_up"];
   for (const key of Object.keys(src)) {
     if (!valid.includes(key)) {
@@ -72,7 +69,7 @@ export function parseModelBy(raw: unknown): ModelTable {
   const by = {} as ModelTable["by"];
   for (const kind of MODEL_RUN_KINDS) {
     const entry: unknown = src[kind] ?? DEFAULT_MODEL_BY[kind];
-    if (isObject(entry)) {
+    if (isRecord(entry)) {
       for (const key of Object.keys(entry)) {
         if (!(TIER_KEYS as readonly string[]).includes(key)) {
           throw new Error(`model_by.${kind}: unknown tier "${key}"; valid tiers: ${TIER_KEYS.join(", ")}`);
@@ -94,7 +91,7 @@ export function parseModelBy(raw: unknown): ModelTable {
 
 /** Checks `models`: a non-empty model name for each of cheap, standard and strong. Throws naming the missing one. */
 export function parseModels(raw: unknown): ModelNames {
-  if (!isObject(raw)) throw new Error(`models must be an object with ${MODEL_CLASSES.join(", ")}`);
+  if (!isRecord(raw)) throw new Error(`models must be an object with ${MODEL_CLASSES.join(", ")}`);
   const names = {} as ModelNames;
   for (const c of MODEL_CLASSES) {
     const v = raw[c];

@@ -11,6 +11,7 @@ import type { EgressScanner, ScanResult } from "../interfaces/egress-scanner.js"
 import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
 import type { IssueInput } from "../interfaces/source-adapter.js";
 import type { FailureGroup, ImproveReport, Run, SourceRef, Timestamp, UserId } from "./types.js";
+import { isRecord } from "./is-record.js";
 
 // ---------------------------------------------------------------------------------------------------------
 // Settings: `improver.max_proposals`, `improver.schedule`, `improver.daily_trigger`, `distill.min_cases` in factory.config.json.
@@ -35,20 +36,19 @@ export const IMPROVER_DEFAULTS: ImproverConfig = { max_proposals: 1, schedule: "
 export const IMPROVER_KEYS = ["max_proposals", "schedule", "daily_trigger"] as const;
 export const DISTILL_KEYS = ["min_cases"] as const;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const positiveInt = (v: unknown) => Number.isInteger(v) && (v as number) >= 1;
 
 /** What is wrong with the `improver` and `distill` blocks, one line each; [] when they are absent or right. */
 export function improverProblems(raw: unknown): string[] {
-  if (!isObject(raw)) return [];
+  if (!isRecord(raw)) return [];
   const out: string[] = [];
   const { improver: i, distill: d } = raw;
-  if (i !== undefined && !isObject(i)) out.push("improver must be an object with max_proposals, schedule and daily_trigger");
-  if (isObject(i) && i.max_proposals !== undefined && !positiveInt(i.max_proposals)) out.push("improver.max_proposals must be an integer ≥ 1 (default 1)");
-  if (isObject(i) && i.schedule !== undefined && !(IMPROVER_SCHEDULES as readonly unknown[]).includes(i.schedule)) out.push(`improver.schedule must be one of ${IMPROVER_SCHEDULES.join(", ")} (default off)`);
-  if (isObject(i) && i.daily_trigger !== undefined && typeof i.daily_trigger !== "boolean") out.push("improver.daily_trigger must be true or false (default true)");
-  if (d !== undefined && !isObject(d)) out.push("distill must be an object with min_cases");
-  if (isObject(d) && d.min_cases !== undefined && !positiveInt(d.min_cases)) out.push("distill.min_cases must be an integer ≥ 1 (default 2)");
+  if (i !== undefined && !isRecord(i)) out.push("improver must be an object with max_proposals, schedule and daily_trigger");
+  if (isRecord(i) && i.max_proposals !== undefined && !positiveInt(i.max_proposals)) out.push("improver.max_proposals must be an integer ≥ 1 (default 1)");
+  if (isRecord(i) && i.schedule !== undefined && !(IMPROVER_SCHEDULES as readonly unknown[]).includes(i.schedule)) out.push(`improver.schedule must be one of ${IMPROVER_SCHEDULES.join(", ")} (default off)`);
+  if (isRecord(i) && i.daily_trigger !== undefined && typeof i.daily_trigger !== "boolean") out.push("improver.daily_trigger must be true or false (default true)");
+  if (d !== undefined && !isRecord(d)) out.push("distill must be an object with min_cases");
+  if (isRecord(d) && d.min_cases !== undefined && !positiveInt(d.min_cases)) out.push("distill.min_cases must be an integer ≥ 1 (default 2)");
   return out;
 }
 
@@ -162,9 +162,9 @@ type Edit = { find: string; replace: string };
 
 /** The model's answer, checked against PROPOSAL_SCHEMA; null when it does not fit. */
 export function parseProposal(v: unknown): { why: string; edits: Edit[] } | null {
-  if (!isObject(v) || Object.keys(v).some((k) => k !== "why" && k !== "edits")) return null;
+  if (!isRecord(v) || Object.keys(v).some((k) => k !== "why" && k !== "edits")) return null;
   if (typeof v.why !== "string" || v.why.trim() === "" || v.why.length > 2000) return null;
-  const edit = (e: unknown): e is Edit => isObject(e) && Object.keys(e).length === 2 && typeof e.find === "string" && e.find !== "" && e.find.length <= 4000 && typeof e.replace === "string" && e.replace.length <= 4000;
+  const edit = (e: unknown): e is Edit => isRecord(e) && Object.keys(e).length === 2 && typeof e.find === "string" && e.find !== "" && e.find.length <= 4000 && typeof e.replace === "string" && e.replace.length <= 4000;
   if (!Array.isArray(v.edits) || v.edits.length < 1 || v.edits.length > 5 || !v.edits.every(edit)) return null;
   return { why: v.why, edits: v.edits };
 }
@@ -287,7 +287,7 @@ export function proposalBody(p: Pick<NewProposal, "file" | "error_code" | "run_c
 
 /** The verdict body of POST /api/v1/proposals/verdict, or what is wrong with it. */
 export function parseProposalVerdict(body: unknown): { id: string; verdict: ProposalVerdict } | string {
-  if (!isObject(body) || typeof body.id !== "string" || body.id === "") return "id must be a proposal ID";
+  if (!isRecord(body) || typeof body.id !== "string" || body.id === "") return "id must be a proposal ID";
   if (!(PROPOSAL_VERDICTS as readonly unknown[]).includes(body.verdict)) return `verdict must be one of ${PROPOSAL_VERDICTS.join(", ")}`;
   return { id: body.id, verdict: body.verdict as ProposalVerdict };
 }

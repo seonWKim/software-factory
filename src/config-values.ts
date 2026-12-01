@@ -16,6 +16,7 @@ import { type ChildRestart, type SupervisorStatus } from "./interfaces/updater.j
 import type { UiCommands } from "./ui/commands.js";
 import type { FileConfig } from "./load-config.js";
 import maxRestart from "./controller/settings/max-restart.setting.js"; import retryBase from "./controller/settings/retry-base-ms.setting.js"; import retryMax from "./controller/settings/retry-max-ms.setting.js";
+import { isRecord } from "./core/is-record.js";
 
 /** SF_WORKER_INDEX_BASE as set by the supervisor: unset, empty or not a non-negative integer means 0. */
 export function workerIndexBase(value: string | undefined): number {
@@ -268,4 +269,3 @@ export function isTier(n: number): n is Tier {
   return Number.isInteger(n) && n >= 1 && n <= 5;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

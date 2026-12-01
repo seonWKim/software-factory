@@ -1,5 +1,5 @@
-import { isObj } from "./outputs.js";
 import { isCovered } from "./policy.js";
+import { isRecord } from "./is-record.js";
 
 // Tests that pin a change (design 04-triage): the base test files holding a string the spec quotes (2026-11-25), and the
 // ones that import a changed module or assert on a list or count it shrinks or grows (2026-11-30).
@@ -28,7 +28,7 @@ export function removedPins(text: string, diff: string): string[] {
 
 /** The distinct double-quoted strings of four or more characters in an answer's problem, done criteria and desired output, in order. */
 export function quotedStrings(answer: unknown): string[] {
-  if (!isObj(answer)) return [];
+  if (!isRecord(answer)) return [];
   const texts = [answer.problem, ...strs(answer.done_criteria), answer.desired_output].filter((t): t is string => typeof t === "string");
   return [...new Set(texts.flatMap(pinStrings))];
 }
@@ -38,7 +38,7 @@ export function quotedStrings(answer: unknown): string[] {
  * listed as `pinned_tests`. An answer that is not an object, or no file, leaves the answer as it is.
  */
 export function addPinnedTests(answer: unknown, files: readonly string[]): unknown {
-  if (!isObj(answer) || files.length === 0) return answer;
+  if (!isRecord(answer) || files.length === 0) return answer;
   const pinned = [...new Set(files)];
   const allowed = strs(answer.allowed_paths), change = strs(answer.files_to_change);
   return {
@@ -130,6 +130,6 @@ async function moduleTests(git: PinGit, file: string): Promise<string[]> {
 export async function pinTests(answer: unknown, git: PinGit): Promise<unknown> {
   const files: string[] = [];
   for (const text of quotedStrings(answer)) files.push(...(await grep(git, ["-F", "-e", text])));
-  for (const file of isObj(answer) ? strs(answer.files_to_change) : []) files.push(...(await moduleTests(git, file)));
+  for (const file of isRecord(answer) ? strs(answer.files_to_change) : []) files.push(...(await moduleTests(git, file)));
   return addPinnedTests(answer, files);
 }

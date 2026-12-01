@@ -11,6 +11,7 @@ import type { RunId, RunKind, Tier, Timestamp } from "./types.js";
 import type { SettingOverride } from "../interfaces/factory-store.js";
 import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode, { PERMISSION_MODES, type PermissionMode } from "../controller/settings/permission-mode.setting.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
+import { isRecord } from "./is-record.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
 // gate checks run once at config load; settingsFor resolves one project's effective values on each read.
@@ -160,7 +161,6 @@ export function loosening<K extends ProjectSettingKey>(key: K, value: ProjectSet
 
 // Load-time parsing and checks. Each throws an Error naming the config path.
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isTier = (n: unknown): n is Tier => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 5;
 
 /** `at` is the key's config path ("max_attempts", "defaults.floors", `projects["o/n"].budgets`). */
@@ -172,7 +172,7 @@ export function parseSetting<K extends ProjectSettingKey>(key: K, value: unknown
       if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw new Error(`${at} must be a positive integer`);
       return value as ProjectSettings[K];
     case "budgets": {
-      if (!isObject(value)) throw new Error(`${at} must be an object of tier (1–5) to tokens`);
+      if (!isRecord(value)) throw new Error(`${at} must be an object of tier (1–5) to tokens`);
       const out: Budgets = {};
       for (const [t, n] of Object.entries(value)) {
         if (!/^[1-5]$/.test(t)) throw new Error(`${at} key "${t}" must be a tier from 1 to 5`);
@@ -184,7 +184,7 @@ export function parseSetting<K extends ProjectSettingKey>(key: K, value: unknown
     case "floors": {
       if (!Array.isArray(value)) throw new Error(`${at} must be an array of { prefix, tier }`);
       return value.map((f: unknown, i) => {
-        if (!isObject(f) || typeof f.prefix !== "string") throw new Error(`${at}[${i}].prefix must be a string`);
+        if (!isRecord(f) || typeof f.prefix !== "string") throw new Error(`${at}[${i}].prefix must be a string`);
         if (!isTier(f.tier)) throw new Error("tiers must be integers 1–5");
         return { prefix: f.prefix, tier: f.tier };
       }) as ProjectSettings[K];
@@ -206,7 +206,7 @@ export function projectPath(project: string, key: string): string {
 export function settingsLayers(raw: Record<string, unknown>, configuredProject: string): SettingsLayers {
   const defaults: Partial<ProjectSettings> = {};
   const rawDefaults = raw.defaults;
-  if (rawDefaults !== undefined && !isObject(rawDefaults)) throw new Error("defaults must be an object of per-project setting keys");
+  if (rawDefaults !== undefined && !isRecord(rawDefaults)) throw new Error("defaults must be an object of per-project setting keys");
   for (const k of PROJECT_SETTING_KEYS) {
     const top = raw[k];
     const def = rawDefaults?.[k];
@@ -220,12 +220,12 @@ export function settingsLayers(raw: Record<string, unknown>, configuredProject: 
   const global = globalSettings({ defaults, projects: {} });
   const projects: Record<string, Partial<ProjectSettings>> = {};
   const rawProjects = raw.projects;
-  if (rawProjects !== undefined && !isObject(rawProjects)) throw new Error("projects must be an object keyed by project ID (owner/name)");
+  if (rawProjects !== undefined && !isRecord(rawProjects)) throw new Error("projects must be an object keyed by project ID (owner/name)");
   for (const [id, block] of Object.entries(rawProjects ?? {})) {
     if (id !== configuredProject) {
       throw new Error(`project ${JSON.stringify(id)} in projects does not match the configured repo's ID ${JSON.stringify(configuredProject)} (repo.owner/repo.name)`);
     }
-    if (!isObject(block)) throw new Error(`projects[${JSON.stringify(id)}] must be an object`);
+    if (!isRecord(block)) throw new Error(`projects[${JSON.stringify(id)}] must be an object`);
     const own: Partial<ProjectSettings> = {};
     for (const k of PROJECT_SETTING_KEYS) {
       if (block[k] === undefined) continue;
