@@ -34,8 +34,7 @@ afterEach(() => vi.unstubAllEnvs());
 /** A code root with the real config plus `extra`, a fake HOME, and `outside`: a folder next to the project. */
 function root(extra: Record<string, unknown> = {}): { dir: string; home: string; outside: string } {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-extra-deny-")));
-  const home = join(dir, "home");
-  mkdirSync(home);
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "sf-extra-deny-home-"))); // apart from the repo, which an entry may not overlap
   vi.stubEnv("HOME", home);
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(home, ".config", "software-factory", ".env"));
   mkdirSync(join(dir, "prompts"));
