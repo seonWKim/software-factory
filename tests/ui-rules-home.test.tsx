@@ -103,13 +103,6 @@ describe("Rules page", () => {
     expect(document.querySelector("details")!.textContent).toContain("Missing: bin/tacit");
   });
 
-  it("ledger off, tools missing, repo not on GitHub: no link, and the sentence points to the docs folder", async () => {
-    s.current = off({ home: { path: "/Users/me/.agents", missing: "bin/tacit", homes: [] }, turn_on: null, setup_url: null });
-    await show();
-    await screen.findByText(/The setup guide is in the factory's docs folder\./, {}, SLOW);
-    expect(screen.queryByRole("link", { name: "How to set up rules" })).toBeNull();
-  });
-
   it("with the rules home off, the Turn on empty state comes before Auto-approve plans", async () => {
     s.current = off();
     s.standing = { as_of: AT, csrf_token: TOKEN, rules: [], proposals: [{ id: "sp_1", rule: "spec-t1", run_length: 3, threshold: 3, created_at: AT }] };

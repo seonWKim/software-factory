@@ -19,7 +19,7 @@ function HomeCheck({ home, inUse }: { home: AgentsHomeView; inUse: string }) {
         <Notice tone="warn">
           <div className="space-y-1">
             <p>{t("rules.homeMissingFile", { path: home.path })}</p>
-            <Disclosure summary={t("rules.details")}>
+            <Disclosure summary={t("rules.details")} summaryTone="text-pill-warn-fg">
               <p data-raw className="font-mono">{t("rules.homeMissingDetail", { file: home.missing })}</p>
             </Disclosure>
           </div>
