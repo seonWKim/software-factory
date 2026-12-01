@@ -1,5 +1,9 @@
 ## History
 
+- **`failing_tests` read vitest lines only** (decision changed 2026-12-01, wi_51b0bb50; changes "The merge queue").
+  Before: only vitest `FAIL  <file> > <name>` lines were parsed, so a failing `./gradlew test` gave `failing_tests: []`,
+  no flaky rerun (a failure naming no test file returned at once) and an implement prompt with the command and its exit
+  text only.
 - **`failing_tests` listed failed tests only** (decision changed 2026-11-23, wi_971653ce follow-up; changes "The merge
   queue"). Before: a vitest file that failed before its tests ran (` FAIL  <file> [ <file> ]`) was not listed, so the
   `merge_check_failed` detail held `failing_tests: []` and the implement prompt fell back to the command and its exit text.

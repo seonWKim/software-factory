@@ -6,7 +6,7 @@
 // result (`red`), not a run failure: the merge queue decides. Git and sandbox errors fail the run. A failing check's
 // red result names the failing tests and keeps the output tail, as the implement run's `checks_failed` does.
 // A failing check list whose output names failing test files reruns only those files once, with the same command
-// (design §4); a passing rerun goes on, and the green result lists the flaky tests for the improve report (design §7).
+// (design §4), or, naming only Gradle tests, only their classes with `--tests` (design 10-event-driven); a passing rerun goes on, and the green result lists the flaky tests for the improve report (design §7).
 // A failing UI check runs once more on the base alone, in a fresh checkout at the checked base: when the base fails
 // it too, the result is `base_red` (red main, design 03-risk), not this change's failing checks. A UI check's
 // failure always keeps an output tail: with no output, its reason (a command that could not run, its exit).
@@ -137,9 +137,10 @@ async function baseUiCheck(w: Worker, { run, item, signal }: RunCall, base_ref: 
 }
 
 /**
- * The check list (`repo.check_commands`, else the test command), with one rerun of a failing command on the test
- * files its output names: a passing rerun counts those tests as flaky (`file > name`) and the list goes on after
- * that command; a failing rerun, one that cannot start, or a failure naming no test file returns the first failure.
+ * The check list (`repo.check_commands`, else the test command), with one rerun of a failing command on the vitest
+ * test files its output names, else on the classes of the Gradle tests it names (`--tests <class>`, withTestFiles): a
+ * passing rerun counts those tests as flaky (`file > name`, `class > method`) and the list goes on after that
+ * command; a failing rerun, one that cannot start, or a failure naming no test returns the first failure.
  */
 async function checkList(w: Worker, runOn: (commands: readonly GateEntry[]) => Promise<CheckRound>): Promise<{ failed: Failed | null; flaky: string[] }> {
   const tools: MergeCheckTools = w.checkTools;
@@ -148,14 +149,24 @@ async function checkList(w: Worker, runOn: (commands: readonly GateEntry[]) => P
   while (rest.length > 0) {
     const r = await runOn(rest);
     if (!r.failed) break;
+    const names = failingTestNames(r.failed.tail);
     const files = tools.failingTestFiles(r.failed.tail);
-    if (files.length === 0) return { failed: r.failed, flaky };
-    const again = await runOn([tools.withTestFiles(tools.ranEntry(r.failed), files)]);
+    const targets = files.length > 0 ? files : gradleClasses(names);
+    if (targets.length === 0) return { failed: r.failed, flaky };
+    const again = await runOn([tools.withTestFiles(tools.ranEntry(r.failed), targets)]);
     if (again.failed) return { failed: r.failed, flaky };
-    flaky.push(...failingTestNames(r.failed.tail).filter((t) => !flaky.includes(t)));
+    flaky.push(...names.filter((t) => !flaky.includes(t)));
     rest = rest.slice(r.results.length);
   }
   return { failed: null, flaky };
+}
+
+/**
+ * The test classes of failing test names that name no vitest test file (`class > method`, Gradle), each once, in
+ * order; a failed vitest suite (`file > (suite failed)...`) names no class.
+ */
+function gradleClasses(names: readonly string[]): string[] {
+  return [...new Set(names.filter((n) => !/^\S+ > \(suite failed\)/.test(n)).map((n) => n.split(" > ")[0]!))];
 }
 
 /** A gate entry on the chosen Node (onNode), its folder kept. */
@@ -169,7 +180,7 @@ function offNodeEntry(e: GateEntry): GateEntry {
 }
 
 /**
- * What a failed check says: its command and exit text, the failing tests by name (`file > name`, at most 10, as
+ * What a failed check says: its command and exit text, the failing tests by name (`file > name`, a Gradle test as `class > method`, at most 10, as
  * the implement run names them) and its output tail (at most CHECK_TAIL_CHARS, 2000). A UI check's empty tail is
  * its reason (`how`: could not run, or its exit), so every UI-check failure keeps one. The tail goes through the
  * egress scan first; a flagged tail is withheld whole (null), and the names are kept.

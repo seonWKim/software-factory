@@ -45,6 +45,15 @@ export function failingTests(text: string, max = 5): string[] {
   return names;
 }
 
+/**
+ * The test a Gradle `<class> > <method> FAILED` line names (`<class> > <method>`; a nested class adds its own
+ * `> <name>`), or null for any other line. Gradle's task line (`> Task :test FAILED`) starts with `>`, so is not one.
+ */
+function gradleFailName(line: string): string | null {
+  const m = /^\s*([A-Za-z_$][\w$.]*\s+>\s+.+?)\s+FAILED\s*$/.exec(line);
+  return m ? m[1]! : null;
+}
+
 /** The file a vitest `FAIL  <file> [ <file> ]` line names: a suite that failed before its tests ran; null for any other line. */
 function failedSuite(line: string): string | null {
   const m = /^\s*FAIL\s+(\S+\.test\.tsx?)\s+\[\s*\S+\s*\]\s*$/.exec(line);
@@ -58,16 +67,17 @@ function messageOf(line: string): string {
 }
 
 /**
- * The tests and suites a vitest run reports as failed, in output order, each once, at most `max` in total: a failed
- * test as `<file> > <name>`, a failed suite (a file that failed before its tests ran) as `<file> > (suite failed)`,
- * followed by `: <first error line>` when a line under it names an error before the next `FAIL` line or `⎯` separator.
+ * The tests and suites a vitest or Gradle run reports as failed, in output order, each once, at most `max` in total: a
+ * failed vitest test as `<file> > <name>`, a failed Gradle test as `<class> > <method>`, a failed vitest suite (a file
+ * that failed before its tests ran) as `<file> > (suite failed)`, followed by `: <first error line>` when a line under
+ * it names an error before the next `FAIL` line or `⎯` separator.
  */
 export function failingTestsAndSuites(text: string, max: number): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   let open: number | null = null;
   for (const line of stripAnsi(text).split("\n")) {
-    const test = failName(line);
+    const test = failName(line) ?? gradleFailName(line);
     const suite = test === null ? failedSuite(line) : null;
     if (test !== null || suite !== null) {
       open = null;

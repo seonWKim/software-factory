@@ -176,26 +176,31 @@ export function failingTestFiles(text: string): string[] {
   return [...new Set(failingTests(text, Number.POSITIVE_INFINITY).map((t) => t.split(" > ")[0]!.trim()))];
 }
 
+/** A Gradle command: its program is `gradle` or a Gradle wrapper (`gradlew`, `gradlew.bat`), with or without a path. */
+const GRADLE = /(?:^|[/\\])(?:gradle|gradlew(?:\.bat)?)$/;
+
 /**
  * `cmd` run on `files` only, for the base rerun, enforce-mode test selection and test file done checks (design §4):
- * npm needs `--` before arguments for the script; Gradle (`./gradlew`, `gradle`) reads a path as a task name, so it
- * gets `--tests "*.<BaseName>"` per file (gradleTestFilters); a command that already has `--`, or any other runner,
- * takes the files as they are.
+ * npm needs `--` before arguments for the script; a Gradle command reads a path as a task name, so it gets one
+ * `--tests` filter each (gradleTestFilters): a file as `"*.<BaseName>"`, a test class as it is (the merge check's
+ * rerun, design 10-event-driven); a command that already has `--`, or any other runner, takes the files as they are.
  */
 export function withTestFiles(cmd: readonly string[], files: readonly string[]): string[];
 export function withTestFiles(cmd: GateEntry, files: readonly string[]): GateEntry;
 export function withTestFiles(cmd: GateEntry, files: readonly string[]): GateEntry {
   const argv = gateArgv(cmd);
-  if (argv[0] === "./gradlew" || argv[0] === "gradle") return withArgv(cmd, [...argv, ...gradleTestFilters(files)]);
+  if (GRADLE.test(argv[0] ?? "")) return withArgv(cmd, [...argv, ...gradleTestFilters(files)]);
   return withArgv(cmd, argv[0] === "npm" && !argv.includes("--") ? [...argv, "--", ...files] : [...argv, ...files]);
 }
 
 /**
- * Gradle's test filter for `files`: `--tests "*.<BaseName>"` each, the file name without its folder and extension.
+ * Gradle's test filter for `files`: `--tests "*.<BaseName>"` for each file (a path with a folder or a source file
+ * extension), the file name without its folder and extension, and `--tests <class>` for a test class name as it is.
  * The wildcard matches the test class in any package; its exact package is not read.
  */
 function gradleTestFilters(files: readonly string[]): string[] {
   return files.flatMap((f) => {
+    if (!/[/\\]/.test(f) && !/\.(?:java|kt|kts|groovy|scala)$/.test(f)) return ["--tests", f];
     const name = f.replace(/\/+$/, "").split("/").pop() ?? f;
     const dot = name.lastIndexOf(".");
     return ["--tests", `*.${dot > 0 ? name.slice(0, dot) : name}`];
