@@ -71,6 +71,7 @@ export const chat = {
   "chat.reason.seq_taken": "Another message was saved first.",
   "chat.reason.error": "Something went wrong while answering.",
   "chat.reason.errorDetail": "Something went wrong while answering: {detail}",
+  "chat.reason.setup_missing": "Chat needs a model credential to answer.",
   "chat.reason.other": "No reason was given.",
   "chat.colTitle": "First question",
   "chat.colWhen": "Started",
