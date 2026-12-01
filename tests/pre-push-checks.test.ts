@@ -525,6 +525,12 @@ describe("the base rerun's command", () => {
     expect(withTestFiles(["npm", "run", "t", "--", "--bail"], ["tests/a.test.ts"])).toEqual(["npm", "run", "t", "--", "--bail", "tests/a.test.ts"]);
     expect(withTestFiles(["vitest", "run"], ["tests/a.test.ts"])).toEqual(["vitest", "run", "tests/a.test.ts"]);
   });
+
+  it("filters a Gradle command on the test classes with one --tests each", () => {
+    expect(withTestFiles(["./gradlew", "test"], ["com.x.ATest", "BTest"])).toEqual(["./gradlew", "test", "--tests", "com.x.ATest", "--tests", "BTest"]);
+    expect(withTestFiles(["gradle", "test"], ["ATest"])).toEqual(["gradle", "test", "--tests", "ATest"]);
+    expect(withTestFiles({ dir: "backend", argv: ["backend/gradlew.bat", "check"] }, ["ATest"])).toEqual({ dir: "backend", argv: ["backend/gradlew.bat", "check", "--tests", "ATest"] });
+  });
 });
 
 // Checks run with no database (design §4, decision changed 2026-11-13): the tool env and the slot env only.
