@@ -13,6 +13,8 @@ import type { EfficiencyFigure, EfficiencyTierMerges, EfficiencyView, Efficiency
 // the per-tier merge record with the rule's result (an empty state with no merge).
 
 const PAGE_MODULE = "../web/src/views/pages.js";
+const EFFICIENCY_MODULE = "../web/src/views/efficiency.js";
+const { EfficiencyTab } = (await import(/* @vite-ignore */ EFFICIENCY_MODULE)) as { EfficiencyTab: FunctionComponent };
 const { HealthPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { HealthPage: FunctionComponent };
 
 const SLOW = { timeout: 5_000 };
@@ -97,7 +99,7 @@ describe("Health page: Efficiency tab", () => {
     expect(screen.getByRole("tab", { name: "Cost" }).getAttribute("aria-selected")).toBe("true");
     expect(card.querySelectorAll("[data-chart]")).toHaveLength(3);
     expect(card.textContent).toContain("3 finished");
-    expect(card.textContent).toContain("Week of 2026-11-16, so far");
+    expect(card.textContent).toContain("Week of Nov 16, so far");
     expect(card.querySelector("[data-finished]")!.textContent).toBe("1 finished−50% so far");
     expect(card.textContent).toContain("−18% so far");
     expect(card.textContent).toContain("+5% so far");
@@ -116,11 +118,11 @@ describe("Health page: Efficiency tab", () => {
     const buttons = within(weekly).getAllByRole("button");
     fireEvent.click(buttons[6]!);
     expect(buttons[6]!.getAttribute("aria-pressed")).toBe("true");
-    expect(card.textContent).toContain("Week of 2026-11-09");
+    expect(card.textContent).toContain("Week of Nov 9");
     expect(card.textContent).not.toContain("so far");
     expect(within(card).getAllByRole("link", { name: "Older task" }).length).toBeGreaterThan(0);
     fireEvent.click(buttons[0]!);
-    expect(card.textContent).toContain("Week of 2026-09-28");
+    expect(card.textContent).toContain("Week of Sep 28");
     expect(card.textContent).toContain("no data");
     expect(card.textContent).toContain("No item finished this week.");
     expect(location.search).toBe("?tab=efficiency");
@@ -146,5 +148,25 @@ describe("Health page: Efficiency tab", () => {
     const card = await show();
     expect(await within(card).findByText("No merge is recorded yet.", undefined, SLOW)).toBeTruthy();
     expect(within(card).queryByRole("table", { name: "Merges by risk level" })).toBeNull();
+  });
+
+  it("EfficiencyTab shows short local or UTC-day times: no ISO date, no UTC; the hour axis ends carry the full local time", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(createElement(QueryClientProvider, { client }, createElement(EfficiencyTab)));
+    await screen.findByText("Finished items", undefined, SLOW);
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(text).not.toMatch(/\bUTC\b/);
+    const hourly = container.querySelector('[data-chart="Last 24 hours"]')!;
+    const ends = [...hourly.querySelectorAll("[aria-hidden] > span[title]")];
+    expect(ends).toHaveLength(2);
+    for (const e of ends) {
+      expect(e.textContent).toMatch(/^\d{1,2}\s?(AM|PM)$/i);
+      expect(e.getAttribute("title")).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    }
+    const daily = container.querySelector('[data-chart="Last 14 days"]')!;
+    expect(daily.textContent).toContain("Sep 28");
+    expect(daily.textContent).toMatch(/Sep 28: 0 finished/);
+    expect(hourly.textContent).toMatch(/\d{1,2}\s?(AM|PM): 0 finished/i);
   });
 });
