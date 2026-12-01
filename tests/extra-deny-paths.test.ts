@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import { osSandboxRunner } from "../src/compose.js";
 import { TOP_LEVEL_KEYS } from "../src/config-keys.js";
 import { coordinatorAgent } from "../src/coordinator/agent.js";
 import { FILE_ONLY_KEYS, editConfigFile } from "../src/core/config-writer.js";
-import { EXTRA_DENY_PATHS_KEY, OS_SANDBOX_REQUIRED } from "../src/core/extra-deny-paths.js";
+import { EXTRA_DENY_PATHS_KEY, OS_SANDBOX_REQUIRED, osSandboxRunner } from "../src/core/extra-deny-paths.js";
 import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, keyRefusal } from "../src/core/settings.js";
 import { Glob, Grep, Read, guardPolicy, type ToolContext } from "../src/core/tools/index.js";
 import type { WorkItem } from "../src/core/types.js";
@@ -275,7 +274,7 @@ describe("with no OS sandbox", () => {
     const loaded = await load(dir);
     const inner = new FakeRunner({ implement: () => ({}) });
     const probe = vi.fn(off);
-    const runner = osSandboxRunner(loaded, inner, probe);
+    const runner = osSandboxRunner(loaded.file, inner, probe);
     const r = await runner.run(spec());
     expect(r.status).toBe("failed");
     expect(r.error).toMatch(new RegExp(`^${OS_SANDBOX_REQUIRED}: extra_deny_paths is set and the OS sandbox is not available \\(the codex runner has no OS sandbox\\)`));
@@ -283,7 +282,7 @@ describe("with no OS sandbox", () => {
     expect(inner.specs).toEqual([]);
     expect(probe).toHaveBeenCalledTimes(1);
     // With the OS sandbox: the run goes through.
-    const ok = osSandboxRunner(loaded, inner, on);
+    const ok = osSandboxRunner(loaded.file, inner, on);
     expect((await ok.run(spec())).status).toBe("completed");
     expect(inner.specs).toHaveLength(1);
   });
@@ -293,7 +292,7 @@ describe("with no OS sandbox", () => {
     const loaded = await load(dir);
     const inner = new FakeRunner({ implement: () => ({}) });
     const probe = vi.fn(off);
-    expect(osSandboxRunner(loaded, inner, probe)).toBe(inner);
+    expect(osSandboxRunner(loaded.file, inner, probe)).toBe(inner);
     expect(probe).not.toHaveBeenCalled();
   });
 

@@ -2,7 +2,7 @@
 // factory.config.json. Checked once at load: an entry is an absolute folder or starts with `~/`, has no glob, is
 // not `/` or the home folder, and overlaps (either way, symlinks resolved) none of the repo, the run folders, the
 // state folder or a declared toolchain cache. It only adds. Core does no I/O: the loader passes `real`.
-// A run with entries set needs the OS sandbox: `requireOsSandbox` refuses it before its agent starts when there is none.
+// A run with entries set needs the OS sandbox: `osSandboxRunner` refuses it before its agent starts when there is none.
 
 import type { AgentRunResult, AgentRunner } from "../interfaces/agent-runner.js";
 import { isAbsolute, isUnder, normalize } from "./tools/paths.js";
@@ -64,13 +64,15 @@ export function extraDenyPaths(raw: unknown, ctx: ExtraDenyContext): { paths: st
 export const OS_SANDBOX_REQUIRED = "os_sandbox_required";
 
 /**
- * `runner` that refuses every run, before it starts, while `required` and `probe` says OS read denial is not
- * enforced on this host: the extra folders are never left to the shared tools' check alone. The probe runs at most
- * once per process (changing `extra_deny_paths` takes a restart). The refusal is a `failed` result whose error
- * starts with `os_sandbox_required: `, with no usage. Not required: `runner` itself.
+ * `runner` as every agent run of the process gets it (compose.ts wraps the one runner the worker, schedule, review,
+ * triage and coordinator runs take): with `extra_deny_paths` entries in `file`, it refuses every run, before it
+ * starts, while `probe` says OS read denial is not enforced on this host: the extra folders are never left to the
+ * shared tools' check alone. The probe runs at most once per process (changing `extra_deny_paths` takes a restart).
+ * The refusal is a `failed` result whose error starts with `os_sandbox_required: `, with no usage. No entries:
+ * `runner` itself.
  */
-export function requireOsSandbox(runner: AgentRunner, required: boolean, probe: () => Promise<{ enforced: boolean; why: string }>): AgentRunner {
-  if (!required) return runner;
+export function osSandboxRunner(file: { extra_deny_paths?: unknown }, runner: AgentRunner, probe: () => Promise<{ reads: { enforced: boolean; why: string } }>): AgentRunner {
+  if (!Array.isArray(file.extra_deny_paths) || file.extra_deny_paths.length === 0) return runner;
   let answer: Promise<{ enforced: boolean; why: string }> | null = null;
   const refusal = (why: string): AgentRunResult => ({
     status: "failed", output: null, transcript: "", usage: { input_tokens: 0, output_tokens: 0, cost_usd: null },
@@ -78,7 +80,7 @@ export function requireOsSandbox(runner: AgentRunner, required: boolean, probe: 
   });
   return {
     run: async (spec) => {
-      answer ??= probe().catch((err: unknown) => ({ enforced: false, why: err instanceof Error ? err.message : String(err) }));
+      answer ??= probe().then((e) => e.reads, (err: unknown) => ({ enforced: false, why: err instanceof Error ? err.message : String(err) }));
       const a = await answer;
       return a.enforced ? runner.run(spec) : refusal(a.why);
     },

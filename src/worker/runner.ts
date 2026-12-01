@@ -11,7 +11,6 @@ import { TestSlots } from "./test-slot.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { type FactoryConfig, type GateEntry, type Prompts, STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields } from "../core/config.js";
 import { LiveSettings } from "../core/settings.js";
-import { OS_SANDBOX_REQUIRED } from "../core/extra-deny-paths.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../core/model-choice.js";
 import { errorText, type LogFields } from "../core/log.js";
 import { type CheckRound, checkCommands, commandText, failingTestFiles, installStep, mergeMiss, ranEntry, runChecks, withTestFiles } from "../core/checks.js";
@@ -786,12 +785,9 @@ export class Worker {
       throw new RunFailure(PROVIDER_SETUP, clean ? said : "the provider's message is withheld: the egress scan flagged it", false,
         clean ? { output_tail: tail(result.transcript) } : {});
     }
-    // A model request that could not reach its host (the runner's `network_unavailable: ` error): the network pause.
-    if (result.status === "failed" && result.error?.startsWith(`${NETWORK_UNAVAILABLE}: `)) {
-      throw new RunFailure(NETWORK_UNAVAILABLE, result.error.slice(NETWORK_UNAVAILABLE.length + 2), true);
-    }
-    // `extra_deny_paths` set and no OS sandbox (design 05-sandbox.md): the runner refused before the agent started; not retried.
-    if (result.status === "failed" && result.error?.startsWith(`${OS_SANDBOX_REQUIRED}: `)) throw new RunFailure(OS_SANDBOX_REQUIRED, result.error.slice(OS_SANDBOX_REQUIRED.length + 2), false);
+    // A run refused before its agent started: a model request that could not reach its host (`network_unavailable`, the network pause, retried), or `extra_deny_paths` set with no OS sandbox (`os_sandbox_required`, core/extra-deny-paths.ts, design 05-sandbox.md; spelled here as worker/ adds no core/ import; not retried).
+    const notStarted = [NETWORK_UNAVAILABLE, "os_sandbox_required"].find((code) => result.status === "failed" && result.error?.startsWith(`${code}: `));
+    if (notStarted) throw new RunFailure(notStarted, result.error!.slice(notStarted.length + 2), notStarted === NETWORK_UNAVAILABLE);
     if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); tail scanned on its own, null when flagged.
       const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean;
       throw new RunFailure(`agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out", { output_tail: clean ? out : null } as RunFailure["extra"]);
