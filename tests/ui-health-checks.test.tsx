@@ -68,7 +68,7 @@ describe("Health page: the model credential and sandbox checks", () => {
   const WHY = "Claude Code's sandbox is off on this host: sandbox is enabled but dependencies are missing: bubblewrap (bwrap) not installed, socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing";
 
   it("the visible Checks text names no variable, command or URL; the raw lines are behind Details; Add model credential opens the dialog", async () => {
-    // doctor's credential line with its Health fields (tests/health.test.ts checks secretChecks gives exactly this).
+    // doctor's credential line with its Health fields (tests/health-plain-words.test.ts checks secretChecks gives exactly this).
     const credential: Check = { ok: false, msg: "model credential missing: one of CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY (run: npm run setup)", ...credentialPlain(false) };
     const checks = [
       credential,
