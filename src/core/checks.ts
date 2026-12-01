@@ -177,14 +177,29 @@ export function failingTestFiles(text: string): string[] {
 }
 
 /**
- * `cmd` run on `files` only, for the base rerun (design §4): npm needs `--` before arguments for the script;
- * a command that already has `--`, or any other runner, takes the files as they are.
+ * `cmd` run on `files` only, for the base rerun, enforce-mode test selection and test file done checks (design §4):
+ * npm needs `--` before arguments for the script; Gradle (`./gradlew`, `gradle`) reads a path as a task name, so it
+ * gets `--tests "*.<BaseName>"` per file (gradleTestFilters); a command that already has `--`, or any other runner,
+ * takes the files as they are.
  */
 export function withTestFiles(cmd: readonly string[], files: readonly string[]): string[];
 export function withTestFiles(cmd: GateEntry, files: readonly string[]): GateEntry;
 export function withTestFiles(cmd: GateEntry, files: readonly string[]): GateEntry {
   const argv = gateArgv(cmd);
+  if (argv[0] === "./gradlew" || argv[0] === "gradle") return withArgv(cmd, [...argv, ...gradleTestFilters(files)]);
   return withArgv(cmd, argv[0] === "npm" && !argv.includes("--") ? [...argv, "--", ...files] : [...argv, ...files]);
+}
+
+/**
+ * Gradle's test filter for `files`: `--tests "*.<BaseName>"` each, the file name without its folder and extension.
+ * The wildcard matches the test class in any package; its exact package is not read.
+ */
+function gradleTestFilters(files: readonly string[]): string[] {
+  return files.flatMap((f) => {
+    const name = f.replace(/\/+$/, "").split("/").pop() ?? f;
+    const dot = name.lastIndexOf(".");
+    return ["--tests", `*.${dot > 0 ? name.slice(0, dot) : name}`];
+  });
 }
 
 /** A command as it is shown in prompts, comments and the PR body; a folder entry adds `(in <dir>/)`. */

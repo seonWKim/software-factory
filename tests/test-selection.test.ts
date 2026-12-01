@@ -267,6 +267,13 @@ describe("selectedChecks", () => {
     expect(lines).toEqual(["test selection (enforce): 1 files, no source or test file changed: the always-run list only: tests/arch/"]);
   });
 
+  it("in enforce mode narrows a Gradle test command with `--tests \"*.<BaseName>\"` filters, as the base rerun does", async () => {
+    const gradle = ["./gradlew", "--offline", "test"];
+    const repo = { test_command: gradle, test_selection: { hubs: [], always: ["src/test/java/com/acme/FooTest.java"] } };
+    const out = await selectedChecks(repo, [gradle], diffOnly(["docs/a.md"]), "base", () => {}, "enforce");
+    expect(out.commands).toEqual([[...gradle, "--tests", "*.FooTest"]]);
+  });
+
   it("in shadow mode every command runs whole; the selection is still made, returned and logged", async () => {
     const lines: string[] = [];
     const repo = { test_command: TEST, test_selection: { hubs: [], always: ["tests/arch/"] } };

@@ -265,6 +265,15 @@ describe("doneCheckRound", () => {
     expect(d.mark(ran([true, true, false])).results.map((r) => r.lines)).toEqual([["c"], undefined, ["a", "d"]]);
   });
 
+  it("with a Gradle test command, a test file check runs a `--tests \"*.<BaseName>\"` filter, not the raw path", () => {
+    const gradle = { ...config.repo, test_command: ["./gradlew", "--offline", "test"], check_commands: [["./gradlew", "--offline", "test"]] };
+    const java = "src/test/java/com/acme/FooTest.java";
+    const d = doneCheckRound(gradle, [testFile("a", java)]);
+    expect(d.commands).toContainEqual(["./gradlew", "--offline", "test", "--tests", "*.FooTest"]);
+    expect(d.commands.flatMap((c) => ("argv" in c ? c.argv : c))).not.toContain(java);
+    expect(d.testFile(ran([true, false]))).toBe(java);
+  });
+
   it("a line whose command never ran, because an earlier one failed first, is not_run", () => {
     const d = doneCheckRound(repo, [{ line: "a", command: "npm run typecheck" }, testFile("b")]);
     expect(d.results(ran([false]))!.map((r) => r.result)).toEqual(["fail", "not_run"]);
