@@ -1,8 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, vi } from "vitest";
+import { type Loaded, loadConfig } from "../../src/load-config.js";
+import { Plugins } from "../../src/plugin-set.js";
+import type { FactoryStore } from "../../src/interfaces/factory-store.js";
+import type { GitHubCredentials } from "../../src/interfaces/github-credentials.js";
+import { type Secret, secretName } from "../../src/interfaces/secret-store.js";
+import { FakeClock } from "../../src/impl/clock/fake-clock.js";
+import { SqlFactoryStore } from "../../src/impl/store/sql/sql-factory-store.js";
+import { SqliteDriver } from "../../src/impl/store/sqlite/sqlite-driver.js";
+import { REGISTRY, type Registry, withPlugin } from "../../src/plugins.js";
+import { doctorChecks } from "../../src/setup.js";
+import { HealthMonitor } from "../../src/ui/health.js";
+import { type UiDeps, type UiResponse, respond } from "../../src/ui/server.js";
+import { fakeGitHubAccess } from "./fakes/github.js";
 
 // Shared git fixtures for the tests that run real git (issue #469): one git call with a fixed identity and no
 // global config, and a template layout built once per file that each test copies.
@@ -65,4 +79,93 @@ export function gitTemplate(build: (root: string) => void): { copy: () => string
       return root;
     },
   };
+}
+
+// Shared setup for the health tests (tests/health*.test.ts).
+export const REPO_ROOT = join(import.meta.dirname, "../..");
+export const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
+/** A secret the fake GitHub login declares, so the scanner knows its value. */
+export const FAKE_GH_KEY = secretName("FAKE_GH_KEY");
+
+/** The page's whole request handling without a socket (respond() is what startUi runs per request). */
+export async function get(d: UiDeps, path: string): Promise<UiResponse> {
+  return respond(d, { method: "GET", url: path, host: "127.0.0.1:4310" });
+}
+
+/** A store for the health path: every call is recorded and throws, so a test can show none is made. */
+export function untouchedStore(calls: string[]): FactoryStore {
+  return new Proxy({} as FactoryStore, {
+    get(_t, prop) {
+      if (prop === "then") return undefined; // not a thenable
+      const name = String(prop);
+      return async () => {
+        calls.push(name);
+        throw new Error(`store.${name} called on the health path`);
+      };
+    },
+  });
+}
+
+export function secret(value: string): Secret {
+  return { name: secretName("GITHUB_TOKEN"), reveal: () => value, toString: () => "[secret]", toJSON: () => "[secret]" };
+}
+
+/** GitHub over a stubbed fetch: the repo (push allowed, no expiry header) and which labels exist. */
+export function stubGitHub(labels: Set<string>): void {
+  vi.stubGlobal("fetch", async (url: string) => {
+    const path = new URL(url).pathname;
+    const label = path.split("/labels/")[1];
+    if (label === undefined) return new Response(JSON.stringify({ permissions: { push: true } }), { status: 200 });
+    return labels.has(decodeURIComponent(label)) ? new Response("{}", { status: 200 }) : new Response("Not Found", { status: 404 });
+  });
+}
+
+export interface Setup {
+  loaded: Loaded;
+  storeCalls: string[];
+  ghKey: string;
+}
+
+/**
+ * A throwaway repo root with the SQLite store plugin replaced by `untouchedStore`, a fake GitHub login over a
+ * stubbed fetch (its credentials fail with `tokenError` when given), and a real env-file secret file holding `fileExtra`.
+ */
+export async function setupDoctor(opts: { tokenError?: Error; fileExtra?: string; ghKey?: string; labels?: string[] } = {}): Promise<Setup> {
+  const dir = mkdtempSync(join(tmpdir(), "sf-health-"));
+  mkdirSync(join(dir, "prompts"));
+  for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
+  const plugins = { ...(REAL.plugins as Record<string, unknown>), github_auth: "fake-gh", updater: "none" };
+  writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, plugins, state_dir: "state", worktrees_dir: "wt" }));
+
+  const ghKey = opts.ghKey ?? `key-${randomBytes(8).toString("hex")}`;
+  const secretsDir = mkdtempSync(join(tmpdir(), "sf-health-secrets-"));
+  const file = join(secretsDir, ".env");
+  writeFileSync(file, `CLAUDE_CODE_OAUTH_TOKEN=oauth-${randomBytes(8).toString("hex")}\n${FAKE_GH_KEY}=${ghKey}\n${opts.fileExtra ?? ""}`, { mode: 0o600 });
+  vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", file);
+  vi.stubEnv("ANTHROPIC_API_KEY", "");
+  // `claude --version` finds nothing: a deterministic FAIL, and no process is started.
+  vi.stubEnv("PATH", mkdtempSync(join(tmpdir(), "sf-empty-path-")));
+
+  const storeCalls: string[] = [];
+  let registry: Registry = withPlugin(REGISTRY, "store", "sqlite", () => untouchedStore(storeCalls));
+  const tokenError = opts.tokenError;
+  const creds: GitHubCredentials = {
+    token: async () => {
+      if (tokenError) throw tokenError;
+      return secret("tok");
+    },
+    grant: () => null,
+  };
+  registry = withPlugin(registry, "github_auth", "fake-gh", () => fakeGitHubAccess(creds), [{ name: FAKE_GH_KEY, purpose: "test" }]);
+  stubGitHub(new Set(opts.labels ?? ["factory", "sf: triaging"]));
+  return { loaded: await loadConfig(dir, { registry }), storeCalls, ghKey };
+}
+
+export async function uiFor(loaded: Loaded, clock = new FakeClock()) {
+  const p = new Plugins(loaded);
+  const scanner = await p.scanner(await p.secrets());
+  const store = new SqlFactoryStore(new SqliteDriver(":memory:"), clock);
+  await store.migrate();
+  const d: UiDeps = { store, scanner, clock, lease_ms: 60_000, health: new HealthMonitor(() => doctorChecks(loaded), clock) };
+  return { port: d, clock };
 }

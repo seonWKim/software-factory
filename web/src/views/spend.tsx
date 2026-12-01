@@ -8,7 +8,7 @@ import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { STAT_NOTE, StatTile } from "../components/ui/stat-tile.js";
 import { locale, t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
-import { tokens } from "../lib/format.js";
+import { tokens, utcDayShort } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { BASE, itemPath } from "../pages.js";
 import { Card, CardSection } from "../components/ui/card.js";
@@ -58,7 +58,7 @@ function DayDetail({ d }: { d: SpendDay }) {
   if (d.unknown > 0) facts.push(t("spend.dayUnknown", { count: d.unknown }));
   return (
     <span className="block space-y-1 text-left">
-      <span className="block font-semibold tabular-nums">{d.day}</span>
+      <span className="block font-semibold tabular-nums">{utcDayShort(d.day)}</span>
       <span className="block tabular-nums">{facts.join(" · ")}</span>
       {d.top.length > 0 && (
         <span role="list" aria-label={t("spend.dayTop")} className="block space-y-0.5">
@@ -103,7 +103,7 @@ function DailyChart({ days, selected, onSelect }: { days: readonly SpendDay[]; s
                 <li key={d.day} data-day={d.day} className="flex h-full min-w-0 flex-1">
                   <Tooltip text={<DayDetail d={d} />} placement="beside" align={i < days.length / 2 ? "start" : "end"} className="h-full w-full">
                     <Button data-chart-bar variant="ghost" size="sm" aria-pressed={selected === d.day} onClick={() => onSelect(selected === d.day ? null : d.day)} className="h-full w-full items-end! px-0!">
-                      <span className="sr-only">{t("spend.bar", { day: d.day, cost: usd(d.cost_usd) })}</span>
+                      <span className="sr-only">{t("spend.bar", { day: utcDayShort(d.day), cost: usd(d.cost_usd) })}</span>
                       <span aria-hidden className={cn("w-full rounded-t-control bg-accent", selected !== null && selected !== d.day && "opacity-40")} style={{ height: pct(d.cost_usd) }} />
                     </Button>
                   </Tooltip>
@@ -112,8 +112,8 @@ function DailyChart({ days, selected, onSelect }: { days: readonly SpendDay[]; s
             </ol>
           </div>
           <div aria-hidden data-axis="x" className="mt-1 flex justify-between gap-2 text-xs text-text-2 tabular-nums">
-            <span>{days[0]?.day}</span>
-            <span>{days.at(-1)?.day}</span>
+            <span>{days[0] && utcDayShort(days[0].day)}</span>
+            <span>{days.length > 0 && utcDayShort(days[days.length - 1]!.day)}</span>
           </div>
         </div>
       </div>
@@ -140,7 +140,7 @@ function Tasks({ view, day, onClear }: { view: SpendView; day: string | null; on
     <CardSection title={t("spend.tasks")} count={v?.items_total}>
       {day !== null && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <p className="text-sm text-pretty">{t("spend.filtered", { day })}</p>
+          <p className="text-sm text-pretty">{t("spend.filtered", { day: utcDayShort(day) })}</p>
           <Button size="sm" onClick={onClear}>{t("spend.showAll")}</Button>
         </div>
       )}
@@ -153,7 +153,7 @@ function Tasks({ view, day, onClear }: { view: SpendView; day: string | null; on
           {v.items.length < v.items_total && (
             <p className="mb-3 text-sm text-pretty">{t("spend.tasksCapped", { shown: v.items.length, total: v.items_total })}</p>
           )}
-          <DataTable columns={columns()} rows={v.items} rowKey={(r) => r.work_item_id} label={t("spend.tasks")} empty={day === null ? t("spend.tasksEmpty") : t("spend.dayEmpty", { day })} />
+          <DataTable columns={columns()} rows={v.items} rowKey={(r) => r.work_item_id} label={t("spend.tasks")} empty={day === null ? t("spend.tasksEmpty") : t("spend.dayEmpty", { day: utcDayShort(day) })} />
         </>
       )}
     </CardSection>

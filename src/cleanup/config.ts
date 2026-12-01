@@ -1,6 +1,8 @@
 // The `cleanup` block of factory.config.json (design 08-cleanup): file-only, like `retention`, so a shorter keep
 // changes only by a reviewed PR. config-keys.ts checks it at load; compose and the CLI read it with cleanupConfig.
 
+import { isRecord } from "../core/is-record.js";
+
 /** What the cleanup reads from the config. */
 export interface CleanupConfig {
   /** False: no close callback and no sweep remove anything. */
@@ -14,9 +16,9 @@ export const CLEANUP_KEYS = ["enabled", "keep_hours"] as const satisfies readonl
 
 /** Each problem of the file's `cleanup` block, naming its key; [] when it is absent or well formed. */
 export function cleanupProblems(raw: unknown): string[] {
-  const block = isObject(raw) ? raw.cleanup : undefined;
+  const block = isRecord(raw) ? raw.cleanup : undefined;
   if (block === undefined) return [];
-  if (!isObject(block)) return ["cleanup must be an object"];
+  if (!isRecord(block)) return ["cleanup must be an object"];
   const out: string[] = [];
   if (block.enabled !== undefined && typeof block.enabled !== "boolean") out.push("cleanup.enabled must be true or false");
   const keep = block.keep_hours;
@@ -28,10 +30,7 @@ export function cleanupProblems(raw: unknown): string[] {
 export function cleanupConfig(file: unknown): CleanupConfig {
   const problems = cleanupProblems(file);
   if (problems.length > 0) throw new Error(problems.join("; "));
-  const block = (isObject(file) && isObject(file.cleanup) ? file.cleanup : {}) as Partial<CleanupConfig>;
+  const block = (isRecord(file) && isRecord(file.cleanup) ? file.cleanup : {}) as Partial<CleanupConfig>;
   return { enabled: block.enabled ?? CLEANUP_DEFAULTS.enabled, keep_hours: block.keep_hours ?? CLEANUP_DEFAULTS.keep_hours };
 }
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}

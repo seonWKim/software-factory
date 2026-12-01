@@ -39,7 +39,7 @@ describe("Rules page", () => {
     const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((r) => [r.value, r.checked])).toEqual([["/Users/me/agents", true], ["/Users/me/.agents", false]]);
     expect(group.textContent).toContain("/Users/me/agents (in use)");
-    expect(check().textContent).toBe("The rules tools are missing or not executable in /Users/me/agents.");
+    expect(check().textContent).toContain("The rules tools are missing or cannot run in /Users/me/agents.");
     fireEvent.click(radios[1]!);
     expect(check().textContent).toContain("The rules tools are ready in /Users/me/.agents.");
     expect(check().textContent).toContain("The factory reads the home in use, /Users/me/agents, not this one.");
@@ -75,11 +75,39 @@ describe("Rules page", () => {
     await show();
     await waitFor(() => expect(document.querySelector("[data-home]")).not.toBeNull(), SLOW);
     const text = document.querySelector("[data-home]")!.textContent!;
-    expect(text).toContain("The rules tools are missing or not executable in /Users/me/.agents.");
+    expect(text).toContain("The rules tools are missing or cannot run in /Users/me/.agents.");
     expect(text).not.toMatch(/\bput\b/i);
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(h1s()).toEqual(["Rules"]);
+  });
+
+  it("ledger off, tools missing, turn_on null: one plain sentence, one setup link, raw names only under Details", async () => {
+    const missing = { path: "/Users/me/.agents", missing: "bin/tacit", homes: [{ path: "/Users/me/.agents", missing: "bin/tacit" }] };
+    const url = "https://github.com/o/r/blob/main/docs/plugins/tacit-ledger.md";
+    s.current = off({ home: missing, turn_on: null, setup_url: url });
+    await show();
+    const link = await screen.findByRole("link", { name: "How to set up rules" }, SLOW);
+    expect(link.getAttribute("href")).toBe(url);
+    expect(screen.getAllByRole("link", { name: "How to set up rules" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+    // Visible text outside every Details disclosure: no env name, no ALL_CAPS word, no file name.
+    const clone = document.body.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll("details").forEach((d) => d.remove());
+    const visible = clone.textContent ?? "";
+    expect(visible).toContain("Rules turn your corrections into guidance that every agent follows. The rules tools are not set up on this computer");
+    expect(visible).not.toContain("AGENTS_HOME");
+    expect(visible).not.toMatch(/[A-Z][A-Z0-9_]{3,}/);
+    expect(visible).not.toMatch(/bin\/(tacit|evolve)/);
+    expect(visible).toContain("The factory reads the rules tools from the home in use.");
+    expect(document.querySelector("details")!.textContent).toContain("Missing: bin/tacit");
+  });
+
+  it("ledger off, tools missing, repo not on GitHub: no link, and the sentence points to the docs folder", async () => {
+    s.current = off({ home: { path: "/Users/me/.agents", missing: "bin/tacit", homes: [] }, turn_on: null, setup_url: null });
+    await show();
+    await screen.findByText(/The setup guide is in the factory's docs folder\./, {}, SLOW);
+    expect(screen.queryByRole("link", { name: "How to set up rules" })).toBeNull();
   });
 
   it("with the rules home off, the Turn on empty state comes before Auto-approve plans", async () => {

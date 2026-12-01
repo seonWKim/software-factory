@@ -7,6 +7,7 @@ import { isGatePath } from "./improver.js";
 import { MAX_APPLIED_DEFAULTS } from "./outputs.js";
 import { floorTier, isCovered } from "./policy.js";
 import type { Floor } from "./settings.js";
+import { isRecord } from "./is-record.js";
 
 /**
  * One `path_companions` entry of factory.config.json: when `files_to_change` names `when` (and each `with` path),
@@ -142,7 +143,6 @@ export function refusedCompanion(path: string, floors: readonly Floor[]): boolea
   return isGatePath(path) || floorTier([path], floors) !== null;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStrs = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
 
 /** Repo-relative: non-empty, not absolute, no `..` segment. */
@@ -152,13 +152,13 @@ function isRepoPath(p: unknown): p is string {
 
 /** Every problem with the `path_companions` key of a parsed factory.config.json, one message each. Absent: none. */
 export function pathCompanionProblems(raw: unknown): string[] {
-  if (!isObj(raw) || raw.path_companions === undefined) return [];
+  if (!isRecord(raw) || raw.path_companions === undefined) return [];
   const list = raw.path_companions;
   if (!Array.isArray(list)) return ["path_companions must be a list of { when, also } entries"];
   const problems: string[] = [];
   list.forEach((entry, i) => {
     const at = `path_companions[${i}]`;
-    if (!isObj(entry)) {
+    if (!isRecord(entry)) {
       problems.push(`${at} must be an object with "when" and "also"`);
       return;
     }
@@ -185,7 +185,7 @@ export function pathCompanionProblems(raw: unknown): string[] {
 export function pathCompanionsConfig(raw: unknown): PathCompanion[] {
   const problems = pathCompanionProblems(raw);
   if (problems.length > 0) throw new Error(problems.join("\n"));
-  const list = isObj(raw) && Array.isArray(raw.path_companions) ? (raw.path_companions as PathCompanion[]) : [];
+  const list = isRecord(raw) && Array.isArray(raw.path_companions) ? (raw.path_companions as PathCompanion[]) : [];
   return list.map((c) => ({
     when: c.when, also: [...c.also], ...(c.with ? { with: [...c.with] } : {}), ...(c.reason ? { reason: c.reason.trim() } : {}),
   }));
@@ -209,7 +209,7 @@ export function whenMatches(when: string, path: string): boolean {
  * are not string lists is returned as is, for parseTriage to reject. Never mutates `answer`.
  */
 export function applyCompanions(answer: unknown, companions: readonly PathCompanion[], floors: readonly Floor[]): { answer: unknown; added: AddedPath[] } {
-  if (!isObj(answer) || !isStrs(answer.allowed_paths) || !isStrs(answer.files_to_change)) return { answer, added: [] };
+  if (!isRecord(answer) || !isStrs(answer.allowed_paths) || !isStrs(answer.files_to_change)) return { answer, added: [] };
   const files = answer.files_to_change;
   const allowed = [...answer.allowed_paths];
   const added: AddedPath[] = [];
