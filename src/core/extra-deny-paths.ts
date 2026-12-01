@@ -13,8 +13,10 @@ export const EXTRA_DENY_PATHS_KEY = "extra_deny_paths";
 const GLOB = /[*?[{]/;
 
 export interface ExtraDenyContext {
-  /** The owner's HOME ("" when unset: a `~/` entry then fails as relative). */
+  /** The owner's HOME ("" when unset: a home-relative entry then stays relative and fails). */
   home: string;
+  /** An entry with its home prefix expanded (config-values.ts `expandHome` in the loader). */
+  expand: (p: string) => string;
   /** The real path of `p` when it exists, else null (fs.realpathSync in the loader). */
   real: (p: string) => string | null;
   /** The folders an entry may not overlap, each with the name the error gives it. */
@@ -47,7 +49,7 @@ export function extraDenyPaths(raw: unknown, ctx: ExtraDenyContext): { paths: st
     const at = `${EXTRA_DENY_PATHS_KEY}[${i}] ${JSON.stringify(entry) ?? String(entry)}`;
     if (typeof entry !== "string" || entry === "") return problems.push(`${at} must be an absolute folder (or start with ~/)`);
     if (GLOB.test(entry)) return problems.push(`${at} has a glob (*, ?, [ or {); list plain folders`);
-    const expanded = home !== null && (entry === "~" || entry.startsWith("~/")) ? `${home}/${entry.slice(1)}` : entry;
+    const expanded = ctx.expand(entry);
     if (!isAbsolute(expanded)) return problems.push(`${at} is relative; it must be absolute or start with ~/`);
     const p = normalize(expanded), r = resolveExisting(p, ctx.real);
     if (p === "/" || r === "/") return problems.push(`${at} is /, which would deny every file`);

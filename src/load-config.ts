@@ -475,7 +475,7 @@ function extraDenyEntries(file: FileConfig, d: { home: string; repoPath: string;
     { name: "repo path", path: d.repoPath }, { name: "run folders (worktrees_dir)", path: d.worktreesDir }, { name: "state folder (state_dir)", path: d.stateDir },
     ...caches.map(expandHome(d.home)).filter((c) => c.startsWith("/")).map((path) => ({ name: "toolchain cache", path })),
   ];
-  const { paths, problems } = extraDenyPaths(file.extra_deny_paths, { home: d.home, real: realOrNull, kept });
+  const { paths, problems } = extraDenyPaths(file.extra_deny_paths, { home: d.home, expand: expandHome(d.home), real: realOrNull, kept });
   if (problems.length > 0) throw new Error(problems.join("\n"));
   return paths;
 }
