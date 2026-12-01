@@ -13,6 +13,7 @@ import { PROJECT_SETTING_KEYS } from "./core/settings.js";
 import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { OPENAI_COMPATIBLE_KEYS, OPENAI_COMPATIBLE_MODELS_KEYS, openaiCompatibleProblems } from "./impl/openai/config.js";
 import { SLACK_KEYS, slackConfigProblems } from "./impl/source/slack-config.js";
+import { isRecord } from "./core/is-record.js";
 
 /**
  * Top-level keys the core config reads that FileConfig (src/compose.ts) does not list. The coordination keys (FactoryConfig.coordination, design §5,
@@ -128,7 +129,7 @@ export const REMOVED_TOP_LEVEL_KEYS = ["auth", "permissions"] as const;
 
 /** The one warning for the removed keys a parsed config still has, naming each; null when it has none. */
 export function removedKeysWarning(raw: unknown): string | null {
-  if (!isObject(raw)) return null;
+  if (!isRecord(raw)) return null;
   const found = REMOVED_TOP_LEVEL_KEYS.filter((k) => Object.hasOwn(raw, k));
   if (found.length === 0) return null;
   const names = found.map((k) => `"${k}"`).join(" and ");
@@ -197,20 +198,16 @@ export class ConfigKeyError extends Error {
   }
 }
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 /**
  * Every unknown key at every level of a parsed factory.config.json, as messages. Values that are not
  * objects where an object belongs are skipped: shape errors are reported by the later checks. `plugins`
  * keys are checked by selectPlugins (src/plugins.ts).
  */
 export function unknownConfigKeys(raw: unknown): string[] {
-  if (!isObject(raw)) return [];
+  if (!isRecord(raw)) return [];
   const problems: string[] = [];
   const check = (obj: unknown, path: string, what: string, valid: readonly string[]) => {
-    if (!isObject(obj)) return;
+    if (!isRecord(obj)) return;
     for (const key of Object.keys(obj)) {
       if (valid.includes(key)) continue;
       const at = path === "" ? key : `${path}.${key}`;
@@ -221,12 +218,12 @@ export function unknownConfigKeys(raw: unknown): string[] {
   const removed: readonly string[] = REMOVED_TOP_LEVEL_KEYS;
   check(Object.fromEntries(Object.entries(raw).filter(([k]) => !removed.includes(k))), "", "top-level", TOP_LEVEL_KEYS);
   const store = raw.store;
-  if (isObject(store) && typeof store.type === "string" && Object.hasOwn(STORE_KEYS, store.type)) {
+  if (isRecord(store) && typeof store.type === "string" && Object.hasOwn(STORE_KEYS, store.type)) {
     check(store, "store", `store (type "${store.type}")`, STORE_KEYS[store.type]!);
   }
   // Each floors entry, wherever floors may be set: top level, `defaults`, a project block.
   const checkFloorEntries = (block: unknown, path: string) => {
-    if (!isObject(block) || !Array.isArray(block.floors)) return;
+    if (!isRecord(block) || !Array.isArray(block.floors)) return;
     block.floors.forEach((f, i) => check(f, `${path}floors[${i}]`, "floors entry", FLOOR_KEYS));
   };
   check(raw.repo, "repo", "repo", REPO_KEYS);
@@ -239,7 +236,7 @@ export function unknownConfigKeys(raw: unknown): string[] {
   check(raw.github, "github", "github", GITHUB_KEYS);
   check(raw.stats, "stats", "stats", STATS_KEYS);
   check(raw.openai_compatible, "openai_compatible", "openai_compatible", OPENAI_COMPATIBLE_KEYS);
-  if (isObject(raw.openai_compatible)) {
+  if (isRecord(raw.openai_compatible)) {
     check(raw.openai_compatible.models, "openai_compatible.models", "openai_compatible.models", OPENAI_COMPATIBLE_MODELS_KEYS);
   }
   check(raw.slack, "slack", "slack", SLACK_KEYS);
@@ -252,12 +249,12 @@ export function unknownConfigKeys(raw: unknown): string[] {
   check(raw.improver, "improver", "improver", IMPROVER_KEYS);
   check(raw.distill, "distill", "distill", DISTILL_KEYS);
   check(raw.chat_eval, "chat_eval", "chat_eval", CHAT_EVAL_KEYS);
-  if (isObject(raw.stats)) check(raw.stats.weights, "stats.weights", "stats.weights", VERDICT_SEVERITIES);
+  if (isRecord(raw.stats)) check(raw.stats.weights, "stats.weights", "stats.weights", VERDICT_SEVERITIES);
   // Per-project settings (design 2026-11-01): `defaults` and each project block take only the per-project
   // keys. Anything else in a project (dials, plugins, repo, budget_min_sample, a guard) is an unknown key.
   check(raw.defaults, "defaults", "defaults", PROJECT_SETTING_KEYS);
   checkFloorEntries(raw.defaults, "defaults.");
-  if (isObject(raw.projects)) {
+  if (isRecord(raw.projects)) {
     for (const [id, block] of Object.entries(raw.projects)) {
       const at = `projects[${JSON.stringify(id)}]`;
       check(block, at, `project ${JSON.stringify(id)}`, PROJECT_SETTING_KEYS);

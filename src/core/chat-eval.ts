@@ -13,6 +13,7 @@ import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
 import { type ChatTool, ChatToolBroker, type FeatureCaller, type FeatureMapReader, chatToolsOf } from "./chat-agent-tools.js";
 import type { Timestamp } from "./types.js";
+import { isRecord } from "./is-record.js";
 
 /** The fewest passing questions for the run to pass. */
 export const CHAT_EVAL_PASS_BAR = 8;
@@ -162,13 +163,11 @@ export async function runChatEval(d: ChatEvalDeps, questions: readonly ChatEvalQ
   return { results, passed, total: results.length, bar: CHAT_EVAL_PASS_BAR, ok: chatEvalPasses(passed) };
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
 /** What is wrong with the `chat_eval` block, one line each; [] when it is absent or right. */
 export function chatEvalProblems(raw: unknown): string[] {
-  const c = isObject(raw) ? raw.chat_eval : undefined;
+  const c = isRecord(raw) ? raw.chat_eval : undefined;
   if (c === undefined) return [];
-  if (!isObject(c)) return ["chat_eval must be an object with schedule"];
+  if (!isRecord(c)) return ["chat_eval must be an object with schedule"];
   if (c.schedule !== undefined && !(CHAT_EVAL_SCHEDULES as readonly unknown[]).includes(c.schedule)) {
     return [`chat_eval.schedule must be one of ${CHAT_EVAL_SCHEDULES.join(", ")} (default off)`];
   }
@@ -177,7 +176,7 @@ export function chatEvalProblems(raw: unknown): string[] {
 
 /** Whether the config turns the daily run on: `chat_eval.schedule` is "daily". Absent: off. */
 export function chatEvalDaily(raw: unknown): boolean {
-  return isObject(raw) && isObject(raw.chat_eval) && raw.chat_eval.schedule === "daily";
+  return isRecord(raw) && isRecord(raw.chat_eval) && raw.chat_eval.schedule === "daily";
 }
 
 /**

@@ -24,6 +24,7 @@ import { CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, authorizeWrite, permissionGate } fr
 import { COMMAND_TABLE, type TableCommand } from "./command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
+import { isRecord } from "./is-record.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
 export type FeatureMapReader = (path: string) => { status: number; value: unknown } | null;
@@ -60,7 +61,6 @@ const stringInput = (field: string, description: string) => ({
   type: "object", properties: { [field]: { type: "string", description } }, required: [field], additionalProperties: false,
 });
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const badArgs = (field: string): ToolResult => ({ ok: false, error_code: "bad_args", message: `${field} must be a non-empty string` });
 const notFound = (id: string): ToolResult => ({ ok: false, error_code: "not_found", message: `No feature ${id}.` });
 /** The string `field` of `args`, or null when it is missing or empty. */

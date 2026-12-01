@@ -3,6 +3,7 @@ import { isCovered } from "./policy.js";
 import { MAX_PHASES, MIN_PHASES, type SplitLimits, parseGoalLines, splitError } from "./split.js";
 import { DEPENDENCY_OPTIONS, proposedDependency } from "./task-build.js";
 import type { CloseReason, Tier } from "./types.js";
+import { isRecord } from "./is-record.js";
 export { checkTestFiles, doneCheckCommands } from "./done-checks.js"; export { sizeCaps } from "./size-cap.js"; export { pinTests, removedPins } from "./triage-pins.js"; // the triage branch's check_commands, test file check and pinned tests (removedPins: the checks grant's); an item's size caps for the implement run
 
 // Structured outputs of each agent role: JSON Schema for the harness + a validator for the control plane.
@@ -296,8 +297,6 @@ export const REVIEW_CONFIRM_SCHEMA = closed({ confirmed: { type: "boolean" }, re
 
 type Validation<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** A plain object (not null, not an array): the shape check every agent answer parser starts from. */
-export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isStrs = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr);
 const isTier = (v: unknown): v is Tier => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5;
@@ -362,7 +361,7 @@ function parseOptionChanges(v: unknown, options: readonly string[], at: string):
   const out: OptionChange[] = [];
   for (const [i, c] of v.entries()) {
     const here = `${field}[${i}]`;
-    if (!isObj(c) || !isStr(c.option) || !options.includes(c.option)) return `${here}.option: must be one of the options`;
+    if (!isRecord(c) || !isStr(c.option) || !options.includes(c.option)) return `${here}.option: must be one of the options`;
     if (out.some((o) => o.option === c.option)) return `${here}.option: names an option twice`;
     const extra_paths = c.extra_paths ?? [];
     if (!isStrs(extra_paths) || !extra_paths.every(isSafePath)) return `${here}.extra_paths: must be repo-relative paths`;
@@ -386,11 +385,11 @@ function parseDecisions(v: unknown): Validation<SpecDecision[]> {
   for (const [i, d] of v.entries()) {
     const at = `decisions[${i}]`;
     if (isStr(d)) out.push({ text: d, default: null, owner_only: true });
-    else if (isObj(d) && d.question !== undefined) {
+    else if (isRecord(d) && d.question !== undefined) {
       const q = parseQuestion(d, at);
       if (isStr(q)) return { ok: false, error: q };
       out.push(q);
-    } else if (isObj(d) && isStr(d.text) && (d.default === undefined || d.default === null || isStr(d.default))) {
+    } else if (isRecord(d) && isStr(d.text) && (d.default === undefined || d.default === null || isStr(d.default))) {
       const def = defaultOf(d.default);
       const options = isStrs(d.options) ? d.options : [];
       const changes = parseOptionChanges(d.option_changes, options, at);
@@ -417,7 +416,7 @@ function parsePhases(v: unknown): Validation<TriagePhase[] | undefined> {
   const phases: TriagePhase[] = [];
   for (const [i, p] of v.entries()) {
     const bad = (what: string): Validation<never> => ({ ok: false, error: `phases[${i}].${what}` });
-    if (!isObj(p)) return { ok: false, error: `phases[${i}]` };
+    if (!isRecord(p)) return { ok: false, error: `phases[${i}]` };
     if (!isStr(p.title) || p.title.trim() === "") return bad("title");
     if (!isStr(p.problem) || p.problem.trim() === "") return bad("problem");
     if (!isStrs(p.done_criteria) || p.done_criteria.length === 0) return bad("done_criteria");
@@ -433,7 +432,7 @@ function parsePhases(v: unknown): Validation<TriagePhase[] | undefined> {
 
 /** Validates a triage answer; with both caps in `limits` an estimate over the split threshold also needs 2 to 4 phases, and `check_commands` (the triage branch's) requires done_checks. */
 export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_commands?: readonly string[] }): Validation<TriageOutput> {
-  if (!isObj(v)) return { ok: false, error: "not an object" };
+  if (!isRecord(v)) return { ok: false, error: "not an object" };
   const {
     in_short, problem, done_criteria, desired_output, scope, allowed_paths, files_to_change, tier, tier_reason, estimated_lines,
     estimated_files,
@@ -502,7 +501,7 @@ const isShort = (v: unknown): v is string => isStr(v) && v.trim() !== "" && v.le
 /** The optional needs_human: absent (or null) is none; else reason and question are non-empty, at most NEEDS_HUMAN_MAX_CHARS. Else invalid output. */
 export function parseNeedsHuman(v: unknown): Validation<NeedsHuman | undefined> {
   if (v === undefined || v === null) return { ok: true, value: undefined };
-  if (!isObj(v) || !isShort(v.reason) || !isShort(v.question)) {
+  if (!isRecord(v) || !isShort(v.reason) || !isShort(v.question)) {
     return { ok: false, error: `needs_human: reason and question must be non-empty and at most ${NEEDS_HUMAN_MAX_CHARS} characters` };
   }
   const paths = v.paths ?? [];
@@ -523,7 +522,7 @@ function noAnswerError(v: unknown): string {
 
 /** An implement or resolve answer. With needs_human or spec_conflict, summary and next_steps may be left out (they become ""). `missing` and `deviations` are optional lists; absent is []. */
 export function parseImplement(v: unknown): Validation<ImplementOutput> {
-  if (!isObj(v)) return { ok: false, error: noAnswerError(v) };
+  if (!isRecord(v)) return { ok: false, error: noAnswerError(v) };
   const ask = parseNeedsHuman(v.needs_human);
   if (!ask.ok) return ask;
   const notes = (x: unknown) => x === undefined || (isStrs(x) && x.length <= PR_NOTE_MAX_ITEMS && x.every((e) => e.length <= PR_NOTE_MAX_CHARS));
@@ -548,9 +547,9 @@ export function parseImplement(v: unknown): Validation<ImplementOutput> {
   return { ok: true, value: { summary: v.summary, next_steps: v.next_steps, ...lists } };
 }
 
-const findingOf = (f: unknown): ReviewFinding | null => (isObj(f) && (f.kind === "code" || f.kind === "spec") && isStr(f.text) ? { kind: f.kind, text: f.text } : null);
+const findingOf = (f: unknown): ReviewFinding | null => (isRecord(f) && (f.kind === "code" || f.kind === "spec") && isStr(f.text) ? { kind: f.kind, text: f.text } : null);
 export function parseReview(v: unknown): Validation<ReviewOutput> {
-  if (!isObj(v)) return { ok: false, error: "not an object" };
+  if (!isRecord(v)) return { ok: false, error: "not an object" };
   const { verdict, tier, findings, summary } = v;
   if (verdict !== "pass" && verdict !== "bug") return { ok: false, error: "verdict" };
   if (!isTier(tier) || !Array.isArray(findings) || !isStr(summary)) return { ok: false, error: "tier/findings/summary" };
@@ -567,7 +566,7 @@ export function parseReview(v: unknown): Validation<ReviewOutput> {
   if (!isStrs(unverified)) return { ok: false, error: "unverified" };
   if (v.ui_unverified !== undefined && typeof v.ui_unverified !== "boolean") return { ok: false, error: "ui_unverified" };
   const differently = v.built_differently ?? [];
-  if (!Array.isArray(differently) || !differently.every((d) => isObj(d) && isStr(d.line) && isStr(d.reason))) return { ok: false, error: "built_differently" };
+  if (!Array.isArray(differently) || !differently.every((d) => isRecord(d) && isStr(d.line) && isStr(d.reason))) return { ok: false, error: "built_differently" };
   const lines = (differently as BuiltDifferently[]).map((d) => ({ line: d.line.trim(), reason: d.reason.trim() })).filter((d) => d.line);
   // A line built differently with no reason in the work item is a defect (design 04-agents): a code finding.
   for (const d of lines) if (!d.reason) parsed.push({ kind: "code", text: `${BUILT_DIFFERENTLY_FINDING}${d.line}` });
@@ -583,7 +582,7 @@ export function parseReview(v: unknown): Validation<ReviewOutput> {
 
 /** A confirm run's answer: `confirmed` a boolean and `reason` a string, else no valid answer (its finding stays). */
 export function parseReviewConfirm(v: unknown): Validation<ReviewConfirmOutput> {
-  if (!isObj(v) || typeof v.confirmed !== "boolean" || !isStr(v.reason)) return { ok: false, error: isObj(v) ? "confirmed/reason" : noAnswerError(v) };
+  if (!isRecord(v) || typeof v.confirmed !== "boolean" || !isStr(v.reason)) return { ok: false, error: isRecord(v) ? "confirmed/reason" : noAnswerError(v) };
   return { ok: true, value: { confirmed: v.confirmed, reason: v.reason.trim() } };
 }
 
@@ -591,9 +590,9 @@ export const JUDGE_VERDICTS = ["next", "fix", "done", "ask"] as const;
 export type JudgeOutput = { verdict: (typeof JUDGE_VERDICTS)[number]; reason: string; fix?: TriagePhase }; // a judge run's answer (design 04-split-specs): `fix` names the phase to add
 /** A judge answer: a verdict of JUDGE_VERDICTS and a reason; `fix` needs a title, a problem, a done criterion and an allowed path. */
 export function parseJudge(v: unknown): Validation<JudgeOutput> {
-  const verdict = isObj(v) ? JUDGE_VERDICTS.find((x) => x === v.verdict) : undefined, reason = isObj(v) && isStr(v.reason) ? v.reason.trim() : "", f = isObj(v) ? v.fix : null;
-  if (!verdict || !reason) return { ok: false, error: isObj(v) ? `verdict (${JUDGE_VERDICTS.join(", ")}) and reason` : noAnswerError(v) };
-  const lines = (x: unknown) => (isStrs(x) ? x.map((l) => l.trim()).filter(Boolean) : []), fix = isObj(f) && isStr(f.title) && isStr(f.problem) ? { title: f.title.trim(), problem: f.problem.trim(), done_criteria: lines(f.done_criteria), allowed_paths: lines(f.allowed_paths) } : null;
+  const verdict = isRecord(v) ? JUDGE_VERDICTS.find((x) => x === v.verdict) : undefined, reason = isRecord(v) && isStr(v.reason) ? v.reason.trim() : "", f = isRecord(v) ? v.fix : null;
+  if (!verdict || !reason) return { ok: false, error: isRecord(v) ? `verdict (${JUDGE_VERDICTS.join(", ")}) and reason` : noAnswerError(v) };
+  const lines = (x: unknown) => (isStrs(x) ? x.map((l) => l.trim()).filter(Boolean) : []), fix = isRecord(f) && isStr(f.title) && isStr(f.problem) ? { title: f.title.trim(), problem: f.problem.trim(), done_criteria: lines(f.done_criteria), allowed_paths: lines(f.allowed_paths) } : null;
   if (verdict !== "fix") return { ok: true, value: { verdict, reason } };
   return fix?.title && fix.problem && fix.done_criteria.length > 0 && fix.allowed_paths.length > 0 ? { ok: true, value: { verdict, reason, fix } } : { ok: false, error: "fix: a title, a problem, a done criterion and an allowed path" };
 }

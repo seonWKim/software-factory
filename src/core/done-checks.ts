@@ -7,6 +7,7 @@ import { checkCommands, commandText } from "./checks.js";
 import type { FactoryConfig } from "./config.js";
 import { STAMP_PLACEHOLDER } from "./migration-stamps.js";
 import { isCovered } from "./policy.js";
+import { isRecord } from "./is-record.js";
 
 /**
  * One done-when line's check: a repo check command (its text), a test file (`new: true` when the base lacks it and the
@@ -142,7 +143,6 @@ export function closestTestFile(missing: string, files: readonly string[]): stri
   return best?.file ?? null;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isStrs = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr);
 
@@ -167,9 +167,9 @@ export function checkTestFiles(v: unknown, files: readonly string[]): { answer: 
 }
 
 function swapTestFiles(v: unknown, files: readonly string[]): unknown {
-  if (!isObj(v) || !(v.decisions === undefined || Array.isArray(v.decisions))) return v;
+  if (!isRecord(v) || !(v.decisions === undefined || Array.isArray(v.decisions))) return v;
   const lists = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
-  const checked = new Set(lists(v.done_checks).flatMap((c) => (isObj(c) && isStr(c.test_file) ? [c.test_file] : [])));
+  const checked = new Set(lists(v.done_checks).flatMap((c) => (isRecord(c) && isStr(c.test_file) ? [c.test_file] : [])));
   const named = [v.allowed_paths, v.files_to_change].flatMap((l) => (isStrs(l) ? l.filter((p) => isExactTestPath(p) && !checked.has(p)) : []));
   const swap = new Map([...new Set(named)].flatMap((f) => { const c = files.includes(f) ? null : closestTestFile(f, files); return c ? [[f, c] as const] : []; }));
   if (swap.size === 0) return v;
@@ -179,7 +179,7 @@ function swapTestFiles(v: unknown, files: readonly string[]): unknown {
   return {
     ...v,
     ...(Array.isArray(v.done_criteria) ? { done_criteria: v.done_criteria.map(text) } : {}),
-    ...(Array.isArray(v.done_checks) ? { done_checks: v.done_checks.map((c) => (isObj(c) ? { ...c, line: text(c.line) } : c)) } : {}),
+    ...(Array.isArray(v.done_checks) ? { done_checks: v.done_checks.map((c) => (isRecord(c) ? { ...c, line: text(c.line) } : c)) } : {}),
     allowed_paths: paths(v.allowed_paths), files_to_change: paths(v.files_to_change),
     decisions: [...lists(v.decisions), ...[...swap].map(([from, to]) => swapDecision(from, to))],
   };
@@ -191,9 +191,9 @@ function swapTestFiles(v: unknown, files: readonly string[]): unknown {
  * that names them, for the one re-ask and the run's failure; null when there is none (or no list to read).
  */
 export function checkFileRefusal(v: unknown, files: readonly string[]): string | null {
-  if (!isObj(v) || !Array.isArray(v.done_checks)) return null;
+  if (!isRecord(v) || !Array.isArray(v.done_checks)) return null;
   const allowed = isStrs(v.allowed_paths) ? v.allowed_paths : [];
-  const tests = v.done_checks.flatMap((c) => (isObj(c) && isStr(c.test_file) ? [{ file: c.test_file, marked: c.new === true }] : []));
+  const tests = v.done_checks.flatMap((c) => (isRecord(c) && isStr(c.test_file) ? [{ file: c.test_file, marked: c.new === true }] : []));
   const missing = [...new Set(tests.filter((c) => !c.marked && !files.includes(c.file)).map((c) => c.file))];
   const uncovered = [...new Set(tests.filter((c) => c.marked && !isCovered(c.file, allowed)).map((c) => c.file))];
   const parts = [
