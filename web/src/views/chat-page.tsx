@@ -307,12 +307,18 @@ export function ChatPage() {
     update((c) => ({ ...c, pending: undefined, said: [...c.said, { id: Date.now() + 0.25, who: "chat", text: pending.text === "" ? t("chat.stopped") : pending.text }] }));
   };
 
-  /** The failed send of your message that a run of kept replies ending at `at` belongs to. */
-  const keptSend = (at: number) => {
-    let k = at;
+  /** Your message whose turn the entry at `at` belongs to: the one before it, past any kept replies of its failed sends. */
+  const mineBefore = (at: number) => {
+    let k = at - 1;
     while (chat.said[k]?.who === "chat" && (chat.said[k] as { partial?: true }).partial) k--;
     const m = chat.said[k];
-    return m?.who === "you" && m.error !== undefined ? m : undefined;
+    return m?.who === "you" ? m : undefined;
+  };
+
+  /** The failed send of your message that a run of kept replies ending at `at` belongs to. */
+  const keptSend = (at: number) => {
+    const m = mineBefore(at + 1);
+    return m?.error !== undefined ? m : undefined;
   };
 
   /**
@@ -331,7 +337,6 @@ export function ChatPage() {
         </Button>
       )}
     </li>
-  
   );
 
   /** Send is on with text or at least one read image, once every image is read. */
@@ -381,8 +386,8 @@ export function ChatPage() {
 
   /** Regenerate: drops the newest reply and sends your message before it again, in its own bubble (send's retry branch), replacing the server's newest turn. */
   const regenerate = (reply: number) => {
-    const mine = chat.said[reply - 1];
-    if (mine?.who !== "you") return;
+    const mine = mineBefore(reply);
+    if (mine === undefined) return;
     // The message is marked `replace`, so send's request replaces the server's newest turn and a failed Try again does too.
     update((c) => ({ ...c, said: c.said.filter((m) => m.id !== chat.said[reply]?.id).map((m) => (m.id === mine.id && m.who === "you" ? { ...m, replace: true as const } : m)) }));
     void send(mine.text, mine.images ?? [], mine.id);
@@ -461,14 +466,14 @@ export function ChatPage() {
               </Fragment>
             ) : (
               <Fragment key={m.id}>
-              <li data-from="chat" className="min-w-0">
-                <span className="sr-only">{t("chat.reply")}</span>
-                <ChatReply
-                  text={m.text}
-                  note={m.note}
-                  {...(at === chat.said.length - 1 && !m.partial && chat.said[at - 1]?.who === "you" && { regenerate: { onClick: () => regenerate(at), disabled: chat.pending !== undefined } })}
-                />
-              </li>
+                <li data-from="chat" className="min-w-0">
+                  <span className="sr-only">{t("chat.reply")}</span>
+                  <ChatReply
+                    text={m.text}
+                    note={m.note}
+                    {...(at === chat.said.length - 1 && !m.partial && mineBefore(at) !== undefined && { regenerate: { onClick: () => regenerate(at), disabled: chat.pending !== undefined } })}
+                  />
+                </li>
                 {m.partial && !(chat.said[at + 1] as { partial?: true } | undefined)?.partial && keptSend(at) !== undefined && errorRow(keptSend(at)!)}
               </Fragment>
             ),
