@@ -2,6 +2,8 @@
 
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
 
+- **Regenerate left the replaced reply in the server session** (until 2026-12-02, schedule chat-vs-top-llm-apps-review; the Regenerate decision in 09-dashboard-chat-replies.md). Before: "Regenerate is unchanged and still leaves the reply it replaces in the server session", and "the same session is kept (the model reads the reply it replaces)": it sent a plain `chat.send`, so the next answer read the old reply and your message twice.
+
 - **A missing model credential showed the runner's raw text and Try again** (decision changed 2026-12-02, issue #951; moved from 09-dashboard-chat-replies). Before: reason `error` showed "No answer came back. Something went wrong while answering: {detail}" with the env var names and `npm run setup`, and only Try again. Now the sentence "Chat needs a model credential to answer." and Add model credential.
 
 - **Edit and resend was not built** (until 2026-11-30, schedule chat-vs-top-llm-apps-review; the Copy decision in 09-dashboard-chat-replies.md). Before: "Edit and resend of your last message was offered and not built (owner answer: Copy only)." A typo meant retyping, and the wrong turn stayed in the session for every later answer; your newest message now has Edit, and chat.send's replace_last_turn drops the turn on the server.

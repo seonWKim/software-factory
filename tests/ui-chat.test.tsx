@@ -653,7 +653,8 @@ describe("images in the composer", () => {
   it("a message of yours with an image has Copy but no Edit, even when it is the newest", async () => {
     page();
     fireEvent.change(await field(), { target: { value: "What is this chart?" } });
-    fireEvent.change(await picker(), { target: { files: [png("chart.png")] } });
+    const picker = (await field()).closest("form")!.querySelector<HTMLInputElement>("[data-file-picker]")!;
+    fireEvent.change(picker, { target: { files: [new File([new Uint8Array(PNG)], "chart.png", { type: "image/png" })] } });
     await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
     fireEvent.click(sendButton());
     await screen.findByText("This is a build task.", {}, SLOW);
@@ -727,6 +728,12 @@ describe("Copy on the page", () => {
 
 describe("Regenerate on the newest reply", () => {
   const regen = () => screen.queryAllByRole("button", { name: "Regenerate" }) as HTMLButtonElement[];
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+  const b64 = btoa(String.fromCharCode(...PNG));
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:pic");
+    URL.revokeObjectURL = vi.fn();
+  });
 
   it("only the newest reply has it, beside Copy; it re-sends your message and replaces the reply", async () => {
     page();
@@ -747,6 +754,29 @@ describe("Regenerate on the newest reply", () => {
     expect(sends.map((x) => x.body.text)).toEqual(["First?", "Second?", "Second?"]);
     expect(sends[2]?.body.session_id).toBe("cs_1");
     expect(regen()).toHaveLength(1);
+  });
+
+  it("replaces the server's newest turn: same text, images and session, replace_last_turn true, the draft kept; a failed one's Try again keeps the flag", async () => {
+    page();
+    await field();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Send" })).not.toBeNull(), SLOW);
+    const picker = (await field()).closest("form")!.querySelector<HTMLInputElement>("[data-file-picker]")!;
+    fireEvent.change(picker, { target: { files: [new File([new Uint8Array(PNG)], "chart.png", { type: "image/png" })] } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    fireEvent.click(sendButton());
+    await screen.findByText("This is a build task.", {}, SLOW);
+    fireEvent.change(await field(), { target: { value: "half typed" } });
+    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "failed", reason: "model_error", detail: "boom" };
+    fireEvent.click(regen()[0]!);
+    await screen.findByRole("button", { name: "Try again" }, SLOW);
+    expect(sends).toHaveLength(2);
+    expect(sends[0]!.body).not.toHaveProperty("replace_last_turn");
+    expect(sends[1]!.body).toEqual({ session_id: "cs_1", text: "", images: [{ name: "chart.png", data: b64 }], replace_last_turn: true });
+    expect((await field()).value).toBe("half typed");
+    sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Better answer.", {}, SLOW);
+    expect(sends[2]!.body).toEqual(sends[1]!.body);
   });
 
   it("is on the Stopped line too and re-sends the stopped message; it is not shown while an answer is pending", async () => {
