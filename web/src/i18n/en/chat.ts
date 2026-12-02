@@ -7,6 +7,8 @@ export const chat = {
   "chat.example.working": "What is the factory working on?",
   "chat.example.failed": "What failed recently, and why?",
   "chat.example.cost": "How much has the factory spent this week?",
+  "chat.continue": "Continue your last chat",
+  "chat.continueFailed": "The last chat could not be read. Try again.",
   "chat.newChat": "New chat",
   "chat.conversation": "Conversation",
   "chat.you": "You",
