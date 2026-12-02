@@ -1,5 +1,7 @@
 # History: 09-dashboard-chat
 
+- **A failed send added the error row only** (until 2026-12-02, schedule chat-vs-top-llm-apps-review; decision in 09-dashboard-chat.md). Before: a stream that broke or ended without a done line cleared the pending text and left only the error row, so an answer appeared and vanished; Stop already kept partial text. Now the streamed text stays as a reply above the error row.
+
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
 
 - **The empty Chat page read no `chat.turns` or `chat.transcript`** (until 2026-12-02, schedule chat-vs-top-llm-apps-review; decision 1 in 09-dashboard-chat.md). Before: "the page makes no `chat.turns` or `chat.transcript` read (the page's source names neither `chatTurns` nor `chatTranscript`)" and "After a reload the page starts empty." A reload lost the visible chat though the server kept the session; the empty page now reads the newest turn once and offers Continue your last chat.

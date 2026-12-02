@@ -327,6 +327,21 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(sendButton());
   };
 
+  it("a stream that cuts after one text piece keeps the piece as a reply, with the error row and Try again beneath it, and one chat.send", async () => {
+    const { close } = streamed(["Half an answer"], false);
+    await startSend();
+    await screen.findByText("Half an answer", {}, SLOW);
+    close();
+    const alert = await screen.findByRole("alert", {}, SLOW);
+    const row = alert.closest("li")!;
+    expect(within(row).getByRole("button", { name: "Try again" })).toBeTruthy();
+    const kept = row.previousElementSibling!;
+    expect(kept.getAttribute("data-from")).toBe("chat");
+    expect(kept.textContent).toContain("Half an answer");
+    expect(kept.previousElementSibling?.getAttribute("data-from")).toBe("you");
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes("/api/v1/chat/send"))).toHaveLength(1);
+  });
+
   it("shows the streamed text in the pending message, dots only until the first text, and one chat.turns read on open", async () => {
     const { push } = streamed([], false);
     await startSend();
