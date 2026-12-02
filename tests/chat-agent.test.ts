@@ -583,3 +583,82 @@ describe("chatTurn", () => {
     }
   });
 });
+
+/**
+ * A provider that honours the request's signal: it answers `steps` in order, but the call numbered `hangAt` (0-based)
+ * waits until the signal aborts and then throws, as the OpenAI-compatible and claude-cli providers do. `during` runs
+ * inside each call (a test aborts there to stop the turn after a call that returns).
+ */
+function abortable(steps: Step[], hangAt: number | null, during: (n: number) => void = () => {}): LLMProvider & { seen: LLMRequest[] } {
+  const seen: LLMRequest[] = [];
+  return {
+    seen,
+    async complete(req) {
+      const n = seen.push(req) - 1;
+      during(n);
+      if (n === hangAt) {
+        await new Promise<void>((_, reject) => {
+          const fail = () => reject(Object.assign(new Error("The operation was aborted."), { name: "AbortError" }));
+          if (req.signal?.aborted) fail();
+          req.signal?.addEventListener("abort", fail, { once: true });
+        });
+      }
+      return { stop_reason: "end", usage: { input_tokens: 10, output_tokens: 5, cost_usd: 0.01 }, ...(steps[n] ?? { text: "out of script" }) };
+    },
+  };
+}
+
+describe("chatTurn with an abort signal", () => {
+  it("passes the signal to every model call; aborted during a call it answers stopped, stores no message and keeps the spend of the calls made", async () => {
+    const stop = new AbortController();
+    const llm = abortable([{ text: "", tool_calls: [call("list_areas", {})] }], 1, (n) => {
+      if (n === 1) queueMicrotask(() => stop.abort());
+    });
+    const { d, store } = await turnDeps(llm);
+    try {
+      expect(await chatTurn(d, "s1", "What areas are there?", [], { signal: stop.signal })).toEqual({ ok: false, reason: "stopped" });
+      expect(llm.seen.map((r) => r.signal)).toEqual([stop.signal, stop.signal]);
+      expect(await store.listChatMessages("s1")).toEqual([]);
+      expect(await store.listChatSpendBetween("2026-11-26", "2026-11-26")).toEqual([{ turn_id: "ct_0", session_id: "s1", day: "2026-11-26", cost_usd: 0.01, tokens: 15 }]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("aborted while a call that ignores the signal returns, the turn makes no further call, answers stopped and stores nothing", async () => {
+    const stop = new AbortController();
+    const llm = abortable([{ text: "", tool_calls: [call("list_areas", {})] }, { text: "One area." }], null, () => stop.abort());
+    const { d, store } = await turnDeps(llm);
+    try {
+      expect(await chatTurn(d, "s1", "What areas are there?", [], { signal: stop.signal })).toEqual({ ok: false, reason: "stopped" });
+      expect(llm.seen).toHaveLength(1);
+      expect(await store.listChatMessages("s1")).toEqual([]);
+      expect((await store.listChatSpendBetween("2026-11-26", "2026-11-26")).map((s) => [s.turn_id, s.tokens])).toEqual([["ct_0", 15]]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("a reply that ended before the abort is stored; a signal never aborted changes nothing", async () => {
+    const stop = new AbortController();
+    const llm = abortable([{ text: "One area." }], null);
+    const { d, store } = await turnDeps(llm);
+    try {
+      expect(await chatTurn(d, "s1", "What areas?", [], { signal: stop.signal })).toEqual({ ok: true, reply: "One area." });
+      stop.abort();
+      expect((await store.listChatMessages("s1")).map((m) => m.content)).toEqual(["What areas?", "One area."]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("an error thrown while the signal is not aborted is still thrown, never read as stopped", async () => {
+    const stop = new AbortController();
+    const { d, store } = await turnDeps({ complete: async () => { throw new Error("boom"); } });
+    try {
+      await expect(chatTurn(d, "s1", "Hi", [], { signal: stop.signal })).rejects.toThrow("boom");
+    } finally {
+      await store.close();
+    }
+  });
+});
