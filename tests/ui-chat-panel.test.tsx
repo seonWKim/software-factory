@@ -51,6 +51,20 @@ const ask = async (text: string) => {
   await screen.findByRole("button", { name: "Copy reply" }, SLOW);
 };
 
+describe("ArrowUp in the composer", () => {
+  it("in an empty box puts your newest message in for editing; with text it leaves the text alone", async () => {
+    await ask("Fix it");
+    const box = screen.getByLabelText("Your message") as HTMLTextAreaElement;
+    fireEvent.keyDown(box, { key: "ArrowUp", shiftKey: true });
+    expect(box.value).toBe("");
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    await waitFor(() => expect(box.value).toBe("Fix it"));
+    fireEvent.change(box, { target: { value: "Fix it now" } });
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    expect(box.value).toBe("Fix it now");
+  });
+});
+
 describe("Copy in the chat panel", () => {
   it("Copy reply writes the stored reply and Copy your message the typed text", async () => {
     await ask("Fix it");
