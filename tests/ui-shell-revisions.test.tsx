@@ -75,7 +75,7 @@ describe("system actions, revisions and the tab title (issue #311)", () => {
       expect(times.map((t) => t.getAttribute("datetime"))).toEqual([since, next]);
       expect(times.map((t) => t.getAttribute("title"))).toEqual([localDateTime(since), localDateTime(next)]);
       expect(times[0]!.textContent).toMatch(/^started /);
-      expect(times[1]!.textContent).toMatch(/^next probe /);
+      expect(times[1]!.textContent).toMatch(/^next check /);
       expect(row.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}|UTC/);
     } finally {
       RESPONSES["/api/v1/health"] = saved;
