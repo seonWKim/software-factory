@@ -327,6 +327,36 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(sendButton());
   };
 
+  it("a stream that cuts after one text piece keeps the piece as a reply, with the error row and Try again beneath it, and one chat.send", async () => {
+    const { close } = streamed(["Half an answer"], false);
+    await startSend();
+    await screen.findByText("Half an answer", {}, SLOW);
+    close();
+    const alert = await screen.findByRole("alert", {}, SLOW);
+    const row = alert.closest("li")!;
+    expect(within(row).getByRole("button", { name: "Try again" })).toBeTruthy();
+    const kept = row.previousElementSibling!;
+    expect(kept.getAttribute("data-from")).toBe("chat");
+    expect(kept.textContent).toContain("Half an answer");
+    expect(kept.previousElementSibling?.getAttribute("data-from")).toBe("you");
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes("/api/v1/chat/send"))).toHaveLength(1);
+  });
+
+  it("Try again after a kept reply puts the new answer below it, your message once, and the new answer keeps Regenerate", async () => {
+    const { close } = streamed(["Half an answer"], false);
+    await startSend();
+    await screen.findByText("Half an answer", {}, SLOW);
+    close();
+    const retry = await screen.findByRole("button", { name: "Try again" }, SLOW);
+    streamed(["Full answer."], true);
+    fireEvent.click(retry);
+    const answer = (await screen.findByText("Full answer.", {}, SLOW)).closest("li")!;
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(answer.previousElementSibling?.textContent).toContain("Half an answer");
+    expect(screen.getAllByText("Hi")).toHaveLength(1);
+    expect(within(answer).getByRole("button", { name: "Regenerate" })).toBeTruthy();
+  });
+
   it("shows the streamed text in the pending message, dots only until the first text, and one chat.turns read on open", async () => {
     const { push } = streamed([], false);
     await startSend();
@@ -798,7 +828,9 @@ describe("Regenerate on the newest reply", () => {
   });
 
   it("is not on a reply opened from Recent that follows no message of yours", () => {
-    expect(readFileSync("web/src/views/chat-page.tsx", "utf8")).toContain('chat.said[at - 1]?.who === "you"');
+    const source = readFileSync("web/src/views/chat-page.tsx", "utf8");
+    expect(source).toContain("mineBefore(at) !== undefined");
+    expect(source).toContain('return m?.who === "you" ? m : undefined;');
   });
 });
 
