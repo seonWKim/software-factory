@@ -22,7 +22,7 @@ export async function copyToClipboard(value: string): Promise<boolean> {
 }
 
 /** Copies `value` to the clipboard; `done` is true for 1.5 s after. With no clipboard it does nothing. */
-function useCopy(value: string) {
+export function useCopy(value: string) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return;

@@ -57,7 +57,7 @@ describe("Copy in the chat panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy your message" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy reply" }));
     await waitFor(() => expect(writes).toEqual(["Fix it", REPLY]), SLOW);
-    await waitFor(() => expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain("Copied"));
+    await waitFor(() => expect(document.querySelector('ol [aria-live="polite"]')?.textContent).toContain("Copied"));
   });
 
   it("every Copy is a ghost Button and Send is the one primary Button", async () => {
@@ -67,6 +67,20 @@ describe("Copy in the chat panel", () => {
     const send = screen.getByRole("button", { name: "Send" });
     for (const c of copies) expect(c.className).not.toBe(send.className);
     expect(within(document.body).getAllByRole("button", { name: "Send" })).toHaveLength(1);
+  });
+
+  it("Copy conversation shows only with messages and copies them as Markdown, with Copied beside it", async () => {
+    render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ChatPage)));
+    await screen.findByLabelText("Your message");
+    expect(screen.queryByRole("button", { name: "Copy conversation" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "Fix it" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false), SLOW);
+    fireEvent.keyDown(screen.getByLabelText("Your message"), { key: "Enter" });
+    await screen.findByRole("button", { name: "Copy reply" }, SLOW);
+    fireEvent.click(screen.getByRole("button", { name: "Copy conversation" }));
+    await waitFor(() => expect(writes).toEqual([`**You:** Fix it\n\n${REPLY}`]), SLOW);
+    const actions = document.querySelector("[data-chat-actions]") as HTMLElement;
+    await waitFor(() => expect(actions.querySelector('[aria-live="polite"]')?.textContent).toBe("Copied"));
   });
 
   it("adds no fetch of its own and reads and writes through the generated client", () => {
@@ -129,8 +143,11 @@ describe("New chat", () => {
     const newChat = within(actions).getByRole("button", { name: "New chat" });
     expect(newChat.className).toContain("border-border-strong"); // the secondary variant
     // The row holds the mode Badge at its start and New chat at its end: no PageHeader, no close Button.
-    expect(within(actions).getAllByRole("button")).toEqual([newChat]);
-    expect(actions.lastElementChild).toBe(newChat);
+    // Copy conversation (ghost) comes just before New chat, and New chat is last.
+    const copyAll = within(actions).getByRole("button", { name: "Copy conversation" });
+    expect(within(actions).getAllByRole("button")).toEqual([copyAll, newChat]);
+    expect(copyAll.className).not.toContain("border-border-strong");
+    expect(actions.lastElementChild?.lastElementChild).toBe(newChat);
     expect(actions.querySelector("header, h1, h2")).toBeNull();
     expect(screen.queryByRole("button", { name: /^close/i })).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).className).toContain("sr-only");

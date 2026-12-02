@@ -5,7 +5,7 @@ import { API, type Session, useApi } from "../api.js";
 import { chatSendStream, chatTranscript, chatTurns, itemsList } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
-import { CopyIcon } from "../components/ui/copy.js";
+import { CopyIcon, useCopy } from "../components/ui/copy.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
@@ -52,6 +52,24 @@ const restored = (messages: readonly Record<string, unknown>[]): Said[] =>
     const text = m.role === "user" ? withoutContext(m.content) : m.content;
     return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text }];
   }).map((m, i) => ({ ...m, id: i + 1 }));
+
+/** The conversation as Markdown: your messages after a bold You label, replies as their text, a blank line between. No images, no failed send, no pending answer. */
+const conversationMarkdown = (said: readonly Said[]): string =>
+  said
+    .filter((m) => m.text !== "" && !(m.who === "you" && m.error !== undefined))
+    .map((m) => (m.who === "you" ? `**${t("chat.you")}:** ${m.text}` : m.text))
+    .join("\n\n");
+
+/** Copy conversation: a ghost Button that copies the cached messages; "Copied" shows beside it for 1.5 s, as the Copy icon does. */
+function CopyConversation({ said }: { said: readonly Said[] }) {
+  const { done, copy } = useCopy(conversationMarkdown(said));
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Button type="button" variant="ghost" onClick={copy}>{t("chat.copyConversation")}</Button>
+      <span aria-live="polite" className="text-xs text-text-2">{done ? t("copy.done") : ""}</span>
+    </span>
+  );
+}
 
 /** The example questions of the empty page; one click puts the question in the composer. */
 const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost"];
@@ -361,7 +379,10 @@ export function ChatPage() {
       {/* The mode Badge sits at the start of the row, above the conversation (decision 2); New chat stays at the end. */}
       <div data-chat-actions className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
         <ModeBadge />
-        <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>
+        <div className="flex items-center gap-2">
+          {!empty && <CopyConversation said={chat.said} />}
+          <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>
+        </div>
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
       {itemId === null ? null : <ChatDecision item={itemId} token={token} />}

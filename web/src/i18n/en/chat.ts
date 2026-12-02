@@ -9,6 +9,7 @@ export const chat = {
   "chat.example.cost": "How much has the factory spent this week?",
   "chat.continue": "Continue your last chat",
   "chat.continueFailed": "The last chat could not be read. Try again.",
+  "chat.copyConversation": "Copy conversation",
   "chat.newChat": "New chat",
   "chat.conversation": "Conversation",
   "chat.you": "You",
