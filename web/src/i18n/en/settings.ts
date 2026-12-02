@@ -34,7 +34,7 @@ export const settings = {
   "settings.quietHours": "Quiet hours",
   "settings.quietHint": "Local time, e.g. 22:00-07:00; empty is off. Notices inside it wait, then come as one summary.",
   "settings.notices": "Notices",
-  "settings.noticesIntro": "The macOS app shows a notice when an item starts waiting on you. Changes apply on the next notifications pass.",
+  "settings.noticesIntro": "The macOS app shows a notice when an item starts waiting on you. Changes apply within a minute.",
   "settings.editUnderNotices": "edit under Notices",
   "settings.editUnderCalendar": "edit under Integrations",
   "settings.workersRange": "1 to {max} ({key})",

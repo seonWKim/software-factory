@@ -80,7 +80,7 @@ function mount(page: FunctionComponent, path: string) {
 describe("Health page claim pauses", () => {
   const show = () => {
     mount(HealthPage, "/app/health?tab=pauses");
-    return screen.findByRole("list", { name: "Claim pauses" });
+    return screen.findByRole("list", { name: "Agents stopped" });
   };
 
   it("lists each active pause with its name, when it ends in local time and a Resume now button", async () => {
@@ -137,7 +137,7 @@ describe("Tasks page claim pauses", () => {
     expect(within(stall).getByRole("button", { name: "Resume now" })).toBeTruthy();
     // The button is the action: no CLI command, and no Claim pauses section or banner sentence besides.
     expect(stall.querySelector("code")).toBeNull();
-    expect(screen.queryByRole("list", { name: "Claim pauses" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Agents stopped" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Claim pause|model_stall|factory resume|Paused:/);
     expect(document.body.textContent!.split("Model not answering")).toHaveLength(2);
   });
@@ -168,7 +168,7 @@ describe("Tasks page claim pauses", () => {
     mount(TasksPage, "/app/tasks");
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).startsWith("/api/v1/overview"))).toBe(true));
     expect(document.querySelector('li[data-check="claim_pause"]')).toBeNull();
-    expect(screen.queryByRole("list", { name: "Claim pauses" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Agents stopped" })).toBeNull();
   });
 });
 
