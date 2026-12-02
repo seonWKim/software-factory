@@ -1,8 +1,8 @@
 import { Plugins, build, settingsBase } from "../../../compose.js";
-import type { WorkItemId } from "../../../core/types.js";
+import { resolveItem } from "../../../core/local-cli-run.js";
 import { modelStallLine } from "../../../ui/factory-status.js";
 import { defineCommand } from "../../command.js";
-import { statusLines } from "./lines.js";
+import { statusLines, trailLines } from "./lines.js";
 
 export default defineCommand({
   names: ["status"],
@@ -12,8 +12,15 @@ export default defineCommand({
     const flag = args.find((a) => a.startsWith("--"));
     const [target] = args.filter((a) => !a.startsWith("--"));
     if (target) {
-      const id = target as WorkItemId;
-      console.log(JSON.stringify({ item: await app.store.getWorkItem(id), runs: await app.store.listRuns(id), state_changes: await app.store.listStateChanges(id) }, null, 2));
+      const item = await resolveItem(app.store, target);
+      if ("lines" in item) {
+        for (const line of item.lines) console.error(line);
+        await app.close();
+        return item.code;
+      }
+      const state_changes = await app.store.listStateChanges(item.id);
+      if (flag === "--json") console.log(JSON.stringify({ item, runs: await app.store.listRuns(item.id), state_changes }, null, 2));
+      else for (const line of trailLines(state_changes)) console.log(line);
     } else {
       // While a stall pause is in effect (design §5 Restarts), say so above the table.
       const stall = await modelStallLine(app.store);

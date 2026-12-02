@@ -33,3 +33,16 @@ export function statusLines(rows: readonly StatusRow[], owner: OwnerInput): stri
   });
   return [...lines, ownerLine(owner)];
 }
+
+/** What a trail line reads of one state change (`StateChange` in core/types). */
+export interface TrailChange {
+  at: string;
+  reason: string;
+  changes: { stage?: { from: unknown; to: unknown } };
+}
+
+/** One line per state change of one item: its time, the stage it moved from → to (`-` when the stage did not change), and its reason. */
+export function trailLines(changes: readonly TrailChange[]): string[] {
+  if (changes.length === 0) return ["no state changes"];
+  return changes.map(({ at, reason, changes: c }) => `${at}  ${c.stage ? `${String(c.stage.from ?? "-")} → ${String(c.stage.to ?? "-")}` : "-"}  ${reason}`);
+}
