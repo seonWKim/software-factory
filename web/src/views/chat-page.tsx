@@ -342,7 +342,21 @@ export function ChatPage() {
     composer.add(files);
   };
 
+  /** The message Edit applies to (the pencil and ArrowUp): your newest, with text and no images, while no answer is pending. */
+  const editable = (m: Said, at: number): m is Extract<Said, { who: "you" }> =>
+    m.who === "you" && at === chat.said.findLastIndex((x) => x.who === "you") && m.text !== "" && !m.images && chat.pending === undefined;
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // ArrowUp in an empty composer (no text, no images) edits your newest message, as the pencil does.
+    if (e.key === "ArrowUp" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && text === "" && composer.images.length === 0) {
+      const at = chat.said.findLastIndex((m) => m.who === "you");
+      const m = chat.said[at];
+      if (m !== undefined && editable(m, at)) {
+        e.preventDefault();
+        edit(m);
+      }
+      return;
+    }
     // Enter sends; Shift+Enter is a new line. An IME's Enter (composing Korean or Japanese) only ends the composition.
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
     e.preventDefault();
@@ -370,7 +384,6 @@ export function ChatPage() {
   };
 
   const empty = chat.said.length === 0;
-  const newestYours = chat.said.findLastIndex((m) => m.who === "you");
   return (
     <div data-page-fill className="mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
@@ -431,8 +444,7 @@ export function ChatPage() {
                   )}
                   {m.text !== "" && (
                     <ButtonRow>
-                      {/* Edit: your newest message with text and no images, while no answer is pending. */}
-                      {at === newestYours && !m.images && chat.pending === undefined && (
+                      {editable(m, at) && (
                         <Button type="button" variant="ghost" size="icon" aria-label={t("chat.edit")} title={t("chat.edit")} onClick={() => edit(m)}>
                           <Pencil aria-hidden className="size-4" />
                         </Button>
