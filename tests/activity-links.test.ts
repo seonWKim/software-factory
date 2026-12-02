@@ -22,7 +22,7 @@ afterEach(cleanup);
 
 const T0 = "2026-11-26T10:00:00.000Z";
 const actor = (actor_id: string, name: string) => ({ actor_id, name, about: `${name} does things.`, state: "idle", now: "Waiting", last_at: null, next_run_at: null, transcript: null, actions: [] });
-const VIEW = { as_of: T0, retention_days: 30, actors: [actor("system:reaper", "Run reaper"), actor("system:schedule", "Schedules"), actor("system:cleanup", "Workspace cleanup")], alerts: [] };
+const VIEW = { as_of: T0, retention_days: 30, actors: [actor("system:reaper", "Stalled runs"), actor("system:schedule", "Schedules"), actor("system:cleanup", "Workspace cleanup")], alerts: [] };
 
 function show(view = VIEW) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -94,11 +94,11 @@ describe("the About card's Back link", () => {
   it("selects the actor ?actor= names; with none it keeps the first, and picking a row opens that actor", () => {
     history.replaceState(null, "", "/app/health?tab=activity");
     show();
-    expect(screen.getByRole("heading", { name: "About Run reaper" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "About Stalled runs" })).toBeTruthy();
     cleanup();
     history.replaceState(null, "", "/app/health?tab=activity&actor=system:nobody");
     show();
-    expect(screen.getByRole("heading", { name: "About Run reaper" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "About Stalled runs" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("table", { name: "Actors" })).getByText("Schedules"));
     expect(screen.getByRole("heading", { name: "About Schedules" })).toBeTruthy();
   });
