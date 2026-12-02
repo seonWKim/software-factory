@@ -322,7 +322,7 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(sendButton());
   };
 
-  it("shows the streamed text in the pending message, dots only until the first text, and no chat.turns read", async () => {
+  it("shows the streamed text in the pending message, dots only until the first text, and one chat.turns read on open", async () => {
     const { push } = streamed([], false);
     await startSend();
     const stopBtn = await screen.findByRole("button", { name: "Stop" });
@@ -334,7 +334,9 @@ describe("Stop and the elapsed line", () => {
     push(" there");
     await screen.findByText("Hello there", {}, SLOW);
     expect(line.textContent).toBe("Writing the answer…");
-    expect(fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toEqual([]);
+    // The empty page read the newest turn once; the send and its stream read no more, and no transcript.
+    expect(fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toHaveLength(1);
+    expect(fetched.filter((f) => f.includes("/api/v1/chat/transcript"))).toEqual([]);
   });
 
   it("counts the seconds after the writing words from 5 s on", async () => {
@@ -831,6 +833,79 @@ describe("Edit on your newest message", () => {
   });
 });
 
+describe("Continue your last chat", () => {
+  let transcripts: string[];
+  let limits: string[];
+  beforeEach(() => {
+    transcripts = [];
+    limits = [];
+    turns = [{ turn_id: "ct_ok", session_id: "cs_ok", status: "answered", reason: null, preview: "What is this?", created_at: AT, finished_at: AT }];
+    const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(url, "http://127.0.0.1");
+      if (u.pathname === "/api/v1/chat/turns") limits.push(u.searchParams.get("limit") ?? "");
+      if (u.pathname === "/api/v1/chat/transcript") {
+        transcripts.push(u.searchParams.get("session_id") ?? "");
+        return json(200, { messages: [
+          { seq: 0, role: "user", content: "About item: “Add a chat panel”, state Running, stage implement.\n\nWhat is this?", images: [{ id: "i1", name: "a.png", media_type: "image/png", size_bytes: 1 }] },
+          { seq: 1, role: "assistant", content: "A build task." },
+          { seq: 2, role: "tool", content: "ignored" },
+        ] });
+      }
+      return base(url, init);
+    }));
+  });
+
+  it("shows the ghost button above the examples, reads one turn and no transcript until it is clicked", async () => {
+    page();
+    const button = await screen.findByRole("button", { name: "Continue your last chat" }, SLOW);
+    expect(button.className).not.toContain("border-border-strong");
+    const examples = screen.getByRole("list", { name: "Example questions" });
+    expect(button.compareDocumentPosition(examples) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(limits).toEqual(["1"]);
+    expect(transcripts).toEqual([]);
+    expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
+  });
+
+  it("fills the conversation as text only and continues the session on the next send", async () => {
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue your last chat" }, SLOW));
+    expect(await screen.findByText("A build task.", {}, SLOW)).toBeTruthy();
+    expect(screen.getByText("What is this?")).toBeTruthy();
+    expect(screen.queryByText(/About item/)).toBeNull();
+    expect(screen.queryByText("ignored")).toBeNull();
+    expect(document.querySelector("img")).toBeNull();
+    expect(transcripts).toEqual(["cs_ok"]);
+    expect((await field()).value).toBe("");
+    await ask("And now?");
+    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
+    expect(sends[0]?.body.session_id).toBe("cs_ok");
+  });
+
+  it("shows no button without a stored session or when the newest session has no messages", async () => {
+    turns = [];
+    page();
+    await field();
+    await waitFor(() => expect(limits).toEqual(["1"]));
+    expect(screen.queryByRole("button", { name: "Continue your last chat" })).toBeNull();
+    cleanup();
+    turns = [{ turn_id: "ct_x", session_id: "cs_x", status: "failed", reason: "error", preview: null, created_at: AT, finished_at: AT }];
+    page();
+    await field();
+    await waitFor(() => expect(limits).toEqual(["1", "1"]));
+    expect(screen.queryByRole("button", { name: "Continue your last chat" })).toBeNull();
+  });
+
+  it("reads nothing while the conversation holds messages", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["chat", "conversation"], { said: [{ id: 1, who: "you", text: "Hi" }] });
+    render(wrap(createElement(ChatPage), client));
+    await field();
+    expect(screen.getByText("Hi")).toBeTruthy();
+    expect(fetched.filter((f) => /\/chat\/(turns|transcript)/.test(f))).toEqual([]);
+  });
+});
+
 describe("the typed client only", () => {
   const sources = ["web/src/views/chat-page.tsx", "web/src/views/chat-card.tsx"].map((f) => readFileSync(f, "utf8"));
   it("calls no fetch of its own and reads and writes through the generated client", () => {
@@ -840,13 +915,14 @@ describe("the typed client only", () => {
       expect(source).toContain('from "../api/generated.js"');
     }
     for (const name of ["chatSendStream", "chatTurns", "chatTranscript"]) expect(sources.join("\n")).toContain(name);
+    expect(sources[0]).toMatch(/chatTurns\(\{ limit: 1 \}\)/);
   });
 
   it("the Chat page sends through chatSendStream and writes no fetch, no phase poll", () => {
     const source = readFileSync("web/src/views/chat-page.tsx", "utf8");
     expect(source).not.toMatch(/\bfetch\b/);
     expect(source).toContain("chatSendStream");
-    expect(source).not.toMatch(/PHASE_POLL_MS|refetchInterval|chatTurns|"phase"/);
+    expect(source).not.toMatch(/PHASE_POLL_MS|refetchInterval|"phase"/);
   });
 
   it("names no ID field in its texts", () => {

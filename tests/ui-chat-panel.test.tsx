@@ -78,7 +78,7 @@ describe("Copy in the chat panel", () => {
   });
 });
 
-// New chat: the empty page shows no earlier chats, and makes no chat.turns or chat.transcript read.
+// New chat: the empty page shows no earlier chats list; it reads chat.turns once (limit 1) and no chat.transcript.
 describe("New chat", () => {
   let sends: { session_id?: string; text: string }[];
   let calls: string[];
@@ -90,6 +90,7 @@ describe("New chat", () => {
       const u = new URL(url, "http://127.0.0.1");
       calls.push(`${u.pathname}${u.search}`);
       if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
+      if (u.pathname === "/api/v1/chat/turns") return json(200, { turns: [] });
       if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") {
         const { stream: _stream, ...body } = JSON.parse(String(init.body)) as { stream?: boolean; session_id?: string; text: string };
         sends.push(body);
@@ -107,7 +108,7 @@ describe("New chat", () => {
     await waitFor(() => expect(sends).toHaveLength(1), SLOW);
   };
 
-  it("shows no Recent list, search field or Open action, and makes no chat.turns or chat.transcript read", async () => {
+  it("shows no Recent list, search field or Open action, and reads chat.turns once with limit 1 and no chat.transcript", async () => {
     mount();
     expect(await screen.findByText("What failed recently, and why?", {}, SLOW)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
@@ -115,7 +116,7 @@ describe("New chat", () => {
     expect(screen.queryByRole("button", { name: /^Actions for the chat/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Open" })).toBeNull();
     expect(document.querySelectorAll("[data-list-row]")).toHaveLength(0);
-    expect(calls.filter((c) => /\/chat\/(turns|transcript)/.test(c))).toEqual([]);
+    expect(calls.filter((c) => /\/chat\/(turns|transcript)/.test(c))).toEqual(["/api/v1/chat/turns?limit=1"]);
   });
 
   it("New chat clears the messages, the typed text and the session", async () => {
@@ -150,10 +151,11 @@ describe("New chat", () => {
     expect(readFileSync("src/api/capabilities/chat.ts", "utf8")).toContain("withoutContext(");
   });
 
-  it("leaves the Chat Card's key and limit alone; the page reads neither chat.turns nor chat.transcript", () => {
+  it("leaves the Chat Card's key and limit alone; the page reads chat.turns with limit 1 only", () => {
     const page = readFileSync("web/src/views/chat-page.tsx", "utf8");
-    expect(page).not.toMatch(/chatTranscript/);
-    expect(page).not.toMatch(/chatTurns|"phase"/);
+    expect(page.match(/chatTurns\(/g)).toHaveLength(1);
+    expect(page).toContain("chatTurns({ limit: 1 })");
+    expect(page).not.toMatch(/"phase"/);
     expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
   });
 });
