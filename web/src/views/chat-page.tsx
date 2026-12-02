@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Pencil, RotateCw } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { API, type Session, useApi } from "../api.js";
-import { chatSendStream, itemsList } from "../api/generated.js";
+import { chatSendStream, chatTranscript, chatTurns, itemsList } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
@@ -12,6 +12,7 @@ import { TypingDots } from "../components/ui/typing-dots.js";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
+import { withoutContext } from "../../../src/shared/chat-context.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
 import { ReplyTable, reasonWords, replyParts } from "./chat-card.js";
 import { ChatDecision, ModeBadge } from "./chat-decision.js";
@@ -39,8 +40,18 @@ interface Conversation {
 
 const EMPTY: Conversation = { said: [] };
 // Kept in the query cache, not in the page: going to another page and back keeps the conversation and its session, and a
-// send that finishes while the page is away still lands. A reload starts empty.
+// send that finishes while the page is away still lands. A reload starts empty; Continue your last chat refills it.
 const KEY = ["chat", "conversation"] as const;
+// The newest session, read once while the page is empty (design 09-dashboard-chat decision 1).
+const LAST = ["chat", "last"] as const;
+
+/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line. */
+const restored = (messages: readonly Record<string, unknown>[]): Said[] =>
+  messages.flatMap((m): Said[] => {
+    if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") return [];
+    const text = m.role === "user" ? withoutContext(m.content) : m.content;
+    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text }];
+  }).map((m, i) => ({ ...m, id: i + 1 }));
 
 /** The example questions of the empty page; one click puts the question in the composer. */
 const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost"];
@@ -116,6 +127,31 @@ export function ChatPage() {
   // Its query function hands back what is cached, so a refresh (r) keeps the conversation.
   const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => client.getQueryData<Conversation>(KEY) ?? EMPTY, initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
   const update = (f: (c: Conversation) => Conversation) => client.setQueryData<Conversation>(KEY, (c) => f(c ?? EMPTY));
+  // The newest session, read once when the page opens empty; none is read while the conversation holds messages.
+  const last = useQuery({
+    queryKey: LAST,
+    queryFn: async () => (await chatTurns({ limit: 1 })).turns[0] ?? null,
+    enabled: chat.said.length === 0,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const lastTurn = last.data;
+  // A turn whose session has no question in words (no preview) has no messages to continue.
+  const continuable = typeof lastTurn?.session_id === "string" && typeof lastTurn.preview === "string";
+  const [continuing, setContinuing] = useState<"reading" | "failed" | null>(null);
+  const continueLast = async () => {
+    if (!continuable) return;
+    setContinuing("reading");
+    try {
+      const said = restored((await chatTranscript({ session_id: String(lastTurn.session_id) })).messages);
+      // Only while the page is still empty: a message typed and sent meanwhile keeps its place.
+      update((c) => (c.said.length === 0 && said.length > 0 ? { ...c, said, sessionId: String(lastTurn.session_id) } : c));
+      setContinuing(null);
+    } catch {
+      setContinuing("failed");
+    }
+  };
   const text = chat.draft ?? "";
   const setText = (draft: string) => update((c) => ({ ...c, draft }));
   // The query cache tells its observers a tick late, so the textarea is not given `value`: a controlled field that renders
@@ -194,6 +230,7 @@ export function ChatPage() {
     const replace = edit?.replace ?? (before?.who === "you" && before.error !== undefined && before.replace === true);
     const id = retry ?? Date.now();
     follow.current = true;
+    client.removeQueries({ queryKey: LAST, exact: true });
     const controller = new AbortController();
     const { signal } = controller;
     // Stop ended this send: nothing of it lands any more, and a newer send owns the conversation.
@@ -333,6 +370,14 @@ export function ChatPage() {
             <p className="text-lg font-semibold text-balance">{t("chat.greeting")}</p>
             <p className="mx-auto max-w-md text-sm text-pretty text-text-2">{t("chat.greetingBody")}</p>
           </div>
+          {continuable && (
+            <div className="space-y-2">
+              <Button type="button" variant="ghost" disabled={continuing === "reading"} onClick={() => void continueLast()}>
+                {t("chat.continue")}
+              </Button>
+              {continuing === "failed" && <p role="alert" className="text-sm text-failed">{t("chat.continueFailed")}</p>}
+            </div>
+          )}
           <ul aria-label={t("chat.examples")} className="flex max-w-xl flex-wrap justify-center gap-2">
             {EXAMPLES.map((key) => (
               <li key={key}>
