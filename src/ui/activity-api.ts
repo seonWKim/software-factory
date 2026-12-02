@@ -18,11 +18,11 @@ export interface ActorWords { name: string; about: string; idle: string }
 
 /** Every job's Activity mapping, in plain words. The guard test (tests/design-system.test.ts) fails for a job missing here. */
 export const ACTOR_WORDS: Readonly<Record<ActivityKind, ActorWords>> = {
-  lease_expiry: { name: "Run reaper", about: "Takes back a run whose worker stopped sending heartbeats.", idle: "Watching for runs that stopped" },
+  lease_expiry: { name: "Stalled runs", about: "Restarts runs that stopped responding", idle: "Watching for runs that stopped" },
   retention: { name: "Tidy-up of old records", about: "Deletes records older than their keeping time.", idle: "Waiting for records to age out" },
   cleanup: { name: "Workspace cleanup", about: "Removes workspaces and files nothing uses any more.", idle: "Waiting for something to clean up" },
   auto_grant: { name: "Auto-approval", about: "Approves a change by itself when the rules allow it.", idle: "Waiting for a change to approve" },
-  schedule_run: { name: "Schedules", about: "Starts the work of each schedule when its time comes.", idle: "Waiting for the next slot" },
+  schedule_run: { name: "Schedules", about: "Starts the work of each schedule when its time comes.", idle: "Waiting for the next scheduled time" },
   restart: { name: "Supervisor", about: "Restarts a part of the factory that stopped.", idle: "Every part is running" },
   coordinator: { name: "Coordinator", about: "Looks at the items waiting for a merge and merges the small local ones.", idle: "Waiting for an item to merge" },
   migration: { name: "Data migrations", about: "Brings stored data up to the current version.", idle: "Data is up to date" },
