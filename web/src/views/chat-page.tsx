@@ -22,7 +22,7 @@ import { AttachImages, ComposerTray, type SentImage, SentImages, pastedImages, u
 // it. It reads and writes through the generated typed client (web/src/api/generated.ts) only.
 
 /**
- * One message: yours (its images, the error of its send, if it failed, and `replace` when it was sent by Edit to replace
+ * One message: yours (its images, the error of its send, if it failed, and `replace` when it was sent by Edit or Regenerate to replace
  * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
  */
 type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true } | { id: number; who: "chat"; text: string; note?: string };
@@ -227,7 +227,7 @@ export function ChatPage() {
     const at = retry === undefined ? -1 : (cached?.said ?? []).findIndex((m) => m.id === retry && m.who === "you");
     if (edit && at < 0) return;
     const before = cached?.said[at];
-    const replace = edit?.replace ?? (before?.who === "you" && before.error !== undefined && before.replace === true);
+    const replace = edit?.replace ?? (before?.who === "you" && before.replace === true);
     const id = retry ?? Date.now();
     follow.current = true;
     client.removeQueries({ queryKey: LAST, exact: true });
@@ -342,11 +342,12 @@ export function ChatPage() {
     for (const i of composer.images) composer.remove(i.key);
   };
 
-  /** Regenerate: drops the newest reply and sends your message before it again, in its own bubble (send's retry branch). */
+  /** Regenerate: drops the newest reply and sends your message before it again, in its own bubble (send's retry branch), replacing the server's newest turn. */
   const regenerate = (reply: number) => {
     const mine = chat.said[reply - 1];
     if (mine?.who !== "you") return;
-    update((c) => ({ ...c, said: c.said.filter((m) => m.id !== chat.said[reply]?.id) }));
+    // The message is marked `replace`, so send's request replaces the server's newest turn and a failed Try again does too.
+    update((c) => ({ ...c, said: c.said.filter((m) => m.id !== chat.said[reply]?.id).map((m) => (m.id === mine.id && m.who === "you" ? { ...m, replace: true as const } : m)) }));
     void send(mine.text, mine.images ?? [], mine.id);
   };
 

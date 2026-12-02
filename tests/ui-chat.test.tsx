@@ -89,6 +89,11 @@ const ask = async (text: string) => {
   await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
   fireEvent.keyDown(await field(), { key: "Enter" });
 };
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+const png = (name: string, size?: number) => new File([size === undefined ? new Uint8Array(PNG) : new Uint8Array(size)], name, { type: "image/png" });
+const b64 = btoa(String.fromCharCode(...PNG));
+const form = async () => (await field()).closest("form")!;
+const picker = async () => (await form()).querySelector<HTMLInputElement>("[data-file-picker]")!;
 
 describe("Chat is a page of its own", () => {
   it("the sidebar's Tasks block has a Chat entry that opens the Chat page", async () => {
@@ -595,9 +600,6 @@ describe("the Runners tab's Chat Card", () => {
 });
 
 describe("images in the composer", () => {
-  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
-  const png = (name: string, size?: number) => new File([size === undefined ? new Uint8Array(PNG) : new Uint8Array(size)], name, { type: "image/png" });
-  const b64 = btoa(String.fromCharCode(...PNG));
   let urls: number;
   beforeEach(() => {
     urls = 0;
@@ -607,8 +609,6 @@ describe("images in the composer", () => {
   });
   const tray = () => screen.queryByRole("list", { name: "Images to send" });
   const thumbs = () => [...(tray()?.querySelectorAll("img") ?? [])].map((i) => i.getAttribute("alt"));
-  const form = async () => (await field()).closest("form")!;
-  const picker = async () => (await form()).querySelector<HTMLInputElement>("[data-file-picker]")!;
 
   it("paste, drop and the attach button each add a thumbnail; Remove takes one away", async () => {
     page();
@@ -729,6 +729,10 @@ describe("Copy on the page", () => {
 
 describe("Regenerate on the newest reply", () => {
   const regen = () => screen.queryAllByRole("button", { name: "Regenerate" }) as HTMLButtonElement[];
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:pic");
+    URL.revokeObjectURL = vi.fn();
+  });
 
   it("only the newest reply has it, beside Copy; it re-sends your message and replaces the reply", async () => {
     page();
@@ -749,6 +753,28 @@ describe("Regenerate on the newest reply", () => {
     expect(sends.map((x) => x.body.text)).toEqual(["First?", "Second?", "Second?"]);
     expect(sends[2]?.body.session_id).toBe("cs_1");
     expect(regen()).toHaveLength(1);
+  });
+
+  it("replaces the server's newest turn: same text, images and session, replace_last_turn true, the draft kept; a failed one's Try again keeps the flag", async () => {
+    page();
+    await field();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Send" })).not.toBeNull(), SLOW);
+    fireEvent.change(await picker(), { target: { files: [png("chart.png")] } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    fireEvent.click(sendButton());
+    await screen.findByText("This is a build task.", {}, SLOW);
+    fireEvent.change(await field(), { target: { value: "half typed" } });
+    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "failed", reason: "model_error", detail: "boom" };
+    fireEvent.click(regen()[0]!);
+    await screen.findByRole("button", { name: "Try again" }, SLOW);
+    expect(sends).toHaveLength(2);
+    expect(sends[0]!.body).not.toHaveProperty("replace_last_turn");
+    expect(sends[1]!.body).toEqual({ session_id: "cs_1", text: "", images: [{ name: "chart.png", data: b64 }], replace_last_turn: true });
+    expect((await field()).value).toBe("half typed");
+    sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Better answer.", {}, SLOW);
+    expect(sends[2]!.body).toEqual(sends[1]!.body);
   });
 
   it("is on the Stopped line too and re-sends the stopped message; it is not shown while an answer is pending", async () => {
