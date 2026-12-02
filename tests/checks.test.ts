@@ -26,6 +26,31 @@ describe("missingToolchain: the line and the tool of the pattern it matched", ()
     expect(toolchainMissing("error: file Main.java: not found in sources")).toBeNull();
   });
 
+  it("a JAVA_HOME pointing at an invalid directory, or no matching Gradle toolchain, is the JDK", () => {
+    expect(missingToolchain("ERROR: JAVA_HOME is set to an invalid directory: /usr/lib/jvm/missing")).toEqual({
+      line: "ERROR: JAVA_HOME is set to an invalid directory: /usr/lib/jvm/missing",
+      tool: "the JDK",
+    });
+    expect(missingToolchain("> No matching toolchains found for requested specification: {languageVersion=21}")?.tool).toBe("the JDK");
+  });
+
+  it("npm not found is the Node tools", () => {
+    expect(missingToolchain("sh: 1: npm: not found")?.tool).toBe("the Node tools");
+    expect(missingToolchain("bash: npm: command not found")?.tool).toBe("the Node tools");
+  });
+
+  it("a Gradle wrapper that cannot download its distribution is Gradle", () => {
+    expect(missingToolchain("Exception in thread \"main\" java.lang.RuntimeException: Could not install Gradle distribution from 'https://services.gradle.org/distributions/gradle-8.5-bin.zip'.")?.tool).toBe("Gradle");
+    expect(missingToolchain("Caused by: java.net.UnknownHostException: services.gradle.org")?.tool).toBe("Gradle");
+  });
+
+  it("a code failure is still no toolchain problem", () => {
+    expect(missingToolchain("sh: Main.java: not found")).toBeNull();
+    expect(missingToolchain("AssertionError: expected 1 to be 2\n  at Main.test(Main.java:12)")).toBeNull();
+    expect(missingToolchain("java.net.UnknownHostException: api.example.com")).toBeNull();
+    expect(missingToolchain("error: cannot find symbol npm_config\n  symbol: variable npmClient")).toBeNull();
+  });
+
   it("toolchainMissing keeps returning the matched line", () => {
     expect(toolchainMissing("ok\n  sh: gradlew: command not found  \n")).toBe("sh: gradlew: command not found");
   });
