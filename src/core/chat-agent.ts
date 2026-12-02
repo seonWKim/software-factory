@@ -196,8 +196,10 @@ export async function chatTurn(
     try {
       r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
     } catch (err) {
-      // An aborted call throws: the abort is the turn's result, not its error. Its usage is unknown, so it adds none.
+      // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
+      // turn's cost is unknown (null), as for any call that reports none.
       if (!signal?.aborted) throw err;
+      usage.cost_usd = null;
       result = stopped;
       break;
     }

@@ -609,7 +609,7 @@ function abortable(steps: Step[], hangAt: number | null, during: (n: number) => 
 }
 
 describe("chatTurn with an abort signal", () => {
-  it("passes the signal to every model call; aborted during a call it answers stopped, stores no message and keeps the spend of the calls made", async () => {
+  it("passes the signal to every model call; aborted during a call it answers stopped, stores no message and keeps the spend of the calls made, its cost unknown (null) as the aborted call reported none", async () => {
     const stop = new AbortController();
     const llm = abortable([{ text: "", tool_calls: [call("list_areas", {})] }], 1, (n) => {
       if (n === 1) queueMicrotask(() => stop.abort());
@@ -619,7 +619,7 @@ describe("chatTurn with an abort signal", () => {
       expect(await chatTurn(d, "s1", "What areas are there?", [], { signal: stop.signal })).toEqual({ ok: false, reason: "stopped" });
       expect(llm.seen.map((r) => r.signal)).toEqual([stop.signal, stop.signal]);
       expect(await store.listChatMessages("s1")).toEqual([]);
-      expect(await store.listChatSpendBetween("2026-11-26", "2026-11-26")).toEqual([{ turn_id: "ct_0", session_id: "s1", day: "2026-11-26", cost_usd: 0.01, tokens: 15 }]);
+      expect(await store.listChatSpendBetween("2026-11-26", "2026-11-26")).toEqual([{ turn_id: "ct_0", session_id: "s1", day: "2026-11-26", cost_usd: null, tokens: 15 }]);
     } finally {
       await store.close();
     }
