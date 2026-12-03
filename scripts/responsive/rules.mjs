@@ -28,7 +28,8 @@
 //   window-scroll   the window scrolls: documentElement.scrollHeight > the viewport height. The app is a window-high
 //                   shell (h-dvh) whose [data-scroll-root] content column scrolls, so the window never does; an
 //                   absolutely positioned box with no positioned ancestor (Health > Cost's sr-only bar labels, issue
-//                   #960) made the document 1167px tall at 1440x900 and moved the whole app up past its end.
+//                   #960) made the document 1167px tall at 1440x900 and moved the whole app up past its end. The
+//                   detail names the element that ends lowest on the page.
 //   panel-collapsed an open dialog's or popover's body ([data-panel-body], [data-dialog-body]) is under
 //                   `minPanelBodyPx` (60px) tall while its content is taller: Safari and the cmux browser drew the
 //                   calendar event popover's body 24px tall under a scrollbar (owner #92) when it grew from a zero
@@ -218,7 +219,16 @@ export function checkLayout(limits) {
   }
 
   // window-scroll
-  if (sh > H + 1) fail("window-scroll", document.documentElement, `document scrollHeight ${sh}px > viewport ${H}px: the window scrolls, not the content column`);
+  if (sh > H + 1) {
+    // The element that ends lowest on the page (sr-only boxes too), so the next run shows which one makes it scroll.
+    let lowest = null;
+    for (const el of document.body.querySelectorAll?.("*") ?? []) {
+      const bottom = el.getBoundingClientRect().bottom + (window.scrollY ?? 0);
+      if (!lowest || bottom > lowest.bottom) lowest = { el, bottom };
+    }
+    const named = lowest ? `; lowest element ${selector(lowest.el)} ends at ${Math.round(lowest.bottom)}px` : "";
+    fail("window-scroll", document.documentElement, `document scrollHeight ${sh}px > viewport ${H}px: the window scrolls, not the content column${named}`);
+  }
 
   const chWidth = new Map();
   const ch = (el) => {

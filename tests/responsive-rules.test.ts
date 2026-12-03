@@ -71,8 +71,8 @@ describe("check:responsive page-scroll", () => {
 });
 
 describe("check:responsive window-scroll", () => {
-  const windowScroll = (scrollHeight: number) => {
-    pageWith({ scrollWidth: 334, clientWidth: 334 });
+  const windowScroll = (scrollHeight: number, elements: unknown[] = []) => {
+    pageWith({ scrollWidth: 334, clientWidth: 334 }, elements);
     (document.documentElement as unknown as { scrollHeight: number }).scrollHeight = scrollHeight;
     return checkLayout(LIMITS).failures.filter((x) => x.rule === "window-scroll");
   };
@@ -82,6 +82,12 @@ describe("check:responsive window-scroll", () => {
     expect(f).toHaveLength(1);
     expect(f[0]!.detail).toContain("1853");
     expect(f[0]!.detail).toContain("844");
+  });
+
+  it("names the element that ends lowest, so the run shows what makes the window scroll", () => {
+    const low = element("span", { width: 1, height: 1853 });
+    const f = windowScroll(1853, [element("p", { width: 100, height: 400 }), low]);
+    expect(f[0]!.detail).toContain("lowest element span ends at 1853px");
   });
 
   it("passes when the document is the window's height", () => {
