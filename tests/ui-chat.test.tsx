@@ -2,98 +2,11 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
 import { readFileSync } from "node:fs";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { type FunctionComponent, createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-// tsconfig.test.json checks this file without JSX, so the components are built with createElement and their .tsx
-// modules are loaded by specifiers the node check skips (as tests/ui-calendar-page.test.tsx does).
-const APP_MODULE = "../web/src/App.js";
-const PAGE_MODULE = "../web/src/views/chat-page.js";
-const PAGES_MODULE = "../web/src/views/pages.js";
-const { App } = (await import(/* @vite-ignore */ APP_MODULE)) as { App: FunctionComponent };
-const { ChatPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { ChatPage: FunctionComponent };
-const { RunnersTab } = (await import(/* @vite-ignore */ PAGES_MODULE)) as { RunnersTab: FunctionComponent };
-
-// The Chat page and the Runners tab's Chat Card (design 09-dashboard-chat) over a faked server that answers the
-// generated client's routes: chat.send, chat.turns, chat.transcript and the items list.
-
-const TOKEN = "tok_chat";
-const SLOW = { timeout: 5_000 };
-const AT = "2026-11-26T10:00:00.000Z";
-const ITEM = "wi_item_abc123";
-const REPLY = "This is a build task.\n\n```diff\n- old line\n+ new line\n```\n\n| Name | State |\n|---|---|\n| Alpha | Running |";
-
-let sends: { token: string | null; body: { session_id?: string; text: string; images?: { name: string; data: string }[] } }[];
-let turns: Record<string, unknown>[];
-let sendStatus: number;
-let sendBody: Record<string, unknown>;
-let fetched: string[];
-
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const item = { id: ITEM, title: "Add a chat panel", state_label: "Running", stage: "implement" };
-
-beforeEach(() => {
-  sends = [];
-  fetched = [];
-  sendStatus = 200;
-  sendBody = { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: REPLY };
-  turns = [
-    { turn_id: "ct_run", session_id: "cs_run", status: "running", reason: null, created_at: AT, finished_at: null },
-    { turn_id: "ct_ok", session_id: "cs_ok", status: "answered", reason: null, created_at: AT, finished_at: AT },
-    { turn_id: "ct_held", session_id: "cs_held", status: "refused", reason: "withheld", created_at: AT, finished_at: AT },
-  ];
-  history.replaceState(null, "", "/app/");
-  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => "visible");
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    const u = new URL(url, "http://127.0.0.1");
-    fetched.push(`${init?.method ?? "GET"} ${u.pathname}`);
-    if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: TOKEN, commands_enabled: true, actor: "local:owner", actor_source: "environment" });
-    if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") {
-      const { stream, ...body } = JSON.parse(String(init.body)) as { stream?: boolean };
-      expect(stream).toBe(true);
-      sends.push({ token: new Headers(init.headers).get("x-csrf-token"), body: body as (typeof sends)[number]["body"] });
-      return json(sendStatus, sendBody);
-    }
-    if (u.pathname === "/api/v1/chat/turns") return json(200, { turns });
-    if (u.pathname === "/api/v1/chat/transcript") {
-      return json(200, { messages: [
-        { seq: 0, role: "user", content: `About item: “Add a chat panel”, state Running, stage implement.\n\nWhat is this?` },
-        { seq: 1, role: "assistant", content: "A build task." },
-      ] });
-    }
-    if (u.pathname === "/api/v1/items") return json(200, { as_of: AT, total: 1, items: [item], facets: {}, counts: {} });
-    return json(404, { error: "Not found." });
-  }));
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-const wrap = (child: ReturnType<typeof createElement>, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
-  createElement(QueryClientProvider, { client }, child);
-/** The Chat page alone, at /app/chat (with `?item=` when `item` is given). */
-const page = (item?: string) => {
-  history.replaceState(null, "", item === undefined ? "/app/chat" : `/app/chat?item=${encodeURIComponent(item)}`);
-  return render(wrap(createElement(ChatPage)));
-};
-const field = async () => (await screen.findByLabelText("Your message")) as HTMLTextAreaElement;
-const sendButton = () => screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
-/** Types `text` and presses Enter, once the session's token is in. */
-const ask = async (text: string) => {
-  fireEvent.change(await field(), { target: { value: text } });
-  await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
-  fireEvent.keyDown(await field(), { key: "Enter" });
-};
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
-const png = (name: string, size?: number) => new File([size === undefined ? new Uint8Array(PNG) : new Uint8Array(size)], name, { type: "image/png" });
-const b64 = btoa(String.fromCharCode(...PNG));
-const form = async () => (await field()).closest("form")!;
-const picker = async () => (await form()).querySelector<HTMLInputElement>("[data-file-picker]")!;
+import { createElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, png, b64, picker } from "./ui-chat-fake.js";
 
 describe("Chat is a page of its own", () => {
   it("the sidebar's Tasks block has a Chat entry that opens the Chat page", async () => {
@@ -133,100 +46,6 @@ describe("Chat is a page of its own", () => {
   });
 });
 
-describe("the unsent draft", () => {
-  const tasksLink = () => within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("link", { name: "Tasks" });
-  const chatLink = () => within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("link", { name: "Chat" });
-  const cachedDraft = (c: QueryClient) => (c.getQueryData(["chat", "conversation"]) as { draft?: string } | undefined)?.draft ?? "";
-  const open = (c: QueryClient) => {
-    history.replaceState(null, "", "/app/chat");
-    return render(wrap(createElement(App), c));
-  };
-
-  it("is kept in the cached conversation when the owner goes to another page and comes back", async () => {
-    const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    open(c);
-    fireEvent.change(await field(), { target: { value: "half a thought" } });
-    expect(cachedDraft(c)).toBe("half a thought");
-    fireEvent.click(tasksLink());
-    await waitFor(() => expect(screen.queryByLabelText("Your message")).toBeNull());
-    fireEvent.click(chatLink());
-    expect((await field()).value).toBe("half a thought");
-  });
-
-  it("is emptied by Send, in the composer and in the cache", async () => {
-    const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    open(c);
-    await ask("Hello");
-    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
-    await waitFor(() => expect(cachedDraft(c)).toBe(""));
-    await waitFor(async () => expect((await field()).value).toBe(""));
-  });
-
-  it("is emptied by New chat, in the composer and in the cache", async () => {
-    const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    open(c);
-    fireEvent.change(await field(), { target: { value: "not sent" } });
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-    await waitFor(() => expect(cachedDraft(c)).toBe(""));
-    await waitFor(async () => expect((await field()).value).toBe(""));
-  });
-
-  it("is empty after a reload, and is not written to browser storage", async () => {
-    open(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    fireEvent.change(await field(), { target: { value: "lost on reload" } });
-    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("lost on reload");
-    cleanup();
-    open(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    expect((await field()).value).toBe("");
-  });
-});
-
-describe("the composer", () => {
-  it("Enter sends; Shift+Enter and an IME's Enter do not", async () => {
-    page();
-    const box = await field();
-    fireEvent.change(box, { target: { value: "First line" } });
-    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
-    expect(fireEvent.keyDown(box, { key: "Enter", shiftKey: true })).toBe(true);
-    // Composing Korean: Enter ends the composition only.
-    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(sends).toHaveLength(0);
-    expect(box.value).toBe("First line");
-    // Enter's default (a new line) is held back when it sends.
-    expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(false);
-    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
-    expect(sends[0]!.body.text).toBe("First line");
-    expect(box.value).toBe("");
-  });
-
-  it("the send button sits inside the composer and is disabled while empty and while an answer is on its way", async () => {
-    let answer: (r: Response) => void = () => {};
-    const base = fetch;
-    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) =>
-      String(url).includes("/api/v1/chat/send") ? new Promise<Response>((r) => { answer = r; }) : base(url, init)));
-    page();
-    const box = await field();
-    expect(box.parentElement!.contains(sendButton())).toBe(true);
-    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
-    expect(sendButton().disabled).toBe(true);
-    fireEvent.change(box, { target: { value: "   " } });
-    expect(sendButton().disabled).toBe(true);
-    fireEvent.change(box, { target: { value: "Hi" } });
-    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
-    fireEvent.click(sendButton());
-    // While it waits: the answering mark in the reply's place, and the button stays off even with new text typed.
-    expect((await screen.findByRole("status")).textContent).toContain("Thinking…");
-    fireEvent.change(box, { target: { value: "Next" } });
-    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
-    answer(json(200, sendBody));
-    await screen.findByText("This is a build task.", {}, SLOW);
-    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    expect(screen.queryByText("Thinking…")).toBeNull();
-    expect(sendButton().disabled).toBe(false);
-  });
-});
 
 describe("Stop and the elapsed line", () => {
   /** A chat.send that never answers on its own; `signals` holds the AbortSignal of each. */
@@ -272,7 +91,7 @@ describe("Stop and the elapsed line", () => {
     release(json(200, { as_of: AT, total: 1, items: [item], facets: {}, counts: {} }));
     await screen.findByText(/^Stopped\./, {}, SLOW);
     await new Promise((r) => setTimeout(r, 50));
-    expect(sends).toEqual([]);
+    expect(fake.sends).toEqual([]);
   });
 
   it("counts the seconds beside Stop from 5 s on, without a live role", async () => {
@@ -370,8 +189,8 @@ describe("Stop and the elapsed line", () => {
     await screen.findByText("Hello there", {}, SLOW);
     expect(line.textContent).toBe("Writing the answer…");
     // The empty page read the newest turn once; the send and its stream read no more, and no transcript.
-    expect(fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toHaveLength(1);
-    expect(fetched.filter((f) => f.includes("/api/v1/chat/transcript"))).toEqual([]);
+    expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toHaveLength(1);
+    expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/transcript"))).toEqual([]);
   });
 
   it("counts the seconds after the writing words from 5 s on", async () => {
@@ -422,7 +241,7 @@ describe("the empty page", () => {
     const box = await field();
     expect(box.value).toBe("What needs me today?");
     expect(document.activeElement).toBe(box);
-    expect(sends).toHaveLength(0);
+    expect(fake.sends).toHaveLength(0);
     // Once something is asked, the greeting and the examples go.
     await ask("Hello");
     await screen.findByText("This is a build task.", {}, SLOW);
@@ -434,23 +253,23 @@ describe("sending a message", () => {
   it("with ?item=, carries the item's title, state and stage, with the session's token; the next message continues the session", async () => {
     page(ITEM);
     await ask("What is this?");
-    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
-    const sent = sends[0]!;
+    await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
+    const sent = fake.sends[0]!;
     expect(sent.token).toBe(TOKEN);
     expect(sent.body.text).toBe("About item: “Add a chat panel”, state Running, stage implement.\n\nWhat is this?");
     expect(sent.body.session_id).toBeUndefined();
     await screen.findByText("This is a build task.", {}, SLOW);
     await ask("And now?");
-    await waitFor(() => expect(sends).toHaveLength(2), SLOW);
-    expect(sends[1]!.body.session_id).toBe("cs_1");
+    await waitFor(() => expect(fake.sends).toHaveLength(2), SLOW);
+    expect(fake.sends[1]!.body.session_id).toBe("cs_1");
   });
 
   it("with no item, sends the message alone and reads no items", async () => {
     page();
     await ask("Hello");
-    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
-    expect(sends[0]!.body.text).toBe("Hello");
-    expect(fetched).not.toContain("GET /api/v1/items");
+    await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
+    expect(fake.sends[0]!.body.text).toBe("Hello");
+    expect(fake.fetched).not.toContain("GET /api/v1/items");
   });
 
   it("shows your message as a bubble and the reply as plain markdown: a code block in the code style, a table without pipes", async () => {
@@ -474,8 +293,8 @@ describe("sending a message", () => {
   });
 
   it("shows a failed send in the chat's place, after your message, in plain words, and Try again sends it once more without a second copy", async () => {
-    sendStatus = 503;
-    sendBody = { error: "Chat is off: no model is configured (plugins.llm)." };
+    fake.sendStatus = 503;
+    fake.sendBody = { error: "Chat is off: no model is configured (plugins.llm)." };
     page();
     await ask("Hi");
     const alert = await screen.findByRole("alert", {}, SLOW);
@@ -488,17 +307,17 @@ describe("sending a message", () => {
     expect(within(row).getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(row.className).not.toMatch(/items-end|justify-end|text-right/);
     expect(alert.className).not.toMatch(/text-right/);
-    sendStatus = 200;
-    sendBody = { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: "Now it works." };
+    fake.sendStatus = 200;
+    fake.sendBody = { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: "Now it works." };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Now it works.", {}, SLOW);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getAllByText("Hi")).toHaveLength(1);
-    expect(sends.map((x) => x.body.text)).toEqual(["Hi", "Hi"]);
+    expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi", "Hi"]);
   });
 
   it("says why when the chat holds an answer back", async () => {
-    sendBody = { turn_id: "ct_2", session_id: "cs_2", outcome: "refused", reason: "withheld" };
+    fake.sendBody = { turn_id: "ct_2", session_id: "cs_2", outcome: "refused", reason: "withheld" };
     page();
     await ask("Hi");
     expect((await screen.findByRole("alert", {}, SLOW)).textContent).toMatch(/held something private/);
@@ -506,19 +325,19 @@ describe("sending a message", () => {
   });
 
   it("says what the model did: its own words on a failed call, or that it refused", async () => {
-    sendBody = { turn_id: "ct_3", session_id: "cs_3", outcome: "failed", reason: "model_error", detail: "claude-cli: Not logged in · Please run /login" };
+    fake.sendBody = { turn_id: "ct_3", session_id: "cs_3", outcome: "failed", reason: "model_error", detail: "claude-cli: Not logged in · Please run /login" };
     page();
     await ask("Hi");
     expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model call failed: claude-cli: Not logged in · Please run /login");
     cleanup();
-    sendBody = { turn_id: "ct_4", session_id: "cs_4", outcome: "failed", reason: "model_refused" };
+    fake.sendBody = { turn_id: "ct_4", session_id: "cs_4", outcome: "failed", reason: "model_refused" };
     page();
     await ask("Hi");
     expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model refused to answer.");
   });
 
   it("a missing model credential reads as one sentence with Add model credential, not Try again", async () => {
-    sendBody = { turn_id: "ct_5", session_id: "cs_5", outcome: "failed", reason: "setup_missing" };
+    fake.sendBody = { turn_id: "ct_5", session_id: "cs_5", outcome: "failed", reason: "setup_missing" };
     page();
     await ask("Hi");
     const text = (await screen.findByRole("alert", {}, SLOW)).textContent ?? "";
@@ -629,117 +448,6 @@ describe("the Runners tab's Chat Card", () => {
   });
 });
 
-describe("images in the composer", () => {
-  let urls: number;
-  beforeEach(() => {
-    urls = 0;
-    // jsdom has no object URLs; each picture gets its own.
-    URL.createObjectURL = vi.fn(() => `blob:pic-${urls++}`);
-    URL.revokeObjectURL = vi.fn();
-  });
-  const tray = () => screen.queryByRole("list", { name: "Images to send" });
-  const thumbs = () => [...(tray()?.querySelectorAll("img") ?? [])].map((i) => i.getAttribute("alt"));
-
-  it("paste, drop and the attach button each add a thumbnail; Remove takes one away", async () => {
-    page();
-    const box = await field();
-    fireEvent.paste(box, { clipboardData: { files: [png("pasted.png")] } });
-    await waitFor(() => expect(thumbs()).toEqual(["pasted.png"]), SLOW);
-    const dropped = { types: ["Files"], files: [png("dropped.png")] };
-    fireEvent.dragOver(await form(), { dataTransfer: dropped });
-    expect((await form()).querySelector("[data-dropping]")).not.toBeNull();
-    fireEvent.drop(await form(), { dataTransfer: dropped });
-    expect((await form()).querySelector("[data-dropping]")).toBeNull();
-    await waitFor(() => expect(thumbs()).toEqual(["pasted.png", "dropped.png"]), SLOW);
-    expect(screen.getByRole("button", { name: "Add images" })).toBeTruthy();
-    expect((await picker()).accept).toBe("image/png,image/jpeg,image/gif,image/webp");
-    fireEvent.change(await picker(), { target: { files: [png("picked.png")] } });
-    await waitFor(() => expect(thumbs()).toEqual(["pasted.png", "dropped.png", "picked.png"]), SLOW);
-    fireEvent.click(screen.getByRole("button", { name: "Remove dropped.png" }));
-    expect(thumbs()).toEqual(["pasted.png", "picked.png"]);
-    // A paste of text only is the text's: no thumbnail.
-    fireEvent.paste(box, { clipboardData: { files: [] } });
-    expect(thumbs()).toHaveLength(2);
-  });
-
-  it("with only an image, Send is on and sends its name and bytes; the message shows it, and a click opens it larger", async () => {
-    page();
-    await field();
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Send" })).not.toBeNull(), SLOW);
-    expect(sendButton().disabled).toBe(true);
-    fireEvent.change(await picker(), { target: { files: [png("chart.png")] } });
-    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
-    expect(sends[0]!.body).toEqual({ text: "", images: [{ name: "chart.png", data: b64 }] });
-    expect(tray()).toBeNull();
-    const mine = await screen.findByRole("list", { name: "Your images" });
-    const open = within(mine).getByRole("button", { name: "Open chart.png" });
-    expect(within(open).getByRole("img", { name: "chart.png" }).getAttribute("src")).toMatch(/^blob:/);
-    fireEvent.click(open);
-    const dialog = await screen.findByRole("dialog", {}, SLOW);
-    expect(within(dialog).getByRole("heading", { name: "chart.png" })).toBeTruthy();
-    expect(within(dialog).getByRole("img", { name: "chart.png" })).toBeTruthy();
-  });
-
-  it("a message of yours with an image has Copy but no Edit, even when it is the newest", async () => {
-    page();
-    fireEvent.change(await field(), { target: { value: "What is this chart?" } });
-    fireEvent.change(await picker(), { target: { files: [png("chart.png")] } });
-    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
-    fireEvent.click(sendButton());
-    await screen.findByText("This is a build task.", {}, SLOW);
-    expect(screen.getByRole("button", { name: "Copy your message" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-  });
-
-  it("names a file of another type, one over 5 MB and a sixth image, and sends none of them", async () => {
-    page();
-    await field();
-    const pdf = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
-    const files = [...["a", "b", "c", "d", "e"].map((n) => png(`${n}.png`)), png("f.png"), png("big.png", 5 * 1024 * 1024 + 1), pdf];
-    fireEvent.change(await picker(), { target: { files } });
-    const alerts = await screen.findAllByRole("alert", {}, SLOW);
-    expect(alerts.map((a) => a.textContent)).toEqual([
-      "“f.png” can’t be sent: a message takes at most 5 images. Remove it to go on.",
-      "“big.png” can’t be sent: it is larger than 5 MB. Remove it to go on.",
-      "“notes.pdf” can’t be sent: only png, jpeg, gif and webp images can. Remove it to go on.",
-    ]);
-    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
-    expect(sends[0]!.body.images!.map((i: { name: string }) => i.name)).toEqual(["a.png", "b.png", "c.png", "d.png", "e.png"]);
-  });
-
-  it("says in plain words which image the chat did not send, above the reply", async () => {
-    sendBody = { ...sendBody, reply: "One image read.", images_withheld: ["key.png"] };
-    page();
-    await field();
-    fireEvent.change(await picker(), { target: { files: [png("key.png"), png("ok.png")] } });
-    await ask("What are these?");
-    await screen.findByText("One image read.", {}, SLOW);
-    expect(screen.getByText("Not sent to the chat: “key.png”. It looked like it held a password or key, so it stayed here.")).toBeTruthy();
-  });
-
-  it("the Runners transcript shows a stored message's images, read through chat.image", async () => {
-    const base = fetch;
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-      const u = new URL(url, "http://127.0.0.1");
-      if (u.pathname === "/api/v1/chat/transcript") {
-        return json(200, { messages: [{ seq: 0, role: "user", content: "", images: [{ id: "at_1", name: "chart.png", media_type: "image/png", size_bytes: 11 }] }, { seq: 1, role: "assistant", content: "A chart." }] });
-      }
-      if (u.pathname === "/api/v1/chat/image") return json(200, { id: u.searchParams.get("id"), name: "chart.png", media_type: "image/png", size_bytes: 11, data: b64 });
-      return base(url, init);
-    }));
-    render(wrap(createElement(RunnersTab)));
-    const card = await screen.findByRole("region", { name: "Chat" }, SLOW);
-    fireEvent.click((await within(card).findAllByRole("button", { name: "Transcript" }, SLOW))[1]!);
-    const dialog = await screen.findByRole("dialog", {}, SLOW);
-    await within(dialog).findByRole("img", { name: "chart.png" }, SLOW);
-    expect(within(dialog).getByText("A chart.")).toBeTruthy();
-  });
-});
-
 describe("Copy on the page", () => {
   it("each reply and your own message has a Copy button that writes its stored text, without the context line", async () => {
     const writes: string[] = [];
@@ -768,20 +476,20 @@ describe("Regenerate on the newest reply", () => {
     page();
     await ask("First?");
     await screen.findByText("This is a build task.", {}, SLOW);
-    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
+    fake.sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
     await ask("Second?");
     await screen.findByText("Second answer.", {}, SLOW);
     expect(regen()).toHaveLength(1);
     const button = regen()[0] as HTMLButtonElement;
     expect(button.title).toBe("Regenerate");
     expect(button.parentElement).toBe(screen.getAllByRole("button", { name: "Copy reply" }).at(-1)?.closest("span")?.parentElement);
-    sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
+    fake.sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
     fireEvent.click(button);
     await screen.findByText("Better answer.", {}, SLOW);
     expect(screen.queryByText("Second answer.")).toBeNull();
     expect(screen.getAllByText("Second?")).toHaveLength(1);
-    expect(sends.map((x) => x.body.text)).toEqual(["First?", "Second?", "Second?"]);
-    expect(sends[2]?.body.session_id).toBe("cs_1");
+    expect(fake.sends.map((x) => x.body.text)).toEqual(["First?", "Second?", "Second?"]);
+    expect(fake.sends[2]?.body.session_id).toBe("cs_1");
     expect(regen()).toHaveLength(1);
   });
 
@@ -794,17 +502,17 @@ describe("Regenerate on the newest reply", () => {
     fireEvent.click(sendButton());
     await screen.findByText("This is a build task.", {}, SLOW);
     fireEvent.change(await field(), { target: { value: "half typed" } });
-    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "failed", reason: "model_error", detail: "boom" };
+    fake.sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "failed", reason: "model_error", detail: "boom" };
     fireEvent.click(regen()[0]!);
     await screen.findByRole("button", { name: "Try again" }, SLOW);
-    expect(sends).toHaveLength(2);
-    expect(sends[0]!.body).not.toHaveProperty("replace_last_turn");
-    expect(sends[1]!.body).toEqual({ session_id: "cs_1", text: "", images: [{ name: "chart.png", data: b64 }], replace_last_turn: true });
+    expect(fake.sends).toHaveLength(2);
+    expect(fake.sends[0]!.body).not.toHaveProperty("replace_last_turn");
+    expect(fake.sends[1]!.body).toEqual({ session_id: "cs_1", text: "", images: [{ name: "chart.png", data: b64 }], replace_last_turn: true });
     expect((await field()).value).toBe("half typed");
-    sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
+    fake.sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Better answer.", {}, SLOW);
-    expect(sends[2]!.body).toEqual(sends[1]!.body);
+    expect(fake.sends[2]!.body).toEqual(fake.sends[1]!.body);
   });
 
   it("is on the Stopped line too and re-sends the stopped message; it is not shown while an answer is pending", async () => {
@@ -824,7 +532,7 @@ describe("Regenerate on the newest reply", () => {
     await screen.findByText("This is a build task.", {}, SLOW);
     expect(screen.queryByText(/^Stopped\./)).toBeNull();
     expect(screen.getAllByText("Hi")).toHaveLength(1);
-    expect(sends.map((x) => x.body.text)).toEqual(["Hi"]);
+    expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi"]);
   });
 
   it("is not on a reply opened from Recent that follows no message of yours", () => {
@@ -841,7 +549,7 @@ describe("Edit on your newest message", () => {
     page();
     await ask("First?");
     await screen.findByText("This is a build task.", {}, SLOW);
-    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
+    fake.sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
     await ask("Second?");
     await screen.findByText("Second answer.", {}, SLOW);
     expect(edits()).toHaveLength(1);
@@ -859,16 +567,16 @@ describe("Edit on your newest message", () => {
     page();
     await ask("First?");
     await screen.findByText("This is a build task.", {}, SLOW);
-    sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
+    fake.sendBody = { turn_id: "ct_2", session_id: "cs_1", outcome: "answered", reply: "Second answer." };
     await ask("Secnd?");
     await screen.findByText("Second answer.", {}, SLOW);
     fireEvent.click(edits()[0]!);
     await waitFor(async () => expect((await field()).value).toBe("Secnd?"));
-    sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
+    fake.sendBody = { turn_id: "ct_3", session_id: "cs_1", outcome: "answered", reply: "Better answer." };
     await ask("Second?");
     await screen.findByText("Better answer.", {}, SLOW);
-    expect(sends[2]?.body).toEqual({ session_id: "cs_1", text: "Second?", replace_last_turn: true });
-    expect(sends.slice(0, 2).map((x) => x.body)).not.toContainEqual(expect.objectContaining({ replace_last_turn: true }));
+    expect(fake.sends[2]?.body).toEqual({ session_id: "cs_1", text: "Second?", replace_last_turn: true });
+    expect(fake.sends.slice(0, 2).map((x) => x.body)).not.toContainEqual(expect.objectContaining({ replace_last_turn: true }));
     expect(screen.queryByText("Secnd?")).toBeNull();
     expect(screen.queryByText("Second answer.")).toBeNull();
     expect(screen.getAllByText("Second?")).toHaveLength(1);
@@ -897,7 +605,7 @@ describe("Continue your last chat", () => {
   beforeEach(() => {
     transcripts = [];
     limits = [];
-    turns = [{ turn_id: "ct_ok", session_id: "cs_ok", status: "answered", reason: null, preview: "What is this?", created_at: AT, finished_at: AT }];
+    fake.turns = [{ turn_id: "ct_ok", session_id: "cs_ok", status: "answered", reason: null, preview: "What is this?", created_at: AT, finished_at: AT }];
     const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       const u = new URL(url, "http://127.0.0.1");
@@ -936,18 +644,18 @@ describe("Continue your last chat", () => {
     expect(transcripts).toEqual(["cs_ok"]);
     expect((await field()).value).toBe("");
     await ask("And now?");
-    await waitFor(() => expect(sends).toHaveLength(1), SLOW);
-    expect(sends[0]?.body.session_id).toBe("cs_ok");
+    await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
+    expect(fake.sends[0]?.body.session_id).toBe("cs_ok");
   });
 
   it("shows no button without a stored session or when the newest session has no messages", async () => {
-    turns = [];
+    fake.turns = [];
     page();
     await field();
     await waitFor(() => expect(limits).toEqual(["1"]));
     expect(screen.queryByRole("button", { name: "Continue your last chat" })).toBeNull();
     cleanup();
-    turns = [{ turn_id: "ct_x", session_id: "cs_x", status: "failed", reason: "error", preview: null, created_at: AT, finished_at: AT }];
+    fake.turns = [{ turn_id: "ct_x", session_id: "cs_x", status: "failed", reason: "error", preview: null, created_at: AT, finished_at: AT }];
     page();
     await field();
     await waitFor(() => expect(limits).toEqual(["1", "1"]));
@@ -960,7 +668,7 @@ describe("Continue your last chat", () => {
     render(wrap(createElement(ChatPage), client));
     await field();
     expect(screen.getByText("Hi")).toBeTruthy();
-    expect(fetched.filter((f) => /\/chat\/(turns|transcript)/.test(f))).toEqual([]);
+    expect(fake.fetched.filter((f) => /\/chat\/(turns|transcript)/.test(f))).toEqual([]);
   });
 });
 
