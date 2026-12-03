@@ -214,3 +214,47 @@ describe("images in the composer", () => {
   });
 });
 
+
+describe("Escape in the composer", () => {
+  /** A chat.send streaming one text piece and then staying open. */
+  const holdOpen = () => {
+    const base = fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (!String(url).includes("/api/v1/chat/send")) return base(url, init);
+      const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode(`${JSON.stringify({ type: "text", text: "Half an answer" })}\n`)) });
+      return Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } }));
+    }));
+  };
+
+  it("stops a pending answer, keeps the text that arrived and holds the key's default back; an IME's Escape does not", async () => {
+    holdOpen();
+    page();
+    const box = await field();
+    fireEvent.change(box, { target: { value: "Hi" } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    fireEvent.click(sendButton());
+    await screen.findByText("Half an answer", {}, SLOW);
+    fireEvent.keyDown(box, { key: "Escape", isComposing: true });
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+    expect(fireEvent.keyDown(box, { key: "Escape" })).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(), SLOW);
+    expect(screen.getByText("Half an answer")).toBeTruthy();
+    expect(screen.queryByText(/^Stopped\./)).toBeNull();
+  });
+
+  it("with nothing pending leaves the composer's text alone and sends nothing", async () => {
+    page();
+    const box = await field();
+    fireEvent.change(box, { target: { value: "Keep me" } });
+    expect(fireEvent.keyDown(box, { key: "Escape" })).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(box.value).toBe("Keep me");
+    expect(fake.sends).toHaveLength(0);
+  });
+
+  it("is named in the hint line", async () => {
+    page();
+    await field();
+    expect(screen.getByText("Enter sends, Shift+Enter starts a new line. Escape stops an answer.")).toBeTruthy();
+  });
+});
