@@ -5,11 +5,14 @@ import { PHASE_MARKER } from "../../../core/split.js";
 import { type SourceEvent, taskOfferMarker } from "../../../interfaces/source-adapter.js";
 import { scanClean } from "../commands/scan.js";
 import { SYSTEM } from "../support.js";
+import { attachRequestImages, fetchRequestImages } from "../request-images.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 
 type ItemRequested = Extract<SourceEvent, { kind: "item_requested" }>;
 type NewItem = Parameters<Ctx["k"]["d"]["store"]["createWorkItem"]>[0];
+/** The line under `Task created` when an image of the request is not stored on its item. */
+const NOT_ATTACHED = "The image could not be attached.";
 
 /** The reply to an empty top-level mention: nothing to offer as a task. */
 const EMPTY_TEXT = "I couldn't read that.";
@@ -42,13 +45,16 @@ export class IntakeUnit {
     // A top-level chat message: answered in its thread, unless the model read it as a work request, made here.
     const read = e.classify ? await this.answered(e) : "item";
     if (read === "answered") return;
+    // A work request's images: fetched once, now that the model read it as one (a redelivery found its item above).
+    const images = read === "request" ? await fetchRequestImages(this.c, e) : { got: [], missed: false };
+    const named = images.got.length > 0 ? [`Images attached: ${images.got.map((g) => g.file.name).join(", ")}`] : [];
     const { item, created } = await this.c.k.d.store.createWorkItem(
       {
         source: e.source,
         title: e.title,
         requester_id: principal.user_id,
         project: this.c.k.project(),
-        problem: `${e.title}\n\n${e.body}`.trim(),
+        problem: [`${e.title}\n\n${e.body}`.trim(), ...named].join("\n\n"),
         resources: [e.source.link],
       },
       { kind: "user", id: principal.user_id },
@@ -56,9 +62,10 @@ export class IntakeUnit {
     );
     if (created) {
       this.c.k.d.log.info("intake", { work_item_id: item.id });
+      const missed = (await attachRequestImages(this.c, item, images.got, principal.user_id)) || images.missed;
       // A press of "Make this a task" (design 04-gate-commands): one line before the item's status and spec.
       // A top-level message read as a work request (design 04-chat-commands): one line naming the item by ID and title.
-      const line = e.offered ? `Task created: ${e.title}` : read === "request" ? `Task created: \`${item.id}\` ${e.title}` : null;
+      const line = e.offered ? `Task created: ${e.title}` : read === "request" ? `Task created: \`${item.id}\` ${e.title}${missed ? `\n${NOT_ATTACHED}` : ""}` : null;
       if (line !== null) await this.c.unit("outbox").postWithoutItem(e.source, line, `<!-- factory:task-created:${e.source.id} -->`);
       await this.c.unit("outbox").setStatus(item.source, "triaging", null);
       // Edges first, so a claim holds the implement run even before the next coordination tick.

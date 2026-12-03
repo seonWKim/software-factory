@@ -19,8 +19,8 @@ import { SlackSource, slackSourceId } from "../src/impl/source/slack-source.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { config, recordingLog, waitFor } from "./helpers/fakes/config.js";
-import { CHANNEL, FakeSlackApi, FakeSocket, TEAM, eventEnvelope, mention, press } from "./helpers/slack.js";
-import { newStore } from "./helpers/store.js";
+import { CHANNEL, FakeSlackApi, FakeSocket, PNG, TEAM, eventEnvelope, mention, press, slackFile } from "./helpers/slack.js";
+import { newStore, system } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
 
 /** A known secret value: the scanner catches it only as such. */
@@ -73,13 +73,14 @@ async function setup(llm: ScriptedLLM | null) {
     await store.redeemLinkCode(`code-${account}`, { provider: "slack", subject: account });
   }
   await store.claimOwner("github:1" as UserId);
+  const forge = new FakeForge(gh);
   const controller = new ControllerRole({
-    store, sources: [gh, slack], forge: new FakeForge(gh), auth: new OwnerAuth(store), clock, config, log, scanner, ...(llm ? { llm } : {}),
+    store, sources: [gh, slack], forge, auth: new OwnerAuth(store), clock, config, log, scanner, ...(llm ? { llm } : {}),
   });
   const ac = new AbortController();
   const listener = new Listener({ store, source: slack, clock, config, log, owner: "replica-a" });
   running.push({ ac, done: listener.run(ac.signal) });
-  return { store, api, socket, controller, llm: llm ?? new ScriptedLLM([]) };
+  return { store, api, socket, controller, log, forge, llm: llm ?? new ScriptedLLM([]) };
 }
 
 type F = Awaited<ReturnType<typeof setup>>;
@@ -302,5 +303,116 @@ describe("chat intake: the Make this a task button", () => {
     const long = renderComment(`I can't tell.\n${taskOfferMarker("x".repeat(SLACK_VALUE_MAX + 1))}`, { owner: "o", name: "r" }, "U0BOT");
     expect(long.blocks.some((b) => (b as { type: string }).type === "actions")).toBe(false);
     expect(long.text).toContain("too long for a *Make this a task* button");
+  });
+});
+
+describe("chat intake: images pasted in a top-level work request (design 05-slack-intake)", () => {
+  const REQUEST = "I can make this a task: fix the broken header.";
+  const NOT_ATTACHED = "The image could not be attached.";
+  /** A Slack image file whose download gives `bytes` (a png by default). */
+  const image = (f: F, id: string, over: Record<string, unknown> = {}, bytes: Uint8Array = PNG) => {
+    const file = slackFile(id, over);
+    f.api.files.set(String(file.url_private_download), bytes);
+    return file;
+  };
+  const created = (id: string, extra = "") => `Task created: \`${id}\` the header is broken, see the screenshot${extra}`;
+
+  it("a request with a pasted png: one item whose problem holds the text and names the file, the image stored on it, one download, one plain reply", async () => {
+    const f = await setup(new ScriptedLLM([{ kind: "request", text: REQUEST }]));
+    const file = image(f, "F0SHOT");
+    await deliver(f, eventEnvelope(mention(TS, "the header is broken, see the screenshot", { files: [file] })));
+    const [item, ...more] = await items(f);
+    expect(more).toEqual([]);
+    expect(item!.problem).toContain("the header is broken, see the screenshot");
+    expect(item!.problem).toContain("F0SHOT.png");
+    // Stored as an attachment, which the triage run reads as image input (design 02-attachments).
+    const [att, ...others] = await f.store.listAttachments(item!.id);
+    expect(others).toEqual([]);
+    expect(att).toMatchObject({ kind: "image", media_type: "image/png", name: "F0SHOT.png", size_bytes: PNG.length, created_by: "github:1", data: Buffer.from(PNG).toString("base64") });
+    expect(f.api.downloads).toEqual([file.url_private_download]);
+    expect(replies(f).map((m) => m.text)).toEqual([created(item!.id)]);
+    // The URL is all the event and the store hold: no token, and no log line names the URL.
+    expect(JSON.stringify(f.log.lines)).not.toContain(String(file.url_private_download));
+  });
+
+  it("a redelivered request with an image makes no second item, no second reply and no second download", async () => {
+    const f = await setup(new ScriptedLLM([{ kind: "request", text: REQUEST }]));
+    const file = image(f, "F0SHOT");
+    await deliver(f, eventEnvelope(mention(TS, "the header is broken, see the screenshot", { files: [file] }), "Ev0IMG0001"));
+    await deliver(f, eventEnvelope(mention(TS, "the header is broken, see the screenshot", { files: [file] }), "Ev0IMG0002"));
+    const [item, ...more] = await items(f);
+    expect(more).toEqual([]);
+    expect(replies(f).map((m) => m.text)).toEqual([created(item!.id)]);
+    expect(f.api.downloads).toHaveLength(1);
+    expect(await f.store.listAttachments(item!.id)).toHaveLength(1);
+    expect(f.llm.requests).toHaveLength(1);
+  });
+
+  const failures: [string, (f: F) => Record<string, unknown>][] = [
+    ["the download fails", (f) => (f.api.failDownload = "http_500", image(f, "F0FAIL"))],
+    ["the scope is missing", (f) => (f.api.failDownload = "missing_scope", image(f, "F0SCOPE"))],
+    ["the image is not png, jpeg, gif or webp (by its type)", (f) => image(f, "F0HEIC", { mimetype: "image/heic", name: "F0HEIC.heic" })],
+    ["the image's bytes are not png, jpeg, gif or webp", (f) => image(f, "F0FAKE", {}, new TextEncoder().encode("<html>sign in</html>"))],
+    ["the image is over 5 MB (by its size)", (f) => image(f, "F0BIG", { size: 5 * 1024 * 1024 + 1 })],
+    ["the image's bytes are over 5 MB", (f) => image(f, "F0BIG2", {}, new Uint8Array(5 * 1024 * 1024 + 1).fill(1, 8).map((b, i) => (i < 8 ? PNG[i]! : b)))],
+  ];
+  for (const [what, file] of failures) {
+    it(`when ${what}, the item is still made from the text and the one reply says the image could not be attached`, async () => {
+      const f = await setup(new ScriptedLLM([{ kind: "request", text: REQUEST }]));
+      await deliver(f, eventEnvelope(mention(TS, "the header is broken, see the screenshot", { files: [file(f)] })));
+      const [item, ...more] = await items(f);
+      expect(more).toEqual([]);
+      expect(item!.problem).toContain("the header is broken, see the screenshot");
+      expect(await f.store.listAttachments(item!.id)).toEqual([]);
+      expect(replies(f).map((m) => m.text)).toEqual([created(item!.id, `\n${NOT_ATTACHED}`)]);
+    });
+  }
+
+  it("a URL that is not https on a slack.com host is not downloaded: the item is made and the reply says so", async () => {
+    const f = await setup(new ScriptedLLM([{ kind: "request", text: REQUEST }]));
+    const files = [image(f, "F0HTTP", { url_private_download: "http://files.slack.com/a.png" }), image(f, "F0EVIL", { url_private_download: "https://files.slack.com.evil.test/a.png" })];
+    await deliver(f, eventEnvelope(mention(TS, "the header is broken, see the screenshot", { files })));
+    const [item] = await items(f);
+    expect(f.api.downloads).toEqual([]);
+    expect(await f.store.listAttachments(item!.id)).toEqual([]);
+    expect(replies(f).map((m) => m.text)).toEqual([created(item!.id, `\n${NOT_ATTACHED}`)]);
+  });
+
+  it("at most 5 images are downloaded: the sixth is not, and the same reply says an image could not be attached", async () => {
+    const f = await setup(new ScriptedLLM([{ kind: "request", text: REQUEST }]));
+    const files = ["F01", "F02", "F03", "F04", "F05", "F06"].map((id) => image(f, id));
+    await deliver(f, eventEnvelope(mention(TS, "the header is broken, see the screenshot", { files })));
+    const [item] = await items(f);
+    expect(f.api.downloads).toEqual(files.slice(0, 5).map((x) => x.url_private_download));
+    expect((await f.store.listAttachments(item!.id)).map((a) => a.name)).toEqual(["F01.png", "F02.png", "F03.png", "F04.png", "F05.png"]);
+    expect(item!.problem).not.toContain("F06.png");
+    expect(replies(f).map((m) => m.text)).toEqual([created(item!.id, `\n${NOT_ATTACHED}`)]);
+  });
+
+  it("an image with no text gets 'I couldn't read that.': no item and no download", async () => {
+    const f = await setup(new ScriptedLLM([{ kind: "request", text: "never asked" }]));
+    await deliver(f, eventEnvelope(mention(TS, "", { files: [image(f, "F0ONLY")] })));
+    expect(f.llm.requests).toHaveLength(0);
+    expect(await onlyReply(f)).toEqual({ text: "I couldn't read that.", buttons: [] });
+    expect(f.api.downloads).toEqual([]);
+  });
+
+  it("a chat answer with an image downloads nothing", async () => {
+    const f = await setup(new ScriptedLLM([{ kind: "chat", text: "That header is the dashboard's." }]));
+    await deliver(f, eventEnvelope(mention(TS, "whose header is this?", { files: [image(f, "F0ASK")] })));
+    expect(await items(f)).toEqual([]);
+    expect(f.api.downloads).toEqual([]);
+  });
+
+  it("when the item with an image merges, its thread gets the existing merge notice", async () => {
+    const f = await setup(new ScriptedLLM([{ kind: "request", text: REQUEST }]));
+    await deliver(f, eventEnvelope(mention(TS, "the header is broken, see the screenshot", { files: [image(f, "F0SHOT")] })));
+    const [item] = await items(f);
+    await f.store.transition({ id: item!.id, expected_version: item!.version, actor: system, reason: "test_seed", patch: { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", change_ref: "42" } });
+    f.forge.queue.push({ kind: "change_merged", change_ref: "42", head_branch: `factory/${item!.id}`, merge_sha: "m42", merger: { provider: "github", subject: "1" } });
+    await f.controller.tickIntake();
+    await f.controller.tickRuns();
+    expect(await f.store.getWorkItem(item!.id)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
+    await waitFor(async () => f.api.thread(TS).some((m) => (m.text ?? "").startsWith("Status: *done*")), "merge notice");
   });
 });

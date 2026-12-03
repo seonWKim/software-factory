@@ -13,7 +13,7 @@ import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm
 import type { Secret, SecretName } from "../src/interfaces/secret-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { HttpSlackApi, SLACK_BOT_TOKEN, type FetchFn } from "../src/impl/source/slack-api.js";
+import { HttpSlackApi, SLACK_BOT_TOKEN, type DownloadFn, type FetchFn } from "../src/impl/source/slack-api.js";
 import { ACTION_MAKE_TASK, cutNote, escapeSlack, proposalButtons, renderSpecMessage, toMrkdwn } from "../src/impl/source/slack-format.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { TOP_LEVEL_FACT } from "../src/core/interpret.js";
@@ -32,7 +32,7 @@ import { UNLINKED } from "../src/impl/source/slack-commands.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { config, issueRef, recordingLog, triageSpec, waitFor } from "./helpers/fakes/config.js";
-import { BOT, CHANNEL, FakeSlackApi, FakeSocket, OTHER_CHANNEL, TEAM, eventEnvelope, mention, message, modalPress, press, submission } from "./helpers/slack.js";
+import { BOT, CHANNEL, FakeSlackApi, FakeSocket, OTHER_CHANNEL, PNG, TEAM, eventEnvelope, mention, message, modalPress, press, slackFile, submission } from "./helpers/slack.js";
 import { itemModal } from "../src/impl/source/slack-modals.js";
 import { PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
@@ -984,6 +984,41 @@ describe("slack source: 👀 on a command", () => {
     await expect(api.react(CHANNEL, "1800000023.000200", "eyes")).rejects.toThrow("slack reactions.add failed: missing_scope");
     error = null;
     await api.react(CHANNEL, "1800000023.000200", "eyes");
+  });
+
+  it("HttpSlackApi.downloadFile GETs only an https slack.com URL, with the bot token in the header only", async () => {
+    const requests: { url: string; method: string; auth: string }[] = [];
+    let type = "image/png";
+    const download: DownloadFn = async (url, init) => {
+      requests.push({ url, method: init.method, auth: init.headers.authorization ?? "" });
+      return { status: 200, headers: { get: (h) => (h === "content-type" ? type : null) }, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+    };
+    const noFetch: FetchFn = async () => { throw new Error("no Web API call"); };
+    const api = new HttpSlackApi({ get: async (name) => (name === SLACK_BOT_TOKEN ? fakeSecret(name, "test-bot-value") : null) }, noFetch, undefined, undefined, download);
+    const url = "https://files.slack.com/files-pri/T0TEAM-F0A/download/a.png";
+    expect([...(await api.downloadFile(url, 10))]).toEqual([1, 2, 3]);
+    expect(requests).toEqual([{ url, method: "GET", auth: "Bearer test-bot-value" }]);
+    for (const bad of ["http://files.slack.com/a.png", "https://files.slack.com.evil.test/a.png", "https://evil.test/files.slack.com/a.png", "https://files.slack.com@evil.test/a.png", "not a url"]) {
+      await expect(api.downloadFile(bad, 10)).rejects.toThrow("slack files.download failed: bad_url");
+    }
+    await expect(api.downloadFile(url, 2)).rejects.toThrow("slack files.download failed: too_large");
+    // Without files:read Slack answers with its sign-in page.
+    type = "text/html; charset=utf-8";
+    await expect(api.downloadFile(url, 10)).rejects.toThrow("slack files.download failed: not_a_file");
+    expect(requests).toHaveLength(3);
+  });
+
+  it("a top-level mention carries its image files, with no token; a reply in a thread carries none", async () => {
+    const s = new SlackSource({
+      api: new FakeSlackApi(), connect: (() => { throw new Error("not used"); }) as never, channels: [CHANNEL], scanner: { scan: async () => ({ clean: true }) } as never,
+      store: { getWorkItemBySource: async () => null } as never, auth: {} as never, repo: { owner: "o", name: "r" }, log: recordingLog(),
+    });
+    const me = { team_id: TEAM, user_id: BOT };
+    const files = [slackFile("F0A"), { id: "F0DOC", name: "notes.pdf", mimetype: "application/pdf", url_private: "https://files.slack.com/x.pdf" }];
+    const top = await s.toEvent(eventEnvelope(mention("1800000024.000100", "fix this", { files })), me);
+    expect(top?.event).toMatchObject({ kind: "item_requested", classify: true, files: [{ id: "F0A", name: "F0A.png", mimetype: "image/png", size: PNG.length, url: slackFile("F0A").url_private_download }] });
+    const none = await s.toEvent(eventEnvelope(mention("1800000024.000200", "fix this")), me);
+    expect(none?.event).not.toHaveProperty("files");
   });
 });
 
