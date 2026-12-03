@@ -828,9 +828,8 @@ describe("Regenerate on the newest reply", () => {
   });
 
   it("is not on a reply opened from Recent that follows no message of yours", () => {
-    const source = readFileSync("web/src/views/chat-page.tsx", "utf8");
-    expect(source).toContain("mineBefore(at) !== undefined");
-    expect(source).toContain('return m?.who === "you" ? m : undefined;');
+    expect(readFileSync("web/src/views/chat-page.tsx", "utf8")).toContain("mineBefore(at) !== undefined");
+    expect(readFileSync("web/src/views/chat-conversation.ts", "utf8")).toContain('return m?.who === "you" ? m : undefined;');
   });
 });
 
@@ -965,7 +964,7 @@ describe("Continue your last chat", () => {
 });
 
 describe("the typed client only", () => {
-  const sources = ["web/src/views/chat-page.tsx", "web/src/views/chat-card.tsx"].map((f) => readFileSync(f, "utf8"));
+  const sources = ["web/src/views/chat-conversation.ts", "web/src/views/chat-card.tsx"].map((f) => readFileSync(f, "utf8"));
   it("calls no fetch of its own and reads and writes through the generated client", () => {
     for (const source of sources) {
       expect(source).not.toMatch(/\bfetch\(/);
@@ -977,10 +976,12 @@ describe("the typed client only", () => {
   });
 
   it("the Chat page sends through chatSendStream and writes no fetch, no phase poll", () => {
-    const source = readFileSync("web/src/views/chat-page.tsx", "utf8");
-    expect(source).not.toMatch(/\bfetch\b/);
-    expect(source).toContain("chatSendStream");
-    expect(source).not.toMatch(/PHASE_POLL_MS|refetchInterval|"phase"/);
+    for (const f of ["web/src/views/chat-page.tsx", "web/src/views/chat-conversation.ts", "web/src/views/chat-parts.tsx"]) {
+      const source = readFileSync(f, "utf8");
+      expect(source).not.toMatch(/\bfetch\b/);
+      expect(source).not.toMatch(/PHASE_POLL_MS|refetchInterval|"phase"/);
+    }
+    expect(readFileSync("web/src/views/chat-conversation.ts", "utf8")).toContain("chatSendStream");
   });
 
   it("names no ID field in its texts", () => {
