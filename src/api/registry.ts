@@ -46,12 +46,16 @@ export interface TextStream {
 }
 
 const STREAMED: unique symbol = Symbol("streamed");
-/** A run that streams: the registry starts it at once, sends its text as `text` events and its answer as the `done` event. */
+/**
+ * A run that streams: the registry starts it at once, sends its text as `text` events and its answer as the `done`
+ * event. `signal` is the request's: it aborts when the reader stops before the done event (the server's response
+ * closed unfinished), so the run can stop its work and still answer.
+ */
 export interface Streamed<O> {
   [STREAMED]: true;
-  run(text: TextStream): Promise<O | Refusal>;
+  run(text: TextStream, signal: AbortSignal): Promise<O | Refusal>;
 }
-export const streamed = <O>(run: (text: TextStream) => Promise<O | Refusal>): Streamed<O> => ({ [STREAMED]: true, run });
+export const streamed = <O>(run: (text: TextStream, signal: AbortSignal) => Promise<O | Refusal>): Streamed<O> => ({ [STREAMED]: true, run });
 const isStreamed = (v: unknown): v is Streamed<unknown> => typeof v === "object" && v !== null && STREAMED in v;
 
 /**
@@ -206,17 +210,23 @@ async function serve(m: Match, d: ServerDeps, raw: unknown, w: Pick<Withholder, 
   return out.ok ? { status: c.status ?? 200, value: out.value } : { status: 500, value: { error: `The capability's answer does not match its schema: ${out.error}` } };
 }
 
-/** A queue of events read as an async iterable: pushed as they come, read in order, buffered until read. */
-function eventQueue<T>(): { push(e: T): void; end(): void; events: AsyncIterable<T> } {
+/**
+ * A queue of events read as an async iterable: pushed as they come, read in order, buffered until read. The reader's
+ * `return` (it stops reading) calls `stopped` at once, even while a read waits, and ends the reads; later pushes are dropped.
+ */
+function eventQueue<T>(stopped: () => void): { push(e: T): void; end(): void; events: AsyncIterable<T> } {
   const items: T[] = [];
   let ended = false;
+  let closed = false;
   let wake: (() => void) | null = null;
   const poke = () => {
     wake?.();
     wake = null;
   };
+  const done = (): IteratorResult<T> => ({ done: true, value: undefined });
   return {
     push: (e) => {
+      if (closed) return;
       items.push(e);
       poke();
     },
@@ -225,13 +235,23 @@ function eventQueue<T>(): { push(e: T): void; end(): void; events: AsyncIterable
       poke();
     },
     events: {
-      async *[Symbol.asyncIterator]() {
-        for (;;) {
-          if (items.length > 0) yield items.shift()!;
-          else if (ended) return;
-          else await new Promise<void>((r) => (wake = r));
-        }
-      },
+      [Symbol.asyncIterator]: () => ({
+        next: async () => {
+          for (;;) {
+            if (closed) return done();
+            if (items.length > 0) return { done: false, value: items.shift()! };
+            if (ended) return done();
+            await new Promise<void>((r) => (wake = r));
+          }
+        },
+        return: async () => {
+          if (!closed && !ended) stopped();
+          closed = true;
+          items.length = 0;
+          poke();
+          return done();
+        },
+      }),
     },
   };
 }
@@ -280,17 +300,19 @@ function textStream(w: Pick<Withholder, "plain">, push: (e: StreamEvent) => void
 }
 
 /**
- * A streamed run's events: started at once, so the run goes to its end whether or not anyone reads them (a client
- * that disconnects stops nothing). Its text, then one done event: the answer checked and withheld by the output
- * schema as a JSON answer is, or a refusal's or a thrown error's text.
+ * A streamed run's events: started at once, with the request's signal. A reader that stops before the done event (its
+ * iterator's return: the server's response closed unfinished) aborts that signal; the run still goes to its end, which
+ * the signal may make sooner, and nobody reads its answer. Its text, then one done event: the answer checked and
+ * withheld by the output schema as a JSON answer is, or a refusal's or a thrown error's text.
  */
 function eventsOf(c: Declared, s: Streamed<unknown>, w: Pick<Withholder, "plain">, text: (v: string) => Promise<string>): AsyncIterable<StreamEvent> {
-  const q = eventQueue<StreamEvent>();
+  const request = new AbortController();
+  const q = eventQueue<StreamEvent>(() => request.abort());
   const t = textStream(w, q.push);
   void (async () => {
     let done: StreamEvent;
     try {
-      const result = await s.run(t);
+      const result = await s.run(t, request.signal);
       await t.end();
       if (isRefusal(result)) done = { type: "done", error: await text(result.error) };
       else {

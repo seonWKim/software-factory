@@ -9,7 +9,8 @@
 // JSON API under /api/v1 (read-routes.ts and api.ts; errors as JSON) and the app under /app (app.ts; its own CSP,
 // errors as text). A new route edits write-routes.ts or read-routes.ts, not this file.
 // A streamed answer (ApiResult.stream, chat.send with stream: true) is sent as newline-delimited JSON
-// (application/x-ndjson), each event as it is produced; a socket closed meanwhile stops only the sending.
+// (application/x-ndjson), each event as it is produced; a response closed before it finished stops reading the
+// events, which aborts the signal of that request's streamed run (chat.send stops its turn, design 04-chat-agent).
 
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -89,12 +90,27 @@ function json(status: number, value: unknown): UiResponse {
   return { status, headers: { "content-type": "application/json; charset=utf-8", ...SECURITY_HEADERS }, body: `${JSON.stringify(value)}\n` };
 }
 
-/** A streamed answer: one JSON line per event, sent as each is produced. */
+/**
+ * A streamed answer: one JSON line per event, sent as each is produced. Its iterator's return reaches the events'
+ * return at once, even while a read waits (a generator would hold it until the next event).
+ */
 function ndjson(status: number, events: AsyncIterable<unknown>): UiResponse {
-  async function* lines() {
-    for await (const e of events) yield `${JSON.stringify(e)}\n`;
-  }
-  return { status, headers: { "content-type": "application/x-ndjson; charset=utf-8", ...SECURITY_HEADERS }, body: "", stream: lines() };
+  const lines: AsyncIterable<string> = {
+    [Symbol.asyncIterator]: () => {
+      const it = events[Symbol.asyncIterator]();
+      return {
+        next: async () => {
+          const r = await it.next();
+          return r.done ? { done: true, value: undefined } : { done: false, value: `${JSON.stringify(r.value)}\n` };
+        },
+        return: async () => {
+          await it.return?.();
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  };
+  return { status, headers: { "content-type": "application/x-ndjson; charset=utf-8", ...SECURITY_HEADERS }, body: "", stream: lines };
 }
 
 function error(status: number, message: string, extra: Record<string, string> = {}): UiResponse {
@@ -249,13 +265,18 @@ function send(res: ServerResponse, head: boolean, r: UiResponse): void {
 }
 
 /**
- * A streamed answer on the wire, with no content-length: each line written as it comes. The lines are read to their
- * end even after the client closed the socket, so the run behind them is never left waiting on a reader.
+ * A streamed answer on the wire, with no content-length: each line written as it comes. A response closed before it
+ * finished (the client disconnected, the page's Stop) stops reading the lines at once: their iterator's return aborts
+ * the signal of the request's streamed run.
  */
 async function sendStream(res: ServerResponse, lines: AsyncIterable<string>, r: UiResponse): Promise<void> {
   res.writeHead(r.status, r.headers);
+  const it = lines[Symbol.asyncIterator]();
+  res.once("close", () => {
+    if (!res.writableFinished) void it.return?.();
+  });
   try {
-    for await (const line of lines) if (!res.destroyed) res.write(line);
+    for (let line = await it.next(); !line.done; line = await it.next()) if (!res.destroyed) res.write(line.value);
   } catch (err) {
     console.error(`ui: stream failed: ${err instanceof Error ? err.message : String(err)}`);
   }
