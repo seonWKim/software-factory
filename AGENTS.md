@@ -4,9 +4,17 @@ A software factory for one owner: a set of agents that takes work items (GitHub 
 
 ## North star
 
-The best self-evolving software factory for one person.
+A self-evolving personal factory for one person. It:
 
-Weigh every change against it: does it make the factory better at building software for its one owner, or better at improving itself? When two choices are otherwise equal, pick the one that serves this.
+- **follows its owner's everyday life**: calendar, tasks, notes, conversations;
+- **keeps improving how they work**: their process, not only its own code;
+- **gives them useful tools**: computer use, the browser, integrations;
+- **does it through a slick experience**: recording their day takes almost no effort, and what needs them comes to them;
+- **reads the contexts its owner points it at**: user-defined context folders such as a knowledge base, chosen in config.
+
+It builds and improves itself to do all of this better.
+
+Weigh every change against it: does it make the factory better at following and helping its one owner, nicer to use, or better at improving itself? When two choices are otherwise equal, pick the one that serves this.
 
 ## Where things are
 
