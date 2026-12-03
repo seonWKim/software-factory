@@ -70,6 +70,25 @@ describe("check:responsive page-scroll", () => {
   });
 });
 
+describe("check:responsive window-scroll", () => {
+  const windowScroll = (scrollHeight: number) => {
+    pageWith({ scrollWidth: 334, clientWidth: 334 });
+    (document.documentElement as unknown as { scrollHeight: number }).scrollHeight = scrollHeight;
+    return checkLayout(LIMITS).failures.filter((x) => x.rule === "window-scroll");
+  };
+
+  it("fails when the document is taller than the window (Health > Cost, issue #960)", () => {
+    const f = windowScroll(1853);
+    expect(f).toHaveLength(1);
+    expect(f[0]!.detail).toContain("1853");
+    expect(f[0]!.detail).toContain("844");
+  });
+
+  it("passes when the document is the window's height", () => {
+    expect(windowScroll(844)).toEqual([]);
+  });
+});
+
 describe("check:responsive small-target", () => {
   const fits = { scrollWidth: 334, clientWidth: 334 };
   const small = (elements: unknown[]) => {

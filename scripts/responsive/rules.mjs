@@ -25,6 +25,10 @@
 //                   text count too. An input inside a <label> is measured by the label's box, which clicks it (the
 //                   Checkbox's 16px box sits in a 32px label).
 //   unreachable     the page is taller than the viewport but html or body hides vertical overflow.
+//   window-scroll   the window scrolls: documentElement.scrollHeight > the viewport height. The app is a window-high
+//                   shell (h-dvh) whose [data-scroll-root] content column scrolls, so the window never does; an
+//                   absolutely positioned box with no positioned ancestor (Health > Cost's sr-only bar labels, issue
+//                   #960) made the document 1167px tall at 1440x900 and moved the whole app up past its end.
 //   panel-collapsed an open dialog's or popover's body ([data-panel-body], [data-dialog-body]) is under
 //                   `minPanelBodyPx` (60px) tall while its content is taller: Safari and the cmux browser drew the
 //                   calendar event popover's body 24px tall under a scrollbar (owner #92) when it grew from a zero
@@ -212,6 +216,9 @@ export function checkLayout(limits) {
     const oy = style(el).overflowY;
     if (sh > H + 1 && (oy === "hidden" || oy === "clip")) fail("unreachable", el, `content ${sh}px tall in a ${H}px viewport with overflow-y:${oy}`);
   }
+
+  // window-scroll
+  if (sh > H + 1) fail("window-scroll", document.documentElement, `document scrollHeight ${sh}px > viewport ${H}px: the window scrolls, not the content column`);
 
   const chWidth = new Map();
   const ch = (el) => {

@@ -105,3 +105,12 @@
     touch-action: pan-x pan-y pinch-zoom;
   }
 }
+
+/* The page background is the bg token in both themes (design 09-brand-and-tokens), so any overflow past the window-high
+   shell shows bg, never the browser's white canvas (issue 960). */
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+  }
+}
