@@ -16,8 +16,9 @@
 // that zone, so a test that passes only in the machine's zone fails before merge; absent, no TZ is set.
 // Install and checks run on the project's Node major (.nvmrc, else package.json engines; node-version.ts); a project
 // whose Node is not installed fails the run with checks_env rather than checking on another Node. A project naming a
-// JDK major (.java-version, else the root Gradle toolchain; jdk-version.ts) fails the run with checks_env when the
-// worker's JDK has another major or there is none, rather than checking on another JDK.
+// JDK major (the root .java-version, else the Gradle toolchain of the shallowest build file naming one, in any folder;
+// jdk-version.ts) fails the run with checks_env when the worker's JDK has another major or there is none, or when two
+// build files name different majors, rather than checking on another JDK.
 
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity } from "../../support.js";
 import type { Worker } from "../../runner.js";
