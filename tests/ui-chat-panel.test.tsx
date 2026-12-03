@@ -98,11 +98,12 @@ describe("Copy in the chat panel", () => {
   });
 
   it("adds no fetch of its own and reads and writes through the generated client", () => {
-    for (const f of ["web/src/views/chat-page.tsx", "web/src/views/chat-card.tsx"]) {
+    for (const f of ["web/src/views/chat-conversation.ts", "web/src/views/chat-card.tsx"]) {
       const source = readFileSync(f, "utf8");
       expect(source).not.toMatch(/\bfetch\(/);
       expect(source).toContain('from "../api/generated.js"');
     }
+    for (const f of ["web/src/views/chat-page.tsx", "web/src/views/chat-parts.tsx"]) expect(readFileSync(f, "utf8")).not.toMatch(/\bfetch\(/);
   });
 });
 
@@ -175,7 +176,7 @@ describe("New chat", () => {
 
   it("keeps the context-line rule in one place", () => {
     const rule = "(?:Open page|About item)";
-    for (const f of ["src/api/capabilities/chat.ts", "web/src/views/chat-card.tsx", "web/src/views/chat-page.tsx"]) {
+    for (const f of ["src/api/capabilities/chat.ts", "web/src/views/chat-card.tsx", "web/src/views/chat-page.tsx", "web/src/views/chat-conversation.ts", "web/src/views/chat-parts.tsx"]) {
       expect(readFileSync(f, "utf8")).not.toContain(rule);
     }
     expect(readFileSync("src/shared/chat-context.ts", "utf8")).toContain(rule);
@@ -183,7 +184,7 @@ describe("New chat", () => {
   });
 
   it("leaves the Chat Card's key and limit alone; the page reads chat.turns with limit 1 only", () => {
-    const page = readFileSync("web/src/views/chat-page.tsx", "utf8");
+    const page = readFileSync("web/src/views/chat-conversation.ts", "utf8");
     expect(page.match(/chatTurns\(/g)).toHaveLength(1);
     expect(page).toContain("chatTurns({ limit: 1 })");
     expect(page).not.toMatch(/"phase"/);

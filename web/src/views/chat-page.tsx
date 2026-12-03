@@ -1,136 +1,27 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Pencil, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { API, type Session, useApi } from "../api.js";
-import { chatSendStream, chatTranscript, chatTurns, itemsList } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
-import { CopyIcon, useCopy } from "../components/ui/copy.js";
-import { Markdown } from "../components/ui/markdown.js";
+import { CopyIcon } from "../components/ui/copy.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
-import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
-import { withoutContext } from "../../../src/shared/chat-context.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
-import { ReplyTable, reasonWords, replyParts } from "./chat-card.js";
 import { ChatDecision, ModeBadge } from "./chat-decision.js";
-import { AttachImages, ComposerTray, type SentImage, SentImages, pastedImages, useComposerImages, useImageDrop } from "./chat-images.js";
+import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
+import { AttachImages, ComposerTray, SentImages, pastedImages, useComposerImages, useImageDrop } from "./chat-images.js";
+import { ChatReply, CopyConversation, EXAMPLES, Elapsed } from "./chat-parts.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
 // it. It reads and writes through the generated typed client (web/src/api/generated.ts) only.
-
-/**
- * One message: yours (its images, the error of its send, if it failed, and `replace` when it was sent by Edit or Regenerate to replace
- * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
- * A `partial` reply is the text that had streamed when a send broke or ended without an answer; that send's error row sits beneath it.
- */
-type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true } | { id: number; who: "chat"; text: string; note?: string; partial?: true };
-
-interface Conversation {
-  said: Said[];
-  sessionId?: string;
-  /** The unsent composer text, kept across a visit to another page. Pictures are not kept. */
-  draft?: string;
-  /** The send on its way: its AbortController (Stop), when it started (the elapsed line) and the reply text that has arrived. */
-  pending?: { controller: AbortController; startedAt: number; text: string } | undefined;
-  /** Edit: your message whose text is in the composer, and whether its Send replaces the server's newest turn. */
-  editing?: { id: number; replace: boolean } | undefined;
-}
-
-const EMPTY: Conversation = { said: [] };
-// Kept in the query cache, not in the page: going to another page and back keeps the conversation and its session, and a
-// send that finishes while the page is away still lands. A reload starts empty; Continue your last chat refills it.
-const KEY = ["chat", "conversation"] as const;
-// The newest session, read once while the page is empty (design 09-dashboard-chat decision 1).
-const LAST = ["chat", "last"] as const;
-
-/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line. */
-const restored = (messages: readonly Record<string, unknown>[]): Said[] =>
-  messages.flatMap((m): Said[] => {
-    if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") return [];
-    const text = m.role === "user" ? withoutContext(m.content) : m.content;
-    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text }];
-  }).map((m, i) => ({ ...m, id: i + 1 }));
-
-/** The conversation as Markdown: your messages after a bold You label, replies as their text, a blank line between. No images, no failed send, no pending answer. */
-const conversationMarkdown = (said: readonly Said[]): string =>
-  said
-    .filter((m) => m.text !== "" && !(m.who === "you" && m.error !== undefined))
-    .map((m) => (m.who === "you" ? `**${t("chat.you")}:** ${m.text}` : m.text))
-    .join("\n\n");
-
-/** Copy conversation: a ghost Button that copies the cached messages; "Copied" shows beside it for 1.5 s, as the Copy icon does. */
-function CopyConversation({ said }: { said: readonly Said[] }) {
-  const { done, copy } = useCopy(conversationMarkdown(said));
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Button type="button" variant="ghost" onClick={copy}>{t("chat.copyConversation")}</Button>
-      <span aria-live="polite" className="text-xs text-text-2">{done ? t("copy.done") : ""}</span>
-    </span>
-  );
-}
-
-/** The example questions of the empty page; one click puts the question in the composer. */
-const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost"];
 
 /** The composer grows from one line up to this many, then scrolls. */
 const MAX_LINES = 8;
 
 /** Within this many pixels of the end, the column counts as read to the end and follows new messages. */
 const NEAR_END = 80;
-
-/** A reply as readable markdown: paragraphs, lists and code blocks in Markdown, a pipe table as a DataTable. */
-function ChatReply({ text, note, regenerate }: { text: string; note?: string | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {
-  const groups: ({ kind: "md"; text: string } | { kind: "table"; rows: string[][] })[] = [];
-  for (const p of replyParts(text)) {
-    if (p.kind === "table") {
-      groups.push({ kind: "table", rows: p.rows });
-      continue;
-    }
-    const md = p.kind === "code" ? `\`\`\`\n${p.text}\n\`\`\`` : p.text;
-    const last = groups.at(-1);
-    if (last?.kind === "md") last.text += `\n\n${md}`;
-    else groups.push({ kind: "md", text: md });
-  }
-  return (
-    <div className="min-w-0 space-y-3">
-      {note !== undefined && <p data-raw className="text-sm text-text-2 wrap-anywhere">{note}</p>}
-      {groups.map((g, i) => (g.kind === "md" ? <Markdown key={i} text={g.text} /> : <ReplyTable key={i} rows={g.rows} />))}
-      <ButtonRow>
-        <CopyIcon value={text} what={t("chat.copyReply")} />
-        {regenerate && (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.regenerate")} title={t("chat.regenerate")} disabled={regenerate.disabled} onClick={regenerate.onClick}>
-            <RotateCw aria-hidden className="size-4" />
-          </Button>
-        )}
-      </ButtonRow>
-    </div>
-  );
-}
-
-/** The names of the images a scan kept from the chat, as one plain sentence; undefined when none was. */
-const withheldNote = (names: readonly string[] | undefined): string | undefined =>
-  names?.length ? t("chat.imagesWithheld", { names: names.map((n) => `“${n}”`).join(", ") }) : undefined;
-
-/** Seconds of waiting before the elapsed count shows. */
-const ELAPSED_AFTER_S = 5;
-
-/**
- * Beside Stop: "Answering…" until the first reply text arrives, then "Writing the answer…"; from 5 s on with "N s" after
- * it, counted once a second. Plain text, no live role.
- */
-function Elapsed({ startedAt, writing }: { startedAt: number; writing: boolean }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
-  const [before, after] = writing ? (["chat.phase.writing", "chat.phase.writingFor"] as const) : (["chat.sending", "chat.sendingFor"] as const);
-  return <p className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t(before) : t(after, { seconds })}</p>;
-}
 
 /** The item a message is about (`/app/chat?item=<id>`), or null. */
 const itemOf = (): string | null => new URLSearchParams(location.search).get("item");
@@ -140,54 +31,36 @@ const itemOf = (): string | null => new URLSearchParams(location.search).get("it
  * the right, replies (and a failed send's error with Try again) as plain text on the left; the composer stays at the bottom while the conversation scrolls.
  */
 export function ChatPage() {
-  const client = useQueryClient();
   const session = useApi<Session>(API.session, false);
   const token = session.data?.csrf_token;
-  // Its query function hands back what is cached, so a refresh (r) keeps the conversation.
-  const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => client.getQueryData<Conversation>(KEY) ?? EMPTY, initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
-  const update = (f: (c: Conversation) => Conversation) => client.setQueryData<Conversation>(KEY, (c) => f(c ?? EMPTY));
-  // The newest session, read once when the page opens empty; none is read while the conversation holds messages.
-  const last = useQuery({
-    queryKey: LAST,
-    queryFn: async () => (await chatTurns({ limit: 1 })).turns[0] ?? null,
-    enabled: chat.said.length === 0,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-  });
-  const lastTurn = last.data;
-  // A turn whose session has no question in words (no preview) has no messages to continue.
-  const continuable = typeof lastTurn?.session_id === "string" && typeof lastTurn.preview === "string";
-  const [continuing, setContinuing] = useState<"reading" | "failed" | null>(null);
-  const continueLast = async () => {
-    if (!continuable) return;
-    setContinuing("reading");
-    try {
-      const said = restored((await chatTranscript({ session_id: String(lastTurn.session_id) })).messages);
-      // Only while the page is still empty: a message typed and sent meanwhile keeps its place.
-      update((c) => (c.said.length === 0 && said.length > 0 ? { ...c, said, sessionId: String(lastTurn.session_id) } : c));
-      setContinuing(null);
-    } catch {
-      setContinuing("failed");
-    }
-  };
-  const text = chat.draft ?? "";
-  const setText = (draft: string) => update((c) => ({ ...c, draft }));
   // The query cache tells its observers a tick late, so the textarea is not given `value`: a controlled field that renders
   // a tick after the keystroke loses its caret. The field keeps what is typed; the cached draft is written beside it and
   // written back to the field only when it did not come from typing (a visit's return, an example, Send, New chat).
   const typed = useRef<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const follow = useRef(true);
+  const itemId = itemOf();
+  const composer = useComposerImages();
+  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate } = useChatConversation({
+    token,
+    itemId,
+    onSend: () => {
+      follow.current = true;
+    },
+    onReset: () => {
+      typed.current = null;
+      for (const i of composer.images) composer.remove(i.key);
+    },
+  });
+  const text = chat.draft ?? "";
+  const setText = (draft: string) => update((c) => ({ ...c, draft }));
   const putText = (draft: string) => {
     typed.current = null;
     setText(draft);
   };
-  const field = useRef<HTMLTextAreaElement>(null);
-  const follow = useRef(true);
   // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
   const [missed, setMissed] = useState(false);
-  const itemId = itemOf();
   const hint = useId();
-  const composer = useComposerImages();
   const drop = useImageDrop(composer.add);
 
   // The app's content column scrolls (App.tsx `data-scroll-root`): follow new messages only while it is read to its end.
@@ -236,114 +109,10 @@ export function ChatPage() {
   }, [text]);
 
   /**
-   * Sends `message` and its `images` (a new one, or the failed message `retry` again) and adds the reply or the error
-   * under it. With `edit`, `retry` is your newest message: `message` replaces it, everything after it is dropped, and
-   * chat.send replaces the server's newest turn when `edit.replace` is set (or a failed Edit's Try again).
-   */
-  const send = async (message: string, images: SentImage[], retry?: number, edit?: { replace: boolean }) => {
-    const cached = client.getQueryData<Conversation>(KEY);
-    if ((message === "" && images.length === 0) || token === undefined || cached?.pending) return;
-    const at = retry === undefined ? -1 : (cached?.said ?? []).findIndex((m) => m.id === retry && m.who === "you");
-    if (edit && at < 0) return;
-    const before = cached?.said[at];
-    const replace = edit?.replace ?? (before?.who === "you" && before.replace === true);
-    const id = retry ?? Date.now();
-    follow.current = true;
-    client.removeQueries({ queryKey: LAST, exact: true });
-    const controller = new AbortController();
-    const { signal } = controller;
-    // Stop ended this send: nothing of it lands any more, and a newer send owns the conversation.
-    const settle = (f: (c: Conversation) => Conversation) => {
-      if (!signal.aborted) update((c) => ({ ...f(c), pending: undefined }));
-    };
-    update((c) => ({
-      ...c,
-      // A new message or an Edit empties the draft in the same update; a retry leaves what is being typed.
-      ...((retry === undefined || edit) && { draft: "", editing: undefined }),
-      pending: { controller, startedAt: Date.now(), text: "" },
-      said: retry === undefined
-        ? [...c.said, { id, who: "you", text: message, ...(images.length > 0 && { images }) }]
-        : edit
-          ? [...c.said.slice(0, at), { id, who: "you", text: message, ...(replace && { replace: true }) }]
-          : c.said.map((m) => (m.id === retry && m.who === "you" ? { id, who: "you", text: m.text, ...(m.images && { images: m.images }), ...(m.replace && { replace: true }) } : m)),
-    }));
-    const fail = (error: string, needsCredential = false) =>
-      settle((c) => ({ ...c, said: c.said.map((m) => (m.id === id && m.who === "you" ? { ...m, error, ...(needsCredential && { needsCredential: true as const }) } : m)) }));
-    // A broken or unfinished stream keeps the text that arrived as a reply; the error row then sits beneath it.
-    const failKeeping = (error: string) => {
-      const kept = client.getQueryData<Conversation>(KEY)?.pending?.text ?? "";
-      if (kept === "" || signal.aborted) return fail(error);
-      settle((c) => ({
-        ...c,
-        said: [...c.said.map((m) => (m.id === id && m.who === "you" ? { ...m, error } : m)), { id: Date.now() + 0.75, who: "chat", text: kept, partial: true }],
-      }));
-    };
-    try {
-      // The item's title, state and stage come from the stored items list, so the chat can answer "What is this?".
-      const list = itemId === null ? null : await client.fetchQuery({ queryKey: ["chat", "items"], queryFn: () => itemsList({}), staleTime: 10_000 });
-      const item = list?.items.find((i) => i.id === itemId);
-      const context = item === undefined ? "" : `${t("chat.contextItem", { title: item.title ?? t("chat.untitled"), state: item.state_label, stage: item.stage })}\n\n`;
-      if (signal.aborted) return;
-      const sessionId = client.getQueryData<Conversation>(KEY)?.sessionId;
-      const res = await chatSendStream(
-        token,
-        {
-          ...(sessionId === undefined ? {} : { session_id: sessionId }),
-          text: message === "" ? message : `${context}${message}`,
-          ...(images.length > 0 && { images: images.map(({ name, data }) => ({ name, data })) }),
-          ...(replace && { replace_last_turn: true }),
-        },
-        // The text so far goes into the pending entry of the cache; after Stop or a settled send nothing more lands.
-        (piece) => {
-          if (!signal.aborted) update((c) => (c.pending?.controller === controller ? { ...c, pending: { ...c.pending, text: c.pending.text + piece } } : c));
-        },
-        signal,
-      );
-      if (signal.aborted) return;
-      if (res.status === 503) fail(t("chat.off"));
-      else if (!res.ok) failKeeping(t("chat.sendFailed", { reason: res.value.error ?? "" }).trim());
-      else if (res.value.outcome !== "answered" || res.value.reply === undefined) {
-        update((c) => ({ ...c, sessionId: res.value.session_id }));
-        const note = withheldNote(res.value.images_withheld);
-        if (res.value.reason === "setup_missing" && note === undefined) fail(reasonWords(res.value.reason), true);
-        else fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }));
-      } else {
-        const reply = res.value.reply;
-        const note = withheldNote(res.value.images_withheld);
-        settle((c) => ({ ...c, sessionId: res.value.session_id, said: [...c.said, { id: id + 0.5, who: "chat", text: reply, ...(note !== undefined && { note }) }] }));
-      }
-    } catch {
-      failKeeping(t("chat.failedRead"));
-    }
-  };
-
-  /** Stop: abort the request and end the wait at once. The text that arrived stays as the reply, or the Stopped line when none did; the server's turn runs on and nothing later is shown. */
-  const stop = () => {
-    const pending = client.getQueryData<Conversation>(KEY)?.pending;
-    if (!pending) return;
-    pending.controller.abort();
-    update((c) => ({ ...c, pending: undefined, said: [...c.said, { id: Date.now() + 0.25, who: "chat", text: pending.text === "" ? t("chat.stopped") : pending.text }] }));
-  };
-
-  /** Your message whose turn the entry at `at` belongs to: the one before it, past any kept replies of its failed sends. */
-  const mineBefore = (at: number) => {
-    let k = at - 1;
-    while (chat.said[k]?.who === "chat" && (chat.said[k] as { partial?: true }).partial) k--;
-    const m = chat.said[k];
-    return m?.who === "you" ? m : undefined;
-  };
-
-  /** The failed send of your message that a run of kept replies ending at `at` belongs to. */
-  const keptSend = (at: number) => {
-    const m = mineBefore(at + 1);
-    return m?.error !== undefined ? m : undefined;
-  };
-
-  /**
    * A failed send reads as the chat's turn: where its answer would be, at the left. The text may hold one long
    * unbroken token (a request id, a path), so it breaks anywhere and Try again wraps under it when it runs out of room.
    */
-  const errorRow = (m: Extract<Said, { who: "you" }>) => (
+  const errorRow = (m: YourMessage) => (
     <li data-from="chat" data-send-error className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <span className="sr-only">{t("chat.reply")}</span>
       <p role="alert" data-raw className="max-w-full min-w-0 text-sm text-pretty text-failed wrap-anywhere">{m.error}</p>
@@ -367,13 +136,10 @@ export function ChatPage() {
     void (editing === undefined ? send(message, composer.take()) : send(message, [], editing.id, editing));
   };
 
-  /**
-   * Edit: your newest message's text in the composer; Send then replaces it and its reply (send's retry branch). A
-   * message the server stored (no error), or a failed Edit, replaces the server's newest turn; a failed new message does not.
-   */
-  const edit = (m: Extract<Said, { who: "you" }>) => {
+  /** Edit: your newest message's text in the composer; Send then replaces it and its reply. */
+  const edit = (m: YourMessage) => {
     putText(m.text);
-    update((c) => ({ ...c, editing: { id: m.id, replace: m.error === undefined || m.replace === true } }));
+    startEdit(m);
     field.current?.focus();
   };
 
@@ -385,7 +151,7 @@ export function ChatPage() {
   };
 
   /** The message Edit applies to (the pencil and ArrowUp): your newest, with text and no images, while no answer is pending. */
-  const editable = (m: Said, at: number): m is Extract<Said, { who: "you" }> =>
+  const editable = (m: Said, at: number): m is YourMessage =>
     m.who === "you" && at === chat.said.findLastIndex((x) => x.who === "you") && m.text !== "" && !m.images && chat.pending === undefined;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -403,26 +169,6 @@ export function ChatPage() {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     submit();
-  };
-
-  /**
-   * New chat: no messages, no typed text or images, no session: the next send starts a session of its own. A send still
-   * on its way is stopped, so its reply does not land in the new chat.
-   */
-  const reset = () => {
-    client.getQueryData<Conversation>(KEY)?.pending?.controller.abort();
-    typed.current = null;
-    update(() => EMPTY);
-    for (const i of composer.images) composer.remove(i.key);
-  };
-
-  /** Regenerate: drops the newest reply and sends your message before it again, in its own bubble (send's retry branch), replacing the server's newest turn. */
-  const regenerate = (reply: number) => {
-    const mine = mineBefore(reply);
-    if (mine === undefined) return;
-    // The message is marked `replace`, so send's request replaces the server's newest turn and a failed Try again does too.
-    update((c) => ({ ...c, said: c.said.filter((m) => m.id !== chat.said[reply]?.id).map((m) => (m.id === mine.id && m.who === "you" ? { ...m, replace: true as const } : m)) }));
-    void send(mine.text, mine.images ?? [], mine.id);
   };
 
   const empty = chat.said.length === 0;
