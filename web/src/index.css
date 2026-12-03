@@ -113,11 +113,4 @@
   body {
     background-color: var(--bg);
   }
-
-  /* The content column is the containing block of every absolute box inside it (sr-only labels among them), so such a
-     box scrolls and clips with the column and never makes the window taller (issue 960: the Evals chart's, Chat's and
-     the Calendar's sr-only labels have no positioned ancestor either). Menus and popovers are fixed, so not affected. */
-  [data-scroll-root] {
-    position: relative;
-  }
 }
