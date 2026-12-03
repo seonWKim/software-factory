@@ -23,7 +23,7 @@ export const CHECKS_FAILED_RUN = "checks_failed";
 
 /**
  * The run failure code of an implement run whose check could not start its tools: a module under node_modules
- * or a tool binary is missing (issue #229), or the JDK or Gradle is missing. An infrastructure failure: the code cannot fix the host's install,
+ * or a tool binary is missing (issue #229), or the JDK or Gradle is missing or cannot be set up. An infrastructure failure: the code cannot fix the host's install,
  * so the fix step is skipped and the retry does not spend a task attempt.
  */
 export const TOOLCHAIN_MISSING = "toolchain_missing";
@@ -44,11 +44,17 @@ const SETUP_LINES: readonly { readonly re: RegExp; readonly tool: MissingTool }[
   // A tool binary the check runs is not there.
   { re: /node_modules\/\.bin\/[\w.-]+[^\n]*(?:ENOENT|No such file|not found)/, tool: "the Node tools" },
   { re: /(?:ENOENT|No such file)[^\n]*node_modules\/\.bin\//, tool: "the Node tools" },
-  { re: /(?:command not found|not found): (?:tsc|vitest|npx|node)\b/, tool: "the Node tools" },
-  { re: /\b(?:tsc|vitest): (?:command )?not found/, tool: "the Node tools" },
+  { re: /(?:command not found|not found): (?:tsc|vitest|npx|npm|node)\b/, tool: "the Node tools" },
+  { re: /\b(?:tsc|vitest|npm): (?:command )?not found/, tool: "the Node tools" },
   // JDK and Gradle: no JDK configured, a build tool binary missing, or a Gradle wrapper that cannot run. The
   // name starts the line or follows a space, `/` or `:`, so `Main.java: not found` is not read as one.
   { re: /JAVA_HOME is not set/, tool: "the JDK" },
+  { re: /JAVA_HOME is set to an invalid directory/, tool: "the JDK" },
+  // Gradle finds no JDK for the toolchain the build asks for.
+  { re: /No matching toolchain/, tool: "the JDK" },
+  // The Gradle wrapper cannot download its distribution.
+  { re: /Could not install Gradle/, tool: "Gradle" },
+  { re: /UnknownHostException[^\n]*services\.gradle\.org/, tool: "Gradle" },
   // A path's last name is the tool (`/opt/java/bin/gradle` is Gradle); a name that a `/` follows only after those.
   { re: /(?:command not found|not found): (?:\S*\/)?gradlew?\b(?!\/)/, tool: "Gradle" },
   { re: /(?:command not found|not found): (?:\S*\/)?javac?\b(?!\/)/, tool: "the JDK" },

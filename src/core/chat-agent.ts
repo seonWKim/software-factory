@@ -20,10 +20,13 @@
 // With replace_last_turn (chat.send's Edit, design 04-chat-agent), the turn runs on the history before the session's
 // newest user message, and its answered append removes that message and every later one in the same conditional
 // write; a refused, failed or seq-taken turn removes nothing.
+// With `signal` (chat.send's streamed run, aborted when its client disconnects), every model call gets it, and a turn
+// aborted before its reply ends returns reason `stopped` as a result, never a thrown error: the loop makes no further
+// model call, nothing is stored in the session, and its spend row still records the calls it made.
 
 import type { EgressChannel, EgressScanner } from "../interfaces/egress-scanner.js";
 import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
-import type { LLMMessage, LLMProvider, LLMToolCall } from "../interfaces/llm-provider.js";
+import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../interfaces/llm-provider.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../interfaces/tool-broker.js";
 import { type ChatImage, imageText } from "./attachments.js";
 import { type ChatWriteTool, type PluginImport, addTaskTool, canAddTask, canGate, chatCallContext, pluginsImportTool } from "./chat-agent-tools.js";
@@ -69,12 +72,15 @@ export type ChatTurnResult = (
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
    * "error"); `detail` holds the provider's own words (a login, quota or tool problem), scanned and capped at
    * CHAT_DETAIL_MAX characters, absent when it gave none or the scan flagged it. `too_many_steps`: still asking for
-   * tools after CHAT_MAX_STEPS calls. `seq_taken`: the session's next seq was written meanwhile. None stores a message.
+   * tools after CHAT_MAX_STEPS calls. `seq_taken`: the session's next seq was written meanwhile. `stopped`: the
+   * turn's signal aborted before its reply ended (only a caller that passes a signal gets it). None stores a message.
    */
-  | { ok: false; reason: ChatFailure; detail?: string }
+  | { ok: false; reason: ChatFailure | ChatStopped; detail?: string }
 ) & Withheld;
 
 export type ChatFailure = "withheld" | "model_refused" | "model_cut_off" | "model_error" | "too_many_steps" | "seq_taken";
+/** A turn stopped by its caller's signal: kept apart from ChatFailure, whose words the daily chat check names, as that check passes no signal. */
+export type ChatStopped = "stopped";
 
 /** The most characters of a provider's error text a failed turn passes on as its `detail`. */
 export const CHAT_DETAIL_MAX = 300;
@@ -143,13 +149,14 @@ export const lastUserMessage = (history: readonly LLMMessage[]): number => histo
  * the reply, or why not. A message whose text is empty and whose every image is withheld sends nothing. With
  * `replace_last_turn`, the session's newest user message and every later one are left out of the model's history and
  * removed with the answered turn's append; a session with no user message is a seq_taken failure. `onText` hears each
- * piece of the model's text as it is written.
+ * piece of the model's text as it is written. `signal` goes to every model call; aborted before the reply ends, the
+ * turn answers reason stopped, makes no further model call and stores no message, but still its spend row.
  */
 export async function chatTurn(
   d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = [],
-  opts: { replace_last_turn?: boolean; onText?: (piece: string) => void } = {},
+  opts: { replace_last_turn?: boolean; onText?: (piece: string) => void; signal?: AbortSignal } = {},
 ): Promise<ChatTurnResult> {
-  const { onText } = opts;
+  const { onText, signal } = opts;
   if (!(await clean(d.scanner, "ui", text))) return { ok: false, reason: "withheld" };
   const sent: ChatImage[] = [];
   const withheld: ChatImage[] = [];
@@ -177,12 +184,31 @@ export async function chatTurn(
   const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
   const usage = { tokens: 0, cost_usd: 0 as number | null };
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
+  const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
   for (let step = 0; step < CHAT_MAX_STEPS; step++) {
+    if (signal?.aborted) {
+      result = stopped;
+      break;
+    }
     const messages = [...before, ...turn.map(toLLM)];
     await phase("writing");
-    const r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }) });
+    let r: LLMResponse;
+    try {
+      r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
+    } catch (err) {
+      // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
+      // turn's cost is unknown (null), as for any call that reports none.
+      if (!signal?.aborted) throw err;
+      usage.cost_usd = null;
+      result = stopped;
+      break;
+    }
     usage.tokens += r.usage.input_tokens + r.usage.output_tokens;
     usage.cost_usd = usage.cost_usd === null || r.usage.cost_usd === null ? null : usage.cost_usd + r.usage.cost_usd;
+    if (signal?.aborted) {
+      result = stopped;
+      break;
+    }
     if (r.stop_reason !== "end") {
       result = await modelFailure(d.scanner, r.stop_reason, r.text);
       break;

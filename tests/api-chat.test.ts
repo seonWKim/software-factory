@@ -15,7 +15,7 @@ import type { ChatTurnRecord } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
-import { respond } from "../src/ui/server.js";
+import { respond, startUi } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
 import { silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
@@ -56,7 +56,7 @@ async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
     return { status: r.status, value: JSON.parse(r.body) };
   };
   const turns = (): Promise<ChatTurnRecord[]> => store.listChatTurns(1000);
-  return { store, clock, post, send, get, turns };
+  return { store, clock, post, send, get, turns, d };
 }
 
 describe("the chat declarations", () => {
@@ -530,6 +530,85 @@ describe("chat.send with stream: true", () => {
     expect(row).toMatchObject({ status: "answered" });
     const t = await get(`/api/v1/chat/transcript?session_id=${row!.session_id}`);
     expect(t.value.messages.map((m: { role: string; content: string }) => [m.role, m.content])).toEqual([["user", "What needs me?"], ["assistant", LONG]]);
+  });
+
+  it("a client that disconnects before the reply ends stops the turn: its row ends failed, reason stopped, no message is stored, the spend row is kept", async () => {
+    // The model writes its first piece, then waits for the request's signal, as the providers do, and throws on abort.
+    let wrote = () => {};
+    const writing = new Promise<void>((r) => (wrote = r));
+    const seen: LLMRequest[] = [];
+    const llm: LLMProvider = {
+      async complete(req) {
+        seen.push(req);
+        req.onText?.(LONG);
+        wrote();
+        await new Promise<void>((_, reject) => req.signal?.addEventListener("abort", () => reject(new Error("The operation was aborted.")), { once: true }));
+        return { text: LONG, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 } };
+      },
+    };
+    const { post, turns, get, store } = await setup(llm);
+    const r = await post({ text: "What needs me?", stream: true });
+    const it = r.stream![Symbol.asyncIterator]();
+    await writing;
+    expect(seen[0]!.signal?.aborted).toBe(false);
+    // The server's response closed unfinished: it stops reading, which aborts the run's signal at once.
+    await it.return!();
+    expect(seen[0]!.signal?.aborted).toBe(true);
+    for (let n = 0; n < 100 && (await turns())[0]?.status === "running"; n++) await new Promise((res) => setTimeout(res, 10));
+    const [row] = await turns();
+    expect(row).toMatchObject({ status: "failed", reason: "stopped", phase: null });
+    expect((await get(`/api/v1/chat/transcript?session_id=${row!.session_id}`)).value.messages).toEqual([]);
+    expect((await store.listChatSpendBetween("2026-01-01", "2026-12-31")).map((s) => s.turn_id)).toEqual([row!.turn_id]);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("over HTTP, a response closed before it finished (the page's Stop) aborts the turn's signal; the row ends failed, reason stopped", async () => {
+    let wrote = () => {};
+    const writing = new Promise<void>((r) => (wrote = r));
+    const llm: LLMProvider = {
+      async complete(req) {
+        req.onText?.(LONG);
+        wrote();
+        await new Promise<void>((_, reject) => req.signal?.addEventListener("abort", () => reject(new Error("The operation was aborted.")), { once: true }));
+        return { text: LONG, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 } };
+      },
+    };
+    const { d, turns, store } = await setup(llm);
+    const ui = await startUi(d, 0);
+    try {
+      const base = `http://127.0.0.1:${ui.port}`;
+      const stop = new AbortController();
+      const res = await fetch(`${base}/api/v1/chat/send`, {
+        method: "POST", signal: stop.signal, body: JSON.stringify({ text: "What needs me?", stream: true }),
+        headers: { "content-type": "application/json", origin: base, "x-csrf-token": d.pauses!.csrfToken },
+      });
+      expect(res.headers.get("content-type")).toBe("application/x-ndjson; charset=utf-8");
+      await writing;
+      stop.abort();
+      for (let n = 0; n < 200 && (await turns())[0]?.status !== "failed"; n++) await new Promise((r) => setTimeout(r, 10));
+      const [row] = await turns();
+      expect(row).toMatchObject({ status: "failed", reason: "stopped" });
+      expect(await store.listChatMessages(row!.session_id)).toEqual([]);
+    } finally {
+      await ui.close();
+    }
+  });
+
+  it("a plain JSON send gets no signal: it runs to its end and stores its reply", async () => {
+    const llm = scripted([{ text: "Plain." }]);
+    const { send, turns, get } = await setup(llm);
+    const r = await send({ text: "Hi" });
+    expect(r.value).toMatchObject({ outcome: "answered", reply: "Plain." });
+    expect(llm.seen[0]).not.toHaveProperty("signal");
+    expect(await turns()).toEqual([expect.objectContaining({ status: "answered" })]);
+    const t = await get(`/api/v1/chat/transcript?session_id=${r.value.session_id}`);
+    expect(t.value.messages.map((m: { content: string }) => m.content)).toEqual(["Hi", "Plain."]);
+  });
+
+  it("chat.send's description says a streamed send stopped by a disconnect answers failed, reason stopped", () => {
+    const send = CHAT.find((c) => c.id === "chat.send")!;
+    expect(send.description).toMatch(/disconnects before the reply ends is stopped/);
+    expect(send.description).toMatch(/outcome failed, reason stopped/);
   });
 
   it("without stream: true answers one JSON body, and the provider gets no text callback", async () => {

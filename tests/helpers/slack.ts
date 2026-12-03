@@ -1,7 +1,7 @@
 // A fake Slack for the `slack` source tests (issue #109): the Web API calls the source makes, and a Socket Mode
 // connection a test pushes envelopes into. Every value here is an obvious fake: no token-shaped strings.
 
-import { SlackApiError, type SlackApi, type SlackMessage, type SlackPost } from "../../src/impl/source/slack-api.js";
+import { SlackApiError, type SlackApi, type SlackMessage, type SlackPost, slackFileUrl } from "../../src/impl/source/slack-api.js";
 import type { SocketConnection, SocketConnector } from "../../src/impl/source/slack-socket.js";
 
 export const TEAM = "T0TEAM";
@@ -85,6 +85,23 @@ export class FakeSlackApi implements SlackApi {
   pushedViews: { trigger_id: string; view: unknown }[] = [];
   async pushView(trigger_id: string, view: unknown): Promise<void> {
     this.pushedViews.push({ trigger_id, view });
+  }
+
+  /** Files a download returns, by private URL. */
+  files = new Map<string, Uint8Array>();
+  /** Every downloadFile call's URL, in order. */
+  downloads: string[] = [];
+  /** A Slack error code every download fails with, e.g. `missing_scope`; null: downloading works. */
+  failDownload: string | null = null;
+  /** Like HttpSlackApi: only a slack.com https URL is fetched, never one over `max_bytes`. */
+  async downloadFile(url: string, max_bytes: number): Promise<Uint8Array> {
+    if (!slackFileUrl(url)) throw new SlackApiError("files.download", "bad_url");
+    this.downloads.push(url);
+    if (this.failDownload !== null) throw new SlackApiError("files.download", this.failDownload);
+    const bytes = this.files.get(url);
+    if (!bytes) throw new SlackApiError("files.download", "http_404");
+    if (bytes.length > max_bytes) throw new SlackApiError("files.download", "too_large");
+    return bytes;
   }
 
   /** The factory's messages in one thread. */
@@ -183,6 +200,14 @@ export function eventEnvelope(event: Record<string, unknown>, event_id = nextId(
 /** A mention of the bot: `app_mention`, as Slack sends it. */
 export function mention(ts: string, text: string, over: Record<string, unknown> = {}): Record<string, unknown> {
   return { type: "app_mention", user: "U0ALICE", ts, text: `<@${BOT}> ${text}`, ...over };
+}
+
+/** A 1×1 png's first bytes: enough for the type check. */
+export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+
+/** An image file on a message event, as Slack names it; `url_private_download` on files.slack.com unless given. */
+export function slackFile(id: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id, name: `${id}.png`, mimetype: "image/png", filetype: "png", size: PNG.length, url_private: `https://files.slack.com/files-pri/${TEAM}-${id}/${id}.png`, url_private_download: `https://files.slack.com/files-pri/${TEAM}-${id}/download/${id}.png`, ...over };
 }
 
 /** A plain channel message (`message.channels`). */
