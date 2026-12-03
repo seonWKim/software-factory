@@ -24,6 +24,7 @@ export const chat = {
   "chat.placeholder": "Ask about your factory",
   "chat.send": "Send",
   "chat.stop": "Stop",
+  "chat.stoppedNote": "Stopped. The full answer may still be saved in the session.",
   "chat.stopped": "Stopped. The chat may still finish its answer; it is not shown here.",
   "chat.sending": "Answering…",
   "chat.sendingFor": "Answering… {seconds} s",

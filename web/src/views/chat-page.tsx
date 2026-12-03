@@ -250,6 +250,7 @@ export function ChatPage() {
                   <ChatReply
                     text={m.text}
                     note={m.note}
+                    stopped={m.stopped}
                     {...(at === chat.said.length - 1 && !m.partial && mineBefore(at) !== undefined && { regenerate: { onClick: () => regenerate(at), disabled: chat.pending !== undefined } })}
                   />
                 </li>
