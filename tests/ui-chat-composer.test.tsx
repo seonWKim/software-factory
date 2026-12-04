@@ -111,7 +111,7 @@ describe("images in the composer", () => {
     URL.createObjectURL = vi.fn(() => `blob:pic-${urls++}`);
     URL.revokeObjectURL = vi.fn();
   });
-  const tray = () => screen.queryByRole("list", { name: "Images to send" });
+  const tray = () => screen.queryByRole("list", { name: "Files to send" });
   const thumbs = () => [...(tray()?.querySelectorAll("img") ?? [])].map((i) => i.getAttribute("alt"));
 
   it("paste, drop and the attach button each add a thumbnail; Remove takes one away", async () => {
@@ -125,8 +125,8 @@ describe("images in the composer", () => {
     fireEvent.drop(await form(), { dataTransfer: dropped });
     expect((await form()).querySelector("[data-dropping]")).toBeNull();
     await waitFor(() => expect(thumbs()).toEqual(["pasted.png", "dropped.png"]), SLOW);
-    expect(screen.getByRole("button", { name: "Add images" })).toBeTruthy();
-    expect((await picker()).accept).toBe("image/png,image/jpeg,image/gif,image/webp");
+    expect(screen.getByRole("button", { name: "Add images or text files" })).toBeTruthy();
+    expect((await picker()).accept).toBe("image/png,image/jpeg,image/gif,image/webp,.txt,.md,.log,.json,.diff");
     fireEvent.change(await picker(), { target: { files: [png("picked.png")] } });
     await waitFor(() => expect(thumbs()).toEqual(["pasted.png", "dropped.png", "picked.png"]), SLOW);
     fireEvent.click(screen.getByRole("button", { name: "Remove dropped.png" }));
@@ -177,7 +177,7 @@ describe("images in the composer", () => {
     expect(alerts.map((a) => a.textContent)).toEqual([
       "“f.png” can’t be sent: a message takes at most 5 images. Remove it to go on.",
       "“big.png” can’t be sent: it is larger than 5 MB. Remove it to go on.",
-      "“notes.pdf” can’t be sent: only png, jpeg, gif and webp images can. Remove it to go on.",
+      "“notes.pdf” can’t be sent: only png, jpeg, gif and webp images and txt, md, log, json and diff files can. Remove it to go on.",
     ]);
     await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
     fireEvent.click(sendButton());
@@ -214,6 +214,59 @@ describe("images in the composer", () => {
   });
 });
 
+
+describe("text files in the composer", () => {
+  const txt = (name: string, content: BlobPart = "hello") => new File([content], name, { type: "" });
+  const chips = () => [...document.querySelectorAll("[data-text-chip]")].map((c) => c.textContent);
+
+  it("paste, drop and the paperclip each add a chip with the name; Remove drops it", async () => {
+    page();
+    const box = await field();
+    fireEvent.paste(box, { clipboardData: { files: [txt("a.txt")] } });
+    fireEvent.drop(await form(), { dataTransfer: { types: ["Files"], files: [txt("b.md")] } });
+    fireEvent.change(await picker(), { target: { files: [txt("c.log"), txt("d.json"), txt("e.diff")] } });
+    await waitFor(() => expect(chips()).toEqual(["a.txt", "b.md", "c.log", "d.json", "e.diff"]), SLOW);
+    fireEvent.click(screen.getByRole("button", { name: "Remove b.md" }));
+    expect(chips()).toEqual(["a.txt", "c.log", "d.json", "e.diff"]);
+  });
+
+  it("sends the name, a fence longer than any backtick run in the file, then the owner's text; images stay apart", async () => {
+    page();
+    await field();
+    fireEvent.change(await picker(), { target: { files: [txt("n.md", "a ```` b\nline"), png("p.png")] } });
+    await ask("What is this?");
+    await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
+    expect(fake.sends[0]!.body.text).toBe("n.md\n`````\na ```` b\nline\n`````\n\nWhat is this?");
+    expect(fake.sends[0]!.body.images).toEqual([{ name: "p.png", data: b64 }]);
+  });
+
+  it("with only a text file, Send is on once it is read", async () => {
+    page();
+    await field();
+    fireEvent.change(await picker(), { target: { files: [txt("only.txt", "x")] } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
+    expect(fake.sends[0]!.body.text).toBe("only.txt\n```\nx\n```");
+    expect(fake.sends[0]!.body.images).toBeUndefined();
+  });
+
+  it("names a .pdf, a file over 100 KB and a non-UTF-8 or NUL file, and sends none of them", async () => {
+    page();
+    await field();
+    const files = [txt("notes.pdf"), txt("big.txt", new Uint8Array(100 * 1024 + 1).fill(97)), txt("bin.txt", new Uint8Array([0xff, 0xfe, 0x41])), txt("nul.log", "a\0b"), txt("ok.txt", "fine")];
+    fireEvent.change(await picker(), { target: { files } });
+    await waitFor(() => expect(chips()).toEqual(["ok.txt"]), SLOW);
+    const alerts = (await screen.findAllByRole("alert", {}, SLOW)).map((a) => a.textContent ?? "");
+    expect(alerts.some((a) => a.includes("“notes.pdf”") && a.includes("Remove it"))).toBe(true);
+    expect(alerts.some((a) => a.includes("“big.txt”") && a.includes("100 KB"))).toBe(true);
+    expect(alerts.some((a) => a.includes("“bin.txt”"))).toBe(true);
+    expect(alerts.some((a) => a.includes("“nul.log”"))).toBe(true);
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
+    expect(fake.sends[0]!.body.text).toBe("ok.txt\n```\nfine\n```");
+  });
+});
 
 describe("Escape in the composer", () => {
   /** A chat.send streaming one text piece and then staying open. */
