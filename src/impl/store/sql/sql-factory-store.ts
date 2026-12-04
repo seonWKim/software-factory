@@ -1384,11 +1384,11 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   resetLearnedSetting(input: ResetSettingInput) { return settingsSql.resetLearnedSetting(this.db, input, this.now()); }
   listLearnedSettingChanges(limit: number) { return settingsSql.listLearnedSettingChanges(this.db, limit); }
 
-  // Activity events (design 08-activity): activity-events.ts; a retention batch that deletes any writes its Activity row (./activity.ts)
-  addActivityEvents(events: readonly NewActivityEvent[]) { return events_.addActivityEvents(this.db, this.now(), events); }
-  listActivityEvents(limit: number) { return events_.listActivityEvents(this.db, limit); }
-  clearActivityEvents() { return events_.clearActivityEvents(this.db); }
+  // Activity events and paired sources (design 08-activity): activity-events.ts; a retention batch that deletes any writes its Activity row (./activity.ts)
+  addActivityEvents(events: readonly NewActivityEvent[]) { return events_.addActivityEvents(this.db, this.now(), events); } listActivityEvents(limit: number) { return events_.listActivityEvents(this.db, limit); } clearActivityEvents() { return events_.clearActivityEvents(this.db); }
   pruneActivityEvents(ms: number, limit: number) { return prunedWithActivity(this.db, () => this.now(), "activity_events", ms, (tx) => events_.pruneActivityEvents(tx, this.after(-ms), limit)); }
+  pairActivitySource(source: string, token_hash: string) { return events_.pairActivitySource(this.db, this.now(), source, token_hash); } findActivitySourceByTokenHash(token_hash: string) { return events_.findActivitySourceByTokenHash(this.db, token_hash); }
+  setActivitySourceEnabled(source: string, enabled: boolean) { return events_.setActivitySourceEnabled(this.db, source, enabled); } listActivitySources() { return events_.listActivitySources(this.db); } markActivitySourceEvent(source: string) { return events_.markActivitySourceEvent(this.db, this.now(), source); }
 
   // Merge checks (design §5 Merge check, issue #248) and GitHub sync records (design §5, GitHub call budget): github-sync.ts
   recordMergeCheck(c: NewMergeCheck) { return sync.recordMergeCheck(this.db, this.time, c); }
