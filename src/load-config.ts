@@ -40,6 +40,7 @@ import {
 } from "./config-values.js";
 import { testSelectionConfig } from "./core/test-selection.js";
 import { extraDenyPaths, osSandboxRunner } from "./core/extra-deny-paths.js";
+import { type ContextEntry, contextsConfig } from "./core/contexts.js";
 import type { AgentRunner } from "./interfaces/agent-runner.js";
 import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import { isRecord } from "./core/is-record.js";
@@ -200,6 +201,11 @@ export interface FileConfig {
    */
   extra_deny_paths?: unknown;
   /**
+   * Context folders the chat reads (design 08-contexts): { name, path, enabled (default true) }, each checked at load by
+   * contextsConfig; a refused entry is logged and stays off, and startup goes on. Absent: none.
+   */
+  contexts?: unknown;
+  /**
    * Packs (design 11-packs.md): `order`, the layers in order (absent: base, org, project, learned; base first,
    * learned last), `org`, the org pack's folder (absent: no org layer), and `auto_approve_read_only` (absent: false).
    * Checked by packsProblems.
@@ -275,6 +281,8 @@ export interface Loaded {
   models: ModelNames;
   /** The checked, expanded `model_by` (the default table when absent). */
   model_by: ModelTable;
+  /** The checked `contexts` (design 08-contexts): every entry that passed, on or off by its config `enabled`. Absent: none. */
+  contexts?: readonly ContextEntry[];
 }
 
 /** The placeholder in prompts/*.md that names the project's pre-push checks. */
@@ -452,10 +460,13 @@ export async function loadConfig(
   if (toolchain) config.toolchain = toolchain;
   const inputs = readOnlyInputsConfig(file.read_only_inputs, { expand: expandHome(home), deny_paths: config.deny_paths });
   if (inputs) config.read_only_inputs = inputs;
+  // The chat's context folders (design 08-contexts), after every deny path is known: a refused one is logged and stays off.
+  const checked = contextsConfig(file.contexts, { home, expand: expandHome(home), real: realOrNull, repo: repoPath, state: stateDir, deny_paths: config.deny_paths });
+  for (const problem of checked.problems) console.warn(problem);
   // Each prompt through the pack layers, placeholders filled after the merge (design 11-packs.md). A required
   // prompt no layer has fails startup; owner-defaults is appended to triage.
   const prompts = await packPrompts(packs, (text) => fillPrompt(text, config.repo, plugins.forge ?? "local", config.toolchain, settingValues(`${file.repo.owner}/${file.repo.name}`, settings)));
-  return { root, codeRoot, configFile, externalConfig, worktreesDir, file, config, prompts, secretsFile, stateDir, store, plugins, registry, packs, pack_tools, stats, models, model_by };
+  return { root, codeRoot, configFile, externalConfig, worktreesDir, file, config, prompts, secretsFile, stateDir, store, plugins, registry, packs, pack_tools, stats, models, model_by, contexts: checked.contexts };
 }
 
 /** Whether reads, writes and network are OS-enforced for the selected runners (doctor's probe), asked before `mode` becomes auto. */

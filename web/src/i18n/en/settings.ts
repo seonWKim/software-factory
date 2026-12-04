@@ -274,6 +274,8 @@ export const settings = {
   "key.integrations.help": "Which plugin each integration uses; the dashboard's choice sits over the config file.",
   "key.calendar.label": "Calendars",
   "key.calendar.help": "Which calendars the factory reads.",
+  "key.contexts_enabled.label": "Context folders",
+  "key.contexts_enabled.help": "Which of your context folders the chat reads, by name; a folder not listed keeps its config setting.",
   "key.stall_ms.label": "Stall limit",
   "key.stall_ms.help": "How long a run may show no progress before it counts as stalled.",
   "key.probe_interval_ms.label": "Health probe interval",
