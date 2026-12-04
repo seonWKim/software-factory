@@ -1,6 +1,6 @@
 // The post an ActivitySource is started with (design 08-activity): each event whose host is on the skip list, or
 // outside a non-empty allow list, is dropped before the store sees it; the rest are stored in activity_events through
-// the FactoryStore, each (source, at, host, url) once.
+// the FactoryStore, each (source, at, host, url) once, with its kind and duration_ms when the source sent them.
 
 import type { Timestamp } from "../core/types.js";
 import type { ActivityConfig } from "./config.js";
@@ -22,7 +22,11 @@ function toEvent(source: string, e: PostedActivityEvent): NewActivityEvent | nul
   const host = typeof e.host === "string" ? e.host.trim().toLowerCase() : "";
   const ms = typeof e.at === "string" ? Date.parse(e.at) : Number.NaN;
   if (host === "" || Number.isNaN(ms)) return null;
-  return { source, host, url: e.url ?? "", title: e.title ?? "", at: new Date(ms).toISOString() as Timestamp };
+  return {
+    source, host, url: e.url ?? "", title: e.title ?? "", at: new Date(ms).toISOString() as Timestamp,
+    ...(e.kind === undefined ? {} : { kind: e.kind }),
+    ...(e.duration_ms === undefined ? {} : { duration_ms: e.duration_ms }),
+  };
 }
 
 /** The post for the source named `source`, filtering by `lists` and storing through `store`. */

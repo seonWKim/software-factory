@@ -97,6 +97,51 @@ describe("activity.ingest", () => {
     expect(await store.listActivityEvents(10)).toEqual([]);
   });
 
+  it("accepts the optional kind (visit, focus, close) and duration_ms, stores them, and day.recent answers them", async () => {
+    const { store, d } = await setup();
+    const token = await pair(d);
+    const events = [
+      { host: "a.com", at: "2026-12-04T09:00:00.000Z", url: "https://a.com/", kind: "visit" },
+      { host: "b.com", at: "2026-12-04T09:01:00.000Z", kind: "focus", duration_ms: 0 },
+      { host: "c.com", at: "2026-12-04T09:02:00.000Z", kind: "close", duration_ms: 65_000 },
+      { host: "d.com", at: "2026-12-04T09:03:00.000Z", duration_ms: 1500 },
+    ];
+    const r = await post(d, JSON.stringify({ token, events }));
+    expect(r.status).toBe(200);
+    expect(answer(r)).toMatchObject({ stored: 4, skipped: 0 });
+    const stored = await store.listActivityEvents(10);
+    expect(stored.find((e) => e.host === "a.com")).toMatchObject({ kind: "visit" });
+    expect(stored.find((e) => e.host === "a.com")).not.toHaveProperty("duration_ms");
+    expect(stored.find((e) => e.host === "b.com")).toMatchObject({ kind: "focus", duration_ms: 0 });
+    expect(stored.find((e) => e.host === "c.com")).toMatchObject({ kind: "close", duration_ms: 65_000 });
+    expect(stored.find((e) => e.host === "d.com")).toMatchObject({ duration_ms: 1500 });
+    expect(stored.find((e) => e.host === "d.com")).not.toHaveProperty("kind");
+    const recent = await callCapability(REGISTRY, d, "day.recent", {}, new Withholder(cleanScanner));
+    expect(recent.status).toBe(200);
+    expect((recent.value as { events: Record<string, unknown>[] }).events.find((e) => e.host === "c.com")).toMatchObject({ kind: "close", duration_ms: 65_000 });
+  });
+
+  it("answers 400 for any other field, a kind not in the list, or a duration_ms that is negative or not an integer; nothing is stored", async () => {
+    const { store, d } = await setup();
+    const token = await pair(d);
+    const at = "2026-12-04T09:00:00.000Z";
+    const bad = [
+      { host: "a.com", at, duration: 5 },
+      { host: "a.com", at, tab_id: 3 },
+      { host: "a.com", at, kind: "scroll" },
+      { host: "a.com", at, kind: "" },
+      { host: "a.com", at, duration_ms: -1 },
+      { host: "a.com", at, duration_ms: 1.5 },
+      { host: "a.com", at, duration_ms: "100" },
+    ];
+    for (const e of bad) {
+      const r = await post(d, JSON.stringify({ token, events: [{ host: "ok.com", at }, e] }));
+      expect(r.status, JSON.stringify(e)).toBe(400);
+    }
+    expect((await post(d, JSON.stringify({ token, events: [], extra: true }))).status).toBe(400);
+    expect(await store.listActivityEvents(10)).toEqual([]);
+  });
+
   it("answers 404, and day.pair and day.set-source answer 404, with plugins.activity_source left out", async () => {
     const { store, d } = await setup(null);
     await store.pairActivitySource(SOURCE, tokenHash("t"));

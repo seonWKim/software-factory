@@ -2,10 +2,10 @@
 // one controller_activity_events row per event an ActivitySource posted and the skip and allow lists let through.
 // An add stores each event once (the unique key on source, at, host, url); the retention pass deletes old ones in
 // bounded batches, keyed by `at`. Paired sources: one controller_activity_sources row per source, keeping only the
-// hash of its pairing token.
+// hash of its pairing token. An event's kind and duration_ms are stored when the source sent them, else null.
 
 import type { Timestamp } from "../../../core/types.js";
-import type { ActivityEvent, NewActivityEvent, PairedActivitySource } from "../../../interfaces/factory-store.js";
+import type { ActivityEvent, ActivityKind, NewActivityEvent, PairedActivitySource } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { placeholders } from "./retention.js";
 import { insertOnce } from "./store-steps.js";
@@ -19,8 +19,8 @@ export function addActivityEvents(db: SqlDriver, now: Timestamp, events: readonl
   return db.transaction(async (tx) => {
     let stored = 0;
     for (const e of events) {
-      const values = [e.source, e.host, e.url, e.title, e.at, now];
-      if (await insertOnce(db, tx, `INSERT INTO ${TABLE} (source, host, url, title, at, recorded_at) VALUES (${placeholders(values.length)})`, values)) stored++;
+      const values = [e.source, e.host, e.url, e.title, e.at, now, e.kind ?? null, e.duration_ms ?? null];
+      if (await insertOnce(db, tx, `INSERT INTO ${TABLE} (source, host, url, title, at, recorded_at, kind, duration_ms) VALUES (${placeholders(values.length)})`, values)) stored++;
     }
     return stored;
   });
@@ -89,5 +89,7 @@ function rowToEvent(r: Row): ActivityEvent {
   return {
     seq: Number(r.seq), source: String(r.source), host: String(r.host), url: String(r.url), title: String(r.title),
     at: String(r.at) as Timestamp, recorded_at: String(r.recorded_at) as Timestamp,
+    ...(r.kind == null ? {} : { kind: String(r.kind) as ActivityKind }),
+    ...(r.duration_ms == null ? {} : { duration_ms: Number(r.duration_ms) }),
   };
 }
