@@ -42,7 +42,7 @@ export const chat = {
   "chat.imageTooMany": "“{name}” can’t be sent: a message takes at most {max} images. Remove it to go on.",
   "chat.imageUnread": "“{name}” could not be read. Remove it and add it again.",
   "chat.imagesWithheld": "Not sent to the chat: {names}. It looked like it held a password or key, so it stayed here.",
-  "chat.hint": "Enter sends, Shift+Enter starts a new line.",
+  "chat.hint": "Enter sends, Shift+Enter starts a new line. Escape stops an answer.",
   "chat.answering": "Thinking…",
   "chat.noReply": "No answer came back. {reason}",
   "chat.sendFailed": "The message did not send. {reason}",
