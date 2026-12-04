@@ -73,13 +73,13 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [08-enterprise.md](design/08-enterprise.md): one owner.
 - [contexts](design/08-contexts.md): folders.
 - [08-teardown.md](design/08-teardown.md): `factory teardown`.
-- [08-retention.md](design/08-retention.md): daily retention pass.
+- [retention](design/08-retention.md): daily pass.
 - [activity](design/08-activity.md): events.
-- [08-cleanup.md](design/08-cleanup.md): closed leftovers.
+- [cleanup](design/08-cleanup.md): closed leftovers.
 - [08-schedules.md](design/08-schedules.md): schedules and runs.
-- [08-schedules-actions.md](design/08-schedules-actions.md): actions.
-- [08-schedules-manage.md](design/08-schedules-manage.md): writes.
-- [08-suggestions.md](design/08-suggestions.md): suggest action.
+- [actions](design/08-schedules-actions.md): actions.
+- [manage](design/08-schedules-manage.md): writes.
+- [suggestions](design/08-suggestions.md): suggest.
 
 ## 9. Status page
 - [09-status-page.md](design/09-status-page.md): status page.
