@@ -19,6 +19,16 @@ import { SETTINGS_INTRO, SETTINGS_ROW, SETTINGS_ROWS } from "./settings/rows.js"
 // path and a Checkbox for enabled; Remove sits in the row's OverflowMenu; "Add context", the page's one primary Button,
 // opens a Dialog for a name and a path. Every change posts the whole list to contexts.set, which checks each folder
 // first and saves nothing on a refusal: the refusal shows in the Dialog, or under the list for a row's change.
+// In the macOS app the Dialog also has "Choose folder…" beside the Folder field: it asks the shell's native folder
+// picker through window.gongbang.chooseFolder() (desktop/electron/macos/preload.cjs) and only fills the field. A plain
+// browser tab has no bridge, so the button is not shown there and the field is typed.
+
+declare global {
+  interface Window {
+    /** The macOS app's bridge (preload.cjs); absent in a plain browser tab. */
+    gongbang?: { chooseFolder(): Promise<string | null> };
+  }
+}
 
 const URL = "/api/v1/contexts";
 type Row = ContextsListOutput["contexts"][number];
@@ -107,6 +117,12 @@ function AddDialog({ busy, error, onAdd, onClose }: { busy: boolean; error: stri
   const uid = useId();
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
+  const bridge = typeof window.gongbang?.chooseFolder === "function" ? window.gongbang : null;
+  /** A chosen path fills the field; Cancel (null) or a failed call leaves it as it was. */
+  const choose = async () => {
+    const chosen = await bridge?.chooseFolder().catch(() => null);
+    if (typeof chosen === "string" && chosen !== "") setPath(chosen);
+  };
   return (
     <Dialog
       title={t("settings.contextsAdd")}
@@ -121,7 +137,12 @@ function AddDialog({ busy, error, onAdd, onClose }: { busy: boolean; error: stri
         <Input id={`${uid}-name`} value={name} onChange={(e) => setName(e.currentTarget.value)} />
       </Field>
       <Field label={t("settings.contextsPath")} htmlFor={`${uid}-path`} help={t("settings.contextsPathHelp")}>
-        <Input id={`${uid}-path`} value={path} onChange={(e) => setPath(e.currentTarget.value)} />
+        <div className="flex min-w-0 gap-2">
+          <Input id={`${uid}-path`} value={path} onChange={(e) => setPath(e.currentTarget.value)} className="grow" />
+          {bridge !== null && (
+            <Button variant="secondary" className="shrink-0" disabled={busy} onClick={() => void choose()}>{t("settings.contextsChooseFolder")}</Button>
+          )}
+        </div>
       </Field>
     </Dialog>
   );
