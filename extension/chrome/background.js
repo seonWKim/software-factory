@@ -1,7 +1,8 @@
-// The service worker (design 09-my-day): wires Chrome's tab and alarm events to the filter and sender in sync.js.
+// The service worker (design 09-my-day): wires Chrome's tab, alarm, message and permission events to the filters and
+// sender in sync.js.
 // It keeps no state of its own; Chrome may stop it at any time, and everything it needs is in chrome.storage.local.
 
-import { onAlarm, record, restore } from "./sync.js";
+import { onAlarm, onStepMessage, record, restore, syncContentScripts } from "./sync.js";
 
 const deps = { chrome, fetch: (...args) => fetch(...args), now: () => new Date() };
 
@@ -29,3 +30,12 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
 chrome.alarms.onAlarm.addListener((alarm) => void onAlarm(deps, alarm));
 chrome.runtime.onStartup.addListener(() => void restore(deps));
 chrome.runtime.onInstalled.addListener(() => void restore(deps));
+
+// A step from content.js: sync.js checks the sender and its window, the pause and the opt-in list before queueing it.
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  void onStepMessage(deps, msg, sender);
+});
+
+// Access to a host given or taken back in the popup or in Chrome's settings: register the content script again.
+chrome.permissions.onAdded.addListener(() => void syncContentScripts(deps).catch(() => undefined));
+chrome.permissions.onRemoved.addListener(() => void syncContentScripts(deps).catch(() => undefined));

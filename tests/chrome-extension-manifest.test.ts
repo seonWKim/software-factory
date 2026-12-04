@@ -1,5 +1,6 @@
 // The Chrome extension's manifest (design 09-my-day): Manifest V3, plain files loaded unpacked with no build step, and
-// only the tabs, storage and alarms permissions plus the localhost host permission.
+// the tabs, storage, alarms and scripting permissions plus the localhost host permission, every http and https host
+// optional, and no static content script: the worker registers content.js only for opted-in hosts.
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -37,6 +38,13 @@ describe("extension/chrome/manifest.json", () => {
       if (/\.(js|html)$/.test(f)) queue.push(...loads(f));
     }
     expect([...seen]).toEqual(expect.arrayContaining(["background.js", "sync.js", "filter.js", "popup.html", "popup.js", "popup.css"]));
+    // The content script's files are registered by name at run time, not loaded by import: each is there, plain.
+    const registered = [...readFileSync(join(DIR, "sync.js"), "utf8").matchAll(/CONTENT_FILES = \[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/"([^"]+)"/g)].map((x) => x[1]!));
+    expect(registered).toEqual(["steps.js", "content.js"]);
+    for (const f of registered) {
+      expect(existsSync(join(DIR, f)), f).toBe(true);
+      expect(readFileSync(join(DIR, f), "utf8"), f).not.toMatch(/^\s*(import|export)\b/m);
+    }
     for (const f of files.filter((x) => x.endsWith(".js"))) {
       const text = readFileSync(join(DIR, f), "utf8");
       expect(text, f).not.toMatch(/from "(?!\.\/)/);
@@ -44,12 +52,12 @@ describe("extension/chrome/manifest.json", () => {
     }
   });
 
-  it("asks only for tabs, storage and alarms plus the localhost host permission, with no content scripts", () => {
-    expect([...(manifest.permissions as string[])].sort()).toEqual(["alarms", "storage", "tabs"]);
+  it("asks for tabs, storage, alarms and scripting plus localhost, every http and https host only as optional, with no static content_scripts", () => {
+    expect([...(manifest.permissions as string[])].sort()).toEqual(["alarms", "scripting", "storage", "tabs"]);
     expect(manifest.host_permissions).toEqual(["http://localhost/*"]);
+    expect([...(manifest.optional_host_permissions as string[])].sort()).toEqual(["http://*/*", "https://*/*"]);
     expect(manifest).not.toHaveProperty("content_scripts");
     expect(manifest).not.toHaveProperty("optional_permissions");
-    expect(manifest).not.toHaveProperty("optional_host_permissions");
     expect(manifest).not.toHaveProperty("externally_connectable");
     expect(manifest).not.toHaveProperty("web_accessible_resources");
   });

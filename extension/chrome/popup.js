@@ -1,7 +1,8 @@
-// The popup (design 09-my-day): pairing (paste the token once), the status (paired, paused or not connected) and the
-// pause button. The work is in sync.js, so the popup and the tests share it.
+// The popup (design 09-my-day): pairing (paste the token once), the status (paired, paused or not connected), the
+// pause button, and an Allow button per opted-in host the extension has no access to yet. The work is in sync.js, so
+// the popup and the tests share it.
 
-import { DEFAULT_BASE, pair, setPaused, status } from "./sync.js";
+import { DEFAULT_BASE, originsFor, pair, setPaused, status, stepHostsAccess, syncContentScripts } from "./sync.js";
 
 const deps = { chrome, fetch: (...args) => fetch(...args), now: () => new Date() };
 
@@ -14,6 +15,37 @@ async function show() {
   const now = await status(deps);
   $("status").textContent = STATUS_TEXT[now];
   $("pause").textContent = now === "paused" ? "Resume" : "Pause";
+  await showHosts();
+}
+
+/** One row per opted-in host: Allowed, or an Allow button that asks Chrome for that host's access. */
+async function showHosts() {
+  const access = await stepHostsAccess(deps);
+  $("steps").hidden = access.length === 0;
+  $("hosts").replaceChildren(...access.map(({ host, granted }) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = host;
+    li.append(name);
+    if (granted) {
+      const done = document.createElement("span");
+      done.textContent = "Allowed";
+      li.append(done);
+    } else {
+      const allow = document.createElement("button");
+      allow.type = "button";
+      allow.textContent = "Allow";
+      // Chrome asks the owner only from a click, so the request comes first, before any other await.
+      allow.addEventListener("click", () => {
+        chrome.permissions.request({ origins: originsFor(host) }).then(async (granted) => {
+          if (granted) await syncContentScripts(deps);
+          await show();
+        }, () => undefined);
+      });
+      li.append(allow);
+    }
+    return li;
+  }));
 }
 
 $("pair").addEventListener("submit", async (e) => {

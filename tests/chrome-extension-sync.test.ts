@@ -136,13 +136,13 @@ describe("events, batches and the queue", () => {
     expect(queued(f)).toEqual([]);
   });
 
-  it("calls no route but the intake, and the extension names no other route", async () => {
+  it("posts events only to the intake, and the extension names no route but the intake and the steps route", async () => {
     await sync.record(f.deps, tab("https://a.com/"));
     await sync.flush(f.deps);
     expect(f.posts.every((p) => p.url.endsWith("/api/v1/activity/ingest"))).toBe(true);
     for (const file of readdirSync(DIR).filter((x) => x.endsWith(".js"))) {
       const routes = readFileSync(join(DIR, file), "utf8").match(/\/api\/v1\/[a-z/.-]+/g) ?? [];
-      expect(routes.every((r) => r === "/api/v1/activity/ingest"), file).toBe(true);
+      expect(routes.every((r) => r === "/api/v1/activity/ingest" || r === "/api/v1/activity/steps"), file).toBe(true);
     }
   });
 

@@ -50,3 +50,43 @@ export function eventFor(tab, win, { lists, paused, at, kind, duration_ms }) {
   if (Number.isSafeInteger(duration_ms) && duration_ms >= 0) event.duration_ms = duration_ms;
   return event;
 }
+
+// Flow steps (design 09-my-day): the content script on an opted-in host reports what the owner did on a page; the
+// worker rebuilds each step here from the allowed fields only, so nothing else a page could add ever leaves the browser.
+
+/** The actions a step may carry. */
+export const STEP_ACTIONS = ["click", "input", "submit", "select"];
+/** Longest control name sent; the factory cuts it to the same length. */
+export const MAX_NAME = 80;
+/** Longest control role sent (an ARIA role or a tag name). */
+export const MAX_ROLE = 40;
+
+/** Whether steps may be recorded on `host`: it is, or is under, an opted-in host, and the skip and allow lists let it through. */
+export function stepHostAllowed(host, lists, stepsHosts) {
+  const h = host.toLowerCase();
+  return Array.isArray(stepsHosts) && listed(h, stepsHosts) && hostAllowed(h, lists);
+}
+
+const text = (v, max) => [...(typeof v === "string" ? v : "")].slice(0, max).join("");
+
+/**
+ * The step to queue for `raw` (what the content script sent) from `tab` in `win` on the page `url`, or null when it must
+ * not be recorded: paused, an incognito tab or window, a page that is not http or https, a host that is not opted in or
+ * that the lists refuse, an unknown action or a bad order. It keeps only url, at, action, role, name and order.
+ */
+export function stepFor(raw, tab, win, { lists, stepsHosts, paused, url, at }) {
+  if (paused) return null;
+  if (!tab || tab.incognito || win?.incognito) return null;
+  const page = webPage(url);
+  if (page === null || !stepHostAllowed(page.hostname, lists, stepsHosts)) return null;
+  if (!raw || !STEP_ACTIONS.includes(raw.action) || !Number.isSafeInteger(raw.order) || raw.order < 0) return null;
+  const ms = Date.parse(raw.at);
+  return {
+    url: url.slice(0, MAX_URL),
+    at: Number.isNaN(ms) ? at : new Date(ms).toISOString(),
+    action: raw.action,
+    role: text(raw.role, MAX_ROLE),
+    name: text(raw.name, MAX_NAME),
+    order: raw.order,
+  };
+}
