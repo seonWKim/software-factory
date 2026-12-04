@@ -58,6 +58,18 @@ CREATE TABLE controller_attachments (
     created_at    TEXT NOT NULL
   , chat_session_id TEXT, chat_seq INTEGER);
 
+CREATE TABLE controller_automation_pending_runs (
+    id           TEXT PRIMARY KEY,
+    held_id      TEXT NOT NULL UNIQUE,
+    steps        TEXT NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('pending', 'claimed', 'done', 'failed')),
+    reason       TEXT,
+    created_at   TEXT NOT NULL,
+    claimed_at   TEXT,
+    claimed_by   TEXT,
+    finished_at  TEXT
+  );
+
 CREATE TABLE controller_budget_checkpoints (
     id                   TEXT PRIMARY KEY,
     work_item_id         TEXT NOT NULL REFERENCES controller_work_items(id),
@@ -741,6 +753,8 @@ CREATE INDEX controller_alerts_created ON controller_alerts (created_at);
 CREATE INDEX controller_attachments_chat ON controller_attachments (chat_session_id, chat_seq);
 
 CREATE INDEX controller_attachments_item ON controller_attachments (work_item_id, created_at);
+
+CREATE INDEX controller_automation_pending_runs_status ON controller_automation_pending_runs (status, created_at);
 
 CREATE INDEX controller_budget_checkpoints_work_item ON controller_budget_checkpoints (work_item_id, created_at);
 
