@@ -2,6 +2,7 @@
 // lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
 // Environment (local / cloud) is chosen here; core code never branches on it.
 
+import { realpathSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -65,7 +66,7 @@ import { importedMcpRefusals, listRequestedMcpTools } from "./import/mcp-tool-li
 import { startPackMcpServer } from "./impl/runner/pack-mcp-client.js";
 import { PackGuidance } from "./impl/capability/project-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
-import { checkToolchainEnv, codeVersion, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
+import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
 import { type Loaded, extraDenyRunner, loadConfig, localProject, resolvedConfig, sandboxEnforcement } from "./load-config.js";
 import { reviewReplay } from "./golden-replay.js";
 import { brokerGuard, skillImproveWiring } from "./skill-evals.js";
@@ -501,7 +502,8 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   if (modelCredential) settings.modelCredential = modelCredential; // the Add model credential dialog (Needs you, Failures)
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
-  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER }; // the chat's context folders and their read-only reader (design 08-contexts)
+  // The chat's context folders, their read-only reader, and the load's checks for a runtime list (design 08-contexts).
+  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded) };
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders
   const cliUser = cliUserConfig(loaded.file);
   const pauses: UiPauses = {
@@ -522,6 +524,13 @@ const CONTEXT_READER: import("./core/contexts.js").ContextReader = { // the cont
   list: async (dir) => (await readdir(dir, { withFileTypes: true })).map((e) => ({ name: e.name, type: e.isFile() ? "file" : e.isDirectory() ? "dir" : "other" })),
   read: (file) => readFile(file, "utf8"), realpath: (p) => realpath(p).catch(() => null),
 };
+
+/** What contextsConfig checks a runtime `contexts` list against: the load's home, repo, state folder and deny paths (load-config.ts). */
+function contextsCheck(loaded: Loaded): import("./core/contexts.js").ContextsCheck {
+  const home = process.env.HOME ?? "";
+  const real = (p: string): string | null => { try { return realpathSync(p); } catch { return null; } };
+  return { home, expand: expandHome(home), real, repo: loaded.config.repo.path, state: loaded.stateDir, deny_paths: loaded.config.deny_paths };
+}
 
 const refusalOf = (d: AuthDecision): string | null => (d.allow ? null : d.reason);
 

@@ -11,7 +11,7 @@ import type { RunId, RunKind, Tier, Timestamp } from "./types.js";
 import type { SettingOverride } from "../interfaces/factory-store.js";
 import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode, { PERMISSION_MODES, type PermissionMode } from "../controller/settings/permission-mode.setting.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
-import { isRecord } from "./is-record.js"; import { parseContextsEnabled } from "./contexts.js";
+import { isRecord } from "./is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { type ContextSetting, parseContextsSetting } from "../controller/settings/contexts.setting.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
 // gate checks run once at config load; settingsFor resolves one project's effective values on each read.
@@ -287,7 +287,7 @@ export const SETTABLE_KEYS = [
   "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count",
   "standing_approvals.threshold",
   "mode", "auto_merge_max_tier", "permission_mode",
-  "message_style", "notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "notify_channels", "integrations", "calendar", "contexts_enabled",
+  "message_style", "notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "notify_channels", "integrations", "calendar", "contexts", "contexts_enabled",
   "stall_ms", "probe_interval_ms", "auth_pause_ms", "max_coordination_cost", "hotspot_weight", "mechanical_weight", "intake_label", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "tool_grants", "conflict_hotspot_threshold",
   "worker_kinds", "agent_stop_check_ms", "coordinator",
 ] as const;
@@ -306,8 +306,8 @@ export const MODES = ["manual", "auto"] as const; export type Mode = (typeof MOD
 export const AUTO_MERGE_TIER_MAX = 3;
 /** Keys whose change needs `approve_merge` on the project (design 08-settings): they decide what merges without a person. */
 export const APPROVE_MERGE_KEYS: readonly SettableKey[] = ["mode", "auto_merge_max_tier"];
-/** Keys only the owner changes (design 08-settings): plugins the factory runs, what it asks before a write (`permission_mode`, whose loosening also needs approve_merge), and which context folders the chat reads (`contexts_enabled`). */
-export const OWNER_KEYS: readonly SettableKey[] = ["integrations", "calendar", "permission_mode", "contexts_enabled"];
+/** Keys only the owner changes (design 08-settings): plugins the factory runs, what it asks before a write (`permission_mode`, whose loosening also needs approve_merge), and the context folders the chat reads (`contexts`, `contexts_enabled`). */
+export const OWNER_KEYS: readonly SettableKey[] = ["integrations", "calendar", "permission_mode", "contexts", "contexts_enabled"];
 
 /** Keys that change only by a reviewed PR to factory.config.json (guards and secrets included). */
 export const PR_ONLY_KEYS = [
@@ -343,7 +343,7 @@ export interface SettableValues {
   auto_merge_max_tier: number;
   message_style: string;
   notice_kinds: NoticeKind[]; quiet_hours: string; review_time: string; summary_morning_time: string; summary_evening_time: string; notify_channels: string[];
-  integrations: Readonly<Record<string, string>>; calendar: readonly string[]; contexts_enabled: Readonly<Record<string, boolean>>; // interface → plugin name (no entry: the config's choice); calendar plugin names
+  integrations: Readonly<Record<string, string>>; calendar: readonly string[]; contexts: readonly ContextSetting[] | null; contexts_enabled: Readonly<Record<string, boolean>>; // interface → plugin name (no entry: the config's choice); calendar plugin names
   stall_ms: number; probe_interval_ms: number; auth_pause_ms: number; conflict_hotspot_threshold: number;
   max_coordination_cost: number; hotspot_weight: number; mechanical_weight: number; tool_grants: ToolGrants; // run kind → granted tools (design 08-settings)
   intake_label: string | null; // null: no built-in default, and neither the file nor an override says
@@ -372,7 +372,7 @@ export const SETTABLE_DEFAULTS: Readonly<Record<SettableKey, unknown>> = Object.
   mode: "manual",
   auto_merge_max_tier: 0, permission_mode: permissionMode.default!,
   message_style: "",
-  notice_kinds: [...NOTICE_KINDS], quiet_hours: "", review_time: "09:00", summary_morning_time: summaryMorning.default, summary_evening_time: summaryEvening.default, notify_channels: [], integrations: {}, calendar: [], contexts_enabled: {},
+  notice_kinds: [...NOTICE_KINDS], quiet_hours: "", review_time: "09:00", summary_morning_time: summaryMorning.default, summary_evening_time: summaryEvening.default, notify_channels: [], integrations: {}, calendar: [], contexts: null, contexts_enabled: {},
   stall_ms: STALL_DEFAULTS.stall_ms, probe_interval_ms: STALL_DEFAULTS.probe_interval_ms, conflict_hotspot_threshold: DEFAULT_HOTSPOT_THRESHOLD,
   auth_pause_ms: 1_800_000, // shown as the default; with no override and no file value it follows the effective retry_max_ms
   max_coordination_cost: DEFAULT_COORDINATION.max_cost, hotspot_weight: DEFAULT_COORDINATION.hotspot_weight, mechanical_weight: DEFAULT_COORDINATION.mechanical_weight, tool_grants: {},
@@ -465,7 +465,7 @@ export function parseSettable<K extends SettableKey>(key: K, value: unknown): Se
     case "notice_kinds": return parseNoticeKinds(value) as SettableValues[K];
     case "quiet_hours": return quietHoursSetting(value) as SettableValues[K]; case "review_time": case "summary_morning_time": case "summary_evening_time": if ((value === "" && key === "review_time") || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) return value as SettableValues[K]; throw new Error(`${key} must be "HH:MM" (24-hour, local time, 00:00 to 23:59)${key === "review_time" ? ', or "" to turn holding off' : ""}`); // design 09-status-page, 08-schedules-actions
     case "notify_channels": return parseNotifyChannels(value) as SettableValues[K];
-    case "integrations": return integrationEntries(value) as SettableValues[K]; case "contexts_enabled": return parseContextsEnabled(value) as SettableValues[K]; case "tool_grants": return toolGrantsShape(value) as SettableValues[K];
+    case "integrations": return integrationEntries(value) as SettableValues[K]; case "contexts_enabled": return parseContextsEnabled(value) as SettableValues[K]; case "contexts": return parseContextsSetting(value) as SettableValues[K]; // null: none set, the file's list applies case "tool_grants": return toolGrantsShape(value) as SettableValues[K];
     case "calendar": case "test_globs": try { return parseNotifyChannels(value) as SettableValues[K]; } catch { throw new Error(`${key} must be a list of distinct ${key === "calendar" ? "calendar plugin names" : "globs"}, or [] for none`); } // the same list check
     case "max_coordination_cost": case "hotspot_weight": case "mechanical_weight": {
       const problem = coordinationProblems({ [key]: value ?? null })[0];
@@ -584,7 +584,8 @@ export function resolveSettings(base: SettingsBase, overrides: readonly Override
   }
 
   const fromFile = (k: SettableKey): ResolvedSetting => {
-    const f = isGateSettableKey(k) ? base.layers.defaults[k] : isProjectSettableKey(k) ? undefined : base.file[k];
+    // The file's `contexts` is no layer here: the load checks it (Loaded.contexts), and the setting's null stands for it (design 08-contexts).
+    const f = isGateSettableKey(k) ? base.layers.defaults[k] : isProjectSettableKey(k) || k === "contexts" ? undefined : base.file[k];
     return f === undefined
       ? { value: parseSettable(k, SETTABLE_DEFAULTS[k]), raw: SETTABLE_DEFAULTS[k], source: "default" }
       : { value: parseSettable(k, f), raw: f, source: "file" };
