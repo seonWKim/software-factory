@@ -190,13 +190,20 @@ describe("GitHub code stays in src/impl/github/", () => {
 
 const GOOGLE_DIR = "calendar/plugins/google-calendar/";
 
+// A quoted host name a file may hold as data, not as a call to Google: the exact text is removed before the check.
+const GOOGLE_HOST_EXEMPT: readonly (Exempt & { readonly text: string })[] = [
+  { file: "activity/config.ts", text: '"mail.google.com"', reason: "the default activity skip list names the mail host (design 08-activity)" },
+];
+
 /** Each line of `sources` (paths relative to src/) outside GOOGLE_DIR that names Google. */
 function googleWordViolations(sources: readonly { path: string; text: string }[]): string[] {
   const out: string[] = [];
   for (const { path, text } of sources) {
-    if (path.split("\\").join("/").startsWith(GOOGLE_DIR)) continue;
+    const file = path.split("\\").join("/");
+    if (file.startsWith(GOOGLE_DIR)) continue;
+    const allowed = GOOGLE_HOST_EXEMPT.filter((e) => e.file === file).map((e) => e.text);
     text.split("\n").forEach((line, i) => {
-      if (/google/i.test(line)) out.push(`${path}:${i + 1}: ${line.trim()}`);
+      if (/google/i.test(allowed.reduce((l, t) => l.split(t).join(""), line))) out.push(`${path}:${i + 1}: ${line.trim()}`);
     });
   }
   return out;
@@ -216,6 +223,17 @@ describe("Google stays in src/calendar/plugins/google-calendar/", () => {
       ]);
     }
     expect(googleWordViolations([{ path: `${GOOGLE_DIR}fixture.ts`, text }])).toEqual([]);
+  });
+
+  it("an exempt host passes only in its file and only as its exact text, and every exemption is still needed", () => {
+    for (const e of GOOGLE_HOST_EXEMPT) {
+      expect(googleWordViolations([{ path: e.file, text: `const hosts = [${e.text}];` }])).toEqual([]);
+      expect(googleWordViolations([{ path: e.file, text: "// reads Google" }])).toEqual([`${e.file}:1: // reads Google`]);
+      expect(googleWordViolations([{ path: "core/fixture.ts", text: e.text }])).toEqual([`core/fixture.ts:1: ${e.text}`]);
+      expect(e.reason.trim()).not.toBe("");
+    }
+    const sources = new Map(srcSources().map((s) => [s.path.split("\\").join("/"), s.text]));
+    expect(GOOGLE_HOST_EXEMPT.filter((e) => !(sources.get(e.file) ?? "").includes(e.text)).map((e) => e.file)).toEqual([]);
   });
 });
 
