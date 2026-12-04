@@ -100,7 +100,7 @@ const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   schedule_action: {},
   // Optional (design 06-measurement): leaving plugins.eval_source out selects no source, as `none` does.
   eval_source: {},
-  // Optional with no plugin yet (design 08-activity): leaving plugins.activity_source out selects no source.
+  // Optional with no default (design 08-activity): leaving plugins.activity_source out selects no source; chrome is not a default.
   activity_source: {},
 };
 
