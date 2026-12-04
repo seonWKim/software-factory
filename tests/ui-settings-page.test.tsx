@@ -98,10 +98,13 @@ let posts: { url: string; init: RequestInit }[] = [];
 const ON = { as_of: "2026-11-08T00:00:00Z", csrf_token: "t", commands_enabled: true, actor: "local:me@example.com", actor_source: "environment" };
 let session: Record<string, unknown> = ON;
 let answer: { status: number; body: unknown } = { status: 200, body: { ok: true, lines: ["saved"] } };
+const CONTEXTS = { source: "settings", contexts: [{ name: "notes", path: "/home/o/notes", enabled: true, on: true }, { name: "wiki", path: "/home/o/wiki", enabled: false, on: false }] };
+let contexts: unknown = CONTEXTS;
 
 beforeEach(() => {
   posts = [];
   session = ON;
+  contexts = CONTEXTS;
   answer = { status: 200, body: { ok: true, lines: ["max_loops = 5 (override; was 4, override)"] } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
@@ -111,6 +114,7 @@ beforeEach(() => {
     if (url === "/api/v1/settings") return new Response(JSON.stringify(view), { status: 200, headers: { "content-type": "application/json" } });
     if (url.startsWith("/api/v1/items/")) return new Response(JSON.stringify({ item: { merge: { enabled: true, reason: null } } }), { status: 200, headers: { "content-type": "application/json" } });
     if (url === "/api/v1/calendar") return new Response(JSON.stringify({ plugins: [{ name: "google-calendar", connected: false, default_client: true, synced_at: null, error: null, attempt: null }] }), { status: 200, headers: { "content-type": "application/json" } });
+    if (url === "/api/v1/contexts") return new Response(JSON.stringify(contexts), { status: 200, headers: { "content-type": "application/json" } });
     if (url === "/api/v1/session") return new Response(JSON.stringify(session), { status: 200, headers: { "content-type": "application/json" } });
     return new Response("{}", { status: 404 });
   }));
@@ -496,12 +500,13 @@ describe("Settings page", () => {
     expect(screen.queryByRole("table", { name: "Settable keys" })).toBeNull();
   });
 
-  it("each tab holds its sections: Integrations has Integrations and Calendar; Advanced has the keys, file keys, PR-only keys, History, Commands and the ignored overrides", async () => {
+  it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the keys, file keys, PR-only keys, History, Commands and the ignored overrides", async () => {
     view.ignored = [{ key: "max_loops", project: null, value: "9", reason: "above the config file's limit" }];
     await show("integrations");
     expect(selectedTab()).toBe("Integrations");
     await screen.findByRole("region", { name: "Calendar" });
-    expect(regions()).toEqual(["Calendar"]);
+    await screen.findByRole("region", { name: "Contexts" });
+    expect(regions()).toEqual(["Calendar", "Contexts"]);
     cleanup();
     await show("advanced");
     expect(selectedTab()).toBe("Advanced");
@@ -951,5 +956,54 @@ describe("Settings page: Mode lines, grouped Advanced keys and plain timing (des
       view.keys.pop();
       delete view.integrations;
     }
+  });
+});
+
+describe("Settings → Contexts", () => {
+  const section = () => screen.findByRole("region", { name: "Contexts" });
+
+  it("lists each context with its path and a Checkbox for enabled; Add context is the page's one primary Button", async () => {
+    await show("integrations");
+    const s = await section();
+    const notes = within(s).getByRole("checkbox", { name: /notes/ }), wiki = within(s).getByRole("checkbox", { name: /wiki/ });
+    expect((notes as HTMLInputElement).checked).toBe(true);
+    expect((wiki as HTMLInputElement).checked).toBe(false);
+    expect(s.textContent).toContain("/home/o/notes");
+    expect(s.textContent).toContain("/home/o/wiki");
+    const primary = [...document.querySelectorAll("button")].filter((b) => b.className.includes("bg-accent text-on-solid"));
+    expect(primary.map((b) => b.textContent)).toEqual(["Add context"]);
+  });
+
+  it("the Checkbox posts the whole list to contexts.set with the enabled field changed", async () => {
+    await show("integrations");
+    answer = { status: 200, body: { ...CONTEXTS, contexts: CONTEXTS.contexts.map((c) => ({ ...c, enabled: true, on: true })) } };
+    fireEvent.click(within(await section()).getByRole("checkbox", { name: /wiki/ }));
+    await waitFor(() => expect(posts.length).toBe(1));
+    expect(posts[0]!.url).toBe("/api/v1/contexts");
+    expect(JSON.parse(String(posts[0]!.init.body))).toEqual({ contexts: [{ name: "notes", path: "/home/o/notes", enabled: true }, { name: "wiki", path: "/home/o/wiki", enabled: true }] });
+  });
+
+  it("Remove sits in the row's OverflowMenu and posts the list without that row", async () => {
+    await show("integrations");
+    answer = { status: 200, body: { ...CONTEXTS, contexts: CONTEXTS.contexts.slice(0, 1) } };
+    const s = await section();
+    const row = s.querySelector<HTMLElement>('[data-context="wiki"]')!;
+    fireEvent.click(within(row).getByRole("button", { name: "More for wiki" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await waitFor(() => expect(posts.length).toBe(1));
+    expect(JSON.parse(String(posts[0]!.init.body))).toEqual({ contexts: [{ name: "notes", path: "/home/o/notes", enabled: true }] });
+  });
+
+  it("Add context opens a Dialog; a refusal stays in it and nothing else changes", async () => {
+    await show("integrations");
+    fireEvent.click(within(await section()).getByRole("button", { name: "Add context" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "kb" } });
+    fireEvent.change(within(dialog).getByLabelText(/Folder/), { target: { value: "~/kb" } });
+    answer = { status: 400, body: { error: 'Nothing was saved: contexts[2] "kb" (~/kb) does not exist.' } };
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add context" }));
+    await waitFor(() => expect(posts.length).toBe(1));
+    expect(JSON.parse(String(posts[0]!.init.body)).contexts.at(-1)).toEqual({ name: "kb", path: "~/kb", enabled: true });
+    expect(await within(dialog).findByText(/does not exist/)).toBeTruthy();
   });
 });
