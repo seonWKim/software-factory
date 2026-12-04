@@ -7,13 +7,15 @@ import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { AdvancedTab, SettingsSearch } from "./settings/advanced.js";
+import { ContextsSection } from "./settings-contexts.js";
 import { GeneralTab } from "./settings/general.js";
 import { IntegrationsTab } from "./settings/integrations.js";
 
 // The Settings page (design §8 and §9, issue #236; three tabs since 2026-11-16, design 08-settings): the tab is the `tab`
 // query parameter (General, Integrations, Advanced; General when it names none).
 // - General: Mode (and the auto-merge tier) and Notices.
-// - Integrations: the integrations and Calendar (settings-calendar.tsx), which connects and disconnects each calendar plugin.
+// - Integrations: the integrations and Calendar (settings-calendar.tsx), which connects and disconnects each calendar plugin,
+//   then Contexts (settings-contexts.tsx), the folders the chat reads (contexts.list and contexts.set).
 // - Advanced: every settable key, the file keys, the PR-only keys, the audit history, Commands and the ignored overrides.
 // A settable key's row reads its human label and description (lib/key-label.ts, en.ts) with its value and an edit
 // control; its key name, source, file value and when a change applies sit behind one Details toggle, and a reset shows
@@ -57,7 +59,7 @@ export function SettingsPage() {
         {tab === "advanced" && <SettingsSearch value={query} onChange={setQuery} />}
       </PageToolbar>
       {tab === "general" && <GeneralTab view={v} />}
-      {tab === "integrations" && <IntegrationsTab view={v} />}
+      {tab === "integrations" && <><IntegrationsTab view={v} /><ContextsSection token={v.csrf_token} /></>}
       {tab === "advanced" && <AdvancedTab view={v} query={query} />}
     </>
   );
