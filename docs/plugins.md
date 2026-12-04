@@ -38,5 +38,6 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | ScheduleAction (optional; `plugins.schedule_action`, no default) | `routed` | [schedule-action.md](plugins/schedule-action.md) |
 | SkillEvalSource (optional; `plugins.eval_source`, `none` when left out) | `none`, `agents-home` | [skill-eval-source.md](plugins/skill-eval-source.md) |
 | ActivitySource (optional; `plugins.activity_source`, no default) | `chrome` | [activity-source.md](plugins/activity-source.md) |
+| Computer (optional; `plugins.computer`, no default) | none yet (phase 2 adds macOS) | [computer.md](plugins/computer.md) |
 | StepBrowser (optional; `plugins.step_browser`, no default) | none yet | [step-browser.md](plugins/step-browser.md) |
 | Forge (optional; follows `plugins.source`: `github` with `github-issues`, else none) | `github`, `local` | [forge.md](plugins/forge.md) |

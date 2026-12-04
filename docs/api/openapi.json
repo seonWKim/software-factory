@@ -1994,6 +1994,223 @@
         }
       }
     },
+    "/api/v1/computer/run": {
+      "post": {
+        "operationId": "computer.run",
+        "summary": "Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most 50). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out, 409 while another computer run is active.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "screenshot",
+                            "click",
+                            "type",
+                            "key",
+                            "scroll",
+                            "move",
+                            "list_apps",
+                            "focus_app"
+                          ]
+                        },
+                        "x": {
+                          "type": "integer"
+                        },
+                        "y": {
+                          "type": "integer"
+                        },
+                        "dx": {
+                          "type": "integer"
+                        },
+                        "dy": {
+                          "type": "integer"
+                        },
+                        "button": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "right"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "keys": {
+                          "type": "string"
+                        },
+                        "app": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "actions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "planned",
+                        "done",
+                        "stopped"
+                      ]
+                    },
+                    "plan": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "observations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "screenshot",
+                              "click",
+                              "type",
+                              "key",
+                              "scroll",
+                              "move",
+                              "list_apps",
+                              "focus_app"
+                            ]
+                          },
+                          "screenshot": {
+                            "type": "object",
+                            "properties": {
+                              "image": {
+                                "type": "string"
+                              },
+                              "width": {
+                                "type": "integer"
+                              },
+                              "height": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "image",
+                              "width",
+                              "height"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "apps": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "front": {
+                                  "type": "boolean"
+                                },
+                                "window_title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "front",
+                                "window_title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "plan",
+                    "observations",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/contexts": {
       "get": {
         "operationId": "contexts.list",

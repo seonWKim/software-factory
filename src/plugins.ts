@@ -17,7 +17,8 @@
 // (design 08-schedules): leaving `plugins.schedule_action` out selects none, and no fired occurrence is claimed.
 // SkillEvalSource is optional (design 06-measurement): leaving `plugins.eval_source` out is no source, as `none` is; it is
 // an integration (design 08-settings), so the runtime `integrations` setting may switch it. ActivitySource is optional
-// (design 08-activity): leaving `plugins.activity_source` out selects no source, and no activity event is posted.
+// (design 08-activity): leaving `plugins.activity_source` out selects no source, and no activity event is posted. Computer
+// is optional (design 05-computer-use): leaving `plugins.computer` out selects no plugin, and computer.run refuses.
 // StepBrowser is optional (design 08-schedules-actions): leaving `plugins.step_browser` out selects none, and Confirm
 // on an accepted suggestion stops with that reason and runs nothing.
 
@@ -99,6 +100,7 @@ const KINDS: { readonly [K in PluginKind]: KindInfo } = {
   schedule_action: { interface: "ScheduleAction", configKey: "plugins.schedule_action", guard: false, optional: true },
   eval_source: { interface: "SkillEvalSource", configKey: "plugins.eval_source", guard: false, optional: true, integration: true },
   activity_source: { interface: "ActivitySource", configKey: "plugins.activity_source", guard: false, optional: true },
+  computer: { interface: "Computer", configKey: "plugins.computer", guard: false, optional: true },
   step_browser: { interface: "StepBrowser", configKey: "plugins.step_browser", guard: false, optional: true },
 };
 

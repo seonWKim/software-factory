@@ -80,6 +80,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       "controller_suggestions", // the owner's suggestions (automate, feedback, link): src/state/migrations/20261204T1200-state-controller-suggestions
       "controller_activity_sources", // paired activity sources, token hashes only (design 08-activity): src/state/migrations/20261204T1100-state-activity-sources
       "controller_flow_steps", // page steps on opted-in hosts (design 08-activity): src/state/migrations/20261204T1900-state-flow-steps
+      "controller_computer_runs", // the one computer run slot (design 05-computer-use): src/state/migrations/20261205T1000-state-computer-runs
       "worker_test_slots", // host test slots (one per full test run in progress): src/state/migrations/20261128T1000-state-test-slots
       "ext_packs_approvals", // approvals of pack entries: src/state/migrations/20261111T1600-state-ext-packs-approvals
       "ext_packs_entries", // pack tool and MCP server entries: src/state/migrations/20261111T1201-state-ext-packs-entries

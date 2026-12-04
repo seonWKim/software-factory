@@ -70,6 +70,8 @@ export const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   eval_source: {},
   // Optional with no default (design 08-activity): leaving plugins.activity_source out selects no source; chrome is not a default.
   activity_source: {},
+  // Optional with no default (design 05-computer-use): leaving plugins.computer out selects no plugin.
+  computer: {},
   // Optional with no default (design 08-schedules-actions): leaving plugins.step_browser out selects none; no plugin is registered yet.
   step_browser: {},
 };
