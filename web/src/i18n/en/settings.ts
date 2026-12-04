@@ -290,6 +290,7 @@ export const settings = {
   "key.calendar.help": "Which calendars the factory reads.",
   "key.contexts.label": "Context folder list",
   "key.contexts.help": "The folders the chat reads, set here; none set means the config file's list.",
+  "key.activity.retention_days.label": "My day: days to keep raw events",
   "key.contexts_enabled.label": "Context folders",
   "key.contexts_enabled.help": "Which of your context folders the chat reads, by name; a folder not listed keeps its config setting.",
   "key.stall_ms.label": "Stall limit",

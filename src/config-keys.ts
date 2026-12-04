@@ -5,6 +5,7 @@
 import type { FileConfig } from "./load-config.js";
 import { CLEANUP_KEYS, cleanupProblems } from "./cleanup/config.js";
 import { CAPABILITIES_KEYS, COORDINATION_KEYS, SKILL_IMPROVE_KEYS, TOOLCHAIN_KEYS, capabilitiesProblems, coordinationProblems, goldenConfig, skillImproveProblems } from "./core/config.js";
+import { activityConfig } from "./activity/config.js";
 import { CHAT_EVAL_KEYS, chatEvalProblems } from "./core/chat-eval.js";
 import { pathCompanionProblems } from "./core/companions.js";
 import { DISTILL_KEYS, IMPROVER_KEYS, improverProblems } from "./core/proposals.js";
@@ -78,6 +79,7 @@ export const TOP_LEVEL_KEYS = [
   "budget_min_sample",
   "inbox_retention_days",
   "retention",
+  "activity",
   "cleanup",
   "outbound",
   "merge_queue",
@@ -154,6 +156,7 @@ export const GITHUB_KEYS = ["min_remaining", "budget_share", "history_since"] as
 export const STATS_KEYS = ["weights", "min_sample"] as const satisfies readonly (keyof NonNullable<FileConfig["stats"]>)[];
 export const RETENTION_KEYS = ["outbox_days", "commands_days", "records_days", "raw_records_days"] as const satisfies readonly (keyof NonNullable<FileConfig["retention"]>)[];
 export const GOLDEN_KEYS = ["replays", "regression_margin"] as const;
+export const ACTIVITY_KEYS = ["retention_days", "skip_hosts", "allow_hosts"] as const satisfies readonly (keyof NonNullable<FileConfig["activity"]>)[];
 export const PACKS_KEYS = ["order", "org", "auto_approve_read_only"] as const satisfies readonly (keyof NonNullable<FileConfig["packs"]>)[];
 
 /** A suggestion is offered only within this edit distance. */
@@ -245,6 +248,7 @@ export function unknownConfigKeys(raw: unknown): string[] {
   check(raw.toolchain, "toolchain", "toolchain", TOOLCHAIN_KEYS);
   check(raw.packs, "packs", "packs", PACKS_KEYS);
   check(raw.retention, "retention", "retention", RETENTION_KEYS);
+  check(raw.activity, "activity", "activity", ACTIVITY_KEYS);
   check(raw.cleanup, "cleanup", "cleanup", CLEANUP_KEYS);
   check(raw.capabilities, "capabilities", "capabilities", CAPABILITIES_KEYS);
   check(raw.golden, "golden", "golden", GOLDEN_KEYS);
@@ -281,12 +285,23 @@ export function checkConfigKeys(raw: unknown): void {
     ...packsProblems(raw),
     ...capabilitiesProblems(raw),
     ...goldenProblems(raw),
+    ...activityProblems(raw),
     ...improverProblems(raw),
     ...skillImproveProblems(raw),
     ...cleanupProblems(raw),
     ...chatEvalProblems(raw),
   ];
   if (problems.length > 0) throw new ConfigKeyError(problems);
+}
+
+/** The `activity` block's value problem (activityConfig's refusal, design 08-activity), or none. */
+function activityProblems(raw: unknown): string[] {
+  try {
+    activityConfig(isRecord(raw) ? raw.activity : undefined);
+    return [];
+  } catch (err) {
+    return [(err as Error).message];
+  }
 }
 
 /** The `golden` block's value problem (goldenConfig's refusal), or none. */

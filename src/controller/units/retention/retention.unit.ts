@@ -3,8 +3,10 @@
 // `retention`, with the day it finished in the store cursor `retention`. The controller role's `retention` tick runs
 // it and hands it the store's retention calls: the unit reaches no store of its own (unit-purity). Each store batch
 // that deletes rows writes its `retention` Activity row in its transaction, and the history class also deletes
-// Activity rows past 30 days (design 08-schedules-actions).
+// Activity rows past 30 days (design 08-schedules-actions). Activity events (design 08-activity) are a fourth class,
+// kept `activity.retention_days` (default 30) by when they happened.
 
+import activityRetention from "../../settings/activity-retention-days.setting.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 
@@ -18,10 +20,10 @@ const DAY_MS = 86_400_000;
 /** The lease owner of a process with no replica_id (a solo process): as the sync lease's. */
 const OWNER = "controller";
 
-/** What the pass calls on the store (the role's, handed in): the lease, the day mark and the three classes. */
+/** What the pass calls on the store (the role's, handed in): the lease, the day mark and the four classes. */
 export type RetentionStore = Pick<
   Ctx["k"]["d"]["store"],
-  "acquireSyncLease" | "releaseSyncLease" | "getCursor" | "advanceCursor" | "pruneDeliveredOutbox" | "pruneHandledCommands" | "pruneHistory"
+  "acquireSyncLease" | "releaseSyncLease" | "getCursor" | "advanceCursor" | "pruneDeliveredOutbox" | "pruneHandledCommands" | "pruneHistory" | "pruneActivityEvents"
 >;
 
 /** The daily retention pass. */
@@ -61,10 +63,12 @@ export class RetentionUnit {
   /** Each class with days above 0, batch after batch while one comes back full. False when a class hit MAX_ROUNDS. */
   private async prune(store: RetentionStore): Promise<boolean> {
     const days = this.c.k.cfg.retention;
+    const activityDays = this.c.k.cfg.activity?.retention_days ?? (activityRetention.default as number);
     const classes: [number, (ms: number, limit: number) => Promise<Record<string, number>>][] = [
       [days.outbox_days, (ms, limit) => store.pruneDeliveredOutbox(ms, limit)],
       [days.commands_days, (ms, limit) => store.pruneHandledCommands(ms, limit)],
       [days.records_days, (ms, limit) => store.pruneHistory(ms, limit)],
+      [activityDays, (ms, limit) => store.pruneActivityEvents(ms, limit)],
     ];
     const deleted: Record<string, number> = {};
     let complete = true;

@@ -7,6 +7,7 @@
 
 import type { Loaded } from "./load-config.js";
 import type { Logger } from "./core/log.js";
+import type { ActivitySource } from "./activity/activity-source.js";
 import type { AgentRunner } from "./interfaces/agent-runner.js";
 import type { CalendarSource } from "./interfaces/calendar-source.js";
 import type { Capability, CapabilitySearch } from "./interfaces/capability-search.js";
@@ -68,6 +69,8 @@ export interface Instances {
   schedule_action: ScheduleAction;
   /** Where `factory eval import` reads a skill's cases (docs/plugins/skill-eval-source.md); optional, read only. */
   eval_source: SkillEvalSource;
+  /** Where the owner's activity events come from (docs/plugins/activity-source.md, design 08-activity); optional, no default. */
+  activity_source: ActivitySource;
 }
 
 export type PluginKind = keyof Instances;
@@ -76,7 +79,7 @@ export type PluginKind = keyof Instances;
  * Kinds config may leave unselected (issue #172): no plugin is their default, and an absent value or "none"
  * selects nothing. Never a guard. `calendar` is selected as a list (`calendars` in the Selection), never one name.
  */
-export type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source";
+export type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source";
 
 /** Everything a plugin may read: the loaded config, plus the extra values a canary run adds to the scan. */
 export interface BaseContext {
@@ -134,6 +137,8 @@ export interface Contexts {
   schedule_action: BaseContext & { store: FactoryStore; runner: AgentRunner; sandbox: Sandbox; scanner: EgressScanner; tools: readonly ToolSpec[]; project: string; routes: ScheduleActionRoutes };
   /** Built by `factory eval import` only; the plugin finds its own home. */
   eval_source: BaseContext;
+  /** `clock`: when the source saw an event, if it does not say. The source posts through the function it is started with. */
+  activity_source: BaseContext & { clock: Clock };
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */
