@@ -1,6 +1,7 @@
 // The macOS app's entry: the only main-process file that imports electron. It wires the real Electron, fs, spawn
 // and fetch into runShell (../common/run-shell.js), the macOS AppShell (./app-shell.js), the quick-add box
-// (./quick-add.js) and its shortcut settings view (./settings-view.js).
+// (./quick-add.js), its shortcut settings view (./settings-view.js) and the dashboard's folder picker
+// (./folder-picker.js).
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
@@ -14,11 +15,12 @@ import { runShell } from "../common/run-shell.js";
 import { dashboardUrl } from "../common/status.js";
 import { taskPoster } from "./tasks-client.js";
 import { STARTUP_ERROR_TITLE, createMacosShell } from "./app-shell.js";
+import { createFolderPicker } from "./folder-picker.js";
 import { createQuickAdd } from "./quick-add.js";
 import { createSettingsView } from "./settings-view.js";
 import { quickAddShortcut } from "./shortcut.js";
 
-const { app, dialog } = electron;
+const { app, dialog, ipcMain } = electron;
 const here = dirname(fileURLToPath(import.meta.url));
 const home = homedir();
 const page = (name) => pathToFileURL(join(here, name)).href;
@@ -69,6 +71,8 @@ if (!app.requestSingleInstanceLock()) {
             ],
           }),
       });
+      // The dashboard's "Choose folder…" (preload.cjs): answered for the dashboard's own page only.
+      createFolderPicker({ ipcMain, dialog, origin: new URL(dashboardUrl(config.ui_port)).origin });
       // A refused shortcut is told and logged; the shell runs on with none held.
       const shortcut = quickAddShortcut({
         shell,

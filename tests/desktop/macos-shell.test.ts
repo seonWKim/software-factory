@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PRODUCT_NAME } from "../../desktop/electron/common/product.js";
 import { STARTUP_ERROR_TITLE, createMacosShell, windowOptions } from "../../desktop/electron/macos/app-shell.js";
+import { FOLDER_PICKER } from "../../desktop/electron/macos/folder-picker.js";
 import { electronMock, flush } from "./fakes.js";
 
 const DASHBOARD = "http://127.0.0.1:4310/app/";
@@ -109,12 +110,12 @@ describe("desktop/electron sources", () => {
       e.isDirectory() ? sources(join(dir, e.name)) : /\.c?js$/.test(e.name) ? [join(dir, e.name)] : [],
     );
 
-  it("only macos/main.js and the panels' sandboxed preload import electron", () => {
+  it("only macos/main.js and the two sandboxed preloads (dashboard, panels) import electron", () => {
     const importers = sources(DESKTOP)
       .filter((f) => /from\s+["']electron["']|require\(\s*["']electron["']\s*\)/.test(readFileSync(f, "utf8")))
       .map((f) => f.slice(DESKTOP.length + 1))
       .sort();
-    expect(importers).toEqual(["macos/main.js", "macos/panel-preload.cjs"]);
+    expect(importers).toEqual(["macos/main.js", "macos/panel-preload.cjs", "macos/preload.cjs"]);
   });
 
   it("the panels' preload gives the page only the panel channels", () => {
@@ -124,6 +125,14 @@ describe("desktop/electron sources", () => {
       ["quick-add:key", "quick-add:opened", "quick-add:preview", "settings:get", "settings:set"],
     );
     expect(preload).not.toMatch(/ipcRenderer\.send|require\(\s*["'](?!electron)/);
+  });
+
+  it("the dashboard's preload gives the page only window.gongbang.chooseFolder, over the folder picker's channel", () => {
+    const preload = readFileSync(join(DESKTOP, "macos", "preload.cjs"), "utf8");
+    expect([...preload.matchAll(/exposeInMainWorld\("(\w+)"/g)].map((x) => x[1])).toEqual(["gongbang"]);
+    expect([...preload.matchAll(/^\s+(\w+):/gm)].map((x) => x[1])).toEqual(["chooseFolder"]);
+    expect([...preload.matchAll(/ipcRenderer\.(\w+)\("([^"]+)"/g)].map((x) => [x[1], x[2]])).toEqual([["invoke", FOLDER_PICKER]]);
+    expect(preload).not.toMatch(/ipcRenderer\.(send|on)\b|require\(\s*["'](?!electron)/);
   });
 
   it("the panels' pages name no colour values of their own", () => {
