@@ -214,7 +214,7 @@ describe("plugin registry: defaults", () => {
       // The calendar list defaults to [] (no source), so nothing is built for it.
       if (kind === "calendar") continue;
       // No schedule action is a default: none is selected, so nothing is built for it.
-      if (kind === "schedule_action" || kind === "eval_source" || kind === "activity_source") {
+      if (kind === "schedule_action" || kind === "eval_source" || kind === "activity_source" || kind === "computer") {
         expect(loaded.plugins[kind]).toBeUndefined();
         continue;
       }
