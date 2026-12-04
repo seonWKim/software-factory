@@ -1,7 +1,7 @@
 // The owner's summary (design 08-schedules-actions): what the factory merged, what waits for a decision, what failed
 // and what was unusual in one window, built only from store reads the dashboard makes (the Work page's closed and
 // Needs-you reads, the overview's finished runs, the Schedules page's schedules and runs), in fixed wording: no model
-// call. A window with none of these is no summary (spend alone posts nothing). summaryDeps binds the summary action's
+// call. It lists the window's new suggestions by title (none: no section). A window with none of these is no summary (spend alone posts nothing). summaryDeps binds the summary action's
 // ports (src/controller/units/schedule/plugins/summary/) to the store, the egress scanner and the live settings.
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
@@ -22,7 +22,7 @@ export interface SummaryMessage { text: string; buttons: readonly SummaryButton[
 const READ_LIMIT = 200;
 
 /** The store reads a summary makes, each one the dashboard makes too. Read-only. */
-export type SummaryReads = Pick<FactoryStore, "listWorkItemsWhere" | "listRunsFinishedSince" | "getWorkItem"> & Pick<ScheduleStore, "listSchedules" | "listScheduleRuns">;
+export type SummaryReads = Pick<FactoryStore, "listWorkItemsWhere" | "listRunsFinishedSince" | "getWorkItem" | "listSuggestions"> & Pick<ScheduleStore, "listSchedules" | "listScheduleRuns">;
 
 const inWindow = (at: string, w: SummaryWindow): boolean => at > w.since && at <= w.until;
 const titled = (it: WorkItem): string => `${it.title || "(untitled)"} (${it.id})`;
@@ -59,7 +59,8 @@ export async function buildSummary(store: SummaryReads, w: SummaryWindow): Promi
     if (retry) buttons.push({ work_item_id: it.id, label: "/retry", command: "/retry" });
     failures.push(`- ${titled(it)}: its ${run.kind} run failed (attempt ${run.attempt}); ${retry ? "it waits for /retry" : "the factory retried it"}.`);
   }
-  if (merged.length + waiting.length + failures.length + unusual.length === 0) return null;
+  const suggested = (await store.listSuggestions(READ_LIMIT)).filter((s) => inWindow(s.created_at, w)).reverse(); // oldest first
+  if (merged.length + waiting.length + failures.length + unusual.length + suggested.length === 0) return null;
   const section = (head: string, lines: readonly string[]) => (lines.length === 0 ? [] : ["", `${head} (${lines.length})`, ...lines]);
   const text = [
     `The factory's ${w.slot} summary, ${hhmm(w.since)} to ${hhmm(w.until)}`,
@@ -67,6 +68,7 @@ export async function buildSummary(store: SummaryReads, w: SummaryWindow): Promi
     ...section("Waiting for your decision", waiting.map((it) => `- ${titled(it)}: ${decisionButton(it).label}`)),
     ...section("Failed", failures),
     ...section("Unusual", unusual),
+    ...section("New suggestions", suggested.map((s) => `- ${s.title}`)),
   ].join("\n");
   return { text, buttons };
 }

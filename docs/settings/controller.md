@@ -42,6 +42,8 @@ Direction: `tighten-only` keys may only be tightened by a lower level (owner →
 | `spend.daily_budget_usd` | controller | runtime | global | free |  |  | Dollars per UTC day; spend at 80% and 100% of it alerts once each in Needs you. None: no budget. |
 | `spend.weekly_budget_usd` | controller | runtime | global | free |  |  | Dollars per week from Monday UTC; spend at 80% and 100% of it alerts once each. None: no budget. |
 | `standing_approvals.threshold` | controller | runtime | global | tighten-only |  | `10` | Spec approvals in a row, with the spec unchanged, before a standing rule is proposed. |
+| `suggestions_max_per_run` | controller | runtime | global | free |  | `5` | The most suggestions one run of a suggest schedule writes. |
+| `suggestions_window_days` | controller | runtime | global | free |  | `7` | Days of activity events, counted back from its slot, one run of a suggest schedule reads. |
 | `summary_evening_time` | controller | runtime | global | free |  | `"22:00"` | Local time, HH:MM in the machine's zone, of the owner's evening summary post. |
 | `summary_morning_time` | controller | runtime | global | free |  | `"08:30"` | Local time, HH:MM in the machine's zone, of the owner's morning summary post. |
 | `test_globs` | controller | runtime | global | tighten-only |  | `["tests/**","**/*.test.*"]` | Globs of the test files an implement run's ask may be granted automatically. |

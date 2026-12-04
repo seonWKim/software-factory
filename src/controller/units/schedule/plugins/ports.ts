@@ -97,8 +97,37 @@ export interface SummaryDeps {
   post(d: { key: string; text: string; buttons: readonly SummaryButton[] }): Promise<{ created: boolean }>;
 }
 
+/** An activity event as the suggest action reads it (the store's ActivityEvent, matched by shape). */
+export interface SuggestEvent { seq: number; source: string; host: string; url: string; title: string; at: string }
+/** A suggestion as the suggest action reads it and writes it (the store's Suggestion, matched by shape). */
+export interface SuggestRow {
+  id: string; kind: "automate" | "feedback" | "link"; title: string; body: string; evidence: string; proposed_action: string;
+  created_at: string; state: "new" | "accepted" | "dismissed"; answer_reason: string | null; answered_at: string | null;
+}
+export type NewSuggestRow = Pick<SuggestRow, "kind" | "title" | "body" | "evidence" | "proposed_action">;
+/** The one model call a suggest run makes: no tools, its answer as parsed JSON (`parsed` null when it is not), its tokens and cost. */
+export interface SuggestModelAnswer { ok: boolean; parsed: unknown; tokens: number; cost_usd: number | null; error?: string }
+
+/**
+ * What the suggest action works through; compose binds it (suggestDeps, beside the action, over the store, the LLM
+ * provider compose builds, the egress scanner, the live settings and prompts/suggest.md). `enabled` says whether any
+ * paired activity source is turned on; `events` the newest stored events, at most `limit`; `suggestions` the newest
+ * suggestions, answered or not; `insert` stores one new suggestion; `scan` the egress scanner's findings (empty: clean);
+ * `model` is null when no LLM provider could be built.
+ */
+export interface SuggestDeps {
+  enabled(): Promise<boolean>;
+  events(limit: number): Promise<readonly SuggestEvent[]>;
+  suggestions(limit: number): Promise<readonly SuggestRow[]>;
+  insert(s: NewSuggestRow): Promise<{ id: string }>;
+  settings(): { suggestions_max_per_run: number; suggestions_window_days: number };
+  prompt(): Promise<string | null>;
+  scan(text: string): Promise<readonly string[]>;
+  model: ((r: { system: string; message: string; output_schema: Readonly<Record<string, unknown>> }) => Promise<SuggestModelAnswer>) | null;
+}
+
 /** One action: runs a fired occurrence of `schedule`, due at `occurrence_at`. Safe to run twice for one occurrence. */
 export type ScheduleActionRoute = (schedule: ActionSchedule, occurrence_at: string, ports: ActionPorts) => Promise<void>;
 
 /** One route per action kind (src/core/schedule.ts ScheduleActionKind). */
-export type ScheduleActionRoutes = Readonly<Record<"build" | "agent" | "feedback" | "improve" | "check_page" | "summary", ScheduleActionRoute>>;
+export type ScheduleActionRoutes = Readonly<Record<"build" | "agent" | "feedback" | "improve" | "check_page" | "summary" | "suggest", ScheduleActionRoute>>;

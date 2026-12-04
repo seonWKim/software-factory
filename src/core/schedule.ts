@@ -31,19 +31,19 @@ export type MissedRule = "catch_up" | "skip";
 
 /**
  * What a fired occurrence does: file one work item, run one read-only agent, file the feedback agent's tasks, queue
- * the daily improve run of its slot's UTC day, queue a routine run (Check a page, src/core/check-page.ts), or post the
- * owner's summary (src/core/summary.ts). Stored and routed; schedule add and edit (and the HTTP routes) write every
+ * the daily improve run of its slot's UTC day, queue a routine run (Check a page, src/core/check-page.ts), post the
+ * owner's summary (src/core/summary.ts), or write suggestions from the owner's activity events (`suggest`). Stored and routed; schedule add and edit (and the HTTP routes) write every
  * kind but those setup adds (SETUP_ONLY_KINDS), and name `check_page` `check-page` (SCHEDULE_WRITE_WORDS). */
-export type ScheduleActionKind = "build" | "agent" | "feedback" | "improve" | "check_page" | "summary";
-export const SCHEDULE_ACTION_KINDS: readonly ScheduleActionKind[] = ["build", "agent", "feedback", "improve", "check_page", "summary"];
+export type ScheduleActionKind = "build" | "agent" | "feedback" | "improve" | "check_page" | "summary" | "suggest";
+export const SCHEDULE_ACTION_KINDS: readonly ScheduleActionKind[] = ["build", "agent", "feedback", "improve", "check_page", "summary", "suggest"];
 const SETUP_ONLY_KINDS: Readonly<Record<string, string>> = { improve: "improver.daily_trigger off", summary: "the owner's summary posts" };
 /** The action words `schedule add` and `schedule edit` accept (design 08-schedules), and the kind each stores. */
-const SCHEDULE_WRITE_WORDS: Readonly<Record<string, ScheduleActionKind>> = { build: "build", agent: "agent", feedback: "feedback", "check-page": "check_page", check_page: "check_page" };
-const WRITE_WORDS = "build, agent, feedback, check-page";
+const SCHEDULE_WRITE_WORDS: Readonly<Record<string, ScheduleActionKind>> = { build: "build", agent: "agent", feedback: "feedback", "check-page": "check_page", check_page: "check_page", suggest: "suggest" };
+const WRITE_WORDS = "build, agent, feedback, check-page, suggest";
 /** The cadence word of a Check a page schedule that runs on each merge, not on a cadence (its `trigger` merge). */
 export const ON_MERGE = "on-merge";
 /** The kinds that call a model, so the schedule's token cap holds them. */
-const MODEL_KINDS: ReadonlySet<ScheduleActionKind> = new Set(["agent", "feedback", "check_page"]);
+const MODEL_KINDS: ReadonlySet<ScheduleActionKind> = new Set(["agent", "feedback", "check_page", "suggest"]);
 
 /** A schedule's action: its kind and its settings (build `title`, `body`; agent `prompt`; feedback `prompt`, `max_tasks`; check_page `instruction`, `url`, read from the row's own columns). */
 export interface ScheduleActionSpec {
@@ -372,7 +372,7 @@ const PAGE_FIELDS = ["instruction", "url", "run_cap_usd", "daily_cap_usd"] as co
 const capProblem = (f: Pick<ScheduleFields, "run_cap_usd" | "daily_cap_usd">): string | null =>
   [f.run_cap_usd, f.daily_cap_usd].some((v) => v != null && !(Number.isFinite(v) && v > 0)) ? "a cap is a positive dollar amount, or none" : null;
 
-/** The action a word and its text make (CLI, HTTP): build `body`; agent, feedback `prompt` (needed); check-page an http(s) `url` and an `instruction` (or `body`), whose fields any other refuses. */
+/** The action a word and its text make (CLI, HTTP): build `body`; agent, feedback `prompt` (needed); suggest none; check-page an http(s) `url` and an `instruction` (or `body`), whose fields any other refuses. */
 export function scheduleActionOf(word: string, body: string | undefined, page: Pick<ScheduleFields, (typeof PAGE_FIELDS)[number]> = {}): ScheduleActionSpec | { problem: string } {
   if (Object.hasOwn(SETUP_ONLY_KINDS, word)) return { problem: `the ${word} action is added by setup only (${SETUP_ONLY_KINDS[word]}), not by schedule add or edit: one of ${WRITE_WORDS}` };
   const kind = Object.hasOwn(SCHEDULE_WRITE_WORDS, word) ? SCHEDULE_WRITE_WORDS[word]! : undefined;
@@ -386,7 +386,7 @@ export function scheduleActionOf(word: string, body: string | undefined, page: P
     return { kind, settings: { instruction, url } };
   }
   if (PAGE_FIELDS.some((k) => page[k] !== undefined)) return { problem: ONLY_PAGE };
-  const text = body?.trim() ?? "";
+  const text = body?.trim() ?? ""; if (kind === "suggest") return text === "" ? { kind, settings: {} } : { problem: "a suggest action takes no body: it reads the owner's activity events" };
   if (kind === "build") return { kind, settings: text === "" ? {} : { body: text } };
   if (text === "") return { problem: `a${kind === "agent" ? "n" : ""} ${kind} action needs a body (--body): its prompt` };
   return { kind, settings: { prompt: text } };
