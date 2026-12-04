@@ -6,12 +6,11 @@ import { loadConfig } from "../../src/load-config.js";
 import { Plugins } from "../../src/plugin-set.js";
 import { build } from "../../src/compose.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
-import { GitHubClient } from "../../src/impl/github/github-client.js";
 import type { GitHubApi } from "../../src/interfaces/github-credentials.js";
 import type { ToolBroker } from "../../src/interfaces/tool-broker.js";
 import { PLUGIN_ROOT, findPluginFiles, REGISTRY, selectedSetups, withPlugin } from "../../src/plugins.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
-import { REPO_ROOT, REAL, root, context } from "./support.js";
+import { REPO_ROOT, REAL, root } from "./support.js";
 
 describe("GitHub plugins (design 05-sources): one client per process, built by the credential plugin", () => {
   const GITHUB_DIR = join(PLUGIN_ROOT, "impl", "github");

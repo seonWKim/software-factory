@@ -2,7 +2,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import { PLUGIN_KINDS, REGISTRY } from "../../src/plugins.js";
 import { REPO_ROOT } from "./support.js";
 

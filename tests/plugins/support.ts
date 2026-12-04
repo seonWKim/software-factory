@@ -1,9 +1,9 @@
 // Shared setup for the plugin registry tests: fixtures, the descriptor list, the expected-implementation map and helpers.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, it, vi } from "vitest";
+import { afterEach, vi } from "vitest";
 import { type Loaded } from "../../src/load-config.js";
 import { Plugins } from "../../src/plugin-set.js";
 import { CaffeinateKeepAwake } from "../../src/impl/awake/caffeinate-keep-awake.js";
