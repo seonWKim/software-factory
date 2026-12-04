@@ -4,7 +4,8 @@
 // workers never claim the same run; a finish moves a claimed run to done or failed once, and a second finish is refused.
 // The claim window (phase 1 of 3 of the tk_a3f9780f phase 2 split): a claim first finishes failed every pending run
 // queued more than 30 seconds ago, in the same transaction, so a run nothing claimed never stays pending. A step record
-// appends one outcome to `step_results` while the source holds the claim; a finish sets `typed_values` to NULL.
+// appends one outcome to `step_results` while the source holds the claim; a finish sets `typed_values` to NULL. An
+// enqueue stores the typed values; a fail (the step browser's wait ran out) moves only a pending run to failed.
 
 import type { Timestamp } from "../../../core/types.js";
 import type { AutomationStep } from "../../../interfaces/step-browser.js";
@@ -28,11 +29,14 @@ function rowToRun(r: Row): PendingRun {
   };
 }
 
-/** Queues held write `held_id`'s run as pending, once: a held write already queued stores nothing and gives its row. */
+/**
+ * Queues held write `held_id`'s run as pending with the values typed at Confirm (NULL when none), once: a held write
+ * already queued stores nothing and gives its row.
+ */
 export function enqueuePendingRun(db: SqlDriver, now: Timestamp, run: NewPendingRun): Promise<{ created: boolean; run: PendingRun }> {
   return db.transaction(async (tx) => {
-    const created = await insertOnce(db, tx, `INSERT INTO ${TABLE} (id, held_id, steps, status, created_at) VALUES (?, ?, ?, 'pending', ?)`, [
-      newId("apr"), run.held_id, JSON.stringify(run.steps), now,
+    const created = await insertOnce(db, tx, `INSERT INTO ${TABLE} (id, held_id, steps, status, created_at, typed_values) VALUES (?, ?, ?, 'pending', ?, ?)`, [
+      newId("apr"), run.held_id, JSON.stringify(run.steps), now, run.values?.length ? JSON.stringify(run.values) : null,
     ]);
     const [row] = await tx.all(`SELECT * FROM ${TABLE} WHERE held_id = ?`, [run.held_id]);
     return { created, run: rowToRun(row!) };
@@ -84,4 +88,9 @@ export async function finishPendingRun(db: SqlDriver, now: Timestamp, end: Pendi
   const by = end.by === undefined ? "" : " AND claimed_by = ?";
   const params = [end.status, end.reason, now, end.id, ...(end.by === undefined ? [] : [end.by])];
   return (await db.run(`UPDATE ${TABLE} SET status = ?, reason = ?, finished_at = ?, typed_values = NULL WHERE id = ? AND status = 'claimed'${by}`, params)) > 0;
+}
+
+/** A pending run moved to failed with its reason, once, its typed values set to NULL in the same update: false when it is not pending. */
+export async function failPendingRun(db: SqlDriver, now: Timestamp, f: { id: string; reason: string }): Promise<boolean> {
+  return (await db.run(`UPDATE ${TABLE} SET status = 'failed', reason = ?, finished_at = ?, typed_values = NULL WHERE id = ? AND status = 'pending'`, [f.reason, now, f.id])) > 0;
 }
