@@ -15,9 +15,8 @@ import { asksSecret, browseStep, needsValue } from "./tools/browse-steps.js";
 /** Why Confirm runs nothing with no step browser selected. */
 export const NO_STEP_BROWSER = "no step browser is selected (plugins.step_browser), so nothing ran";
 
-/** The answers a confirm card offers. */
-export const AUTOMATION_ANSWERS = ["confirm", "save_task", "cancel"] as const;
-export type AutomationAnswer = (typeof AUTOMATION_ANSWERS)[number];
+/** The answers a confirm card offers; automation.run's input schema lists them. */
+export type AutomationAnswer = "confirm" | "save_task" | "cancel";
 
 /** A throwaway browser profile: a new empty folder, removed after the run. */
 export interface ThrowawayProfile {

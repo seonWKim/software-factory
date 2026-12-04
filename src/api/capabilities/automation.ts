@@ -8,7 +8,7 @@
 // left out it selects none, so Confirm stops with the reason and runs nothing.
 // Everything but the registry and the schema is imported inside the run, so scripts/gen-api.mjs never loads it.
 
-import type { ThrowawayProfile } from "../../core/automation-run.js";
+import type { AutomationAnswer, ThrowawayProfile } from "../../core/automation-run.js";
 import type { UserId } from "../../core/types.js";
 import type { AutomationChat, StepBrowser } from "../../interfaces/step-browser.js";
 import type { Loaded } from "../../load-config.js";
@@ -51,7 +51,7 @@ export const SELECTED_WIRING: AutomationWiring = {
   profile: tempProfile,
 };
 
-const ANSWERS = ["confirm", "save_task", "cancel"] as const;
+const ANSWERS = ["confirm", "save_task", "cancel"] as const satisfies readonly AutomationAnswer[];
 const STATES = ["cancelled", "saved", "needs_values", "done", "stopped"] as const;
 
 /** automation.run on `wiring`; tests declare it on a fake step browser and chat. */
