@@ -19,7 +19,7 @@ CREATE TABLE controller_activity_events (
     title        TEXT NOT NULL,
     at           TEXT NOT NULL,
     recorded_at  TEXT NOT NULL
-  );
+  , kind TEXT, duration_ms INTEGER);
 
 CREATE TABLE controller_activity_sources (
     source         TEXT PRIMARY KEY,

@@ -54,9 +54,9 @@ export type ActivityActorsOutput = { "as_of": string; "retention_days": number; 
 /** Every autonomous actor with its name, what it does now, its last and next run and its recent actions (outcome, reason, transcript or log link; none older than the retention days), and the open factory alerts (clear one with POST /api/v1/alarms/dismiss). (GET /api/v1/activity, permission read) */
 export const activityActors = (input: ActivityActorsInput): Promise<ActivityActorsOutput> => getJson<ActivityActorsOutput>("/api/v1/activity" + query(input));
 
-export type ActivityIngestInput = { "token"?: string; "events": Array<{ "host": string; "at": string; "url"?: string; "title"?: string }> };
+export type ActivityIngestInput = { "token"?: string; "events": Array<{ "host": string; "at": string; "url"?: string; "title"?: string; "kind"?: "visit" | "focus" | "close"; "duration_ms"?: number }> };
 export type ActivityIngestOutput = { "stored": number; "skipped": number; "skip_hosts": Array<string>; "allow_hosts": Array<string> };
-/** Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/ingest, permission source) */
+/** Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/ingest, permission source) */
 export const activityIngest = (token: string, input: ActivityIngestInput, signal?: AbortSignal) => postJson<ActivityIngestOutput & { error?: string }>("/api/v1/activity/ingest", token, input, signal);
 
 export type CalendarConnectInput = { "plugin": string; "own_client"?: boolean; "write"?: boolean; "values"?: { [key: string]: unknown } };
@@ -182,8 +182,8 @@ export type DayPairOutput = { "source": string; "token": string };
 export const dayPair = (token: string, input: DayPairInput, signal?: AbortSignal) => postJson<DayPairOutput & { error?: string }>("/api/v1/activity/sources/pair", token, input, signal);
 
 export type DayRecentInput = { "limit"?: number };
-export type DayRecentOutput = { "events": Array<{ "seq": number; "source": string; "host": string; "url": string; "title": string; "at": string; "recorded_at": string }> };
-/** The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone. (GET /api/v1/activity/events, permission read) */
+export type DayRecentOutput = { "events": Array<{ "seq": number; "source": string; "host": string; "url": string; "title": string; "at": string; "recorded_at": string; "kind"?: "visit" | "focus" | "close"; "duration_ms"?: number }> };
+/** The owner's stored activity events (the host, page and title an activity source saw, and when, with its kind and duration_ms when the source sent them), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone. (GET /api/v1/activity/events, permission read) */
 export const dayRecent = (input: DayRecentInput): Promise<DayRecentOutput> => getJson<DayRecentOutput>("/api/v1/activity/events" + query(input));
 
 export type DaySetSourceInput = { "source": string; "enabled": boolean };

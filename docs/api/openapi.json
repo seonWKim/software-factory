@@ -260,7 +260,7 @@
     "/api/v1/activity/ingest": {
       "post": {
         "operationId": "activity.ingest",
-        "summary": "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "summary": "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
         "tags": [
           "activity"
         ],
@@ -291,6 +291,17 @@
                         },
                         "title": {
                           "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "visit",
+                            "focus",
+                            "close"
+                          ]
+                        },
+                        "duration_ms": {
+                          "type": "integer"
                         }
                       },
                       "required": [
@@ -2239,7 +2250,7 @@
     "/api/v1/activity/events": {
       "get": {
         "operationId": "day.recent",
-        "summary": "The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone.",
+        "summary": "The owner's stored activity events (the host, page and title an activity source saw, and when, with its kind and duration_ms when the source sent them), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone.",
         "tags": [
           "day"
         ],
@@ -2287,6 +2298,17 @@
                           },
                           "recorded_at": {
                             "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "visit",
+                              "focus",
+                              "close"
+                            ]
+                          },
+                          "duration_ms": {
+                            "type": "integer"
                           }
                         },
                         "required": [

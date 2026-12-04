@@ -14,9 +14,14 @@ const ACTION = object({ seq: number(), kind: string(), subject: string(), outcom
 /** day.recent's default and largest `limit`. */
 const RECENT_LIMIT = 100;
 const RECENT_MAX = 1000;
-const EVENT = object({ seq: number(), source: string(), host: string(), url: string(), title: string(), at: string(), recorded_at: string() });
+/** An event's kinds (design 08-activity): a page visited, a tab focused, a tab closed. */
+const KINDS = ["visit", "focus", "close"] as const;
+const EVENT = object({
+  seq: number(), source: string(), host: string(), url: string(), title: string(), at: string(), recorded_at: string(),
+  kind: optional(oneOf(KINDS)), duration_ms: optional(integer()),
+});
 const SOURCE = object({ source: string(), enabled: boolean(), paired_at: string(), last_event_at: nullable(string()) });
-const POSTED = object({ host: string(), at: string(), url: optional(string()), title: optional(string()) });
+const POSTED = object({ host: string(), at: string(), url: optional(string()), title: optional(string()), kind: optional(oneOf(KINDS)), duration_ms: optional(integer()) });
 const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
 
 /** The configured source's name, or the 404 while plugins.activity_source is left out. */
@@ -44,7 +49,7 @@ export const ACTIVITY: readonly Declared[] = [
   }),
   declare({
     id: "day.recent", area: "day",
-    description: "The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone.",
+    description: "The owner's stored activity events (the host, page and title an activity source saw, and when, with its kind and duration_ms when the source sent them), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone.",
     permission: "read", method: "GET", path: "/api/v1/activity/events", input: object({ limit: optional(integer()) }),
     output: object({ events: array(EVENT) }),
     run: async (c, i) => ({ events: await c.d.store.listActivityEvents(Math.min(Math.max(i.limit ?? RECENT_LIMIT, 1), RECENT_MAX)) }),
@@ -92,11 +97,13 @@ export const ACTIVITY: readonly Declared[] = [
   }),
   declare({
     id: "activity.ingest", area: "activity",
-    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
     permission: "source", method: "POST", path: "/api/v1/activity/ingest", input: object({ token: optional(string()), events: array(POSTED) }),
     output: object({ stored: number(), skipped: number(), skip_hosts: array(string()), allow_hosts: array(string()) }),
     run: async (c, i) => {
       if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+      const negative = i.events.findIndex((e) => e.duration_ms !== undefined && e.duration_ms < 0);
+      if (negative >= 0) return refuse(400, `events[${negative}].duration_ms must be 0 or more.`);
       if (i.token === undefined || i.token === "") return refuse(401, "A pairing token is required.");
       const { tokenHash } = await import("../../identity/passport/token.js");
       const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(i.token));
