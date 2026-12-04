@@ -395,7 +395,7 @@ describe("the Gongbang mark in the dashboard", () => {
 /**
  * design-system/patterns.md:15: the blocks of a page are stacked by one flex column with a gap-6, not by mt-N or mb-N
  * on each block. The check reads each view as JSX and flags a margin class (N from 1 up, or an arbitrary [value]) on a
- * direct child of an element whose class has gap-6. A margin inside a Card, row or Disclosure has another parent and
+ * direct child of an element whose class has gap-6, or of the fragment a `*Page` function returns (no column at all). A margin inside a Card, row or Disclosure has another parent and
  * is not flagged. Structure expresses every current view, so nothing is exempt.
  */
 const MARGIN = /(?<![\w-])m[tb]-(?:(?:[1-9]|[1-9]\d)(?![\w.-])|\[)/;
@@ -413,14 +413,26 @@ function classText(node: ts.JsxElement | ts.JsxSelfClosingElement): string {
 function pageLevelMargins(rel: string, source: string): string[] {
   const sf = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
-  const parentElement = (n: ts.Node): ts.JsxElement | undefined => {
-    for (let p = n.parent; p; p = p.parent) if (ts.isJsxElement(p)) return p;
+  // A page's root: a fragment that a function named `*Page` returns (`return <>..</>` or `=> <>..</>`). Fragments of
+  // inner components (a tab's figures, a row's detail) sit in their parent's column and are not page roots.
+  const returned = (f: ts.JsxFragment): boolean => {
+    let p: ts.Node = f.parent;
+    while (ts.isParenthesizedExpression(p)) p = p.parent;
+    if (!ts.isReturnStatement(p) && !ts.isArrowFunction(p)) return false;
+    for (let q: ts.Node | undefined = p; q; q = q.parent) {
+      if (ts.isFunctionDeclaration(q)) return /Page$/.test(q.name?.text ?? "");
+      if (ts.isVariableDeclaration(q)) return /Page$/.test(q.name.getText());
+    }
+    return false;
+  };
+  const parentElement = (n: ts.Node): ts.JsxElement | ts.JsxFragment | undefined => {
+    for (let p = n.parent; p; p = p.parent) if (ts.isJsxElement(p) || ts.isJsxFragment(p)) return p;
     return undefined;
   };
   const visit = (node: ts.Node): void => {
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
       const parent = parentElement(node);
-      if (parent && MARGIN.test(classText(node)) && GAP_6.test(classText(parent))) {
+      if (parent && MARGIN.test(classText(node)) && ((ts.isJsxFragment(parent) && returned(parent)) || (ts.isJsxElement(parent) && GAP_6.test(classText(parent))))) {
         const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
         found.push(`web/src/views/${rel}:${line}: ${node.getText().split("\n")[0]!.trim()}`);
       }
@@ -455,6 +467,15 @@ describe("page blocks are stacked by the page's gap-6 column", () => {
     expect(pageLevelMargins("pages.tsx", page('<div className="scroll-mt-4 first:mt-0">x</div>'))).toEqual([]);
     expect(pageLevelMargins("pages.tsx", page('<Card><div className="mt-1">x</div></Card>'))).toEqual([]);
     expect(pageLevelMargins("pages.tsx", '<div className="flex flex-col gap-2"><div className="mt-1">x</div></div>')).toEqual([]);
+  });
+
+  it("self-check: a mt-1 or mb-1 child of a returned fragment is flagged, a margin inside a Card in it is not", () => {
+    const root = (inner: string) => `const SomePage = () => (<>${inner}</>);`;
+    const mt = pageLevelMargins("pages.tsx", root('<p className="mt-1 text-sm">x</p>'));
+    expect(mt).toHaveLength(1);
+    expect(() => expect(mt, MESSAGE).toEqual([])).toThrow(/design-system\/patterns\.md:15/);
+    expect(pageLevelMargins("pages.tsx", root('<nav className="mb-1 text-sm">x</nav>'))).toHaveLength(1);
+    expect(pageLevelMargins("pages.tsx", root('<Card><p className="mt-1">x</p></Card><div className="flex">y</div>'))).toEqual([]);
   });
 });
 
