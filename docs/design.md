@@ -74,6 +74,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [contexts](design/08-contexts.md): folders.
 - [08-teardown.md](design/08-teardown.md): `factory teardown`.
 - [08-retention.md](design/08-retention.md): daily retention pass.
+- [activity](design/08-activity.md): events.
 - [08-cleanup.md](design/08-cleanup.md): closed leftovers.
 - [08-schedules.md](design/08-schedules.md): schedules and runs.
 - [08-schedules-actions.md](design/08-schedules-actions.md): actions.
@@ -91,9 +92,9 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [09-dashboard-activity.md](design/09-dashboard-activity.md): Activity page.
 - [09-dashboard-runners.md](design/09-dashboard-runners.md): Runners page.
 - [09-dashboard-chat.md](design/09-dashboard-chat.md): Chat page.
-- [09-dashboard-chat-composer.md](design/09-dashboard-chat-composer.md): composer, images, Stop.
-- [09-dashboard-chat-replies.md](design/09-dashboard-chat-replies.md): reply markdown, Copy, Regenerate.
-- [09-dashboard-chat-decision.md](design/09-dashboard-chat-decision.md): Needs-you decision, permission mode.
+- [chat composer](design/09-dashboard-chat-composer.md): composer, images, Stop.
+- [chat replies](design/09-dashboard-chat-replies.md): reply markdown, Copy, Regenerate.
+- [chat decision](design/09-dashboard-chat-decision.md): Needs-you decision, permission mode.
 - [09-dashboard-chat-card.md](design/09-dashboard-chat-card.md): Runners Chat Card.
 - [09-dashboard-tasks.md](design/09-dashboard-tasks.md): Tasks list, row.
 - [09-dashboard-tasks-needs.md](design/09-dashboard-tasks-needs.md): Needs you.

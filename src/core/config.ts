@@ -279,10 +279,10 @@ export interface LoadedConfig {
   poll_interval_ms: number;
   run_timeout_ms: number;
   /**
-   * `retention` (design 08-retention): days kept per class of operational rows; 0 keeps a class forever. File-only.
-   * `raw_records_days` is inbound's raw records (the old top-level `inbox_retention_days`, still read).
+   * `retention` (design 08-retention): days kept per class of operational rows; 0 keeps a class forever. File-only. `raw_records_days` is inbound's raw records (the old top-level `inbox_retention_days`, still read).
    */
   retention: RetentionDays;
+  activity?: { readonly retention_days: number; readonly skip_hosts: readonly string[]; readonly allow_hosts: readonly string[] }; // design 08-activity, src/activity/config.ts; absent: ACTIVITY_DEFAULTS
   /**
    * `outbound.batching` (RFC 0015 §15.1): each destination kind's batching policy (outbound's BatchingPolicy), `*`
    * for the rest. Empty: `auto`. Parsed by outbound's `batchingPolicies`; core imports no component.
