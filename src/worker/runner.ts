@@ -9,8 +9,8 @@ import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import { TestSlots } from "./test-slot.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
-import { type FactoryConfig, type GateEntry, type Prompts, STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields } from "../core/config.js";
-import { LiveSettings } from "../core/settings.js";
+import { type FactoryConfig, type GateEntry, type Prompts, STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js";
+import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../core/model-choice.js";
 import { errorText, type LogFields } from "../core/log.js";
 import { type CheckRound, checkCommands, commandText, failingTestFiles, installStep, mergeMiss, ranEntry, runChecks, withTestFiles } from "../core/checks.js";
@@ -722,8 +722,8 @@ export class Worker {
     await this.warmOnce(run, handle, signal);
     if (session) s?.sessions.add(session.id);
     if (s) s.step_session = session?.id ?? null;
-    // The system prompt and tools are the role's (src/worker/roles/<role>.role.ts), never the run kind's own choice.
-    const declared = await this.roleSpec(role.role ?? run.kind);
+    // The system prompt and tools are the role's (src/worker/roles/<role>.role.ts), never the run kind's own choice; triage and implement add the contexts they mount (05-sandbox.md).
+    const contexts = runContexts(role.role ?? run.kind, this.cfg, this.live.values().contexts, this.live.values().contexts_enabled, (c, denied) => this.d.log.warn("context not mounted: it overlaps a denied path", { run_id: run.id, context: c.name, path: c.path, denied })), declared = await this.roleSpec(role.role ?? run.kind).then((r) => ({ ...r, system_prompt: r.system_prompt + contextsSentence(contexts) }));
     await this.packChecks("before_agent", run, item, handle, signal);
     const on_tool_call = role.gate_hooks && this.packGate("on_tool_call", run, item, handle);
     const liveBefore = await this.liveUntracked(handle);
@@ -746,7 +746,7 @@ export class Worker {
       ...role,
       ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run.id) } : {}), // the Stop check's full test runs under the slot
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
-      ...readOnlyRunFields(this.cfg), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
+      ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
     }).finally(() => live.close());
     // Counted before anything below can fail the run, so a failed run keeps what this call used.
