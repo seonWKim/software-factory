@@ -86,11 +86,12 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [09-dashboard-app.md](design/09-dashboard-app.md): dashboard index.
 - [09-dashboard-shell.md](design/09-dashboard-shell.md): sidebar, top bar.
 - [09-dashboard-components.md](design/09-dashboard-components.md): shared pieces.
-- [09-dashboard-search.md](design/09-dashboard-search.md): `⌘K` search.
+- [search](design/09-dashboard-search.md): `⌘K` search.
 - [09-dashboard-api.md](design/09-dashboard-api.md): API, serving.
 - [09-api-registry.md](design/09-api-registry.md): capabilities, OpenAPI.
-- [09-dashboard-activity.md](design/09-dashboard-activity.md): Activity page.
-- [09-dashboard-runners.md](design/09-dashboard-runners.md): Runners page.
+- [activity page](design/09-dashboard-activity.md): Activity page.
+- [my day](design/09-my-day.md): extension.
+- [runners](design/09-dashboard-runners.md): Runners page.
 - [09-dashboard-chat.md](design/09-dashboard-chat.md): Chat page.
 - [chat composer](design/09-dashboard-chat-composer.md): composer, images, Stop.
 - [chat replies](design/09-dashboard-chat-replies.md): reply markdown, Copy, Regenerate.
