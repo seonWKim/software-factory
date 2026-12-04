@@ -49,7 +49,7 @@ type Post = (input: unknown) => Promise<{ status: number; value: unknown }>;
 /** A held write that runs a declared capability on confirm: the capability's id, and its run through `post`, the refusal or null. */
 interface HeldCapability {
   capability: string;
-  run(post: Post, held: Pick<Held, "key" | "args">): Promise<string | null>;
+  run(post: Post, held: Pick<Held, "id" | "key" | "args">): Promise<string | null>;
 }
 
 /** The capability's refusal of answer `r`, or null for a 200. */
@@ -105,7 +105,8 @@ async function runImport(post: Post, held: Pick<Held, "args">): Promise<string |
  * write's own key `tk_<turn id>`, so a second run adds no second task; the chat's plugins import (`plugins import`,
  * its selection as words) scanned again and stored through plugins.import; the chat's suggestion_answer
  * (`suggestions answer`, its words the id, the answer and the reason when given) as suggestions.answer, which keeps
- * a suggestion's first answer, so a second run changes nothing.
+ * a suggestion's first answer, so a second run changes nothing; the chat's computer_goal (`computer run`, its words
+ * the goal and its caps) as computer.goal on the held write's own ID, which runs the goal once (design 05-computer-use).
  */
 export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
   "task add": { capability: "tasks.create", run: async (post, h) => refusalOf("tasks.create", await post({ id: h.key, words: h.args.join(" ") })) },
@@ -117,6 +118,7 @@ export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
       return refusalOf("suggestions.answer", await post({ id, answer, ...(reason !== undefined && { reason }) }));
     },
   },
+  "computer run": { capability: "computer.goal", run: async (post, h) => refusalOf("computer.goal", await post({ held_id: h.id })) },
 };
 
 /** A capability call in process as the owner (the registry's callWrite), by capability ID. */
@@ -145,6 +147,8 @@ export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command
   const principal = await c.unit("auth").allowed({ user_id: actor as Principal["user_id"] }, "approve_spec", held.id);
   if ("refuse" in principal) return principal.refuse;
   const [{ REGISTRY }, { callWrite }] = await Promise.all([import("../../../api/index.js"), import("../../../api/registry.js")]);
-  const deps = { store: c.k.d.store, scanner: c.k.d.scanner, clock: c.k.d.clock };
+  // A goal run's desktop, computer.banks and model, read by computer.goal as the dashboard's settings (UiSettings).
+  const d = c.k.d, settings = { computer: d.computer?.computer ?? null, computer_banks: d.computer?.banks ?? [], ask: { llm: d.llm ?? null } };
+  const deps = { store: d.store, scanner: d.scanner, clock: d.clock, settings };
   return mapped.run((input) => callWrite(REGISTRY, deps, mapped.capability, input, principal.user_id), held);
 }

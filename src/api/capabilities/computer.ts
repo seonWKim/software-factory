@@ -3,8 +3,11 @@
 // node:crypto, so scripts/gen-api.mjs loads it with Node's type stripping. Without confirm it answers the plan and runs
 // nothing; with it, the owner's one Confirm for the whole plan, the actions run in order. With plugins.computer left out
 // (settings.computer null or absent) it refuses with 404, naming plugins.computer.
+// computer.goal runs a goal run (runComputerGoal) for a held `computer run` write the owner confirmed, by its id: it has
+// no confirm field, so neither the chat nor the model loop can start one; the confirm is the held write's (callWrite
+// from src/controller/units/commands/held-writes.ts). Its model is settings.ask.llm, as chat.send's.
 
-import { ACTION_KINDS as KINDS, runComputer } from "../../computer/computer-run.js";
+import { ACTION_KINDS as KINDS, GOAL_COMMAND, goalOfWords, runComputer, runComputerGoal } from "../../computer/computer-run.js";
 import type { Computer } from "../../interfaces/computer.js";
 import { type Declared, declare, refuse } from "../registry.js";
 import { array, boolean, integer, nullable, object, oneOf, optional, string } from "../schema.js";
@@ -40,6 +43,26 @@ export const COMPUTER: readonly Declared[] = [
     run: async (c, i) => {
       if (i.actions.length > ACTIONS_MAX) return refuse(400, `Give at most ${ACTIONS_MAX} actions.`);
       const r = await runComputer({ computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner, banks: c.d.settings?.computer_banks ?? [] }, i.actions, i.confirm === true);
+      return "refused" in r ? refuse(r.status, r.refused) : r;
+    },
+  }),
+  declare({
+    id: "computer.goal", area: "computer",
+    description: `Run the goal of a confirmed \`${GOAL_COMMAND}\` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed, the goal already ran or another computer run is active.`,
+    permission: "owner", method: "POST", path: "/api/v1/computer/goal",
+    input: object({ held_id: string() }),
+    output: object({ run_id: string(), status: oneOf(["done", "stopped"] as const), steps: array(string()), reason: nullable(string()) }),
+    run: async (c, i) => {
+      const held = await c.d.store.getHeldWrite(i.held_id);
+      if (held === null) return refuse(404, `No held write ${i.held_id}.`);
+      if (held.command !== GOAL_COMMAND) return refuse(400, `Held write ${i.held_id} is not a \`${GOAL_COMMAND}\`.`);
+      if (held.status !== "confirmed") return refuse(409, `Held write ${i.held_id} is ${held.status}: a goal runs only once its held write is confirmed.`);
+      const g = goalOfWords(held.args);
+      if ("problem" in g) return refuse(400, `Held write ${i.held_id}: ${g.problem}.`);
+      const run_id = `cg_${held.id}`;
+      if (await c.d.store.getComputerGoal(run_id)) return refuse(409, `The goal of held write ${i.held_id} already ran (${run_id}).`);
+      const deps = { computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner, banks: c.d.settings?.computer_banks ?? [], llm: c.d.settings?.ask?.llm ?? null, clock: c.d.clock };
+      const r = await runComputerGoal(deps, { run_id, goal: g.goal, step_cap: g.step_cap, time_cap_ms: g.time_cap_min * 60_000, actor_id: c.d.commands?.actor ?? held.actor });
       return "refused" in r ? refuse(r.status, r.refused) : r;
     },
   }),

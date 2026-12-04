@@ -2364,6 +2364,100 @@
         }
       }
     },
+    "/api/v1/computer/goal": {
+      "post": {
+        "operationId": "computer.goal",
+        "summary": "Run the goal of a confirmed `computer run` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed, the goal already ran or another computer run is active.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "held_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "held_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "done",
+                        "stopped"
+                      ]
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "run_id",
+                    "status",
+                    "steps",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/computer/run": {
       "post": {
         "operationId": "computer.run",

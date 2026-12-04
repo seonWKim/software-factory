@@ -4,11 +4,16 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { FEATURE_MAP_PREFIX, readFeatureMap } from "../src/api/feature-map.js";
 import { callWrite, openApi } from "../src/api/registry.js";
-import { ACTION_KINDS, type ComputerAction, type ComputerRunAnswer, type ComputerRunDeps, NO_COMPUTER, SKIP_APPS, computerBanks, runComputer } from "../src/computer/computer-run.js";
+import {
+  ACTION_KINDS, type ComputerAction, type ComputerGoal, type ComputerGoalAnswer, type ComputerGoalDeps, type ComputerRunAnswer, type ComputerRunDeps, GOAL_COMMAND, GOAL_STEP_CAP, GOAL_TIME_CAP_MIN,
+  GOAL_TOOL, NO_COMPUTER, SKIP_APPS, computerBanks, goalOfWords, runComputer, runComputerGoal,
+} from "../src/computer/computer-run.js";
+import { GOAL_DEFAULT_CAPS } from "../src/core/chat-agent-tools.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { EgressChannel, EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import type { ServerDeps } from "../src/ui/server.js";
 import { FAKE_PNG, FakeComputer } from "./helpers/fake-computer.js";
 import { newStore } from "./helpers/store.js";
@@ -255,5 +260,169 @@ describe("the computer config block", () => {
     expect(() => computerBanks({ computer: { banks: "Acme Bank" } })).toThrow(/computer\.banks/);
     expect(() => computerBanks({ computer: { banks: [""] } })).toThrow(/computer\.banks/);
     expect(() => computerBanks({ computer: [] })).toThrow(/computer/);
+  });
+});
+
+// Goal runs (design 05-computer-use): a goal in, one model-picked action per step, each through computer.run's guards,
+// until done or the first cap on the injected Clock; the last scanned screenshot and one activity row stored once.
+
+/** A model that answers each step from `picks` in order (an action, `done`, or a whole response), recording what it saw. */
+class ScriptedModel implements LLMProvider {
+  readonly requests: LLMRequest[] = [];
+  constructor(private readonly picks: (Record<string, unknown> | LLMResponse | ((req: LLMRequest) => Record<string, unknown>))[], private readonly onCall?: () => void) {}
+  async complete(req: LLMRequest): Promise<LLMResponse> {
+    this.requests.push(req);
+    this.onCall?.();
+    const p = this.picks[Math.min(this.requests.length, this.picks.length) - 1]!;
+    if ("stop_reason" in p) return p as LLMResponse;
+    const pick = typeof p === "function" ? p(req) : p;
+    return { text: "", stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null }, tool_calls: [{ id: `c${this.requests.length}`, name: GOAL_TOOL, arguments: JSON.stringify(pick) }] };
+  }
+}
+
+async function goalSetup(llm: LLMProvider | null, opts: { computer?: FakeComputer; banks?: string[] } = {}) {
+  const s = await setup({ computer: opts.computer ?? new FakeComputer(), ...(opts.banks && { banks: opts.banks }) });
+  const d: ComputerGoalDeps = { ...s.d, llm, clock: s.clock };
+  return { ...s, d };
+}
+const GOAL: ComputerGoal = { run_id: "cg_hw_1", goal: "open Notes", step_cap: GOAL_STEP_CAP, time_cap_ms: GOAL_TIME_CAP_MIN * 60_000, actor_id: OWNER };
+const goalDone = (r: unknown) => r as ComputerGoalAnswer;
+
+describe("a goal run", () => {
+  it("defaults to 25 steps and 10 minutes, and the chat's computer_goal holds the same defaults", () => {
+    expect([GOAL_STEP_CAP, GOAL_TIME_CAP_MIN]).toEqual([25, 10]);
+    expect(GOAL_DEFAULT_CAPS).toEqual({ steps: GOAL_STEP_CAP, minutes: GOAL_TIME_CAP_MIN });
+    expect(goalOfWords(["open Notes"])).toEqual({ goal: "open Notes", step_cap: 25, time_cap_min: 10 });
+    expect(goalOfWords(["open Notes", "--steps", "5", "--minutes", "2"])).toEqual({ goal: "open Notes", step_cap: 5, time_cap_min: 2 });
+    expect(goalOfWords(["open Notes", "--steps", "0"])).toHaveProperty("problem");
+    expect(goalOfWords([" "])).toHaveProperty("problem");
+  });
+
+  it("runs one model-picked action per step and stops when the model says done", async () => {
+    const llm = new ScriptedModel([{ kind: "focus_app", app: "Notes" }, { kind: "click", x: 10, y: 20 }, { kind: "done", note: "Notes is open" }]);
+    const { d, computer } = await goalSetup(llm);
+    const r = goalDone(await runComputerGoal(d, GOAL));
+    expect(r).toEqual({ run_id: "cg_hw_1", status: "done", steps: ["1. bring Notes to the front", "2. click at (10, 20)"], reason: "Notes is open" });
+    expect(computer!.actions()).toEqual(["screenshot", "focusApp Notes", "screenshot", "click 10,20 left", "screenshot"]);
+    expect(llm.requests).toHaveLength(3);
+    expect(llm.requests[0]!.tools!.map((t) => t.name)).toEqual([GOAL_TOOL]);
+  });
+
+  it("stops at the step cap with a reason", async () => {
+    const llm = new ScriptedModel([{ kind: "click", x: 1, y: 1 }]);
+    const { d, computer } = await goalSetup(llm);
+    const r = goalDone(await runComputerGoal(d, { ...GOAL, step_cap: 3 }));
+    expect(r).toMatchObject({ status: "stopped", reason: "Step 4: the step cap of 3 steps was reached." });
+    expect(computer!.actions().filter((a) => a.startsWith("click"))).toHaveLength(3);
+  });
+
+  it("stops at the time cap, timed by the injected Clock, before the late step's action runs", async () => {
+    let clock: FakeClock | null = null;
+    const llm = new ScriptedModel([{ kind: "click", x: 1, y: 1 }], () => clock!.advance(4 * 60_000));
+    const s = await goalSetup(llm);
+    clock = s.clock;
+    const r = goalDone(await runComputerGoal(s.d, GOAL));
+    expect(r).toMatchObject({ status: "stopped", reason: "Step 3: the time cap of 10 minutes was reached." });
+    expect(s.computer!.actions().filter((a) => a.startsWith("click"))).toHaveLength(2);
+  });
+
+  it("scans each screenshot on tool_result before the model sees it; a finding stops the run before the model is called", async () => {
+    const llm = new ScriptedModel([{ kind: "done" }]);
+    const { d, scanner } = await goalSetup(llm);
+    await runComputerGoal(d, GOAL);
+    expect(scanner.scans).toContainEqual({ channel: "tool_result", content: FAKE_PNG });
+    expect(llm.requests[0]!.messages[0]!.images).toEqual([{ media_type: "image/png", data: FAKE_PNG }]);
+
+    const leaky = new ScriptedModel([{ kind: "done" }]);
+    const l = await goalSetup(leaky, { computer: new FakeComputer({ image: `iVBORw0KGgo+${SECRET}` }) });
+    const r = goalDone(await runComputerGoal(l.d, GOAL));
+    expect(r).toMatchObject({ status: "stopped", reason: "Step 1: the screenshot holds what looks like a secret (aws_access_key); the model was not shown it." });
+    expect(leaky.requests).toEqual([]);
+    expect(JSON.stringify(await l.store.getComputerGoal(GOAL.run_id))).not.toContain(SECRET);
+  });
+
+  it("runs each picked action through computer.run's guards: the skip list, the banks, the secret rule and the scan", async () => {
+    const mail = await goalSetup(new ScriptedModel([{ kind: "click", x: 1, y: 1 }]), { computer: new FakeComputer({ apps: [{ name: "Mail", front: true, window_title: "Inbox" }] }) });
+    expect(goalDone(await runComputerGoal(mail.d, GOAL))).toMatchObject({ status: "stopped", reason: "Step 1: Mail is in front, and computer use never acts on it (skip list)." });
+    expect(mail.computer!.actions()).toEqual([]);
+
+    const bank = await goalSetup(new ScriptedModel([{ kind: "click", x: 1, y: 1 }]), { banks: ["Acme Bank"], computer: new FakeComputer({ apps: [{ name: "Safari", front: true, window_title: "Acme Bank" }] }) });
+    expect(goalDone(await runComputerGoal(bank.d, GOAL)).reason).toContain("names the bank Acme Bank");
+    expect(bank.computer!.actions()).toEqual([]);
+
+    const focus = await goalSetup(new ScriptedModel([{ kind: "focus_app", app: "Messages" }]));
+    expect(goalDone(await runComputerGoal(focus.d, GOAL)).reason).toBe("Step 1: Messages is on the skip list, and computer use never brings it to the front.");
+
+    const secret = await goalSetup(new ScriptedModel([{ kind: "type", text: `key ${SECRET}` }]));
+    const r = goalDone(await runComputerGoal(secret.d, GOAL));
+    expect(r.reason).toBe("Step 1: the text to type looks like a secret (aws_access_key); nothing was typed.");
+    expect(secret.computer!.keystrokes).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain(SECRET);
+  });
+
+  it("runs under the one run slot: refused while another run holds it, and the slot is released when it ends", async () => {
+    const { d, store, computer } = await goalSetup(new ScriptedModel([{ kind: "done" }]));
+    expect(await store.claimComputerRun({ run_id: "cr_other", lease_ms: 60_000 })).toBe(true);
+    expect(await runComputerGoal(d, GOAL)).toMatchObject({ status: 409, refused: expect.stringMatching(/only one runs at a time/) });
+    expect(computer!.calls).toEqual([]);
+    await store.releaseComputerRun("cr_other");
+    expect(goalDone(await runComputerGoal(d, GOAL)).status).toBe("done");
+    expect(await store.claimComputerRun({ run_id: "cr_next", lease_ms: 60_000 })).toBe(true);
+  });
+
+  it("stops with a reason on an unknown action kind or no pick", async () => {
+    const unknown = await goalSetup(new ScriptedModel([{ kind: "drag", x: 1, y: 1 }]));
+    expect(goalDone(await runComputerGoal(unknown.d, GOAL))).toMatchObject({ status: "stopped", reason: 'Step 1: the model picked the unknown action "drag".' });
+    expect(unknown.computer!.actions()).toEqual(["screenshot"]);
+    const none = await goalSetup(new ScriptedModel([{ text: "hmm", stop_reason: "end", usage: { input_tokens: 0, output_tokens: 0, cost_usd: null } }]));
+    expect(goalDone(await runComputerGoal(none.d, GOAL)).reason).toBe("Step 1: the model picked no action.");
+  });
+
+  it("stops with a reason and releases the slot when no model is available or the model fails", async () => {
+    const missing = await goalSetup(null);
+    expect(goalDone(await runComputerGoal(missing.d, GOAL))).toMatchObject({ status: "stopped", reason: "Step 1: no model is available (plugins.llm)." });
+    expect(await missing.store.claimComputerRun({ run_id: "cr_next", lease_ms: 60_000 })).toBe(true);
+    const failing: LLMProvider = { complete: async () => { throw new Error("no credential"); } };
+    const f = await goalSetup(failing);
+    expect(goalDone(await runComputerGoal(f.d, GOAL)).reason).toBe("Step 1: the model is not available: no credential.");
+    expect(await f.store.claimComputerRun({ run_id: "cr_next", lease_ms: 60_000 })).toBe(true);
+  });
+
+  it("stores its last scanned screenshot and posts its result once as one activity row; a second finish adds nothing", async () => {
+    const { d, store } = await goalSetup(new ScriptedModel([{ kind: "done", note: "reached" }]));
+    await runComputerGoal(d, GOAL);
+    expect(await store.getComputerGoal(GOAL.run_id)).toMatchObject({ run_id: GOAL.run_id, status: "done", reason: "reached", screenshot: { image: FAKE_PNG, width: 1440, height: 900 } });
+    const rows = await store.listActivity({ kind: "computer_goal" });
+    expect(rows.map((a) => [a.actor_id, a.subject, a.outcome, a.reason])).toEqual([[OWNER, GOAL.run_id, "done", "reached"]]);
+    expect(await store.finishComputerGoal({ run_id: GOAL.run_id, goal: GOAL.goal, actor_id: OWNER, status: "stopped", reason: "again", screenshot: null })).toBe(false);
+    expect(await store.listActivity({ kind: "computer_goal" })).toHaveLength(1);
+    expect(await store.getComputerGoal(GOAL.run_id)).toMatchObject({ status: "done", reason: "reached" });
+  });
+});
+
+describe("computer.goal in the API registry", () => {
+  const cap = () => REGISTRY.capabilities.find((c) => c.id === "computer.goal")!;
+
+  it("is a declared owner POST with no confirm field: it takes only a held write's id", () => {
+    expect(cap()).toMatchObject({ area: "computer", method: "POST", permission: "owner", path: "/api/v1/computer/goal" });
+    expect(Object.keys(cap().input.fields)).toEqual(["held_id"]);
+    expect(readFileSync(join(ROOT, "docs/api/openapi.json"), "utf8")).toContain('"operationId": "computer.goal"');
+  });
+
+  it("runs only the goal of a confirmed computer run held write, once", async () => {
+    const { store, computer } = await setup();
+    const llm = new ScriptedModel([{ kind: "done" }]);
+    const d = { store, scanner: new PatternEgressScanner(async () => []), clock: new FakeClock(T0), settings: { computer, ask: { llm } } } as unknown as ServerDeps;
+    expect(await callWrite(REGISTRY, d, "computer.goal", { held_id: "hw_none" }, OWNER)).toMatchObject({ status: 404 });
+    const { write } = await store.holdWrite({ key: "cg_t1", command: GOAL_COMMAND, args: ["open Notes", "--steps", "3", "--minutes", "1"], actor: "service:chat" as UserId, mode: "full" });
+    expect(await callWrite(REGISTRY, d, "computer.goal", { held_id: write.id }, OWNER)).toMatchObject({ status: 409 });
+    expect(computer!.calls).toEqual([]);
+    expect(await store.answerHeldWrite({ id: write.id, from: "pending", to: "confirmed" })).toBe(true);
+    expect(await callWrite(REGISTRY, d, "computer.goal", { held_id: write.id }, OWNER)).toMatchObject({ status: 200, value: { run_id: `cg_${write.id}`, status: "done" } });
+    expect(await callWrite(REGISTRY, d, "computer.goal", { held_id: write.id }, OWNER)).toMatchObject({ status: 409 });
+    expect(llm.requests).toHaveLength(1);
+    const other = await store.holdWrite({ key: "tk_t1", command: "task add", args: ["milk"], actor: "service:chat" as UserId, mode: "ask_all" });
+    await store.answerHeldWrite({ id: other.write.id, from: "pending", to: "confirmed" });
+    expect(await callWrite(REGISTRY, d, "computer.goal", { held_id: other.write.id }, OWNER)).toMatchObject({ status: 400 });
   });
 });

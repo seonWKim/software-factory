@@ -146,6 +146,16 @@ CREATE TABLE controller_command_proposals (
     PRIMARY KEY (proposal_id, idx)
   );
 
+CREATE TABLE controller_computer_goal_screenshots (
+    run_id       TEXT PRIMARY KEY,
+    status       TEXT NOT NULL,
+    reason       TEXT,
+    image        TEXT,
+    width        INTEGER,
+    height       INTEGER,
+    finished_at  TEXT NOT NULL
+  );
+
 CREATE TABLE controller_computer_runs (
     slot        TEXT PRIMARY KEY,
     run_id      TEXT NOT NULL,
