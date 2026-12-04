@@ -1,7 +1,8 @@
 # My day: the Chrome extension
 
 A plain JavaScript Manifest V3 extension with no build step. It sends the pages you visit in Chrome (address, title,
-when, and the event's kind) to your own factory on `localhost`, for My day. Design: `docs/design/09-my-day.md`.
+when, and the event's kind) to your own factory on `localhost`, for My day, and on the sites you opt in, the steps you
+take there (which control you used, never what you typed). Design: `docs/design/09-my-day.md`.
 
 What it does and does not do:
 
@@ -10,8 +11,10 @@ What it does and does not do:
   filters again on its side.
 - Queues events in `chrome.storage.local` and posts them in batches to `POST /api/v1/activity/ingest` with the pairing
   token. While the factory is down it keeps up to 500 events (the oldest dropped first) and retries later, backing off.
-- Asks for the `tabs`, `storage` and `alarms` permissions and the `http://localhost/*` host permission only. It has no
-  content scripts and reads nothing inside a page.
+- Asks for the `tabs`, `storage`, `alarms` and `scripting` permissions and the `http://localhost/*` host permission.
+  Every other `http` and `https` site is an optional permission: the extension has none until you press **Allow** for an
+  opted-in site in the popup. It has no static content script; it runs code inside a page only on the sites you opted
+  in and allowed (see Steps).
 
 ## Before you start
 
@@ -33,11 +36,34 @@ run the dashboard (`npm run factory -- ui`, by default on port 4310).
    changed `ui.port`) and press **Pair**. The extension checks the token by posting an empty batch to the intake.
 3. The popup shows **Paired**. **Not connected** means the token was refused or the factory did not answer: pair again.
 
-The skip and allow lists come with every intake answer; the extension fetches them at pairing and every 30 minutes.
+The skip, allow and opt-in lists come with every intake answer; the extension fetches them at pairing and every 30
+minutes.
+
+## Steps
+
+Steps are what you do on a page: a click on a control, a field you changed, an option you picked, a form you sent.
+They are recorded only on the sites you name in Settings > Integrations > Activity (the opt-in list, empty by default).
+
+1. Add a site to the opt-in list in the dashboard.
+2. The extension fetches the list at pairing and every 30 minutes. Open the popup: under **Steps**, press **Allow** next
+   to the site and accept Chrome's prompt. From then on that site (and the sites under it) runs the extension's
+   content script; no other site does.
+
+What a step holds: the page address, the time, the action (`click`, `input`, `submit` or `select`), the control's role
+(such as `button` or `textbox`) and its name (its `aria-label`, its label's text, or a button's or link's own text, at
+most 80 characters), and its order on the page.
+
+What it never reads or sends: what you type, a field's or a select's value, the text inside a field, or anything from
+a password field (which gives no step at all). Nothing is recorded in incognito or while paused. Steps are queued and
+sent like the pages, to `POST /api/v1/activity/steps`.
+
+Remove a site from the opt-in list and it loses the content script at the next list refresh (a tab already open on it
+stops being recorded at once and loses the script when it reloads). To take back the site access itself, use the
+extension's **Site access** in `chrome://extensions`.
 
 ## Pause
 
-Press **Pause** in the popup. While paused nothing is recorded or sent, and the icon's badge shows `paused`. Press
+Press **Pause** in the popup. While paused nothing is recorded or sent, pages or steps, and the icon's badge shows `paused`. Press
 **Resume** to start again; events queued before the pause are sent then.
 
 ## Remove it
