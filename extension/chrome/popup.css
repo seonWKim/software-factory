@@ -1,0 +1,5 @@
+body { font: 13px system-ui, sans-serif; margin: 12px; width: 260px; }
+h1 { font-size: 15px; margin: 0 0 8px; }
+form { display: grid; gap: 4px; margin-bottom: 8px; }
+input, button { font: inherit; padding: 4px 6px; }
+#status { font-weight: 600; }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>My day</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1>My day</h1>
+    <p id="status" role="status">Not connected</p>
+    <form id="pair">
+      <label for="token">Pairing token</label>
+      <input id="token" type="password" autocomplete="off" placeholder="From Settings &gt; My day" required />
+      <label for="base">Factory address</label>
+      <input id="base" type="url" />
+      <button type="submit">Pair</button>
+    </form>
+    <button id="pause" type="button">Pause</button>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

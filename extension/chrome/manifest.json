@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Software factory: My day",
+  "version": "0.1.0",
+  "description": "Sends the pages you visit (address, title, time) to your own software factory on localhost, for My day.",
+  "permissions": ["tabs", "storage", "alarms"],
+  "host_permissions": ["http://localhost/*"],
+  "incognito": "not_allowed",
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "My day", "default_popup": "popup.html" }
+}
