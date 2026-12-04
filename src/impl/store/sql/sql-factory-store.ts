@@ -112,7 +112,7 @@ import * as events_ from "./activity-events.js";
 import * as sync from "./github-sync.js";
 import * as health from "./worker-health.js";
 import * as local from "./local-items.js";
-import * as tables from "./tables.js";
+import * as tables from "./tables.js"; import * as suggestions from "./suggestions.js";
 
 /**
  * FactoryStore over a SqlDriver (SQLite; `db` is public for components owning tables). Every write is one driver transaction. Correctness
@@ -1384,11 +1384,11 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   resetLearnedSetting(input: ResetSettingInput) { return settingsSql.resetLearnedSetting(this.db, input, this.now()); }
   listLearnedSettingChanges(limit: number) { return settingsSql.listLearnedSettingChanges(this.db, limit); }
 
-  // Activity events and paired sources (design 08-activity): activity-events.ts; a retention batch that deletes any writes its Activity row (./activity.ts)
+  // Activity events and paired sources (design 08-activity): activity-events.ts; a retention batch that deletes any writes its Activity row (./activity.ts); the owner's suggestions (controller_suggestions): suggestions.ts
   addActivityEvents(events: readonly NewActivityEvent[]) { return events_.addActivityEvents(this.db, this.now(), events); } listActivityEvents(limit: number) { return events_.listActivityEvents(this.db, limit); } clearActivityEvents() { return events_.clearActivityEvents(this.db); }
   pruneActivityEvents(ms: number, limit: number) { return prunedWithActivity(this.db, () => this.now(), "activity_events", ms, (tx) => events_.pruneActivityEvents(tx, this.after(-ms), limit)); }
   pairActivitySource(source: string, token_hash: string) { return events_.pairActivitySource(this.db, this.now(), source, token_hash); } findActivitySourceByTokenHash(token_hash: string) { return events_.findActivitySourceByTokenHash(this.db, token_hash); }
-  setActivitySourceEnabled(source: string, enabled: boolean) { return events_.setActivitySourceEnabled(this.db, source, enabled); } listActivitySources() { return events_.listActivitySources(this.db); } markActivitySourceEvent(source: string) { return events_.markActivitySourceEvent(this.db, this.now(), source); }
+  setActivitySourceEnabled(source: string, enabled: boolean) { return events_.setActivitySourceEnabled(this.db, source, enabled); } listActivitySources() { return events_.listActivitySources(this.db); } markActivitySourceEvent(source: string) { return events_.markActivitySourceEvent(this.db, this.now(), source); } insertSuggestion(s: Parameters<FactoryStore["insertSuggestion"]>[0]) { return suggestions.insertSuggestion(this.db, this.now(), s); } listSuggestions(limit: number) { return suggestions.listSuggestions(this.db, limit); } answerSuggestion(a: Parameters<FactoryStore["answerSuggestion"]>[0]) { return suggestions.answerSuggestion(this.db, this.now(), a); }
 
   // Merge checks (design §5 Merge check, issue #248) and GitHub sync records (design §5, GitHub call budget): github-sync.ts
   recordMergeCheck(c: NewMergeCheck) { return sync.recordMergeCheck(this.db, this.time, c); }
