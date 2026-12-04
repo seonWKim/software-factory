@@ -221,22 +221,24 @@ export function ItemPage({ id }: { id: string }) {
       ) : null}
     />
   );
+  const breadcrumb = (
+    <nav aria-label={t("item.breadcrumb")} className="text-sm">
+      <Link href={`${BASE}tasks`} className={LINK_CLASS}>{t("page.tasks")}</Link>
+      <span className="text-text-3"> / </span>
+      <Link href={WORK_PATH} className={LINK_CLASS}>{t("page.work")}</Link>
+      <span className="text-text-3"> / </span>
+      <Link href={itemPath(item.id)} aria-current="page" title={item.id} className={cn("inline-block max-w-[16ch] truncate align-bottom tabular-nums", ID_CLASS)}>{short}</Link>
+    </nav>
+  );
+  const parentLine = item.parent_id ? (
+    <span data-testid="parent">
+      {t("item.phase", { phase: item.phase ?? "?" })} <Link href={itemPath(item.parent_id)} className={LINK_CLASS}>{t("item.splitParent")}</Link>
+    </span>
+  ) : undefined;
   return (
     <>
-      <nav aria-label={t("item.breadcrumb")} className="mb-1 text-sm">
-        <Link href={`${BASE}tasks`} className={LINK_CLASS}>{t("page.tasks")}</Link>
-        <span className="text-text-3"> / </span>
-        <Link href={WORK_PATH} className={LINK_CLASS}>{t("page.work")}</Link>
-        <span className="text-text-3"> / </span>
-        <Link href={itemPath(item.id)} aria-current="page" title={item.id} className={cn("inline-block max-w-[16ch] truncate align-bottom tabular-nums", ID_CLASS)}>{short}</Link>
-      </nav>
-      <PageHeader title={<span data-raw>{item.title ?? short}</span>} actions={<div className="flex items-center gap-3">{runs.some(isInteractiveRun) && <InteractiveBadge />}<Link href={`${BASE}health?tab=activity`} className={LINK_CLASS}>{t("health.tabActivity")}</Link></div>} />
+      <PageHeader breadcrumb={breadcrumb} title={<span data-raw>{item.title ?? short}</span>} description={parentLine} actions={<div className="flex items-center gap-3">{runs.some(isInteractiveRun) && <InteractiveBadge />}<Link href={`${BASE}health?tab=activity`} className={LINK_CLASS}>{t("health.tabActivity")}</Link></div>} />
       {hasTabs && <PageToolbar tabs={<Tabs label={t("item.views")} options={tabs} value={tab} onChange={(v) => pick(v === "overview" ? null : v)} />} />}
-      {item.parent_id && (
-        <p data-testid="parent" className="mt-1 text-sm">
-          {t("item.phase", { phase: item.phase ?? "?" })} <Link href={itemPath(item.parent_id)} className={LINK_CLASS}>{t("item.splitParent")}</Link>
-        </p>
-      )}
       {/* The page's blocks sit in gap-6 columns; `*:mt-0` drops each Card's own top margin here, so the gap is not doubled.
           The decision and About come first; from lg the Facts rail sits beside them, below lg the blocks stack in that order. */}
       {tab === "changes" ? (
