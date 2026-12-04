@@ -1,8 +1,9 @@
-// The recorded steps an accepted suggestion runs (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15): the
-// shared shape the routines unit stores, the confirm card lists, the run module runs and the step browser plays back.
-// A step is what the owner's browser recorded on an opted-in host (controller_flow_steps, design 08-activity): the page
-// `url`, the `action`, the control's `role` and `name`. It never holds typed text, so an input or select needs a value
-// the owner gives when asked. Also the owner's chat as the automation posts to it.
+// The recorded steps an accepted suggestion runs (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15), as
+// the controller holds them: the routines unit reads them from a suggestion's text and posts the confirm card, the
+// held-writes command stores them and saves them as a task, and the automation capability (src/api/capabilities/
+// automation.ts) hands them to the run (src/core/automation-run.ts). shared/ imports nothing, so the step and chat
+// shapes are declared here and in src/interfaces/step-browser.ts, which core reads; the two are the same shape.
+// A step never holds typed text: an input or select needs a value the owner gives when asked.
 
 /** A recorded step's action, as the store's FlowAction (src/interfaces/factory-store.ts) names it. */
 export type StepAction = "click" | "input" | "submit" | "select";
@@ -17,15 +18,8 @@ export interface AutomationStep {
 
 /** The held write's command an accepted suggestion's steps are stored under, one JSON step per argument. */
 export const AUTOMATION_COMMAND = "automation run";
-
-/** The words a secret field's role or name holds: such a step is never typed, whatever value is given. */
-const SECRET_FIELD = /pass(word|code|phrase)?|secret|token|api[ _-]?key|\botp\b|one[ -]?time|\bpin\b|\bcvc\b|\bcvv\b|card ?number|security code|2fa|mfa/i;
-
-/** Whether `s` types into a field: an input or a select takes a value that was not recorded. */
-export const needsValue = (s: AutomationStep): boolean => s.action === "input" || s.action === "select";
-
-/** Whether `s` asks for a secret, which is never typed. */
-export const asksSecret = (s: AutomationStep): boolean => needsValue(s) && SECRET_FIELD.test(`${s.role} ${s.name}`);
+/** The one capability the confirm card's buttons call: confirm (run), save_task or cancel. */
+export const AUTOMATION_CAPABILITY = "automation.run";
 
 /** One step as a line: `<n>. <action> <role> "<name>" on <url>`, numbered from 1. */
 export const stepLine = (s: AutomationStep, i: number): string => `${i + 1}. ${s.action} ${s.role}${s.name ? ` "${s.name}"` : ""} on ${s.url}`;
@@ -44,12 +38,16 @@ export function stepsOfText(text: string): AutomationStep[] {
   });
 }
 
+const ACTIONS: readonly string[] = ["click", "input", "submit", "select"];
+
 /** The steps a held write's arguments hold (one JSON step each); a bad argument is left out. */
 export function stepsOfArgs(args: readonly string[]): AutomationStep[] {
   return args.flatMap((a) => {
     try {
-      const s = JSON.parse(a) as Partial<AutomationStep>;
-      return typeof s.action === "string" && typeof s.url === "string" ? [{ action: s.action, role: String(s.role ?? ""), name: String(s.name ?? ""), url: s.url }] : [];
+      const s = JSON.parse(a) as Partial<Record<keyof AutomationStep, unknown>>;
+      return typeof s.action === "string" && ACTIONS.includes(s.action) && typeof s.url === "string"
+        ? [{ action: s.action as StepAction, role: String(s.role ?? ""), name: String(s.name ?? ""), url: s.url }]
+        : [];
     } catch {
       return [];
     }
@@ -82,3 +80,32 @@ export const NO_AUTOMATION_CHAT: AutomationChat = {
     throw new Error("no owner chat channel is set up yet");
   },
 };
+
+/**
+ * The one confirm card an accepted suggestion posts (keyed on its held write, so a second post adds none): its title,
+ * the stored steps in order, and three buttons on automation.run: Confirm (runs them), Save as task, Cancel.
+ */
+export function confirmCard(held: { id: string; args: readonly string[] }, title: string): AutomationPost {
+  const steps = stepsOfArgs(held.args);
+  const button = (label: string, answer: string): AutomationButton => ({ label, capability: AUTOMATION_CAPABILITY, input: { id: held.id, answer } });
+  return {
+    key: `automation:${held.id}:card`,
+    text: [`${title}`, `Confirm runs these ${steps.length} steps in a throwaway browser profile, never yours. Nothing runs until you confirm.`, ...steps.map(stepLine)].join("\n"),
+    buttons: [button("Confirm", "confirm"), button("Save as task", "save_task"), button("Cancel", "cancel")],
+  };
+}
+
+/**
+ * The task Save as task stores for held write `held` (tasks.create, then tasks.body): an ID from the held write's, so a
+ * second save adds no second task; plain words with no quick-add token (the first step's host); the steps as its body.
+ */
+export function automationTask(held: { id: string; args: readonly string[] }): { id: string; words: string; body: string } {
+  const steps = stepsOfArgs(held.args);
+  let host = "the recorded pages";
+  try {
+    host = new URL(steps[0]?.url ?? "").host || host;
+  } catch {
+    // no first step, or not a URL: the plain words stay
+  }
+  return { id: `tk_${held.id.replace(/[^A-Za-z0-9_-]/g, "_")}`.slice(0, 67), words: `Run the ${steps.length} recorded steps on ${host}`, body: steps.map(stepLine).join("\n") };
+}
