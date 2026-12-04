@@ -5,7 +5,7 @@
 
 import type { NewSuggestRow, SuggestDeps, SuggestEvent, SuggestRow } from "../ports.js";
 
-export const SUGGEST_TIMEOUT_MS = 120_000;
+const SUGGEST_TIMEOUT_MS = 120_000;
 const SUGGEST_MAX_TOKENS = 4_000;
 
 /** The store calls a suggest run makes (FactoryStore's, by shape). */

@@ -13,8 +13,8 @@ export const SUGGEST_PROMPT = "prompts/suggest.md";
 /** How long a dismissed suggestion's title keeps a new one with the same title from being written (the owner's value). */
 export const DISMISS_WINDOW_DAYS = 30;
 /** The most stored events one run reads (newest first) before the window filter, and the most earlier suggestions. */
-export const EVENTS_LIMIT = 1000;
-export const EARLIER_LIMIT = 100;
+const EVENTS_LIMIT = 1000;
+const EARLIER_LIMIT = 100;
 const DAY_MS = 86_400_000;
 const KINDS: readonly SuggestRow["kind"][] = ["automate", "feedback", "link"];
 
@@ -38,14 +38,14 @@ export const SUGGEST_SCHEMA = {
 } as const;
 
 /** Why a suggestion of the answer was not written. */
-export type Unwritten = "no_title" | "dismissed" | "duplicate" | "over_cap" | "withheld";
+type Unwritten = "no_title" | "dismissed" | "duplicate" | "over_cap" | "withheld";
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 /** A title as the dismissal check compares it: trimmed, lower case, inner spaces as one. */
-export const titleKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, " ");
+const titleKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** The suggestions of the model's answer, each field a trimmed string and the kind one of KINDS (else `feedback`). */
-export function suggestionsOf(parsed: unknown): { kind: SuggestRow["kind"]; title: string; body: string; evidence: string; proposed_action: string }[] {
+function suggestionsOf(parsed: unknown): { kind: SuggestRow["kind"]; title: string; body: string; evidence: string; proposed_action: string }[] {
   const list = (parsed as { suggestions?: unknown } | null)?.suggestions;
   if (!Array.isArray(list)) return [];
   return list.map((s: Record<string, unknown>) => ({
@@ -55,7 +55,7 @@ export function suggestionsOf(parsed: unknown): { kind: SuggestRow["kind"]; titl
 }
 
 /** The model's user message: the limits, the window's events (oldest first) and the earlier suggestions with their answers. */
-export function suggestMessage(m: { max: number; days: number; events: readonly SuggestEvent[]; earlier: readonly SuggestRow[] }): string {
+function suggestMessage(m: { max: number; days: number; events: readonly SuggestEvent[]; earlier: readonly SuggestRow[] }): string {
   const event = (e: SuggestEvent) => `- [${e.seq}] ${e.at} ${e.host}${e.url ? ` ${e.url}` : ""}${e.title ? ` "${e.title}"` : ""}`;
   const earlier = (s: SuggestRow) => `- "${s.title}" (${s.kind}, ${s.created_at}): ${s.state}${s.answer_reason ? `, reason: ${s.answer_reason}` : ""}`;
   return [
