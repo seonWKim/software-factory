@@ -2,7 +2,8 @@
 // node:http only, bound to 127.0.0.1 with no host option. The Host header must name 127.0.0.1 or localhost, so a
 // page on another origin cannot read this one through DNS rebinding; that check comes first for every request.
 // GET and HEAD only, on every path (/api/health too), except the POST routes in write-routes.ts, which add their
-// guards after the Host check in this order: Origin, Content-Type, CSRF token, body size, then the route. A POST to
+// guards after the Host check in this order: Origin, Content-Type, CSRF token, body size, then the route; the activity
+// intake (activity-ingest.ts) alone skips the Origin, Content-Type and CSRF checks, its pairing token is its auth. A POST to
 // any other path answers 405 as JSON; every other method answers 405 in its area's format. Outside /app the CSP
 // allows only the error page's own inline style (by hash) and no script.
 // Three areas, the same guards for each: the rest (/ redirects to the app, /api/health, the HTML error pages), the
@@ -24,6 +25,7 @@ import { APP_HOME, STYLE_HASH, errorPage } from "./html.js";
 import { POST_ONLY, pathOf, post, writeRoute } from "./write-routes.js";
 import { MAX_FILE_BODY, PROJECT_FILE_ROUTES, PROJECT_FILE_WRITE_PATH } from "./project-files.js";
 import { ATTACH_PATH, MAX_ATTACH_BODY } from "./attachments-api.js";
+import { INGEST_PATH, ingest } from "./activity-ingest.js";
 import { registryOf } from "../api/index.js";
 import { registryMaxBody } from "../api/registry.js";
 import { readApi } from "./read-routes.js";
@@ -140,7 +142,7 @@ export async function respond(d: ServerDeps, req: UiRequest): Promise<UiResponse
   const area = areaOf(req.url);
   if (!allowedHost(req.host)) return areaError(area, 403, "Host must be 127.0.0.1 or localhost.");
   if (req.method === "POST") {
-    const r = await post(d, req);
+    const r = pathOf(req.url) === INGEST_PATH ? await ingest(d, req) : await post(d, req);
     // A POST anywhere else is a JSON 405, whatever the area: a script that posts reads one error format.
     if (r?.stream) return ndjson(r.status, r.stream);
     return r !== null ? json(r.status, r.value) : areaError("api", 405, POST_ONLY, { allow: ALLOW });
@@ -187,10 +189,12 @@ export async function startUi(d: ServerDeps, port: number): Promise<UiServer> {
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
     const base: UiRequest = { method: req.method, url: req.url, host: req.headers.host, csrfToken: one(req.headers[CSRF_HEADER]) };
-    const write = writeRoute(d, base) !== null;
     const path = pathOf(base.url);
-    // A project file read is a POST behind the write guards, but writes nothing: no snapshot refresh after it.
-    const refreshes = PROJECT_FILE_ROUTES[path]?.write ?? true;
+    const intake = req.method === "POST" && path === INGEST_PATH;
+    const write = intake || writeRoute(d, base) !== null;
+    // A project file read is a POST behind the write guards, but writes nothing: no snapshot refresh after it; nor
+    // after a source's posted events, which change no Health or Plugins row.
+    const refreshes = !intake && (PROJECT_FILE_ROUTES[path]?.write ?? true);
     const max = path === PROJECT_FILE_WRITE_PATH ? MAX_FILE_BODY : path === ATTACH_PATH ? MAX_ATTACH_BODY : registryMaxBody(registryOf(d), path) ?? MAX_BODY;
     (write
       ? readBody(req, max).then((b) =>
