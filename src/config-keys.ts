@@ -4,7 +4,8 @@
 
 import type { FileConfig } from "./load-config.js";
 import { CLEANUP_KEYS, cleanupProblems } from "./cleanup/config.js";
-import { CAPABILITIES_KEYS, COORDINATION_KEYS, SKILL_IMPROVE_KEYS, TOOLCHAIN_KEYS, activityConfig, capabilitiesProblems, coordinationProblems, goldenConfig, skillImproveProblems } from "./core/config.js";
+import { CAPABILITIES_KEYS, COORDINATION_KEYS, SKILL_IMPROVE_KEYS, TOOLCHAIN_KEYS, capabilitiesProblems, coordinationProblems, goldenConfig, skillImproveProblems } from "./core/config.js";
+import { activityConfig } from "./activity/config.js";
 import { CHAT_EVAL_KEYS, chatEvalProblems } from "./core/chat-eval.js";
 import { pathCompanionProblems } from "./core/companions.js";
 import { DISTILL_KEYS, IMPROVER_KEYS, improverProblems } from "./core/proposals.js";

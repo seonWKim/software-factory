@@ -6,7 +6,7 @@
 // Activity rows past 30 days (design 08-schedules-actions). Activity events (design 08-activity) are a fourth class,
 // kept `activity.retention_days` (default 30) by when they happened.
 
-import { ACTIVITY_DEFAULTS } from "../../../core/config.js";
+import activityRetention from "../../settings/activity-retention-days.setting.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 
@@ -63,7 +63,7 @@ export class RetentionUnit {
   /** Each class with days above 0, batch after batch while one comes back full. False when a class hit MAX_ROUNDS. */
   private async prune(store: RetentionStore): Promise<boolean> {
     const days = this.c.k.cfg.retention;
-    const activityDays = (this.c.k.cfg.activity ?? ACTIVITY_DEFAULTS).retention_days;
+    const activityDays = this.c.k.cfg.activity?.retention_days ?? (activityRetention.default as number);
     const classes: [number, (ms: number, limit: number) => Promise<Record<string, number>>][] = [
       [days.outbox_days, (ms, limit) => store.pruneDeliveredOutbox(ms, limit)],
       [days.commands_days, (ms, limit) => store.pruneHandledCommands(ms, limit)],

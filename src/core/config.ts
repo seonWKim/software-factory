@@ -6,7 +6,7 @@ import type { SettingsLayers } from "./settings.js";
 import { isUnder, normalize } from "./tools/paths.js";
 import type { RunKind, Tier, UserId, VerdictSeverity } from "./types.js";
 import type { ToolBroker } from "../interfaces/tool-broker.js";
-import activityRetention from "../controller/settings/activity-retention-days.setting.js"; import agentStopCheck from "../worker/settings/agent-stop-check-ms.setting.js"; import stallMs from "../worker/settings/stall-ms.setting.js";
+import agentStopCheck from "../worker/settings/agent-stop-check-ms.setting.js"; import stallMs from "../worker/settings/stall-ms.setting.js";
 
 /**
  * The `stats` key of factory.config.json (design §6 Measurement). Read only by `factory stats`; it changes
@@ -279,12 +279,10 @@ export interface LoadedConfig {
   poll_interval_ms: number;
   run_timeout_ms: number;
   /**
-   * `retention` (design 08-retention): days kept per class of operational rows; 0 keeps a class forever. File-only.
-   * `raw_records_days` is inbound's raw records (the old top-level `inbox_retention_days`, still read).
+   * `retention` (design 08-retention): days kept per class of operational rows; 0 keeps a class forever. File-only. `raw_records_days` is inbound's raw records (the old top-level `inbox_retention_days`, still read).
    */
   retention: RetentionDays;
-  /** `activity` (design 08-activity): activity events' retention and host lists, checked by activityConfig. File-only. Absent: ACTIVITY_DEFAULTS. */
-  activity?: ActivityConfig;
+  activity?: { readonly retention_days: number; readonly skip_hosts: readonly string[]; readonly allow_hosts: readonly string[] }; // design 08-activity, src/activity/config.ts; absent: ACTIVITY_DEFAULTS
   /**
    * `outbound.batching` (RFC 0015 §15.1): each destination kind's batching policy (outbound's BatchingPolicy), `*`
    * for the rest. Empty: `auto`. Parsed by outbound's `batchingPolicies`; core imports no component.
@@ -480,34 +478,6 @@ export function retentionConfig(raw: unknown, inbox_retention_days?: unknown, wa
     warn(block.raw_records_days === undefined ? INBOX_RETENTION_DEPRECATED : `${INBOX_RETENTION_DEPRECATED} (retention.raw_records_days is set and wins)`);
   }
   return out as unknown as RetentionDays;
-}
-
-/**
- * The `activity` block (design 08-activity): `retention_days` keeps activity events that many days (0: forever; its
- * setting file holds the default, 30); `skip_hosts` and `allow_hosts` are lower-case hosts whose events, and their
- * subdomains', are dropped before storage, or, when the allow list is not empty, the only ones stored.
- */
-export interface ActivityConfig {
-  readonly retention_days: number;
-  readonly skip_hosts: readonly string[];
-  readonly allow_hosts: readonly string[];
-}
-
-export const ACTIVITY_DEFAULTS: ActivityConfig = { retention_days: activityRetention.default as number, skip_hosts: [], allow_hosts: [] };
-
-/** The `activity` block checked: each absent key its default; a bad value throws, naming the key. */
-export function activityConfig(raw: unknown): ActivityConfig {
-  if (raw === undefined) return ACTIVITY_DEFAULTS;
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("activity must be an object");
-  const block = raw as Record<string, unknown>;
-  const days = block.retention_days ?? ACTIVITY_DEFAULTS.retention_days;
-  if (typeof days !== "number" || !Number.isInteger(days) || days < 0) throw new Error("activity.retention_days must be an integer of 0 or more (0 keeps forever)");
-  const hosts = (key: "skip_hosts" | "allow_hosts"): string[] => {
-    const v = block[key] ?? [];
-    if (!Array.isArray(v) || !v.every((h) => typeof h === "string" && h.trim() !== "")) throw new Error(`activity.${key} must be a list of host names`);
-    return v.map((h: string) => h.trim().toLowerCase());
-  };
-  return { retention_days: days, skip_hosts: hosts("skip_hosts"), allow_hosts: hosts("allow_hosts") };
 }
 
 /** The alarm keys when factory.config.json gives none (design 05-alarms). */

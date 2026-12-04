@@ -7,8 +7,9 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
   type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig, uiCheckConfig, uiCheckSentence, coordinationConfig,
-  activityConfig, mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
+  mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
 } from "./core/config.js";
+import { activityConfig } from "./activity/config.js";
 import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./core/project.js";
 import { pathCompanionsConfig } from "./core/companions.js";
 import { improverConfig } from "./core/proposals.js";

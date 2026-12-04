@@ -3,7 +3,7 @@
 // the FactoryStore, each (source, at, host, url) once.
 
 import type { Timestamp } from "../core/types.js";
-import type { ActivityConfig } from "../core/config.js";
+import type { ActivityConfig } from "./config.js";
 import type { ActivityEventStore, NewActivityEvent } from "../interfaces/factory-store.js";
 import type { ActivityPost, PostedActivityEvent } from "./activity-source.js";
 

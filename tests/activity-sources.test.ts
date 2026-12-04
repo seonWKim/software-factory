@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityPost, ActivitySource, PostedActivityEvent } from "../src/activity/activity-source.js";
 import { activityPost, hostAllowed } from "../src/activity/record.js";
-import { ACTIVITY_DEFAULTS } from "../src/core/config.js";
+import { ACTIVITY_DEFAULTS } from "../src/activity/config.js";
 import { PLUGIN_KINDS, REGISTRY, createPlugin, withPlugin } from "../src/plugins.js";
 import { newStore } from "./helpers/store.js";
 
