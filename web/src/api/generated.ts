@@ -54,15 +54,10 @@ export type ActivityActorsOutput = { "as_of": string; "retention_days": number; 
 /** Every autonomous actor with its name, what it does now, its last and next run and its recent actions (outcome, reason, transcript or log link; none older than the retention days), and the open factory alerts (clear one with POST /api/v1/alarms/dismiss). (GET /api/v1/activity, permission read) */
 export const activityActors = (input: ActivityActorsInput): Promise<ActivityActorsOutput> => getJson<ActivityActorsOutput>("/api/v1/activity" + query(input));
 
-export type ActivityClearInput = { [key: string]: never };
-export type ActivityClearOutput = { "cleared": number };
-/** Delete every stored activity event; answers how many it deleted. 403 for anyone but the owner. (POST /api/v1/activity/events/clear, permission owner) */
-export const activityClear = (token: string, input: ActivityClearInput, signal?: AbortSignal) => postJson<ActivityClearOutput & { error?: string }>("/api/v1/activity/events/clear", token, input, signal);
-
-export type ActivityRecentInput = { "limit"?: number };
-export type ActivityRecentOutput = { "events": Array<{ "seq": number; "source": string; "host": string; "url": string; "title": string; "at": string; "recorded_at": string }> };
-/** The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone. (GET /api/v1/activity/events, permission read) */
-export const activityRecent = (input: ActivityRecentInput): Promise<ActivityRecentOutput> => getJson<ActivityRecentOutput>("/api/v1/activity/events" + query(input));
+export type ActivityIngestInput = { "token"?: string; "events": Array<{ "host": string; "at": string; "url"?: string; "title"?: string }> };
+export type ActivityIngestOutput = { "stored": number; "skipped": number };
+/** Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/ingest, permission source) */
+export const activityIngest = (token: string, input: ActivityIngestInput, signal?: AbortSignal) => postJson<ActivityIngestOutput & { error?: string }>("/api/v1/activity/ingest", token, input, signal);
 
 export type CalendarConnectInput = { "plugin": string; "own_client"?: boolean; "write"?: boolean; "values"?: { [key: string]: unknown } };
 export type CalendarConnectOutput = { [key: string]: unknown };
@@ -175,6 +170,31 @@ export type DataTablesInput = { [key: string]: never };
 export type DataTablesOutput = { [key: string]: unknown };
 /** The store's tables with their columns and row counts, hidden columns marked. (GET /api/v1/data/tables, permission read) */
 export const dataTables = (input: DataTablesInput): Promise<DataTablesOutput> => getJson<DataTablesOutput>("/api/v1/data/tables" + query(input));
+
+export type DayClearInput = { [key: string]: never };
+export type DayClearOutput = { "cleared": number };
+/** Delete every stored activity event; answers how many it deleted. 403 for anyone but the owner. (POST /api/v1/activity/events/clear, permission owner) */
+export const dayClear = (token: string, input: DayClearInput, signal?: AbortSignal) => postJson<DayClearOutput & { error?: string }>("/api/v1/activity/events/clear", token, input, signal);
+
+export type DayPairInput = { [key: string]: never };
+export type DayPairOutput = { "source": string; "token": string };
+/** Pair the configured activity source: answers its new pairing token once (only its hash is kept) and enables it; pairing again replaces the old token. 404 while plugins.activity_source is left out. (POST /api/v1/activity/sources/pair, permission owner) */
+export const dayPair = (token: string, input: DayPairInput, signal?: AbortSignal) => postJson<DayPairOutput & { error?: string }>("/api/v1/activity/sources/pair", token, input, signal);
+
+export type DayRecentInput = { "limit"?: number };
+export type DayRecentOutput = { "events": Array<{ "seq": number; "source": string; "host": string; "url": string; "title": string; "at": string; "recorded_at": string }> };
+/** The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone. (GET /api/v1/activity/events, permission read) */
+export const dayRecent = (input: DayRecentInput): Promise<DayRecentOutput> => getJson<DayRecentOutput>("/api/v1/activity/events" + query(input));
+
+export type DaySetSourceInput = { "source": string; "enabled": boolean };
+export type DaySetSourceOutput = { "source": string; "enabled": boolean };
+/** Turn a paired activity source on or off; a source turned off has its posts refused (403). 404 for a name that is not paired, or while plugins.activity_source is left out. (POST /api/v1/activity/sources/enabled, permission owner) */
+export const daySetSource = (token: string, input: DaySetSourceInput, signal?: AbortSignal) => postJson<DaySetSourceOutput & { error?: string }>("/api/v1/activity/sources/enabled", token, input, signal);
+
+export type DaySourcesInput = { [key: string]: never };
+export type DaySourcesOutput = { "sources": Array<{ "source": string; "enabled": boolean; "paired_at": string; "last_event_at": string | null }>; "skip_hosts": Array<string>; "allow_hosts": Array<string> };
+/** The paired activity sources (name, whether enabled, when paired, when one last posted), and the skip and allow host lists their events go through. An empty list while plugins.activity_source is left out. (GET /api/v1/activity/sources, permission read) */
+export const daySources = (input: DaySourcesInput): Promise<DaySourcesOutput> => getJson<DaySourcesOutput>("/api/v1/activity/sources" + query(input));
 
 export type EvalsListInput = { [key: string]: never };
 export type EvalsListOutput = { [key: string]: unknown };

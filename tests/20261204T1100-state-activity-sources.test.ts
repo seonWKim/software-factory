@@ -62,11 +62,11 @@ describe("activity sources in the store", () => {
     expect((await store.listActivitySources()).filter((s) => s.source === "browser")).toHaveLength(1);
   });
 
-  it("a disabled source is not found by its token hash; pairing again enables it", async () => {
+  it("a disabled source is still found by its token hash, as disabled; pairing again enables it", async () => {
     const { store } = await newStore();
     await store.pairActivitySource("browser", tokenHash("t"));
     expect(await store.setActivitySourceEnabled("browser", false)).toBe(true);
-    expect(await store.findActivitySourceByTokenHash(tokenHash("t"))).toBeNull();
+    expect(await store.findActivitySourceByTokenHash(tokenHash("t"))).toMatchObject({ source: "browser", enabled: false });
     expect(await store.listActivitySources()).toEqual([expect.objectContaining({ source: "browser", enabled: false })]);
     expect(await store.setActivitySourceEnabled("browser", true)).toBe(true);
     expect(await store.findActivitySourceByTokenHash(tokenHash("t"))).toMatchObject({ source: "browser", enabled: true });

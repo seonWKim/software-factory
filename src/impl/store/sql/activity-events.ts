@@ -57,9 +57,9 @@ export function pairActivitySource(db: SqlDriver, now: Timestamp, source: string
   });
 }
 
-/** The enabled source paired with this token hash; null when none or when it is disabled. */
+/** The source paired with this token hash, enabled or not (the caller checks `enabled`); null when none. */
 export async function findActivitySourceByTokenHash(db: SqlDriver, token_hash: string): Promise<PairedActivitySource | null> {
-  const [row] = await db.all(`SELECT * FROM ${SOURCES} WHERE token_hash = ? AND enabled = 1`, [token_hash]);
+  const [row] = await db.all(`SELECT * FROM ${SOURCES} WHERE token_hash = ?`, [token_hash]);
   return row ? rowToSource(row) : null;
 }
 

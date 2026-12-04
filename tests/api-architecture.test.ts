@@ -60,7 +60,7 @@ function lacks(c: Declared): string[] {
   if (typeof c.input?.json !== "function" || typeof c.input?.fields !== "object") out.push("input");
   if (typeof c.output?.json !== "function" || typeof c.output?.render !== "function") out.push("output");
   if (c.method !== "GET" && c.method !== "POST") out.push("kind");
-  if (c.permission !== "read" && c.permission !== "owner") out.push("permission");
+  if (c.permission !== "read" && c.permission !== "owner" && c.permission !== "source") out.push("permission");
   return out;
 }
 

@@ -15,8 +15,11 @@ import type { Withholder } from "../ui/withhold.js";
 import { FEATURE_MAP_PREFIX, isFeatureMapPath, readFeatureMap } from "./feature-map.js";
 import { type ObjectSchema, type Schema, fromQuery, object } from "./schema.js";
 
-/** Who may call a capability: anyone who can read the dashboard, or the owner. Declared, not yet enforced. */
-export type Permission = "read" | "owner";
+/**
+ * Who may call a capability: anyone who can read the dashboard, the owner, or a paired activity source (its pairing
+ * token in the body, design 08-activity). Declared, not yet enforced.
+ */
+export type Permission = "read" | "owner" | "source";
 export type Method = "GET" | "POST";
 
 /** What a capability's run gets: the server's dependencies and the request's time. */
