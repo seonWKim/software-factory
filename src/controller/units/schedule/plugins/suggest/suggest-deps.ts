@@ -1,9 +1,9 @@
-// The suggest action's ports as compose binds them (design 08-schedules-actions): the store's activity source,
-// activity event and suggestion calls, the LLM provider compose builds (one plain completion, no tools, at most
+// The suggest action's ports as compose binds them (design 08-suggestions): the store's activity source,
+// activity event, page step and suggestion calls, the LLM provider compose builds (one plain completion, no tools, at most
 // SUGGEST_TIMEOUT_MS), the egress scanner (log channel), the live settings and prompts/suggest.md. Each is matched by
 // shape, so this folder imports nothing outside the controller.
 
-import type { NewSuggestRow, SuggestDeps, SuggestEvent, SuggestRow } from "../ports.js";
+import type { NewSuggestRow, SuggestDeps, SuggestEvent, SuggestRow, SuggestStep } from "../ports.js";
 
 const SUGGEST_TIMEOUT_MS = 120_000;
 const SUGGEST_MAX_TOKENS = 4_000;
@@ -12,6 +12,7 @@ const SUGGEST_MAX_TOKENS = 4_000;
 export interface SuggestStore {
   listActivitySources(): Promise<readonly { enabled: boolean }[]>;
   listActivityEvents(limit: number): Promise<readonly SuggestEvent[]>;
+  listFlowSteps(limit: number): Promise<readonly SuggestStep[]>;
   listSuggestions(limit: number): Promise<readonly SuggestRow[]>;
   insertSuggestion(s: NewSuggestRow): Promise<{ id: string }>;
 }
@@ -36,6 +37,7 @@ export const suggestDeps = (d: {
   return {
     enabled: async () => (await d.store.listActivitySources()).some((s) => s.enabled),
     events: (limit) => d.store.listActivityEvents(limit),
+    steps: (limit) => d.store.listFlowSteps(limit),
     suggestions: (limit) => d.store.listSuggestions(limit),
     insert: (s) => d.store.insertSuggestion(s),
     settings: () => { const v = d.settings(); return { suggestions_max_per_run: v.suggestions_max_per_run, suggestions_window_days: v.suggestions_window_days }; },
