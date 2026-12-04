@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+/// <reference lib="dom" />
+/// <reference lib="dom.iterable" />
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type FunctionComponent, createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// tsconfig.test.json checks this file without JSX, so the page is built with createElement and its .tsx module is
+// loaded by a specifier the node check skips (as tests/ui-settings-page.test.tsx does).
+const PAGE_MODULE = "../web/src/views/settings.js";
+const { SettingsPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { SettingsPage: FunctionComponent };
+
+// Settings > Integrations > Activity (design 09-dashboard-settings): the paired sources from day.sources, each with
+// its paired and last event time and a Switch (day.set-source); Pair (day.pair) shows the token once; the skip and
+// allow lists are read-only; Clear activity opens a danger Dialog whose confirm calls day.clear. A mocked fetch, no
+// live call.
+
+const TOKEN = "tok_abc";
+const AT = "2026-12-01T00:00:00.000Z";
+const VIEW = {
+  as_of: AT, csrf_token: TOKEN, repo: "o/r", project: "github.com/o/r", project_keys: [], keys: [], pr_only: [],
+  file_keys: { editable: [], read_only: [], plugins: [] }, ignored: [], history: [],
+};
+const SOURCES = {
+  sources: [
+    { source: "browser", enabled: true, paired_at: AT, last_event_at: "2026-12-03T00:00:00.000Z" },
+    { source: "shell", enabled: false, paired_at: AT, last_event_at: null },
+  ],
+  skip_hosts: ["mail.example", "bank.example"],
+  allow_hosts: [],
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+let sources: unknown = SOURCES;
+let posts: { url: string; body: unknown; token: string | null }[] = [];
+let answers: Record<string, { status: number; body: unknown }> = {};
+
+beforeEach(() => {
+  sources = SOURCES;
+  posts = [];
+  answers = {};
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      posts.push({ url, body: JSON.parse(String(init.body)), token: new Headers(init.headers).get("x-csrf-token") });
+      const a = answers[url] ?? { status: 200, body: {} };
+      return json(a.body, a.status);
+    }
+    if (url === "/api/v1/settings") return json(VIEW);
+    if (url === "/api/v1/calendar") return json({ plugins: [] });
+    if (url === "/api/v1/contexts") return json({ source: "settings", contexts: [] });
+    if (url === "/api/v1/activity/sources") return json(sources);
+    if (url === "/api/v1/session") return json({ as_of: AT, csrf_token: TOKEN, commands_enabled: true, actor: "local:me", actor_source: "environment" });
+    return new Response("{}", { status: 404 });
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
+});
+
+async function show() {
+  history.replaceState(null, "", "/app/settings?tab=integrations");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(createElement(QueryClientProvider, { client }, createElement(SettingsPage)));
+  return screen.findByRole("region", { name: "Activity" });
+}
+const regions = () => [...document.querySelectorAll<HTMLElement>("section[aria-label]")].map((e) => e.getAttribute("aria-label")!);
+const dialog = () => screen.getByRole("dialog");
+const sourceReads = () => vi.mocked(fetch).mock.calls.filter(([u, i]) => u === "/api/v1/activity/sources" && i?.method !== "POST").length;
+
+describe("Settings → Activity", () => {
+  it("sits right after Contexts and lists each paired source with its paired time, last event time and a Switch", async () => {
+    const s = await show();
+    await screen.findByRole("region", { name: "Contexts" });
+    const order = regions();
+    expect(order.indexOf("Activity")).toBe(order.indexOf("Contexts") + 1);
+    expect(s.id).toBe("activity");
+    const browser = s.querySelector<HTMLElement>('[data-source="browser"]')!, shell = s.querySelector<HTMLElement>('[data-source="shell"]')!;
+    expect(browser.textContent).toContain("browser");
+    expect(browser.textContent).toMatch(/Paired/);
+    expect(browser.textContent).toMatch(/last event/);
+    expect(browser.querySelector("time[datetime='2026-12-03T00:00:00.000Z']")).not.toBeNull();
+    expect(shell.textContent).toContain("none yet");
+    expect(within(s).getByRole("switch", { name: /browser/ }).getAttribute("aria-checked")).toBe("true");
+    expect(within(s).getByRole("switch", { name: /shell/ }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("the Switch calls day.set-source with the source and the new state, then reads the list again", async () => {
+    const s = await show();
+    const before = sourceReads();
+    answers["/api/v1/activity/sources/enabled"] = { status: 200, body: { source: "shell", enabled: true } };
+    fireEvent.click(within(s).getByRole("switch", { name: /shell/ }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ url: "/api/v1/activity/sources/enabled", body: { source: "shell", enabled: true }, token: TOKEN });
+    await waitFor(() => expect(sourceReads()).toBeGreaterThan(before));
+  });
+
+  it("no paired source: one line says to set the config key, then Pair", async () => {
+    sources = { sources: [], skip_hosts: [], allow_hosts: [] };
+    const s = await show();
+    expect(within(s).queryAllByRole("switch")).toEqual([]);
+    expect(s.textContent).toContain("plugins.activity_source");
+    expect(s.textContent).toMatch(/then Pair/);
+    expect([...s.querySelectorAll("code")].map((c) => c.textContent)).toContain("plugins.activity_source");
+  });
+
+  it("has a Pair button (secondary, not primary) whose Dialog calls day.pair and shows the token once", async () => {
+    const s = await show();
+    const pair = within(s).getByRole("button", { name: "Pair" });
+    expect(pair.className).not.toContain("bg-accent");
+    fireEvent.click(pair);
+    expect(within(dialog()).getByRole("heading").textContent).toBe("Pair activity source?");
+    expect(dialog().textContent).toContain("replaces the old one");
+    answers["/api/v1/activity/sources/pair"] = { status: 200, body: { source: "browser", token: "secret-pairing-token" } };
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Pair" }));
+    await waitFor(() => expect(dialog().textContent).toContain("secret-pairing-token"));
+    expect(posts[0]).toMatchObject({ url: "/api/v1/activity/sources/pair", body: {} });
+    expect(dialog().querySelector("[data-copy]")).not.toBeNull();
+    expect(dialog().textContent).toMatch(/shown once and not stored/);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.body.textContent).not.toContain("secret-pairing-token");
+  });
+
+  it("a Pair refusal shows in the Dialog as the server's text", async () => {
+    const s = await show();
+    fireEvent.click(within(s).getByRole("button", { name: "Pair" }));
+    answers["/api/v1/activity/sources/pair"] = { status: 404, body: { error: "No activity source is configured." } };
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Pair" }));
+    await waitFor(() => expect(within(dialog()).getByRole("alert").textContent).toBe("No activity source is configured."));
+  });
+
+  it("shows the skip and allow lists read-only, with where they are set", async () => {
+    const s = await show();
+    const lists = s.querySelector<HTMLElement>("[data-activity-lists]")!;
+    expect(lists.tagName).toBe("DL");
+    expect(lists.textContent).toContain("Skip these hosts");
+    expect(lists.textContent).toContain("mail.example, bank.example");
+    expect(lists.textContent).toContain("Only these hosts");
+    expect(lists.textContent).toContain("All hosts");
+    expect(lists.querySelectorAll("input, textarea, select, button")).toHaveLength(0);
+    expect(s.textContent).toContain("activity.skip_hosts");
+    expect(s.textContent).toContain("activity.allow_hosts");
+  });
+
+  it("Clear activity opens a danger Dialog whose confirm calls day.clear and then says how many were cleared", async () => {
+    const s = await show();
+    fireEvent.click(within(s).getByRole("button", { name: "Clear activity" }));
+    expect(posts).toEqual([]);
+    expect(within(dialog()).getByRole("heading").textContent).toBe("Clear all activity?");
+    expect(dialog().textContent).toContain("Deletes every stored activity event. This cannot be undone.");
+    const confirm = within(dialog()).getByRole("button", { name: "Clear activity" });
+    expect(confirm.className).toContain("bg-failed");
+    answers["/api/v1/activity/events/clear"] = { status: 200, body: { cleared: 7 } };
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts[0]).toEqual({ url: "/api/v1/activity/events/clear", body: {}, token: TOKEN });
+    expect(within(s).getByRole("status").textContent).toContain("7");
+  });
+
+  it("Cancel in the Clear dialog calls nothing", async () => {
+    const s = await show();
+    fireEvent.click(within(s).getByRole("button", { name: "Clear activity" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts).toEqual([]);
+  });
+});
