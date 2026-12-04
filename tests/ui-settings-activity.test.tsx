@@ -229,6 +229,9 @@ describe("Settings → Activity: sites where steps are recorded", () => {
     expect(within(s).getByRole("heading", { name: "Sites where steps are recorded" })).not.toBeNull();
     await waitFor(() => expect(stepsList(s).textContent).toContain("No site yet"));
     expect(stepsList(s).querySelectorAll("[data-list-row]")).toHaveLength(0);
+    const empty = stepsList(s).querySelector<HTMLElement>("[data-empty]")!;
+    expect(empty.textContent).toContain("No site yet");
+    expect(empty.querySelectorAll("p")).toHaveLength(1);
   });
 
   it("lists each opted-in host as a ListRow with Remove in its OverflowMenu, which writes the list without it", async () => {
@@ -258,6 +261,19 @@ describe("Settings → Activity: sites where steps are recorded", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(posts[0]).toEqual({ url: STEPS, body: { hosts: ["docs.example.com", "App.Example.org"] }, token: TOKEN });
+  });
+
+  it("a refused Remove shows its reason under that host's row, not below the list", async () => {
+    stepsHosts = ["docs.example.com", "app.example.org"];
+    const s = await show();
+    await waitFor(() => expect(stepsList(s).querySelectorAll("[data-list-row]")).toHaveLength(2));
+    const rows = () => [...stepsList(s).querySelectorAll<HTMLElement>("[data-list-row]")];
+    answers[STEPS] = { status: 400, body: { error: "The list could not be stored." } };
+    fireEvent.click(within(rows()[1]!).getByRole("button", { name: "Actions for app.example.org" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
+    await waitFor(() => expect(within(rows()[1]!).getByRole("alert").textContent).toBe("The list could not be stored."));
+    expect(within(rows()[0]!).queryByRole("alert")).toBeNull();
+    expect(within(stepsList(s)).getAllByRole("alert")).toHaveLength(1);
   });
 
   it("an Add refusal stays in the Dialog as the server's text", async () => {

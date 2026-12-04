@@ -27,7 +27,7 @@ import { withNodes } from "./standing.js";
 // day.pair and then shows the new token once. The skip and allow lists are read-only: they are set in the config file.
 // Recent activity lists the 20 newest stored events from day.recent (GET /api/v1/activity/events), each a ListRow
 // with its title, host and time, or an EmptyState. Sites where steps are recorded lists the owner's opt-in hosts from
-// settings.steps-hosts (empty by default), each a ListRow whose OverflowMenu holds Remove; Add host opens a Dialog;
+// settings.steps-hosts (empty by default: an EmptyState), each a ListRow whose OverflowMenu holds Remove, a refusal under the row; Add host opens a Dialog;
 // both write the whole new list through settings.set-steps-hosts. Clear activity, at the card's end, opens a danger Dialog whose
 // confirm calls day.clear; a clear then reads day.recent again.
 
@@ -158,34 +158,36 @@ function RecentEvents({ events, error, now, onRetry }: { events: Event[] | undef
 function StepsHosts({ token }: { token: string }) {
   const view = useQuery({ queryKey: ["settings", "steps-hosts"], queryFn: () => settingsStepsHosts({}) });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** The last refusal and what it answered: a removed host's row shows it, Add host's Dialog shows `add`'s. */
+  const [refused, setRefused] = useState<{ on: string; error: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const hosts = view.data?.hosts;
-  /** Writes the whole list; answers whether it was stored, a refusal left in `error`. */
-  const write = async (next: string[]) => {
+  /** Writes the whole list for `on` (a removed host, or "add"); answers whether it was stored, a refusal kept for `on`. */
+  const write = async (next: string[], on: string) => {
     setBusy(true);
-    setError(null);
+    setRefused(null);
     try {
       const r = await settingsSetStepsHosts(token, { hosts: next });
-      if (!r.ok) return (setError(refusal(r)), false);
+      if (!r.ok) return (setRefused({ on, error: refusal(r) }), false);
       void view.refetch();
       return true;
     } catch (err) {
-      return (setError(message(err)), false);
+      return (setRefused({ on, error: message(err) }), false);
     } finally {
       setBusy(false);
     }
   };
+  const errorOn = (on: string) => (refused?.on === on ? refused.error : null);
   return (
     <CardSection
       title={t("settings.stepsTitle")}
       count={hosts?.length}
-      action={<Button variant="secondary" disabled={busy || !hosts} onClick={() => (setError(null), setAdding(true))}>{t("settings.stepsAdd")}</Button>}
+      action={<Button variant="secondary" disabled={busy || !hosts} onClick={() => (setRefused(null), setAdding(true))}>{t("settings.stepsAdd")}</Button>}
     >
       <p className={SETTINGS_INTRO}>{t("settings.stepsHint")}</p>
       <div data-steps-hosts>
         {view.error ? <ErrorNote error={view.error} /> : !hosts ? <Loading rows={1} label="loading.settings" onRetry={() => void view.refetch()} /> : hosts.length === 0 ? (
-          <p className="text-sm text-text-2">{t("settings.stepsNone")}</p>
+          <EmptyState title={t("settings.stepsNone")} />
         ) : (
           <ul className={SETTINGS_ROWS}>
             {hosts.map((h) => (
@@ -194,24 +196,28 @@ function StepsHosts({ token }: { token: string }) {
                 data-steps-host={h}
                 className={cn("px-0", SETTINGS_ROW)}
                 title={<span className={ROW_TITLE} title={h}>{h}</span>}
-                menu={<OverflowMenu label={t("settings.stepsMenu", { host: h })} items={[{ label: t("settings.stepsRemove"), danger: true, disabled: busy, onSelect: () => void write(hosts.filter((x) => x !== h)) }]} />}
-              />
+                menu={<OverflowMenu label={t("settings.stepsMenu", { host: h })} items={[{ label: t("settings.stepsRemove"), danger: true, disabled: busy, onSelect: () => void write(hosts.filter((x) => x !== h), h) }]} />}
+              >
+                {errorOn(h) !== null && <p role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{errorOn(h)}</p>}
+              </ListRow>
             ))}
           </ul>
         )}
       </div>
-      {error !== null && !adding && <p role="alert" className="mt-2 text-xs text-pretty break-words text-pill-bad-fg">{error}</p>}
       {adding && hosts && (
         <AddHostDialog
           busy={busy}
-          error={error}
-          onAdd={(host) => void write([...hosts, host]).then((ok) => ok && setAdding(false))}
-          onClose={() => (setError(null), setAdding(false))}
+          error={errorOn(ADD)}
+          onAdd={(host) => void write([...hosts, host], ADD).then((ok) => ok && setAdding(false))}
+          onClose={() => (setRefused(null), setAdding(false))}
         />
       )}
     </CardSection>
   );
 }
+
+/** The refusal key for Add host's write; no host name contains a space. */
+const ADD = "add host";
 
 /** Add host: one host name; a refusal stays in the Dialog. */
 function AddHostDialog({ busy, error, onAdd, onClose }: { busy: boolean; error: string | null; onAdd: (host: string) => void; onClose: () => void }) {
