@@ -6,7 +6,8 @@
 
 import { describe, expect, it } from "vitest";
 import type { ActionPorts, ActionSchedule } from "../src/controller/units/schedule/plugins/ports.js";
-import { DISMISS_WINDOW_DAYS, SUGGEST_SCHEMA, suggestAction } from "../src/controller/units/schedule/plugins/suggest/suggest-action.js";
+import { readFile } from "node:fs/promises";
+import { DISMISS_WINDOW_DAYS, FLOW_GAP_MS, SUGGEST_PROMPT, SUGGEST_SCHEMA, flowsOf, suggestAction } from "../src/controller/units/schedule/plugins/suggest/suggest-action.js";
 import { suggestDeps } from "../src/controller/units/schedule/plugins/suggest/suggest-deps.js";
 import { SETTABLE_DEFAULTS, parseSettable } from "../src/core/settings.js";
 import { scheduleActionOf } from "../src/core/schedule.js";
@@ -36,6 +37,10 @@ async function newStore(opts: { source?: "on" | "off" | "none" } = {}) {
 }
 
 const event = (host: string, title: string, at: Timestamp) => ({ source: "chrome", host, url: `https://${host}/`, title, at });
+const MIN = 60_000;
+/** A page step `minutes` after `start`. */
+const step = (start: Timestamp, minutes: number, name: string, order = 0) =>
+  ({ source: "chrome", url: "https://ci.example/build", at: new Date(Date.parse(start) + minutes * MIN).toISOString() as Timestamp, action: "click" as const, role: "button", name, order });
 
 /** A fake LLMProvider: answers with `suggestions` and records each request. */
 function fakeModel(suggestions: readonly { title: string; kind?: string }[] = []) {
@@ -179,6 +184,75 @@ describe("the suggest schedule action", () => {
     expect(m.calls).toEqual([]);
     expect(await store.listSuggestions(10)).toEqual([]);
     await store.close();
+  });
+
+  it("groups the window's page steps by time into flows: more than 5 minutes without a step starts a new flow", async () => {
+    expect(FLOW_GAP_MS).toBe(5 * MIN);
+    const start = ago(1);
+    // Stored out of order; the 5-minute gap exactly stays in the flow, 6 minutes starts a new one.
+    const steps = [step(start, 11, "Deploy"), step(start, 0, "Open build"), step(start, 5, "Rerun"), step(start, 5, "Confirm", 1)];
+    expect(flowsOf(steps).map((f) => f.map((s) => s.name))).toEqual([["Open build", "Rerun", "Confirm"], ["Deploy"]]);
+    expect(flowsOf([])).toEqual([]);
+  });
+
+  it("reads the window's stored page steps and lists each flow with its steps numbered in order", async () => {
+    const { store } = await newStore();
+    const start = ago(1);
+    await store.addFlowSteps([step(ago(8), 0, "Too old"), step(start, 20, "Deploy"), step(start, 0, "Open build"), step(start, 3, "Rerun")]);
+    const m = fakeModel([{ title: "Rerun and deploy" }]);
+    const { records, p } = ports();
+    await route(store, m.llm)(SCHEDULE, NOW, p);
+    expect(m.calls).toHaveLength(1);
+    const sent = message(m.calls[0]!);
+    expect(sent).not.toContain("Too old");
+    const flows = sent.slice(sent.indexOf("<flows>"), sent.indexOf("</flows>"));
+    const lines = flows.split("\n").filter((l) => /^Flow \d|^ +\d+\./.test(l)).map((l) => l.replace(/ \d{4}-\S+/g, "").trim());
+    expect(lines).toEqual([
+      expect.stringMatching(/^Flow 1 \(2 steps/), '1. click button "Open build" on https://ci.example/build', '2. click button "Rerun" on https://ci.example/build',
+      expect.stringMatching(/^Flow 2 \(1 steps/), '1. click button "Deploy" on https://ci.example/build',
+    ]);
+    expect(sent).toMatch(/<events>\n\(none\)\n<\/events>/);
+    expect(JSON.parse(records[0]!.output)).toMatchObject({ events: 0, steps: 3 });
+    expect(await titles(store)).toEqual(["Rerun and deploy"]);
+    await store.close();
+  });
+
+  it("leaves out a page step the egress scanner flags", async () => {
+    const { store } = await newStore();
+    const start = ago(1);
+    await store.addFlowSteps([step(start, 0, "Open build"), step(start, 1, "Paste sk-SECRET-123")]);
+    const m = fakeModel();
+    await route(store, m.llm)(SCHEDULE, NOW, ports().p);
+    const sent = message(m.calls[0]!);
+    expect(sent).toContain('"Open build"');
+    expect(sent).not.toContain("SECRET");
+
+    const { store: flagged } = await newStore();
+    await flagged.addFlowSteps([step(start, 0, "Paste sk-SECRET-123")]);
+    const none = fakeModel([{ title: "Anything" }]);
+    await route(flagged, none.llm)(SCHEDULE, NOW, ports().p);
+    expect(none.calls).toEqual([]);
+    expect(await flagged.listSuggestions(10)).toEqual([]);
+    await store.close();
+    await flagged.close();
+  });
+
+  it("with no events and no page steps in the window makes no model call and writes nothing", async () => {
+    const { store } = await newStore();
+    await store.addFlowSteps([step(ago(9), 0, "Too old")]);
+    const m = fakeModel([{ title: "Anything" }]);
+    const { records, p } = ports();
+    await route(store, m.llm)(SCHEDULE, NOW, p);
+    expect(m.calls).toEqual([]);
+    expect(await store.listSuggestions(10)).toEqual([]);
+    expect(records).toEqual([expect.objectContaining({ tokens: 0, cost_usd: null })]);
+    expect(records[0]!.output).toMatch(/no activity events or page steps/);
+    await store.close();
+  });
+
+  it("the prompt asks that a proposed automation name a flow's steps in their order", async () => {
+    const prompt = await readFile(SUGGEST_PROMPT, "utf8");
+    expect(prompt).toMatch(/names that flow's steps in their order/);
   });
 
   it("a second run of an occurrence writes no title twice", async () => {

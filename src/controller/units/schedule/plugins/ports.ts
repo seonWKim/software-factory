@@ -99,6 +99,8 @@ export interface SummaryDeps {
 
 /** An activity event as the suggest action reads it (the store's ActivityEvent, matched by shape). */
 export interface SuggestEvent { seq: number; source: string; host: string; url: string; title: string; at: string }
+/** A page step as the suggest action reads it (the store's FlowStep, matched by shape): `order` is its order on the page. */
+export interface SuggestStep { source: string; url: string; at: string; action: string; role: string; name: string; order: number }
 /** A suggestion as the suggest action reads it and writes it (the store's Suggestion, matched by shape). */
 export interface SuggestRow {
   id: string; kind: "automate" | "feedback" | "link"; title: string; body: string; evidence: string; proposed_action: string;
@@ -111,13 +113,15 @@ export interface SuggestModelAnswer { ok: boolean; parsed: unknown; tokens: numb
 /**
  * What the suggest action works through; compose binds it (suggestDeps, beside the action, over the store, the LLM
  * provider compose builds, the egress scanner, the live settings and prompts/suggest.md). `enabled` says whether any
- * paired activity source is turned on; `events` the newest stored events, at most `limit`; `suggestions` the newest
+ * paired activity source is turned on; `events` the newest stored events, at most `limit`; `steps` the newest stored
+ * page steps, at most `limit`, newest first; `suggestions` the newest
  * suggestions, answered or not; `insert` stores one new suggestion; `scan` the egress scanner's findings (empty: clean);
  * `model` is null when no LLM provider could be built.
  */
 export interface SuggestDeps {
   enabled(): Promise<boolean>;
   events(limit: number): Promise<readonly SuggestEvent[]>;
+  steps(limit: number): Promise<readonly SuggestStep[]>;
   suggestions(limit: number): Promise<readonly SuggestRow[]>;
   insert(s: NewSuggestRow): Promise<{ id: string }>;
   settings(): { suggestions_max_per_run: number; suggestions_window_days: number };
