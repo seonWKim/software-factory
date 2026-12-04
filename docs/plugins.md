@@ -37,4 +37,5 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | CalendarSource (optional; top-level `calendar` list, default `[]`) | `google-calendar` | [calendar-source.md](plugins/calendar-source.md) |
 | ScheduleAction (optional; `plugins.schedule_action`, no default) | `routed` | [schedule-action.md](plugins/schedule-action.md) |
 | SkillEvalSource (optional; `plugins.eval_source`, `none` when left out) | `none`, `agents-home` | [skill-eval-source.md](plugins/skill-eval-source.md) |
+| ActivitySource (optional; `plugins.activity_source`, no default) | none yet | [activity-source.md](plugins/activity-source.md) |
 | Forge (optional; follows `plugins.source`: `github` with `github-issues`, else none) | `github`, `local` | [forge.md](plugins/forge.md) |

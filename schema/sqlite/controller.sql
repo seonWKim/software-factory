@@ -11,6 +11,16 @@ CREATE TABLE controller_activity (
     at        TEXT NOT NULL
   );
 
+CREATE TABLE controller_activity_events (
+    seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+    source       TEXT NOT NULL,
+    host         TEXT NOT NULL,
+    url          TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    at           TEXT NOT NULL,
+    recorded_at  TEXT NOT NULL
+  );
+
 CREATE TABLE controller_alert_patterns (
     pattern_key    TEXT PRIMARY KEY,
     last_alert_at  TEXT NOT NULL
@@ -685,6 +695,10 @@ CREATE TABLE "controller_work_items" (
   );
 
 CREATE INDEX controller_activity_at ON controller_activity (at);
+
+CREATE INDEX controller_activity_events_at ON controller_activity_events (at);
+
+CREATE UNIQUE INDEX controller_activity_events_once ON controller_activity_events (source, at, host, url);
 
 CREATE INDEX controller_alerts_created ON controller_alerts (created_at);
 
