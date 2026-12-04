@@ -465,8 +465,7 @@ export function parseSettable<K extends SettableKey>(key: K, value: unknown): Se
     case "notice_kinds": return parseNoticeKinds(value) as SettableValues[K];
     case "quiet_hours": return quietHoursSetting(value) as SettableValues[K]; case "review_time": case "summary_morning_time": case "summary_evening_time": if ((value === "" && key === "review_time") || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) return value as SettableValues[K]; throw new Error(`${key} must be "HH:MM" (24-hour, local time, 00:00 to 23:59)${key === "review_time" ? ', or "" to turn holding off' : ""}`); // design 09-status-page, 08-schedules-actions
     case "notify_channels": return parseNotifyChannels(value) as SettableValues[K];
-    case "integrations": return integrationEntries(value) as SettableValues[K]; case "contexts_enabled": return parseContextsEnabled(value) as SettableValues[K]; case "tool_grants": return toolGrantsShape(value) as SettableValues[K];
-    case "contexts": return parseContextsSetting(value) as SettableValues[K]; // null: none set, the file's list applies
+    case "integrations": return integrationEntries(value) as SettableValues[K]; case "contexts_enabled": return parseContextsEnabled(value) as SettableValues[K]; case "contexts": return parseContextsSetting(value) as SettableValues[K]; case "tool_grants": return toolGrantsShape(value) as SettableValues[K];
     case "calendar": case "test_globs": try { return parseNotifyChannels(value) as SettableValues[K]; } catch { throw new Error(`${key} must be a list of distinct ${key === "calendar" ? "calendar plugin names" : "globs"}, or [] for none`); } // the same list check
     case "max_coordination_cost": case "hotspot_weight": case "mechanical_weight": {
       const problem = coordinationProblems({ [key]: value ?? null })[0];
@@ -585,8 +584,7 @@ export function resolveSettings(base: SettingsBase, overrides: readonly Override
   }
 
   const fromFile = (k: SettableKey): ResolvedSetting => {
-    // The file's `contexts` is no layer here: the load checks it (Loaded.contexts), and the setting's null stands for it (design 08-contexts).
-    const f = isGateSettableKey(k) ? base.layers.defaults[k] : isProjectSettableKey(k) || k === "contexts" ? undefined : base.file[k];
+    const f = isGateSettableKey(k) ? base.layers.defaults[k] : isProjectSettableKey(k) || k === "contexts" ? undefined : base.file[k]; // the file's contexts: Loaded.contexts, checked at load (08-contexts)
     return f === undefined
       ? { value: parseSettable(k, SETTABLE_DEFAULTS[k]), raw: SETTABLE_DEFAULTS[k], source: "default" }
       : { value: parseSettable(k, f), raw: f, source: "file" };

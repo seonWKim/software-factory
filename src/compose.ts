@@ -502,8 +502,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   if (modelCredential) settings.modelCredential = modelCredential; // the Add model credential dialog (Needs you, Failures)
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
-  // The chat's context folders, their read-only reader, and the load's checks for a runtime list (design 08-contexts).
-  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded) };
+  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }; // the chat's context folders, their read-only reader and the load's checks (design 08-contexts)
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders
   const cliUser = cliUserConfig(loaded.file);
   const pauses: UiPauses = {
@@ -520,17 +519,12 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
 }
 
+/** A runtime contexts list is checked as load-config.ts checks the file's: the same home, repo, state folder and deny paths. */
+const contextsCheck = (l: Loaded, home: string): import("./core/contexts.js").ContextsCheck => ({ home, expand: expandHome(home), real: (p) => { try { return realpathSync(p); } catch { return null; } }, repo: l.config.repo.path, state: l.stateDir, deny_paths: l.config.deny_paths });
 const CONTEXT_READER: import("./core/contexts.js").ContextReader = { // the context tools' file reads (design 08-contexts) on node fs: list, read, realpath; never a write
   list: async (dir) => (await readdir(dir, { withFileTypes: true })).map((e) => ({ name: e.name, type: e.isFile() ? "file" : e.isDirectory() ? "dir" : "other" })),
   read: (file) => readFile(file, "utf8"), realpath: (p) => realpath(p).catch(() => null),
 };
-
-/** What contextsConfig checks a runtime `contexts` list against: the load's home, repo, state folder and deny paths (load-config.ts). */
-function contextsCheck(loaded: Loaded): import("./core/contexts.js").ContextsCheck {
-  const home = process.env.HOME ?? "";
-  const real = (p: string): string | null => { try { return realpathSync(p); } catch { return null; } };
-  return { home, expand: expandHome(home), real, repo: loaded.config.repo.path, state: loaded.stateDir, deny_paths: loaded.config.deny_paths };
-}
 
 const refusalOf = (d: AuthDecision): string | null => (d.allow ? null : d.reason);
 

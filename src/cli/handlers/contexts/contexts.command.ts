@@ -1,5 +1,3 @@
-import type { ApiResult } from "../../../ui/api.js";
-import type { ServerDeps } from "../../../ui/server.js";
 import { type CommandContext, defineCommand } from "../../command.js";
 
 // `factory contexts list|add|remove|enable|disable` (design 08-contexts): the owner's context folders, through the
@@ -16,6 +14,7 @@ usage: npm run factory -- contexts disable <name>`;
 
 interface Listed { source: "file" | "settings"; contexts: { name: string; path: string; enabled: boolean; on: boolean }[] }
 type Entry = { name: string; path: string; enabled: boolean };
+type ApiResult = import("../../../ui/api.js").ApiResult;
 
 /** The list after one change, or why it cannot be made. */
 function changed(all: readonly Entry[], sub: string, rest: readonly string[]): Entry[] | string {
@@ -75,7 +74,7 @@ async function withCapabilities(ctx: CommandContext, fn: (call: (id: "contexts.l
   ]);
   const parts = await buildUiParts(await ctx.load(), { identity: await ctx.identity() });
   // contexts.list and contexts.set read only the store, the settings (contexts, base) and the pauses (the owner check).
-  const d = parts as unknown as ServerDeps, w = new Withholder(parts.scanner);
+  const d = parts as unknown as import("../../../ui/server.js").ServerDeps, w = new Withholder(parts.scanner);
   const set = REGISTRY.capabilities.find((c) => c.id === "contexts.set")!;
   try {
     return await fn((id, input) => (id === "contexts.list" ? callCapability(REGISTRY, d, id, input, w) : registryWrite(REGISTRY, d, set.path, input, w)));
