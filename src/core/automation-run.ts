@@ -3,36 +3,37 @@
 // save_schedule or cancel on the held write (`automation run`, controller_held_writes) that stores the recorded steps.
 // Nothing runs before Confirm. Each answer claims the held write with one conditional update, so it runs once whoever
 // asks twice: Cancel refuses it, Save as task, Save as schedule and Confirm confirm it; a save the store refuses moves
-// it back to refused. Confirm runs exactly the stored steps, in order, in a step
-// browser on a new throwaway profile folder (never the owner's browser profile), each through BrowseSteps (the browse
-// guards and the egress scanner); a refused or failed step stops the run there. The result, done or stopped at step N
-// with the reason, posts once to the owner's chat with the end page's screenshot.
+// it back to refused. Confirm checks every stored step first, through BrowseSteps (the browse guards, the secret rule,
+// a value for each input or select, and the egress scanner): one refused step answers 409 naming it, and nothing is
+// handed over. Then it queues the run as one pending run with its steps and hands the selected step browser that run's
+// ID, the checked steps and their values; core launches no browser. The steps run in the owner's own Chrome (the
+// owner's answer, 2026-12-04); the result comes back through the pending-run routes, not here.
 
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { HeldWriteAnswers } from "../interfaces/factory-store.js";
-import type { AutomationChat, AutomationStep, StepBrowser, StepSession } from "../interfaces/step-browser.js";
-import { asksSecret, browseStep, needsValue } from "./tools/browse-steps.js";
+import type { HeldWriteAnswers, PendingRunStore } from "../interfaces/factory-store.js";
+import type { AutomationChat, AutomationStep, StepBrowser } from "../interfaces/step-browser.js";
+import { asksSecret, needsValue, stepsRefusal } from "./tools/browse-steps.js";
 
 /** Why Confirm runs nothing with no step browser selected. */
 export const NO_STEP_BROWSER = "no step browser is selected (plugins.step_browser), so nothing ran";
 
+/** Why Confirm runs nothing with no activity source selected: no paired extension could claim the run. */
+export const NO_ACTIVITY_SOURCE = "no activity source is selected (plugins.activity_source), so no extension can claim the run and nothing ran";
+
+/** Why Confirm answers 409 when the step browser reports the run not claimed. */
+export const NOT_CLAIMED = "no extension claimed the run, so nothing ran";
+
 /** The answers a confirm card offers; automation.run's input schema lists them. */
 export type AutomationAnswer = "confirm" | "save_task" | "save_schedule" | "cancel";
 
-/** A throwaway browser profile: a new empty folder, removed after the run. */
-export interface ThrowawayProfile {
-  dir: string;
-  remove(): Promise<void>;
-}
-
 export interface AutomationDeps {
-  store: HeldWriteAnswers;
+  store: HeldWriteAnswers & Pick<PendingRunStore, "enqueuePendingRun">;
   scanner: EgressScanner;
   chat: AutomationChat;
   /** The selected step browser, built on Confirm only; null when none is selected. */
   browser(): Promise<StepBrowser | null>;
-  /** Makes a new throwaway profile folder for one run. */
-  profile(): Promise<ThrowawayProfile>;
+  /** Whether `plugins.activity_source` selects a source, whose paired extension claims the run. */
+  activitySource: boolean;
   /** The held write's steps (one JSON step per argument), in order. */
   steps(args: readonly string[]): AutomationStep[];
   /** Saves held write `held` as one task (tasks.create): the task's ID, or the refusal. */
@@ -55,8 +56,7 @@ export type AutomationResult =
   | { state: "saved"; task_id: string }
   | { state: "scheduled"; schedule_id: string }
   | { state: "needs_values"; steps: number[]; posted: boolean }
-  | { state: "done"; ran: number; posted: boolean }
-  | { state: "stopped"; step: number; reason: string; ran: number; posted: boolean };
+  | { state: "running"; run_id: string };
 
 /** The held write's command (shared/step-browser.ts AUTOMATION_COMMAND: shared/ is not core's to import). */
 const COMMAND = "automation run";
@@ -91,6 +91,7 @@ export async function answerAutomation(d: AutomationDeps, i: AutomationInput): P
   }
   const browser = await d.browser();
   if (!browser) return refused(409, NO_STEP_BROWSER);
+  if (!d.activitySource) return refused(409, NO_ACTIVITY_SOURCE);
   const values = new Map((i.values ?? []).map((v) => [v.step, v.value]));
   const missing = steps.flatMap((s, n) => (needsValue(s) && !asksSecret(s) && !values.has(n + 1) ? [n + 1] : []));
   if (missing.length > 0) {
@@ -98,34 +99,20 @@ export async function answerAutomation(d: AutomationDeps, i: AutomationInput): P
     const posted = (await d.scanner.scan("comment", text)).clean && (await post(d, { key: `automation:${held.id}:ask:${missing.join(",")}`, text, buttons: [] }));
     return { state: "needs_values", steps: missing, posted };
   }
+  const refusal = await stepsRefusal(d.scanner, steps, values);
+  if (refusal) return refused(409, `Step ${refusal.step} may not run: ${refusal.reason}. Nothing ran.`);
   if (!(await d.store.answerHeldWrite({ id: held.id, from: "pending", to: "confirmed" }))) return refused(409, "This automation was already answered.");
-  return run(d, held.id, steps, values, browser);
+  return handOff(d, held.id, steps, values, browser);
 }
 
-/** Runs `steps` in a new throwaway profile, then posts the result once. */
-async function run(d: AutomationDeps, id: string, steps: readonly AutomationStep[], values: ReadonlyMap<number, string>, browser: StepBrowser): Promise<AutomationResult> {
-  const profile = await d.profile();
-  let session: StepSession | null = null, ran = 0, stop: { step: number; reason: string } | null = null, shot: Uint8Array | null = null;
+/** Queues the checked `steps` as one pending run and hands it to `browser`: running once a source claimed it. */
+async function handOff(d: AutomationDeps, id: string, steps: readonly AutomationStep[], values: ReadonlyMap<number, string>, browser: StepBrowser): Promise<AutomationResult> {
+  const { run } = await d.store.enqueuePendingRun({ held_id: id, steps: [...steps] });
+  const typed = steps.flatMap((s, n) => (needsValue(s) ? [{ step: n + 1, value: values.get(n + 1)! }] : []));
   try {
-    session = await browser.open({ profile_dir: profile.dir, ...(d.signal && { signal: d.signal }) });
-    for (const [n, step] of steps.entries()) {
-      const out = await browseStep(session, d.scanner, step, values.get(n + 1) ?? null);
-      if (!out.ok) {
-        stop = { step: n + 1, reason: out.reason };
-        break;
-      }
-      ran++;
-    }
-    shot = await session.screenshot().catch(() => null);
+    const out = await browser.run({ run_id: run.id, steps, values: typed, ...(d.signal && { signal: d.signal }) });
+    return out.claimed ? { state: "running", run_id: run.id } : refused(409, NOT_CLAIMED);
   } catch (e) {
-    stop ??= { step: ran + 1, reason: `the step browser failed: ${e instanceof Error ? e.message : String(e)}` };
-  } finally {
-    await session?.close().catch(() => undefined);
-    await profile.remove().catch(() => undefined);
+    return refused(409, `the step browser failed: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const said = stop ? `Automation ${id} stopped at step ${stop.step} of ${steps.length}: ${stop.reason}. Steps before it ran.` : `Automation ${id} is done: all ${steps.length} steps ran.`;
-  const text = (await d.scanner.scan("comment", said)).clean ? said : `Automation ${id} ${stop ? `stopped at step ${stop.step}` : "is done"}; the egress scanner withheld the details.`;
-  const screenshot = shot ? { screenshot: { mime: "image/png" as const, base64: Buffer.from(shot).toString("base64") } } : {};
-  const posted = await post(d, { key: `automation:${id}:result`, text, buttons: [], ...screenshot });
-  return stop ? { state: "stopped", ...stop, ran, posted } : { state: "done", ran, posted };
 }

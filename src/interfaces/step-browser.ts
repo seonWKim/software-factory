@@ -1,8 +1,9 @@
 // A browser that plays back recorded steps (design 08-schedules-actions, docs/plugins/step-browser.md): the confirmed
 // run of an accepted suggestion (src/core/automation-run.ts). Optional, no default: with none selected, Confirm stops
-// with the reason and runs nothing. The run hands it a fresh throwaway profile folder: a plugin starts its browser on
-// that folder only, never the owner's own browser profile, and keeps nothing after `close`. Also the shapes the run,
-// the routines unit and the automation capability share: a recorded step, and a post to the owner's chat.
+// with the reason and runs nothing. Core launches no browser: Confirm checks every step first, queues the run as one
+// pending run, then hands the plugin that run's ID, the checked steps and their values through `run`; the steps run in
+// the owner's own Chrome (the owner's answer, 2026-12-04). Also the shapes the run, the routines unit and the
+// automation capability share: a recorded step, and a post to the owner's chat.
 
 /** A recorded step's action, as the store's FlowAction (src/interfaces/factory-store.ts) names it. */
 export type StepAction = "click" | "input" | "submit" | "select";
@@ -19,22 +20,12 @@ export interface AutomationStep {
   url: string;
 }
 
-/** What one step did: the page's URL after it, or why it could not be done. */
-export type StepOutcome = { ok: true; url: string } | { ok: false; reason: string };
-
-/** One open browser on one throwaway profile. */
-export interface StepSession {
-  /** Does `step` (opening its page first when the browser is elsewhere); `value` is typed or chosen for an input or a select. */
-  step(step: AutomationStep, value: string | null): Promise<StepOutcome>;
-  /** A PNG of the page the browser shows now. */
-  screenshot(): Promise<Uint8Array>;
-  /** Ends the browser; safe to call twice. */
-  close(): Promise<void>;
-}
-
 export interface StepBrowser {
-  /** Starts a browser on `profile_dir`, a new empty folder the run made and removes after. */
-  open(o: { profile_dir: string; signal?: AbortSignal }): Promise<StepSession>;
+  /**
+   * Hands pending run `run_id` (already queued, see PendingRunStore) to the browser with its checked `steps`, in
+   * order, and `values`, the owner's values by step number (from 1): `claimed` true when a source claimed the run.
+   */
+  run(r: { run_id: string; steps: readonly AutomationStep[]; values: readonly { step: number; value: string }[]; signal?: AbortSignal }): Promise<{ claimed: boolean }>;
 }
 
 /** A chat button: the capability it calls and its input (headless first: the dashboard, chat and CLI call the same). */

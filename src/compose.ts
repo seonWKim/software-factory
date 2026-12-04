@@ -465,7 +465,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   await mkdir(join(loaded.stateDir, "db"), { recursive: true, mode: 0o700 });
   const p = new Plugins(loaded), clock = await p.clock();
   const secrets = await p.secrets(), store = await p.store(secrets, clock);
-  await store.migrate(); selectStepBrowser(loaded, p.base); // plugins.step_browser: what automation.run's Confirm runs on (design 08-schedules-actions)
+  await store.migrate(); selectStepBrowser(loaded, { ...p.base, store, clock }); // plugins.step_browser: what automation.run's Confirm runs on (design 08-schedules-actions)
   const scanner = await p.scanner(secrets);
   const { owner, name } = loaded.config.repo, token = newCsrfToken();
   const settings: UiSettings = {

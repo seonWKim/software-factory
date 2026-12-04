@@ -1,12 +1,12 @@
-// BrowseSteps (design 08-schedules-actions): the one tool that plays an accepted suggestion's recorded steps in a step
-// browser (src/interfaces/step-browser.ts). Every step passes, in order, before the browser sees it: the browse guards
-// Browse holds (src/core/tools/browse.ts: an http or https URL, with no credentials in it), the secret rule (a step
-// that types into a password, token, code or card field is never typed, whatever value it was given), a value for every
-// input or select, and the egress scanner on the step and its value, which leave the machine to the page. A refused
-// step is never handed to the browser: the run stops there (src/core/automation-run.ts).
+// BrowseSteps (design 08-schedules-actions): the checks every recorded step of an accepted suggestion passes before
+// Confirm hands any of them to the step browser (src/interfaces/step-browser.ts): the browse guards Browse holds
+// (src/core/tools/browse.ts: an http or https URL, with no credentials in it), the secret rule (a step that types into
+// a password, token, code or card field is never typed, whatever value it was given), a value for every input or
+// select, and the egress scanner on the step and its value, which leave the machine to the page. One refused step
+// refuses the whole run: nothing is handed over (src/core/automation-run.ts).
 
 import type { EgressScanner } from "../../interfaces/egress-scanner.js";
-import type { AutomationStep, StepOutcome, StepSession } from "../../interfaces/step-browser.js";
+import type { AutomationStep } from "../../interfaces/step-browser.js";
 
 /** The words a secret field's role or name holds: such a step is never typed. */
 const SECRET_FIELD = /pass(word|code|phrase)?|secret|token|api[ _-]?key|\botp\b|one[ -]?time|\bpin\b|\bcvc\b|\bcvv\b|card ?number|security code|2fa|mfa/i;
@@ -50,9 +50,11 @@ export async function stepRefusal(scanner: EgressScanner, step: AutomationStep, 
   return scan.clean ? null : `the egress scanner refused it (${scan.findings.map((f) => f.rule).join(", ")})`;
 }
 
-/** Runs one step through the guards, then the browser: the browser's outcome, or the refusal (the browser never sees it). */
-export async function browseStep(session: StepSession, scanner: EgressScanner, step: AutomationStep, value: string | null): Promise<StepOutcome> {
-  const refused = await stepRefusal(scanner, step, value);
-  if (refused) return { ok: false, reason: refused };
-  return session.step(step, needsValue(step) ? value : null);
+/** The first step of `steps` that may not run, with `values` by step number (from 1): its number and reason, or null when all pass. */
+export async function stepsRefusal(scanner: EgressScanner, steps: readonly AutomationStep[], values: ReadonlyMap<number, string>): Promise<{ step: number; reason: string } | null> {
+  for (const [n, step] of steps.entries()) {
+    const reason = await stepRefusal(scanner, step, values.get(n + 1) ?? null);
+    if (reason) return { step: n + 1, reason };
+  }
+  return null;
 }

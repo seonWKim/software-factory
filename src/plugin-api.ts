@@ -75,7 +75,7 @@ export interface Instances {
   activity_source: ActivitySource;
   /** The owner's desktop the computer.run loop acts on (docs/plugins/computer.md, design 05-computer-use); optional, no default. */
   computer: Computer;
-  /** Plays back an accepted suggestion's recorded steps on a throwaway profile (docs/plugins/step-browser.md, design 08-schedules-actions); optional, no default. */
+  /** Plays back an accepted suggestion's checked steps in the owner's own Chrome (docs/plugins/step-browser.md, design 08-schedules-actions); optional, no default. */
   step_browser: StepBrowser;
 }
 
@@ -147,8 +147,11 @@ export interface Contexts {
   activity_source: BaseContext & { clock: Clock };
   /** Only the config: the run loop holds the clock, the scanner and the store. */
   computer: BaseContext;
-  /** Built on Confirm only, by the page's automation (src/api/capabilities/automation.ts): the run hands it each profile folder. */
-  step_browser: BaseContext;
+  /**
+   * Built on Confirm only, by automation.run (src/api/capabilities/automation.ts), which hands it each checked run:
+   * `store` holds the pending run a paired source claims, `clock` times the wait for that claim.
+   */
+  step_browser: BaseContext & { store: FactoryStore; clock: Clock };
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */
