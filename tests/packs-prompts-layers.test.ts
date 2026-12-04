@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fillPrompt, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { build } from "../src/compose.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
 import { settingValues } from "../src/core/settings.js";
 import type { WorkerDeps } from "../src/worker/index.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -13,7 +12,6 @@ import { Bm25CapabilitySearch } from "../src/impl/capability/bm25-capability-sea
 import { PLUGIN_KINDS, REGISTRY, createPlugin } from "../src/plugins.js";
 import { LEARNED_PACK_DIR, PROJECT_PACK_DIR, mainCheckout, mergeSections, packSkills } from "../src/packs/packs.js";
 import { fakeRepoLookup } from "./helpers/fakes/config.js";
-import { type SecretStore } from "../src/interfaces/secret-store.js";
 import { awakePlugin, BASE_TRIAGE, fixture, git, load, loadError, REPO_ROOT, SQLITE, temp, triagePrompt, write } from "./helpers/git-fixture.js";
 
 afterEach(() => {
