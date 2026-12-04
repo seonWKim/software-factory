@@ -14,7 +14,6 @@
 
 import { randomUUID } from "node:crypto";
 import type { Computer, ComputerApp, MouseButton, Screenshot } from "../interfaces/computer.js";
-import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { LLMProvider, LLMResponse } from "../interfaces/llm-provider.js";
 import type { ComputerRunStore } from "../interfaces/factory-store.js";
@@ -248,7 +247,8 @@ const GOAL_SYSTEM = [
 /** The goal run's deps: computer.run's, with the model (null: none is configured) and the Clock its time cap is timed by. */
 export interface ComputerGoalDeps extends ComputerRunDeps {
   llm: LLMProvider | null;
-  clock: Pick<Clock, "now">;
+  /** The injected Clock's reads (prod SystemClock, tests FakeClock). */
+  clock: { now(): Date };
 }
 
 /** One goal run: its run id, the goal, its caps, and who confirmed it (the activity row's actor). */

@@ -371,7 +371,7 @@ describe("chatTurn", () => {
     const { d, store } = await turnDeps(llm);
     try {
       expect(await chatTurn(d, "s1", "What areas are there?")).toEqual({ ok: true, reply: "One area: store." });
-      expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["list_areas", "list_features", "get_feature", "get_feature_schema", "add_task"]);
+      expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["list_areas", "list_features", "get_feature", "get_feature_schema", "add_task", "computer_goal"]);
       const tool = { role: "tool", content: JSON.stringify({ areas: [{ id: "store", capabilities: ["store.ping"], undeclared: 0 }] }), tool_call_id: "c_list_areas" };
       expect(llm.seen[1]!.messages).toContainEqual(tool);
       const stored = (await store.listChatMessages("s1")).map((m) => [m.seq, m.role, m.content]);
@@ -420,7 +420,7 @@ describe("chatTurn", () => {
     const { d, store } = await turnDeps(llm, broker);
     try {
       expect(await chatTurn(d, "s1", "Push it.")).toEqual({ ok: true, reply: "I cannot write." });
-      expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["repo.read", "add_task"]);
+      expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["repo.read", "add_task", "computer_goal"]);
       expect(calls).toEqual(["repo.read"]);
       const refused = llm.seen[1]!.messages.find((m) => m.tool_call_id === "c_git.store_branch")!;
       expect(refused.content).toMatch(/not a read-only tool/);
