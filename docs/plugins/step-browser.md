@@ -6,7 +6,7 @@ What it does: plays back the recorded steps of an accepted suggestion once the o
 
 **Guards.** The plugin never sees a refused step: each step first passes BrowseSteps (`src/core/tools/browse-steps.ts`), the browse guards (an http or https page, no credentials in its URL), the secret rule (a password, token, code or card field is never typed; a verification, auth, 2FA or bare "Code" field counts, a postal, promo or country code does not), a value for every input or select, and the egress scanner on the step and its value.
 
-**Config.** The key is `plugins.step_browser`, one StepBrowser plugin name. The kind is optional with no default: leaving the key out selects none, and Confirm stops with the reason "no step browser is selected (plugins.step_browser), so nothing ran". A name no plugin has fails startup with an error naming `StepBrowser`, `plugins.step_browser` and the available names.
+**Config.** The key is `plugins.step_browser`, one StepBrowser plugin name. The kind is optional with no default: leaving the key out selects none, and Confirm stops with the reason "no step browser is selected (plugins.step_browser), so nothing ran". A selected name is built on each Confirm only, in the process that answers `automation.run`. A name no plugin has fails startup with an error naming `StepBrowser`, `plugins.step_browser` and the available names.
 
 ## Plugins
 

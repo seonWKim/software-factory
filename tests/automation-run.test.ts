@@ -6,10 +6,12 @@
 
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { describe, expect, it } from "vitest";
-import { AUTOMATION, automationCapabilities, NO_STEP_BROWSER_WIRING, type AutomationWiring } from "../src/api/capabilities/automation.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { AUTOMATION, automationCapabilities, SELECTED_WIRING, selectStepBrowser, type AutomationWiring } from "../src/api/capabilities/automation.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { buildRegistry, callWrite } from "../src/api/registry.js";
+import type { BaseContext } from "../src/plugin-api.js";
+import { REGISTRY as PLUGINS, withPlugin } from "../src/plugins.js";
 import { NO_STEP_BROWSER } from "../src/core/automation-run.js";
 import { asksSecret, stepRefusal, urlRefusal } from "../src/core/tools/browse-steps.js";
 import type { UserId } from "../src/core/types.js";
@@ -43,7 +45,7 @@ async function harness(steps: readonly AutomationStep[] = STEPS, browser: FakeSt
     browser: async () => browser,
     chat: async () => ({ post: async (p) => (posts.push(p), { created: true }) }),
     profile: async () => {
-      const p = await NO_STEP_BROWSER_WIRING.profile();
+      const p = await SELECTED_WIRING.profile();
       profiles.push(p.dir);
       return p;
     },
@@ -229,5 +231,29 @@ describe("no step browser selected", () => {
 
   it("the plain scanner passes clean steps", async () => {
     for (const s of STEPS) expect(await stepRefusal(cleanScanner, s, "x")).toBeNull();
+  });
+});
+
+describe("plugins.step_browser selects the step browser Confirm runs on", () => {
+  const BASE = {} as BaseContext;
+  afterEach(() => selectStepBrowser({ registry: PLUGINS, plugins: {} as never }, BASE));
+
+  it("the declared capability runs Confirm on the selected plugin, built on Confirm only", async () => {
+    const h = await harness();
+    const fake = new FakeStepBrowser();
+    let built = 0;
+    selectStepBrowser({ registry: withPlugin(PLUGINS, "step_browser", "fake", () => (built++, fake)), plugins: { step_browser: "fake" } as never }, BASE);
+    expect(built).toBe(0);
+    // The owner's chat does not exist yet, so the result is not posted; the steps still ran, in order.
+    const out = await callWrite(REGISTRY, h.d, AUTOMATION_CAPABILITY, { id: h.held.id, answer: "confirm", values: MONTH }, OWNER);
+    expect(out).toMatchObject({ status: 200, value: { state: "done" } });
+    expect([built, fake.ran.map((r) => r.step)]).toEqual([1, STEPS]);
+  });
+
+  it("left out selects none: the declared capability refuses Confirm and runs nothing", async () => {
+    const h = await harness();
+    selectStepBrowser({ registry: PLUGINS, plugins: {} as never }, BASE);
+    expect(await callWrite(REGISTRY, h.d, AUTOMATION_CAPABILITY, { id: h.held.id, answer: "confirm", values: MONTH }, OWNER)).toMatchObject({ status: 409, value: { error: NO_STEP_BROWSER } });
+    expect(h.browser!.opened).toEqual([]);
   });
 });

@@ -72,7 +72,7 @@ import { brokerGuard, skillImproveWiring } from "./skill-evals.js";
 import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft, withHandOff } from "./core/skill-improve.js";
 import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesses } from "./cleanup/index.js";
 import { RUN_FOLDER } from "./setup-paths.js";
-import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js";
+import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js"; import { selectStepBrowser } from "./api/capabilities/automation.js";
 
 export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./interfaces/updater.js";
 
@@ -465,7 +465,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   await mkdir(join(loaded.stateDir, "db"), { recursive: true, mode: 0o700 });
   const p = new Plugins(loaded), clock = await p.clock();
   const secrets = await p.secrets(), store = await p.store(secrets, clock);
-  await store.migrate();
+  await store.migrate(); selectStepBrowser(loaded, p.base); // plugins.step_browser: what automation.run's Confirm runs on (design 08-schedules-actions)
   const scanner = await p.scanner(secrets);
   const { owner, name } = loaded.config.repo, token = newCsrfToken();
   const settings: UiSettings = {

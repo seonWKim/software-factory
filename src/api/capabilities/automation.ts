@@ -3,13 +3,16 @@
 // the chat, the dashboard and the CLI call the same). confirm runs the stored steps (src/core/automation-run.ts) in a
 // step browser on a throwaway profile, through the browse guards and the egress scanner, and posts the result once with
 // the end page's screenshot; save_task saves them as one task (tasks.create, then tasks.body); cancel runs nothing.
-// The step browser, the chat and the profile folder come from a wiring: the declared one selects no step browser
-// (docs/plugins/step-browser.md: no plugin is registered yet), so Confirm stops with the reason and runs nothing.
+// The step browser, the chat and the profile folder come from a wiring: the declared one builds the step browser this
+// process selected (`plugins.step_browser`, installed by compose.ts at startup through selectStepBrowser); with the key
+// left out it selects none, so Confirm stops with the reason and runs nothing.
 // Everything but the registry and the schema is imported inside the run, so scripts/gen-api.mjs never loads it.
 
 import type { ThrowawayProfile } from "../../core/automation-run.js";
 import type { UserId } from "../../core/types.js";
 import type { AutomationChat, StepBrowser } from "../../interfaces/step-browser.js";
+import type { Loaded } from "../../load-config.js";
+import type { BaseContext } from "../../plugin-api.js";
 import { type Declared, declare, refuse } from "../registry.js";
 import { array, boolean, integer, object, oneOf, optional, string } from "../schema.js";
 
@@ -28,9 +31,22 @@ async function tempProfile(): Promise<ThrowawayProfile> {
   return { dir, remove: () => rm(dir, { recursive: true, force: true }) };
 }
 
-/** The declared wiring: no step browser selected, the owner's chat (down until it exists), a temp profile folder. */
-export const NO_STEP_BROWSER_WIRING: AutomationWiring = {
-  browser: async () => null,
+/**
+ * The step browser `plugins.step_browser` selects, built on Confirm only; null while the key is left out. Set once per
+ * process at startup by compose.ts from the loaded config file, so every process on one config selects the same one:
+ * configuration, not state another worker needs.
+ */
+let selected: (() => Promise<StepBrowser>) | null = null;
+
+/** Installs this process's `plugins.step_browser` selection (compose.ts buildUiParts): built from the registry on Confirm, none when the key is left out. */
+export function selectStepBrowser(loaded: Pick<Loaded, "registry" | "plugins">, base: BaseContext): void {
+  const name = loaded.plugins.step_browser;
+  selected = name === undefined ? null : async () => (await import("../../plugins.js")).createPlugin(loaded.registry, "step_browser", name, base);
+}
+
+/** The declared wiring: the selected step browser (none by default), the owner's chat (down until it exists), a temp profile folder. */
+export const SELECTED_WIRING: AutomationWiring = {
+  browser: async () => (selected ? selected() : null),
   chat: async () => (await import("../../shared/step-browser.js")).NO_AUTOMATION_CHAT,
   profile: tempProfile,
 };
@@ -72,4 +88,4 @@ export function automationCapabilities(wiring: AutomationWiring): readonly Decla
   ];
 }
 
-export const AUTOMATION: readonly Declared[] = automationCapabilities(NO_STEP_BROWSER_WIRING);
+export const AUTOMATION: readonly Declared[] = automationCapabilities(SELECTED_WIRING);
