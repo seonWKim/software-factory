@@ -94,7 +94,7 @@ export class OwnerAuth implements AuthProvider {
 
 /**
  * The permission gate (design 08-permissions, local-task-tk_cad55672). Agent writes, from a chat tool call (only
- * the chat's two writes, add_task and plugins_import, pass the gate there) or a coordinator step, and typed commands (`human_command`, from the command inbox) go through `authorizeWrite`: the
+ * the chat's three writes, add_task, plugins_import and suggestion_answer, pass the gate there) or a coordinator step, and typed commands (`human_command`, from the command inbox) go through `authorizeWrite`: the
  * guards first (a write that reads a secret, then the egress scan of its arguments), refused in every mode and for
  * both origins with their own reasons; then the mode, read from the store at this write; then `permissionGate`. An
  * agent write that runs is stored once as a handled command row (`recordAgentWrite`, keyed by `key`) with origin
@@ -110,23 +110,26 @@ export const SECRET_READ = "secret_read";
 export const EGRESS_BLOCKED = "egress_blocked";
 /** The commands that read a secret, refused by G1 for both origins: none declares it today. */
 const SECRET_COMMANDS: readonly string[] = [];
-/** The gate's refusal: an agent write in a chat turn, in every mode, but the chat's two writes (CHAT_WRITES). */
+/** The gate's refusal: an agent write in a chat turn, in every mode, but the chat's three writes (CHAT_WRITES). */
 export const AGENT_WRITE_IN_CHAT = "agent_write_in_chat";
 /**
  * The writes a chat turn may make (design 08-permissions, 04-chat-agent): the chat's add_task tool, which is the
- * table's `task add`, and its plugins_import tool, the table's `plugins import`. Each goes through the mode like any
- * agent write; every other write from a chat turn is refused.
+ * table's `task add`, its plugins_import tool, the table's `plugins import`, and its suggestion_answer tool, the
+ * write `suggestions answer` (suggestions.answer; no command table entry, so it counts as irreversible). Each goes
+ * through the mode like any agent write; every other write from a chat turn is refused.
  */
 export const CHAT_ADD_TASK = { tool: "add_task", command: "task add" } as const;
 export const CHAT_PLUGINS_IMPORT = { tool: "plugins_import", command: "plugins import" } as const;
-export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT];
+export const CHAT_SUGGESTION_ANSWER = { tool: "suggestion_answer", command: "suggestions answer" } as const;
+export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER];
 
 /** What the gate decides: run the write, hold it for the owner's confirm, or refuse it. */
 export type GateDecision = { outcome: "run" } | { outcome: "hold" } | { outcome: "refuse"; reason: typeof AGENT_WRITE_IN_CHAT };
 
 /**
- * The gate, a pure function: a typed command runs; an agent write in a chat turn is refused, but the chat's two writes
- * (`chat_tool` add_task for the command `task add`, plugins_import for `plugins import`: CHAT_WRITES); any other agent
+ * The gate, a pure function: a typed command runs; an agent write in a chat turn is refused, but the chat's three writes
+ * (`chat_tool` add_task for the command `task add`, plugins_import for `plugins import`, suggestion_answer for
+ * `suggestions answer`: CHAT_WRITES); any other agent
  * write, and those, is held in
  * `ask_all`, held when it cannot be undone in `ask_irreversible` (a command that declares no `reversible` counts as
  * irreversible), and runs in `full`.
