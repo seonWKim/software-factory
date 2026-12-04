@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { SUGGESTIONS } from "../src/api/capabilities/suggestions.js";
 import { callCapability, callWrite, registryWrite } from "../src/api/registry.js";
+import { callFeatureTool } from "../src/core/chat-agent-tools.js";
 import suggestionsCommand from "../src/cli/handlers/suggestions/suggestions.command.js";
 import type { Loaded } from "../src/compose.js";
 import type { CliEnvironment } from "../src/core/local-cli-identity.js";
@@ -60,6 +61,14 @@ describe("the suggestions capabilities", () => {
     expect((all.value as { suggestions: { id: string }[] }).suggestions.map((s) => s.id)).toEqual([b.id, a.id]);
     const one = await callCapability(REGISTRY, d, "suggestions.list", { limit: 1 }, new Withholder(cleanScanner));
     expect((one.value as { suggestions: { id: string }[] }).suggestions.map((s) => s.id)).toEqual([b.id]);
+  });
+
+  it("chat's call_feature reads suggestions.list through the registry, and cannot call suggestions.answer", async () => {
+    const { d, a, b } = await seeded();
+    const tool = callFeatureTool((id, input) => callCapability(REGISTRY, d, id, input, new Withholder(cleanScanner)));
+    const listed = await tool.call({ id: "suggestions.list", input: {} });
+    expect(listed.ok && (listed.content as { result: { suggestions: { id: string }[] } }).result.suggestions.map((s) => s.id)).toEqual([b.id, a.id]);
+    expect((await callCapability(REGISTRY, d, "suggestions.answer", { id: a.id, answer: "accept" }, new Withholder(cleanScanner))).status).toBe(405);
   });
 
   it("suggestions.answer takes accept or dismiss with an optional reason; any other or no answer is a 400", async () => {
