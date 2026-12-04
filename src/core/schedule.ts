@@ -32,10 +32,8 @@ export type MissedRule = "catch_up" | "skip";
 /**
  * What a fired occurrence does: file one work item, run one read-only agent, file the feedback agent's tasks, queue
  * the daily improve run of its slot's UTC day, queue a routine run (Check a page, src/core/check-page.ts), post the
- * owner's summary (src/core/summary.ts), write suggestions from the owner's activity events (`suggest`), or hold
- * recorded steps and post their confirm card (`automation`, added only by a confirm card's Save as schedule). Stored and
- * routed; schedule add and edit (and the HTTP routes) write every kind but those setup adds (SETUP_ONLY_KINDS) and
- * `automation` (not a write word, so refused as unknown), and name `check_page` `check-page` (SCHEDULE_WRITE_WORDS). */
+ * owner's summary (src/core/summary.ts), write suggestions from activity events (`suggest`), or hold recorded steps and post their confirm card (`automation`, added only by Save as schedule). Stored and routed; schedule add and edit
+ * (and the HTTP routes) write every kind but SETUP_ONLY_KINDS and `automation` (refused as unknown), and name `check_page` `check-page` (SCHEDULE_WRITE_WORDS). */
 export type ScheduleActionKind = "build" | "agent" | "feedback" | "improve" | "check_page" | "summary" | "suggest" | "automation";
 export const SCHEDULE_ACTION_KINDS: readonly ScheduleActionKind[] = ["build", "agent", "feedback", "improve", "check_page", "summary", "suggest", "automation"];
 const SETUP_ONLY_KINDS: Readonly<Record<string, string>> = { improve: "improver.daily_trigger off", summary: "the owner's summary posts" };
