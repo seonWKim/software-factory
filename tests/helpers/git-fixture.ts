@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, vi } from "vitest";
 import { type Loaded, loadConfig } from "../../src/load-config.js";
 import { Plugins } from "../../src/plugin-set.js";
@@ -17,6 +17,13 @@ import { doctorChecks } from "../../src/setup.js";
 import { HealthMonitor } from "../../src/ui/health.js";
 import { type UiDeps, type UiResponse, respond } from "../../src/ui/server.js";
 import { fakeGitHubAccess } from "./fakes/github.js";
+import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
+import { LEARNED_PACK_DIR, PROJECT_PACK_DIR } from "../../src/packs/packs.js";
+import { WorkerPool } from "../../src/worker/index.js";
+import { FakeRunner, FakeSandbox, MemoryStorage } from "./fakes/runner.js";
+import { FakeBroker } from "./fakes/broker.js";
+import { cleanScanner, config as fakeConfig, silent, triageSpec, waitFor } from "./fakes/config.js";
+import { issue, newStore, system } from "./store.js";
 
 // Shared git fixtures for the tests that run real git (issue #469): one git call with a fixed identity and no
 // global config, and a template layout built once per file that each test copies.
@@ -168,4 +175,74 @@ export async function uiFor(loaded: Loaded, clock = new FakeClock()) {
   await store.migrate();
   const d: UiDeps = { store, scanner, clock, lease_ms: 60_000, health: new HealthMonitor(() => doctorChecks(loaded), clock) };
   return { port: d, clock };
+}
+
+// Shared setup for the pack tests (tests/packs-*.test.ts).
+export const SQLITE = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" } };
+
+export const BASE_TRIAGE = [
+  "You are the triage agent.",
+  "",
+  "## Scope",
+  "",
+  "Base scope rules.",
+  "",
+  "## Output",
+  "",
+  "Base output rules.",
+  "",
+].join("\n");
+
+
+export const temp = (prefix: string) => realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+
+export function write(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+/**
+ * A code root (the base pack: prompts/, a factory.config.json) and a separate repo folder the config's repo.path
+ * names. `config` is merged into the checked-in config on SQLite.
+ */
+export function fixture(config: Record<string, unknown> = {}, repo = temp("sf-packs-repo-")) {
+  const codeRoot = temp("sf-packs-code-");
+  write(join(codeRoot, "prompts", "triage.md"), BASE_TRIAGE);
+  for (const p of ["implement", "review"]) write(join(codeRoot, "prompts", `${p}.md`), `${p} base\n`);
+  const file = { ...SQLITE, repo: { ...(REAL.repo as object), path: repo }, state_dir: "state", worktrees_dir: "wt", ...config };
+  write(join(codeRoot, "factory.config.json"), JSON.stringify(file));
+  write(join(codeRoot, "secrets", ".env"), "GITHUB_TOKEN=gh\n");
+  vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(codeRoot, "secrets", ".env"));
+  return { codeRoot, repo, project: join(repo, PROJECT_PACK_DIR), learned: join(codeRoot, "state", LEARNED_PACK_DIR) };
+}
+
+/** A non-guard plugin descriptor as plain JS: a KeepAwake that does nothing, tagged so the test can find it. */
+export function awakePlugin(name: string): string {
+  return `export default { kind: "awake", name: ${JSON.stringify(name)}, create: () => ({ pack: ${JSON.stringify(name)}, async hold() {}, async release() {} }) };\n`;
+}
+
+export const load = (codeRoot: string) => loadConfig(codeRoot);
+
+export async function loadError(codeRoot: string): Promise<Error> {
+  const err = await load(codeRoot).then(() => null, (e: Error) => e);
+  if (!err) throw new Error("loadConfig succeeded");
+  return err;
+}
+
+/** One triage run through a worker pool with the fake runner; returns the system prompt it received. */
+export async function triagePrompt(loaded: Loaded): Promise<string> {
+  const clock = new FakeClock();
+  const { store } = await newStore(clock);
+  await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t1" } });
+  const runner = new FakeRunner({ triage: () => ({ output: triageSpec }) });
+  const pool = new WorkerPool({
+    id_prefix: "host:1", store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
+    clock, config: fakeConfig, prompts: loaded.prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
+  });
+  const stop = new AbortController();
+  const loops = pool.run(stop.signal);
+  await waitFor(() => runner.specs.length > 0, "a triage run");
+  stop.abort();
+  await loops;
+  return runner.specs[0]!.system_prompt;
 }
