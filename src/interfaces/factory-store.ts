@@ -355,7 +355,9 @@ export interface Activity { seq: number; actor_id: string; kind: string; subject
 export type NewActivity = Omit<Activity, "seq" | "at">;
 /** Most rows are written by the store in their change's transaction (expireLeases, the prunes, a schedule claim, a transition's `activity`, a migration); recordActivity is for a change outside the store (a cleanup pass). listActivity: newest first, at most `limit` (200). */
 export interface ActivityStore { recordActivity(a: NewActivity): Promise<Activity>; listActivity(opts?: { kind?: string; limit?: number }): Promise<Activity[]> } /** A held write by ID, and the owner's answer as one conditional update `from` → `to`, false when not in `from` (design 08-permissions, phase 3). */ export interface HeldWriteAnswers { getHeldWrite(id: string): Promise<HeldWrite | null>; answerHeldWrite(a: { id: string; from: "pending" | "confirmed"; to: "confirmed" | "refused" }): Promise<boolean> } /** Host test slots (worker_test_slots): a take runs under the claim lock, deletes expired slots, and inserts the holder's slot only while the live count is below `cap` (false: full, nothing written); a release deletes only the holder's own slot (false: it holds none). */ export interface TestSlotStore { takeTestSlot(s: { holder: RunId; cap: number; lease_ms: number }): Promise<boolean>; releaseTestSlot(holder: RunId): Promise<boolean> } /** The runs whose live `waiting:` row in worker_test_slots says they wait for a host test slot, sorted by run ID: the display read (task show, the item detail). */ export interface TestSlotReads { listTestSlotWaits(): Promise<RunId[]> }
-export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore, TaskStore, PostedCommentReads, NoticeStore, NoticeMessageStore, GoldenFingerprintStore, RunOutputStore, SessionReservationStore, ProposalStore, DesignLearningStore, StandingChangeStore, ScheduleStore, SkillEvalStore, SkillDraftStore, AttachmentStore, AlertDismissalStore, RoutineStore, ChatMessageStore, ActivityStore, HeldWriteStore, HeldWriteAnswers, TestSlotStore, TestSlotReads {
+/** An event an ActivitySource posted (controller_activity_events, design 08-activity): `source` the plugin name, `host` lower case, `url` and `title` '' when none, `at` when it happened (retention reads it), `recorded_at` the store's time. An add stores each (source, at, host, url) once and returns how many it stored; list: newest first, at most `limit`; clear deletes every event and returns how many. */
+export interface ActivityEvent { seq: number; source: string; host: string; url: string; title: string; at: Timestamp; recorded_at: Timestamp } export type NewActivityEvent = Omit<ActivityEvent, "seq" | "recorded_at">; export interface ActivityEventStore { addActivityEvents(events: readonly NewActivityEvent[]): Promise<number>; listActivityEvents(limit: number): Promise<ActivityEvent[]>; clearActivityEvents(): Promise<number> }
+export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore, TaskStore, PostedCommentReads, NoticeStore, NoticeMessageStore, GoldenFingerprintStore, RunOutputStore, SessionReservationStore, ProposalStore, DesignLearningStore, StandingChangeStore, ScheduleStore, SkillEvalStore, SkillDraftStore, AttachmentStore, AlertDismissalStore, RoutineStore, ChatMessageStore, ActivityStore, ActivityEventStore, HeldWriteStore, HeldWriteAnswers, TestSlotStore, TestSlotReads {
   migrate(): Promise<void>;
   /**
    * Read-only probe for health checks: reaches the database and reads the applied schema version. Writes
@@ -733,14 +735,12 @@ export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore
   pruneDeliveredOutbox(older_than_ms: number, limit: number): Promise<Record<string, number>>;
   pruneHandledCommands(older_than_ms: number, limit: number): Promise<Record<string, number>>;
   pruneHistory(older_than_ms: number, limit: number): Promise<Record<string, number>>;
+  /** The activity events (design 08-activity) that happened more than `older_than_ms` ago, at most `limit`, with the retention Activity row. */
+  pruneActivityEvents(older_than_ms: number, limit: number): Promise<Record<string, number>>;
   // Forge budget (design 05-sources, call budget): the forge's rate limit as its last response anywhere reported it, one row per (project, plugin), shared by every replica.
-
   /** The row of `project` and `plugin`, or null. Read-only. */
   getForgeBudget(project: string, plugin: string): Promise<ForgeBudget | null>;
-  /**
-   * Stores `b` when there is no row yet or the stored row's `updated_at` is older than `b.updated_at`; an equal or
-   * older write changes nothing. Returns whether this call wrote.
-   */
+  /** Stores `b` when there is no row yet or the stored row's `updated_at` is older than `b.updated_at`; an equal or older write changes nothing. Returns whether this call wrote. */
   putForgeBudget(b: ForgeBudget): Promise<boolean>;
 
   // Identity links (design 2026-11-01, issue #107)

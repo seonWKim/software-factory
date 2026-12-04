@@ -72,6 +72,7 @@ import type {
   TablePageInput,
   TransitionInput,
   TransitionResult,
+  NewActivityEvent,
   WorkItemFilter,
   WorkerProcessReport,
 } from "../../../interfaces/factory-store.js";
@@ -107,6 +108,7 @@ import * as prHeads from "./pr-heads.js";
 import * as merges from "./unreviewed-merges.js";
 import * as intake from "./intake.js";
 import * as links from "./identity-links.js";
+import * as events_ from "./activity-events.js";
 import * as sync from "./github-sync.js";
 import * as health from "./worker-health.js";
 import * as local from "./local-items.js";
@@ -1376,25 +1378,17 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   listSettingChanges(limit: number) { return settingsSql.listSettingChanges(this.db, limit); }
 
   // Learned settings (design 08-settings): in ./settings.ts, beside the overrides' row mappers.
-  getLearnedSetting(project: string, key: string) {
-    return settingsSql.getLearnedSetting(this.db, project, key);
-  }
+  getLearnedSetting(project: string, key: string) { return settingsSql.getLearnedSetting(this.db, project, key); }
+  listLearnedSettings() { return settingsSql.listLearnedSettings(this.db); }
+  setLearnedSetting(input: Parameters<FactoryStore["setLearnedSetting"]>[0]) { return settingsSql.setLearnedSetting(this.db, input, this.now()); }
+  resetLearnedSetting(input: ResetSettingInput) { return settingsSql.resetLearnedSetting(this.db, input, this.now()); }
+  listLearnedSettingChanges(limit: number) { return settingsSql.listLearnedSettingChanges(this.db, limit); }
 
-  listLearnedSettings() {
-    return settingsSql.listLearnedSettings(this.db);
-  }
-
-  setLearnedSetting(input: Parameters<FactoryStore["setLearnedSetting"]>[0]) {
-    return settingsSql.setLearnedSetting(this.db, input, this.now());
-  }
-
-  resetLearnedSetting(input: ResetSettingInput) {
-    return settingsSql.resetLearnedSetting(this.db, input, this.now());
-  }
-
-  listLearnedSettingChanges(limit: number) {
-    return settingsSql.listLearnedSettingChanges(this.db, limit);
-  }
+  // Activity events (design 08-activity): activity-events.ts; a retention batch that deletes any writes its Activity row (./activity.ts)
+  addActivityEvents(events: readonly NewActivityEvent[]) { return events_.addActivityEvents(this.db, this.now(), events); }
+  listActivityEvents(limit: number) { return events_.listActivityEvents(this.db, limit); }
+  clearActivityEvents() { return events_.clearActivityEvents(this.db); }
+  pruneActivityEvents(ms: number, limit: number) { return prunedWithActivity(this.db, () => this.now(), "activity_events", ms, (tx) => events_.pruneActivityEvents(tx, this.after(-ms), limit)); }
 
   // Merge checks (design §5 Merge check, issue #248) and GitHub sync records (design §5, GitHub call budget): github-sync.ts
   recordMergeCheck(c: NewMergeCheck) { return sync.recordMergeCheck(this.db, this.time, c); }

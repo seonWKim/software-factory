@@ -71,7 +71,7 @@ export async function leaseExpiryActivity(tx: SqlExecutor, now: Timestamp, moved
 }
 
 /** The retention classes, as each Activity row's subject names them. */
-export type RetentionClass = "outbox" | "commands" | "history";
+export type RetentionClass = "outbox" | "commands" | "history" | "activity_events";
 
 /**
  * One retention batch (`prune`, on the transaction's executor) and, when it deleted any row, its Activity row with
