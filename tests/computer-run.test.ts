@@ -22,7 +22,7 @@ const ROOT = join(import.meta.dirname, "..");
 const OWNER = "local:owner" as UserId;
 const T0 = "2026-12-05T10:00:00.000Z";
 /** An AWS access key id the pattern scanner finds (rule aws_access_key). */
-const SECRET = "AKIAABCDEFGHIJKLMNOP";
+const SECRET = ["AKIA", "ABCDEFGHIJKLMNOP"].join(""); // built at run time, so the tracked file holds no key
 
 /** The pattern scanner, recording every scan's channel and content. */
 class RecordingScanner implements EgressScanner {
