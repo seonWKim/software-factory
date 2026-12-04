@@ -10,7 +10,3 @@
 - **No I/O in core.** Every read goes through a `ContextReader` (list, read, realpath); `compose.ts` binds it to node fs, tests pass a fake. The reader has no write method: nothing writes into a context folder.
 - **Naming and egress.** `CHAT_SYSTEM` tells the model to name the context and the file's path; a reply that does not name a file `context_read` answered gets a `Source: <context>: <path>.` line. Every result passes the `tool_result` egress scan before the model sees it; a finding withholds the turn.
 - Tests: `tests/contexts-config.test.ts`, `tests/chat-contexts.test.ts`.
-
-## History
-
-No earlier decision.
