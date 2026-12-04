@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { UserId } from "../src/core/types.js";
+import { AUTOMATION } from "../src/api/capabilities/automation.js";
 import { REGISTRY } from "../src/api/index.js";
-import { callWrite } from "../src/api/registry.js";
+import { callWrite, registryWrites } from "../src/api/registry.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AutomationStep } from "../src/interfaces/step-browser.js";
 import migration from "../src/state/migrations/20261205T1000-state-automation-pending-runs.migration.js";
@@ -106,9 +107,19 @@ describe("pending automation runs in the store", () => {
 });
 
 describe("the pending-run endpoint guard", () => {
-  it("is a source path, matched exactly", () => {
+  it("is a source path, matched exactly, and the declared capability automation.pending with permission source", () => {
     expect(isSourcePath(PENDING_RUN_PATH)).toBe(true);
     expect(isSourcePath(`${PENDING_RUN_PATH}/x`)).toBe(false);
+    expect(AUTOMATION.find((c) => c.id === "automation.pending")).toMatchObject({ method: "POST", permission: "source", path: PENDING_RUN_PATH, area: "automation" });
+    expect(registryWrites(REGISTRY, PENDING_RUN_PATH)).toBe(true);
+  });
+
+  it("answers 404 while plugins.activity_source is left out, and claims nothing", async () => {
+    const { store, d } = await setup();
+    const token = await pair(d);
+    await store.enqueuePendingRun({ held_id: "hw_1", steps: STEPS });
+    expect((await poll({ ...d, activity: undefined } as unknown as ServerDeps, { token })).status).toBe(404);
+    expect((await store.db.all(`SELECT status FROM ${TABLE}`))).toEqual([{ status: "pending" }]);
   });
 
   it("claims the next pending run for the token's source, with no Origin or CSRF token", async () => {

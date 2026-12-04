@@ -7,7 +7,10 @@
 // The step browser, the chat and the profile folder come from a wiring: the declared one builds the step browser this
 // process selected (`plugins.step_browser`, installed by compose.ts at startup through selectStepBrowser); with the key
 // left out it selects none, so Confirm stops with the reason and runs nothing.
-// Everything but the registry and the schema is imported inside the run, so scripts/gen-api.mjs never loads it.
+// automation.pending (phase 1 of 2 of local-task-tk_a3f9780f) is where a paired source polls for the next confirmed run:
+// permission source, the same pairing-token check as activity.steps (activity.ts pairedSource), after server.ts's
+// localhost Host check; it claims the oldest pending run for the token's source. Nothing enqueues a run until phase 2.
+// Everything but the registry, the schema and activity.ts's checks is imported inside the run, so scripts/gen-api.mjs never loads it.
 
 import type { AutomationAnswer, ThrowawayProfile } from "../../core/automation-run.js";
 import type { UserId } from "../../core/types.js";
@@ -15,7 +18,8 @@ import type { AutomationChat, StepBrowser } from "../../interfaces/step-browser.
 import type { Loaded } from "../../load-config.js";
 import type { BaseContext } from "../../plugin-api.js";
 import { type Declared, declare, refuse } from "../registry.js";
-import { array, boolean, integer, object, oneOf, optional, string } from "../schema.js";
+import { array, boolean, integer, nullable, object, oneOf, optional, string } from "../schema.js";
+import { ACTIONS, NO_SOURCE, pairedSource } from "./activity.js";
 
 /** Where a run's step browser, chat and profile folder come from. */
 export interface AutomationWiring {
@@ -54,6 +58,11 @@ export const SELECTED_WIRING: AutomationWiring = {
 
 const ANSWERS = ["confirm", "save_task", "save_schedule", "cancel"] as const satisfies readonly AutomationAnswer[];
 const STATES = ["cancelled", "saved", "scheduled", "needs_values", "done", "stopped"] as const;
+const PENDING_RUN = object({
+  id: string(), held_id: string(), steps: array(object({ action: oneOf(ACTIONS), role: string(), name: string(), url: string() })),
+  status: oneOf(["pending", "claimed", "done", "failed"] as const), reason: nullable(string()), created_at: string(),
+  claimed_at: nullable(string()), claimed_by: nullable(string()), finished_at: nullable(string()),
+});
 
 /** automation.run on `wiring`; tests declare it on a fake step browser and chat. */
 export function automationCapabilities(wiring: AutomationWiring): readonly Declared[] {
@@ -91,6 +100,19 @@ export function automationCapabilities(wiring: AutomationWiring): readonly Decla
         );
         if (out.state === "refused") return refuse(out.status, out.reason);
         return out;
+      },
+    }),
+    declare({
+      id: "automation.pending", area: "automation",
+      description: "Where a paired activity source polls for the next confirmed automation run: its pairing token claims the oldest pending run for its source, once, "
+        + "and answers it with its steps (null when none is pending). 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+      permission: "source", method: "POST", path: "/api/v1/automation/pending", input: object({ token: optional(string()) }),
+      output: object({ run: nullable(PENDING_RUN) }),
+      run: async (c, i) => {
+        if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+        const source = await pairedSource(c, i.token);
+        if (typeof source !== "string") return source;
+        return { run: await c.d.store.claimPendingRun(source) };
       },
     }),
   ];

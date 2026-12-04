@@ -6,7 +6,7 @@
 // (src/ui/activity-ingest.ts sends its path here without the Origin and CSRF checks). The intake, day.pair and
 // day.set-source answer 404 while plugins.activity_source is left out. activity.steps is where a paired source posts
 // page steps (design 08-activity): only the step fields are taken, and a step is stored only on a host the owner opted
-// in (activity.steps_hosts, settings.steps-hosts) and not on the skip list; typed text is never one of its fields.
+// in (activity.steps_hosts, settings.steps-hosts) and not on the skip list; typed text is never one of its fields. automation.pending (automation.ts) shares the pairing-token check.
 
 import type { Timestamp } from "../../core/types.js";
 import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
@@ -25,9 +25,9 @@ const EVENT = object({
 });
 const SOURCE = object({ source: string(), enabled: boolean(), paired_at: string(), last_event_at: nullable(string()) });
 const POSTED = object({ host: string(), at: string(), url: optional(string()), title: optional(string()), kind: optional(oneOf(KINDS)), duration_ms: optional(integer()) });
-const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
+export const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
 /** A step's actions (design 08-activity): a control clicked, filled in, submitted or picked from. */
-const ACTIONS = ["click", "input", "submit", "select"] as const;
+export const ACTIONS = ["click", "input", "submit", "select"] as const;
 /** The longest control name stored; a longer one is cut to it. */
 const NAME_MAX = 80;
 const STEP = object({ url: string(), at: string(), action: oneOf(ACTIONS), role: string(), name: string(), order: integer() });
@@ -36,7 +36,7 @@ const STEP = object({ url: string(), at: string(), action: oneOf(ACTIONS), role:
 const configured = (c: CapabilityCtx): string | Refusal => c.d.activity?.source ?? refuse(404, NO_SOURCE);
 
 /** The enabled source the pairing token names, or the refusal: 401 for a missing or unknown token, 403 for a source turned off. */
-async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
+export async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
   if (token === undefined || token === "") return refuse(401, "A pairing token is required.");
   const { tokenHash } = await import("../../identity/passport/token.js");
   const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(token));
