@@ -147,3 +147,14 @@ describe("chat.send reads the effective list at each send", () => {
     expect(described()).toBe("");
   });
 });
+
+describe("factory contexts", () => {
+  it("is a command named contexts, whose code calls only contexts.list and contexts.set", async () => {
+    const { loadCommands } = await import("../src/cli/index.js");
+    expect((await loadCommands()).has("contexts")).toBe(true);
+    const src = readFileSync(join(import.meta.dirname, "..", "src", "cli", "handlers", "contexts", "contexts.command.ts"), "utf8");
+    expect([...new Set(src.match(/"[a-z_]+\.[a-z_]+"/g))].sort()).toEqual(['"contexts.list"', '"contexts.set"']);
+    for (const sub of ["list", "add", "remove", "enable", "disable"]) expect(src).toContain(`contexts ${sub}`);
+    expect(src).not.toMatch(/node:fs|writeFile|setSettingOverride/);
+  });
+});
