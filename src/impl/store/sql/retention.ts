@@ -129,7 +129,7 @@ export async function pruneHistory(db: SqlExecutor, before: Timestamp, now: Time
  * Deletes at most `limit` rows of `table` matching `where`, by key, checking `recheck` again in the delete. A
  * `recheck` other than `where` is its start: it takes the first of `params`, one per placeholder.
  */
-async function prune(
+export async function prune(
   db: SqlExecutor, table: string, keys: string[], where: string, params: SqlValue[], limit: number, recheck = where,
 ): Promise<number> {
   const order = keys.join(", ");

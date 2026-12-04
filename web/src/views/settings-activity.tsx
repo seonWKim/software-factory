@@ -1,13 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useApi } from "../api.js";
-import { type DaySourcesOutput, dayClear, dayPair, dayRecent, daySetSource } from "../api/generated.js";
+import { type DaySourcesOutput, dayClear, dayPair, dayRecent, daySetSource, settingsSetStepsHosts, settingsStepsHosts } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { Card, CardSection } from "../components/ui/card.js";
 import { CopyText } from "../components/ui/copy.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { KeyValue } from "../components/ui/key-value.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
+import { Field } from "../components/ui/field.js";
+import { Input } from "../components/ui/input.js";
+import { OverflowMenu } from "../components/ui/menu.js";
 import { EmptyState } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { Switch } from "../components/ui/switch.js";
@@ -23,7 +26,9 @@ import { withNodes } from "./standing.js";
 // day.set-source. Pair (secondary: Contexts' Add is the page's one primary Button) opens a Dialog whose confirm calls
 // day.pair and then shows the new token once. The skip and allow lists are read-only: they are set in the config file.
 // Recent activity lists the 20 newest stored events from day.recent (GET /api/v1/activity/events), each a ListRow
-// with its title, host and time, or an EmptyState. Clear activity, at the card's end, opens a danger Dialog whose
+// with its title, host and time, or an EmptyState. Sites where steps are recorded lists the owner's opt-in hosts from
+// settings.steps-hosts (empty by default: an EmptyState), each a ListRow whose OverflowMenu holds Remove, a refusal under the row; Add host opens a Dialog;
+// both write the whole new list through settings.set-steps-hosts. Clear activity, at the card's end, opens a danger Dialog whose
 // confirm calls day.clear; a clear then reads day.recent again.
 
 const URL = "/api/v1/activity/sources";
@@ -105,6 +110,7 @@ export function ActivitySection({ token }: { token: string }) {
         ]}
       />
       <p className="mt-2 text-xs text-text-2">{withNodes("settings.activityListsHint", { skip: <code>{"activity.skip_hosts"}</code>, allow: <code>{"activity.allow_hosts"}</code> })}</p>
+      <StepsHosts token={token} />
       <RecentEvents events={recent.data?.events} error={recent.error} now={now} onRetry={() => void recent.refetch()} />
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button variant="danger" onClick={() => (setCleared(null), setClearing(true))}>{t("settings.activityClear")}</Button>
@@ -145,6 +151,92 @@ function RecentEvents({ events, error, now, onRetry }: { events: Event[] | undef
         )}
       </div>
     </CardSection>
+  );
+}
+
+/** Sites where steps are recorded: the opt-in hosts, each a ListRow with Remove in its OverflowMenu, and Add host in a Dialog. */
+function StepsHosts({ token }: { token: string }) {
+  const view = useQuery({ queryKey: ["settings", "steps-hosts"], queryFn: () => settingsStepsHosts({}) });
+  const [busy, setBusy] = useState(false);
+  /** The last refusal and what it answered: a removed host's row shows it, Add host's Dialog shows `add`'s. */
+  const [refused, setRefused] = useState<{ on: string; error: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const hosts = view.data?.hosts;
+  /** Writes the whole list for `on` (a removed host, or "add"); answers whether it was stored, a refusal kept for `on`. */
+  const write = async (next: string[], on: string) => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      const r = await settingsSetStepsHosts(token, { hosts: next });
+      if (!r.ok) return (setRefused({ on, error: refusal(r) }), false);
+      void view.refetch();
+      return true;
+    } catch (err) {
+      return (setRefused({ on, error: message(err) }), false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const errorOn = (on: string) => (refused?.on === on ? refused.error : null);
+  return (
+    <CardSection
+      title={t("settings.stepsTitle")}
+      count={hosts?.length}
+      action={<Button variant="secondary" disabled={busy || !hosts} onClick={() => (setRefused(null), setAdding(true))}>{t("settings.stepsAdd")}</Button>}
+    >
+      <p className={SETTINGS_INTRO}>{t("settings.stepsHint")}</p>
+      <div data-steps-hosts>
+        {view.error ? <ErrorNote error={view.error} /> : !hosts ? <Loading rows={1} label="loading.settings" onRetry={() => void view.refetch()} /> : hosts.length === 0 ? (
+          <EmptyState title={t("settings.stepsNone")} />
+        ) : (
+          <ul className={SETTINGS_ROWS}>
+            {hosts.map((h) => (
+              <ListRow
+                key={h}
+                data-steps-host={h}
+                className={cn("px-0", SETTINGS_ROW)}
+                title={<span className={ROW_TITLE} title={h}>{h}</span>}
+                menu={<OverflowMenu label={t("settings.stepsMenu", { host: h })} items={[{ label: t("settings.stepsRemove"), danger: true, disabled: busy, onSelect: () => void write(hosts.filter((x) => x !== h), h) }]} />}
+              >
+                {errorOn(h) !== null && <p role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{errorOn(h)}</p>}
+              </ListRow>
+            ))}
+          </ul>
+        )}
+      </div>
+      {adding && hosts && (
+        <AddHostDialog
+          busy={busy}
+          error={errorOn(ADD)}
+          onAdd={(host) => void write([...hosts, host], ADD).then((ok) => ok && setAdding(false))}
+          onClose={() => (setRefused(null), setAdding(false))}
+        />
+      )}
+    </CardSection>
+  );
+}
+
+/** The refusal key for Add host's write; no host name contains a space. */
+const ADD = "add host";
+
+/** Add host: one host name; a refusal stays in the Dialog. */
+function AddHostDialog({ busy, error, onAdd, onClose }: { busy: boolean; error: string | null; onAdd: (host: string) => void; onClose: () => void }) {
+  const uid = useId();
+  const [host, setHost] = useState("");
+  return (
+    <Dialog
+      title={t("settings.stepsAdd")}
+      consequence={t("settings.stepsAddConsequence")}
+      confirmLabel={t("settings.stepsAdd")}
+      confirmDisabled={busy || host.trim() === ""}
+      error={error}
+      onConfirm={() => onAdd(host.trim())}
+      onClose={onClose}
+    >
+      <Field label={t("settings.stepsHost")} htmlFor={`${uid}-host`} help={t("settings.stepsHostHelp")}>
+        <Input id={`${uid}-host`} value={host} onChange={(e) => setHost(e.currentTarget.value)} />
+      </Field>
+    </Dialog>
   );
 }
 

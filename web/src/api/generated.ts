@@ -59,6 +59,11 @@ export type ActivityIngestOutput = { "stored": number; "skipped": number; "skip_
 /** Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/ingest, permission source) */
 export const activityIngest = (token: string, input: ActivityIngestInput, signal?: AbortSignal) => postJson<ActivityIngestOutput & { error?: string }>("/api/v1/activity/ingest", token, input, signal);
 
+export type ActivityStepsInput = { "token"?: string; "steps": Array<{ "url": string; "at": string; "action": "click" | "input" | "submit" | "select"; "role": string; "name": string; "order": number }> };
+export type ActivityStepsOutput = { "stored": number; "skipped": number };
+/** Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default) and not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/steps, permission source) */
+export const activitySteps = (token: string, input: ActivityStepsInput, signal?: AbortSignal) => postJson<ActivityStepsOutput & { error?: string }>("/api/v1/activity/steps", token, input, signal);
+
 export type CalendarConnectInput = { "plugin": string; "own_client"?: boolean; "write"?: boolean; "values"?: { [key: string]: unknown } };
 export type CalendarConnectOutput = { [key: string]: unknown };
 /** Connect a calendar plugin (plugin), with write access when write is true; own_client: true sends the plugin's own client secrets as values. 202 with the consent URL while it signs in; 400, 403 (not the owner) and 404 as the handler answers. (POST /api/v1/calendar/connect, permission owner) */
@@ -485,6 +490,16 @@ export type SettingsReadInput = { [key: string]: never };
 export type SettingsReadOutput = { "as_of": string; "csrf_token": string; "repo": string; "project": string | null; "project_keys": Array<string>; "keys": Array<{ [key: string]: unknown }>; "pr_only": Array<{ [key: string]: unknown }>; "file_keys": { [key: string]: unknown } | null; "integrations": Array<{ [key: string]: unknown }>; "ignored": Array<{ [key: string]: unknown }>; "history": Array<{ [key: string]: unknown }>; "auto_stop": { [key: string]: unknown } | null };
 /** Every settable key with its value, source and per-project values, the file-only keys, integrations, ignored rows and the change history. (GET /api/v1/settings, permission read) */
 export const settingsRead = (input: SettingsReadInput): Promise<SettingsReadOutput> => getJson<SettingsReadOutput>("/api/v1/settings" + query(input));
+
+export type SettingsSetStepsHostsInput = { "hosts": Array<string> };
+export type SettingsSetStepsHostsOutput = { "hosts": Array<string> };
+/** Replace the hosts whose page steps activity.steps stores: host names (no scheme, path or space), each once; stored lower case. [] stores none. 400 for a list that is not that, 403 for anyone but the owner. (POST /api/v1/settings/steps-hosts, permission owner) */
+export const settingsSetStepsHosts = (token: string, input: SettingsSetStepsHostsInput, signal?: AbortSignal) => postJson<SettingsSetStepsHostsOutput & { error?: string }>("/api/v1/settings/steps-hosts", token, input, signal);
+
+export type SettingsStepsHostsInput = { [key: string]: never };
+export type SettingsStepsHostsOutput = { "hosts": Array<string> };
+/** The hosts whose page steps activity.steps stores (activity.steps_hosts); a subdomain of one is in too. Empty by default: no step is stored. (GET /api/v1/settings/steps-hosts, permission read) */
+export const settingsStepsHosts = (input: SettingsStepsHostsInput): Promise<SettingsStepsHostsOutput> => getJson<SettingsStepsHostsOutput>("/api/v1/settings/steps-hosts" + query(input));
 
 export type SettingsWriteInput = { "action"?: string; "key"?: string; "value"?: string; "project"?: string; "learned"?: boolean; "confirm"?: boolean };
 export type SettingsWriteOutput = { "ok": boolean; "lines": Array<string>; "item"?: string; "branch"?: string };

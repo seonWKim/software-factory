@@ -72,7 +72,7 @@ import type {
   TablePageInput,
   TransitionInput,
   TransitionResult,
-  NewActivityEvent,
+  NewActivityEvent, NewFlowStep,
   WorkItemFilter,
   WorkerProcessReport,
 } from "../../../interfaces/factory-store.js";
@@ -108,7 +108,7 @@ import * as prHeads from "./pr-heads.js";
 import * as merges from "./unreviewed-merges.js";
 import * as intake from "./intake.js";
 import * as links from "./identity-links.js";
-import * as events_ from "./activity-events.js";
+import * as events_ from "./activity-events.js"; import * as flowSteps from "./flow-steps.js";
 import * as sync from "./github-sync.js";
 import * as health from "./worker-health.js";
 import * as local from "./local-items.js";
@@ -1384,9 +1384,9 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   resetLearnedSetting(input: ResetSettingInput) { return settingsSql.resetLearnedSetting(this.db, input, this.now()); }
   listLearnedSettingChanges(limit: number) { return settingsSql.listLearnedSettingChanges(this.db, limit); }
 
-  // Activity events and paired sources (design 08-activity): activity-events.ts; a retention batch that deletes any writes its Activity row (./activity.ts); the owner's suggestions (controller_suggestions): suggestions.ts
+  // Activity events, paired sources and flow steps (design 08-activity): activity-events.ts, flow-steps.ts; a retention batch (events and steps) that deletes any writes its Activity row (./activity.ts); the owner's suggestions (controller_suggestions): suggestions.ts
   addActivityEvents(events: readonly NewActivityEvent[]) { return events_.addActivityEvents(this.db, this.now(), events); } listActivityEvents(limit: number) { return events_.listActivityEvents(this.db, limit); } clearActivityEvents() { return events_.clearActivityEvents(this.db); }
-  pruneActivityEvents(ms: number, limit: number) { return prunedWithActivity(this.db, () => this.now(), "activity_events", ms, (tx) => events_.pruneActivityEvents(tx, this.after(-ms), limit)); }
+  pruneActivityEvents(ms: number, limit: number) { return prunedWithActivity(this.db, () => this.now(), "activity_events", ms, async (tx) => ({ ...(await events_.pruneActivityEvents(tx, this.after(-ms), limit)), ...(await flowSteps.pruneFlowSteps(tx, this.after(-ms), limit)) })); } addFlowSteps(steps: readonly NewFlowStep[]) { return flowSteps.addFlowSteps(this.db, this.now(), steps); } listFlowSteps(limit: number) { return flowSteps.listFlowSteps(this.db, limit); }
   pairActivitySource(source: string, token_hash: string) { return events_.pairActivitySource(this.db, this.now(), source, token_hash); } findActivitySourceByTokenHash(token_hash: string) { return events_.findActivitySourceByTokenHash(this.db, token_hash); }
   setActivitySourceEnabled(source: string, enabled: boolean) { return events_.setActivitySourceEnabled(this.db, source, enabled); } listActivitySources() { return events_.listActivitySources(this.db); } markActivitySourceEvent(source: string) { return events_.markActivitySourceEvent(this.db, this.now(), source); } insertSuggestion(s: Parameters<FactoryStore["insertSuggestion"]>[0]) { return suggestions.insertSuggestion(this.db, this.now(), s); } listSuggestions(limit: number) { return suggestions.listSuggestions(this.db, limit); } answerSuggestion(a: Parameters<FactoryStore["answerSuggestion"]>[0]) { return suggestions.answerSuggestion(this.db, this.now(), a); }
 

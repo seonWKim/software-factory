@@ -40,12 +40,14 @@ const EVENTS = {
 };
 
 let sources: unknown = SOURCES;
+let stepsHosts: string[] = [];
 let events: unknown = EVENTS;
 let posts: { url: string; body: unknown; token: string | null }[] = [];
 let answers: Record<string, { status: number; body: unknown }> = {};
 
 beforeEach(() => {
   sources = SOURCES;
+  stepsHosts = [];
   events = EVENTS;
   posts = [];
   answers = {};
@@ -60,6 +62,7 @@ beforeEach(() => {
     if (url === "/api/v1/contexts") return json({ source: "settings", contexts: [] });
     if (url === "/api/v1/activity/sources") return json(sources);
     if (url === "/api/v1/activity/events?limit=20") return json(events);
+    if (url === "/api/v1/settings/steps-hosts") return json({ hosts: stepsHosts });
     if (url === "/api/v1/session") return json({ as_of: AT, csrf_token: TOKEN, commands_enabled: true, actor: "local:me", actor_source: "environment" });
     return new Response("{}", { status: 404 });
   }));
@@ -211,5 +214,75 @@ describe("Settings → Activity", () => {
     await waitFor(() => expect(eventReads()).toBeGreaterThan(before));
     await waitFor(() => expect(eventList(s).textContent).toContain("No activity stored yet"));
     expect(eventList(s).querySelectorAll("[data-list-row]")).toHaveLength(0);
+  });
+});
+
+// The opt-in host list (design 09-dashboard-settings, phase 1 of 3 of local-task-tk_b2536a3e): settings.steps-hosts
+// read once, each host a ListRow whose OverflowMenu holds Remove, and Add host in a Dialog; both writes call
+// settings.set-steps-hosts with the whole new list.
+describe("Settings → Activity: sites where steps are recorded", () => {
+  const STEPS = "/api/v1/settings/steps-hosts";
+  const stepsList = (s: HTMLElement) => s.querySelector<HTMLElement>("[data-steps-hosts]")!;
+
+  it("says no site is recorded while the list is empty (the default)", async () => {
+    const s = await show();
+    expect(within(s).getByRole("heading", { name: "Sites where steps are recorded" })).not.toBeNull();
+    await waitFor(() => expect(stepsList(s).textContent).toContain("No site yet"));
+    expect(stepsList(s).querySelectorAll("[data-list-row]")).toHaveLength(0);
+    const empty = stepsList(s).querySelector<HTMLElement>("[data-empty]")!;
+    expect(empty.textContent).toContain("No site yet");
+    expect(empty.querySelectorAll("p")).toHaveLength(1);
+  });
+
+  it("lists each opted-in host as a ListRow with Remove in its OverflowMenu, which writes the list without it", async () => {
+    stepsHosts = ["docs.example.com", "app.example.org"];
+    const s = await show();
+    await waitFor(() => expect(stepsList(s).querySelectorAll("[data-list-row]")).toHaveLength(2));
+    const rows = [...stepsList(s).querySelectorAll<HTMLElement>("[data-list-row]")];
+    expect(rows.map((r) => r.getAttribute("data-steps-host"))).toEqual(["docs.example.com", "app.example.org"]);
+    expect(rows[0]!.querySelector("button")).not.toBeNull();
+    answers[STEPS] = { status: 200, body: { hosts: ["app.example.org"] } };
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "Actions for docs.example.com" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ url: STEPS, body: { hosts: ["app.example.org"] }, token: TOKEN });
+  });
+
+  it("Add host opens a Dialog whose confirm writes the list with the new host", async () => {
+    stepsHosts = ["docs.example.com"];
+    const s = await show();
+    await waitFor(() => expect(stepsList(s).querySelectorAll("[data-list-row]")).toHaveLength(1));
+    fireEvent.click(within(s).getByRole("button", { name: "Add host" }));
+    expect(within(dialog()).getByRole("heading").textContent).toBe("Add host");
+    const confirm = within(dialog()).getByRole("button", { name: "Add host" });
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(within(dialog()).getByLabelText("Host"), { target: { value: " App.Example.org " } });
+    answers[STEPS] = { status: 200, body: { hosts: ["docs.example.com", "app.example.org"] } };
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts[0]).toEqual({ url: STEPS, body: { hosts: ["docs.example.com", "App.Example.org"] }, token: TOKEN });
+  });
+
+  it("a refused Remove shows its reason under that host's row, not below the list", async () => {
+    stepsHosts = ["docs.example.com", "app.example.org"];
+    const s = await show();
+    await waitFor(() => expect(stepsList(s).querySelectorAll("[data-list-row]")).toHaveLength(2));
+    const rows = () => [...stepsList(s).querySelectorAll<HTMLElement>("[data-list-row]")];
+    answers[STEPS] = { status: 400, body: { error: "The list could not be stored." } };
+    fireEvent.click(within(rows()[1]!).getByRole("button", { name: "Actions for app.example.org" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
+    await waitFor(() => expect(within(rows()[1]!).getByRole("alert").textContent).toBe("The list could not be stored."));
+    expect(within(rows()[0]!).queryByRole("alert")).toBeNull();
+    expect(within(stepsList(s)).getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("an Add refusal stays in the Dialog as the server's text", async () => {
+    const s = await show();
+    await waitFor(() => expect(stepsList(s).textContent).toContain("No site yet"));
+    fireEvent.click(within(s).getByRole("button", { name: "Add host" }));
+    fireEvent.change(within(dialog()).getByLabelText("Host"), { target: { value: "https://x.test/a" } });
+    answers[STEPS] = { status: 400, body: { error: "activity.steps_hosts must be a list of distinct host names" } };
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Add host" }));
+    await waitFor(() => expect(within(dialog()).getByRole("alert").textContent).toContain("distinct host names"));
   });
 });

@@ -4,8 +4,11 @@
 // read and clear the stored activity events; day.sources, day.pair and day.set-source list, pair and switch the
 // paired sources; activity.ingest is where a source posts its events, authorized by its pairing token in the body
 // (src/ui/activity-ingest.ts sends its path here without the Origin and CSRF checks). The intake, day.pair and
-// day.set-source answer 404 while plugins.activity_source is left out.
+// day.set-source answer 404 while plugins.activity_source is left out. activity.steps is where a paired source posts
+// page steps (design 08-activity): only the step fields are taken, and a step is stored only on a host the owner opted
+// in (activity.steps_hosts, settings.steps-hosts) and not on the skip list; typed text is never one of its fields.
 
+import type { Timestamp } from "../../core/types.js";
 import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
 import { array, boolean, integer, nullable, number, object, oneOf, optional, string } from "../schema.js";
 
@@ -23,9 +26,32 @@ const EVENT = object({
 const SOURCE = object({ source: string(), enabled: boolean(), paired_at: string(), last_event_at: nullable(string()) });
 const POSTED = object({ host: string(), at: string(), url: optional(string()), title: optional(string()), kind: optional(oneOf(KINDS)), duration_ms: optional(integer()) });
 const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
+/** A step's actions (design 08-activity): a control clicked, filled in, submitted or picked from. */
+const ACTIONS = ["click", "input", "submit", "select"] as const;
+/** The longest control name stored; a longer one is cut to it. */
+const NAME_MAX = 80;
+const STEP = object({ url: string(), at: string(), action: oneOf(ACTIONS), role: string(), name: string(), order: integer() });
 
 /** The configured source's name, or the 404 while plugins.activity_source is left out. */
 const configured = (c: CapabilityCtx): string | Refusal => c.d.activity?.source ?? refuse(404, NO_SOURCE);
+
+/** The enabled source the pairing token names, or the refusal: 401 for a missing or unknown token, 403 for a source turned off. */
+async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
+  if (token === undefined || token === "") return refuse(401, "A pairing token is required.");
+  const { tokenHash } = await import("../../identity/passport/token.js");
+  const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(token));
+  if (paired === null) return refuse(401, "The pairing token is not known.");
+  return paired.enabled ? paired.source : refuse(403, `The activity source ${paired.source} is turned off.`);
+}
+
+/** The lower-case host of a page URL, or null when it is not one. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
 
 /** The skip and allow lists the server was given, each left out its default. */
 async function hostLists(c: CapabilityCtx): Promise<{ skip_hosts: string[]; allow_hosts: string[] }> {
@@ -104,16 +130,36 @@ export const ACTIVITY: readonly Declared[] = [
       if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
       const negative = i.events.findIndex((e) => e.duration_ms !== undefined && e.duration_ms < 0);
       if (negative >= 0) return refuse(400, `events[${negative}].duration_ms must be 0 or more.`);
-      if (i.token === undefined || i.token === "") return refuse(401, "A pairing token is required.");
-      const { tokenHash } = await import("../../identity/passport/token.js");
-      const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(i.token));
-      if (paired === null) return refuse(401, "The pairing token is not known.");
-      if (!paired.enabled) return refuse(403, `The activity source ${paired.source} is turned off.`);
+      const source = await pairedSource(c, i.token);
+      if (typeof source !== "string") return source;
       const { activityPost } = await import("../../activity/record.js");
       const lists = await hostLists(c);
-      const result = await activityPost(c.d.store, paired.source, lists)(i.events);
-      await c.d.store.markActivitySourceEvent(paired.source);
+      const result = await activityPost(c.d.store, source, lists)(i.events);
+      await c.d.store.markActivitySourceEvent(source);
       return { ...result, ...lists };
+    },
+  }),
+  declare({
+    id: "activity.steps", area: "activity",
+    description: "Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default) and not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    permission: "source", method: "POST", path: "/api/v1/activity/steps", input: object({ token: optional(string()), steps: array(STEP) }),
+    output: object({ stored: number(), skipped: number() }),
+    run: async (c, i) => {
+      if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+      const negative = i.steps.findIndex((s) => s.order < 0);
+      if (negative >= 0) return refuse(400, `steps[${negative}].order must be 0 or more.`);
+      const source = await pairedSource(c, i.token);
+      if (typeof source !== "string") return source;
+      const [{ hostAllowed }, { effectiveGlobal }] = await Promise.all([import("../../activity/record.js"), import("../../ui/settings-api.js")]);
+      const optedIn = (await effectiveGlobal(c.d, "activity.steps_hosts")).value;
+      const lists = await hostLists(c);
+      const keep = i.steps.flatMap((s) => {
+        const host = hostOf(s.url), ms = Date.parse(s.at);
+        if (host === null || Number.isNaN(ms) || optedIn.length === 0) return [];
+        if (!hostAllowed(host, { skip_hosts: [], allow_hosts: optedIn }) || !hostAllowed(host, lists)) return [];
+        return [{ source, url: s.url, at: new Date(ms).toISOString() as Timestamp, action: s.action, role: s.role, name: [...s.name].slice(0, NAME_MAX).join(""), order: s.order }];
+      });
+      return { stored: await c.d.store.addFlowSteps(keep), skipped: i.steps.length - keep.length };
     },
   }),
 ];

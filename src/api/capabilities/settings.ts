@@ -2,12 +2,15 @@
 // Settings page's rows), settings.capabilities (GET /api/v1/settings/capabilities, the page's Capabilities tab) and
 // settings.write (POST /api/v1/settings: a set, reset, edit-file or project label, as `factory settings` takes it).
 // The handlers stay in src/ui/settings-api.ts and src/ui/capabilities-api.ts. The registry's write route checks the
-// pauses token, the same per-process token the page reads as csrf_token. The write's input schema types the fields
+// pauses token, the same per-process token the page reads as csrf_token. settings.steps-hosts and
+// settings.set-steps-hosts read and replace the owner's opt-in host list (`activity.steps_hosts`, design 08-activity):
+// the hosts whose page steps activity.steps stores, empty by default; the Activity card on Settings → Integrations
+// shows it. The write's input schema types the fields
 // parseWrite reads; parseWrite still checks how they combine. The handlers are imported inside each run, so
 // scripts/gen-api.mjs never loads them.
 
 import type { ApiResult } from "../../ui/api.js";
-import { type Declared, type Refusal, declare, refuse } from "../registry.js";
+import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
 import { type Infer, array, boolean, jsonObject, nullable, object, optional, string } from "../schema.js";
 
 const answer = async <T>(r: Promise<ApiResult>): Promise<T | Refusal> => (await import("../../ui/api.js")).answerOf<T>(await r);
@@ -29,6 +32,10 @@ const WRITE_INPUT = object({
   action: optional(string()), key: optional(string()), value: optional(string()), project: optional(string()),
   learned: optional(boolean()), confirm: optional(boolean()),
 });
+/** The opt-in host list as both steps-hosts capabilities answer it. */
+const STEPS_HOSTS = object({ hosts: array(string()) });
+const stepsHosts = async (c: CapabilityCtx) => ({ hosts: [...(await (await import("../../ui/settings-api.js")).effectiveGlobal(c.d, "activity.steps_hosts")).value] });
+
 /** The CLI's lines; an edit-file also answers the filed item and its branch, for the page's Merge button. */
 const WRITE_OUTPUT = object({ ok: boolean(), lines: array(string()), item: optional(string()), branch: optional(string()) });
 
@@ -59,6 +66,32 @@ export const SETTINGS: readonly Declared[] = [
       const s = c.d.settings; // write-routes.ts serves the registry's writes only with pauses wired
       if (c.d.pauses === undefined || s === undefined) return notFound();
       return answer((await import("../../ui/settings-api.js")).writeSettings(c.d, s, body));
+    },
+  }),
+  declare({
+    id: "settings.steps-hosts", area: "settings",
+    description: "The hosts whose page steps activity.steps stores (activity.steps_hosts); a subdomain of one is in too. Empty by default: no step is stored.",
+    permission: "read", method: "GET", path: "/api/v1/settings/steps-hosts", input: object({}), output: STEPS_HOSTS,
+    run: (c) => stepsHosts(c),
+  }),
+  declare({
+    id: "settings.set-steps-hosts", area: "settings",
+    description: "Replace the hosts whose page steps activity.steps stores: host names (no scheme, path or space), each once; stored lower case. [] stores none. 400 for a list that is not that, 403 for anyone but the owner.",
+    permission: "owner", method: "POST", path: "/api/v1/settings/steps-hosts", input: STEPS_HOSTS, output: STEPS_HOSTS,
+    run: async (c, i) => {
+      const pauses = c.d.pauses; // write-routes.ts serves the registry's writes only with pauses wired
+      if (pauses === undefined) return notFound();
+      const [{ parseStepsHosts }, { ownerOf }] = await Promise.all([import("../../controller/settings/activity-steps-hosts.setting.js"), import("../../ui/rules-api.js")]);
+      const who = await ownerOf(c.d, pauses, "changes the sites where steps are recorded");
+      if ("error" in who) return refuse(403, who.error);
+      let hosts: string[];
+      try {
+        hosts = parseStepsHosts(i.hosts);
+      } catch (err) {
+        return refuse(400, err instanceof Error ? err.message : String(err));
+      }
+      await c.d.store.setSettingOverride({ key: "activity.steps_hosts", project: "", value: JSON.stringify(hosts), actor: who.user });
+      return stepsHosts(c);
     },
   }),
 ];
