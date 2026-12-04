@@ -11,11 +11,21 @@ import type { AutomationStep, StepOutcome, StepSession } from "../../interfaces/
 /** The words a secret field's role or name holds: such a step is never typed. */
 const SECRET_FIELD = /pass(word|code|phrase)?|secret|token|api[ _-]?key|\botp\b|one[ -]?time|\bpin\b|\bcvc\b|\bcvv\b|card ?number|security code|2fa|mfa/i;
 
+/** A code field (verification, auth, 2FA, SMS or a bare "Code") is a secret too. */
+const CODE_FIELD = /\bcodes?\b/i;
+
+/** The code fields that hold no secret: an address's, an offer's or a place's code. */
+const PUBLIC_CODE_FIELD = /\b(postal|post|zip|promo|promotion|coupon|discount|voucher|referral|country|area|dialing|currency|language|region|tax|product|item)[ _-]?codes?\b/i;
+
 /** Whether `s` types into a field: an input or a select takes a value that was not recorded. */
 export const needsValue = (s: AutomationStep): boolean => s.action === "input" || s.action === "select";
 
 /** Whether `s` asks for a secret, which is never typed. */
-export const asksSecret = (s: AutomationStep): boolean => needsValue(s) && SECRET_FIELD.test(`${s.role} ${s.name}`);
+export function asksSecret(s: AutomationStep): boolean {
+  if (!needsValue(s)) return false;
+  const label = `${s.role} ${s.name}`;
+  return SECRET_FIELD.test(label) || (CODE_FIELD.test(label) && !PUBLIC_CODE_FIELD.test(label));
+}
 
 /** The browse guards on a step's page: Browse's owner-URL rules (http or https, no credentials). Null when it passes. */
 export function urlRefusal(raw: string): string | null {

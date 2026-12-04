@@ -165,6 +165,24 @@ describe("a step that needs an unrecorded value", () => {
     expect((out.value as { reason: string }).reason).toMatch(/secret/);
     expect(h.browser!.ran.map((r) => r.value)).not.toContain("hunter2");
   });
+
+  it("never types a code field: verification, auth, 2FA and plain codes count as secrets", async () => {
+    const field = (name: string): AutomationStep => ({ action: "input", role: "textbox", name, url: "https://billing.example.com/login" });
+    for (const name of ["Verification code", "Auth code", "2FA code", "Code", "SMS code", "Enter the code"]) expect(asksSecret(field(name))).toBe(true);
+    for (const name of ["Postal code", "ZIP code", "Promo code", "Country code"]) expect(asksSecret(field(name))).toBe(false);
+    const h = await harness([STEPS[0]!, field("Verification code")]);
+    const out = await h.answer({ answer: "confirm", values: [{ step: 2, value: "123456" }] });
+    expect(out).toMatchObject({ value: { state: "stopped", step: 2, ran: 1 } });
+    expect((out.value as { reason: string }).reason).toMatch(/secret/);
+    expect(h.browser!.ran.map((r) => r.value)).not.toContain("123456");
+  });
+
+  it("does not ask the owner for a code field's value: it stops there instead", async () => {
+    const h = await harness([STEPS[0]!, { action: "input", role: "textbox", name: "Auth code", url: "https://billing.example.com/login" }]);
+    const out = await h.answer({ answer: "confirm" });
+    expect(out.value).not.toMatchObject({ state: "needs_values" });
+    expect(h.browser!.ran.map((r) => r.value)).toEqual([null]);
+  });
 });
 
 describe("the result posts once to chat with the end page's screenshot", () => {
