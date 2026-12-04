@@ -130,8 +130,17 @@ export interface SuggestDeps {
   model: ((r: { system: string; message: string; output_schema: Readonly<Record<string, unknown>> }) => Promise<SuggestModelAnswer>) | null;
 }
 
+/**
+ * Holds one automation occurrence's steps and posts its confirm card (design 08-schedules-actions); compose binds it
+ * to holdOccurrenceAutomation (src/controller/units/routines/automation-hold.ts) over the store, the egress scanner and
+ * the owner's chat. `steps` as the schedule's settings store them; the held write is keyed `automation:<occurrence_id>`,
+ * so a second call holds none. Runs no step. `posted` false while the chat is down (the card is logged, the held write
+ * stays pending); a refusal when the steps hold none or the egress scan flagged the card.
+ */
+export type AutomationCard = (o: { occurrence_id: string; title: string; steps: readonly unknown[] }) => Promise<{ held_write: string; posted: boolean } | { refuse: string }>;
+
 /** One action: runs a fired occurrence of `schedule`, due at `occurrence_at`. Safe to run twice for one occurrence. */
 export type ScheduleActionRoute = (schedule: ActionSchedule, occurrence_at: string, ports: ActionPorts) => Promise<void>;
 
 /** One route per action kind (src/core/schedule.ts ScheduleActionKind). */
-export type ScheduleActionRoutes = Readonly<Record<"build" | "agent" | "feedback" | "improve" | "check_page" | "summary" | "suggest", ScheduleActionRoute>>;
+export type ScheduleActionRoutes = Readonly<Record<"build" | "agent" | "feedback" | "improve" | "check_page" | "summary" | "suggest" | "automation", ScheduleActionRoute>>;
