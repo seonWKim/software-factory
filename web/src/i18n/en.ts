@@ -15,6 +15,7 @@ import { schedules } from "./en/schedules.js";
 import { settings } from "./en/settings.js";
 import { shell } from "./en/shell.js";
 import { standing } from "./en/standing.js";
+import { suggestions } from "./en/suggestions.js";
 import { system } from "./en/system.js";
 import { tasks } from "./en/tasks.js";
 import { work } from "./en/work.js";
@@ -38,6 +39,7 @@ export const en = {
   ...settings,
   ...shell,
   ...standing,
+  ...suggestions,
   ...system,
   ...tasks,
   ...work,

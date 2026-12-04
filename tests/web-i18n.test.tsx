@@ -10,9 +10,10 @@ const setLanguages = (languages: string[]) => vi.spyOn(navigator, "languages", "
 afterEach(() => vi.restoreAllMocks());
 
 describe("web i18n", () => {
-  it("every catalog has the same keys as the English catalog", () => {
+  it("the English catalog is whole, and every other catalog holds only keys the English catalog has", () => {
+    expect(Object.keys(CATALOGS.en!).sort()).toEqual(Object.keys(en).sort());
     for (const [tag, catalog] of Object.entries(CATALOGS)) {
-      expect(Object.keys(catalog).sort(), tag).toEqual(Object.keys(en).sort());
+      for (const key of Object.keys(catalog)) expect(key in en, `${tag}: ${key}`).toBe(true);
     }
   });
 

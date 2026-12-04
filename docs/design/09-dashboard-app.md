@@ -12,6 +12,7 @@ This file is an index. Each dashboard page keeps its decisions in its own topic 
 - [09-dashboard-tasks-needs.md](09-dashboard-tasks-needs.md): Needs you, claim pauses, alarms, Factory work.
 - [09-dashboard-tasks-quick-add.md](09-dashboard-tasks-quick-add.md): Tasks quick add and its preview.
 - [09-dashboard-tasks-calendar.md](09-dashboard-tasks-calendar.md): the Calendar page.
+- [09-dashboard-suggestions.md](09-dashboard-suggestions.md): the Suggestions page.
 - [09-dashboard-schedules.md](09-dashboard-schedules.md): the Schedules page.
 - [09-dashboard-tasks-projects.md](09-dashboard-tasks-projects.md): the Project switcher and projects.
 - [09-dashboard-rules.md](09-dashboard-rules.md): the Rules page.
