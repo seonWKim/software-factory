@@ -5,7 +5,7 @@
 // (run-results calls it); `/approve` and `/reject` on a hold item (commands calls it); and the owner's answer to a
 // suggestion, where an accept files it as an item (`fileIssue`), or, when the suggestion lists recorded steps, stores
 // them as a held write and posts one confirm card (design 08-schedules-actions): nothing runs until the owner confirms
-// through automation.run (the held-writes command stores them). Every read goes through the kernel's reader, every
+// through automation.run (automation-hold.ts stores them). Every read goes through the kernel's reader, every
 // write through a commit.
 
 import type { ControllerWrite, RoutineSuggestion } from "../kernel.js";
@@ -14,7 +14,7 @@ import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import type { Actor, Decision, Refusal, Run, WorkItem } from "../support.js";
 import { type AutomationChat, NO_AUTOMATION_CHAT, stepsOfText } from "../../../shared/step-browser.js";
-import { holdAutomation } from "../commands/held-writes.js";
+import { holdAutomation } from "./automation-hold.js";
 
 /** Why a command other than `/approve` or `/reject` does nothing on a hold item. */
 const HOLD_COMMANDS = "a routine's held run takes `/approve` (raise today's cap by the last run's cost and run it) or `/reject <reason>` (skip it)";

@@ -1,6 +1,6 @@
 // The recorded steps an accepted suggestion runs (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15), as
-// the controller holds them: the routines unit reads them from a suggestion's text and posts the confirm card, the
-// held-writes command stores them and saves them as a task, and the automation capability (src/api/capabilities/
+// the controller holds them: the routines unit reads them from a suggestion's text, stores them and posts the confirm card, the
+// held-writes command saves them as a task, and the automation capability (src/api/capabilities/
 // automation.ts) hands them to the run (src/core/automation-run.ts). shared/ imports nothing, so the step and chat
 // shapes are declared here and in src/interfaces/step-browser.ts, which core reads; the two are the same shape.
 // A step never holds typed text: an input or select needs a value the owner gives when asked.
