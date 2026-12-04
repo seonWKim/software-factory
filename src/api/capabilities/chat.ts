@@ -2,7 +2,9 @@
 // with the Ask model (settings.ask.llm, as schedules.draft uses) and the chat's read-only broker: the feature map and
 // call_feature, bound to callCapability over the same registry, so the chat reads every GET capability's live data;
 // and its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
-// plugins.import through the same registry's write (registryWrite) as the page's factory user;
+// plugins.import through the same registry's write (registryWrite) as the page's factory user; and its
+// suggestion_answer bound to suggestions.answer through the same registry's callWrite as the owner's user ID (the
+// page's acting user; with none, the turn does not offer it);
 // chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
 // controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
 // end), then answered, refused or failed. With no Ask model
@@ -26,9 +28,10 @@
 // file's, each switched by contexts_enabled), so a change needs no restart; with none on it offers neither.
 
 import type { ChatTurnResult } from "../../core/chat-agent.js";
+import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../core/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
-import { type Declared, type TextStream, callCapability, declare, refuse, registryWrite, streamed } from "../registry.js";
+import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 
 const OUTCOMES = ["answered", "refused", "failed"] as const;
@@ -120,13 +123,15 @@ export const CHAT: readonly Declared[] = [
         ...chatToolsOf((p) => readFeatureMap(registry, p), (id, input) => callCapability(registry, c.d, id, input, w)), ...(contexts ? contextTools(on, contexts.reader) : []),
       ]);
       const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
+      const owner = c.d.commands?.actor;
+      const suggestions = owner ? { owner, answer: (input: SuggestionAnswerInput) => callWrite(registry, c.d, "suggestions.answer", input, owner) } : undefined;
       const turn = async (text?: TextStream, signal?: AbortSignal) => {
         await store.startChatTurn(turn_id, session_id);
         let result: ChatTurnResult | null = null;
         let thrown = "";
         let setupMissing = false;
         try {
-          const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins };
+          const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }) };
           result = await chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
         } catch (err) {
           // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
