@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { useApi } from "../api.js";
+import { type DaySourcesOutput, dayClear, dayPair, daySetSource } from "../api/generated.js";
+import { Button } from "../components/ui/button.js";
+import { Card } from "../components/ui/card.js";
+import { CopyText } from "../components/ui/copy.js";
+import { Dialog } from "../components/ui/dialog.js";
+import { KeyValue } from "../components/ui/key-value.js";
+import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { Switch } from "../components/ui/switch.js";
+import { t } from "../i18n/index.js";
+import { cn } from "../lib/cn.js";
+import { When, useNow } from "./common.js";
+import { SETTINGS_INTRO, SETTINGS_ROW, SETTINGS_ROWS } from "./settings/rows.js";
+import { withNodes } from "./standing.js";
+
+// The Settings page's Activity section (design 08-activity, 09-dashboard-settings), on the Integrations tab after
+// Contexts: the paired activity sources from day.sources (GET /api/v1/activity/sources, read once, re-read after each
+// write). Each row shows the source's name, when it was paired and when it last posted, and a Switch that calls
+// day.set-source. Pair (secondary: Contexts' Add is the page's one primary Button) opens a Dialog whose confirm calls
+// day.pair and then shows the new token once. The skip and allow lists are read-only: they are set in the config file.
+// Clear activity, at the card's end, opens a danger Dialog whose confirm calls day.clear.
+
+const URL = "/api/v1/activity/sources";
+
+/** A write's refusal: the server's text, else a plain retry line. */
+const refusal = (r: { value: { error?: string } }) => r.value.error ?? t("settings.activityFailed");
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+export function ActivitySection({ token }: { token: string }) {
+  const view = useApi<DaySourcesOutput>(URL, false);
+  const now = useNow();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [cleared, setCleared] = useState<number | null>(null);
+  if (view.isError) return <ErrorNote error={view.error} />;
+  if (!view.data) return <Loading rows={1} label="loading.settings" onRetry={() => void view.refetch()} />;
+  const sources = view.data.sources ?? [];
+  const skip = view.data.skip_hosts ?? [];
+  const allow = view.data.allow_hosts ?? [];
+
+  const toggle = async (source: string, enabled: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await daySetSource(token, { source, enabled });
+      if (!r.ok) setError(refusal(r));
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+      void view.refetch();
+    }
+  };
+
+  return (
+    <Card
+      id="activity"
+      title={t("settings.activityTitle")}
+      count={sources.length}
+      action={<Button variant="secondary" disabled={busy} onClick={() => setPairing(true)}>{t("settings.activityPair")}</Button>}
+    >
+      <p className={SETTINGS_INTRO}>{t("settings.activityHint")}</p>
+      {sources.length === 0 ? (
+        <p className="text-sm text-text-2">{withNodes("settings.activityNone", { key: <code>{"plugins.activity_source"}</code>, file: <code>{"factory.config.json"}</code> })}</p>
+      ) : (
+        <ul className={SETTINGS_ROWS}>
+          {sources.map((s) => (
+            <li key={s.source} data-source={s.source} className={cn(SETTINGS_ROW, "flex items-center gap-2")}>
+              <span className="flex min-w-0 grow flex-col">
+                <span className="font-medium">{s.source}</span>
+                <span className="text-xs text-text-2">
+                  <When at={s.paired_at} now={now} label="settings.activityPaired" />
+                  {" · "}
+                  {s.last_event_at ? <When at={s.last_event_at} now={now} label="settings.activityLastEvent" /> : t("settings.activityNoEvent")}
+                </span>
+              </span>
+              <Switch
+                checked={s.enabled}
+                disabled={busy}
+                aria-label={t("settings.activitySwitch", { name: s.source })}
+                onCheckedChange={(next) => void toggle(s.source, next)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {error !== null && <p role="alert" className="mt-2 text-xs text-pretty break-words text-pill-bad-fg">{error}</p>}
+      <KeyValue
+        data-activity-lists
+        className="mt-4"
+        items={[
+          { key: "skip", term: t("settings.activitySkip"), value: skip.length > 0 ? skip.join(", ") : t("settings.activitySkipNone") },
+          { key: "allow", term: t("settings.activityAllow"), value: allow.length > 0 ? allow.join(", ") : t("settings.activityAllowAll") },
+        ]}
+      />
+      <p className="mt-2 text-xs text-text-2">{withNodes("settings.activityListsHint", { skip: <code>{"activity.skip_hosts"}</code>, allow: <code>{"activity.allow_hosts"}</code> })}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button variant="danger" onClick={() => (setCleared(null), setClearing(true))}>{t("settings.activityClear")}</Button>
+        {cleared !== null && <span role="status" className="text-xs text-text-2">{t("settings.activityCleared", { n: cleared })}</span>}
+      </div>
+      {pairing && <PairDialog token={token} onClose={() => (setPairing(false), void view.refetch())} />}
+      {clearing && (
+        <ClearDialog
+          token={token}
+          onCleared={(n) => (setCleared(n), setClearing(false), void view.refetch())}
+          onClose={() => setClearing(false)}
+        />
+      )}
+    </Card>
+  );
+}
+
+/** Pair: confirm makes a new token, which then shows once; closing drops it from state. */
+function PairDialog({ token, onClose }: { token: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [paired, setPaired] = useState<{ source: string; token: string } | null>(null);
+  const close = () => (setPaired(null), onClose());
+  const pair = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await dayPair(token, {});
+      if (r.ok) setPaired({ source: r.value.source, token: r.value.token });
+      else setError(refusal(r));
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (paired) {
+    return (
+      <Dialog title={t("settings.activityPairTitle")} confirmLabel={t("settings.activityPairDone")} cancelLabel={t("common.close")} onConfirm={close} onClose={close}>
+        <p className="text-sm">{t("settings.activityPairToken", { name: paired.source })}</p>
+        <CopyText value={paired.token} what={t("settings.activityPairTokenWhat")} />
+        <p className="text-sm text-text-2">{t("settings.activityPairOnce")}</p>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog
+      title={t("settings.activityPairTitle")}
+      consequence={t("settings.activityPairConsequence")}
+      confirmLabel={t("settings.activityPair")}
+      confirmDisabled={busy}
+      error={error}
+      onConfirm={() => void pair()}
+      onClose={close}
+    />
+  );
+}
+
+/** Clear activity: a danger confirm that calls day.clear; a refusal stays in the Dialog. */
+function ClearDialog({ token, onCleared, onClose }: { token: string; onCleared: (n: number) => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const clear = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await dayClear(token, {});
+      if (r.ok) onCleared(r.value.cleared);
+      else setError(refusal(r));
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={t("settings.activityClearTitle")}
+      consequence={t("settings.activityClearConsequence")}
+      confirmLabel={t("settings.activityClear")}
+      confirmDisabled={busy}
+      danger
+      error={error}
+      onConfirm={() => void clear()}
+      onClose={onClose}
+    />
+  );
+}
