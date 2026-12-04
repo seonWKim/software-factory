@@ -2,7 +2,7 @@
 // pause button, and an Allow button per opted-in host the extension has no access to yet. The work is in sync.js, so
 // the popup and the tests share it.
 
-import { DEFAULT_BASE, originsFor, pair, setPaused, status, stepHostsAccess, syncContentScripts } from "./sync.js";
+import { DEFAULT_BASE, originsFor, pair, setPaused, status, stepHostsAccess } from "./sync.js";
 
 const deps = { chrome, fetch: (...args) => fetch(...args), now: () => new Date() };
 
@@ -35,12 +35,10 @@ async function showHosts() {
       const allow = document.createElement("button");
       allow.type = "button";
       allow.textContent = "Allow";
-      // Chrome asks the owner only from a click, so the request comes first, before any other await.
+      // Chrome asks the owner only from a click, so the request comes first, before any other await. The worker's
+      // permissions.onAdded listener registers the content script; the popup only redraws.
       allow.addEventListener("click", () => {
-        chrome.permissions.request({ origins: originsFor(host) }).then(async (granted) => {
-          if (granted) await syncContentScripts(deps);
-          await show();
-        }, () => undefined);
+        chrome.permissions.request({ origins: originsFor(host) }).then(() => undefined, () => undefined).finally(() => show());
       });
       li.append(allow);
     }

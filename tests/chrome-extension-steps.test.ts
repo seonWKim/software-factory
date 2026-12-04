@@ -159,6 +159,12 @@ describe("the content script is registered dynamically, only for opted-in hosts"
     expect(await sync.onStepMessage(f.deps, message(), sender(tab("https://app.docs.example.com/x")))).toBe(true);
     expect(queuedSteps(f).map((s) => s.url)).toEqual(["https://app.docs.example.com/x"]);
   });
+
+  it("the popup names where the opt-in list is and leaves registering to the worker, so the two never race", () => {
+    expect(readFileSync(join(DIR, "popup.html"), "utf8")).toContain("Settings &gt; Integrations &gt; Activity");
+    expect(readFileSync(join(DIR, "popup.js"), "utf8")).not.toContain("syncContentScripts");
+    expect(readFileSync(join(DIR, "background.js"), "utf8")).toMatch(/permissions\.onAdded\.addListener\([^\n]*syncContentScripts/);
+  });
 });
 
 describe("a host removed from the opt-in list", () => {
