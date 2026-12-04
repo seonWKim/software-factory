@@ -79,6 +79,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [08-schedules.md](design/08-schedules.md): schedules and runs.
 - [08-schedules-actions.md](design/08-schedules-actions.md): actions.
 - [08-schedules-manage.md](design/08-schedules-manage.md): writes.
+- [08-suggestions.md](design/08-suggestions.md): suggest action.
 
 ## 9. Status page
 - [09-status-page.md](design/09-status-page.md): status page.
