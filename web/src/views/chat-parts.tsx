@@ -33,7 +33,7 @@ export function CopyConversation({ said }: { said: readonly Said[] }) {
 export const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost"];
 
 /** A reply as readable markdown: paragraphs, lists and code blocks in Markdown, a pipe table as a DataTable. */
-export function ChatReply({ text, note, regenerate }: { text: string; note?: string | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {
+export function ChatReply({ text, note, stopped, regenerate }: { text: string; note?: string | undefined; stopped?: true | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {
   const groups: ({ kind: "md"; text: string } | { kind: "table"; rows: string[][] })[] = [];
   for (const p of replyParts(text)) {
     if (p.kind === "table") {
@@ -49,6 +49,7 @@ export function ChatReply({ text, note, regenerate }: { text: string; note?: str
     <div className="min-w-0 space-y-3">
       {note !== undefined && <p data-raw className="text-sm text-text-2 wrap-anywhere">{note}</p>}
       {groups.map((g, i) => (g.kind === "md" ? <Markdown key={i} text={g.text} /> : <ReplyTable key={i} rows={g.rows} />))}
+      {stopped && <p className="text-sm text-text-2">{t("chat.stoppedNote")}</p>}
       <ButtonRow>
         <CopyIcon value={text} what={t("chat.copyReply")} />
         {regenerate && (

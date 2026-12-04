@@ -208,14 +208,19 @@ describe("Stop and the elapsed line", () => {
     }
   });
 
-  it("Stop keeps the text that arrived as the chat's reply, with no Stopped line, and later text is not shown", async () => {
+  it("Stop keeps the text that arrived as a reply marked stopped, with the note under it, Copy and Regenerate, and later text is not shown", async () => {
     const { push } = streamed(["Half an answer"], false);
     await startSend();
     await screen.findByText("Half an answer", {}, SLOW);
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(), SLOW);
     expect(screen.getByText("Half an answer")).toBeTruthy();
-    expect(screen.queryByText(/^Stopped\./)).toBeNull();
+    const note = screen.getByText("Stopped. The full answer may still be saved in the session.");
+    expect(note.className).toContain("text-text-2");
+    expect(note.previousElementSibling?.textContent).toContain("Half an answer");
+    expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Regenerate" })).toBeTruthy();
+    expect(screen.queryByText(/^Stopped\. The chat may still/)).toBeNull();
     push(" and more");
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText(/and more/)).toBeNull();
@@ -527,6 +532,7 @@ describe("Regenerate on the newest reply", () => {
     expect(regen()).toHaveLength(0);
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     await screen.findByText(/^Stopped\./, {}, SLOW);
+    expect(screen.queryByText(/full answer may still be saved/)).toBeNull();
     hold = false;
     fireEvent.click(regen()[0] as HTMLButtonElement);
     await screen.findByText("This is a build task.", {}, SLOW);

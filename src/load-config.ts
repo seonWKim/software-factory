@@ -531,7 +531,7 @@ export function selectsGitHub(sel: Selection): boolean {
  * config with none loads no GitHub implementation module.
  */
 async function checkGitHubSettings(github: FileConfig["github"]): Promise<void> {
-  const [client, issues] = await Promise.all([import("./impl/github/github-client.js"), import("./impl/github/github-issue-source.js")]);
+  const [client, issues] = await Promise.all([import("./impl/github/github-client.js"), import("./impl/github/github-wire.js")]);
   client.githubMinRemaining(github);
   client.githubBudgetShare(github);
   issues.githubHistorySince(github);
