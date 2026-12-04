@@ -386,6 +386,107 @@
         }
       }
     },
+    "/api/v1/automation/pending/{id}/finish": {
+      "post": {
+        "operationId": "activity.pending-finish",
+        "summary": "Where the source that claimed an automation run finishes it, once: its pairing token, the status (done or failed) and the reason. The run's typed values are removed in the same update. Answers the run's id, status and reason. 404 for an unknown run, 409 for a run this source did not claim or one already finished (a second finish). 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "tags": [
+          "activity"
+        ],
+        "x-permission": "source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "done",
+                      "failed"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "done",
+                        "failed"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/automation/pending": {
       "post": {
         "operationId": "activity.pending-run",
@@ -537,6 +638,97 @@
                   },
                   "required": [
                     "run"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automation/pending/{id}/step": {
+      "post": {
+        "operationId": "activity.pending-step",
+        "summary": "Where the source that claimed an automation run reports one step's outcome: its pairing token, the step number (1-based, as the run's steps are numbered), ok, and the page url when ok or the reason when not. The outcome is added to the run's step results and the run stays claimed. 400 for a step number outside the run's steps, 404 for an unknown run, 409 for a run this source did not claim or one already finished. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "tags": [
+          "activity"
+        ],
+        "x-permission": "source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "step",
+                  "ok"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recorded": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "recorded"
                   ],
                   "additionalProperties": false
                 }

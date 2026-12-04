@@ -9,9 +9,13 @@
 // in (activity.steps_hosts, settings.steps-hosts) and not on the skip list; typed text is never one of its fields.
 // activity.pending-run (phase 1 of 2 of local-task-tk_a3f9780f) is where a paired source polls for the next confirmed
 // automation run: permission source, the same pairing-token check as activity.steps, after server.ts's localhost Host
-// check; it claims the oldest pending run for the token's source. Nothing enqueues a run until phase 2.
+// check; it claims the oldest pending run for the token's source, only one queued within the last 30 seconds (an older
+// pending run finishes failed). activity.pending-step and activity.pending-finish (design 08-schedules-actions) are where
+// the claiming source reports one step's outcome and finishes the run once, with the same token check; the run must be
+// the token's source's claimed run. Nothing enqueues a run until phase 2.
 
 import type { Timestamp } from "../../core/types.js";
+import type { PendingRun } from "../../interfaces/factory-store.js";
 import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
 import { array, boolean, integer, nullable, number, object, oneOf, optional, string } from "../schema.js";
 
@@ -39,6 +43,17 @@ const PENDING_RUN = object({
   status: oneOf(["pending", "claimed", "done", "failed"] as const), reason: nullable(string()), created_at: string(),
   claimed_at: nullable(string()), claimed_by: nullable(string()), finished_at: nullable(string()),
 });
+
+/** The claimed run `id` the token's source holds, or the refusal: the token's, 404 for an unknown run, 409 for one it does not hold. */
+async function heldRun(c: CapabilityCtx, token: string | undefined, id: string): Promise<{ source: string; run: PendingRun } | Refusal> {
+  if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+  const source = await pairedSource(c, token);
+  if (typeof source !== "string") return source;
+  const run = await c.d.store.getPendingRun(id);
+  if (run === null) return refuse(404, `No automation run ${id}.`);
+  if (run.status !== "claimed" || run.claimed_by !== source) return refuse(409, `The automation run ${id} is ${run.status === "claimed" ? "claimed by another source" : run.status}.`);
+  return { source, run };
+}
 
 /** The configured source's name, or the 404 while plugins.activity_source is left out. */
 const configured = (c: CapabilityCtx): string | Refusal => c.d.activity?.source ?? refuse(404, NO_SOURCE);
@@ -187,6 +202,38 @@ export const ACTIVITY: readonly Declared[] = [
       const source = await pairedSource(c, i.token);
       if (typeof source !== "string") return source;
       return { run: await c.d.store.claimPendingRun(source) };
+    },
+  }),
+  declare({
+    id: "activity.pending-step", area: "activity",
+    description: "Where the source that claimed an automation run reports one step's outcome: its pairing token, the step number (1-based, as the run's steps are numbered), "
+      + "ok, and the page url when ok or the reason when not. The outcome is added to the run's step results and the run stays claimed. 400 for a step number outside the run's steps, "
+      + "404 for an unknown run, 409 for a run this source did not claim or one already finished. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    permission: "source", method: "POST", path: "/api/v1/automation/pending/:id/step",
+    input: object({ id: string(), token: optional(string()), step: integer(), ok: boolean(), url: optional(string()), reason: optional(string()) }),
+    output: object({ recorded: boolean() }),
+    run: async (c, i) => {
+      const held = await heldRun(c, i.token, i.id);
+      if ("status" in held) return held;
+      if (i.step < 1 || i.step > held.run.steps.length) return refuse(400, `step must be from 1 to ${held.run.steps.length}.`);
+      const step = { step: i.step, ok: i.ok, url: i.ok ? (i.url ?? null) : null, reason: i.ok ? null : (i.reason ?? null) };
+      if (!(await c.d.store.recordPendingRunStep({ id: i.id, by: held.source, ...step }))) return refuse(409, `The automation run ${i.id} is no longer claimed.`);
+      return { recorded: true };
+    },
+  }),
+  declare({
+    id: "activity.pending-finish", area: "activity",
+    description: "Where the source that claimed an automation run finishes it, once: its pairing token, the status (done or failed) and the reason. The run's typed values are removed in the same update. "
+      + "Answers the run's id, status and reason. 404 for an unknown run, 409 for a run this source did not claim or one already finished (a second finish). "
+      + "401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    permission: "source", method: "POST", path: "/api/v1/automation/pending/:id/finish",
+    input: object({ id: string(), token: optional(string()), status: oneOf(["done", "failed"] as const), reason: string() }),
+    output: object({ id: string(), status: oneOf(["done", "failed"] as const), reason: string() }),
+    run: async (c, i) => {
+      const held = await heldRun(c, i.token, i.id);
+      if ("status" in held) return held;
+      if (!(await c.d.store.finishPendingRun({ id: i.id, status: i.status, reason: i.reason, by: held.source }))) return refuse(409, `The automation run ${i.id} is no longer claimed.`);
+      return { id: i.id, status: i.status, reason: i.reason };
     },
   }),
 ];
