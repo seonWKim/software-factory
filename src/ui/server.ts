@@ -3,7 +3,7 @@
 // page on another origin cannot read this one through DNS rebinding; that check comes first for every request.
 // GET and HEAD only, on every path (/api/health too), except the POST routes in write-routes.ts, which add their
 // guards after the Host check in this order: Origin, Content-Type, CSRF token, body size, then the route; the activity
-// source paths (activity-ingest.ts: the intake and the steps) alone skip the Origin, Content-Type and CSRF checks,
+// source paths (activity-ingest.ts: the intake, the steps and the pending-run poll) alone skip the Origin, Content-Type and CSRF checks,
 // their pairing token is their auth. A POST to
 // any other path answers 405 as JSON; every other method answers 405 in its area's format. Outside /app the CSP
 // allows only the error page's own inline style (by hash) and no script.

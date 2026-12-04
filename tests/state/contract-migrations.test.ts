@@ -91,6 +91,7 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "controller_held_writes")).toBe(true);
     expect(await tableExists(d, "worker_test_slots")).toBe(true);
     expect(await tableExists(d, "controller_flow_steps")).toBe(true);
+    expect(await tableExists(d, "controller_automation_pending_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_runs")).toBe(true);
   });
 
