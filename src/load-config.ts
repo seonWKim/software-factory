@@ -463,6 +463,7 @@ export async function loadConfig(
   // The chat's context folders (design 08-contexts), after every deny path is known: a refused one is logged and stays off.
   const checked = contextsConfig(file.contexts, { home, expand: expandHome(home), real: realOrNull, repo: repoPath, state: stateDir, deny_paths: config.deny_paths });
   for (const problem of checked.problems) console.warn(problem);
+  if (checked.contexts.length > 0) config.contexts = checked.contexts; // the worker mounts the enabled ones in triage and implement runs (design 05-sandbox.md)
   // Each prompt through the pack layers, placeholders filled after the merge (design 11-packs.md). A required
   // prompt no layer has fails startup; owner-defaults is appended to triage.
   const prompts = await packPrompts(packs, (text) => fillPrompt(text, config.repo, plugins.forge ?? "local", config.toolchain, settingValues(`${file.repo.owner}/${file.repo.name}`, settings)));

@@ -1,5 +1,5 @@
 import { type GateEntry, commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; export type { GateEntry } from "./checks.js";
-import type { PathCompanion } from "./companions.js";
+import type { PathCompanion } from "./companions.js"; import { type ContextEntry, enabledContexts } from "./contexts.js";
 import { type CoordinationSettings, DEFAULT_COORDINATION, type HotspotMode, HOTSPOT_MODES, parseHoldPolicy } from "./coordination.js";
 import type { ProjectRef } from "./project.js";
 import type { SettingsLayers } from "./settings.js";
@@ -345,6 +345,7 @@ export interface LoadedConfig {
    * path. The agents may read them and never write them. Absent: no input folder, every run as before the key.
    */
   read_only_inputs?: readonly string[];
+  contexts?: readonly ContextEntry[]; // the file's checked `contexts` (design 08-contexts); triage and implement runs mount the enabled ones read-only (05-sandbox.md)
   improver?: import("./proposals.js").ImproverConfig; // improver.max_proposals, .schedule, distill.min_cases (design 07, improverConfig); absent: IMPROVER_DEFAULTS
 }
 
@@ -425,16 +426,24 @@ export function readOnlyInputsConfig(raw: unknown, ctx: ReadOnlyContext): string
   return inputs;
 }
 
+/** The contexts a triage or implement step mounts read-only (design 05-sandbox.md): `contexts` (the runtime list, else the file's) on after `switches` (contexts_enabled), less each overlapping a denied path, which `skipped` gets; none for another role. */
+export function runContexts(role: string, cfg: Pick<LoadedConfig, "contexts" | "deny_paths">, contexts: readonly ContextEntry[] | null, switches: Readonly<Record<string, boolean>>, skipped: (c: ContextEntry, denied: string) => void): ContextEntry[] {
+  if (!["triage", "implement"].includes(role)) return [];
+  return enabledContexts(contexts ?? cfg.contexts ?? [], switches).filter((c) => {
+    const denied = readOnlyOverlaps([normalize(c.path)], cfg.deny_paths.map((d) => normalize(d)))[0]?.denied;
+    if (denied !== undefined) skipped(c, denied);
+    return denied === undefined;
+  });
+}
+
 /**
- * The run spec's read-only fields (design 05-sandbox.md): `readable_paths`, the toolchain caches then the read-only
- * inputs, and the toolchain's `toolchain_env`. Each is left out when nothing configures it.
+ * The run spec's read-only fields (design 05-sandbox.md): `readable_paths`, the toolchain caches, the read-only inputs, then
+ * `contexts` (the folders runContexts mounts), and the toolchain's `toolchain_env`. Each is left out when nothing configures it.
  */
-export function readOnlyRunFields(
-  cfg: Pick<LoadedConfig, "toolchain" | "read_only_inputs">,
-): { readable_paths?: string[]; toolchain_env?: Readonly<Record<string, string>> } {
+export function readOnlyRunFields(cfg: Pick<LoadedConfig, "toolchain" | "read_only_inputs">, contexts: readonly string[] = []): { readable_paths?: string[]; toolchain_env?: Readonly<Record<string, string>> } {
   const { toolchain, read_only_inputs: inputs } = cfg;
   return {
-    ...(toolchain || inputs ? { readable_paths: [...(toolchain?.caches ?? []), ...(inputs ?? [])] } : {}),
+    ...(toolchain || inputs || contexts.length > 0 ? { readable_paths: [...(toolchain?.caches ?? []), ...(inputs ?? []), ...contexts] } : {}),
     ...(toolchain ? { toolchain_env: toolchain.env } : {}),
   };
 }
@@ -491,16 +500,7 @@ export const AGENT_STOP_CHECK_MS_DEFAULT = agentStopCheck.default!;
 export const STALL_DEFAULTS = { stall_ms: stallMs.default!, first_output_ms: 180_000, probe_interval_ms: 600_000 } as const;
 
 /** The coordination keys of factory.config.json (design §5, 2026-11-03). */
-export const COORDINATION_KEYS = [
-  "max_coordination_cost",
-  "hotspot_paths",
-  "hotspot_weight",
-  "mechanical_paths",
-  "mechanical_weight",
-  "hold_policy",
-  "hotspot_mode",
-  "conflict_window_days",
-] as const;
+export const COORDINATION_KEYS = ["max_coordination_cost", "hotspot_paths", "hotspot_weight", "mechanical_paths", "mechanical_weight", "hold_policy", "hotspot_mode", "conflict_window_days"] as const;
 
 /**
  * The coordination settings from the top level of factory.config.json, or why they are invalid. Each key is
