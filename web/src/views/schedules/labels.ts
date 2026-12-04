@@ -25,6 +25,7 @@ export const ACTION_TEXT: Record<ActionKind, MessageKey> = {
   improve: "schedules.actionKind.improve",
   summary: "schedules.actionKind.summary",
   suggest: "schedules.actionKind.suggest",
+  automation: "schedules.actionKind.automation",
 };
 
 /** What each action does, one sentence, for the detail Card and the line under a title that has no text of its own. */
@@ -36,6 +37,7 @@ export const ACTION_ABOUT: Record<ActionKind, MessageKey> = {
   improve: "schedules.actionAbout.improve",
   summary: "schedules.actionAbout.summary",
   suggest: "schedules.actionAbout.suggest",
+  automation: "schedules.actionAbout.automation",
 };
 
 /** The missed-time rule in the owner's words, by the rule it stores (`skip_when_busy` true is skip). */

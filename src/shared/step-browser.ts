@@ -18,7 +18,7 @@ export interface AutomationStep {
 
 /** The held write's command an accepted suggestion's steps are stored under, one JSON step per argument. */
 export const AUTOMATION_COMMAND = "automation run";
-/** The one capability the confirm card's buttons call: confirm (run), save_task or cancel. */
+/** The one capability the confirm card's buttons call: confirm (run), save_task, save_schedule or cancel. */
 export const AUTOMATION_CAPABILITY = "automation.run";
 
 /** One step as a line: `<n>. <action> <role> "<name>" on <url>`, numbered from 1. */
@@ -83,7 +83,7 @@ export const NO_AUTOMATION_CHAT: AutomationChat = {
 
 /**
  * The one confirm card an accepted suggestion posts (keyed on its held write, so a second post adds none): its title,
- * the stored steps in order, and three buttons on automation.run: Confirm (runs them), Save as task, Cancel.
+ * the stored steps in order, and four buttons on automation.run: Confirm (runs them), Save as task, Save as schedule, Cancel.
  */
 export function confirmCard(held: { id: string; args: readonly string[] }, title: string): AutomationPost {
   const steps = stepsOfArgs(held.args);
@@ -91,8 +91,31 @@ export function confirmCard(held: { id: string; args: readonly string[] }, title
   return {
     key: `automation:${held.id}:card`,
     text: [`${title}`, `Confirm runs these ${steps.length} steps in a throwaway browser profile, never yours. Nothing runs until you confirm.`, ...steps.map(stepLine)].join("\n"),
-    buttons: [button("Confirm", "confirm"), button("Save as task", "save_task"), button("Cancel", "cancel")],
+    buttons: [button("Confirm", "confirm"), button("Save as task", "save_task"), button("Save as schedule", "save_schedule"), button("Cancel", "cancel")],
   };
+}
+
+/** The plain words of held write `held`'s steps, with no quick-add token: `Run the <n> recorded steps on <first step's host>`. */
+function automationWords(steps: readonly AutomationStep[]): string {
+  let host = "the recorded pages";
+  try {
+    host = new URL(steps[0]?.url ?? "").host || host;
+  } catch {
+    // no first step, or not a URL: the plain words stay
+  }
+  return `Run the ${steps.length} recorded steps on ${host}`;
+}
+
+/** The cadence Save as schedule stores: daily at 09:00 in the machine's zone (design 08-schedules-actions). */
+export const AUTOMATION_CADENCE = { kind: "daily", spec: "09:00" } as const;
+
+/**
+ * The schedule Save as schedule stores for held write `held` (action `automation`): ID `automation-<held write id>`, so
+ * a second save stores none; the plain words of its steps as its title; the steps, in order, as its settings.
+ */
+export function automationSchedule(held: { id: string; args: readonly string[] }): { id: string; title: string; steps: AutomationStep[] } {
+  const steps = stepsOfArgs(held.args);
+  return { id: `automation-${held.id}`, title: automationWords(steps), steps };
 }
 
 /**
@@ -101,11 +124,5 @@ export function confirmCard(held: { id: string; args: readonly string[] }, title
  */
 export function automationTask(held: { id: string; args: readonly string[] }): { id: string; words: string; body: string } {
   const steps = stepsOfArgs(held.args);
-  let host = "the recorded pages";
-  try {
-    host = new URL(steps[0]?.url ?? "").host || host;
-  } catch {
-    // no first step, or not a URL: the plain words stay
-  }
-  return { id: `tk_${held.id.replace(/[^A-Za-z0-9_-]/g, "_")}`.slice(0, 67), words: `Run the ${steps.length} recorded steps on ${host}`, body: steps.map(stepLine).join("\n") };
+  return { id: `tk_${held.id.replace(/[^A-Za-z0-9_-]/g, "_")}`.slice(0, 67), words: automationWords(steps), body: steps.map(stepLine).join("\n") };
 }
