@@ -1,8 +1,9 @@
 // The owner's answer to an accepted suggestion's confirm card (design 08-schedules-actions, phase 1 of
-// local-task-tk_e51d0a15), which automation.run (src/api/capabilities/automation.ts) calls: confirm, save_task or
-// cancel on the held write (`automation run`, controller_held_writes) that stores the recorded steps. Nothing runs
-// before Confirm. Each answer claims the held write with one conditional update, so it runs once whoever asks twice:
-// Cancel refuses it, Save as task and Confirm confirm it. Confirm runs exactly the stored steps, in order, in a step
+// local-task-tk_e51d0a15), which automation.run (src/api/capabilities/automation.ts) calls: confirm, save_task,
+// save_schedule or cancel on the held write (`automation run`, controller_held_writes) that stores the recorded steps.
+// Nothing runs before Confirm. Each answer claims the held write with one conditional update, so it runs once whoever
+// asks twice: Cancel refuses it, Save as task, Save as schedule and Confirm confirm it; a save the store refuses moves
+// it back to refused. Confirm runs exactly the stored steps, in order, in a step
 // browser on a new throwaway profile folder (never the owner's browser profile), each through BrowseSteps (the browse
 // guards and the egress scanner); a refused or failed step stops the run there. The result, done or stopped at step N
 // with the reason, posts once to the owner's chat with the end page's screenshot.
@@ -16,7 +17,7 @@ import { asksSecret, browseStep, needsValue } from "./tools/browse-steps.js";
 export const NO_STEP_BROWSER = "no step browser is selected (plugins.step_browser), so nothing ran";
 
 /** The answers a confirm card offers; automation.run's input schema lists them. */
-export type AutomationAnswer = "confirm" | "save_task" | "cancel";
+export type AutomationAnswer = "confirm" | "save_task" | "save_schedule" | "cancel";
 
 /** A throwaway browser profile: a new empty folder, removed after the run. */
 export interface ThrowawayProfile {
@@ -36,6 +37,8 @@ export interface AutomationDeps {
   steps(args: readonly string[]): AutomationStep[];
   /** Saves held write `held` as one task (tasks.create): the task's ID, or the refusal. */
   saveTask(held: { id: string; key: string; args: string[] }): Promise<{ task_id: string } | { refuse: string }>;
+  /** Saves held write `held` as one automation schedule (the store's addSchedule): the schedule's ID, or the refusal. */
+  saveSchedule(held: { id: string; key: string; args: string[] }): Promise<{ schedule_id: string } | { refuse: string }>;
   signal?: AbortSignal;
 }
 
@@ -50,6 +53,7 @@ export type AutomationResult =
   | { state: "refused"; status: number; reason: string }
   | { state: "cancelled" }
   | { state: "saved"; task_id: string }
+  | { state: "scheduled"; schedule_id: string }
   | { state: "needs_values"; steps: number[]; posted: boolean }
   | { state: "done"; ran: number; posted: boolean }
   | { state: "stopped"; step: number; reason: string; ran: number; posted: boolean };
@@ -77,10 +81,11 @@ export async function answerAutomation(d: AutomationDeps, i: AutomationInput): P
   if (i.answer === "cancel") return (await d.store.answerHeldWrite({ id: held.id, from: "pending", to: "refused" })) ? { state: "cancelled" } : refused(409, "This automation was already answered.");
   const steps = d.steps(held.args);
   if (steps.length === 0) return refused(409, "This automation holds no steps.");
-  if (i.answer === "save_task") {
+  if (i.answer === "save_task" || i.answer === "save_schedule") {
     if (!(await d.store.answerHeldWrite({ id: held.id, from: "pending", to: "confirmed" }))) return refused(409, "This automation was already answered.");
-    const saved = await d.saveTask(held);
+    const saved = i.answer === "save_task" ? await d.saveTask(held) : await d.saveSchedule(held).catch((e: unknown) => ({ refuse: `the schedule was not stored: ${e instanceof Error ? e.message : String(e)}` }));
     if ("task_id" in saved) return { state: "saved", task_id: saved.task_id };
+    if ("schedule_id" in saved) return { state: "scheduled", schedule_id: saved.schedule_id };
     await d.store.answerHeldWrite({ id: held.id, from: "confirmed", to: "refused" });
     return refused(409, saved.refuse);
   }
