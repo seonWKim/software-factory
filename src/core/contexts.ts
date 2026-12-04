@@ -1,0 +1,201 @@
+// Contexts (design 08-contexts): folders outside the repo the owner points the chat at, listed in the top-level
+// `contexts` key of factory.config.json as { name, path, enabled (default true) }. Each entry is checked once at load
+// with the `extra_deny_paths` rules (extra-deny-paths.ts, reused): absolute or `~/`, no glob, not `/` or the home
+// folder, and overlapping (either way, symlinks resolved) none of the repo, the state folder or a sandbox deny path;
+// it must also exist. Unlike `extra_deny_paths`, a refused entry is only reported: the loader logs it and leaves the
+// context off, and startup goes on. The owner switches a context at runtime with `contexts_enabled` (name → on/off);
+// a name it does not list keeps its config `enabled`. The chat gets two read-only tools over the enabled contexts,
+// context_search and context_read; nothing here writes. Core does no I/O: every file read goes through a ContextReader.
+
+import type { ChatTool } from "./chat-agent-tools.js";
+import { type ExtraDenyContext, extraDenyPaths } from "./extra-deny-paths.js";
+import { isRecord } from "./is-record.js";
+import { isUnder, normalize, relativeTo } from "./tools/paths.js";
+
+export const CONTEXTS_KEY = "contexts";
+/** The most hits context_search answers. */
+export const CONTEXT_SEARCH_MAX_HITS = 20;
+/** The most characters of a file context_read answers. */
+export const CONTEXT_READ_MAX_CHARS = 16_000;
+/** The most files one context_search reads, so a huge folder cannot stall a chat turn. */
+export const CONTEXT_SEARCH_MAX_FILES = 2_000;
+/** The most characters of a matching line a hit shows. */
+const LINE_MAX = 200;
+/** Folders context_search never enters, beside every hidden one. */
+const SKIPPED = new Set(["node_modules"]);
+
+/** A checked context: its name, its real path (symlinks resolved) and whether the config turns it on. */
+export interface ContextEntry { name: string; path: string; enabled: boolean }
+
+/** The file reads the tools make (compose.ts binds node fs; tests pass a fake). Nothing here writes. */
+export interface ContextReader {
+  /** A folder's entries; a symlink or anything that is neither file nor folder is `other`. */
+  list(dir: string): Promise<{ name: string; type: "file" | "dir" | "other" }[]>;
+  /** A file's text. */
+  read(file: string): Promise<string>;
+  /** The real path of `p` (symlinks resolved), or null when it does not exist. */
+  realpath(p: string): Promise<string | null>;
+}
+
+/** What the load checks need: the extra_deny_paths context's home, expand and real, and the folders an entry may not overlap. */
+export interface ContextsCheck extends Omit<ExtraDenyContext, "kept"> {
+  repo: string;
+  state: string;
+  deny_paths: readonly string[];
+}
+
+/**
+ * The checked `contexts` entries, and one problem per refused entry naming it and why. Absent: none. A refused entry
+ * is left out; nothing throws.
+ */
+export function contextsConfig(raw: unknown, ctx: ContextsCheck): { contexts: ContextEntry[]; problems: string[] } {
+  if (raw === undefined) return { contexts: [], problems: [] };
+  if (!Array.isArray(raw)) return { contexts: [], problems: [`${CONTEXTS_KEY} must be a list of { name, path, enabled }; no context is on`] };
+  const kept = [
+    { name: "repo path", path: ctx.repo }, { name: "state folder (state_dir)", path: ctx.state },
+    ...ctx.deny_paths.map((path) => ({ name: "sandbox deny path", path })),
+  ];
+  const contexts: ContextEntry[] = [], problems: string[] = [];
+  const names = new Set<string>();
+  (raw as unknown[]).forEach((entry, i) => {
+    const name = isRecord(entry) && typeof entry.name === "string" ? entry.name.trim() : "";
+    const at = `${CONTEXTS_KEY}[${i}]${name === "" ? "" : ` "${name}"`}`;
+    if (!isRecord(entry) || name === "") return problems.push(`${at} needs a name; it stays off`);
+    if (names.has(name)) return problems.push(`${at}: the name is given twice; it stays off`);
+    names.add(name);
+    if (entry.enabled !== undefined && typeof entry.enabled !== "boolean") return problems.push(`${at}: enabled must be true or false; it stays off`);
+    const path = entry.path;
+    if (typeof path !== "string" || path === "") return problems.push(`${at} needs a path (absolute or ~/); it stays off`);
+    const expanded = ctx.expand(path);
+    if (expanded.startsWith("/") && ctx.real(normalize(expanded)) === null) return problems.push(`${at} (${path}) does not exist; it stays off`);
+    const checked = extraDenyPaths([path], { ...ctx, kept });
+    // extraDenyPaths names the entry as an extra_deny_paths one and says what a deny would do: named as a context here.
+    const prefix = `extra_deny_paths[0] ${JSON.stringify(path)}`;
+    if (checked.problems.length > 0) {
+      for (const p of checked.problems) problems.push(`${at} (${path})${p.slice(prefix.length).replace(/, which would deny every file( in it)?/, "")}; it stays off`);
+      return undefined;
+    }
+    contexts.push({ name, path: checked.paths.at(-1)!, enabled: entry.enabled !== false });
+    return undefined;
+  });
+  return { contexts, problems };
+}
+
+/** `contexts_enabled` as stored: context name → true or false; anything else throws the settings message. */
+export function parseContextsEnabled(value: unknown): Record<string, boolean> {
+  if (!isRecord(value) || Object.entries(value).some(([k, v]) => k.trim() === "" || typeof v !== "boolean")) {
+    throw new Error("contexts_enabled must be an object from context name to true or false");
+  }
+  return { ...(value as Record<string, boolean>) };
+}
+
+/** The contexts that are on: `switches` (contexts_enabled) first, else each one's config `enabled`. */
+export const enabledContexts = (all: readonly ContextEntry[], switches: Readonly<Record<string, boolean>>): ContextEntry[] =>
+  all.filter((c) => switches[c.name] ?? c.enabled);
+
+const fail = (error_code: string, message: string) => ({ ok: false as const, error_code, message });
+const arg = (args: unknown, field: string): string | null => {
+  const v = isRecord(args) ? args[field] : undefined;
+  return typeof v === "string" && v.trim() !== "" ? v : null;
+};
+
+/** One context_search hit: the context, the file's path in it, and the matching line (absent for a name match). */
+export interface ContextHit { context: string; path: string; line?: number; text?: string }
+
+/** The files of `root`, depth first, skipping hidden folders and node_modules (so .git too); at most CONTEXT_SEARCH_MAX_FILES. */
+async function filesOf(reader: ContextReader, root: string): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (dir: string): Promise<void> => {
+    const entries = await reader.list(dir).catch(() => []);
+    for (const e of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
+      if (out.length >= CONTEXT_SEARCH_MAX_FILES) return;
+      if (e.type === "dir" && !e.name.startsWith(".") && !SKIPPED.has(e.name)) await walk(`${dir}/${e.name}`);
+      else if (e.type === "file") out.push(`${dir}/${e.name}`);
+    }
+  };
+  await walk(root);
+  return out;
+}
+
+/** The real path of `rel` in `c`, or why not: missing, or outside the context once symlinks are resolved. */
+async function inside(reader: ContextReader, c: ContextEntry, rel: string): Promise<{ file: string } | { error: ReturnType<typeof fail> }> {
+  const real = await reader.realpath(normalize(`${c.path}/${rel}`));
+  if (real === null) return { error: fail("not_found", `No file ${rel} in context ${c.name}.`) };
+  if (!isUnder(normalize(real), c.path)) return { error: fail("outside_context", `${rel} resolves outside context ${c.name}; only files inside it are read.`) };
+  return { file: real };
+}
+
+/**
+ * context_search and context_read over `contexts` (the enabled ones), read-only: none when the list is empty. Each
+ * result names the context and the file's path in it; the chat scans every result (channel tool_result).
+ */
+export function contextTools(contexts: readonly ContextEntry[], reader: ContextReader): ChatTool[] {
+  if (contexts.length === 0) return [];
+  const names = contexts.map((c) => c.name);
+  const named = (args: unknown): ContextEntry[] | null => {
+    const n = arg(args, "context");
+    return n === null ? [...contexts] : contexts.filter((c) => c.name === n).length > 0 ? contexts.filter((c) => c.name === n) : null;
+  };
+  return [
+    {
+      name: "context_search",
+      read_only: true,
+      description: `Searches the owner's context folders (${names.join(", ")}) for files whose path or text holds the query, case-insensitive; `
+        + `answers at most ${CONTEXT_SEARCH_MAX_HITS} hits, each with its context, path and matching line. Skips .git, node_modules and hidden folders.`,
+      input_schema: {
+        type: "object",
+        properties: { query: { type: "string", description: "The words to find." }, context: { type: "string", description: "Only this context; absent: every one." } },
+        required: ["query"], additionalProperties: false,
+      },
+      async call(args) {
+        const query = arg(args, "query");
+        if (query === null) return fail("bad_args", "query must be a non-empty string");
+        const within = named(args);
+        if (within === null) return fail("not_found", `No context ${arg(args, "context")}; the contexts are ${names.join(", ")}.`);
+        const q = query.toLowerCase();
+        const hits: ContextHit[] = [];
+        let more = false;
+        for (const c of within) {
+          for (const file of await filesOf(reader, c.path)) {
+            if (hits.length >= CONTEXT_SEARCH_MAX_HITS) { more = true; break; }
+            const path = relativeTo(file, c.path);
+            if (path.toLowerCase().includes(q)) { hits.push({ context: c.name, path }); continue; }
+            const real = await reader.realpath(file);
+            if (real === null || !isUnder(normalize(real), c.path)) continue;
+            const text = await reader.read(real).catch(() => "");
+            if (text.includes("\u0000")) continue;
+            const lines = text.split("\n");
+            const at = lines.findIndex((l) => l.toLowerCase().includes(q));
+            if (at >= 0) hits.push({ context: c.name, path, line: at + 1, text: lines[at]!.trim().slice(0, LINE_MAX) });
+          }
+          if (more) break;
+        }
+        return { ok: true, content: { query, hits, ...(more && { more: true }) } };
+      },
+    },
+    {
+      name: "context_read",
+      read_only: true,
+      description: `Reads one file of an owner's context folder (${names.join(", ")}) by its path in the context, as context_search gives it; `
+        + `answers its first ${CONTEXT_READ_MAX_CHARS} characters. A path that resolves outside the context is refused.`,
+      input_schema: {
+        type: "object",
+        properties: { context: { type: "string", description: "The context's name." }, path: { type: "string", description: "The file's path in the context." } },
+        required: ["context", "path"], additionalProperties: false,
+      },
+      async call(args) {
+        const name = arg(args, "context"), rel = arg(args, "path");
+        if (name === null) return fail("bad_args", "context must be a non-empty string");
+        if (rel === null) return fail("bad_args", "path must be a non-empty string");
+        const c = contexts.find((x) => x.name === name);
+        if (!c) return fail("not_found", `No context ${name}; the contexts are ${names.join(", ")}.`);
+        const found = await inside(reader, c, rel);
+        if ("error" in found) return found.error;
+        const text = await reader.read(found.file);
+        const cut = text.length > CONTEXT_READ_MAX_CHARS;
+        const path = relativeTo(normalize(found.file), c.path);
+        return { ok: true, content: { context: c.name, path, text: text.slice(0, CONTEXT_READ_MAX_CHARS), ...(cut && { truncated: true, total_chars: text.length }) } };
+      },
+    },
+  ];
+}
