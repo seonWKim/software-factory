@@ -21,6 +21,14 @@ CREATE TABLE controller_activity_events (
     recorded_at  TEXT NOT NULL
   );
 
+CREATE TABLE controller_activity_sources (
+    source         TEXT PRIMARY KEY,
+    token_hash     TEXT NOT NULL,
+    enabled        INTEGER NOT NULL,
+    paired_at      TEXT NOT NULL,
+    last_event_at  TEXT
+  );
+
 CREATE TABLE controller_alert_patterns (
     pattern_key    TEXT PRIMARY KEY,
     last_alert_at  TEXT NOT NULL
@@ -699,6 +707,8 @@ CREATE INDEX controller_activity_at ON controller_activity (at);
 CREATE INDEX controller_activity_events_at ON controller_activity_events (at);
 
 CREATE UNIQUE INDEX controller_activity_events_once ON controller_activity_events (source, at, host, url);
+
+CREATE UNIQUE INDEX controller_activity_sources_token ON controller_activity_sources (token_hash);
 
 CREATE INDEX controller_alerts_created ON controller_alerts (created_at);
 

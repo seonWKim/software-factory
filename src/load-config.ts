@@ -123,7 +123,7 @@ export interface FileConfig {
   /** Deprecated (design 08-retention): `retention.raw_records_days` when that is absent, with a warning. Positive integer. */
   inbox_retention_days?: number;
   retention?: { outbox_days?: unknown; commands_days?: unknown; records_days?: unknown; raw_records_days?: unknown }; // design 08-retention; absent: 30, 30, 90, 7
-  activity?: { retention_days?: unknown; skip_hosts?: unknown; allow_hosts?: unknown }; // design 08-activity; absent: ACTIVITY_DEFAULTS (30 days, no host lists)
+  activity?: { retention_days?: unknown; skip_hosts?: unknown; allow_hosts?: unknown }; // design 08-activity; absent: ACTIVITY_DEFAULTS (30 days, the mail and bank hosts skipped, no allow list)
   /** Outbound (RFC 0015 §15.1): `batching` per destination kind. Absent: `auto` everywhere. */
   outbound?: { batching?: unknown };
   /** The merge queue (RFC 0015 §7): `depth`, the speculative depth (absent: 1); `push_base`, the local forge's base push (absent: off). */
