@@ -12,7 +12,10 @@ What it does: the owner's desktop as `computer.run` acts on it (design [05-compu
 
 ## Plugins
 
-None yet. Phase 2 adds a macOS plugin (screenshots with `screencapture`, synthetic input). Until then `computer.run` refuses on every machine, and the tests run the shared contract over a fake with no screen.
+- `macos`: macOS only (`src/computer/plugins/macos/`), no npm dependency. Screenshots with `screencapture` of the main display, resampled with `sips` to the display's logical points, so a screenshot's pixels are the points `click`, `move` and `scroll` take (a Retina image is half its native width and height); a point off the main display is refused. Clicks, scrolls (in pixels; positive `dy` scrolls down, positive `dx` right), keys (letters by their US-layout position) and Unicode typing are CGEvents posted from one fixed JXA script run with `osascript`; apps come from NSWorkspace (the regular apps, one per name) and each front window's title from the window list ('' when it has none or Screen Recording is off). `focusApp` waits up to 1.5 s for the app to come to the front. Every call runs a fixed program with an argument array and no shell; typed text and app names travel in environment variables, never in script source or arguments.
+  - Secrets: none.
+  - **Permissions.** It needs Accessibility (to click and type) and Screen Recording (to take screenshots and read window titles), turned on in System Settings > Privacy & Security > Accessibility, and > Screen Recording (called Screen & System Audio Recording on macOS 15 and later). Both belong to the app that runs the factory (Terminal, iTerm, cmux or the Gongbang desktop app), not to node or osascript: turn them on there, quit and reopen that app, and restart the factory. A missing one never stops the factory from starting: the build logs which is missing and opens nothing. `computer.run` then stops at the first action that needs it (every action but `list_apps`), naming each missing permission and its pane, and opens System Settings at the first missing pane, once per refused run. Off macOS the plugin refuses to build, so startup fails naming it: leave `plugins.computer` out there.
+  - **Check it on a real desktop.** `npm run build && node scripts/computer-check.mjs --plugin macos --read-only` takes a screenshot and lists the apps; `--yes` instead of `--read-only` runs the whole shared contract: it moves the pointer, clicks and right-clicks the screen's centre, scrolls, types `hello`, presses return and switches apps. Without either flag it refuses to act. A missing permission stops it at the first screenshot, naming the pane. `npm test` runs the contract over a fake exec only (`tests/computer-macos.test.ts`) and never touches the real screen or System Settings.
 
 ## Enable a plugin
 
@@ -20,7 +23,7 @@ None yet. Phase 2 adds a macOS plugin (screenshots with `screencapture`, synthet
 2. Restart the factory, so the plugin is built.
 3. Call `computer.run` (POST `/api/v1/computer/run`) with the actions and no `confirm`: it answers the plan. Call it again with `confirm: true` to run it.
 
-Secrets: none. A Computer plugin reads no credential; the OS asks the owner for its own permissions (screen recording, accessibility).
+A Computer plugin reads no credential; the OS permissions it needs are the plugin's to check (see `macos` above).
 
 ## Disable it
 
@@ -28,6 +31,6 @@ Leave `plugins.computer` out of `factory.config.json` (or set it to `none`) and 
 
 ## Add an OS plugin
 
-Add a descriptor under `src/impl/computer/` whose class implements `Computer` and takes only the config (`BaseContext`). Its own test runs `computerContract` from `src/computer/computer-contract.ts` over a real desktop; `npm test` keeps running it over the fake only. The plugin never scans, never checks the skip list and never claims the run slot: the run loop does each.
+Add a descriptor under `src/computer/plugins/<os>/` whose class implements `Computer` and takes only the config (`BaseContext`). Its own test runs `computerContract` from `src/computer/computer-contract.ts` over a fake of its OS calls, and `scripts/computer-check.mjs` runs the same contract over a real desktop; `npm test` never touches a real screen. A missing OS permission refuses the action, not the build, so the factory still starts. The plugin never scans, never checks the skip list and never claims the run slot: the run loop does each.
 
 To switch back: leave `plugins.computer` out.
