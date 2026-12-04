@@ -15,7 +15,7 @@ type Tab = { id?: number; url?: string; incognito?: boolean; windowId?: number }
 type Answer = { status: number; json(): Promise<unknown> };
 type Deps = { chrome: unknown; fetch: (url: string, init: { method: string; body: string }) => Promise<Answer>; now: () => Date };
 type Item = Record<string, unknown>;
-type Sender = { id?: string; tab?: Tab; frameId?: number; url?: string };
+type Sender = { id?: string; tab?: Tab; frameId?: number; url?: string | undefined };
 const sync = (await import(pathToFileURL(join(DIR, "sync.js")).href)) as {
   INGEST_PATH: string;
   STEPS_PATH: string;
