@@ -99,6 +99,17 @@ describe("the schedule token cap", () => {
     await store.close();
   });
 
+  it("a suggest schedule calls a model, so its cap holds it like an agent or feedback one", async () => {
+    for (const kind of ["agent", "feedback", "suggest"] as const) {
+      const { store, model, pass } = await setup({ kind, settings: kind === "suggest" ? {} : { prompt: "Look" } });
+      await pass.fireDue(at(D1));
+      await pass.fireDue(at(D2));
+      expect(model.calls, kind).toEqual([D1]);
+      expect((await store.listScheduleRuns("sch_c")).map((r) => r.outcome), kind).toEqual(["fired", "checkpoint"]);
+      await store.close();
+    }
+  });
+
   it("a build schedule calls no model, so the cap never holds it", async () => {
     const { store } = await setup({ kind: "build", settings: {} }, 1);
     await store.recordScheduleRunResult("sch_c", D1 as Timestamp, { output: "x", tokens: 5, cost_usd: null });

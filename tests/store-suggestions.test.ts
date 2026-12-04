@@ -103,9 +103,14 @@ describe("suggestions in the store", () => {
 });
 
 describe("who creates suggestions", () => {
-  it("no code outside the store calls insertSuggestion or writes controller_suggestions rows", () => {
+  it("only the store and the suggest schedule action call insertSuggestion or write controller_suggestions rows", () => {
     const hits = (pattern: string) => execFileSync("git", ["grep", "-l", "-E", pattern, "--", "src"], { cwd: `${import.meta.dirname}/..`, encoding: "utf8" }).trim().split("\n");
-    const allowed = ["src/impl/store/sql/suggestions.ts", "src/impl/store/sql/sql-factory-store.ts", "src/interfaces/factory-store.ts"];
+    const allowed = [
+      "src/impl/store/sql/suggestions.ts",
+      "src/impl/store/sql/sql-factory-store.ts",
+      "src/interfaces/factory-store.ts",
+      "src/controller/units/schedule/plugins/suggest/suggest-deps.ts",
+    ];
     expect(hits("insertSuggestion|INSERT INTO controller_suggestions").filter((f) => !allowed.includes(f))).toEqual([]);
   });
 });

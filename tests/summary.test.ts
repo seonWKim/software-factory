@@ -19,8 +19,8 @@ import { issue, system } from "./helpers/store.js";
 const ME = "local:owner" as UserId;
 const local = (day: number, h: number, m = 0) => new Date(2026, 10, day, h, m);
 const TIMES = { summary_morning_time: "08:30", summary_evening_time: "22:00" };
-/** The store reads the dashboard makes that a summary may use (src/ui/list.ts, needs-you.ts, graph.ts, schedules-api.ts, api.ts). */
-const DASHBOARD_READS = ["listWorkItemsWhere", "listRunsFinishedSince", "getWorkItem", "listSchedules", "listScheduleRuns"];
+/** The store reads the dashboard makes that a summary may use (src/ui/list.ts, needs-you.ts, graph.ts, schedules-api.ts, api.ts; suggestions.list). */
+const DASHBOARD_READS = ["listWorkItemsWhere", "listRunsFinishedSince", "getWorkItem", "listSchedules", "listScheduleRuns", "listSuggestions"];
 
 async function newStore() {
   const clock = new FakeClock(local(25, 23).toISOString());
@@ -179,6 +179,37 @@ describe("the summary action", () => {
     await expect(route(store, chat(true))(SCHEDULE, local(26, 8, 30).toISOString(), p)).resolves.toBeUndefined();
     expect(outputs[0]).toContain("Merged (1)");
     expect(outputs[0]).toContain("not posted yet");
+    await store.close();
+  });
+
+  it("lists the window's new suggestions by title, oldest first, and adds no section when there are none", async () => {
+    const { store, clock } = await newStore();
+    await seedDay(store);
+    const c0 = chat();
+    await route(store, c0)(SCHEDULE, local(26, 8, 30).toISOString(), ports().p);
+    expect(c0.posts.get("summary:2026-11-26:morning")!.text).not.toContain("New suggestions");
+
+    const suggest = (title: string) => store.insertSuggestion({ kind: "automate", title, body: "b", evidence: "e", proposed_action: "a" });
+    await suggest("Before the window"); // 23:00 on the 25th: in the morning window
+    clock.set(local(26, 9).toISOString());
+    await suggest("Check CI each morning");
+    await suggest("Link the calendar");
+    const c = chat(), { outputs, p } = ports();
+    await route(store, c)(SCHEDULE, local(26, 22).toISOString(), p);
+    const text = c.posts.get("summary:2026-11-26:evening")!.text;
+    expect(text).toContain("New suggestions (2)\n- Check CI each morning\n- Link the calendar");
+    expect(text).not.toContain("Before the window");
+    expect(outputs).toEqual([text]);
+    await store.close();
+  });
+
+  it("new suggestions alone make a summary, through the existing post (no new notification kind)", async () => {
+    const { store } = await newStore();
+    await store.insertSuggestion({ kind: "link", title: "Link the calendar", body: "b", evidence: "e", proposed_action: "a" });
+    const c = chat();
+    await route(store, c)(SCHEDULE, local(26, 8, 30).toISOString(), ports().p);
+    expect([...c.posts.keys()]).toEqual(["summary:2026-11-26:morning"]);
+    expect(c.posts.get("summary:2026-11-26:morning")!.text).toContain("New suggestions (1)\n- Link the calendar");
     await store.close();
   });
 
