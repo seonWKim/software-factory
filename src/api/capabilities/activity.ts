@@ -6,7 +6,10 @@
 // (src/ui/activity-ingest.ts sends its path here without the Origin and CSRF checks). The intake, day.pair and
 // day.set-source answer 404 while plugins.activity_source is left out. activity.steps is where a paired source posts
 // page steps (design 08-activity): only the step fields are taken, and a step is stored only on a host the owner opted
-// in (activity.steps_hosts, settings.steps-hosts) and not on the skip list; typed text is never one of its fields. automation.pending (automation.ts) shares the pairing-token check.
+// in (activity.steps_hosts, settings.steps-hosts) and not on the skip list; typed text is never one of its fields.
+// activity.pending-run (phase 1 of 2 of local-task-tk_a3f9780f) is where a paired source polls for the next confirmed
+// automation run: permission source, the same pairing-token check as activity.steps, after server.ts's localhost Host
+// check; it claims the oldest pending run for the token's source. Nothing enqueues a run until phase 2.
 
 import type { Timestamp } from "../../core/types.js";
 import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
@@ -25,18 +28,23 @@ const EVENT = object({
 });
 const SOURCE = object({ source: string(), enabled: boolean(), paired_at: string(), last_event_at: nullable(string()) });
 const POSTED = object({ host: string(), at: string(), url: optional(string()), title: optional(string()), kind: optional(oneOf(KINDS)), duration_ms: optional(integer()) });
-export const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
+const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
 /** A step's actions (design 08-activity): a control clicked, filled in, submitted or picked from. */
-export const ACTIONS = ["click", "input", "submit", "select"] as const;
+const ACTIONS = ["click", "input", "submit", "select"] as const;
 /** The longest control name stored; a longer one is cut to it. */
 const NAME_MAX = 80;
 const STEP = object({ url: string(), at: string(), action: oneOf(ACTIONS), role: string(), name: string(), order: integer() });
+const PENDING_RUN = object({
+  id: string(), held_id: string(), steps: array(object({ action: oneOf(ACTIONS), role: string(), name: string(), url: string() })),
+  status: oneOf(["pending", "claimed", "done", "failed"] as const), reason: nullable(string()), created_at: string(),
+  claimed_at: nullable(string()), claimed_by: nullable(string()), finished_at: nullable(string()),
+});
 
 /** The configured source's name, or the 404 while plugins.activity_source is left out. */
 const configured = (c: CapabilityCtx): string | Refusal => c.d.activity?.source ?? refuse(404, NO_SOURCE);
 
 /** The enabled source the pairing token names, or the refusal: 401 for a missing or unknown token, 403 for a source turned off. */
-export async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
+async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
   if (token === undefined || token === "") return refuse(401, "A pairing token is required.");
   const { tokenHash } = await import("../../identity/passport/token.js");
   const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(token));
@@ -166,6 +174,19 @@ export const ACTIVITY: readonly Declared[] = [
         return [{ source, url: s.url, at: new Date(ms).toISOString() as Timestamp, action: s.action, role: s.role, name: [...s.name].slice(0, NAME_MAX).join(""), order: s.order }];
       });
       return { stored: await c.d.store.addFlowSteps(keep), skipped: i.steps.length - keep.length };
+    },
+  }),
+  declare({
+    id: "activity.pending-run", area: "activity",
+    description: "Where a paired activity source polls for the next confirmed automation run: its pairing token claims the oldest pending run for its source, once, "
+      + "and answers it with its steps (null when none is pending). 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    permission: "source", method: "POST", path: "/api/v1/automation/pending", input: object({ token: optional(string()) }),
+    output: object({ run: nullable(PENDING_RUN) }),
+    run: async (c, i) => {
+      if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+      const source = await pairedSource(c, i.token);
+      if (typeof source !== "string") return source;
+      return { run: await c.d.store.claimPendingRun(source) };
     },
   }),
 ];

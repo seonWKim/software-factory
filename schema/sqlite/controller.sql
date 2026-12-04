@@ -146,6 +146,13 @@ CREATE TABLE controller_command_proposals (
     PRIMARY KEY (proposal_id, idx)
   );
 
+CREATE TABLE controller_computer_runs (
+    slot        TEXT PRIMARY KEY,
+    run_id      TEXT NOT NULL,
+    claimed_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL
+  );
+
 CREATE TABLE controller_coordinator_actions (
     cycle_id         TEXT NOT NULL,
     seq              INTEGER NOT NULL,

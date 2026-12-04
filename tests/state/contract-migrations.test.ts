@@ -92,6 +92,7 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "worker_test_slots")).toBe(true);
     expect(await tableExists(d, "controller_flow_steps")).toBe(true);
     expect(await tableExists(d, "controller_automation_pending_runs")).toBe(true);
+    expect(await tableExists(d, "controller_computer_runs")).toBe(true);
   });
 
   it("copies a row that is only in legacy_claim_decisions to its current table with the same key and values, then drops the legacy table", async () => {

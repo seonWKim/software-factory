@@ -50,6 +50,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [05-interactive-sessions.md](design/05-interactive-sessions.md): interactive run.
 - [05-status-labels.md](design/05-status-labels.md): status labels.
 - [05-standing-approvals.md](design/05-standing-approvals.md): spec asks.
+- [05-computer-use.md](design/05-computer-use.md): desktop.
 
 ## 6. Measurement
 - [06-measurement.md](design/06-measurement.md): feedback, stats.

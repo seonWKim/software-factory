@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { UserId } from "../src/core/types.js";
-import { AUTOMATION } from "../src/api/capabilities/automation.js";
+import { ACTIVITY } from "../src/api/capabilities/activity.js";
 import { REGISTRY } from "../src/api/index.js";
 import { callWrite, registryWrites } from "../src/api/registry.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AutomationStep } from "../src/interfaces/step-browser.js";
-import migration from "../src/state/migrations/20261205T1000-state-automation-pending-runs.migration.js";
+import migration from "../src/state/migrations/20261205T1001-state-automation-pending-runs.migration.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
 import { TABLE_DOCS } from "../src/state/table-docs.js";
 import { PENDING_RUN_PATH, isSourcePath } from "../src/ui/activity-ingest.js";
@@ -17,7 +17,7 @@ import { newStore } from "./helpers/store.js";
 // confirmed run; a claim takes the oldest pending run with one conditional update, a finish ends a claimed run once,
 // and the pending-run path is a source path guarded by the localhost Host and the pairing token.
 
-const ID = "20261205T1000-state-automation-pending-runs";
+const ID = "20261205T1001-state-automation-pending-runs";
 const TABLE = "controller_automation_pending_runs";
 const OWNER = "local:owner" as UserId;
 const STEPS: AutomationStep[] = [{ action: "click", role: "button", name: "Deploy", url: "https://ci.example.com/build" }];
@@ -107,10 +107,10 @@ describe("pending automation runs in the store", () => {
 });
 
 describe("the pending-run endpoint guard", () => {
-  it("is a source path, matched exactly, and the declared capability automation.pending with permission source", () => {
+  it("is a source path, matched exactly, and the declared capability activity.pending-run with permission source", () => {
     expect(isSourcePath(PENDING_RUN_PATH)).toBe(true);
     expect(isSourcePath(`${PENDING_RUN_PATH}/x`)).toBe(false);
-    expect(AUTOMATION.find((c) => c.id === "automation.pending")).toMatchObject({ method: "POST", permission: "source", path: PENDING_RUN_PATH, area: "automation" });
+    expect(ACTIVITY.find((c) => c.id === "activity.pending-run")).toMatchObject({ method: "POST", permission: "source", path: PENDING_RUN_PATH, area: "activity" });
     expect(registryWrites(REGISTRY, PENDING_RUN_PATH)).toBe(true);
   });
 
