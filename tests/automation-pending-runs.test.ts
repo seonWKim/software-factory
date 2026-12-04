@@ -92,6 +92,26 @@ describe("pending automation runs in the store", () => {
     expect((await store.claimPendingRun("browser"))).toMatchObject({ id: b.id, claimed_by: "browser" });
   });
 
+  it("claims only a run queued within the last 30 seconds; an older pending run finishes failed in the same claim", async () => {
+    const { store, clock } = await setup();
+    const old = (await store.enqueuePendingRun({ held_id: "hw_old", steps: STEPS })).run;
+    await store.db.run(`UPDATE ${TABLE} SET typed_values = '{"1":"x"}' WHERE id = ?`, [old.id]);
+    clock.advance(20_000);
+    const edge = (await store.enqueuePendingRun({ held_id: "hw_edge", steps: STEPS })).run;
+    clock.advance(10_001);
+    expect(await store.claimPendingRun("browser")).toMatchObject({ id: edge.id, status: "claimed" });
+    const [row] = await store.db.all(`SELECT status, reason, finished_at, claimed_by, typed_values FROM ${TABLE} WHERE id = ?`, [old.id]);
+    expect(row).toEqual({ status: "failed", reason: "no extension claimed this run within 30 seconds", finished_at: "2026-12-05T10:00:30.001Z", claimed_by: null, typed_values: null });
+    expect(await store.claimPendingRun("browser")).toBeNull();
+  });
+
+  it("claims a run queued exactly 30 seconds ago", async () => {
+    const { store, clock } = await setup();
+    const run = (await store.enqueuePendingRun({ held_id: "hw_1", steps: STEPS })).run;
+    clock.advance(30_000);
+    expect((await store.claimPendingRun("browser"))?.id).toBe(run.id);
+  });
+
   it("finishes a claimed run once: a second finish of the same run is refused", async () => {
     const { store, clock } = await setup();
     const run = (await store.enqueuePendingRun({ held_id: "hw_1", steps: STEPS })).run;
