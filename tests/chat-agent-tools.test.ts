@@ -7,7 +7,7 @@ import { buildRegistry, callCapability, declare, refuse } from "../src/api/regis
 import { array, integer, jsonObject, object, optional, string } from "../src/api/schema.js";
 import {
   CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, type ChatTool, ChatToolBroker, type FeatureCaller, type PluginImport, type PluginItem, type PluginResult,
-  type PluginSelectionInput, callFeatureTool, chatCallContext, chatToolsOf, featureMapTools, pluginsImportTool,
+  type PluginSelectionInput, callFeatureTool, chatCallContext, chatToolsOf, computerGoalTool, featureMapTools, pluginsImportTool,
 } from "../src/core/chat-agent-tools.js";
 import { AGENT_WRITE_IN_CHAT, permissionGate } from "../src/core/authorize.js";
 import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
@@ -311,5 +311,51 @@ describe("plugins_import, the chat's plugin import", () => {
       }
     }
     for (const name of ["task_done", "merge", "plugins_import"]) expect(await broker().call(CTX, name, {})).toMatchObject({ ok: false, error_code: AGENT_WRITE_IN_CHAT });
+  });
+});
+
+describe("computer_goal, the chat's goal run (design 05-computer-use)", () => {
+  const scanner = new PatternEgressScanner(async () => []);
+  async function setup(mode: (typeof PERMISSION_MODES)[number]) {
+    const { store } = await newStore(new FakeClock("2026-12-05T09:00:00.000Z"));
+    await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: "local:owner" });
+    return { store, tool: computerGoalTool({ store, scanner }, "ct_1") };
+  }
+
+  it.each(PERMISSION_MODES)("%s holds the goal with its caps as one pending `computer run`, and runs nothing", async (mode) => {
+    const { store, tool } = await setup(mode);
+    const r = await tool.call({ goal: "open Notes", steps: 5 });
+    expect(r).toMatchObject({ ok: true, content: { outcome: "held", goal: "open Notes", steps: 5, minutes: 10 } });
+    const held = await store.listHeldWrites(100);
+    expect(held.map((h) => [h.command, h.args, h.status])).toEqual([["computer run", ["open Notes", "--steps", "5", "--minutes", "10"], "pending"]]);
+    expect((r as { content: { held_write: string } }).content.held_write).toBe(held[0]!.id);
+  });
+
+  it("holds one goal per turn: a second call stores nothing and says the goal is already held", async () => {
+    const { store, tool } = await setup("full");
+    await tool.call({ goal: "open Notes" });
+    expect(await tool.call({ goal: "open Mail" })).toMatchObject({ ok: true, content: { outcome: "already_held" } });
+    expect((await store.listHeldWrites(100)).map((h) => h.args[0])).toEqual(["open Notes"]);
+  });
+
+  it("has no confirm input: a confirm the model passes is ignored, and the held write stays pending", async () => {
+    const { store, tool } = await setup("full");
+    expect(Object.keys((tool.descriptor.input_schema as { properties: object }).properties)).toEqual(["goal", "steps", "minutes"]);
+    expect(await tool.call({ goal: "open Notes", confirm: true })).toMatchObject({ ok: true, content: { outcome: "held" } });
+    expect((await store.listHeldWrites(100)).map((h) => h.status)).toEqual(["pending"]);
+  });
+
+  it("refuses a missing goal or a bad cap before it stores anything", async () => {
+    const { store, tool } = await setup("full");
+    for (const args of [{}, { goal: "" }, { goal: "x", steps: 0 }, { goal: "x", minutes: 1.5 }]) expect(await tool.call(args)).toMatchObject({ ok: false, error_code: "bad_args" });
+    expect(await store.listHeldWrites(100)).toEqual([]);
+  });
+
+  it("passes the gate only as the computer_goal tool, held in every mode, full too", () => {
+    for (const mode of PERMISSION_MODES) {
+      expect(permissionGate({ mode, reversible: true, origin: "agent", in_chat_turn: true, command: "computer run", chat_tool: "computer_goal" })).toEqual({ outcome: "hold" });
+      expect(permissionGate({ mode, reversible: true, origin: "agent", in_chat_turn: true, command: "computer run" })).toEqual({ outcome: "refuse", reason: AGENT_WRITE_IN_CHAT });
+      expect(permissionGate({ mode, reversible: true, origin: "agent", in_chat_turn: false, command: "computer run" })).toEqual({ outcome: "hold" });
+    }
   });
 });

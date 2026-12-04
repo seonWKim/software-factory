@@ -1,6 +1,6 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
-// feature-map read tools and call_feature, and the chat's three writes, add_task, plugins_import and
-// suggestion_answer, which chatTurn
+// feature-map read tools and call_feature, and the chat's four writes, add_task, plugins_import,
+// suggestion_answer and computer_goal, which chatTurn
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
 // factory tools is kept here. call_feature answers live data from any GET capability through an injected caller, cut
@@ -18,6 +18,8 @@
 // through authorizeWrite as the owner's user ID, held in ask_all and ask_irreversible (an answer cannot be undone) and
 // run in full through an injected caller, which chat.send binds to the registry's callWrite of suggestions.answer as
 // the owner. A suggestion already answered keeps its first answer, and the result says so.
+// computer_goal holds one goal run per turn (design 05-computer-use): the write `computer run`, its words the goal and
+// its caps, held in every mode, full too; it never runs one. The owner's confirm of the held write runs it.
 // A tool call that names a command of the command table (`task_done`, `merge`) is an agent write in a chat turn: the
 // permission gate refuses it in every mode, and the owner types the command instead.
 
@@ -25,7 +27,7 @@ import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../interfaces/tool-broker.js";
 import type { RunId, UserId, WorkItemId } from "./types.js";
-import { CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
+import { CHAT_ADD_TASK, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "./command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
@@ -471,6 +473,59 @@ export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<Eg
       return v.answered === true
         ? { ok: true, content: { outcome: "answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} is now ${String(suggestion.state)}.` } }
         : { ok: true, content: { outcome: "already_answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} was already answered (${String(suggestion.state)}): its first answer stays and nothing changed.` } };
+    },
+  };
+}
+
+/** A goal run's default caps (design 05-computer-use), as src/computer/computer-run.ts GOAL_STEP_CAP and GOAL_TIME_CAP_MIN. */
+export const GOAL_DEFAULT_CAPS = { steps: 25, minutes: 10 } as const;
+
+/** A cap of computer_goal's input: absent, its default; else a whole number of at least 1, or null. */
+const capArg = (args: unknown, field: "steps" | "minutes"): number | null => {
+  const v = isRecord(args) ? args[field] : undefined;
+  if (v === undefined) return GOAL_DEFAULT_CAPS[field];
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : null;
+};
+
+/**
+ * computer_goal for the turn `turn_id`: authorizeWrite as the agent's `computer run` in a chat turn (chat_tool
+ * computer_goal) keyed `cg_<turn_id>`, its words the goal, `--steps <n>` and `--minutes <n>` (defaults 25 and 10). The
+ * gate holds it in every mode, so it answers the held write's `confirm <id>` and runs nothing; no input confirms it.
+ * One goal per turn: a second call stores nothing and answers the goal already held.
+ */
+export function computerGoalTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string): ChatWriteTool {
+  let first: ToolResult | null = null;
+  return {
+    descriptor: {
+      name: CHAT_COMPUTER_GOAL.tool,
+      read_only: false,
+      description: "Holds one goal for a computer run on the owner's desktop (such as `load the Chrome extension from ~/ext`), with its step and time caps, "
+        + "for the owner's one Confirm: it never runs it. Once confirmed, the factory takes a screenshot, picks one action and repeats until done or a cap. One goal per turn.",
+      input_schema: {
+        type: "object",
+        properties: {
+          goal: { type: "string", description: "What the owner wants done on their desktop, in their words." },
+          steps: { type: "integer", description: `The step cap; absent: ${GOAL_DEFAULT_CAPS.steps}.` },
+          minutes: { type: "integer", description: `The time cap in minutes; absent: ${GOAL_DEFAULT_CAPS.minutes}.` },
+        },
+        required: ["goal"],
+        additionalProperties: false,
+      },
+    },
+    async call(args) {
+      if (first) return { ok: true, content: { outcome: "already_held", message: "One goal per turn: the goal of this turn is already held, and nothing more was stored." } };
+      const goal = stringArg(args, "goal");
+      if (goal === null) return badArgs("goal");
+      const steps = capArg(args, "steps"), minutes = capArg(args, "minutes");
+      if (steps === null || minutes === null) return { ok: false, error_code: "bad_args", message: "steps and minutes must be whole numbers of at least 1" };
+      const gate = await authorizeWrite(d, {
+        command: CHAT_COMPUTER_GOAL.command, args: [goal, "--steps", String(steps), "--minutes", String(minutes)], actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true,
+        chat_tool: CHAT_COMPUTER_GOAL.tool, key: `cg_${turn_id}`,
+      });
+      if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
+      if (gate.outcome !== "held") throw new Error("computer run must be held in every mode");
+      first = { ok: true, content: { outcome: "held", held_write: gate.id, goal, steps, minutes, message: gate.reply } };
+      return first;
     },
   };
 }

@@ -12,15 +12,18 @@ import { REGISTRY } from "../src/api/index.js";
 import { callWrite } from "../src/api/registry.js";
 import { HELD_CAPABILITIES, selectionOfWords } from "../src/controller/units/commands/held-writes.js";
 import { OwnerAuth } from "../src/core/authorize.js";
-import { type PluginSelectionInput, addTaskTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
+import { GOAL_TOOL } from "../src/computer/computer-run.js";
+import { type PluginSelectionInput, addTaskTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
 import { chatPluginImport } from "../src/import/import-plugins.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import type { LLMProvider, LLMRequest } from "../src/interfaces/llm-provider.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { FakeComputer } from "./helpers/fake-computer.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
@@ -46,12 +49,12 @@ function home(): void {
 }
 
 /** The owner, permission_mode ask_all, and the controller; `confirm(id, user)` is `confirm <id>` then the command step. */
-async function harness() {
+async function harness(extra: Partial<ConstructorParameters<typeof ControllerRole>[0]> = {}) {
   const clock = new FakeClock("2026-11-30T09:00:00.000Z");
   const { store } = await newStore(clock);
   await store.claimOwner(OWNER);
   await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify("ask_all"), actor: OWNER });
-  const controller = new ControllerRole({ store, source: new FakeSource(), auth: new OwnerAuth(store), clock, config, log: silent, scanner: cleanScanner, repeated_failure_rule: false });
+  const controller = new ControllerRole({ store, source: new FakeSource(), auth: new OwnerAuth(store), clock, config, log: silent, scanner: cleanScanner, repeated_failure_rule: false, ...extra });
   let n = 0;
   const cli = (user: UserId): LocalCliDeps => ({ answers: { split: splitAnswers, detail: answersDetail }, store, identity: { user, from: "git user.email" }, project: async () => PROJECT_KEY, read: async () => "", newId: () => `k${++n}` });
   const confirm = async (id: string, user: UserId = OWNER) => {
@@ -198,5 +201,39 @@ describe("confirm <id> runs a held chat write through its capability", () => {
     await h.confirm(write.id);
     expect(await h.status(write.id)).toBe("refused");
     expect(await h.replies()).toEqual([`\`task done tk_1\` (${write.id}) was not applied: it names no stored work item and no capability a confirm can run.`]);
+  });
+
+  it("a chat computer_goal, confirmed by the owner, runs its goal once through computer.goal and stores its end", async () => {
+    const seen: LLMRequest[] = [];
+    const llm: LLMProvider = {
+      async complete(req) {
+        seen.push(req);
+        return { text: "", stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null }, tool_calls: [{ id: "c1", name: GOAL_TOOL, arguments: JSON.stringify({ kind: "done" }) }] };
+      },
+    };
+    const computer = new FakeComputer();
+    const h = await harness({ llm, computer: { computer, banks: [] } });
+    const r = await computerGoalTool({ store: h.store, scanner: cleanScanner }, "turn00000003").call({ goal: "open Notes", steps: 3 });
+    const id = (r as { content: { held_write: string } }).content.held_write;
+    expect([HELD_CAPABILITIES["computer run"]?.capability, await h.status(id), computer.calls, seen]).toEqual(["computer.goal", "pending", [], []]);
+    await h.confirm(id);
+    expect(await h.status(id)).toBe("confirmed");
+    expect(await h.replies()).toEqual([]);
+    expect(seen).toHaveLength(1);
+    expect(await h.store.getComputerGoal(`cg_${id}`)).toMatchObject({ status: "done" });
+    expect((await h.store.listActivity({ kind: "computer_goal" })).map((a) => [a.subject, a.outcome, a.actor_id])).toEqual([[`cg_${id}`, "done", OWNER]]);
+    // A second confirm runs nothing more.
+    expect((await h.confirm(id)).lines[0]).toContain("was already confirmed");
+    expect(seen).toHaveLength(1);
+  });
+
+  it("a confirmed computer run with plugins.computer left out is refused with one reply, running nothing", async () => {
+    const h = await harness();
+    const r = await computerGoalTool({ store: h.store, scanner: cleanScanner }, "turn00000004").call({ goal: "open Notes" });
+    const id = (r as { content: { held_write: string } }).content.held_write;
+    await h.confirm(id);
+    expect(await h.status(id)).toBe("refused");
+    expect(await h.replies()).toEqual([expect.stringMatching(/computer\.goal refused it \(404\).*plugins\.computer/)]);
+    expect(await h.store.getComputerGoal(`cg_${id}`)).toBeNull();
   });
 });

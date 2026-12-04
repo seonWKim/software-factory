@@ -12,6 +12,7 @@ import type { LearnedSettingsSource, LiveSettings } from "./settings.js";
 import type { Timestamp, WorkItem, WorkItemId } from "./types.js";
 import type { AuthAction, AuthDecision, AuthProvider } from "../interfaces/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
+import type { Computer } from "../interfaces/computer.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { Forge } from "../interfaces/forge.js";
@@ -100,6 +101,12 @@ export interface ControllerDeps {
    * controller's state decisions never use it.
    */
   llm?: LLMProvider;
+  /**
+   * The owner's desktop for a confirmed `computer run` held write's goal run (design 05-computer-use): the selected
+   * Computer plugin (null with plugins.computer left out) and computer.banks, built once by compose.ts build(). The
+   * goal run's model is `llm`. Absent: a goal run refuses, naming plugins.computer.
+   */
+  computer?: { computer: Computer | null; banks: readonly string[] };
   /**
    * The network pause's probe (design §5 Restarts). Absent: nothing can be asked, so the pause ends at its first
    * probe time, as a stall pause does with no LLM provider.
