@@ -1,11 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApi } from "../api.js";
-import { type DaySourcesOutput, dayClear, dayPair, daySetSource } from "../api/generated.js";
+import { type DaySourcesOutput, dayClear, dayPair, dayRecent, daySetSource } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
-import { Card } from "../components/ui/card.js";
+import { Card, CardSection } from "../components/ui/card.js";
 import { CopyText } from "../components/ui/copy.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { KeyValue } from "../components/ui/key-value.js";
+import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
+import { EmptyState } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { Switch } from "../components/ui/switch.js";
 import { t } from "../i18n/index.js";
@@ -19,9 +22,13 @@ import { withNodes } from "./standing.js";
 // write). Each row shows the source's name, when it was paired and when it last posted, and a Switch that calls
 // day.set-source. Pair (secondary: Contexts' Add is the page's one primary Button) opens a Dialog whose confirm calls
 // day.pair and then shows the new token once. The skip and allow lists are read-only: they are set in the config file.
-// Clear activity, at the card's end, opens a danger Dialog whose confirm calls day.clear.
+// Recent activity lists the 20 newest stored events from day.recent (GET /api/v1/activity/events), each a ListRow
+// with its title, host and time, or an EmptyState. Clear activity, at the card's end, opens a danger Dialog whose
+// confirm calls day.clear; a clear then reads day.recent again.
 
 const URL = "/api/v1/activity/sources";
+/** How many stored events Recent activity shows. */
+const RECENT = 20;
 
 /** A write's refusal: the server's text, else a plain retry line. */
 const refusal = (r: { value: { error?: string } }) => r.value.error ?? t("settings.activityFailed");
@@ -29,6 +36,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 export function ActivitySection({ token }: { token: string }) {
   const view = useApi<DaySourcesOutput>(URL, false);
+  const recent = useQuery({ queryKey: ["day", "recent", RECENT], queryFn: () => dayRecent({ limit: RECENT }) });
   const now = useNow();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +105,7 @@ export function ActivitySection({ token }: { token: string }) {
         ]}
       />
       <p className="mt-2 text-xs text-text-2">{withNodes("settings.activityListsHint", { skip: <code>{"activity.skip_hosts"}</code>, allow: <code>{"activity.allow_hosts"}</code> })}</p>
+      <RecentEvents events={recent.data?.events} error={recent.error} now={now} onRetry={() => void recent.refetch()} />
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button variant="danger" onClick={() => (setCleared(null), setClearing(true))}>{t("settings.activityClear")}</Button>
         {cleared !== null && <span role="status" className="text-xs text-text-2">{t("settings.activityCleared", { n: cleared })}</span>}
@@ -105,11 +114,37 @@ export function ActivitySection({ token }: { token: string }) {
       {clearing && (
         <ClearDialog
           token={token}
-          onCleared={(n) => (setCleared(n), setClearing(false), void view.refetch())}
+          onCleared={(n) => (setCleared(n), setClearing(false), void view.refetch(), void recent.refetch())}
           onClose={() => setClearing(false)}
         />
       )}
     </Card>
+  );
+}
+
+type Event = { seq: number; host: string; title: string; at: string };
+
+/** Recent activity: the stored events, newest first, each its title over its host and time; an EmptyState when none. */
+function RecentEvents({ events, error, now, onRetry }: { events: Event[] | undefined; error: Error | null; now: number; onRetry: () => void }) {
+  return (
+    <CardSection title={t("settings.activityRecent")} count={events?.length}>
+      <div data-activity-events>
+        {error ? <ErrorNote error={error} /> : !events ? <Loading rows={2} label="loading.settings" onRetry={onRetry} /> : events.length === 0 ? (
+          <EmptyState title={t("settings.activityRecentNone")} description={t("settings.activityRecentNoneHint")} />
+        ) : (
+          <ul className={SETTINGS_ROWS}>
+            {events.map((e) => (
+              <ListRow
+                key={e.seq}
+                className={cn("px-0", SETTINGS_ROW)}
+                title={<span className={ROW_TITLE} title={e.title || e.host}>{e.title || e.host}</span>}
+                details={<><span className="min-w-0 truncate">{e.host}</span><When at={e.at} now={now} /></>}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+    </CardSection>
   );
 }
 

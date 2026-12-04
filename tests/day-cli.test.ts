@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import dayCommand from "../src/cli/handlers/day/day.command.js";
 import type { Loaded } from "../src/compose.js";
 import type { NewActivityEvent } from "../src/interfaces/factory-store.js";
+import type { Timestamp } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
@@ -33,7 +34,7 @@ function codeRoot(): string {
 }
 
 const event = (n: number): NewActivityEvent =>
-  ({ source: "browser", host: `h${n}.example.com`, url: `https://h${n}.example.com/`, title: `Page ${n}`, at: new Date(Date.UTC(2026, 11, 4, 8, 0, n)).toISOString() });
+  ({ source: "browser", host: `h${n}.example.com`, url: `https://h${n}.example.com/`, title: `Page ${n}`, at: new Date(Date.UTC(2026, 11, 4, 8, 0, n)).toISOString() as Timestamp });
 
 /** Opens the configured store, migrated, and runs `fn` with it. */
 async function withStore<T>(root: string, fn: (s: Awaited<ReturnType<Plugins["store"]>>) => Promise<T>): Promise<T> {

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { callCapability } from "../src/api/registry.js";
 import { callFeatureTool } from "../src/core/chat-agent-tools.js";
+import type { Timestamp } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { ServerDeps } from "../src/ui/server.js";
@@ -15,9 +16,9 @@ describe("call_feature with day.recent", () => {
   it("answers the stored activity events, newest first, at most the limit", async () => {
     const { store, clock } = await newStore(new FakeClock("2026-12-04T09:00:00.000Z"));
     await store.addActivityEvents([
-      { source: "browser", host: "docs.example.com", url: "https://docs.example.com/a", title: "Design notes", at: "2026-12-04T08:00:00.000Z" },
-      { source: "browser", host: "news.example.com", url: "https://news.example.com/", title: "Morning news", at: "2026-12-04T08:30:00.000Z" },
-      { source: "browser", host: "code.example.com", url: "https://code.example.com/pr/1", title: "Pull request 1", at: "2026-12-04T08:45:00.000Z" },
+      { source: "browser", host: "docs.example.com", url: "https://docs.example.com/a", title: "Design notes", at: "2026-12-04T08:00:00.000Z" as Timestamp },
+      { source: "browser", host: "news.example.com", url: "https://news.example.com/", title: "Morning news", at: "2026-12-04T08:30:00.000Z" as Timestamp },
+      { source: "browser", host: "code.example.com", url: "https://code.example.com/pr/1", title: "Pull request 1", at: "2026-12-04T08:45:00.000Z" as Timestamp },
     ]);
     const d = { store, clock } as unknown as ServerDeps;
     const w = new Withholder(new PatternEgressScanner(async () => []));
