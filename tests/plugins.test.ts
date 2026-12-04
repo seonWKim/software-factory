@@ -15,6 +15,11 @@ import { PLUGIN_ROOT, defaultPlugins, findPluginFiles, PLUGIN_KINDS, PLUGINS_KEY
 import { fakeRepoLookup } from "./helpers/fakes/config.js";
 import { REPO_ROOT, REAL, EXPECTED, DESCRIPTORS, withoutPlugins, pathWithFakeCaffeinate, root, context } from "./plugins/support.js";
 
+// The macOS Computer checks its permissions with osascript when built, and refuses off macOS
+// (src/computer/plugins/macos/macos-build.ts, tested in tests/computer-macos.test.ts). Here, where every descriptor is
+// built on any OS, its build is a fake: nothing runs and no System Settings pane opens.
+vi.mock("../src/computer/plugins/macos/macos-build.js", () => ({ buildMacosComputer: async () => ({}) }));
+
 async function closeIfStore(kind: PluginKind, x: unknown): Promise<void> {
   if (kind === "store") await (x as FactoryStore).close();
 }
