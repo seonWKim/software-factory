@@ -55,11 +55,27 @@ describe("activity.ingest", () => {
     const token = await pair(d);
     const r = await post(d, JSON.stringify({ token, events: EVENTS }));
     expect(r.status).toBe(200);
-    expect(answer(r)).toEqual({ stored: 2, skipped: 1 });
+    expect(answer(r)).toEqual({ stored: 2, skipped: 1, ...LISTS });
     const stored = await store.listActivityEvents(10);
     expect(stored.map((e) => e.host)).toEqual(["b.com", "a.com"]);
     expect(stored.find((e) => e.host === "a.com")).toMatchObject({ source: SOURCE, url: "https://a.com/x", title: "A" });
     expect((await store.listActivitySources()).find((s) => s.source === SOURCE)?.last_event_at).toBe("2026-12-04T10:00:00.000Z");
+  });
+
+  it("answers stored 0 and skipped 0 with the skip and allow lists for a paired token posting no events", async () => {
+    const { store, d } = await setup();
+    const token = await pair(d);
+    const r = await post(d, JSON.stringify({ token, events: [] }));
+    expect(r.status).toBe(200);
+    expect(answer(r)).toEqual({ stored: 0, skipped: 0, skip_hosts: ["mail.example.com"], allow_hosts: [] });
+    expect(await store.listActivityEvents(10)).toEqual([]);
+  });
+
+  it("answers 401 for an unknown token posting no events", async () => {
+    const { d } = await setup();
+    await pair(d);
+    expect((await post(d, JSON.stringify({ token: "not-a-token", events: [] }))).status).toBe(401);
+    expect((await post(d, JSON.stringify({ events: [] }))).status).toBe(401);
   });
 
   it("answers 401 for a missing or unknown token, 403 for a disabled source and 400 for a body that is not JSON; nothing is stored", async () => {
@@ -85,6 +101,7 @@ describe("activity.ingest", () => {
     const { store, d } = await setup(null);
     await store.pairActivitySource(SOURCE, tokenHash("t"));
     expect((await post(d, JSON.stringify({ token: "t", events: EVENTS }))).status).toBe(404);
+    expect((await post(d, JSON.stringify({ token: "t", events: [] }))).status).toBe(404);
     expect((await callWrite(REGISTRY, d, "day.pair", {}, OWNER)).status).toBe(404);
     expect((await callWrite(REGISTRY, d, "day.set-source", { source: SOURCE, enabled: false }, OWNER)).status).toBe(404);
     expect(await store.listActivityEvents(10)).toEqual([]);

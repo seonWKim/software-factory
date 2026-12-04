@@ -92,9 +92,9 @@ export const ACTIVITY: readonly Declared[] = [
   }),
   declare({
     id: "activity.ingest", area: "activity",
-    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
     permission: "source", method: "POST", path: "/api/v1/activity/ingest", input: object({ token: optional(string()), events: array(POSTED) }),
-    output: object({ stored: number(), skipped: number() }),
+    output: object({ stored: number(), skipped: number(), skip_hosts: array(string()), allow_hosts: array(string()) }),
     run: async (c, i) => {
       if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
       if (i.token === undefined || i.token === "") return refuse(401, "A pairing token is required.");
@@ -103,9 +103,10 @@ export const ACTIVITY: readonly Declared[] = [
       if (paired === null) return refuse(401, "The pairing token is not known.");
       if (!paired.enabled) return refuse(403, `The activity source ${paired.source} is turned off.`);
       const { activityPost } = await import("../../activity/record.js");
-      const result = await activityPost(c.d.store, paired.source, await hostLists(c))(i.events);
+      const lists = await hostLists(c);
+      const result = await activityPost(c.d.store, paired.source, lists)(i.events);
       await c.d.store.markActivitySourceEvent(paired.source);
-      return result;
+      return { ...result, ...lists };
     },
   }),
 ];

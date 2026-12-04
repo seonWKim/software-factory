@@ -55,8 +55,8 @@ export type ActivityActorsOutput = { "as_of": string; "retention_days": number; 
 export const activityActors = (input: ActivityActorsInput): Promise<ActivityActorsOutput> => getJson<ActivityActorsOutput>("/api/v1/activity" + query(input));
 
 export type ActivityIngestInput = { "token"?: string; "events": Array<{ "host": string; "at": string; "url"?: string; "title"?: string }> };
-export type ActivityIngestOutput = { "stored": number; "skipped": number };
-/** Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/ingest, permission source) */
+export type ActivityIngestOutput = { "stored": number; "skipped": number; "skip_hosts": Array<string>; "allow_hosts": Array<string> };
+/** Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/ingest, permission source) */
 export const activityIngest = (token: string, input: ActivityIngestInput, signal?: AbortSignal) => postJson<ActivityIngestOutput & { error?: string }>("/api/v1/activity/ingest", token, input, signal);
 
 export type CalendarConnectInput = { "plugin": string; "own_client"?: boolean; "write"?: boolean; "values"?: { [key: string]: unknown } };
