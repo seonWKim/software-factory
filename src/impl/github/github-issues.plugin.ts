@@ -13,5 +13,5 @@ export default definePlugin({
     );
   },
   // `npm run setup`: creates the intake and status labels on the repository.
-  setup: async (c) => (await import("./github-issue-source.js")).setupLabels(c.github, c.repo, c.loaded.config, c.print),
+  setup: async (c) => (await import("./status-labels.js")).setupLabels(c.github, c.repo, c.loaded.config, c.print),
 });

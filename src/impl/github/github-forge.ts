@@ -12,8 +12,8 @@ import { cancelledRun, summedUp } from "./check-summary.js";
 import { forgeAuthRefused, openOrUpdatePr } from "./pull-requests.js";
 import { resolveProject } from "./forge.plugin.js";
 import type { ProjectRef } from "../../core/project.js";
-import { type GhUser, type GitHubIssueSource, type PollContext, githubTime, identity, max } from "./github-issue-source.js";
-
+import type { GitHubIssueSource, PollContext } from "./github-issue-source.js";
+import { type GhUser, githubTime, identity, max } from "./github-wire.js";
 interface GhPull {
   number: number;
   merged_at: string | null;
