@@ -11,7 +11,7 @@ import { cn } from "../lib/cn.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
 import { ChatDecision, ModeBadge } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
-import { AttachImages, ComposerTray, SentImages, pastedImages, useComposerImages, useImageDrop } from "./chat-images.js";
+import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
 import { ChatReply, CopyConversation, EXAMPLES, Elapsed } from "./chat-parts.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
@@ -133,7 +133,12 @@ export function ChatPage() {
     const message = text.trim();
     typed.current = null;
     const editing = chat.editing;
-    void (editing === undefined ? send(message, composer.take()) : send(message, [], editing.id, editing));
+    if (editing !== undefined) {
+      void send(message, [], editing.id, editing);
+      return;
+    }
+    const { images, files } = composer.take();
+    void send(withTextFiles(files, message), images);
   };
 
   /** Edit: your newest message's text in the composer; Send then replaces it and its reply. */
@@ -144,7 +149,7 @@ export function ChatPage() {
   };
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = pastedImages(e);
+    const files = pastedFiles(e);
     if (files.length === 0) return;
     e.preventDefault();
     composer.add(files);

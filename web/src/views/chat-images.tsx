@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Paperclip } from "lucide-react";
+import { Paperclip, X } from "lucide-react";
 import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from "react";
 import { chatImage } from "../api/generated.js";
+import { Button } from "../components/ui/button.js";
 import { ModalPanel } from "../components/ui/dialog.js";
 import { FilePicker } from "../components/ui/file-picker.js";
 import { ImageThumb, type ThumbState } from "../components/ui/image-thumb.js";
@@ -12,9 +13,14 @@ import { base64Of } from "../lib/bytes.js";
 // button), a sent message's images above its text, opened larger in a ModalPanel, and a stored turn's images in the
 // Runners transcript. The server checks every image again (chat.send); these checks only say early what it refuses.
 
-/** The types chat.send takes; the server checks the bytes. */
-const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
-const TYPES = new Set(ACCEPT.split(","));
+/** The image types chat.send takes; the server checks the bytes. */
+const IMAGE_ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
+const TYPES = new Set(IMAGE_ACCEPT.split(","));
+/** Plain-text files, read in the browser and sent as a fenced block in the message's text (design 09-dashboard-chat-composer). */
+const TEXT_EXTENSIONS = [".txt", ".md", ".log", ".json", ".diff"];
+const ACCEPT = [...IMAGE_ACCEPT.split(","), ...TEXT_EXTENSIONS].join(",");
+const MAX_TEXT_BYTES = 100 * 1024;
+const isTextFile = (name: string) => TEXT_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e));
 /** The most images one message takes, and the largest (core/attachments.ts MAX_CHAT_IMAGES, MAX_IMAGE_BYTES). */
 const MAX_IMAGES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -26,7 +32,27 @@ interface Pending {
   state: ThumbState;
   url?: string;
   data?: string;
+  /** Set on a text file's row from the start: it takes no image slot. */
+  textFile?: true;
+  /** A text file's text, once read. */
+  text?: string;
   error?: string;
+}
+
+/** A text file sent with a message: its name and text. */
+export interface SentTextFile {
+  name: string;
+  text: string;
+}
+
+/** The text a message sends for its files: each file's name, then its text in a fence longer than any backtick run in it, then the owner's text. */
+export function withTextFiles(files: readonly SentTextFile[], message: string): string {
+  const blocks = files.map(({ name, text }) => {
+    const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length));
+    const fence = "`".repeat(Math.max(3, longest + 1));
+    return `${name}\n${fence}\n${text}\n${fence}`;
+  });
+  return [...blocks, ...(message === "" ? [] : [message])].join("\n\n");
 }
 
 /** An image sent with a message: its name, its picture (a blob: URL) and its bytes, for Try again. */
@@ -62,12 +88,29 @@ export function useComposerImages() {
     }
   };
 
+  const readText = async (key: number, file: File) => {
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      if (text.includes("\0")) throw new Error("NUL");
+      patch(key, { state: "ready", text });
+    } catch {
+      patch(key, { state: "error", error: t("chat.textUnread", { name: file.name }) });
+    }
+  };
+
   const add = (files: readonly File[]) => {
-    let taken = now.current.filter((i) => i.state !== "error").length;
+    // Only images count toward MAX_IMAGES; text files take no image slot.
+    let taken = now.current.filter((i) => i.state !== "error" && !i.textFile).length;
     const reads: [number, File][] = [];
+    const texts: [number, File][] = [];
     const added = files.map((file): Pending => {
       const key = next.current++;
       const name = file.name || t("chat.imageUnnamed");
+      if (!TYPES.has(file.type) && isTextFile(file.name)) {
+        if (file.size > MAX_TEXT_BYTES) return { key, name, state: "error", error: t("chat.textTooBig", { name }) };
+        texts.push([key, file]);
+        return { key, name, state: "reading", textFile: true };
+      }
       if (!TYPES.has(file.type)) return { key, name, state: "error", error: t("chat.imageType", { name }) };
       if (file.size > MAX_BYTES) return { key, name, state: "error", error: t("chat.imageTooBig", { name }) };
       if (taken >= MAX_IMAGES) return { key, name, state: "error", error: t("chat.imageTooMany", { name, max: MAX_IMAGES }) };
@@ -77,6 +120,7 @@ export function useComposerImages() {
     });
     set([...now.current, ...added]);
     for (const [key, file] of reads) void read(key, file);
+    for (const [key, file] of texts) void readText(key, file);
   };
 
   const remove = (key: number) => {
@@ -85,11 +129,12 @@ export function useComposerImages() {
     set(now.current.filter((i) => i.key !== key));
   };
 
-  /** The read images, in order, for a send; the composer is empty after (their pictures stay, for the sent message). */
-  const take = (): SentImage[] => {
-    const sent = now.current.flatMap((i) => (i.state === "ready" && i.url && i.data ? [{ name: i.name, url: i.url, data: i.data }] : []));
+  /** The read images and text files, in order, for a send; the composer is empty after (the images' pictures stay, for the sent message). */
+  const take = (): { images: SentImage[]; files: SentTextFile[] } => {
+    const images = now.current.flatMap((i) => (i.state === "ready" && i.url && i.data ? [{ name: i.name, url: i.url, data: i.data }] : []));
+    const files = now.current.flatMap((i) => (i.state === "ready" && i.text !== undefined ? [{ name: i.name, text: i.text }] : []));
     set([]);
-    return sent;
+    return { images, files };
   };
 
   const ready = images.filter((i) => i.state === "ready").length;
@@ -99,8 +144,8 @@ export function useComposerImages() {
 
 export type ComposerImages = ReturnType<typeof useComposerImages>;
 
-/** Image files from a paste; empty when the clipboard holds none (then the paste is the text's). */
-export const pastedImages = (e: ClipboardEvent): File[] => [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+/** Files from a paste (images and text files); empty when the clipboard holds none (then the paste is the text's). */
+export const pastedFiles = (e: ClipboardEvent): File[] => [...e.clipboardData.files].filter((f) => f.type.startsWith("image/") || isTextFile(f.name));
 
 /** The drop target's handlers: a drag that carries files marks it (`dragging`), a drop adds them. */
 export function useImageDrop(add: (files: File[]) => void) {
@@ -127,7 +172,7 @@ export function useImageDrop(add: (files: File[]) => void) {
   };
 }
 
-/** The paperclip inside the composer: picks png, jpeg, gif or webp images. */
+/** The paperclip inside the composer: picks png, jpeg, gif or webp images and txt, md, log, json or diff files. */
 export function AttachImages({ add, disabled, className }: { add: (files: File[]) => void; disabled: boolean; className?: string }) {
   return (
     <FilePicker label={t("chat.attach")} accept={ACCEPT} multiple disabled={disabled} onFiles={add} className={className}>
@@ -145,7 +190,16 @@ export function ComposerTray({ images, remove }: Pick<ComposerImages, "images" |
       <ul aria-label={t("chat.imagesToSend")} className="flex flex-wrap gap-3 pt-2 pr-2">
         {images.map((i) => (
           <li key={i.key}>
+            {i.text !== undefined ? (
+              <span data-text-chip className="relative inline-flex max-w-56 items-center rounded-box border border-border bg-surface-2 py-2 pr-4 pl-3 text-sm text-text-1">
+                <span className="truncate" title={i.name}>{i.name}</span>
+                <Button size="sm" variant="secondary" aria-label={t("chat.imageRemove", { name: i.name })} onClick={() => remove(i.key)} className="absolute -top-2 -right-2 size-7 justify-center rounded-pill! px-0 shadow-sm">
+                  <X aria-hidden className="size-3.5" />
+                </Button>
+              </span>
+            ) : (
             <ImageThumb src={i.url} name={i.name} state={i.state} onRemove={() => remove(i.key)} removeLabel={t("chat.imageRemove", { name: i.name })} busyLabel={t("chat.imageReading", { name: i.name })} />
+            )}
           </li>
         ))}
       </ul>
