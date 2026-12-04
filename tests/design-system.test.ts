@@ -500,6 +500,7 @@ const AUTONOMOUS_SURFACES: Record<ScheduleActionKind, string> = {
   check_page: "calendar",
   summary: "calendar",
   suggest: "calendar",
+  automation: "calendar",
 };
 
 describe("autonomous work is visible", () => {

@@ -231,7 +231,7 @@ describe("the schedule step on a routine and its suggestions", () => {
     expect((await h.store.listWorkItems(1000)).length).toBe(items);
     expect(posts).toHaveLength(1);
     expect(posts[0]!.text.split("\n").slice(-2)).toEqual(stepsOfArgs(held.args).map(stepLine));
-    expect(posts[0]!.buttons.map((b) => [b.label, b.input])).toEqual([["Confirm", { id: held.id, answer: "confirm" }], ["Save as task", { id: held.id, answer: "save_task" }], ["Cancel", { id: held.id, answer: "cancel" }]]);
+    expect(posts[0]!.buttons.map((b) => [b.label, b.input])).toEqual([["Confirm", { id: held.id, answer: "confirm" }], ["Save as task", { id: held.id, answer: "save_task" }], ["Save as schedule", { id: held.id, answer: "save_schedule" }], ["Cancel", { id: held.id, answer: "cancel" }]]);
     // A second accept changes nothing and posts nothing more.
     expect(await u.answerSuggestion(s!.id, "accept", OWNER)).toBe("the suggestion is not pending");
     expect(posts).toHaveLength(1);
