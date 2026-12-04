@@ -13,6 +13,7 @@ import { ChatDecision, ModeBadge } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
 import { ChatReply, CopyConversation, EXAMPLES, Elapsed } from "./chat-parts.js";
+import { ChatSuggestionsCard } from "./chat-suggestions-card.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
 // it. It reads and writes through the generated typed client (web/src/api/generated.ts) only.
@@ -265,6 +266,8 @@ export function ChatPage() {
                     stopped={m.stopped}
                     {...(at === chat.said.length - 1 && !m.partial && mineBefore(at) !== undefined && { regenerate: { onClick: () => regenerate(at), disabled: chat.pending !== undefined } })}
                   />
+                  {/* The suggestions the turn read, under its reply: answered from their own rows, never by a chat turn. */}
+                  {m.suggestions && <ChatSuggestionsCard rows={m.suggestions} token={token ?? null} />}
                 </li>
                 {m.partial && !(chat.said[at + 1] as { partial?: true } | undefined)?.partial && keptSend(at) !== undefined && errorRow(keptSend(at)!)}
               </Fragment>
