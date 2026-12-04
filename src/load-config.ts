@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
   type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig, uiCheckConfig, uiCheckSentence, coordinationConfig,
-  mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
+  activityConfig, mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
 } from "./core/config.js";
 import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./core/project.js";
 import { pathCompanionsConfig } from "./core/companions.js";
@@ -122,6 +122,7 @@ export interface FileConfig {
   /** Deprecated (design 08-retention): `retention.raw_records_days` when that is absent, with a warning. Positive integer. */
   inbox_retention_days?: number;
   retention?: { outbox_days?: unknown; commands_days?: unknown; records_days?: unknown; raw_records_days?: unknown }; // design 08-retention; absent: 30, 30, 90, 7
+  activity?: { retention_days?: unknown; skip_hosts?: unknown; allow_hosts?: unknown }; // design 08-activity; absent: ACTIVITY_DEFAULTS (30 days, no host lists)
   /** Outbound (RFC 0015 §15.1): `batching` per destination kind. Absent: `auto` everywhere. */
   outbound?: { batching?: unknown };
   /** The merge queue (RFC 0015 §7): `depth`, the speculative depth (absent: 1); `push_base`, the local forge's base push (absent: off). */
@@ -416,6 +417,7 @@ export async function loadConfig(
     ...alarmConfig(file),
     agent_stop_checks: agentStopChecks(file),
     ...retention, // the retention block, inbox_retention_days as its fallback (design 08-retention)
+    ...(file.activity === undefined ? {} : { activity: activityConfig(file.activity) }), // design 08-activity
     outbound_batching: batchingPolicies(file.outbound?.batching),
     merge_queue_depth: mergeQueueDepth(file), merge_queue_push_base: mergeQueuePushBase(file.merge_queue),
     ...(file.hooks === undefined ? {} : { hooks: hookNames(file.hooks) }),

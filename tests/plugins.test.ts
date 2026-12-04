@@ -100,6 +100,8 @@ const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   schedule_action: {},
   // Optional (design 06-measurement): leaving plugins.eval_source out selects no source, as `none` does.
   eval_source: {},
+  // Optional with no plugin yet (design 08-activity): leaving plugins.activity_source out selects no source.
+  activity_source: {},
 };
 
 /** Every descriptor file under src/impl with what it exports, loaded the way the registry loads them. */
@@ -210,7 +212,7 @@ describe("plugin registry: defaults", () => {
       // The calendar list defaults to [] (no source), so nothing is built for it.
       if (kind === "calendar") continue;
       // No schedule action is a default: none is selected, so nothing is built for it.
-      if (kind === "schedule_action" || kind === "eval_source") {
+      if (kind === "schedule_action" || kind === "eval_source" || kind === "activity_source") {
         expect(loaded.plugins[kind]).toBeUndefined();
         continue;
       }
