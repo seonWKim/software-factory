@@ -502,7 +502,7 @@
     "/api/v1/automation/{id}/run": {
       "post": {
         "operationId": "automation.run",
-        "summary": "Answer an accepted suggestion's confirm card (id: its held write): confirm runs exactly its stored steps, in order, in a step browser on a new throwaway profile, each through the browse guards and the egress scanner, and posts the result once to the owner's chat with the end page's screenshot (done, or stopped at step N with the reason); a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. save_task saves the steps as one task (tasks.create); cancel runs nothing. 404 for an unknown id, 409 when already answered or when no step browser is selected (plugins.step_browser), 503 with no acting user.",
+        "summary": "Answer an accepted suggestion's confirm card (id: its held write): confirm runs exactly its stored steps, in order, in a step browser on a new throwaway profile, each through the browse guards and the egress scanner, and posts the result once to the owner's chat with the end page's screenshot (done, or stopped at step N with the reason); a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. save_task saves the steps as one task (tasks.create); save_schedule stores one schedule (ID automation-<id>, daily at 09:00 in the machine's zone) whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered or when no step browser is selected (plugins.step_browser), 503 with no acting user.",
         "tags": [
           "automation"
         ],
@@ -529,6 +529,7 @@
                     "enum": [
                       "confirm",
                       "save_task",
+                      "save_schedule",
                       "cancel"
                     ]
                   },
@@ -573,6 +574,7 @@
                       "enum": [
                         "cancelled",
                         "saved",
+                        "scheduled",
                         "needs_values",
                         "done",
                         "stopped"
@@ -594,6 +596,9 @@
                       }
                     },
                     "task_id": {
+                      "type": "string"
+                    },
+                    "schedule_id": {
                       "type": "string"
                     },
                     "posted": {

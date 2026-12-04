@@ -2,7 +2,7 @@
 // capability in src/api/capabilities/automation.ts, on a held write (`automation run`) that stores an accepted
 // suggestion's recorded steps. Nothing runs before Confirm; Confirm runs exactly the stored steps in a new throwaway
 // profile through the browse guards and the egress scanner, and posts the result once with the end page's screenshot;
-// Save as task saves one task (tasks.create) whose body holds the steps; with no step browser selected, Confirm stops.
+// Save as task saves one task (tasks.create) whose body holds the steps (Save as schedule: tests/automation-schedule.test.ts); with no step browser selected, Confirm stops.
 
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,13 +60,14 @@ async function harness(steps: readonly AutomationStep[] = STEPS, browser: FakeSt
 const MONTH = [{ step: 2, value: "November" }];
 
 describe("automation.run: one capability in src/api/capabilities/automation.ts", () => {
-  it("is declared there once, an owner POST, and the confirm card's three buttons call it", () => {
+  it("is declared there once, an owner POST, and the confirm card's four buttons call it", () => {
     expect(AUTOMATION.map((c) => c.id)).toEqual([AUTOMATION_CAPABILITY]);
     expect(REGISTRY.capabilities.filter((c) => c.id === AUTOMATION_CAPABILITY).map((c) => [c.method, c.path, c.permission])).toEqual([["POST", "/api/v1/automation/:id/run", "owner"]]);
     const card = confirmCard({ id: "hw_1", args: STEPS.map((s) => JSON.stringify(s)) }, "Download the invoice");
     expect(card.buttons.map((b) => [b.label, b.capability, b.input])).toEqual([
       ["Confirm", AUTOMATION_CAPABILITY, { id: "hw_1", answer: "confirm" }],
       ["Save as task", AUTOMATION_CAPABILITY, { id: "hw_1", answer: "save_task" }],
+      ["Save as schedule", AUTOMATION_CAPABILITY, { id: "hw_1", answer: "save_schedule" }],
       ["Cancel", AUTOMATION_CAPABILITY, { id: "hw_1", answer: "cancel" }],
     ]);
     expect(card.text.split("\n").slice(-STEPS.length)).toEqual(STEPS.map(stepLine));
