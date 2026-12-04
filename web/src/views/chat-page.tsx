@@ -155,6 +155,13 @@ export function ChatPage() {
     m.who === "you" && at === chat.said.findLastIndex((x) => x.who === "you") && m.text !== "" && !m.images && chat.pending === undefined;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Escape stops a pending answer, as the Stop button does; an IME's Escape only cancels the composition.
+    if (e.key === "Escape") {
+      if (chat.pending === undefined || e.nativeEvent.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      stop();
+      return;
+    }
     // ArrowUp in an empty composer (no text, no images) edits your newest message, as the pencil does.
     if (e.key === "ArrowUp" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && text === "" && composer.images.length === 0) {
       const at = chat.said.findLastIndex((m) => m.who === "you");
