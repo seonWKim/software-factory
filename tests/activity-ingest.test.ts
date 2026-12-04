@@ -197,3 +197,73 @@ describe("day.pair, day.sources and day.set-source", () => {
     expect((await callWrite(REGISTRY, d, "day.set-source", { source: "nobody", enabled: true }, OWNER)).status).toBe(404);
   });
 });
+
+// activity.steps (design 08-activity, phase 1 of 3 of local-task-tk_b2536a3e): a paired source's page steps, only
+// the step fields, stored only on a host the owner opted in (activity.steps_hosts) and not on the skip list.
+describe("activity.steps", () => {
+  const STEP = { url: "https://docs.example.com/form", at: "2026-12-04T09:00:00.000Z", action: "click", role: "button", name: "Save", order: 0 };
+  const steps = (d: ServerDeps, body: unknown) => callWrite(REGISTRY, d, "activity.steps", body, OWNER);
+  async function optedIn(hosts: string[]) {
+    const s = await setup();
+    await s.store.setSettingOverride({ key: "activity.steps_hosts", project: "", value: JSON.stringify(hosts), actor: OWNER });
+    return { ...s, token: await pair(s.d) };
+  }
+
+  it("is the declared capability at POST /api/v1/activity/steps with permission source", () => {
+    expect(ACTIVITY.find((c) => c.id === "activity.steps")).toMatchObject({ method: "POST", permission: "source", path: "/api/v1/activity/steps", area: "activity" });
+    expect(REGISTRY.capabilities.map((c) => c.id)).toContain("activity.steps");
+  });
+
+  it("stores the step fields of each step on an opted-in host or a subdomain of one, and drops the rest", async () => {
+    const { store, d, token } = await optedIn(["example.com"]);
+    const r = await steps(d, { token, steps: [
+      STEP,
+      { ...STEP, url: "https://other.test/a", order: 1 },
+      { ...STEP, action: "input", role: "textbox", name: "Email", order: 2 },
+      { ...STEP, url: "not a url", order: 3 },
+    ] });
+    expect(r).toMatchObject({ status: 200, value: { stored: 2, skipped: 2 } });
+    const stored = await store.listFlowSteps(10);
+    expect(stored.map((s) => s.name)).toEqual(["Email", "Save"]);
+    expect(stored[1]).toMatchObject({ source: SOURCE, url: STEP.url, at: STEP.at, action: "click", role: "button", name: "Save", order: 0 });
+  });
+
+  it("drops every step while no host is opted in (the default)", async () => {
+    const { store, d } = await setup();
+    const token = await pair(d);
+    expect(await steps(d, { token, steps: [STEP] })).toMatchObject({ status: 200, value: { stored: 0, skipped: 1 } });
+    expect(await store.listFlowSteps(10)).toEqual([]);
+  });
+
+  it("drops a step on a skip-list host even when its host is opted in", async () => {
+    const { store, d, token } = await optedIn(["mail.example.com", "docs.example.com"]);
+    const r = await steps(d, { token, steps: [{ ...STEP, url: "https://mail.example.com/inbox" }, { ...STEP, order: 1 }] });
+    expect(r).toMatchObject({ status: 200, value: { stored: 1, skipped: 1 } });
+    expect((await store.listFlowSteps(10)).map((s) => s.url)).toEqual([STEP.url]);
+  });
+
+  it("cuts a control name longer than 80 characters to 80 before it is stored", async () => {
+    const { store, d, token } = await optedIn(["docs.example.com"]);
+    expect((await steps(d, { token, steps: [{ ...STEP, name: "n".repeat(120) }] })).status).toBe(200);
+    expect((await store.listFlowSteps(1))[0]!.name).toBe("n".repeat(80));
+  });
+
+  it("answers 400 for another action, any other field (such as typed text) or a negative order, storing nothing", async () => {
+    const { store, d, token } = await optedIn(["docs.example.com"]);
+    for (const bad of [{ ...STEP, action: "scroll" }, { ...STEP, value: "typed secret" }, { ...STEP, text: "typed" }, { ...STEP, order: -1 }]) {
+      expect((await steps(d, { token, steps: [bad] })).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await steps(d, { token, steps: [STEP], extra: true })).status).toBe(400);
+    expect(await store.listFlowSteps(10)).toEqual([]);
+  });
+
+  it("answers 401 for a missing or unknown token, 403 for a source turned off, 404 with no source configured", async () => {
+    const { d, token } = await optedIn(["docs.example.com"]);
+    expect((await steps(d, { steps: [STEP] })).status).toBe(401);
+    expect((await steps(d, { token: "not-a-token", steps: [STEP] })).status).toBe(401);
+    await callWrite(REGISTRY, d, "day.set-source", { source: SOURCE, enabled: false }, OWNER);
+    expect((await steps(d, { token, steps: [STEP] })).status).toBe(403);
+    const { d: none } = await setup(null);
+    expect((await steps(none, { token, steps: [STEP] })).status).toBe(404);
+  });
+});
