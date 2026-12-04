@@ -1,0 +1,3 @@
+## History
+
+- Until 2026-12-05 (phase 2 of local-task-tk_8d565a24): the OS extension path read "A macOS plugin adds a descriptor under `src/impl/computer/` that takes screenshots with `screencapture` and acts by synthetic input (owner answer 1; Accessibility lookup later), passes the shared contract on a real desktop in its own test, and on the first macOS permission refusal opens System Settings at the right pane and names it in the refusal (owner answer 4)." Replaced by the `macos` plugin decision in 05-computer-use: the descriptor sits under `src/computer/plugins/macos/`, its test runs the contract over a fake exec (the real desktop is `scripts/computer-check.mjs`), and a missing permission refuses each action instead of the build, so the factory still starts.
