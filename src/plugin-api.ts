@@ -75,7 +75,7 @@ export interface Instances {
   activity_source: ActivitySource;
   /** The owner's desktop the computer.run loop acts on (docs/plugins/computer.md, design 05-computer-use); optional, no default. */
   computer: Computer;
-  /** Plays back an accepted suggestion's recorded steps on a throwaway profile (docs/plugins/step-browser.md, design 08-schedules-actions); optional, no default. */
+  /** Plays back an accepted suggestion's checked steps in the owner's own Chrome (docs/plugins/step-browser.md, design 08-schedules-actions); optional, no default. */
   step_browser: StepBrowser;
 }
 
