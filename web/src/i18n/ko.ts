@@ -1,0 +1,30 @@
+import type { Catalog } from "./index.js";
+
+// Korean text. A partial catalog: a key it lacks shows in English (index.ts t()). It holds the Suggestions page so far.
+export const ko: Partial<Catalog> = {
+  "page.suggestions": "제안",
+  "suggestions.intro": "팩토리가 하루를 보며 알아차린 것을 제안합니다. 각 제안을 수락하거나 거절하세요. 답하기 전에는 아무것도 바뀌지 않습니다.",
+  "suggestions.new": "새 제안",
+  "suggestions.answered": "답한 제안",
+  "suggestions.empty": "아직 제안이 없습니다",
+  "suggestions.emptyHelp": "제안은 팩토리가 보는 하루의 기록에서 나옵니다. 활동 소스를 켜려면 다음을 여세요:",
+  "suggestions.settingsLink": "설정 → 내 하루",
+  "suggestions.kind.automate": "자동화",
+  "suggestions.kind.feedback": "피드백",
+  "suggestions.kind.link": "링크",
+  "suggestions.state.accepted": "수락함",
+  "suggestions.state.dismissed": "거절함",
+  "suggestions.evidence": "팩토리가 이렇게 제안하는 이유",
+  "suggestions.accept": "수락",
+  "suggestions.dismiss": "거절",
+  "suggestions.acceptFor": "수락: {title}",
+  "suggestions.dismissFor": "거절: {title}",
+  "suggestions.dismissTitle": "거절: {title}",
+  "suggestions.dismissConsequence": "이 제안을 거절한 것으로 닫습니다. 되돌릴 수 없습니다.",
+  "suggestions.reasonLabel": "이유 (선택)",
+  "suggestions.reasonHelp": "맞지 않는 이유입니다. 답과 함께 저장됩니다.",
+  "suggestions.reasonSaid": "내가 적은 이유: {reason}",
+  "suggestions.answeredAlready": "이미 답한 제안입니다. 처음 답이 그대로 남습니다.",
+  "suggestions.failed": "답을 보내지 못했습니다: {error}",
+  "suggestions.noAnswer": "여기서는 소유자만 답할 수 있습니다.",
+};

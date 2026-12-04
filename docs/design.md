@@ -84,25 +84,26 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 ## 9. Status page
 - [09-status-page.md](design/09-status-page.md): status page.
 - [09-health.md](design/09-health.md): Health panel.
-- [09-dashboard-app.md](design/09-dashboard-app.md): dashboard index.
-- [09-dashboard-shell.md](design/09-dashboard-shell.md): sidebar, top bar.
-- [09-dashboard-components.md](design/09-dashboard-components.md): shared pieces.
+- [app](design/09-dashboard-app.md): dashboard index.
+- [shell](design/09-dashboard-shell.md): sidebar, top bar.
+- [components](design/09-dashboard-components.md): shared pieces.
 - [search](design/09-dashboard-search.md): `⌘K` search.
-- [09-dashboard-api.md](design/09-dashboard-api.md): API, serving.
+- [api](design/09-dashboard-api.md): API, serving.
 - [09-api-registry.md](design/09-api-registry.md): capabilities, OpenAPI.
 - [activity page](design/09-dashboard-activity.md): Activity page.
 - [my day](design/09-my-day.md): extension.
 - [runners](design/09-dashboard-runners.md): Runners page.
-- [09-dashboard-chat.md](design/09-dashboard-chat.md): Chat page.
+- [chat](design/09-dashboard-chat.md): Chat page.
 - [chat composer](design/09-dashboard-chat-composer.md): composer, images, Stop.
 - [chat replies](design/09-dashboard-chat-replies.md): reply markdown, Copy, Regenerate.
 - [chat decision](design/09-dashboard-chat-decision.md): Needs-you decision, permission mode.
-- [09-dashboard-chat-card.md](design/09-dashboard-chat-card.md): Runners Chat Card.
-- [09-dashboard-tasks.md](design/09-dashboard-tasks.md): Tasks list, row.
-- [09-dashboard-tasks-needs.md](design/09-dashboard-tasks-needs.md): Needs you.
+- [chat-card](design/09-dashboard-chat-card.md): Runners Chat Card.
+- [tasks](design/09-dashboard-tasks.md): Tasks list, row.
+- [tasks-needs](design/09-dashboard-tasks-needs.md): Needs you.
 - [09-dashboard-tasks-quick-add.md](design/09-dashboard-tasks-quick-add.md): Quick add.
 - [09-dashboard-tasks-calendar.md](design/09-dashboard-tasks-calendar.md): Calendar page.
 - [09-dashboard-schedules.md](design/09-dashboard-schedules.md): Schedules page.
+- [suggestions](design/09-dashboard-suggestions.md): Suggestions page.
 - [09-dashboard-tasks-projects.md](design/09-dashboard-tasks-projects.md): Projects.
 - [09-dashboard-rules.md](design/09-dashboard-rules.md): Rules page.
 - [09-dashboard-rules-waiting.md](design/09-dashboard-rules-waiting.md): waiting rows.
