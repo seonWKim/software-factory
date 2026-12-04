@@ -260,7 +260,7 @@
     "/api/v1/activity/ingest": {
       "post": {
         "operationId": "activity.ingest",
-        "summary": "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "summary": "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, the skip and allow host lists, and the hosts opted in for steps (activity.steps_hosts), so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
         "tags": [
           "activity"
         ],
@@ -345,13 +345,20 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "steps_hosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
                     "stored",
                     "skipped",
                     "skip_hosts",
-                    "allow_hosts"
+                    "allow_hosts",
+                    "steps_hosts"
                   ],
                   "additionalProperties": false
                 }
