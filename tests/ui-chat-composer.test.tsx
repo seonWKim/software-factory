@@ -239,7 +239,7 @@ describe("Escape in the composer", () => {
     expect(fireEvent.keyDown(box, { key: "Escape" })).toBe(false);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(), SLOW);
     expect(screen.getByText("Half an answer")).toBeTruthy();
-    expect(screen.queryByText(/^Stopped\./)).toBeNull();
+    expect(screen.getByText("Stopped. The full answer may still be saved in the session.")).toBeTruthy();
   });
 
   it("with nothing pending leaves the composer's text alone and sends nothing", async () => {

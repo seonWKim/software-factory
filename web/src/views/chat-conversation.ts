@@ -12,7 +12,7 @@ import { withheldNote } from "./chat-parts.js";
  * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
  * A `partial` reply is the text that had streamed when a send broke or ended without an answer; that send's error row sits beneath it.
  */
-export type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true } | { id: number; who: "chat"; text: string; note?: string; partial?: true };
+export type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true } | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -159,12 +159,13 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
     }
   };
 
-  /** Stop: abort the request and end the wait at once. The text that arrived stays as the reply, or the Stopped line when none did; the server's turn runs on and nothing later is shown. */
+  /** Stop: abort the request and end the wait at once. The text that arrived stays as the reply, marked `stopped` so the page shows a note under it, or the Stopped line when none did; the server's turn runs on and nothing later is shown. */
   const stop = () => {
     const pending = client.getQueryData<Conversation>(KEY)?.pending;
     if (!pending) return;
     pending.controller.abort();
-    update((c) => ({ ...c, pending: undefined, said: [...c.said, { id: Date.now() + 0.25, who: "chat", text: pending.text === "" ? t("chat.stopped") : pending.text }] }));
+    const entry: Said = pending.text === "" ? { id: Date.now() + 0.25, who: "chat", text: t("chat.stopped") } : { id: Date.now() + 0.25, who: "chat", text: pending.text, stopped: true };
+    update((c) => ({ ...c, pending: undefined, said: [...c.said, entry] }));
   };
 
   /** Your message whose turn the entry at `at` belongs to: the one before it, past any kept replies of its failed sends. */
