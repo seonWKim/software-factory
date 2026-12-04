@@ -291,7 +291,7 @@ export async function build(
     config,
     log: new ConsoleLogger(clock, "controller"),
     scanner,
-    llm,
+    llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, // a confirmed `computer run`'s desktop and computer.banks, built once, as buildUiParts does (design 05-computer-use)
     calendar: calendars.feeds, // synced every 5 minutes (design 02-tasks); [] unless the `calendar` setting lists some
     ...(schedule_action ? { schedule_action } : {}), // absent: the schedule unit claims nothing
     network_probe, bus, ticks, tacit, // tacit: the owner's ledger (#570), whose capture CLI outbound runs; no agent run gets it
