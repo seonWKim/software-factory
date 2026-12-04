@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { ConfigKeyError, STORE_KEYS, TOP_LEVEL_KEYS, closestKey, configFailLines, editDistance } from "../src/config-keys.js";
 import { REAL, SQLITE, loadError, root } from "./helpers/config-keys-fixture.js";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("config keys: unknown keys fail at load", () => {
   it("an unknown top-level key fails before the env, dials and other checks, naming the key and the valid keys", async () => {

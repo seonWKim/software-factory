@@ -67,4 +67,3 @@ describe("skill improvement keys (design 07-self-improvement)", () => {
     expect(err.message).toContain("skill_folders");
   });
 });
-

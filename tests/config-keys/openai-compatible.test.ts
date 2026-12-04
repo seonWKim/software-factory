@@ -71,4 +71,3 @@ describe("config keys: openai_compatible", () => {
     expect(err.message).toContain("openai_compatible.models");
   });
 });
-

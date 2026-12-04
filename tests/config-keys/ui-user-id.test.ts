@@ -71,4 +71,3 @@ describe("config keys: ui.user_id (issue #227)", () => {
     }
   });
 });
-

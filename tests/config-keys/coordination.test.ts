@@ -88,4 +88,3 @@ describe("config keys: path_companions (design 04-triage.md)", () => {
     expect(err.message).not.toContain("path_companions[0]");
   });
 });
-

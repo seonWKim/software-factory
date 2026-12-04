@@ -54,6 +54,7 @@ describe("config keys: unknown keys fail at load", () => {
     expect(npm.config.repo.test_selection).toEqual(test_selection);
   });
 });
+
 describe("repo.check_tz (design §4, the merge check's time zone)", () => {
   const REPO = REAL.repo as Record<string, unknown>;
   const withTz = (value: unknown) => ({ ...SQLITE, repo: { ...REPO, check_tz: value } });
