@@ -1,0 +1,136 @@
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import dayCommand from "../src/cli/handlers/day/day.command.js";
+import type { Loaded } from "../src/compose.js";
+import type { NewActivityEvent } from "../src/interfaces/factory-store.js";
+import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { loadConfig } from "../src/load-config.js";
+import { Plugins } from "../src/plugin-set.js";
+
+// `factory day recent|clear` (design 08-activity): the owner's stored activity events, listed and cleared through the
+// declared capabilities day.recent and day.clear only, in process, over a code root with the checked-in config on SQLite.
+
+const REPO_ROOT = join(import.meta.dirname, "..");
+const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
+const SOURCE = join(REPO_ROOT, "src", "cli", "handlers", "day", "day.command.ts");
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+/** A code root with the checked-in config on SQLite and its state dir under it. */
+function codeRoot(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-day-code-")));
+  for (const p of ["triage", "implement", "review"]) write(join(root, "prompts", `${p}.md`), `${p} base\n`);
+  const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt" };
+  write(join(root, "factory.config.json"), JSON.stringify(file));
+  write(join(root, "secrets", ".env"), "GITHUB_TOKEN=gh\n");
+  vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(root, "secrets", ".env"));
+  return root;
+}
+
+const event = (n: number): NewActivityEvent =>
+  ({ source: "browser", host: `h${n}.example.com`, url: `https://h${n}.example.com/`, title: `Page ${n}`, at: new Date(Date.UTC(2026, 11, 4, 8, 0, n)).toISOString() });
+
+/** Opens the configured store, migrated, and runs `fn` with it. */
+async function withStore<T>(root: string, fn: (s: Awaited<ReturnType<Plugins["store"]>>) => Promise<T>): Promise<T> {
+  mkdirSync(join(root, "state", "db"), { recursive: true });
+  const p = new Plugins(await loadConfig(root));
+  const store = await p.store(await p.secrets(), new FakeClock());
+  try {
+    await store.migrate();
+    return await fn(store);
+  } finally {
+    await store.close();
+  }
+}
+
+/** Runs the command; returns its exit code, its stdout and stderr lines and how many times it loaded the config. */
+async function run(args: string[], root: string): Promise<{ code: number; out: string[]; err: string[]; loads: number }> {
+  const out: string[] = [];
+  const err: string[] = [];
+  let loads = 0;
+  vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => void out.push(a.join(" ")));
+  vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void err.push(a.join(" ")));
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    const load = (): Promise<Loaded> => (loads++, loadConfig(root));
+    const code = await dayCommand.run(args, { name: "day", usage: "", load });
+    return { code, out, err, loads };
+  } finally {
+    vi.mocked(console.log).mockRestore();
+    vi.mocked(console.error).mockRestore();
+    vi.mocked(console.warn).mockRestore();
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("factory day recent", () => {
+  it("lists the stored events newest first, one line each with the time, the host and the title, at most --limit", async () => {
+    const root = codeRoot();
+    await withStore(root, (s) => s.addActivityEvents([event(1), event(3), event(2)]));
+    const all = await run(["recent"], root);
+    expect(all.code).toBe(0);
+    expect(all.out).toEqual([3, 2, 1].map((n) => `${event(n).at}  h${n}.example.com  Page ${n}`));
+    const two = await run(["recent", "--limit", "2"], root);
+    expect(two.code).toBe(0);
+    expect(two.out).toEqual([3, 2].map((n) => `${event(n).at}  h${n}.example.com  Page ${n}`));
+  });
+
+  it("lists at most 100 events by default", async () => {
+    const root = codeRoot();
+    await withStore(root, (s) => s.addActivityEvents(Array.from({ length: 105 }, (_, n) => event(n))));
+    const r = await run(["recent"], root);
+    expect(r.code).toBe(0);
+    expect(r.out).toHaveLength(100);
+    expect(r.out[0]).toContain("h104.example.com");
+  });
+
+  it("says so when no event is stored", async () => {
+    const r = await run(["recent"], codeRoot());
+    expect(r.code).toBe(0);
+    expect(r.out).toEqual(["no activity events stored"]);
+  });
+
+  it("prints usage and exits 1 without calling a capability for a bad --limit or any other argument", async () => {
+    const root = codeRoot();
+    for (const args of [["recent", "--limit", "0"], ["recent", "--limit", "1001"], ["recent", "--limit", "2.5"], ["recent", "--limit", "x"], ["recent", "--limit"], ["recent", "extra"], ["recent", "--limit", "5", "x"], ["clear", "now"], ["nope"], []]) {
+      const r = await run(args, root);
+      expect(r.code, args.join(" ")).toBe(1);
+      expect(r.err.join("\n")).toContain("usage: npm run factory -- day recent [--limit N]");
+      expect(r.loads, args.join(" ")).toBe(0);
+    }
+    const ok = await run(["recent", "--limit", "1000"], root);
+    expect(ok.code).toBe(0);
+  });
+});
+
+describe("factory day clear", () => {
+  it("deletes every stored event and prints how many it deleted", async () => {
+    const root = codeRoot();
+    await withStore(root, (s) => s.addActivityEvents([event(1), event(2), event(3)]));
+    const r = await run(["clear"], root);
+    expect(r.code).toBe(0);
+    expect(r.out).toEqual(["cleared 3 activity events"]);
+    expect(await withStore(root, (s) => s.listActivityEvents(10))).toEqual([]);
+  });
+});
+
+describe("factory day", () => {
+  it("is a command named day, whose code calls only day.recent and day.clear through the registry and never the store", async () => {
+    const { loadCommands } = await import("../src/cli/index.js");
+    expect((await loadCommands()).has("day")).toBe(true);
+    const src = readFileSync(SOURCE, "utf8");
+    expect([...new Set(src.match(/"[a-z_]+\.[a-z_-]+"/g))].sort()).toEqual(['"day.clear"', '"day.recent"']);
+    expect(src).toMatch(/callCapability\(REGISTRY/);
+    expect(src).toMatch(/registryWrite\(REGISTRY/);
+    expect(src).not.toMatch(/ActivityEvents|withStore|openStore|\.store\b/);
+  });
+});
