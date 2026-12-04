@@ -57,8 +57,8 @@ export default definePlugin({
   kind: "forge",
   name: "github",
   create: async (ctx) => {
-    const [{ GitHubIssueSource, githubHistorySince }, { GitHubForge }, { LiveIntakeLabel }] = await Promise.all([
-      import("./github-issue-source.js"), import("./github-forge.js"), import("./intake-label.js"),
+    const [{ GitHubIssueSource }, { githubHistorySince }, { GitHubForge }, { LiveIntakeLabel }] = await Promise.all([
+      import("./github-issue-source.js"), import("./github-wire.js"), import("./github-forge.js"), import("./intake-label.js"),
     ]);
     const c = ctx as GitHubForgeContext;
     const cfg = c.loaded.config;

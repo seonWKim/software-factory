@@ -13,7 +13,7 @@ import { type LoadedConfig, readOnlyOverlaps } from "./core/config.js";
 import { describeSettings, resolveSettings, settingsFor } from "./core/settings.js";
 import { llmCheckFromPlugins } from "./llm-check.js";
 import { GitHubError } from "./impl/github/github-client.js";
-import { prFlagLabels, statusLabels } from "./impl/github/github-issue-source.js";
+import { prFlagLabels, statusLabels } from "./impl/github/status-labels.js";
 import { baseEnv, runProcess } from "./impl/process/run-process.js";
 import { SANDBOX_LINES, type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";

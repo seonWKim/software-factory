@@ -3,13 +3,11 @@ import { type CommandPr, githubCommand, githubCommentKey, syncedCommand } from "
 import { parseComment } from "../../core/commands.js";
 import { type DependencyLink, type DependencySource, parseDependsOn } from "../../core/coordination.js";
 import { MERGE_COMMAND } from "../../core/local-merge.js";
-import { incompleteLabel } from "../../core/pr-body.js";
 import { workItemIdFromBranch } from "../../core/policy.js";
 import { type ListedReaction, REACTION_WINDOW_MS, changeComments, newReactionEvents } from "../../core/reaction-verdict.js";
-import { WORK_STATUSES, type WorkStatus } from "../../core/status-label.js";
+import type { WorkStatus } from "../../core/status-label.js";
 import type { Logger } from "../../core/log.js";
 import type { DependencyState, SourceRef, WorkItemId } from "../../core/types.js";
-import type { ExternalIdentity } from "../../interfaces/auth-provider.js";
 import type { Clock } from "../../interfaces/clock.js";
 import { type FactoryStore, type NewCliCommand, labelTarget } from "../../interfaces/factory-store.js";
 import type {
@@ -18,55 +16,16 @@ import type {
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
 import { DEFAULT_STATUS_LABEL_PREFIX } from "../../interfaces/forge.js";
 import { GitHubError, type RepoRef, issueNumberFromSourceId } from "./github-client.js";
+import {
+  type GhComment, type GhCommit, type GhIssue, type GhIssueFull, type GhIssueRef, type GhLinkedIssue, type GhPullHead,
+  closeReason, identity, max, repoOf,
+} from "./github-wire.js";
 import { type LiveIntakeLabel, labelOf } from "./intake-label.js";
+import { ensureLabel, statusLabels } from "./status-labels.js";
 
-export interface GhUser {
-  id: number;
-  login: string;
-  type: string;
-}
-interface GhIssue {
-  number: number;
-  title: string;
-  body: string | null;
-  user: GhUser;
-  updated_at: string;
-  pull_request?: unknown;
-}
-/** An issue as the sub-issue calls need it: `id` (not the number) is what the sub-issues API takes. */
-interface GhIssueRef {
-  id: number;
-  number: number;
-  body?: string | null;
-  pull_request?: unknown;
-}
 /** Whether an issue (not a PR) carries `marker` in its body. */
 function carries(marker: string): (i: GhIssueRef) => boolean {
   return (i) => !i.pull_request && (i.body ?? "").includes(marker);
-}
-interface GhIssueFull extends GhIssue {
-  /** Only on the single-issue endpoint. Null when GitHub does not know who closed it. */
-  closed_by: GhUser | null;
-  /** completed, not_planned, reopened, duplicate, ... ; null when GitHub has none. */
-  state_reason?: string | null;
-}
-/** An issue as the sub-issue and dependency lists return it. */
-interface GhLinkedIssue {
-  number: number;
-  /** `https://api.github.com/repos/<owner>/<name>`: the linked issue may live in another repository. */
-  repository_url?: string;
-  state?: string;
-  state_reason?: string | null;
-  pull_request?: { merged_at?: string | null } | null;
-}
-interface GhComment {
-  id: number;
-  issue_url: string;
-  /** `.../pull/<n>#issuecomment-<id>` for a comment on a PR's conversation, `.../issues/<n>#...` on an issue. */
-  html_url?: string;
-  body: string;
-  user: GhUser;
-  updated_at: string;
 }
 /** A new comment as the poll read it: its command inbox row (null for a plain comment) and PR context. */
 interface ReadComment {
@@ -74,15 +33,6 @@ interface ReadComment {
   source: SourceRef;
   command: NewCliCommand | null;
   pr: CommandPr | null;
-}
-/** A PR as the comment commands need it: its number and head branch. */
-interface GhPullHead {
-  number: number;
-  head: { ref: string };
-}
-interface GhCommit {
-  sha: string;
-  commit: { message: string; committer: { date: string } | null };
 }
 
 /**
@@ -128,44 +78,6 @@ export interface PollContext {
   log: Logger;
 }
 
-/**
- * The status labels: name suffix, colour and description. The one place they are defined; setup creates
- * them, doctor checks them, setStatus creates any that is missing. Names are the configured prefix + suffix.
- */
-const STATUS_LABELS: Record<WorkStatus, { suffix: string; color: string; description: string }> = {
-  triaging: { suffix: "triaging", color: "c5def5", description: "Factory: triage agent is writing the spec" },
-  needs_approval: { suffix: "needs approval", color: "fbca04", description: "Factory: spec waits for /approve or /reject" },
-  implementing: { suffix: "implementing", color: "1d76db", description: "Factory: implementer agent is working" },
-  in_review: { suffix: "in review", color: "5319e7", description: "Factory: reviewer agent is checking the PR" },
-  ready_to_merge: { suffix: "ready to merge", color: "0e8a16", description: "Factory: PR passed review; waits for a human merge" },
-  needs_human: { suffix: "needs human", color: "d93f0b", description: "Factory: stuck (failed run, loop limit, conflict); see comments" },
-  done: { suffix: "done", color: "cccccc", description: "Factory: PR merged" },
-  rejected: { suffix: "rejected", color: "000000", description: "Factory: closed without a merge" },
-};
-
-export interface StatusLabel {
-  status: WorkStatus;
-  name: string;
-  color: string;
-  description: string;
-}
-
-/** The eight status labels under `prefix`, in WORK_STATUSES order. */
-export function statusLabels(prefix: string): StatusLabel[] {
-  return WORK_STATUSES.map((status) => {
-    const { suffix, color, description } = STATUS_LABELS[status];
-    return { status, name: `${prefix}${suffix}`, color, description };
-  });
-}
-
-/**
- * Labels the worker sets on a PR beside its status (issue #229): `incomplete` while the implementer reports
- * missing work. Setup creates them and doctor checks them, like the status labels.
- */
-export function prFlagLabels(prefix: string): { name: string; color: string; description: string }[] {
-  return [{ name: incompleteLabel(prefix), color: "b60205", description: "Factory: the PR reports missing work; not done when merged" }];
-}
-
 /** How long a label write's claim holds before another replica may take it over (design §5, GitHub call budget). */
 const LABEL_CLAIM_MS = 60_000;
 /** Pages of an issue's thread read to find a marker the store has no record of. */
@@ -181,25 +93,6 @@ export function commentBackoffMs(attempts: number): number {
 
 /** Commit pages read per poll, 100 each, newest first. Older commits in the window are not read. */
 const COMMIT_PAGES = 5;
-
-/** A time in the UTC format GitHub returns for updated_at: `2026-11-07T00:00:00Z`, no milliseconds. */
-export function githubTime(d: Date): string {
-  return d.toISOString().replace(/\.\d{3}Z$/, "Z");
-}
-
-/**
- * `github.history_since`: how far back the GitHub forge checks merges (design §5, Merges). Absent: null. A date or an ISO
- * time, returned in GitHub's UTC format; anything else throws an error naming the setting (startup fails).
- */
-export function githubHistorySince(github: { history_since?: unknown } | undefined): string | null {
-  const v = github?.history_since;
-  if (v === undefined || v === null) return null;
-  const ms = typeof v === "string" && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/.test(v) ? Date.parse(v) : NaN;
-  if (Number.isNaN(ms)) {
-    throw new Error(`github.history_since must be a date like 2026-01-01 or a UTC time like 2026-01-01T00:00:00Z, got ${JSON.stringify(v) ?? String(v)}`);
-  }
-  return githubTime(new Date(ms));
-}
 
 /**
  * GitHub issues as a source: issues, their comments, base-branch commits and dependency links. Pull requests are
@@ -640,79 +533,4 @@ export class GitHubIssueSource implements PollSource, DependencySource {
       link: `https://github.com/${this.repo.owner}/${this.repo.name}/issues/${number}`,
     };
   }
-}
-
-export function identity(u: GhUser): ExternalIdentity {
-  return { provider: "github", subject: String(u.id), login: u.login };
-}
-
-/** "owner/name" from an API repository URL (`.../repos/<owner>/<name>`), or null. */
-function repoOf(url: string | undefined): string | null {
-  const m = /\/repos\/([^/]+\/[^/]+)\/?$/.exec(url ?? "");
-  return m ? m[1]! : null;
-}
-
-/** GitHub's issue state_reason, as far as the factory reads it. */
-function closeReason(r: string | null | undefined): SourceCloseReason | null {
-  return r === "completed" || r === "not_planned" ? r : null;
-}
-
-export function max(a: string | null, b: string): string {
-  return a === null || b > a ? b : a;
-}
-
-/**
- * Creates the repository label. Returns "created", or "exists" when GitHub answers 422 already_exists;
- * any other error is thrown.
- */
-export async function ensureLabel(
-  client: GitHubApi,
-  repo: RepoRef,
-  label: { name: string; color: string; description: string },
-): Promise<"created" | "exists"> {
-  try {
-    await client.request("POST", `/repos/${repo.owner}/${repo.name}/labels`, {
-      name: label.name,
-      color: label.color,
-      description: label.description,
-    });
-    return "created";
-  } catch (err) {
-    if (err instanceof GitHubError && err.status === 422 && err.message.includes("already_exists")) return "exists";
-    throw err;
-  }
-}
-
-/** The intake label's look on the repository; its name is `intake_label`. */
-const INTAKE_LABEL = { color: "5319e7", description: "Work item for the software factory" };
-
-/** Creates each label, printing created / already exists / could not create per label. */
-export async function createLabels(
-  client: GitHubApi,
-  repo: RepoRef,
-  labels: readonly { name: string; color: string; description: string }[],
-  print: (line: string) => void = (line) => console.log(line),
-): Promise<void> {
-  for (const l of labels) {
-    try {
-      const r = await ensureLabel(client, repo, l);
-      print(`   "${l.name}": ${r === "created" ? "created" : "already exists"}`);
-    } catch (err) {
-      print(`   "${l.name}": could not create it: ${err instanceof Error ? err.message.slice(0, 120) : "error"}`);
-    }
-  }
-}
-
-/** The github-issues plugin's setup hook (`npm run setup`): the intake label, the status labels and the PR flag labels. */
-export async function setupLabels(
-  client: GitHubApi,
-  repo: RepoRef,
-  config: { intake_label: string; status_label_prefix: string },
-  print?: (line: string) => void,
-): Promise<void> {
-  await createLabels(client, repo, [
-    { name: config.intake_label, ...INTAKE_LABEL },
-    ...statusLabels(config.status_label_prefix),
-    ...prFlagLabels(config.status_label_prefix),
-  ], print);
 }
