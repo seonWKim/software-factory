@@ -200,6 +200,18 @@ CREATE TABLE controller_filed_patterns (
     UNIQUE (project_key, pattern_key)
   );
 
+CREATE TABLE controller_flow_steps (
+    seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+    source       TEXT NOT NULL,
+    url          TEXT NOT NULL,
+    at           TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    role         TEXT NOT NULL,
+    name         TEXT NOT NULL,
+    step_order   INTEGER NOT NULL,
+    recorded_at  TEXT NOT NULL
+  );
+
 CREATE TABLE controller_golden_fingerprints (
     entity_id         TEXT PRIMARY KEY,
     fingerprint       TEXT NOT NULL,
@@ -741,6 +753,10 @@ CREATE INDEX controller_claim_decisions_work_item ON controller_claim_decisions 
 CREATE INDEX controller_dependency_edges_target ON controller_dependency_edges (depends_on);
 
 CREATE INDEX controller_design_learnings_project ON controller_design_learnings (project_key, seq);
+
+CREATE INDEX controller_flow_steps_at ON controller_flow_steps (at);
+
+CREATE UNIQUE INDEX controller_flow_steps_once ON controller_flow_steps (source, at, step_order);
 
 CREATE INDEX controller_handoffs_item ON controller_handoffs (work_item_id, at);
 
