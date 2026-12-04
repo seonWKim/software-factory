@@ -32,12 +32,21 @@ const SOURCES = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
+const EVENTS = {
+  events: [
+    { seq: 2, source: "browser", host: "news.example.com", url: "https://news.example.com/", title: "Morning news", at: "2026-12-03T09:00:00.000Z", recorded_at: AT },
+    { seq: 1, source: "browser", host: "docs.example.com", url: "https://docs.example.com/a", title: "Design notes", at: "2026-12-03T08:00:00.000Z", recorded_at: AT },
+  ],
+};
+
 let sources: unknown = SOURCES;
+let events: unknown = EVENTS;
 let posts: { url: string; body: unknown; token: string | null }[] = [];
 let answers: Record<string, { status: number; body: unknown }> = {};
 
 beforeEach(() => {
   sources = SOURCES;
+  events = EVENTS;
   posts = [];
   answers = {};
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -50,6 +59,7 @@ beforeEach(() => {
     if (url === "/api/v1/calendar") return json({ plugins: [] });
     if (url === "/api/v1/contexts") return json({ source: "settings", contexts: [] });
     if (url === "/api/v1/activity/sources") return json(sources);
+    if (url === "/api/v1/activity/events?limit=20") return json(events);
     if (url === "/api/v1/session") return json({ as_of: AT, csrf_token: TOKEN, commands_enabled: true, actor: "local:me", actor_source: "environment" });
     return new Response("{}", { status: 404 });
   }));
@@ -69,6 +79,8 @@ async function show() {
 }
 const regions = () => [...document.querySelectorAll<HTMLElement>("section[aria-label]")].map((e) => e.getAttribute("aria-label")!);
 const dialog = () => screen.getByRole("dialog");
+const eventReads = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).startsWith("/api/v1/activity/events?")).length;
+const eventList = (s: HTMLElement) => s.querySelector<HTMLElement>("[data-activity-events]")!;
 const sourceReads = () => vi.mocked(fetch).mock.calls.filter(([u, i]) => u === "/api/v1/activity/sources" && i?.method !== "POST").length;
 
 describe("Settings → Activity", () => {
@@ -167,5 +179,37 @@ describe("Settings → Activity", () => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(posts).toEqual([]);
+  });
+
+  it("lists the 20 most recent stored events from day.recent, newest first, each a ListRow with the host, the title and the time", async () => {
+    const s = await show();
+    await waitFor(() => expect(eventList(s).querySelectorAll("[data-list-row]")).toHaveLength(2));
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => u === "/api/v1/activity/events?limit=20")).toBe(true);
+    expect(within(s).getByRole("heading", { name: "Recent activity" })).not.toBeNull();
+    const rows = [...eventList(s).querySelectorAll<HTMLElement>("[data-list-row]")];
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("Morning news"), expect.stringContaining("Design notes")]);
+    expect(rows[0]!.textContent).toContain("news.example.com");
+    expect(rows[0]!.querySelector("time[datetime='2026-12-03T09:00:00.000Z']")).not.toBeNull();
+    expect(rows[1]!.textContent).toContain("docs.example.com");
+  });
+
+  it("shows an EmptyState when no event is stored", async () => {
+    events = { events: [] };
+    const s = await show();
+    await waitFor(() => expect(eventList(s).textContent).toContain("No activity stored yet"));
+    expect(eventList(s).querySelectorAll("[data-list-row]")).toHaveLength(0);
+  });
+
+  it("reads day.recent again after Clear activity and shows the new, empty list", async () => {
+    const s = await show();
+    await waitFor(() => expect(eventList(s).querySelectorAll("[data-list-row]")).toHaveLength(2));
+    const before = eventReads();
+    fireEvent.click(within(s).getByRole("button", { name: "Clear activity" }));
+    answers["/api/v1/activity/events/clear"] = { status: 200, body: { cleared: 2 } };
+    events = { events: [] };
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Clear activity" }));
+    await waitFor(() => expect(eventReads()).toBeGreaterThan(before));
+    await waitFor(() => expect(eventList(s).textContent).toContain("No activity stored yet"));
+    expect(eventList(s).querySelectorAll("[data-list-row]")).toHaveLength(0);
   });
 });
