@@ -60,6 +60,12 @@ async function hostLists(c: CapabilityCtx): Promise<{ skip_hosts: string[]; allo
   return { skip_hosts: [...(a?.skip_hosts ?? ACTIVITY_DEFAULTS.skip_hosts)], allow_hosts: [...(a?.allow_hosts ?? ACTIVITY_DEFAULTS.allow_hosts)] };
 }
 
+/** The hosts the owner opted in for steps (activity.steps_hosts), empty by default. */
+async function stepsHosts(c: CapabilityCtx): Promise<readonly string[]> {
+  const { effectiveGlobal } = await import("../../ui/settings-api.js");
+  return (await effectiveGlobal(c.d, "activity.steps_hosts")).value;
+}
+
 const ACTOR = object({
   actor_id: string(), name: string(), about: string(), state: oneOf(["idle", "running", "attention"] as const), now: string(),
   last_at: nullable(string()), next_run_at: nullable(string()), transcript: LINK, actions: array(ACTION),
@@ -123,9 +129,9 @@ export const ACTIVITY: readonly Declared[] = [
   }),
   declare({
     id: "activity.ingest", area: "activity",
-    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, and the skip and allow host lists, so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, the skip and allow host lists, and the hosts opted in for steps (activity.steps_hosts), so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
     permission: "source", method: "POST", path: "/api/v1/activity/ingest", input: object({ token: optional(string()), events: array(POSTED) }),
-    output: object({ stored: number(), skipped: number(), skip_hosts: array(string()), allow_hosts: array(string()) }),
+    output: object({ stored: number(), skipped: number(), skip_hosts: array(string()), allow_hosts: array(string()), steps_hosts: array(string()) }),
     run: async (c, i) => {
       if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
       const negative = i.events.findIndex((e) => e.duration_ms !== undefined && e.duration_ms < 0);
@@ -136,7 +142,7 @@ export const ACTIVITY: readonly Declared[] = [
       const lists = await hostLists(c);
       const result = await activityPost(c.d.store, source, lists)(i.events);
       await c.d.store.markActivitySourceEvent(source);
-      return { ...result, ...lists };
+      return { ...result, ...lists, steps_hosts: [...(await stepsHosts(c))] };
     },
   }),
   declare({
@@ -150,8 +156,8 @@ export const ACTIVITY: readonly Declared[] = [
       if (negative >= 0) return refuse(400, `steps[${negative}].order must be 0 or more.`);
       const source = await pairedSource(c, i.token);
       if (typeof source !== "string") return source;
-      const [{ hostAllowed }, { effectiveGlobal }] = await Promise.all([import("../../activity/record.js"), import("../../ui/settings-api.js")]);
-      const optedIn = (await effectiveGlobal(c.d, "activity.steps_hosts")).value;
+      const { hostAllowed } = await import("../../activity/record.js");
+      const optedIn = await stepsHosts(c);
       const lists = await hostLists(c);
       const keep = i.steps.flatMap((s) => {
         const host = hostOf(s.url), ms = Date.parse(s.at);

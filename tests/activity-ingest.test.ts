@@ -9,7 +9,7 @@ import { callCapability, callWrite, registryWrites } from "../src/api/registry.j
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { tokenHash } from "../src/identity/passport/token.js";
-import { INGEST_PATH } from "../src/ui/activity-ingest.js";
+import { INGEST_PATH, STEPS_PATH } from "../src/ui/activity-ingest.js";
 import { type ServerDeps, respond } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
@@ -26,8 +26,8 @@ async function setup(source: string | null = SOURCE) {
 }
 
 /** A source's POST to the intake: on localhost, with no Origin and no CSRF token. */
-const post = (d: ServerDeps, body: string, host = "127.0.0.1:4310") =>
-  respond(d, { method: "POST", url: INGEST_PATH, host, contentType: "application/json", body });
+const post = (d: ServerDeps, body: string, host = "127.0.0.1:4310", url = INGEST_PATH) =>
+  respond(d, { method: "POST", url, host, contentType: "application/json", body });
 
 const answer = (r: { body: string }) => JSON.parse(r.body) as Record<string, unknown>;
 
@@ -55,19 +55,20 @@ describe("activity.ingest", () => {
     const token = await pair(d);
     const r = await post(d, JSON.stringify({ token, events: EVENTS }));
     expect(r.status).toBe(200);
-    expect(answer(r)).toEqual({ stored: 2, skipped: 1, ...LISTS });
+    expect(answer(r)).toEqual({ stored: 2, skipped: 1, ...LISTS, steps_hosts: [] });
     const stored = await store.listActivityEvents(10);
     expect(stored.map((e) => e.host)).toEqual(["b.com", "a.com"]);
     expect(stored.find((e) => e.host === "a.com")).toMatchObject({ source: SOURCE, url: "https://a.com/x", title: "A" });
     expect((await store.listActivitySources()).find((s) => s.source === SOURCE)?.last_event_at).toBe("2026-12-04T10:00:00.000Z");
   });
 
-  it("answers stored 0 and skipped 0 with the skip and allow lists for a paired token posting no events", async () => {
+  it("answers stored 0 and skipped 0 with the skip, allow and steps host lists for a paired token posting no events", async () => {
     const { store, d } = await setup();
+    await store.setSettingOverride({ key: "activity.steps_hosts", project: "", value: JSON.stringify(["docs.example.com"]), actor: OWNER });
     const token = await pair(d);
     const r = await post(d, JSON.stringify({ token, events: [] }));
     expect(r.status).toBe(200);
-    expect(answer(r)).toEqual({ stored: 0, skipped: 0, skip_hosts: ["mail.example.com"], allow_hosts: [] });
+    expect(answer(r)).toEqual({ stored: 0, skipped: 0, skip_hosts: ["mail.example.com"], allow_hosts: [], steps_hosts: ["docs.example.com"] });
     expect(await store.listActivityEvents(10)).toEqual([]);
   });
 
@@ -255,6 +256,19 @@ describe("activity.steps", () => {
     }
     expect((await steps(d, { token, steps: [STEP], extra: true })).status).toBe(400);
     expect(await store.listFlowSteps(10)).toEqual([]);
+  });
+
+  it("is posted by a source like the intake: no Origin or CSRF token, a token required, on the localhost host only", async () => {
+    const { store, d, token } = await optedIn(["docs.example.com"]);
+    expect(STEPS_PATH).toBe("/api/v1/activity/steps");
+    expect((await post(d, JSON.stringify({ steps: [STEP] }), undefined, STEPS_PATH)).status).toBe(401);
+    expect((await post(d, JSON.stringify({ token: "", steps: [STEP] }), undefined, STEPS_PATH)).status).toBe(401);
+    expect((await post(d, JSON.stringify({ token, steps: [STEP] }), "evil.example.com", STEPS_PATH)).status).toBe(403);
+    expect((await post(d, JSON.stringify({ token, steps: [STEP] }), undefined, `${STEPS_PATH}/x`)).status).not.toBe(200);
+    expect(await store.listFlowSteps(10)).toEqual([]);
+    const r = await post(d, JSON.stringify({ token, steps: [STEP] }), undefined, STEPS_PATH);
+    expect(r.status).toBe(200);
+    expect(answer(r)).toEqual({ stored: 1, skipped: 0 });
   });
 
   it("answers 401 for a missing or unknown token, 403 for a source turned off, 404 with no source configured", async () => {
