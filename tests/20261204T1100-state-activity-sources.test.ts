@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ACTIVITY_DEFAULTS, activityConfig } from "../src/activity/config.js";
+import { ACTIVITY_DEFAULTS, DEFAULT_SKIP_HOSTS_FILE, activityConfig } from "../src/activity/config.js";
 import { tokenHash } from "../src/identity/passport/token.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import migration from "../src/state/migrations/20261204T1100-state-activity-sources.migration.js";
@@ -94,6 +96,12 @@ describe("the default skip list", () => {
     "mail.google.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.com", "mail.proton.me", "kbstar.com", "shinhanbank.com",
     "wooribank.com", "hanabank.com", "ibk.co.kr", "nonghyup.com", "kakaobank.com", "tossbank.com",
   ];
+
+  it("ships as defaults/activity-skip-hosts.json at the code root, which loads as the 13 hosts", () => {
+    expect(DEFAULT_SKIP_HOSTS_FILE).toBe(fileURLToPath(new URL("../defaults/activity-skip-hosts.json", import.meta.url)));
+    expect(JSON.parse(readFileSync(DEFAULT_SKIP_HOSTS_FILE, "utf8"))).toEqual(MAIL_AND_BANKS);
+    expect(ACTIVITY_DEFAULTS.skip_hosts).toEqual(MAIL_AND_BANKS);
+  });
 
   it("is the mail and bank hosts, with or without an activity block", () => {
     expect(ACTIVITY_DEFAULTS.skip_hosts).toEqual(MAIL_AND_BANKS);

@@ -2,21 +2,31 @@
 // within its line budget: `retention_days` keeps activity events that many days (0: forever; its setting file holds
 // the default, 30); `skip_hosts` and `allow_hosts` are lower-case hosts whose events, and their subdomains', are
 // dropped before storage, or, when the allow list is not empty, the only ones stored. Without a `skip_hosts` key the
-// skip list is the mail and bank hosts below; an explicit empty list turns it off.
+// skip list is the mail and bank hosts in defaults/activity-skip-hosts.json; an explicit empty list turns it off.
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import activityRetention from "../controller/settings/activity-retention-days.setting.js";
 import type { LoadedConfig } from "../core/config.js";
 
 /** The checked block, as LoadedConfig holds it (declared there so core imports nothing outside core). */
 export type ActivityConfig = NonNullable<LoadedConfig["activity"]>;
 
-/** Hosts whose pages are mail or banking: never stored unless the owner sets their own `skip_hosts`. */
-const MAIL_AND_BANK_HOSTS = [
-  "mail.google.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.com", "mail.proton.me", "kbstar.com", "shinhanbank.com",
-  "wooribank.com", "hanabank.com", "ibk.co.kr", "nonghyup.com", "kakaobank.com", "tossbank.com",
-];
+/**
+ * Hosts whose pages are mail or banking: never stored unless the owner sets their own `skip_hosts`. The list is
+ * shipped data, defaults/activity-skip-hosts.json beside src/, found from this file as src/ui/app.ts finds web/dist/
+ * (so it is the running version's copy, never the cwd's), and read once at load.
+ */
+export const DEFAULT_SKIP_HOSTS_FILE = fileURLToPath(new URL("../../defaults/activity-skip-hosts.json", import.meta.url));
 
-export const ACTIVITY_DEFAULTS: ActivityConfig = { retention_days: activityRetention.default as number, skip_hosts: MAIL_AND_BANK_HOSTS, allow_hosts: [] };
+/** The host list in `file`: a JSON array of host names; anything else throws, naming the file. */
+function readSkipHosts(file: string): string[] {
+  const list: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!Array.isArray(list) || !list.every((h) => typeof h === "string" && h.trim() !== "")) throw new Error(`${file} must be a list of host names`);
+  return list.map((h: string) => h.trim().toLowerCase());
+}
+
+export const ACTIVITY_DEFAULTS: ActivityConfig = { retention_days: activityRetention.default as number, skip_hosts: readSkipHosts(DEFAULT_SKIP_HOSTS_FILE), allow_hosts: [] };
 
 /** The `activity` block checked: each absent key its default; a bad value throws, naming the key. */
 export function activityConfig(raw: unknown): ActivityConfig {
