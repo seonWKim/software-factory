@@ -102,11 +102,20 @@ async function runImport(post: Post, held: Pick<Held, "args">): Promise<string |
  * The held commands that name no work item, each run on confirm through its declared capability (design
  * 08-permissions): the chat's add_task (`task add`, its words as the arguments) as tasks.create under the held
  * write's own key `tk_<turn id>`, so a second run adds no second task; the chat's plugins import (`plugins import`,
- * its selection as words) scanned again and stored through plugins.import.
+ * its selection as words) scanned again and stored through plugins.import; the chat's suggestion_answer
+ * (`suggestions answer`, its words the id, the answer and the reason when given) as suggestions.answer, which keeps
+ * a suggestion's first answer, so a second run changes nothing.
  */
 export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
   "task add": { capability: "tasks.create", run: async (post, h) => refusalOf("tasks.create", await post({ id: h.key, words: h.args.join(" ") })) },
   "plugins import": { capability: "plugins.import", run: runImport },
+  "suggestions answer": {
+    capability: "suggestions.answer",
+    run: async (post, h) => {
+      const [id, answer, reason] = h.args;
+      return refusalOf("suggestions.answer", await post({ id, answer, ...(reason !== undefined && { reason }) }));
+    },
+  },
 };
 
 /**

@@ -1,5 +1,6 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
-// feature-map read tools and call_feature, and the chat's two writes, add_task and plugins_import, which chatTurn
+// feature-map read tools and call_feature, and the chat's three writes, add_task, plugins_import and
+// suggestion_answer, which chatTurn
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
 // factory tools is kept here. call_feature answers live data from any GET capability through an injected caller, cut
@@ -13,6 +14,10 @@
 // PluginImport, which chat.send binds to src/import/import-plugins.ts chatPluginImport (core/ cannot import it); a dry
 // run answers what it found and stores nothing; any other call is the table's `plugins import` through authorizeWrite,
 // held in ask_all and ask_irreversible (it is not reversible) and run in full, and stores through plugins.import.
+// suggestion_answer accepts or dismisses a suggestion by id, with an optional reason: the write `suggestions answer`
+// through authorizeWrite as the owner's user ID, held in ask_all and ask_irreversible (an answer cannot be undone) and
+// run in full through an injected caller, which chat.send binds to the registry's callWrite of suggestions.answer as
+// the owner. A suggestion already answered keeps its first answer, and the result says so.
 // A tool call that names a command of the command table (`task_done`, `merge`) is an agent write in a chat turn: the
 // permission gate refuses it in every mode, and the owner types the command instead.
 
@@ -20,7 +25,7 @@ import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../interfaces/tool-broker.js";
 import type { RunId, UserId, WorkItemId } from "./types.js";
-import { CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, authorizeWrite, permissionGate } from "./authorize.js";
+import { CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "./command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
@@ -47,7 +52,7 @@ function chatToolCommand(name: string): TableCommand | null {
   return COMMAND_TABLE.find((c) => c.name === name || c.name.replaceAll(" ", "_") === name) ?? null;
 }
 
-/** The gate's answer to a chat tool call that names a command: refused, even in `full` (no mode lets an agent write from a chat turn but the chat's two writes, which chatTurn runs itself). */
+/** The gate's answer to a chat tool call that names a command: refused, even in `full` (no mode lets an agent write from a chat turn but the chat's three writes, which chatTurn runs itself). */
 function chatWriteRefusal(c: TableCommand): ToolResult | null {
   const gate = permissionGate({ mode: "full", reversible: c.reversible, origin: "agent", in_chat_turn: true });
   return gate.outcome === "refuse" ? { ok: false, error_code: gate.reason, message: `${c.name} is a command, and an agent runs no command from a chat turn. Type \`factory ${c.name}\` instead.` } : null;
@@ -395,6 +400,77 @@ export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<Egres
       if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
       const stored = await plugins.store(scan.found.map(({ kind, source, name }) => ({ kind, source, name })));
       return { ok: true, content: { outcome: "imported", mode: gate.mode, results: [...stored.results, ...not_found], errors: [...scan.errors, ...stored.errors] } };
+    },
+  };
+}
+
+/** The answer suggestion_answer gives a suggestion. */
+const SUGGESTION_ANSWERS = ["accept", "dismiss"] as const;
+/** suggestion_answer's input, as suggestions.answer takes it. */
+export interface SuggestionAnswerInput { id: string; answer: (typeof SUGGESTION_ANSWERS)[number]; reason?: string }
+
+/**
+ * The suggestion answer suggestion_answer runs, injected (chat.send binds the registry's callWrite of
+ * suggestions.answer as `owner`, core/ cannot import the registry): `owner` is the owner's user ID, the gate's actor,
+ * and `answer` runs suggestions.answer as them, 200 with `{ answered, suggestion }`, else a status with `{ error }`.
+ */
+export interface SuggestionAnswerer {
+  owner: UserId;
+  answer(input: SuggestionAnswerInput): Promise<{ status: number; value: unknown }>;
+}
+
+/**
+ * suggestion_answer for the turn `turn_id`: authorizeWrite as the agent's `suggestions answer` in a chat turn
+ * (chat_tool suggestion_answer) with the owner's user ID as actor, keyed `sa_<turn_id>_<n>` for its nth call, its
+ * words the id, the answer and the reason when given. Held, it answers the held write's `confirm <id>` and changes
+ * nothing; run, suggestions.answer through `s.answer`: the stored suggestion, `already_answered` when it kept its first
+ * answer, or the capability's refusal (an unknown id: "No such suggestion.") as the error.
+ */
+export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string): ChatWriteTool {
+  let calls = 0;
+  return {
+    descriptor: {
+      name: CHAT_SUGGESTION_ANSWER.tool,
+      read_only: false,
+      description: "Accepts or dismisses one of the factory's suggestions (suggestions.list) by its id, with an optional reason, as the owner, under the permission mode: "
+        + "it may be held for the owner's confirm. A suggestion already answered keeps its first answer.",
+      input_schema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "The suggestion's id, as suggestions.list gives it." },
+          answer: { type: "string", enum: [...SUGGESTION_ANSWERS], description: "accept or dismiss." },
+          reason: { type: "string", description: "Why, in the owner's words; absent: none." },
+        },
+        required: ["id", "answer"],
+        additionalProperties: false,
+      },
+    },
+    async call(args) {
+      const id = stringArg(args, "id");
+      if (id === null) return badArgs("id");
+      const answer = isRecord(args) ? args.answer : undefined;
+      if (answer !== "accept" && answer !== "dismiss") return { ok: false, error_code: "bad_args", message: "answer must be accept or dismiss" };
+      const raw = isRecord(args) ? args.reason : undefined;
+      if (raw !== undefined && typeof raw !== "string") return { ok: false, error_code: "bad_args", message: "reason must be a string" };
+      const reason = raw?.trim() ? raw.trim() : undefined;
+      calls += 1;
+      const gate = await authorizeWrite(d, {
+        command: CHAT_SUGGESTION_ANSWER.command, args: [id, answer, ...(reason !== undefined ? [reason] : [])], actor: s.owner, origin: "agent", in_chat_turn: true,
+        chat_tool: CHAT_SUGGESTION_ANSWER.tool, key: `sa_${turn_id}_${calls}`,
+      });
+      if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      const r = await s.answer({ id, answer, ...(reason !== undefined && { reason }) });
+      if (r.status !== 200) {
+        const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `suggestions.answer answered ${r.status}`;
+        return { ok: false, error_code: callError(r.status), message: error };
+      }
+      const v = isRecord(r.value) ? r.value : {};
+      const suggestion = isRecord(v.suggestion) ? v.suggestion : {};
+      const shown = { id: suggestion.id, title: suggestion.title, state: suggestion.state, answer_reason: suggestion.answer_reason, answered_by: suggestion.answered_by };
+      return v.answered === true
+        ? { ok: true, content: { outcome: "answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} is now ${String(suggestion.state)}.` } }
+        : { ok: true, content: { outcome: "already_answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} was already answered (${String(suggestion.state)}): its first answer stays and nothing changed.` } };
     },
   };
 }
