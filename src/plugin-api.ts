@@ -10,6 +10,7 @@ import type { Logger } from "./core/log.js";
 import type { ActivitySource } from "./activity/activity-source.js";
 import type { AgentRunner } from "./interfaces/agent-runner.js";
 import type { CalendarSource } from "./interfaces/calendar-source.js";
+import type { Computer } from "./interfaces/computer.js";
 import type { Capability, CapabilitySearch } from "./interfaces/capability-search.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./interfaces/egress-scanner.js";
@@ -71,6 +72,8 @@ export interface Instances {
   eval_source: SkillEvalSource;
   /** Where the owner's activity events come from (docs/plugins/activity-source.md, design 08-activity); optional, no default. */
   activity_source: ActivitySource;
+  /** The owner's desktop the computer.run loop acts on (docs/plugins/computer.md, design 05-computer-use); optional, no default. */
+  computer: Computer;
 }
 
 export type PluginKind = keyof Instances;
@@ -79,7 +82,7 @@ export type PluginKind = keyof Instances;
  * Kinds config may leave unselected (issue #172): no plugin is their default, and an absent value or "none"
  * selects nothing. Never a guard. `calendar` is selected as a list (`calendars` in the Selection), never one name.
  */
-export type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source";
+export type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer";
 
 /** Everything a plugin may read: the loaded config, plus the extra values a canary run adds to the scan. */
 export interface BaseContext {
@@ -139,6 +142,8 @@ export interface Contexts {
   eval_source: BaseContext;
   /** `clock`: when the source saw an event, if it does not say. The source posts through the function it is started with. */
   activity_source: BaseContext & { clock: Clock };
+  /** Only the config: the run loop holds the clock, the scanner and the store. */
+  computer: BaseContext;
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */
