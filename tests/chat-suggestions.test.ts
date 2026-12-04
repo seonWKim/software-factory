@@ -180,3 +180,68 @@ describe("the chat's system prompt", () => {
     expect(CHAT_SYSTEM).toMatch(/When the owner asks to accept or dismiss a suggestion, call suggestion_answer/);
   });
 });
+
+/** A model that reads suggestions.list through call_feature `reads` times, then replies `reply`, or throws when `reply` is an Error. */
+function reader(reads: number, reply: string | Error, feature = "suggestions.list"): LLMProvider {
+  let n = 0;
+  return {
+    async complete() {
+      n++;
+      if (n <= reads) {
+        return { stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 }, text: "", tool_calls: [{ id: `r_${n}`, name: "call_feature", arguments: JSON.stringify({ id: feature, input: {} }) }] };
+      }
+      if (reply instanceof Error) throw reply;
+      return { stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 }, text: reply };
+    },
+  };
+}
+
+/** chat.send through the dashboard's route as the owner, plain JSON or streamed (its done event's answer). */
+async function routed(h: Awaited<ReturnType<typeof setup>>, llm: LLMProvider, stream: boolean) {
+  const { respond } = await import("../src/ui/server.js");
+  const { newCsrfToken } = await import("../src/ui/settings-api.js");
+  const csrfToken = newCsrfToken();
+  const d = {
+    store: h.store, scanner: cleanScanner, clock: h.clock, lease_ms: 300_000, settings: { ask: { llm, log: silent } }, commands: { actor: OWNER, source: "environment", token: "" },
+    pauses: { principal: async () => OWNER, authorize: async () => ({ allow: true }), csrfToken, log: silent },
+  } as unknown as Parameters<typeof respond>[0];
+  const host = "127.0.0.1:4310";
+  const r = await respond(d, { method: "POST", url: "/api/v1/chat/send", host, origin: `http://${host}`, contentType: "application/json", csrfToken, body: JSON.stringify({ text: "What do you suggest?", ...(stream && { stream: true }) }) });
+  if (!stream) return JSON.parse(r.body) as Record<string, unknown>;
+  const events: { type: string; answer?: Record<string, unknown> }[] = [];
+  for await (const line of r.stream!) events.push(JSON.parse(line));
+  return events.find((e) => e.type === "done")!.answer!;
+}
+
+describe("chat.send's suggestions, the rows its suggestions.list read returned", () => {
+  it("an answered turn that read suggestions.list answers its rows, as suggestions.list gives them, once each over two reads", async () => {
+    const h = await setup("full");
+    const r = await routed(h, reader(2, "You have two suggestions."), false);
+    expect(r).toMatchObject({ outcome: "answered", reply: "You have two suggestions." });
+    expect(r.suggestions).toEqual(await h.store.listSuggestions(100));
+    expect((r.suggestions as { id: string }[]).map((s) => s.id)).toEqual([h.b.id, h.a.id]);
+  });
+
+  it("the streamed done event carries the same rows", async () => {
+    const h = await setup("full");
+    const r = await routed(h, reader(1, "Two."), true);
+    expect(r).toMatchObject({ outcome: "answered", reply: "Two." });
+    expect(r.suggestions).toEqual(await h.store.listSuggestions(100));
+  });
+
+  it("is absent when the turn read none: no read, another feature's read, or no suggestions stored", async () => {
+    const h = await setup("full");
+    expect(await routed(h, reader(0, "Hello."), false)).not.toHaveProperty("suggestions");
+    expect(await routed(h, reader(1, "Items.", "items.list"), false)).not.toHaveProperty("suggestions");
+    const empty = await newStore(new FakeClock("2026-12-04T10:00:00.000Z"));
+    await empty.store.claimOwner(OWNER);
+    expect(await routed({ ...h, store: empty.store }, reader(1, "None."), false)).not.toHaveProperty("suggestions");
+  });
+
+  it("a turn that read suggestions.list but did not answer carries no rows", async () => {
+    const h = await setup("full");
+    const r = await routed(h, reader(1, new Error("model down")), false);
+    expect(r.outcome).toBe("failed");
+    expect(r).not.toHaveProperty("suggestions");
+  });
+});

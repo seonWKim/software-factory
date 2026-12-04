@@ -32,7 +32,8 @@ import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../core/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
-import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
+import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
+import { SUGGESTIONS } from "./suggestions.js";
 
 const OUTCOMES = ["answered", "refused", "failed"] as const;
 type Outcome = (typeof OUTCOMES)[number];
@@ -68,6 +69,26 @@ function outcomeOf(r: ChatTurnResult): { outcome: Outcome; reason: string | null
   return { outcome: r.reason === "withheld" ? "refused" : "failed", reason: r.reason, ...(r.detail !== undefined && { detail: r.detail }) };
 }
 
+/** suggestions.list's rows schema: chat.send answers the rows its turn read with it, so the client types them as the page's. */
+const SUGGESTION_ROWS = (SUGGESTIONS.find((c) => c.id === "suggestions.list")!.output as ObjectSchema<unknown>).fields.suggestions!;
+
+/**
+ * The suggestion rows the turn's suggestions.list reads returned (design 04-chat-agent): `call` passes every call_feature
+ * read through and keeps each answered suggestions.list read's rows, one per id, the first read's order.
+ */
+export function suggestionsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
+  const rows = new Map<string, Record<string, unknown>>();
+  return {
+    call: async (id: string, input: unknown) => {
+      const r = await call(id, input);
+      const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
+      for (const s of read ?? []) if (!rows.has(String(s.id))) rows.set(String(s.id), s);
+      return r;
+    },
+    rows: () => [...rows.values()],
+  };
+}
+
 /** An error and its causes, outermost first (the LLM fallback chain wraps the last provider's error as the cause). */
 function causes(err: unknown): unknown[] {
   const seen: unknown[] = [];
@@ -87,7 +108,8 @@ export const CHAT: readonly Declared[] = [
       + "With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, "
       + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
-      + "A plain JSON send runs to its end whether or not the client stays.",
+      + "A plain JSON send runs to its end whether or not the client stays. "
+      + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none).",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
@@ -95,7 +117,7 @@ export const CHAT: readonly Declared[] = [
     }),
     output: object({
       turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
-      images_withheld: optional(array(string())),
+      images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS),
     }),
     run: async (c, i) => {
       const llm = c.d.settings?.ask?.llm ?? null;
@@ -119,8 +141,9 @@ export const CHAT: readonly Declared[] = [
       const w = new Withholder(c.d.scanner);
       const contexts = c.d.settings?.contexts;
       const on = contexts ? (await effectiveContexts(c.d)).on : [];
+      const read = suggestionsRead((id, input) => callCapability(registry, c.d, id, input, w));
       const broker = new ChatToolBroker([
-        ...chatToolsOf((p) => readFeatureMap(registry, p), (id, input) => callCapability(registry, c.d, id, input, w)), ...(contexts ? contextTools(on, contexts.reader) : []),
+        ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader) : []),
       ]);
       const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
       const owner = c.d.commands?.actor;
@@ -148,9 +171,10 @@ export const CHAT: readonly Declared[] = [
           : outcomeOf(result);
         await store.finishChatTurn(turn_id, outcome, reason);
         const withheld = result?.images_withheld;
+        const rows = result?.ok ? read.rows() : [];
         return {
           turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
-          ...(withheld !== undefined && { images_withheld: withheld }),
+          ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }),
         };
       };
       return i.stream === true ? streamed(turn) : turn();
