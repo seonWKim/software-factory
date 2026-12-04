@@ -6,6 +6,7 @@
 // registry, and the chat import's scan (src/import/import-plugins.ts), are imported at that call, as import-plugins.ts
 // imports the registry, so loading the controller never loads the capabilities and their handlers.
 
+import { automationTask } from "../../../shared/step-browser.js";
 import type { AuthUnit } from "../auth/auth.unit.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
@@ -117,6 +118,20 @@ export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
     },
   },
 };
+
+/** A capability call in process as the owner (the registry's callWrite), by capability ID. */
+type Call = (capability: string, input: unknown) => Promise<{ status: number; value: unknown }>;
+
+/**
+ * Save as task on an accepted suggestion's confirm card (design 08-schedules-actions): held write `held` (`automation
+ * run`, its recorded steps) as one task through tasks.create, under an ID from the held write's, then its body, the
+ * same steps one line each, through tasks.body. The task's ID, or the refusal.
+ */
+export async function saveAutomationTask(call: Call, held: { id: string; args: readonly string[] }): Promise<{ task_id: string } | { refuse: string }> {
+  const task = automationTask(held);
+  const refused = refusalOf("tasks.create", await call("tasks.create", { id: task.id, words: task.words })) ?? refusalOf("tasks.body", await call("tasks.body", { id: task.id, body: task.body }));
+  return refused ? { refuse: refused } : { task_id: task.id };
+}
 
 /**
  * Runs held write `held`, which names no stored work item, as the confirmer `actor`: the owner check a typed command

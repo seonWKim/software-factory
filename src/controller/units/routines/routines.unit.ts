@@ -3,7 +3,9 @@
 // `/approve` or `/reject` at the daily cap), so this unit has no step. Its operations: a finished routine run's
 // findings, egress-scanned (G5), become pending suggestions and its model calls go on its slot's schedule run row
 // (run-results calls it); `/approve` and `/reject` on a hold item (commands calls it); and the owner's answer to a
-// suggestion, where an accept files it as an item (`fileIssue`). Every read goes through the kernel's reader, every
+// suggestion, where an accept files it as an item (`fileIssue`), or, when the suggestion lists recorded steps, stores
+// them as a held write and posts one confirm card (design 08-schedules-actions): nothing runs until the owner confirms
+// through automation.run (automation-hold.ts stores them). Every read goes through the kernel's reader, every
 // write through a commit.
 
 import type { ControllerWrite, RoutineSuggestion } from "../kernel.js";
@@ -11,12 +13,15 @@ import { ROUTINE_CAP, ROUTINE_CAP_APPROVED, ROUTINE_CAP_REJECTED, SNOOZE_MS } fr
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import type { Actor, Decision, Refusal, Run, WorkItem } from "../support.js";
+import { type AutomationChat, NO_AUTOMATION_CHAT, stepsOfText } from "../../../shared/step-browser.js";
+import { holdAutomation } from "./automation-hold.js";
 
 /** Why a command other than `/approve` or `/reject` does nothing on a hold item. */
 const HOLD_COMMANDS = "a routine's held run takes `/approve` (raise today's cap by the last run's cost and run it) or `/reject <reason>` (skip it)";
 
 export class RoutinesUnit {
-  constructor(private readonly c: Ctx) {}
+  /** `chat`: the owner's chat the confirm card posts to (down until it exists, as the summary's). */
+  constructor(private readonly c: Ctx, private readonly chat: AutomationChat = NO_AUTOMATION_CHAT) {}
 
   /**
    * A finished routine run's findings as pending suggestions (duplicates skipped and counted by the store). Each
@@ -63,7 +68,8 @@ export class RoutinesUnit {
 
   /**
    * The owner's answer to a pending suggestion. Accept files it through the first source that can file, scanned
-   * (G5) first, as the routine's owner; snooze hides it for 14 days; dismiss closes it. Null when applied, else why not.
+   * (G5) first, as the routine's owner, unless it lists recorded steps (holdAutomation: stored, one confirm card); snooze hides it for 14 days;
+   * dismiss closes it. Null when applied, else why not.
    */
   async answerSuggestion(id: string, answer: "accept" | "snooze" | "dismiss", by: string): Promise<string | null> {
     const r = this.c.k.reader, s = await r.getRoutineSuggestion(id);
@@ -74,6 +80,8 @@ export class RoutinesUnit {
     if (!routine) return "the suggestion's routine is gone";
     if (this.c.k.filer() === null) return "no source can file an item";
     const title = `Routine "${routine.name}": ${s.text.split("\n")[0]!.slice(0, 120)}`;
+    const steps = stepsOfText(s.text);
+    if (steps.length > 0) return holdAutomation(this.c, this.chat, { suggestion_id: s.id, steps, title, by });
     const body = [`Routine \`${routine.id}\` found this, and ${by} accepted it as a suggestion.`, "", s.text].join("\n");
     if (!(await r.scan("comment", `${title}\n${body}`)).clean) return "the suggestion's text was withheld by the egress scan";
     const issue = { project: this.c.k.project(), requester_id: routine.created_by, title, body, marker: `<!-- factory:routine-suggestion:${s.id} -->` };

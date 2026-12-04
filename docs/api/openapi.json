@@ -499,6 +499,136 @@
         }
       }
     },
+    "/api/v1/automation/{id}/run": {
+      "post": {
+        "operationId": "automation.run",
+        "summary": "Answer an accepted suggestion's confirm card (id: its held write): confirm runs exactly its stored steps, in order, in a step browser on a new throwaway profile, each through the browse guards and the egress scanner, and posts the result once to the owner's chat with the end page's screenshot (done, or stopped at step N with the reason); a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. save_task saves the steps as one task (tasks.create); cancel runs nothing. 404 for an unknown id, 409 when already answered or when no step browser is selected (plugins.step_browser), 503 with no acting user.",
+        "tags": [
+          "automation"
+        ],
+        "x-permission": "owner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "enum": [
+                      "confirm",
+                      "save_task",
+                      "cancel"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "step": {
+                          "type": "integer"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "step",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "cancelled",
+                        "saved",
+                        "needs_values",
+                        "done",
+                        "stopped"
+                      ]
+                    },
+                    "ran": {
+                      "type": "integer"
+                    },
+                    "step": {
+                      "type": "integer"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "task_id": {
+                      "type": "string"
+                    },
+                    "posted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/calendar/connect": {
       "post": {
         "operationId": "calendar.connect",

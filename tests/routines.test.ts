@@ -14,6 +14,10 @@ import { scheduledAction } from "../src/core/controller-deps.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { config, silent } from "./helpers/fakes/config.js";
 import { newStore, w1 } from "./helpers/store.js";
+import type { Ctx } from "../src/controller/units/context.js";
+import { RoutinesUnit } from "../src/controller/units/routines/routines.unit.js";
+import type { AutomationPost } from "../src/interfaces/step-browser.js";
+import { AUTOMATION_COMMAND, stepLine, stepsOfArgs } from "../src/shared/step-browser.js";
 
 // Routines (src/core/check-page.ts). The schedule and trigger math runs on times read from a FakeClock;
 // the schedule unit's pass, driven by the controller, fires a due routine's run; the routines unit stores its findings as pending
@@ -205,6 +209,32 @@ describe("the schedule step on a routine and its suggestions", () => {
     expect(filed).toMatchObject({ title: 'Routine "License": three', requester_id: OWNER });
     expect(filed.problem).toContain(`<!-- factory:routine-suggestion:${three!.id} -->`);
     expect((await h.store.listRuns(filed.id)).map((r) => r.kind)).toEqual(["triage"]);
+  });
+
+  it("accepting a suggestion that lists recorded steps files no item and runs no step: it stores them and posts one confirm card", async () => {
+    const h = await harness();
+    h.clock.advance(60_000);
+    await h.tick();
+    const lines = ['1. [09:00] click link "Invoices" on https://billing.example.com/', '2. [09:01] submit button "Download" on https://billing.example.com/invoices'];
+    await h.finish([["Download the invoice", ...lines].join("\n")]);
+    const [s] = await h.store.listRoutineSuggestions("rt_1");
+    const posts: AutomationPost[] = [];
+    const ctx = (await h.controller.unit("routines")) as unknown as { c: Ctx };
+    const u = new RoutinesUnit(ctx.c, { post: async (p) => (posts.push(p), { created: true }) });
+    const items = (await h.store.listWorkItems(1000)).length;
+    expect(await u.answerSuggestion(s!.id, "accept", OWNER)).toBeNull();
+    const accepted = (await h.store.getRoutineSuggestion(s!.id))!;
+    expect(accepted).toMatchObject({ state: "accepted", decided_by: OWNER });
+    const held = (await h.store.getHeldWrite(accepted.filed_ref!))!;
+    expect(held).toMatchObject({ command: AUTOMATION_COMMAND, status: "pending", actor: OWNER });
+    expect(stepsOfArgs(held.args).map(stepLine)).toEqual(['1. click link "Invoices" on https://billing.example.com/', '2. submit button "Download" on https://billing.example.com/invoices']);
+    expect((await h.store.listWorkItems(1000)).length).toBe(items);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.text.split("\n").slice(-2)).toEqual(stepsOfArgs(held.args).map(stepLine));
+    expect(posts[0]!.buttons.map((b) => [b.label, b.input])).toEqual([["Confirm", { id: held.id, answer: "confirm" }], ["Save as task", { id: held.id, answer: "save_task" }], ["Cancel", { id: held.id, answer: "cancel" }]]);
+    // A second accept changes nothing and posts nothing more.
+    expect(await u.answerSuggestion(s!.id, "accept", OWNER)).toBe("the suggestion is not pending");
+    expect(posts).toHaveLength(1);
   });
 
   it("a run over the per-run cap pauses its routine, and a paused routine fires no more", async () => {
