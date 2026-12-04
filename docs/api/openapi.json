@@ -257,22 +257,53 @@
         }
       }
     },
-    "/api/v1/activity/events/clear": {
+    "/api/v1/activity/ingest": {
       "post": {
-        "operationId": "activity.clear",
-        "summary": "Delete every stored activity event; answers how many it deleted. 403 for anyone but the owner.",
+        "operationId": "activity.ingest",
+        "summary": "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
         "tags": [
           "activity"
         ],
-        "x-permission": "owner",
+        "x-permission": "source",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
-                "required": [],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "host",
+                        "at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "events"
+                ],
                 "additionalProperties": false
               }
             }
@@ -286,107 +317,16 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "cleared": {
+                    "stored": {
+                      "type": "number"
+                    },
+                    "skipped": {
                       "type": "number"
                     }
                   },
                   "required": [
-                    "cleared"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/activity/events": {
-      "get": {
-        "operationId": "activity.recent",
-        "summary": "The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone.",
-        "tags": [
-          "activity"
-        ],
-        "x-permission": "read",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "events": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "seq": {
-                            "type": "number"
-                          },
-                          "source": {
-                            "type": "string"
-                          },
-                          "host": {
-                            "type": "string"
-                          },
-                          "url": {
-                            "type": "string"
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "at": {
-                            "type": "string"
-                          },
-                          "recorded_at": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "seq",
-                          "source",
-                          "host",
-                          "url",
-                          "title",
-                          "at",
-                          "recorded_at"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "events"
+                    "stored",
+                    "skipped"
                   ],
                   "additionalProperties": false
                 }
@@ -2129,6 +2069,400 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/events/clear": {
+      "post": {
+        "operationId": "day.clear",
+        "summary": "Delete every stored activity event; answers how many it deleted. 403 for anyone but the owner.",
+        "tags": [
+          "day"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cleared": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "cleared"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/sources/pair": {
+      "post": {
+        "operationId": "day.pair",
+        "summary": "Pair the configured activity source: answers its new pairing token once (only its hash is kept) and enables it; pairing again replaces the old token. 404 while plugins.activity_source is left out.",
+        "tags": [
+          "day"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/events": {
+      "get": {
+        "operationId": "day.recent",
+        "summary": "The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone.",
+        "tags": [
+          "day"
+        ],
+        "x-permission": "read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seq": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "recorded_at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "seq",
+                          "source",
+                          "host",
+                          "url",
+                          "title",
+                          "at",
+                          "recorded_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "events"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/sources/enabled": {
+      "post": {
+        "operationId": "day.set-source",
+        "summary": "Turn a paired activity source on or off; a source turned off has its posts refused (403). 404 for a name that is not paired, or while plugins.activity_source is left out.",
+        "tags": [
+          "day"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "source",
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "enabled"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/sources": {
+      "get": {
+        "operationId": "day.sources",
+        "summary": "The paired activity sources (name, whether enabled, when paired, when one last posted), and the skip and allow host lists their events go through. An empty list while plugins.activity_source is left out.",
+        "tags": [
+          "day"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "paired_at": {
+                            "type": "string"
+                          },
+                          "last_event_at": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "enabled",
+                          "paired_at",
+                          "last_event_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "skip_hosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "allow_hosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sources",
+                    "skip_hosts",
+                    "allow_hosts"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

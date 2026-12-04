@@ -1,17 +1,34 @@
 // The Activity capability (design 09-dashboard-activity, 09-api-registry): what the Activity page and the chat read.
 // The query stays in src/ui/activity-api.ts; the handler is imported inside the run, so scripts/gen-api.mjs, which loads
-// this file with Node's type stripping, never loads it. activity.recent and activity.clear (design 08-activity) read
-// and clear the owner's activity events through the store; no capability takes events (a source posts them).
+// this file with Node's type stripping, never loads it. The owner's day (design 08-activity): day.recent and day.clear
+// read and clear the stored activity events; day.sources, day.pair and day.set-source list, pair and switch the
+// paired sources; activity.ingest is where a source posts its events, authorized by its pairing token in the body
+// (src/ui/activity-ingest.ts sends its path here without the Origin and CSRF checks). The intake, day.pair and
+// day.set-source answer 404 while plugins.activity_source is left out.
 
-import { type Declared, declare } from "../registry.js";
-import { array, integer, nullable, number, object, oneOf, optional, string } from "../schema.js";
+import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
+import { array, boolean, integer, nullable, number, object, oneOf, optional, string } from "../schema.js";
 
 const LINK = nullable(object({ kind: oneOf(["transcript", "log"] as const), href: nullable(string()), text: string() }));
 const ACTION = object({ seq: number(), kind: string(), subject: string(), outcome: string(), reason: string(), at: string(), link: LINK });
-/** activity.recent's default and largest `limit`. */
+/** day.recent's default and largest `limit`. */
 const RECENT_LIMIT = 100;
 const RECENT_MAX = 1000;
 const EVENT = object({ seq: number(), source: string(), host: string(), url: string(), title: string(), at: string(), recorded_at: string() });
+const SOURCE = object({ source: string(), enabled: boolean(), paired_at: string(), last_event_at: nullable(string()) });
+const POSTED = object({ host: string(), at: string(), url: optional(string()), title: optional(string()) });
+const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
+
+/** The configured source's name, or the 404 while plugins.activity_source is left out. */
+const configured = (c: CapabilityCtx): string | Refusal => c.d.activity?.source ?? refuse(404, NO_SOURCE);
+
+/** The skip and allow lists the server was given, each left out its default. */
+async function hostLists(c: CapabilityCtx): Promise<{ skip_hosts: string[]; allow_hosts: string[] }> {
+  const { ACTIVITY_DEFAULTS } = await import("../../activity/config.js");
+  const a = c.d.activity;
+  return { skip_hosts: [...(a?.skip_hosts ?? ACTIVITY_DEFAULTS.skip_hosts)], allow_hosts: [...(a?.allow_hosts ?? ACTIVITY_DEFAULTS.allow_hosts)] };
+}
+
 const ACTOR = object({
   actor_id: string(), name: string(), about: string(), state: oneOf(["idle", "running", "attention"] as const), now: string(),
   last_at: nullable(string()), next_run_at: nullable(string()), transcript: LINK, actions: array(ACTION),
@@ -26,17 +43,69 @@ export const ACTIVITY: readonly Declared[] = [
     run: async (c) => (await import("../../ui/activity-api.js")).readActivity(c.d),
   }),
   declare({
-    id: "activity.recent", area: "activity",
+    id: "day.recent", area: "day",
     description: "The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone.",
     permission: "read", method: "GET", path: "/api/v1/activity/events", input: object({ limit: optional(integer()) }),
     output: object({ events: array(EVENT) }),
     run: async (c, i) => ({ events: await c.d.store.listActivityEvents(Math.min(Math.max(i.limit ?? RECENT_LIMIT, 1), RECENT_MAX)) }),
   }),
   declare({
-    id: "activity.clear", area: "activity",
+    id: "day.clear", area: "day",
     description: "Delete every stored activity event; answers how many it deleted. 403 for anyone but the owner.",
     permission: "owner", method: "POST", path: "/api/v1/activity/events/clear", input: object({}),
     output: object({ cleared: number() }),
     run: async (c) => ({ cleared: await c.d.store.clearActivityEvents() }),
+  }),
+  declare({
+    id: "day.sources", area: "day",
+    description: "The paired activity sources (name, whether enabled, when paired, when one last posted), and the skip and allow host lists their events go through. An empty list while plugins.activity_source is left out.",
+    permission: "read", method: "GET", path: "/api/v1/activity/sources", input: object({}),
+    output: object({ sources: array(SOURCE), skip_hosts: array(string()), allow_hosts: array(string()) }),
+    run: async (c) => ({ sources: c.d.activity?.source ? await c.d.store.listActivitySources() : [], ...(await hostLists(c)) }),
+  }),
+  declare({
+    id: "day.pair", area: "day",
+    description: "Pair the configured activity source: answers its new pairing token once (only its hash is kept) and enables it; pairing again replaces the old token. 404 while plugins.activity_source is left out.",
+    permission: "owner", method: "POST", path: "/api/v1/activity/sources/pair", input: object({}),
+    output: object({ source: string(), token: string() }),
+    run: async (c) => {
+      const source = configured(c);
+      if (typeof source !== "string") return source;
+      const { randomBytes } = await import("node:crypto");
+      const { tokenHash } = await import("../../identity/passport/token.js");
+      const token = randomBytes(32).toString("base64url");
+      await c.d.store.pairActivitySource(source, tokenHash(token));
+      return { source, token };
+    },
+  }),
+  declare({
+    id: "day.set-source", area: "day",
+    description: "Turn a paired activity source on or off; a source turned off has its posts refused (403). 404 for a name that is not paired, or while plugins.activity_source is left out.",
+    permission: "owner", method: "POST", path: "/api/v1/activity/sources/enabled", input: object({ source: string(), enabled: boolean() }),
+    output: object({ source: string(), enabled: boolean() }),
+    run: async (c, i) => {
+      const source = configured(c);
+      if (typeof source !== "string") return source;
+      if (!(await c.d.store.setActivitySourceEnabled(i.source, i.enabled))) return refuse(404, `No activity source ${i.source} is paired.`);
+      return { source: i.source, enabled: i.enabled };
+    },
+  }),
+  declare({
+    id: "activity.ingest", area: "activity",
+    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url and title when it saw them). Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    permission: "source", method: "POST", path: "/api/v1/activity/ingest", input: object({ token: optional(string()), events: array(POSTED) }),
+    output: object({ stored: number(), skipped: number() }),
+    run: async (c, i) => {
+      if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+      if (i.token === undefined || i.token === "") return refuse(401, "A pairing token is required.");
+      const { tokenHash } = await import("../../identity/passport/token.js");
+      const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(i.token));
+      if (paired === null) return refuse(401, "The pairing token is not known.");
+      if (!paired.enabled) return refuse(403, `The activity source ${paired.source} is turned off.`);
+      const { activityPost } = await import("../../activity/record.js");
+      const result = await activityPost(c.d.store, paired.source, await hostLists(c))(i.events);
+      await c.d.store.markActivitySourceEvent(paired.source);
+      return result;
+    },
   }),
 ];

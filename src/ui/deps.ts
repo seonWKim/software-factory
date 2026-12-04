@@ -24,6 +24,12 @@ export interface UiDeps {
   health: HealthMonitor;
   /** The supervisor's state (null: no status file); absent: the banner is not shown. */
   factoryStatus?: () => Promise<FactoryStatus | null>;
+  /**
+   * The activity intake (design 08-activity): the configured `plugins.activity_source` name (null when left out) and
+   * the skip and allow lists its events go through (a list left out: its default, ACTIVITY_DEFAULTS). Absent: as left
+   * out, so the intake, day.pair and day.set-source answer 404 and day.sources an empty list.
+   */
+  activity?: { source: string | null; skip_hosts?: readonly string[]; allow_hosts?: readonly string[] };
   /** Which plugins are in use, for the app's Issue column. Absent: null. */
   plugins?: { issues: "github" | null };
   /** The built app served under /app/; absent: web/dist in this checkout. */

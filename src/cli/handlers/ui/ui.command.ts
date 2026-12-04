@@ -57,6 +57,8 @@ export default defineCommand({
         clock: parts.clock,
         lease_ms: loaded.config.lease_ms,
         plugins: { issues: selectedSources(loaded.plugins).includes("github-issues") ? "github" : null },
+        // The activity intake and day.* (design 08-activity): the configured source and the lists its events go through.
+        activity: { ...loaded.config.activity, source: loaded.plugins.activity_source ?? null },
         // The same checks as `factory doctor` (without --llm: opening the page makes no model call).
         // A stall pause (design §5 Restarts) shows first, as a failing row: `agents paused: model not answering since …`.
         // A first start waiting for GitHub to resolve the project key (design 2026-11-07) shows as a warn.
