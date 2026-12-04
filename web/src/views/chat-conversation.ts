@@ -6,13 +6,17 @@ import { withoutContext } from "../../../src/shared/chat-context.js";
 import { reasonWords } from "./chat-card.js";
 import { type SentImage } from "./chat-images.js";
 import { withheldNote } from "./chat-parts.js";
+import type { SuggestionRow } from "./suggestions-row.js";
 
 /**
  * One message: yours (its images, the error of its send, if it failed, and `replace` when it was sent by Edit or Regenerate to replace
  * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
  * A `partial` reply is the text that had streamed when a send broke or ended without an answer; that send's error row sits beneath it.
+ * A reply's `suggestions` are the rows its turn's suggestions.list read returned (chat.send's suggestions), drawn under it as a card.
  */
-export type Said = { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true } | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true };
+export type Said =
+  | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true }
+  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[] };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -150,9 +154,12 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
         if (res.value.reason === "setup_missing" && note === undefined) fail(reasonWords(res.value.reason), true);
         else fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }));
       } else {
-        const reply = res.value.reply;
+        const { reply, suggestions } = res.value;
         const note = withheldNote(res.value.images_withheld);
-        settle((c) => ({ ...c, sessionId: res.value.session_id, said: [...c.said, { id: id + 0.5, who: "chat", text: reply, ...(note !== undefined && { note }) }] }));
+        settle((c) => ({
+          ...c, sessionId: res.value.session_id,
+          said: [...c.said, { id: id + 0.5, who: "chat", text: reply, ...(note !== undefined && { note }), ...(suggestions?.length && { suggestions }) }],
+        }));
       }
     } catch {
       failKeeping(t("chat.failedRead"));

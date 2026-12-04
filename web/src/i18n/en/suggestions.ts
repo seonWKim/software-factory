@@ -24,4 +24,5 @@ export const suggestions = {
   "suggestions.answeredAlready": "This suggestion was answered already; its first answer stands.",
   "suggestions.failed": "Could not send your answer: {error}",
   "suggestions.noAnswer": "Only the owner can answer here.",
+  "suggestions.chatCard": "Suggestions",
 } as const;

@@ -27,4 +27,5 @@ export const ko: Partial<Catalog> = {
   "suggestions.answeredAlready": "이미 답한 제안입니다. 처음 답이 그대로 남습니다.",
   "suggestions.failed": "답을 보내지 못했습니다: {error}",
   "suggestions.noAnswer": "여기서는 소유자만 답할 수 있습니다.",
+  "suggestions.chatCard": "제안",
 };
