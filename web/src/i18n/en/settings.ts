@@ -8,6 +8,7 @@ export const settings = {
   "settings.contextsAddConsequence": "The chat reads this folder from your next message. Nothing in it is changed.",
   "settings.contextsName": "Name",
   "settings.contextsPath": "Folder",
+  "settings.contextsChooseFolder": "Choose folder…",
   "settings.contextsPathHelp": "A full path, or one starting with ~/. Not your home folder, the factory's code or a protected folder.",
   "settings.contextsMore": "More for {name}",
   "settings.contextsRemove": "Remove",

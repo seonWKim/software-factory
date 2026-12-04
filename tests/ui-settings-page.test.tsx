@@ -1006,4 +1006,58 @@ describe("Settings → Contexts", () => {
     expect(JSON.parse(String(posts[0]!.init.body)).contexts.at(-1)).toEqual({ name: "kb", path: "~/kb", enabled: true });
     expect(await within(dialog).findByText(/does not exist/)).toBeTruthy();
   });
+
+  describe("Choose folder… in the macOS app", () => {
+    type Bridge = { gongbang?: { chooseFolder(): Promise<string | null> } };
+    const host = window as unknown as Bridge;
+    afterEach(() => void delete host.gongbang);
+    const openDialog = async () => {
+      await show("integrations");
+      fireEvent.click(within(await section()).getByRole("button", { name: "Add context" }));
+      return screen.findByRole("dialog");
+    };
+
+    it("a plain browser tab has no bridge: no Choose folder…, and the typed Folder field works as before", async () => {
+      const dialog = await openDialog();
+      expect(within(dialog).queryByRole("button", { name: "Choose folder…" })).toBeNull();
+      fireEvent.change(within(dialog).getByLabelText(/Folder/), { target: { value: "/home/o/kb" } });
+      expect((within(dialog).getByLabelText(/Folder/) as HTMLInputElement).value).toBe("/home/o/kb");
+    });
+
+    it("with the bridge, a secondary Button beside the Folder field puts the chosen path in it, which goes to contexts.set unchanged", async () => {
+      let calls = 0;
+      host.gongbang = { chooseFolder: async () => (calls++, "/Users/o/kb") };
+      const dialog = await openDialog();
+      const choose = within(dialog).getByRole("button", { name: "Choose folder…" });
+      expect(choose.className).toContain("border-border-strong");
+      expect(choose.className).not.toContain("bg-accent");
+      const folder = within(dialog).getByLabelText(/Folder/) as HTMLInputElement;
+      expect(choose.parentElement).toBe(folder.parentElement);
+      fireEvent.click(choose);
+      await waitFor(() => expect(folder.value).toBe("/Users/o/kb"));
+      expect(calls).toBe(1);
+      const primary = [...document.querySelectorAll("button")].filter((b) => b.className.includes("bg-accent text-on-solid"));
+      expect(primary.map((b) => b.textContent)).toContain("Add context");
+      expect(primary.map((b) => b.textContent)).not.toContain("Choose folder…");
+      fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "kb" } });
+      answer = { status: 400, body: { error: 'Nothing was saved: contexts[2] "kb" (/Users/o/kb) does not exist.' } };
+      fireEvent.click(within(dialog).getByRole("button", { name: "Add context" }));
+      await waitFor(() => expect(posts.length).toBe(1));
+      expect(posts[0]!.url).toBe("/api/v1/contexts");
+      expect(JSON.parse(String(posts[0]!.init.body)).contexts.at(-1)).toEqual({ name: "kb", path: "/Users/o/kb", enabled: true });
+      expect(await within(dialog).findByText(/does not exist/)).toBeTruthy();
+    });
+
+    it("Cancel (null) leaves the Folder field as it was", async () => {
+      let calls = 0;
+      host.gongbang = { chooseFolder: async () => (calls++, null) };
+      const dialog = await openDialog();
+      const folder = within(dialog).getByLabelText(/Folder/) as HTMLInputElement;
+      fireEvent.change(folder, { target: { value: "~/typed" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Choose folder…" }));
+      await waitFor(() => expect(calls).toBe(1));
+      await act(async () => {});
+      expect(folder.value).toBe("~/typed");
+    });
+  });
 });
