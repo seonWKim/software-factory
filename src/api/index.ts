@@ -22,12 +22,13 @@ import { RULES } from "./capabilities/rules.js";
 import { SCHEDULES } from "./capabilities/schedules.js";
 import { SETTINGS } from "./capabilities/settings.js";
 import { STATUS } from "./capabilities/status.js";
+import { SUGGESTIONS } from "./capabilities/suggestions.js";
 import { SYSTEM } from "./capabilities/system.js";
 import { TASKS } from "./capabilities/tasks.js";
 
 /** Every declared capability. */
 export const DECLARATIONS: readonly Declared[] = [
-  ...ACTIVITY, ...CALENDAR, ...CHAT, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SETTINGS, ...STATUS, ...SYSTEM, ...TASKS,
+  ...ACTIVITY, ...CALENDAR, ...CHAT, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
 ];
 
 export const REGISTRY: Registry = buildRegistry(DECLARATIONS);

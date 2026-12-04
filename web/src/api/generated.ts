@@ -506,6 +506,16 @@ export type StandingWriteOutput = { [key: string]: unknown };
 /** Turn a standing rule (rule) on or off with enabled (and the proposal that asked), edit its threshold with action edit, or remove it with action remove. 400 for a body the action does not take, 403 for anyone but the owner. (POST /api/v1/standing, permission owner) */
 export const standingWrite = (token: string, input: StandingWriteInput, signal?: AbortSignal) => postJson<StandingWriteOutput & { error?: string }>("/api/v1/standing", token, input, signal);
 
+export type SuggestionsAnswerInput = { "id": string; "answer": "accept" | "dismiss"; "reason"?: string };
+export type SuggestionsAnswerOutput = { "answered": boolean; "suggestion": { "id": string; "kind": "automate" | "feedback" | "link"; "title": string; "body": string; "evidence": string; "proposed_action": string; "created_at": string; "state": "new" | "accepted" | "dismissed"; "answer_reason": string | null; "answered_at": string | null; "answered_by": string | null } };
+/** Answer a new suggestion (id): accept or dismiss, with an optional reason; recorded with the owner's user ID and the time. A suggestion already answered keeps its first answer (answered: false). 400 for any other answer, 404 for an unknown id, 503 with no acting user. (POST /api/v1/suggestions/:id/answer, permission owner) */
+export const suggestionsAnswer = (token: string, input: SuggestionsAnswerInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<SuggestionsAnswerOutput & { error?: string }>(`/api/v1/suggestions/${encodeURIComponent(input.id)}/answer`, token, rest, signal); };
+
+export type SuggestionsListInput = { "limit"?: number };
+export type SuggestionsListOutput = { "suggestions": Array<{ "id": string; "kind": "automate" | "feedback" | "link"; "title": string; "body": string; "evidence": string; "proposed_action": string; "created_at": string; "state": "new" | "accepted" | "dismissed"; "answer_reason": string | null; "answered_at": string | null; "answered_by": string | null }> };
+/** The factory's suggestions to its owner (kind automate, feedback or link; title, body, evidence, proposed action; state new, accepted or dismissed, with the answer's reason, time and user ID), newest first, at most limit (default 100, at most 1000). (GET /api/v1/suggestions, permission read) */
+export const suggestionsList = (input: SuggestionsListInput): Promise<SuggestionsListOutput> => getJson<SuggestionsListOutput>("/api/v1/suggestions" + query(input));
+
 export type SupervisorReadInput = { [key: string]: never };
 export type SupervisorReadOutput = { [key: string]: unknown };
 /** What Migrate now, Start and Restart now may do, each offer with its reason when it is not offered, and the page's CSRF token; 404 on a server with no supervisor. (GET /api/v1/supervisor, permission read) */
