@@ -1,4 +1,5 @@
 import { type MessageKey, en } from "./en.js";
+import { ko } from "./ko.js";
 
 // Text lookup for the app shell (design §9). The language comes from the browser, nothing is stored. To add a
 // locale: write web/src/i18n/<tag>.ts with the same keys as en.ts, then add one line to CATALOGS below.
@@ -6,7 +7,7 @@ import { type MessageKey, en } from "./en.js";
 export type Catalog = Readonly<Record<MessageKey, string>>;
 
 /** Every shipped catalog, by language tag. */
-export const CATALOGS: Readonly<Record<string, Partial<Catalog>>> = { en };
+export const CATALOGS: Readonly<Record<string, Partial<Catalog>>> = { en, ko };
 
 const FALLBACK = "en";
 
