@@ -71,6 +71,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [08-settings-page.md](design/08-settings-page.md): Settings page.
 - [08-permissions.md](design/08-permissions.md): identity, limits.
 - [08-enterprise.md](design/08-enterprise.md): one owner.
+- [08-contexts.md](design/08-contexts.md): context folders.
 - [08-teardown.md](design/08-teardown.md): `factory teardown`.
 - [08-retention.md](design/08-retention.md): daily retention pass.
 - [08-cleanup.md](design/08-cleanup.md): closed leftovers.

@@ -1,5 +1,7 @@
 # 4. Agents: the chat turn
 
+**With an enabled context folder, `chat.send` also offers the read-only tools `context_search` and `context_read`** (decision added 2026-12-04; current; replaces none; details in design 08-contexts).
+
 **A streamed `chat.send` whose client leaves mid-reply stops its turn: `failed`, reason `stopped`, nothing stored** (decision changed 2026-12-02, wi_34fac2db; replaces "runs to its end whether or not the client still reads", see History). A closed response aborts the run's signal; `chatTurn` passes it to each `llm.complete` and, aborted, calls no more and returns `stopped`, not an error; spend is kept. Plain JSON gets none; a running tool call finishes. Tests: `tests/chat-agent.test.ts`, `tests/api-chat.test.ts`.
 
 **A chat turn that fails for a missing model credential is answered with reason `setup_missing` and no detail** (decision changed 2026-12-02, issue #951; replaces "a thrown error's message as the `error` detail" for this case, see History). `chat.send` checks the error and its `cause` chain with `isSetupMissing` (`src/core/policy.ts`), so the runner's text never reaches the page. Other errors stay reason `error`. Tests: `tests/api-chat.test.ts`.
