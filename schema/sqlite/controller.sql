@@ -68,7 +68,7 @@ CREATE TABLE controller_automation_pending_runs (
     claimed_at   TEXT,
     claimed_by   TEXT,
     finished_at  TEXT
-  );
+  , typed_values TEXT, step_results TEXT);
 
 CREATE TABLE controller_budget_checkpoints (
     id                   TEXT PRIMARY KEY,
