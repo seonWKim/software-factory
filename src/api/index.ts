@@ -8,6 +8,7 @@ import { type Declared, type Registry, type RegistryDeps, buildRegistry } from "
 import { ACTIVITY } from "./capabilities/activity.js";
 import { CALENDAR } from "./capabilities/calendar.js";
 import { CHAT } from "./capabilities/chat.js";
+import { COMPUTER } from "./capabilities/computer.js";
 import { CONTEXTS } from "./capabilities/contexts.js";
 import { COORDINATOR } from "./capabilities/coordinator.js";
 import { DATA } from "./capabilities/data.js";
@@ -28,7 +29,7 @@ import { TASKS } from "./capabilities/tasks.js";
 
 /** Every declared capability. */
 export const DECLARATIONS: readonly Declared[] = [
-  ...ACTIVITY, ...CALENDAR, ...CHAT, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
+  ...ACTIVITY, ...CALENDAR, ...CHAT, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
 ];
 
 export const REGISTRY: Registry = buildRegistry(DECLARATIONS);

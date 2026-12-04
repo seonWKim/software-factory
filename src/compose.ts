@@ -502,6 +502,8 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
   settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }; // the chat's context folders, their read-only reader and the load's checks (design 08-contexts)
+  const computer = loaded.plugins.computer;
+  settings.computer = computer === undefined ? null : await createPlugin(loaded.registry, "computer", computer, p.base); // computer.run's desktop (design 05-computer-use); null: plugins.computer left out
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders
   const cliUser = cliUserConfig(loaded.file);
   const pauses: UiPauses = {
