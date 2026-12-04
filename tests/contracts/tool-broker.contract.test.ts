@@ -54,7 +54,7 @@ const IMPLEMENTATIONS: { name: string; storesBranches: boolean; make: () => Brok
     }),
   },
   {
-    // With no pack tools it is the inner broker's table and calls; a pack tool's own checks are tests/packs.test.ts's.
+    // With no pack tools it is the inner broker's table and calls; a pack tool's own checks are tests/packs-broker.test.ts's.
     name: "PackToolBroker over LocalToolBroker",
     storesBranches: true,
     make: () => ({
