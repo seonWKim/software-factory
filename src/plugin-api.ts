@@ -147,8 +147,11 @@ export interface Contexts {
   activity_source: BaseContext & { clock: Clock };
   /** Only the config: the run loop holds the clock, the scanner and the store. */
   computer: BaseContext;
-  /** Built on Confirm only, by the page's automation (src/api/capabilities/automation.ts): the run hands it each profile folder. */
-  step_browser: BaseContext;
+  /**
+   * Built on Confirm only, by automation.run (src/api/capabilities/automation.ts), which hands it each checked run:
+   * `store` holds the pending run a paired source claims, `clock` times the wait for that claim.
+   */
+  step_browser: BaseContext & { store: FactoryStore; clock: Clock };
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */

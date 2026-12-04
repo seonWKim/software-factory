@@ -1,35 +1,31 @@
 // The automation capability (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15): automation.run is the
 // owner's answer to an accepted suggestion's confirm card, the one capability its four buttons call (headless first:
-// the chat, the dashboard and the CLI call the same). confirm runs the stored steps (src/core/automation-run.ts) in a
-// step browser on a throwaway profile, through the browse guards and the egress scanner, and posts the result once with
-// the end page's screenshot; save_task saves them as one task (tasks.create, then tasks.body); save_schedule stores one
-// schedule of action automation (the store's addSchedule, phase 2), whose occurrences post the card again; cancel runs nothing.
-// The step browser, the chat and the profile folder come from a wiring: the declared one builds the step browser this
-// process selected (`plugins.step_browser`, installed by compose.ts at startup through selectStepBrowser); with the key
-// left out it selects none, so Confirm stops with the reason and runs nothing.
+// the chat, the dashboard and the CLI call the same). confirm checks every stored step (src/core/automation-run.ts:
+// the browse guards, the secret rule, a value for each input or select, the egress scanner), queues the run as one
+// pending run and hands it to the selected step browser, which runs it in the owner's own Chrome; save_task saves them
+// as one task (tasks.create, then tasks.body); save_schedule stores one schedule of action automation (the store's
+// addSchedule, phase 2), whose occurrences post the card again; cancel runs nothing.
+// The step browser and the chat come from a wiring: the declared one builds the step browser this process selected
+// (`plugins.step_browser`, installed by compose.ts at startup through selectStepBrowser, with whether
+// `plugins.activity_source` selects a source to claim the run); with either key left out Confirm stops with the reason
+// and queues nothing.
 // Everything but the registry and the schema is imported inside the run, so scripts/gen-api.mjs never loads it.
 
-import type { AutomationAnswer, ThrowawayProfile } from "../../core/automation-run.js";
+import type { AutomationAnswer } from "../../core/automation-run.js";
 import type { UserId } from "../../core/types.js";
 import type { AutomationChat, StepBrowser } from "../../interfaces/step-browser.js";
 import type { Loaded } from "../../load-config.js";
-import type { BaseContext } from "../../plugin-api.js";
+import type { Contexts } from "../../plugin-api.js";
 import { type Declared, declare, refuse } from "../registry.js";
 import { array, boolean, integer, object, oneOf, optional, string } from "../schema.js";
 
-/** Where a run's step browser, chat and profile folder come from. */
+/** Where a run's step browser and chat come from, and whether an activity source is selected to claim the run. */
 export interface AutomationWiring {
   /** The selected step browser, built on Confirm only; null when none is selected. */
   browser(): Promise<StepBrowser | null>;
   chat(): Promise<AutomationChat>;
-  profile(): Promise<ThrowawayProfile>;
-}
-
-/** A new empty folder under the OS temp folder, removed after the run: never the owner's browser profile. */
-async function tempProfile(): Promise<ThrowawayProfile> {
-  const [{ mkdtemp, rm }, { tmpdir }, { join }] = await Promise.all([import("node:fs/promises"), import("node:os"), import("node:path")]);
-  const dir = await mkdtemp(join(tmpdir(), "sf-step-browser-"));
-  return { dir, remove: () => rm(dir, { recursive: true, force: true }) };
+  /** Whether `plugins.activity_source` selects a source. */
+  activitySource(): boolean;
 }
 
 /**
@@ -38,37 +34,44 @@ async function tempProfile(): Promise<ThrowawayProfile> {
  * configuration, not state another worker needs.
  */
 let selected: (() => Promise<StepBrowser>) | null = null;
+/** Whether this process's `plugins.activity_source` selects a source, set with the step browser. */
+let activitySource = false;
 
-/** Installs this process's `plugins.step_browser` selection (compose.ts buildUiParts): built from the registry on Confirm, none when the key is left out. */
-export function selectStepBrowser(loaded: Pick<Loaded, "registry" | "plugins">, base: BaseContext): void {
+/**
+ * Installs this process's `plugins.step_browser` selection (compose.ts buildUiParts): built from the registry on
+ * Confirm with `ctx` (the store and the clock), none when the key is left out; and reads `plugins.activity_source`.
+ */
+export function selectStepBrowser(loaded: Pick<Loaded, "registry" | "plugins">, ctx: Contexts["step_browser"]): void {
   const name = loaded.plugins.step_browser;
-  selected = name === undefined ? null : async () => (await import("../../plugins.js")).createPlugin(loaded.registry, "step_browser", name, base);
+  selected = name === undefined ? null : async () => (await import("../../plugins.js")).createPlugin(loaded.registry, "step_browser", name, ctx);
+  activitySource = loaded.plugins.activity_source !== undefined;
 }
 
-/** The declared wiring: the selected step browser (none by default), the owner's chat (down until it exists), a temp profile folder. */
+/** The declared wiring: the selected step browser (none by default), the owner's chat (down until it exists), the selected activity source. */
 export const SELECTED_WIRING: AutomationWiring = {
   browser: async () => (selected ? selected() : null),
   chat: async () => (await import("../../shared/step-browser.js")).NO_AUTOMATION_CHAT,
-  profile: tempProfile,
+  activitySource: () => activitySource,
 };
 
 const ANSWERS = ["confirm", "save_task", "save_schedule", "cancel"] as const satisfies readonly AutomationAnswer[];
-const STATES = ["cancelled", "saved", "scheduled", "needs_values", "done", "stopped"] as const;
+const STATES = ["cancelled", "saved", "scheduled", "needs_values", "running"] as const;
 
 /** automation.run on `wiring`; tests declare it on a fake step browser and chat. */
 export function automationCapabilities(wiring: AutomationWiring): readonly Declared[] {
   return [
     declare({
       id: "automation.run", area: "automation",
-      description: "Answer an accepted suggestion's confirm card (id: its held write): confirm runs exactly its stored steps, in order, in a step browser on a new throwaway profile, "
-        + "each through the browse guards and the egress scanner, and posts the result once to the owner's chat with the end page's screenshot (done, or stopped at step N with the reason); "
+      description: "Answer an accepted suggestion's confirm card (id: its held write): confirm first checks every stored step (the browse guards, the secret rule, a value for each input or select, the egress scanner); "
+        + "a refused step answers 409 naming its step number and nothing is handed over. Then it queues the run as one pending run and hands its steps and values to the selected step browser, "
+        + "which runs them in the owner's own Chrome: state running with run_id once a source claimed the run, else 409 with the reason; "
         + "a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. "
         + "save_task saves the steps as one task (tasks.create); save_schedule stores one schedule (ID automation-<id>, daily at 09:00 in the machine's zone) "
-        + "whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered or when no step browser is selected (plugins.step_browser), 503 with no acting user.",
+        + "whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered, or when no step browser (plugins.step_browser) or no activity source (plugins.activity_source) is selected, 503 with no acting user.",
       permission: "owner", method: "POST", path: "/api/v1/automation/:id/run",
       input: object({ id: string(), answer: oneOf(ANSWERS), values: optional(array(object({ step: integer(), value: string() }))) }),
       output: object({
-        state: oneOf(STATES), ran: optional(integer()), step: optional(integer()), reason: optional(string()), steps: optional(array(integer())),
+        state: oneOf(STATES), run_id: optional(string()), steps: optional(array(integer())),
         task_id: optional(string()), schedule_id: optional(string()), posted: optional(boolean()),
       }),
       run: async (c, i) => {
@@ -86,7 +89,7 @@ export function automationCapabilities(wiring: AutomationWiring): readonly Decla
           return out.ok ? { schedule_id: out.schedule.id } : { refuse: out.problem };
         };
         const out = await answerAutomation(
-          { store: c.d.store, scanner: c.d.scanner, chat: await wiring.chat(), browser: wiring.browser, profile: wiring.profile, steps: stepsOfArgs, saveTask: (held) => saveAutomationTask(call, held), saveSchedule },
+          { store: c.d.store, scanner: c.d.scanner, chat: await wiring.chat(), browser: wiring.browser, activitySource: wiring.activitySource(), steps: stepsOfArgs, saveTask: (held) => saveAutomationTask(call, held), saveSchedule },
           { id: i.id, answer: i.answer, ...(i.values && { values: i.values }) },
         );
         if (out.state === "refused") return refuse(out.status, out.reason);

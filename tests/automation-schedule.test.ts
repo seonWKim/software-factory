@@ -1,12 +1,12 @@
 // Save as schedule (design 08-schedules-actions, phase 2 of local-task-tk_e51d0a15): the confirm card's fourth button,
 // automation.run's answer save_schedule, stores one schedule of action kind automation through the store's addSchedule,
 // its steps in its settings. Each due occurrence holds the steps as one pending held write keyed on the occurrence and
-// posts the confirm card; nothing runs before its own Confirm, which runs exactly the stored steps through the phase 1
-// run. With the owner's chat down the card is logged and the held write stays to answer. The CLI and the HTTP schedule
+// posts the confirm card; nothing runs before its own Confirm, which hands exactly the stored steps to the step
+// browser's run. With the owner's chat down the card is logged and the held write stays to answer. The CLI and the HTTP schedule
 // writes refuse the kind. A fake step browser and a fake chat: no live model or remote service.
 
 import { describe, expect, it } from "vitest";
-import { automationCapabilities, SELECTED_WIRING, type AutomationWiring } from "../src/api/capabilities/automation.js";
+import { automationCapabilities, type AutomationWiring } from "../src/api/capabilities/automation.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { buildRegistry, callWrite } from "../src/api/registry.js";
 import { holdOccurrenceAutomation } from "../src/controller/units/routines/automation-hold.js";
@@ -67,7 +67,7 @@ async function harness(o: { refuseSchedule?: boolean } = {}) {
   const browser = new FakeStepBrowser();
   const posts: AutomationPost[] = [];
   const chat: AutomationChat = { post: async (p) => (posts.push(p), { created: true }) };
-  const wiring: AutomationWiring = { browser: async () => browser, chat: async () => chat, profile: SELECTED_WIRING.profile };
+  const wiring: AutomationWiring = { browser: async () => browser, chat: async () => chat, activitySource: () => true };
   const registry = buildRegistry([...DECLARATIONS.filter((d) => d.id !== AUTOMATION_CAPABILITY), ...automationCapabilities(wiring)]);
   const d = { store, scanner: cleanScanner, clock };
   const answer = (id: string, input: Record<string, unknown>) => callWrite(registry, d, AUTOMATION_CAPABILITY, { id, ...input }, OWNER);
@@ -107,7 +107,7 @@ describe("Save as schedule: the confirm card's fourth button", () => {
     expect(s).toMatchObject({ cadence, zone: machineZone(), created_by: OWNER, action: { kind: "automation", settings: { steps: STEPS } } });
     expect(s.next_due_at).toBe(nextDue(cadence, machineZone(), h.clock.now(), h.clock.now())!.toISOString());
     expect(await h.status(h.held.id)).toBe("confirmed");
-    expect([h.browser.opened, h.posts]).toEqual([[], []]);
+    expect([h.browser.runs, h.posts]).toEqual([[], []]);
   });
 
   it("a second save_schedule on the same card answers 409 and stores nothing", async () => {
@@ -139,21 +139,22 @@ describe("each due occurrence holds the steps and posts the confirm card", () =>
     expect(occ).toMatchObject({ key: `automation:${occurrenceSourceId(id, due)}`, command: AUTOMATION_COMMAND, status: "pending", actor: "system:schedule", args: STEPS.map((s) => JSON.stringify(s)) });
     expect(h.posts.map((p) => p.key)).toEqual([`automation:${occ!.id}:card`]);
     expect(h.posts[0]!.buttons.map((b) => b.input)).toContainEqual({ id: occ!.id, answer: "confirm" });
-    expect([h.browser.opened, h.browser.ran]).toEqual([[], []]);
+    expect(h.browser.runs).toEqual([]);
     // Run twice for the same occurrence: still one held write.
     await h.occur(id, due);
     expect((await h.store.listHeldWrites(100)).filter((w) => w.key === `automation:${occurrenceSourceId(id, due)}`)).toHaveLength(1);
   });
 
-  it("each occurrence's card waits for Confirm: automation.run confirm runs exactly the stored steps, through the phase 1 run", async () => {
+  it("each occurrence's card waits for Confirm: automation.run confirm hands exactly the stored steps to the step browser's run", async () => {
     const h = await harness();
     await h.answer(h.held.id, { answer: "save_schedule" });
     const id = `automation-${h.held.id}`;
     const due = (await h.store.listSchedules()).find((s) => s.id === id)!.next_due_at!;
     const occ = (await h.occur(id, due))!;
-    expect(h.browser.ran).toEqual([]);
-    expect(await h.answer(occ.id, { answer: "confirm", values: MONTH })).toMatchObject({ status: 200, value: { state: "done", ran: 3 } });
-    expect(h.browser.ran).toEqual([{ step: STEPS[0], value: null }, { step: STEPS[1], value: "November" }, { step: STEPS[2], value: null }]);
+    expect(h.browser.runs).toEqual([]);
+    const out = await h.answer(occ.id, { answer: "confirm", values: MONTH });
+    expect(out).toMatchObject({ status: 200, value: { state: "running" } });
+    expect(h.browser.runs).toEqual([{ run_id: (out.value as { run_id: string }).run_id, steps: STEPS, values: MONTH }]);
     expect(await h.status(occ.id)).toBe("confirmed");
   });
 
@@ -161,7 +162,7 @@ describe("each due occurrence holds the steps and posts the confirm card", () =>
     const h = await harness();
     await h.store.addSchedule({ id: "automation-empty", title: "Empty", cadence: { kind: "daily", spec: "09:00" }, zone: "UTC", created_by: OWNER, created_at: h.clock.now().toISOString() as Timestamp, next_due_at: null, action: { kind: "automation", settings: {} } });
     await expect(h.occur("automation-empty", "2026-12-05T09:00:00.000Z")).rejects.toThrow(/no steps/);
-    expect(h.browser.ran).toEqual([]);
+    expect(h.browser.runs).toEqual([]);
   });
 });
 
@@ -175,8 +176,8 @@ describe("with the owner's chat down", () => {
     expect(h.warned).toContainEqual(expect.stringContaining("the owner's chat is down"));
     expect(h.recorded.at(-1)).toContain("the owner's chat is down");
     expect(await h.status(occ.id)).toBe("pending");
-    expect(h.browser.ran).toEqual([]);
-    expect(await h.answer(occ.id, { answer: "confirm", values: MONTH })).toMatchObject({ status: 200, value: { state: "done", ran: 3 } });
+    expect(h.browser.runs).toEqual([]);
+    expect(await h.answer(occ.id, { answer: "confirm", values: MONTH })).toMatchObject({ status: 200, value: { state: "running" } });
   });
 });
 
