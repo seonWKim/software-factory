@@ -695,3 +695,18 @@ describe("skill improvement keys (design 07-self-improvement)", () => {
     expect(err.message).toContain("skill_folders");
   });
 });
+
+describe("computer block (design 05-computer-use)", () => {
+  it("computer.banks loads as a list of bank names", async () => {
+    expect(TOP_LEVEL_KEYS).toContain("computer");
+    await expect(loadConfig(root({ ...REAL, store: { type: "sqlite" }, computer: { banks: ["Acme Bank"] } }))).resolves.toBeDefined();
+  });
+
+  it("an unknown key in computer, or banks that is not a list of names, fails at load", async () => {
+    const unknown = await loadError({ ...REAL, store: { type: "sqlite" }, computer: { bank: ["Acme Bank"] } });
+    expect(unknown).toBeInstanceOf(ConfigKeyError);
+    expect(unknown.message).toContain('"bank" at computer.bank');
+    const bad = await loadError({ ...REAL, store: { type: "sqlite" }, computer: { banks: "Acme Bank" } });
+    expect(bad.message).toContain("computer.banks");
+  });
+});

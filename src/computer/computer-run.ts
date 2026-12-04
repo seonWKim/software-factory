@@ -16,7 +16,7 @@ import type { ComputerRunStore } from "../interfaces/factory-store.js";
 export const SKIP_APPS: readonly string[] = ["Mail", "Messages", "Keychain Access", "1Password", "Bitwarden"];
 
 export const ACTION_KINDS = ["screenshot", "click", "type", "key", "scroll", "move", "list_apps", "focus_app"] as const;
-export type ActionKind = (typeof ACTION_KINDS)[number];
+type ActionKind = (typeof ACTION_KINDS)[number];
 
 /** One action: its kind and the fields that kind reads (click and move: x, y; scroll: x, y, dx, dy; type: text; key: keys; focus_app: app). */
 export interface ComputerAction {
@@ -48,25 +48,46 @@ export interface ComputerRunAnswer {
 }
 
 /** A run that did not start: its HTTP status and why. */
-export interface ComputerRunRefusal {
+interface ComputerRunRefusal {
   refused: string;
   status: number;
 }
 
 export const NO_COMPUTER = "No computer plugin is selected: set plugins.computer in factory.config.json.";
-export const BUSY = "Another computer run is active; only one runs at a time. Try again when it ends.";
+const BUSY = "Another computer run is active; only one runs at a time. Try again when it ends.";
 /** How long a claim holds the slot when its run never releases it (a crashed process). */
-export const COMPUTER_LEASE_MS = 10 * 60_000;
+const COMPUTER_LEASE_MS = 10 * 60_000;
 
 export interface ComputerRunDeps {
   /** The selected plugin; null when plugins.computer is left out. */
   computer: Computer | null;
   store: ComputerRunStore;
   scanner: EgressScanner;
-  /** Banks the owner lists: a front window whose title names one stops the run. Empty until the owner gives the list. */
+  /** Banks the owner lists (computer.banks, computerBanks): a front window whose title names one stops the run. */
   banks?: readonly string[];
   lease_ms?: number;
   newRunId?: () => string;
+}
+
+/** The `computer` block's keys in factory.config.json. */
+export const COMPUTER_KEYS = ["banks"] as const;
+
+/** What is wrong with the `computer` block, one line each; [] when it is absent or right. */
+export function computerProblems(raw: unknown): string[] {
+  const block = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>).computer : undefined;
+  if (block === undefined) return [];
+  if (typeof block !== "object" || block === null || Array.isArray(block)) return ["computer must be an object with banks"];
+  const banks = (block as Record<string, unknown>).banks;
+  if (banks === undefined) return [];
+  if (!Array.isArray(banks) || !banks.every((b) => typeof b === "string" && b.trim() !== "")) return ["computer.banks must be a list of bank names"];
+  return [];
+}
+
+/** `computer.banks` from factory.config.json: the bank names a front window's title is matched against; [] when absent. */
+export function computerBanks(raw: unknown): readonly string[] {
+  const problems = computerProblems(raw);
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  return (raw as { computer?: { banks?: string[] } } | null)?.computer?.banks ?? [];
 }
 
 /** The plan line of one action, or the problem with its fields. */
@@ -88,7 +109,7 @@ function planLine(a: ComputerAction): string | { problem: string } {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Why the app in front stops the run, or null: a skip-listed app, or a window whose title names a listed bank. */
-export function skipReason(apps: readonly ComputerApp[], banks: readonly string[]): string | null {
+function skipReason(apps: readonly ComputerApp[], banks: readonly string[]): string | null {
   const front = apps.find((a) => a.front);
   if (!front) return null;
   const app = SKIP_APPS.find((s) => same(s, front.name));

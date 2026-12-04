@@ -15,6 +15,7 @@ import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { OPENAI_COMPATIBLE_KEYS, OPENAI_COMPATIBLE_MODELS_KEYS, openaiCompatibleProblems } from "./impl/openai/config.js";
 import { SLACK_KEYS, slackConfigProblems } from "./impl/source/slack-config.js";
 import { isRecord } from "./core/is-record.js";
+import { COMPUTER_KEYS, computerProblems } from "./computer/computer-run.js";
 
 /**
  * Top-level keys the core config reads that FileConfig (src/compose.ts) does not list. The coordination keys (FactoryConfig.coordination, design §5,
@@ -30,8 +31,10 @@ import { isRecord } from "./core/is-record.js";
  * The six skill improvement keys (design 07-self-improvement, `SKILL_IMPROVE_KEYS`): checked here (`skillImproveProblems`), read by `skillImproveConfig`.
  * `chat_eval` (design 04-chat-agent): `schedule` "daily" turns on the controller's daily chat eval run, checked here
  * (`chatEvalProblems`), read by compose.ts (`chatEvalDaily`); absent, the run is off.
+ * `computer` (design 05-computer-use): `banks`, the bank names whose window computer.run never acts on, checked here
+ * (`computerProblems`), read by compose.ts (`computerBanks`); absent, no bank is listed.
  */
-type CoreOnlyKey = "chat_eval" | "cli_user" | "capabilities" | "conflict_hotspot_threshold" | "golden" | "improver" | "distill" | "cleanup" | (typeof COORDINATION_KEYS)[number] | (typeof SKILL_IMPROVE_KEYS)[number];
+type CoreOnlyKey = "chat_eval" | "computer" | "cli_user" | "capabilities" | "conflict_hotspot_threshold" | "golden" | "improver" | "distill" | "cleanup" | (typeof COORDINATION_KEYS)[number] | (typeof SKILL_IMPROVE_KEYS)[number];
 
 export const TOP_LEVEL_KEYS = [
   "env",
@@ -118,6 +121,7 @@ export const TOP_LEVEL_KEYS = [
   "skill_drafts_per_day",
   "skill_draft_token_budget",
   "chat_eval",
+  "computer",
 ] as const satisfies readonly (keyof FileConfig | CoreOnlyKey)[];
 
 // Fails typecheck when FileConfig gains a key that is not listed above.
@@ -255,6 +259,7 @@ export function unknownConfigKeys(raw: unknown): string[] {
   check(raw.improver, "improver", "improver", IMPROVER_KEYS);
   check(raw.distill, "distill", "distill", DISTILL_KEYS);
   check(raw.chat_eval, "chat_eval", "chat_eval", CHAT_EVAL_KEYS);
+  check(raw.computer, "computer", "computer", COMPUTER_KEYS);
   if (isRecord(raw.stats)) check(raw.stats.weights, "stats.weights", "stats.weights", VERDICT_SEVERITIES);
   // Per-project settings (design 2026-11-01): `defaults` and each project block take only the per-project
   // keys. Anything else in a project (dials, plugins, repo, budget_min_sample, a guard) is an unknown key.
@@ -290,6 +295,7 @@ export function checkConfigKeys(raw: unknown): void {
     ...skillImproveProblems(raw),
     ...cleanupProblems(raw),
     ...chatEvalProblems(raw),
+    ...computerProblems(raw),
   ];
   if (problems.length > 0) throw new ConfigKeyError(problems);
 }

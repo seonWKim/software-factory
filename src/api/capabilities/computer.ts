@@ -13,6 +13,8 @@ declare module "../../ui/settings-api.js" {
   interface UiSettings {
     /** The selected Computer plugin (compose.ts buildUiParts); null or absent while plugins.computer is left out. */
     computer?: Computer | null;
+    /** computer.banks from factory.config.json (compose.ts buildUiParts): a front window naming one stops computer.run. */
+    computer_banks?: readonly string[];
   }
 }
 
@@ -37,7 +39,7 @@ export const COMPUTER: readonly Declared[] = [
     output: object({ status: oneOf(["planned", "done", "stopped"] as const), plan: array(string()), observations: array(OBSERVATION), reason: nullable(string()) }),
     run: async (c, i) => {
       if (i.actions.length > ACTIONS_MAX) return refuse(400, `Give at most ${ACTIONS_MAX} actions.`);
-      const r = await runComputer({ computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner }, i.actions, i.confirm === true);
+      const r = await runComputer({ computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner, banks: c.d.settings?.computer_banks ?? [] }, i.actions, i.confirm === true);
       return "refused" in r ? refuse(r.status, r.refused) : r;
     },
   }),

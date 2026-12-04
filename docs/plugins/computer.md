@@ -4,6 +4,12 @@ What it does: the owner's desktop as `computer.run` acts on it (design [05-compu
 
 **Config.** The key is `plugins.computer`, one Computer plugin name. The kind is optional with no default: leaving the key out (or `none`) selects no plugin, and `computer.run` answers 404 with a reason naming `plugins.computer`. A name no plugin has fails startup with an error naming `Computer`, `plugins.computer` and the available names.
 
+**Banks.** `computer.banks` in `factory.config.json` is the list of bank names for the skip list, default empty: while the window in front has a title that names one (case-insensitive), `computer.run` stops with a reason. Mail, Messages, Keychain Access, 1Password and Bitwarden stop it with or without the list. A value that is not a list of names, or another key in the `computer` block, fails startup.
+
+```json
+{ "computer": { "banks": ["Acme Bank"] } }
+```
+
 ## Plugins
 
 None yet. Phase 2 adds a macOS plugin (screenshots with `screencapture`, synthetic input). Until then `computer.run` refuses on every machine, and the tests run the shared contract over a fake with no screen.

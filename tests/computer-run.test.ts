@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { FEATURE_MAP_PREFIX, readFeatureMap } from "../src/api/feature-map.js";
 import { callWrite, openApi } from "../src/api/registry.js";
-import { ACTION_KINDS, type ComputerAction, type ComputerRunAnswer, type ComputerRunDeps, NO_COMPUTER, SKIP_APPS, runComputer } from "../src/computer/computer-run.js";
+import { ACTION_KINDS, type ComputerAction, type ComputerRunAnswer, type ComputerRunDeps, NO_COMPUTER, SKIP_APPS, computerBanks, runComputer } from "../src/computer/computer-run.js";
 import type { UserId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -210,6 +210,15 @@ describe("computer.run in the API registry", () => {
     expect(ran).toMatchObject({ status: 200, value: { status: "done", observations: [{ step: 1, kind: "screenshot" }] } });
   });
 
+  it("stops on a window naming a bank from the config's computer.banks, passed in the settings", async () => {
+    const computer = new FakeComputer({ apps: [{ name: "Safari", front: true, window_title: "Acme Bank - accounts" }] });
+    const { store } = await setup({ computer });
+    const d = { store, scanner: new PatternEgressScanner(async () => []), clock: new FakeClock(T0), settings: { computer, computer_banks: computerBanks({ computer: { banks: ["Acme Bank"] } }) } } as unknown as ServerDeps;
+    const ran = await callWrite(REGISTRY, d, "computer.run", { actions: [{ kind: "screenshot" }], confirm: true }, OWNER);
+    expect(ran).toMatchObject({ status: 200, value: { status: "stopped", reason: expect.stringContaining("Acme Bank") } });
+    expect(computer.calls.filter((c) => c !== "listApps")).toEqual([]);
+  });
+
   it("refuses with a bad action kind", async () => {
     const { store, computer } = await setup();
     const d = { store, scanner: new PatternEgressScanner(async () => []), clock: new FakeClock(T0), settings: { computer } } as unknown as ServerDeps;
@@ -232,5 +241,19 @@ describe("with no plugin selected", () => {
       expect(r.status).toBe(404);
       expect((r.value as { error: string }).error).toContain("plugins.computer");
     }
+  });
+});
+
+describe("the computer config block", () => {
+  it("banks defaults to empty, and reads a list of names", () => {
+    expect(computerBanks({})).toEqual([]);
+    expect(computerBanks({ computer: {} })).toEqual([]);
+    expect(computerBanks({ computer: { banks: ["Acme Bank", "Example Savings"] } })).toEqual(["Acme Bank", "Example Savings"]);
+  });
+
+  it("refuses banks that are not a list of names", () => {
+    expect(() => computerBanks({ computer: { banks: "Acme Bank" } })).toThrow(/computer\.banks/);
+    expect(() => computerBanks({ computer: { banks: [""] } })).toThrow(/computer\.banks/);
+    expect(() => computerBanks({ computer: [] })).toThrow(/computer/);
   });
 });
