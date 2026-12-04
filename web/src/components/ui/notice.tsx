@@ -35,7 +35,7 @@ export function EmptyState({ icon: Icon, title, description, action }: { icon?: 
       {Icon && <Icon aria-hidden className="mb-3 size-6 text-text-3" />}
       <p className="text-sm font-semibold text-pretty">{title}</p>
       {description && <p className={cn("mt-1 text-sm text-pretty text-text-2", READ_WIDTH)}>{description}</p>}
-      {action &&<div className="mt-4 flex justify-center">{action}</div>}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
 }
