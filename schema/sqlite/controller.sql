@@ -615,6 +615,20 @@ CREATE TABLE controller_state_changes (
     UNIQUE (work_item_id, version)
   );
 
+CREATE TABLE controller_suggestions (
+    id               TEXT NOT NULL PRIMARY KEY,
+    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link')),
+    title            TEXT NOT NULL,
+    body             TEXT NOT NULL,
+    evidence         TEXT NOT NULL,
+    proposed_action  TEXT NOT NULL,
+    created_at       TEXT NOT NULL,
+    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed')),
+    answer_reason    TEXT,
+    answered_at      TEXT,
+    answered_by      TEXT
+  );
+
 CREATE TABLE controller_task_projects (
     task_id     TEXT NOT NULL,
     project_id  TEXT NOT NULL,
@@ -769,6 +783,8 @@ CREATE UNIQUE INDEX controller_skill_eval_replays_key ON controller_skill_eval_r
 CREATE INDEX controller_skill_eval_runs_suite ON controller_skill_eval_runs (suite_id);
 
 CREATE INDEX controller_skill_eval_suites_skill ON controller_skill_eval_suites (skill_ref);
+
+CREATE INDEX controller_suggestions_created_at ON controller_suggestions (created_at);
 
 CREATE INDEX controller_task_projects_project ON controller_task_projects (project_id);
 
