@@ -1,23 +1,18 @@
-import { sha256Hex } from "../../shared/hash.js";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
-import { takeSupervisorRequest, writeSupervisorStatus } from "../../supervisor-status.js";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Clock } from "../../interfaces/clock.js";
 import { CodeOrigin, type CodeOriginOptions } from "./code-origin.js";
 import type { ExecResult } from "../../interfaces/sandbox.js";
 import {
-  CODE_ROOT_ENV, CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, type ChildRestart, isBreakingStep, MIGRATION_PENDING, RESTART_HISTORY,
+  CODE_ROOT_ENV, CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, MIGRATION_PENDING,
   type ChildLauncher, type CommandRunner, SUPERVISED_ENV, type SupervisorStatus, type Updater, WORKER_INDEX_BASE_ENV,
 } from "../../interfaces/updater.js";
+import { BUILT_MARKER, PID_FILE, VersionFolders, tail } from "./version-folders.js";
+import { SupervisorIo } from "./supervisor-io.js";
+import { type Migration, MigrationPhases } from "./migration-phases.js";
 
 /** Added to run_timeout_ms before a draining child is hard-stopped. */
 export const DRAIN_MARGIN_MS = 60_000;
-/** Written into dist/ after a successful build: the revision that dist/ was built from. */
-const BUILT_MARKER = ".factory-built-rev";
-/** Written into a version folder when its child starts: the child's pid. The orphan sweep reads it. */
-export const PID_FILE = ".factory-pid";
-const TAIL = 2000;
 
 /**
  * Files whose change needs a build and a restart. Anything else (docs) only moves the newest folder.
@@ -77,21 +72,6 @@ export interface GitWorktreeOptions extends CodeOriginOptions {
   configFile?: string;
 }
 
-/**
- * An update waiting on `npm run migrate`. waiting: the old child (if any) keeps claiming while the steps are
- * checked again each poll. draining: every child was asked to drain; none starts. drained: no child is live;
- * the steps may be applied, then a start or cancel request (or auto_migrate) moves on.
- */
-interface Migration {
-  /** The built folder to start once the steps are applied. */
-  dir: string;
-  rev: string;
-  steps: string[];
-  phase: "waiting" | "draining" | "drained";
-  /** auto_migrate failed on this target: no further automatic attempt (a newer commit or `npm run migrate` may). */
-  autoFailed?: boolean;
-}
-
 /** One child this supervisor started, and the folder and worker index block it runs with. */
 interface Live {
   child: ChildHandle;
@@ -104,21 +84,6 @@ interface Live {
   /** Cancels the drain's hard-stop timer when the child exits. */
   timer: AbortController | null;
 }
-
-const tail = (s: string, n = TAIL) => (s.length > n ? s.slice(-n) : s);
-
-function defaultPidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/** True if `path` is `dir` or below it. */
-const within = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
 
 /**
  * Runs the factory from built versions of origin/<base_branch>, each in its own detached worktree under
@@ -146,11 +111,6 @@ export class GitWorktreeUpdater implements Updater {
   private newest: string | null = null;
   /** A folder being created or built: never removed meanwhile. */
   private building: string | null = null;
-  /** Folders found at start whose pid file names a live process this supervisor did not start. */
-  private readonly foreign = new Set<string>();
-  /** Build order of folders built by this process; newer than any found on disk. */
-  private readonly buildSeq = new Map<string, number>();
-  private seq = 0;
   /** Children we asked to stop on shutdown: their exit is not a crash. */
   private readonly stopping = new WeakSet<ChildHandle>();
   /** A revision whose build failed: not built again until the next change. */
@@ -161,24 +121,39 @@ export class GitWorktreeUpdater implements Updater {
   private readonly abort = new AbortController();
   private runningRev: string | null = null; // the revision the claiming child was started from
   private previousRev: string | null = null; // the one that start replaced (previous_rev); null: none yet
-  /** The last unexpected child exits, oldest first, for the status file (RESTART_HISTORY at most). */
-  private restarts: ChildRestart[] = [];
-  /** The last status written: a repeat of the same state keeps its `since`. */
-  private lastStatus: SupervisorStatus | null = null;
-  /** The crash loop in progress: its error and when it began. */
-  private crash: { error: string | null; since: string } | null = null;
-  /** The status write in progress. */
-  private reporting: Promise<void> = Promise.resolve();
-  /** The update waiting on `npm run migrate`, if any. */
-  private migration: Migration | null = null;
   /** `factory ui`'s arguments when this supervisor also runs the status page (serveUi); null: it does not. */
   private uiArgs: readonly string[] | null = null;
   /** The status page child and the folder it serves from. */
   private ui: { child: ChildHandle; dir: string } | null = null;
   private readonly origin: CodeOrigin;
+  private readonly folders: VersionFolders;
+  private readonly io: SupervisorIo;
+  private readonly phases: MigrationPhases;
 
   constructor(private readonly o: GitWorktreeOptions) {
     this.origin = new CodeOrigin(o, (args) => this.git(o.repoPath, args), (cmd) => this.exec(o.repoPath, cmd), () => o.clock.now().getTime());
+    this.folders = new VersionFolders({
+      repoPath: o.repoPath, versionsDir: this.versionsDir, depsDir: this.depsDir, run: o.run, env: o.env, log: o.log, signal: this.abort.signal,
+      ...(o.pidAlive ? { pidAlive: o.pidAlive } : {}), exec: (cwd, cmd) => this.exec(cwd, cmd), git: (cwd, args) => this.git(cwd, args),
+    });
+    this.io = new SupervisorIo(o, this.origin);
+    const self = this; // the host reads this updater's state live
+    this.phases = new MigrationPhases(o, {
+      get closed() { return self.closed; },
+      get newest() { return self.newest; },
+      set newest(dir) { self.newest = dir; },
+      get liveCount() { return self.live.length; },
+      get currentDir() { return self.current?.dir ?? null; },
+      isLive: (dir) => this.live.some((l) => l.dir === dir),
+      ensureChild: () => this.ensureChild(),
+      startChild: (dir, rev) => this.startChild(dir, rev),
+      drainChildren: () => {
+        for (const l of this.live) if (!l.draining) this.drain(l);
+        this.current = null;
+      },
+      report: (state, rev) => this.report(state, rev),
+      removeFolder: (dir) => this.folders.removeFolder(dir),
+    });
   }
 
   get drainTimeoutMs(): number {
@@ -191,6 +166,10 @@ export class GitWorktreeUpdater implements Updater {
 
   private get depsDir(): string {
     return this.o.depsDir ?? join(this.o.stateDir, "deps");
+  }
+
+  private get migration(): Migration | null {
+    return this.phases.migration;
   }
 
   childPid(): number | null {
@@ -213,7 +192,7 @@ export class GitWorktreeUpdater implements Updater {
   async start(): Promise<void> {
     const origin = await this.origin.revision();
     await this.fastForwardMain(origin);
-    await this.sweep(origin);
+    this.newest = await this.folders.sweep(origin, this.newest, (dir) => this.head(dir));
     if (!this.newest) {
       this.o.log.info("creating a version folder", { rev: origin });
       this.newest = await this.create(origin);
@@ -239,23 +218,15 @@ export class GitWorktreeUpdater implements Updater {
     if (target && !this.closed) {
       // A newer commit replaces a waiting target (it is built and checked instead); a migration under way
       // (draining or drained) finishes on its own target first.
-      if (this.migration?.phase === "waiting") await this.dropMigration();
+      if (this.migration?.phase === "waiting") await this.phases.drop();
       if (!this.migration) await this.update(target);
     }
-    if (this.migration) await this.migrationStep();
+    if (this.migration) await this.phases.step();
     else await this.ensureChild();
     await this.syncUi();
     if (!this.closed) await this.cleanup();
-    await this.refreshBehind();
+    if (!this.closed) await this.io.refreshBehind(this.runningRev, (state, target, error) => this.report(state, target, error));
   }
-
-  /** A fetch moved origin with no state change: the status file still gets the new `behind` (a separate clone only). */
-  private async refreshBehind(): Promise<void> {
-    const last = this.lastStatus;
-    if (this.closed || !last || !("behind" in last)) return;
-    if ((await this.origin.behind(this.runningRev)) !== last.behind) await this.report(last.state, last.target_rev, last.error ?? null);
-  }
-
   /**
    * The status page child follows the claiming child's folder: none yet (or it exited) starts one; one on an
    * older folder is stopped first, then the new one starts. With no claiming child (a migration drained every
@@ -294,92 +265,9 @@ export class GitWorktreeUpdater implements Updater {
     return this.migration;
   }
 
-  /**
-   * One poll of a pending migration. waiting: check the steps again; none left starts the target (the old child
-   * drains as on any update); with auto_migrate or a breaking step, drain every child. A crashed old child restarts
-   * meanwhile, unless the crashed one is the target itself. draining: once no child is live, drained. drained: with
-   * auto_migrate or a breaking step, apply the steps here; else wait for `npm run migrate` to send start or cancel.
-   */
-  private async migrationStep(): Promise<void> {
-    const m = this.migration!;
-    const { log } = this.o;
-    if (m.phase === "waiting") {
-      // No check configured, or it could not say: keep waiting for `npm run migrate`.
-      const steps = this.o.pendingMigrations ? await this.o.pendingMigrations(m.dir) : null;
-      if (steps !== null && steps.length === 0) {
-        log.info("migrations applied: starting the waiting revision", { rev: m.rev });
-        await this.startTarget();
-        return;
-      }
-      if (steps !== null) m.steps = steps;
-      if (this.auto(m)) {
-        log.info("auto_migrate: draining every child before the migration", { rev: m.rev, pending: m.steps.join(",") });
-        this.drainAll();
-      } else {
-        if (this.newest !== m.dir) await this.ensureChild();
-        await this.report("migration_pending", m.rev);
-        return;
-      }
-    }
-    if (m.phase === "draining") {
-      if (this.live.length > 0) {
-        await this.report("migration_draining", m.rev);
-        return;
-      }
-      m.phase = "drained";
-      log.info("every child exited: ready to migrate", { rev: m.rev });
-    }
-    await this.report("migration_ready", m.rev);
-    if (!this.auto(m) || this.closed) return;
-    const ok = this.o.applyMigrations ? await this.o.applyMigrations(m.dir) : false;
-    if (ok) await this.startTarget();
-    else {
-      log.error("auto_migrate: the migration failed; starting the old revision again", { rev: m.rev });
-      m.autoFailed = true;
-      await this.cancelMigration();
-    }
-  }
-
-  /** Whether the supervisor drains and applies `m` itself: auto_migrate, or a breaking step (never after it failed). */
-  private auto = (m: Migration): boolean => !m.autoFailed && (!!this.o.autoMigrate || m.steps.some(isBreakingStep));
-
-  /** Every live child that is not draining yet is asked to drain; no child claims until the migration ends. */
-  private drainAll(): void {
-    this.migration!.phase = "draining";
-    for (const l of this.live) if (!l.draining) this.drain(l);
-    this.current = null;
-  }
-
-  /** The migration's target becomes the newest folder and starts; the migration ends. */
-  private async startTarget(): Promise<void> {
-    const m = this.migration!;
-    this.migration = null;
-    if (this.closed) return;
-    this.newest = m.dir;
-    if (this.current?.dir === m.dir) return;
-    await this.startChild(m.dir, m.rev);
-  }
-
-  /** Back to waiting: the old revision starts again on this poll (the target keeps waiting on its steps). */
-  private async cancelMigration(): Promise<void> {
-    const m = this.migration!;
-    m.phase = "waiting";
-    if (this.newest !== m.dir) await this.ensureChild();
-    await this.report("migration_pending", m.rev);
-  }
-
-  /** A waiting target replaced by a newer commit: its folder goes, unless a child runs from it. */
-  private async dropMigration(): Promise<void> {
-    const m = this.migration!;
-    this.migration = null;
-    if (m.dir === this.newest || this.live.some((l) => l.dir === m.dir)) return;
-    this.o.log.info("a newer commit replaces the revision waiting on migrate", { rev: m.rev });
-    await this.removeFolder(m.dir).catch(() => undefined);
-  }
-
   /** Reads and removes `npm run migrate`'s or the dashboard's request, if any, and acts on it. */
   private async readRequest(): Promise<void> {
-    const action = this.o.requestFile ? (await takeSupervisorRequest(this.o.requestFile))?.action : undefined;
+    const action = await this.io.takeRequest();
     const { log } = this.o;
     if (action === "drain") {
       if (!this.migration) {
@@ -387,26 +275,26 @@ export class GitWorktreeUpdater implements Updater {
         const dir = this.newest;
         const rev = dir ? await this.head(dir).catch(() => null) : null;
         if (!dir || !rev) return;
-        this.migration = { dir, rev, steps: [], phase: "waiting" };
+        this.phases.migration = { dir, rev, steps: [], phase: "waiting" };
       }
-      if (this.migration.phase === "waiting") {
-        log.info("npm run migrate asked for a drain", { rev: this.migration.rev });
-        this.drainAll();
+      if (this.migration!.phase === "waiting") {
+        log.info("npm run migrate asked for a drain", { rev: this.migration!.rev });
+        this.phases.drainAll();
       }
     } else if (action === "start" && this.migration && this.migration.phase !== "waiting") {
       if (this.live.length > 0) return; // still draining: the request comes again
       log.info("npm run migrate applied the steps: starting the waiting revision", { rev: this.migration.rev });
-      await this.startTarget();
+      await this.phases.startTarget();
     } else if (action === "cancel" && this.migration && this.migration.phase !== "waiting") {
       log.warn("npm run migrate failed: starting the old revision again", { rev: this.migration.rev });
-      await this.cancelMigration();
+      await this.phases.cancel();
     } else if (action === "start" && !this.migration && this.live.length === 0) {
       log.info("start request: no child is live; starting one"); // the dashboard's Start: a failed build of the newest head is tried again
       if (this.newest && this.failedRev === (await this.head(this.newest).catch(() => null))) this.failedRev = null;
       await this.ensureChild();
     } else if (action === "restart" && !this.migration && this.current && this.newest) {
       const head = await this.head(this.newest); // the dashboard's Restart now: a new child from the current (built) folder, then the old one drains
-      if ((await this.builtRev(this.newest)) !== head) return log.warn("restart request ignored: the current version folder is not built", { rev: head });
+      if ((await this.folders.builtRev(this.newest)) !== head) return log.warn("restart request ignored: the current version folder is not built", { rev: head });
       log.info("restart request: starting a child from the current version folder", { rev: head, dir: this.newest });
       await this.startChild(this.newest, head);
     } else if (action) log.warn("supervisor request ignored", { action });
@@ -455,7 +343,7 @@ export class GitWorktreeUpdater implements Updater {
     const files = (await this.git(repoPath, ["diff", "--name-only", current, target])).split("\n").filter(Boolean);
     if (!files.some(isCodePath)) {
       // Only the newest folder moves: an older child never sees files change under it.
-      const built = await this.builtRev(newest);
+      const built = await this.folders.builtRev(newest);
       await this.git(newest, ["merge", "--ff-only", "--quiet", target]);
       if (built === current) await writeFile(join(newest, "dist", BUILT_MARKER), target);
       log.info("docs-only change: newest folder moved, children untouched", { rev: target, dir: newest });
@@ -468,14 +356,14 @@ export class GitWorktreeUpdater implements Updater {
     try {
       dir = await this.create(target);
       this.building = dir;
-      ok = await this.build(dir, target);
+      ok = await this.folders.build(dir, target);
     } finally {
       this.building = null;
     }
     if (!ok) {
       this.failedRev = target;
       await this.report("build_failed", target);
-      await this.removeFolder(dir).catch((err: unknown) =>
+      await this.folders.removeFolder(dir).catch((err: unknown) =>
         log.warn("could not remove the failed build's folder", { dir, error: err instanceof Error ? err.message.slice(0, 200) : "unknown" }),
       );
       return;
@@ -484,9 +372,10 @@ export class GitWorktreeUpdater implements Updater {
     const pending = this.o.pendingMigrations ? await this.o.pendingMigrations(dir!) : null;
     if (pending && pending.length > 0) {
       // Before the drain: the old child keeps claiming until `npm run migrate` (or auto_migrate) moves on.
-      this.migration = { dir: dir!, rev: target, steps: pending, phase: "waiting" };
+      const m: Migration = { dir: dir!, rev: target, steps: pending, phase: "waiting" };
+      this.phases.migration = m;
       log.info("the new revision needs npm run migrate; the running child stays", { rev: target, pending: pending.join(",") });
-      if (!this.auto(this.migration)) await this.report("migration_pending", target);
+      if (!this.phases.auto(m)) await this.report("migration_pending", target);
       return;
     }
     this.newest = dir;
@@ -498,12 +387,12 @@ export class GitWorktreeUpdater implements Updater {
     if (this.closed || this.current || !this.newest) return;
     const dir = this.newest;
     const head = await this.head(dir);
-    if ((await this.builtRev(dir)) !== head) {
+    if ((await this.folders.builtRev(dir)) !== head) {
       if (head === this.failedRev) return;
       this.building = dir;
       let ok = false;
       try {
-        ok = await this.build(dir, head);
+        ok = await this.folders.build(dir, head);
       } finally {
         this.building = null;
       }
@@ -579,13 +468,13 @@ export class GitWorktreeUpdater implements Updater {
     }
     if (l.child.lastErrorCode === MIGRATION_PENDING && !this.closed) {
       // Its store refused to open: restarting would loop. It waits on `npm run migrate` like a pending update.
-      this.migration ??= { dir: l.dir, rev: l.rev, steps: [], phase: "waiting" };
+      this.phases.migration ??= { dir: l.dir, rev: l.rev, steps: [], phase: "waiting" };
       void this.report("migration_pending", l.rev, l.child.lastError);
       log.warn("child exited: schema or data steps pending; waiting for npm run migrate", { pid: l.child.pid, rev: l.rev });
       return;
     }
     const reason = l.child.lastError ?? `exit code ${code}`;
-    this.restarts = [...this.restarts, { at: this.o.clock.now().toISOString(), reason }].slice(-RESTART_HISTORY);
+    this.io.restarted(this.o.clock.now().toISOString(), reason);
     if (!this.closed) void this.report("crashed", null, reason);
     log.warn("child exited unexpectedly; restarting on the next poll", { pid: l.child.pid, exit_code: code });
   }
@@ -613,33 +502,12 @@ export class GitWorktreeUpdater implements Updater {
     }
   }
 
-  /** Writes the status file (atomically: a temp file, then rename). A failure is logged, never thrown. */
+  /** Writes the status file with the children's facts (supervisor-io). */
   private async report(state: SupervisorStatus["state"], target: string | null, error: string | null = null): Promise<void> {
-    const file = this.o.statusFile;
-    if (!file) return;
-    const last = this.lastStatus;
-    const now = this.o.clock.now().toISOString();
-    // A crash loop (crash, restart, the same crash) keeps the first crash's time; any other state ends it.
-    if (state === "crashed") this.crash = this.crash?.error === error ? this.crash : { error, since: now };
-    else if (state !== "running") this.crash = null;
-    const status: SupervisorStatus = {
-      state,
-      rev: this.runningRev, previous_rev: this.previousRev, // a crash restart of `rev` replaces nothing: previous_rev stays
-      target_rev: target,
-      child_pid: state === "stopped" || state === "crashed" ? null : this.childPid(),
-      draining_pids: state === "stopped" ? [] : this.live.filter((l) => l.draining).map((l) => l.child.pid),
-      since: state === "crashed" ? this.crash!.since : last && last.state === state ? last.since : now,
-      error,
-      ...(state.startsWith("migration_") && this.migration ? { pending: this.migration.steps } : {}),
-      supervisor_pid: process.pid,
-      restarts: this.restarts,
-      ...(this.origin.reportsBehind ? { behind: await this.origin.behind(this.runningRev) } : {}),
-    };
-    this.lastStatus = status;
-    // One write at a time: a child's exit can report while a poll does.
-    const write = () => writeSupervisorStatus(file, status, this.o.log);
-    this.reporting = this.reporting.then(write, write);
-    await this.reporting;
+    await this.io.report(state, target, error, {
+      now: this.o.clock.now().toISOString(), rev: this.runningRev, previousRev: this.previousRev, childPid: this.childPid(),
+      drainingPids: this.live.filter((l) => l.draining).map((l) => l.child.pid), pending: this.migration?.steps ?? null,
+    });
   }
 
   /** True if the child exited within the drain timeout. */
@@ -656,191 +524,17 @@ export class GitWorktreeUpdater implements Updater {
     return exited;
   }
 
-  // --- folders ------------------------------------------------------------------------------------------
-
-  /** A new detached worktree for `rev` under versions/. */
-  private async create(rev: string): Promise<string> {
-    const { repoPath } = this.o;
-    const dir = await this.freshDir(rev);
-    await mkdir(this.versionsDir, { recursive: true });
-    await this.git(repoPath, ["worktree", "prune"]);
-    await this.git(repoPath, ["worktree", "add", "--detach", dir, rev]);
-    return dir;
+  /** A new detached worktree for `rev`; a name held by the newest folder or a live child is skipped. */
+  private create(rev: string): Promise<string> {
+    return this.folders.create(rev, (d) => d === this.newest || this.live.some((l) => l.dir === d));
   }
 
-  /** `versions/<short-rev>`, or `-2`, `-3`... when that name is held by a folder that must stay. */
-  private async freshDir(rev: string): Promise<string> {
-    const short = rev.slice(0, 12);
-    const held = (d: string) => d === this.newest || this.foreign.has(d) || this.live.some((l) => l.dir === d);
-    for (let n = 1; ; n++) {
-      const dir = join(this.versionsDir, n === 1 ? short : `${short}-${n}`);
-      if (held(dir)) continue;
-      if (existsSync(dir)) await this.removeFolder(dir);
-      return dir;
-    }
-  }
-
-  /**
-   * Start: every folder under versions/ whose pid file is missing or names a dead process is removed, except
-   * the newest built one when its build matches origin (a restart does not rebuild). A live pid keeps its folder.
-   */
-  private async sweep(origin: string): Promise<void> {
-    const { log } = this.o;
-    const dead: string[] = [];
-    for (const dir of await this.folders()) {
-      const pid = await this.readPid(dir);
-      if (pid !== null && this.pidAlive(pid)) {
-        this.foreign.add(dir);
-        log.warn("a version folder is still used by a running process; kept", { dir, pid });
-      } else dead.push(dir);
-    }
-    const newest = await this.newestBuilt(dead);
-    if (newest && (await this.builtRev(newest)) === origin && (await this.head(newest).catch(() => null)) === origin) {
-      this.newest = newest;
-      log.info("reusing the newest folder: its build matches origin", { dir: newest, rev: origin });
-    }
-    for (const dir of dead) if (dir !== this.newest) await this.removeFolder(dir);
-  }
-
-  /**
-   * Kept: folders with a live child (ours or foreign), the one building, and the newest folder (or, when it has a
-   * live child, the newest built folder not already kept), plus any folder a kept folder links into. Everything
-   * else under versions/ is removed, then every install under deps/ no kept folder links to.
-   */
+  /** Removes every folder and install no child, build, migration or newest folder needs (version-folders). */
   private async cleanup(): Promise<void> {
-    for (const dir of [...this.foreign]) {
-      const pid = await this.readPid(dir);
-      if (pid === null || !this.pidAlive(pid)) this.foreign.delete(dir);
-    }
-    const all = await this.folders();
-    const kept = new Set<string>([...this.live.map((l) => l.dir), ...this.foreign, ...(this.ui ? [this.ui.dir] : [])]);
-    if (this.building) kept.add(this.building);
-    if (this.migration) kept.add(this.migration.dir);
-    const extra = this.newest && !kept.has(this.newest) ? this.newest : await this.newestBuilt(all.filter((d) => !kept.has(d)));
-    if (extra) kept.add(extra);
-    const links = await Promise.all([...kept].map((d) => this.linkTarget(d)));
-    for (const dir of all) {
-      if (kept.has(dir)) continue;
-      if (links.some((t) => t !== null && within(t, dir))) continue;
-      await this.removeFolder(dir);
-    }
-    const used = new Set(links.filter((t): t is string => t !== null && within(t, this.depsDir)).map((t) => t.slice(this.depsDir.length + 1).split(sep)[0]!));
-    const installs = await readdir(this.depsDir).catch(() => [] as string[]);
-    for (const name of installs) {
-      if (used.has(name)) continue;
-      this.o.log.info("install removed: no kept folder links to it", { dir: join(this.depsDir, name) });
-      await rm(join(this.depsDir, name), { recursive: true, force: true });
-    }
-  }
-
-  /**
-   * `git worktree remove --force`, then plain deletion if that failed or left the folder, then
-   * `git worktree prune`, so `git worktree list` has no entry for it. A node_modules link is removed, not followed.
-   */
-  private async removeFolder(dir: string | null): Promise<void> {
-    if (!dir) return;
-    await removeWorktree(this.o.run, { repoPath: this.o.repoPath, env: this.o.env, signal: this.abort.signal }, dir);
-    this.buildSeq.delete(dir);
-    this.o.log.info("folder removed", { dir });
-  }
-
-  private async folders(): Promise<string[]> {
-    const names = await readdir(this.versionsDir).catch(() => [] as string[]);
-    return names.sort().map((n) => join(this.versionsDir, n));
-  }
-
-  /** The newest of `dirs` by build time: those built by this process first, then dist's marker mtime. */
-  private async newestBuilt(dirs: readonly string[]): Promise<string | null> {
-    let best: { dir: string; key: [number, bigint] } | null = null;
-    for (const dir of dirs) {
-      let key: [number, bigint];
-      const seq = this.buildSeq.get(dir);
-      if (seq !== undefined) key = [1, BigInt(seq)];
-      else {
-        const st = await stat(join(dir, "dist", BUILT_MARKER), { bigint: true }).catch(() => null);
-        if (!st) continue;
-        key = [0, st.mtimeNs];
-      }
-      if (!best || key[0] > best.key[0] || (key[0] === best.key[0] && key[1] > best.key[1])) best = { dir, key };
-    }
-    return best?.dir ?? null;
-  }
-
-  private async readPid(dir: string): Promise<number | null> {
-    const s = await readFile(join(dir, PID_FILE), "utf8").catch(() => null);
-    const pid = s === null ? Number.NaN : Number.parseInt(s.trim(), 10);
-    return Number.isInteger(pid) && pid > 0 ? pid : null;
-  }
-
-  private pidAlive(pid: number): boolean {
-    return (this.o.pidAlive ?? defaultPidAlive)(pid);
-  }
-
-  /** Where the folder's node_modules link points (absolute), or null. */
-  private async linkTarget(dir: string): Promise<string | null> {
-    const t = await readlink(join(dir, "node_modules")).catch(() => null);
-    return t === null ? null : resolve(dir, t);
-  }
-
-  // --- build ---------------------------------------------------------------------------------------------
-
-  /** Links node_modules to the install for the folder's lock file (installing it if new), then `npm run build`. */
-  private async build(dir: string, rev: string): Promise<boolean> {
-    await rm(join(dir, "dist", BUILT_MARKER), { force: true });
-    if (!(await this.install(dir, rev))) return false;
-    const r = await this.exec(dir, ["npm", "run", "build"]);
-    if (r.exit_code !== 0) return this.buildFailed(rev, "npm run build", r);
-    await writeFile(join(dir, "dist", BUILT_MARKER), rev);
-    this.buildSeq.set(dir, ++this.seq);
-    this.o.log.info("built", { rev, dir });
-    return true;
-  }
-
-  /**
-   * `deps/<hash of package-lock.json>/node_modules`, shared by every folder with that lock file. A new hash:
-   * `npm ci` in the folder, then its node_modules moves into deps/ (through a temp name, so deps/ only ever
-   * holds complete installs; a failed `npm ci` leaves nothing there). The folder's node_modules links to it.
-   */
-  private async install(dir: string, rev: string): Promise<boolean> {
-    const lock = await readFile(join(dir, "package-lock.json")).catch(() => Buffer.alloc(0));
-    const hash = sha256Hex(lock, 16);
-    const dep = join(this.depsDir, hash);
-    const modules = join(dir, "node_modules");
-    if (!existsSync(join(dep, "node_modules"))) {
-      await rm(modules, { recursive: true, force: true });
-      const r = await this.exec(dir, ["npm", "ci"]);
-      if (r.exit_code !== 0) {
-        await rm(modules, { recursive: true, force: true });
-        return this.buildFailed(rev, "npm ci", r);
-      }
-      const tmp = `${dep}.tmp`;
-      await rm(tmp, { recursive: true, force: true });
-      await rm(dep, { recursive: true, force: true });
-      await mkdir(tmp, { recursive: true });
-      await rename(modules, join(tmp, "node_modules"));
-      await rename(tmp, dep);
-      this.o.log.info("installed", { rev, lock_hash: hash });
-    }
-    await rm(modules, { recursive: true, force: true });
-    await symlink(join(dep, "node_modules"), modules, "dir");
-    return true;
-  }
-
-  private buildFailed(rev: string, step: string, r: ExecResult): false {
-    this.o.log.error("build failed; the running child is untouched and this revision will not be started", {
-      rev,
-      step,
-      exit_code: r.exit_code,
-      output_tail: tail(`${r.stdout}${r.stderr}`),
-    });
-    return false;
-  }
-
-  private async builtRev(dir: string): Promise<string | null> {
-    return readFile(join(dir, "dist", BUILT_MARKER), "utf8").then(
-      (s) => s.trim(),
-      () => null,
-    );
+    const keep = [...this.live.map((l) => l.dir), ...(this.ui ? [this.ui.dir] : [])];
+    if (this.building) keep.push(this.building);
+    if (this.migration) keep.push(this.migration.dir);
+    await this.folders.cleanup(keep, this.newest);
   }
 
   // --- git -----------------------------------------------------------------------------------------------
@@ -883,20 +577,4 @@ export class GitWorktreeUpdater implements Updater {
   private exec(cwd: string, cmd: readonly string[]): Promise<ExecResult> {
     return this.o.run(cmd, { cwd, env: this.o.env, signal: this.abort.signal });
   }
-}
-
-/**
- * Removes one worktree folder: `git worktree remove --force <dir>` from the main checkout, deleting the folder
- * directly if that failed or left it behind, then `git worktree prune`. Never follows a node_modules link.
- */
-export async function removeWorktree(
-  run: CommandRunner,
-  o: { repoPath: string; env: Readonly<Record<string, string>>; signal?: AbortSignal },
-  dir: string,
-): Promise<void> {
-  const opts = { cwd: o.repoPath, env: o.env, ...(o.signal ? { signal: o.signal } : {}) };
-  const r = await run(["git", "worktree", "remove", "--force", dir], opts);
-  if (r.exit_code !== 0 || existsSync(dir)) await rm(dir, { recursive: true, force: true });
-  const p = await run(["git", "worktree", "prune"], opts);
-  if (p.exit_code !== 0) throw new Error(`git worktree prune failed (exit ${p.exit_code}): ${tail(p.stderr.trim(), 300)}`);
 }
