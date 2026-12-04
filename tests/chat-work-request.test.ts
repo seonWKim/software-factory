@@ -115,7 +115,7 @@ describe("chat work requests: a top-level request becomes its item", () => {
     expect(f.llm.requests).toHaveLength(1);
   });
 
-  it("a pasted image is not fetched: the item is made from the message text, and the reply names no attachment", async () => {
+  it("a pasted image off slack.com is not fetched: the item is made from the message text, and the reply says it could not be attached", async () => {
     const f = await setup(new FakeLLM(REQUEST));
     const file = { id: "F0SHOT", name: "screenshot.png", mimetype: "image/png", url_private: "https://files.fake.test/F0SHOT/screenshot.png" };
     await deliver(f, eventEnvelope(mention(TS, TEXT, { files: [file] })));
@@ -124,8 +124,11 @@ describe("chat work requests: a top-level request becomes its item", () => {
     expect(item!.problem).toContain(TEXT);
     expect(item!.problem).not.toContain("screenshot.png");
     expect(item!.resources.join(" ")).not.toContain("files.fake.test");
-    const [reply] = replies(f);
-    expect(reply!.text).not.toMatch(/attach|image|screenshot|F0SHOT/i);
+    expect(f.api.downloads).toEqual([]);
+    expect(await f.store.listAttachments(item!.id)).toEqual([]);
+    const [reply, ...others] = replies(f);
+    expect(others).toEqual([]);
+    expect(reply!.text).toBe(`Task created: \`${item!.id}\` ${TEXT}\nThe image could not be attached.`);
   });
 
   it("a press after the request makes no model call and no second item", async () => {

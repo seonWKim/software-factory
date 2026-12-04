@@ -3,12 +3,11 @@
 
 import { SPEC_GATE, STANDING_APPROVED, STANDING_TIER, dueProposal, findRule, gateEvents, parseRuleId, parseStanding, protectedCategory, ruleId } from "../../../core/standing.js";
 import { type Tier, type UserId, type WorkItem, type WorkItemId } from "../../../core/types.js";
-import type { SourceEvent } from "../../../interfaces/source-adapter.js";
 import { type CommandEvent, COMMAND } from "../support.js";
-import type { Ctx } from "../context.js";
+import type { ControllerEvent, Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 
-type StandingEvent = Extract<SourceEvent, { kind: "standing_requested" }>;
+type StandingEvent = Extract<ControllerEvent, { kind: "standing_requested" }>;
 /** Newest items whose spec decisions the standing-approval run check reads (design 05-standing-approvals). */
 const STANDING_WINDOW = 200;
 /** The settable key of the run length that proposes a standing rule. */

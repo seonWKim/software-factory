@@ -37,10 +37,12 @@ export type SourceEvent =
    * thread and never takes in by itself: a chat answer, proposals, or a short reply with an offer to make it a task.
    * `offered`: a press of that offer ("Make this a task"), the only way such a message becomes an item; the controller
    * posts one "Task created" line when the press creates it. Both absent: taken in as an item, as from every other source.
+   * `files`: the image files a top-level chat message carries (design 05-slack-intake), fetched only through the
+   * source's `downloadFile` once the message is read as a work request; absent or empty: none.
    */
   | {
       kind: "item_requested"; source: SourceRef; requester: ExternalIdentity; title: string; body: string; updated_at?: string; classify?: true;
-      offered?: true;
+      offered?: true; files?: readonly SourceFile[];
     }
   /**
    * `/approve [notes]`. `note` is the trimmed text after the command (same line and following lines), possibly
@@ -135,6 +137,19 @@ export type SourceEvent =
    * factory merges in it (design §6). A boundary commit may be delivered again; handling is idempotent.
    */
   | { kind: "base_commit"; sha: string; message: string };
+
+/**
+ * An image file a chat message carries, as the source names it. `url` needs the source's own credentials to fetch,
+ * which stay in its tool implementation: no token rides on the event. `size` in bytes, `mimetype` as the source says
+ * it (the bytes are checked again when stored).
+ */
+export interface SourceFile {
+  id: string;
+  name: string;
+  mimetype: string;
+  size: number;
+  url: string;
+}
 
 /** How a person closed a source item: done, or not going to be done. */
 export type SourceCloseReason = "completed" | "not_planned";
@@ -249,6 +264,12 @@ interface SourceAdapterBase {
    * the source gets no notices, whatever `notify_channels` says. Agents never call this.
    */
   notifyOwner?(notices: readonly SourceNotice[]): Promise<void>;
+  /**
+   * The bytes of a file an `item_requested` carries, fetched with the source's own credentials, at most `max_bytes`.
+   * Throws on a failure (a missing scope, a URL the source does not fetch, a file over `max_bytes`). Absent: the
+   * source's files are never fetched. Agents never call this.
+   */
+  downloadFile?(file: SourceFile, max_bytes: number): Promise<Uint8Array>;
 }
 
 /** One owner notice as an adapter renders it (design 09-notifications): neutral, with no source-specific field. */
