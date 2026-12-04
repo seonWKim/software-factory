@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Timestamp } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -85,5 +86,23 @@ describe("flow steps in the store", () => {
     expect(counts).toMatchObject({ controller_activity_events: 1, controller_flow_steps: 1 });
     expect((await store.listFlowSteps(10)).map((s) => s.name)).toEqual(["Recent"]);
     expect(await store.listActivityEvents(10)).toEqual([]);
+  });
+});
+
+describe("the activity design topic", () => {
+  const topic = readFileSync("docs/design/08-activity.md", "utf8");
+  const history = readFileSync("docs/design/history/08-activity.md", "utf8");
+
+  it("records the steps capability, the flow-steps table and the opt-in host list as dated decisions, before the older ones", () => {
+    const first = (needle: string) => topic.indexOf(needle);
+    for (const needle of ["`activity.steps`", "`controller_flow_steps`", "`activity.steps_hosts`"]) expect(first(needle)).toBeGreaterThanOrEqual(0);
+    const steps = topic.split("\n").find((l) => l.startsWith("- **") && l.includes("`activity.steps`")) ?? "";
+    expect(steps).toMatch(/decision added 2026-12-04/);
+    expect(first(steps)).toBeLessThan(first("- **An event may carry `kind`"));
+  });
+
+  it("has a history line naming what the steps decisions replaced", () => {
+    expect(history).toMatch(/activity\.steps/);
+    expect(history).toMatch(/controller_flow_steps/);
   });
 });
