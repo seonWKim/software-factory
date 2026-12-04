@@ -7,6 +7,7 @@ Direction: `tighten-only` keys may only be tightened by a lower level (owner →
 
 | Key | Owner | Changed by | Scope | Direction | Class | Default | What it controls |
 |---|---|---|---|---|---|---|---|
+| `activity.retention_days` | controller | review | global | free |  | `30` | Days an activity event is kept before the daily retention pass deletes it; 0 keeps every event. |
 | `alarm_repeat_count` | controller | runtime | global | free |  | `3` | Matching failed runs on distinct items, or zero-token agent runs in a row, that raise an alert. |
 | `alarm_restart_count` | controller | runtime | global | free |  | `5` | Child restarts within 30 minutes that raise an alert. |
 | `alarm_window_minutes` | controller | runtime | global | free |  | `60` | Minutes over which the alarm counts matching failed runs and zero-token runs. |

@@ -54,6 +54,16 @@ export type ActivityActorsOutput = { "as_of": string; "retention_days": number; 
 /** Every autonomous actor with its name, what it does now, its last and next run and its recent actions (outcome, reason, transcript or log link; none older than the retention days), and the open factory alerts (clear one with POST /api/v1/alarms/dismiss). (GET /api/v1/activity, permission read) */
 export const activityActors = (input: ActivityActorsInput): Promise<ActivityActorsOutput> => getJson<ActivityActorsOutput>("/api/v1/activity" + query(input));
 
+export type ActivityClearInput = { [key: string]: never };
+export type ActivityClearOutput = { "cleared": number };
+/** Delete every stored activity event; answers how many it deleted. 403 for anyone but the owner. (POST /api/v1/activity/events/clear, permission owner) */
+export const activityClear = (token: string, input: ActivityClearInput, signal?: AbortSignal) => postJson<ActivityClearOutput & { error?: string }>("/api/v1/activity/events/clear", token, input, signal);
+
+export type ActivityRecentInput = { "limit"?: number };
+export type ActivityRecentOutput = { "events": Array<{ "seq": number; "source": string; "host": string; "url": string; "title": string; "at": string; "recorded_at": string }> };
+/** The owner's stored activity events (the host, page and title an activity source saw, and when), newest first, at most limit (default 100, at most 1000). Events past activity.retention_days are gone. (GET /api/v1/activity/events, permission read) */
+export const activityRecent = (input: ActivityRecentInput): Promise<ActivityRecentOutput> => getJson<ActivityRecentOutput>("/api/v1/activity/events" + query(input));
+
 export type CalendarConnectInput = { "plugin": string; "own_client"?: boolean; "write"?: boolean; "values"?: { [key: string]: unknown } };
 export type CalendarConnectOutput = { [key: string]: unknown };
 /** Connect a calendar plugin (plugin), with write access when write is true; own_client: true sends the plugin's own client secrets as values. 202 with the consent URL while it signs in; 400, 403 (not the owner) and 404 as the handler answers. (POST /api/v1/calendar/connect, permission owner) */
