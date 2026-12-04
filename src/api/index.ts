@@ -6,6 +6,7 @@
 import type { ServerDeps } from "../ui/server.js";
 import { type Declared, type Registry, type RegistryDeps, buildRegistry } from "./registry.js";
 import { ACTIVITY } from "./capabilities/activity.js";
+import { AUTOMATION } from "./capabilities/automation.js";
 import { CALENDAR } from "./capabilities/calendar.js";
 import { CHAT } from "./capabilities/chat.js";
 import { COMPUTER } from "./capabilities/computer.js";
@@ -29,7 +30,7 @@ import { TASKS } from "./capabilities/tasks.js";
 
 /** Every declared capability. */
 export const DECLARATIONS: readonly Declared[] = [
-  ...ACTIVITY, ...CALENDAR, ...CHAT, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
+  ...ACTIVITY, ...AUTOMATION, ...CALENDAR, ...CHAT, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
 ];
 
 export const REGISTRY: Registry = buildRegistry(DECLARATIONS);

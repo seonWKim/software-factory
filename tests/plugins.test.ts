@@ -104,6 +104,8 @@ const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   activity_source: {},
   // Optional with no default (design 05-computer-use): leaving plugins.computer out selects no plugin.
   computer: {},
+  // Optional with no default (design 08-schedules-actions): leaving plugins.step_browser out selects none; no plugin is registered yet.
+  step_browser: {},
 };
 
 /** Every descriptor file under src/impl with what it exports, loaded the way the registry loads them. */
@@ -214,7 +216,7 @@ describe("plugin registry: defaults", () => {
       // The calendar list defaults to [] (no source), so nothing is built for it.
       if (kind === "calendar") continue;
       // No schedule action is a default: none is selected, so nothing is built for it.
-      if (kind === "schedule_action" || kind === "eval_source" || kind === "activity_source" || kind === "computer") {
+      if (kind === "schedule_action" || kind === "eval_source" || kind === "activity_source" || kind === "computer" || kind === "step_browser") {
         expect(loaded.plugins[kind]).toBeUndefined();
         continue;
       }
