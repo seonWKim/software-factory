@@ -22,22 +22,14 @@
 // gets: the turn stops (no further model call), its row ends failed, reason stopped, and no message is stored; its
 // spend row is kept. A plain JSON send gets no signal and runs to its end.
 // The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send,
-// over the contexts that are on by the stored contexts_enabled (else each one's config enabled), so a switch needs no
-// restart; with none on it offers neither.
+// over the effective contexts that are on (contexts.ts effectiveContexts: the owner's runtime `contexts` list, else the
+// file's, each switched by contexts_enabled), so a change needs no restart; with none on it offers neither.
 
 import type { ChatTurnResult } from "../../core/chat-agent.js";
-import type { ContextEntry, ContextReader } from "../../core/contexts.js";
 import { SETUP_MISSING, isSetupMissing } from "../../core/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
 import { type Declared, type TextStream, callCapability, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
-
-declare module "../../ui/settings-api.js" {
-  interface UiSettings {
-    /** The checked `contexts` and the reader the context tools read with (compose.ts buildUiParts). Absent: no context tools. */
-    contexts?: { entries: readonly ContextEntry[]; reader: ContextReader };
-  }
-}
 
 const OUTCOMES = ["answered", "refused", "failed"] as const;
 type Outcome = (typeof OUTCOMES)[number];
@@ -105,10 +97,10 @@ export const CHAT: readonly Declared[] = [
     run: async (c, i) => {
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, "Chat is off: no model is configured (plugins.llm).");
-      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX, lastUserMessage }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }, { contextTools, enabledContexts }, { effectiveGlobal }] = await Promise.all([
+      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX, lastUserMessage }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
         import("node:crypto"), import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
         import("../../core/attachments.js"), import("../../core/authorize.js"), import("../../ui/withhold.js"), import("../../import/import-plugins.js"),
-        import("../../core/contexts.js"), import("../../ui/settings-api.js"),
+        import("../../core/contexts.js"), import("./contexts.js"),
       ]);
       const checked = chatImages(i.images ?? [], c.d.commands?.actor ?? ANONYMOUS_USER, randomUUID);
       if ("refuse" in checked) return refuse(400, checked.refuse);
@@ -123,7 +115,7 @@ export const CHAT: readonly Declared[] = [
       const registry = registryOf(c.d);
       const w = new Withholder(c.d.scanner);
       const contexts = c.d.settings?.contexts;
-      const on = contexts && contexts.entries.length > 0 ? enabledContexts(contexts.entries, (await effectiveGlobal(c.d, "contexts_enabled")).value) : [];
+      const on = contexts ? (await effectiveContexts(c.d)).on : [];
       const broker = new ChatToolBroker([
         ...chatToolsOf((p) => readFeatureMap(registry, p), (id, input) => callCapability(registry, c.d, id, input, w)), ...(contexts ? contextTools(on, contexts.reader) : []),
       ]);

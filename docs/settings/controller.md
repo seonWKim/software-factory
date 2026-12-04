@@ -14,6 +14,7 @@ Direction: `tighten-only` keys may only be tightened by a lower level (owner →
 | `auto_grant_test_paths` | controller | runtime | project | tighten-only |  | `true` | Whether an implement run asking for test paths, or up to 3 other unprotected files, gets them once. |
 | `auto_merge_max_tier` | controller | runtime | global | tighten-only | dial (approve_merge) | `0` | In auto mode, the highest tier (0 to 3) a reviewed local change merges at by itself; 0 is none. |
 | `conflict_hotspot_threshold` | controller | runtime | global | free |  | `3` | Conflicts or held items on one file in 7 days that file a task to reduce conflicts on it. |
+| `contexts` | controller | runtime | global | free |  |  | The context folders the chat reads, set by the owner; none set: the config file's list applies. |
 | `contexts_enabled` | controller | runtime | global | free |  | `{}` | Which context folders the chat reads, by name; a name not listed keeps its config enabled. |
 | `coordinator` | controller | runtime | global | free |  | `false` | Whether the coordinator runs its cycle every 15 minutes and acts on the work items. |
 | `dials` | controller | review | global | tighten-only | dial |  | The lowest tier that needs a spec approval; its auto_merge_max_tier stays 0 (the setting decides). |

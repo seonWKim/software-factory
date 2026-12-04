@@ -141,6 +141,16 @@ export type ChatTurnsOutput = { "turns": Array<{ [key: string]: unknown }> };
 /** The recent chat turns, newest first, at most limit (default 50): each with its turn_id, session_id, status, reason and times, its phase while it runs (writing, reading or adding_task; null when it is not running), and its session's preview: the first question without its context line, cut to 120 characters (null when it has none). (GET /api/v1/chat/turns, permission owner) */
 export const chatTurns = (input: ChatTurnsInput): Promise<ChatTurnsOutput> => getJson<ChatTurnsOutput>("/api/v1/chat/turns" + query(input));
 
+export type ContextsListInput = { [key: string]: never };
+export type ContextsListOutput = { "source": "file" | "settings"; "contexts": Array<{ "name": string; "path": string; "enabled": boolean; "on": boolean }> };
+/** The context folders the chat reads: each one's name, real path, its enabled field and whether it is on (contexts_enabled may switch it by name), and whether the list comes from the config file or the owner's runtime setting. (GET /api/v1/contexts, permission read) */
+export const contextsList = (input: ContextsListInput): Promise<ContextsListOutput> => getJson<ContextsListOutput>("/api/v1/contexts" + query(input));
+
+export type ContextsSetInput = { "contexts": Array<{ "name": string; "path": string; "enabled"?: boolean }> | null };
+export type ContextsSetOutput = { "source": "file" | "settings"; "contexts": Array<{ "name": string; "path": string; "enabled": boolean; "on": boolean }> };
+/** Replace the owner's runtime list of context folders (name, path absolute or ~/, enabled default true); the next chat turn reads it, with no restart. Every entry is checked with the load rules first: one refused entry (missing folder, the home folder, an overlap with the repo, the state folder or a denied path, a name given twice) refuses the whole list (400, naming each refused entry and why) and writes nothing. Each entry is stored with its real path. contexts null goes back to the config file's list. 403 for anyone but the owner. (POST /api/v1/contexts, permission owner) */
+export const contextsSet = (token: string, input: ContextsSetInput, signal?: AbortSignal) => postJson<ContextsSetOutput & { error?: string }>("/api/v1/contexts", token, input, signal);
+
 export type CoordinatorStatusInput = { [key: string]: never };
 export type CoordinatorStatusOutput = { "as_of": string; "on": boolean; "next_check_at": string | null; "actions": Array<{ "cycle_id": string; "seq": number; "command": string; "work_item_id": string | null; "outcome": string; "reason": string; "at": string; "transcript": string | null }> };
 /** The coordinator's switch (the coordinator setting), when its next cycle is due (null before the first cycle) and its recent actions, newest first, each with its outcome, reason and the storage key of its cycle's transcript (null when none is stored). (GET /api/v1/coordinator, permission read) */
