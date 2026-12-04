@@ -32,7 +32,9 @@ interface Pending {
   state: ThumbState;
   url?: string;
   data?: string;
-  /** A text file's text, once read; its presence marks the row as a text file. */
+  /** Set on a text file's row from the start: it takes no image slot. */
+  textFile?: true;
+  /** A text file's text, once read. */
   text?: string;
   error?: string;
 }
@@ -97,7 +99,8 @@ export function useComposerImages() {
   };
 
   const add = (files: readonly File[]) => {
-    let taken = now.current.filter((i) => i.state !== "error").length;
+    // Only images count toward MAX_IMAGES; text files take no image slot.
+    let taken = now.current.filter((i) => i.state !== "error" && !i.textFile).length;
     const reads: [number, File][] = [];
     const texts: [number, File][] = [];
     const added = files.map((file): Pending => {
@@ -106,7 +109,7 @@ export function useComposerImages() {
       if (!TYPES.has(file.type) && isTextFile(file.name)) {
         if (file.size > MAX_TEXT_BYTES) return { key, name, state: "error", error: t("chat.textTooBig", { name }) };
         texts.push([key, file]);
-        return { key, name, state: "reading" };
+        return { key, name, state: "reading", textFile: true };
       }
       if (!TYPES.has(file.type)) return { key, name, state: "error", error: t("chat.imageType", { name }) };
       if (file.size > MAX_BYTES) return { key, name, state: "error", error: t("chat.imageTooBig", { name }) };

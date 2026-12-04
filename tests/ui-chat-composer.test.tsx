@@ -251,6 +251,22 @@ describe("text files in the composer", () => {
     expect(fake.sends[0]!.body.images).toBeUndefined();
   });
 
+  it("text files take no image slot: five text files and five images all send", async () => {
+    page();
+    await field();
+    const texts = ["a", "b", "c", "d", "e"].map((n) => txt(`${n}.txt`, n));
+    const images = ["f", "g", "h", "i", "j"].map((n) => png(`${n}.png`));
+    fireEvent.change(await picker(), { target: { files: texts } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    fireEvent.change(await picker(), { target: { files: images } });
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
+    expect(fake.sends[0]!.body.images!.map((i: { name: string }) => i.name)).toEqual(["f.png", "g.png", "h.png", "i.png", "j.png"]);
+    expect(fake.sends[0]!.body.text).toContain("e.txt\n```\ne\n```");
+  });
+
   it("names a .pdf, a file over 100 KB and a non-UTF-8 or NUL file, and sends none of them", async () => {
     page();
     await field();
