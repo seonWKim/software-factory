@@ -5,8 +5,11 @@
 // no work item runs on confirm through its declared capability (HELD_CAPABILITIES, runHeldCapability). The API
 // registry, and the chat import's scan (src/import/import-plugins.ts), are imported at that call, as import-plugins.ts
 // imports the registry, so loading the controller never loads the capabilities and their handlers.
+// The desktop's queue drain (drainDesktop, design 05-computer-use) runs on the commands unit's poll with the same
+// desktop, banks and model a confirmed goal reads: it starts the head queued computer run once the slot is free.
 
 import { automationTask } from "../../../shared/step-browser.js";
+import { type ComputerDrainDeps, drainComputerQueue } from "../../../computer/computer-run.js";
 import type { AuthUnit } from "../auth/auth.unit.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
@@ -148,7 +151,30 @@ export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command
   if ("refuse" in principal) return principal.refuse;
   const [{ REGISTRY }, { callWrite }] = await Promise.all([import("../../../api/index.js"), import("../../../api/registry.js")]);
   // A goal run's desktop, computer.banks and model, read by computer.goal as the dashboard's settings (UiSettings).
-  const d = c.k.d, settings = { computer: d.computer?.computer ?? null, computer_banks: d.computer?.banks ?? [], ask: { llm: d.llm ?? null } };
-  const deps = { store: d.store, scanner: d.scanner, clock: d.clock, settings };
+  const g = desktopDeps(c), settings = { computer: g.computer, computer_banks: g.banks, ask: { llm: g.llm } };
+  const deps = { store: c.k.d.store, scanner: c.k.d.scanner, clock: c.k.d.clock, settings };
   return mapped.run((input) => callWrite(REGISTRY, deps, mapped.capability, input, principal.user_id), held);
+}
+
+/** The desktop, computer.banks, model, store, scanner and Clock a computer run reads, from the kernel's dependencies. */
+function desktopDeps(c: Ctx): ComputerDrainDeps & { banks: readonly string[] } {
+  const d = c.k.d;
+  return { computer: d.computer?.computer ?? null, banks: d.computer?.banks ?? [], llm: d.llm ?? null, store: d.store, scanner: d.scanner, clock: d.clock };
+}
+
+/**
+ * One pass of the desktop's queue (the commands unit's poll): drops queued goals whose held write is no longer
+ * confirmed, and starts the head queued run once the slot is free or its lease expired. The started run goes on
+ * past this poll; its end is logged. Answers the started run's promise, for tests to await, or null.
+ */
+export async function drainDesktop(c: Ctx): Promise<Promise<unknown> | null> {
+  const log = c.k.d.log, pass = await drainComputerQueue(desktopDeps(c));
+  for (const x of pass.dropped) log.info("queued computer run dropped", { run_id: x.run_id, reason: x.why });
+  const s = pass.started;
+  if (!s) return null;
+  log.info("queued computer run started", { run_id: s.run_id, kind: s.kind });
+  return s.done.then(
+    (a) => log.info("queued computer run ended", { run_id: s.run_id, status: a.status, reason: a.reason }),
+    (err: Error) => log.warn("queued computer run failed", { run_id: s.run_id, error: err.message }),
+  );
 }

@@ -8,9 +8,11 @@
 // from src/controller/units/commands/held-writes.ts). Its model is settings.ask.llm, as chat.send's.
 // computer.progress and computer.screenshot read a goal run's steps, end and saved screenshots by its held write's id
 // (src/computer/computer-progress.ts): the chat polls them under the held write's box after Confirm.
+// A confirmed run or goal that finds the desktop busy answers `queued` with its position (FIFO, design 05-computer-use);
+// the controller's poll starts it later, and computer.cancel takes a queued run out of line by its run id.
 
 import { PROGRESS_STATUSES, goalProgress, goalRunId } from "../../computer/computer-progress.js";
-import { ACTION_KINDS as KINDS, GOAL_COMMAND, goalOfWords, runComputer, runComputerGoal } from "../../computer/computer-run.js";
+import { ACTION_KINDS as KINDS, GOAL_COMMAND, cancelQueuedComputerRun, goalOfWords, runComputer, runComputerGoal } from "../../computer/computer-run.js";
 import type { Computer } from "../../interfaces/computer.js";
 import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
 import { array, boolean, bytes, integer, nullable, object, oneOf, optional, string } from "../schema.js";
@@ -33,6 +35,8 @@ const OBSERVATION = object({
   screenshot: optional(object({ image: string(), width: integer(), height: integer() })),
   apps: optional(array(object({ name: string(), front: boolean(), window_title: string() }))),
 });
+/** A queued answer's fields: the run's id (computer.cancel takes it) and the queued runs ahead of it (0: it starts next). */
+const QUEUED = { run_id: optional(string()), position: optional(integer()) };
 /** The most actions one run takes. */
 const ACTIONS_MAX = 50;
 
@@ -46,10 +50,10 @@ async function goalHeld(c: CapabilityCtx, held_id: string): Promise<{ id: string
 export const COMPUTER: readonly Declared[] = [
   declare({
     id: "computer.run", area: "computer",
-    description: `Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most ${ACTIONS_MAX}). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out, 409 while another computer run is active.`,
+    description: `Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most ${ACTIONS_MAX}). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. While another computer run holds the desktop (or others wait for it), a confirmed run is not refused: it answers \`queued\` with its run_id and position (the queued runs ahead of it, 0 when it starts next), runs nothing yet, and starts by itself in line once the desktop is free; computer.cancel takes it out of line. A plan without confirm never queues. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out.`,
     permission: "owner", method: "POST", path: "/api/v1/computer/run",
     input: object({ actions: array(ACTION), confirm: optional(boolean()) }),
-    output: object({ status: oneOf(["planned", "done", "stopped"] as const), plan: array(string()), observations: array(OBSERVATION), reason: nullable(string()) }),
+    output: object({ status: oneOf(["planned", "queued", "done", "stopped"] as const), plan: array(string()), observations: array(OBSERVATION), reason: nullable(string()), ...QUEUED }),
     run: async (c, i) => {
       if (i.actions.length > ACTIONS_MAX) return refuse(400, `Give at most ${ACTIONS_MAX} actions.`);
       const r = await runComputer({ computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner, banks: c.d.settings?.computer_banks ?? [] }, i.actions, i.confirm === true);
@@ -58,10 +62,10 @@ export const COMPUTER: readonly Declared[] = [
   }),
   declare({
     id: "computer.goal", area: "computer",
-    description: `Run the goal of a confirmed \`${GOAL_COMMAND}\` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed, the goal already ran or another computer run is active.`,
+    description: `Run the goal of a confirmed \`${GOAL_COMMAND}\` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed or the goal already ran or is running. While another computer run holds the desktop it answers \`queued\` with its position (the queued runs ahead of it) and starts in line later, keeping its step and time caps; its time cap starts when it gets the desktop.`,
     permission: "owner", method: "POST", path: "/api/v1/computer/goal",
     input: object({ held_id: string() }),
-    output: object({ run_id: string(), status: oneOf(["done", "stopped"] as const), steps: array(string()), reason: nullable(string()) }),
+    output: object({ run_id: string(), status: oneOf(["done", "stopped", "queued"] as const), steps: array(string()), reason: nullable(string()), position: optional(integer()) }),
     run: async (c, i) => {
       const held = await c.d.store.getHeldWrite(i.held_id);
       if (held === null) return refuse(404, `No held write ${i.held_id}.`);
@@ -72,7 +76,18 @@ export const COMPUTER: readonly Declared[] = [
       const run_id = `cg_${held.id}`;
       if (await c.d.store.getComputerGoal(run_id)) return refuse(409, `The goal of held write ${i.held_id} already ran (${run_id}).`);
       const deps = { computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner, banks: c.d.settings?.computer_banks ?? [], llm: c.d.settings?.ask?.llm ?? null, clock: c.d.clock };
-      const r = await runComputerGoal(deps, { run_id, goal: g.goal, step_cap: g.step_cap, time_cap_ms: g.time_cap_min * 60_000, actor_id: c.d.commands?.actor ?? held.actor });
+      const r = await runComputerGoal(deps, { run_id, goal: g.goal, step_cap: g.step_cap, time_cap_ms: g.time_cap_min * 60_000, actor_id: c.d.commands?.actor ?? held.actor, held_id: held.id });
+      return "refused" in r ? refuse(r.status, r.refused) : r;
+    },
+  }),
+  declare({
+    id: "computer.cancel", area: "computer",
+    description: `Take a queued computer run out of line by its run_id (the one a \`queued\` answer of computer.run or computer.goal gave), so the runs behind it move up; a queued goal's held write is refused too, so its progress reads cancelled. It never stops a run that already holds the desktop: that is refused with 409. 403 for anyone but the owner, 404 for a run that is not queued.`,
+    permission: "owner", method: "POST", path: "/api/v1/computer/cancel",
+    input: object({ run_id: string() }),
+    output: object({ run_id: string() }),
+    run: async (c, i) => {
+      const r = await cancelQueuedComputerRun(c.d.store, i.run_id);
       return "refused" in r ? refuse(r.status, r.refused) : r;
     },
   }),

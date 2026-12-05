@@ -13,12 +13,15 @@
 // once. It starts only from a confirmed `computer run` held write (src/api/capabilities/computer.ts computer.goal).
 // Each step that ran is stored as it happens (stepWords: the action in plain words, never typed text the model marks
 // sensitive, with the screenshot the model saw), so computer.progress and the chat show the run live.
+// A confirmed run or goal that finds the desktop busy (or others already waiting) is queued, FIFO, with its request
+// and caps, and answers `queued` with its position; drainComputerQueue (the controller's poll) starts the head run once
+// the slot is free or its lease expired, and cancelQueuedComputerRun (computer.cancel) takes a queued run out of line.
 
 import { randomUUID } from "node:crypto";
 import type { Computer, ComputerApp, MouseButton, Screenshot } from "../interfaces/computer.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMResponse } from "../shared/llm-provider.js";
-import type { ComputerRunStore } from "../interfaces/factory-store.js";
+import type { ComputerRunStore, HeldWriteAnswers, QueuedComputerRun } from "../interfaces/factory-store.js";
 
 /** The apps computer use never acts on while they are in front (owner answer 3, 2026-12-05). */
 export const SKIP_APPS: readonly string[] = ["Mail", "Messages", "Keychain Access", "1Password", "Bitwarden"];
@@ -47,12 +50,18 @@ export interface Observation {
   apps?: ComputerApp[];
 }
 
-/** `planned`: no confirm, nothing ran. `done`: every action ran. `stopped`: the run stopped at a step, `reason` says why. */
+/**
+ * `planned`: no confirm, nothing ran. `queued`: confirmed while the desktop is busy; it runs later, `position` queued
+ * runs ahead of it. `done`: every action ran. `stopped`: the run stopped at a step, `reason` says why.
+ */
 export interface ComputerRunAnswer {
-  status: "planned" | "done" | "stopped";
+  status: "planned" | "queued" | "done" | "stopped";
   plan: string[];
   observations: Observation[];
   reason: string | null;
+  /** With queued: the run's id (computer.cancel takes it) and the queued runs ahead of it (0: it starts next). */
+  run_id?: string;
+  position?: number;
 }
 
 /** A run that did not start: its HTTP status and why. */
@@ -62,7 +71,6 @@ interface ComputerRunRefusal {
 }
 
 export const NO_COMPUTER = "No computer plugin is selected: set plugins.computer in factory.config.json.";
-const BUSY = "Another computer run is active; only one runs at a time. Try again when it ends.";
 /** How long a claim holds the slot when its run never releases it (a crashed process). */
 const COMPUTER_LEASE_MS = 10 * 60_000;
 
@@ -75,6 +83,15 @@ export interface ComputerRunDeps {
   banks?: readonly string[];
   lease_ms?: number;
   newRunId?: () => string;
+}
+
+/**
+ * Takes the slot for `q`, or queues it: null when it holds the slot now, else its position in line. A run never
+ * jumps the line: while others wait it queues even if the slot is free, and the drain starts the head first.
+ */
+async function claimOrQueue(store: ComputerRunStore, q: Omit<QueuedComputerRun, "queued_at">, lease_ms: number): Promise<number | null> {
+  if ((await store.listComputerQueue()).length === 0 && (await store.claimComputerRun({ run_id: q.run_id, lease_ms }))) return null;
+  return store.queueComputerRun(q);
 }
 
 /** The `computer` block's keys in factory.config.json. */
@@ -145,9 +162,9 @@ async function planOf(d: ComputerRunDeps, actions: readonly ComputerAction[]): P
 }
 
 /**
- * Runs `actions` on the selected computer. Without `confirm`: the plan, and nothing runs. With it: the actions in order,
- * each after the skip-list check, under the one run slot. A refusal when no plugin is selected, an action lacks a field
- * or another run holds the slot.
+ * Runs `actions` on the selected computer. Without `confirm`: the plan, and nothing runs or queues. With it: the
+ * actions in order, each after the skip-list check, under the one run slot; queued when another run holds it. A
+ * refusal when no plugin is selected or an action lacks a field.
  */
 export async function runComputer(d: ComputerRunDeps, actions: readonly ComputerAction[], confirm: boolean): Promise<ComputerRunAnswer | ComputerRunRefusal> {
   if (d.computer === null) return { status: 404, refused: NO_COMPUTER };
@@ -156,19 +173,25 @@ export async function runComputer(d: ComputerRunDeps, actions: readonly Computer
   if (!Array.isArray(plan)) return plan;
   if (!confirm) return { status: "planned", plan, observations: [], reason: null };
   const run_id = (d.newRunId ?? (() => `cr_${randomUUID()}`))();
-  if (!(await d.store.claimComputerRun({ run_id, lease_ms: d.lease_ms ?? COMPUTER_LEASE_MS }))) return { status: 409, refused: BUSY };
+  const position = await claimOrQueue(d.store, { run_id, kind: "run", request: { actions, plan }, held_id: null }, d.lease_ms ?? COMPUTER_LEASE_MS);
+  if (position !== null) return { status: "queued", plan, observations: [], reason: null, run_id, position };
+  return actionLoop(d, d.computer, run_id, actions, plan);
+}
+
+/** Runs `actions` under the slot `run_id` holds, and releases it at the end. */
+async function actionLoop(d: ComputerRunDeps, computer: Computer, run_id: string, actions: readonly ComputerAction[], plan: string[]): Promise<ComputerRunAnswer> {
   const observations: Observation[] = [];
   const stop = (step: number, why: string): ComputerRunAnswer => ({ status: "stopped", plan, observations, reason: `Step ${step}: ${why}.` });
   try {
     for (const [i, a] of actions.entries()) {
       const step = i + 1;
       // A computer that refuses listApps (the macos plugin off macOS) stops the run with its reason, not a rejection.
-      const apps = await d.computer.listApps().catch((err: Error) => err);
+      const apps = await computer.listApps().catch((err: Error) => err);
       if (apps instanceof Error) return stop(step, apps.message);
       const skipped = skipReason(apps, d.banks ?? []);
       if (skipped) return stop(step, skipped);
       try {
-        const why = await act(d, d.computer, a, step, observations);
+        const why = await act(d, computer, a, step, observations);
         if (why) return stop(step, why);
       } catch (err) {
         return stop(step, `${a.kind} failed: ${(err as Error).message}`);
@@ -258,21 +281,26 @@ export interface ComputerGoalDeps extends ComputerRunDeps {
   clock: { now(): Date };
 }
 
-/** One goal run: its run id, the goal, its caps, and who confirmed it (the activity row's actor). */
+/** One goal run: its run id, the goal, its caps, who confirmed it (the activity row's actor) and the held write it starts from. */
 export interface ComputerGoal {
   run_id: string;
   goal: string;
   step_cap: number;
   time_cap_ms: number;
   actor_id: string;
+  held_id?: string;
 }
 
-/** `done`: the model said the goal is reached. `stopped`: a cap, a guard, the model or a failed action stopped it, `reason` says why. */
+/**
+ * `done`: the model said the goal is reached. `stopped`: a cap, a guard, the model or a failed action stopped it,
+ * `reason` says why. `queued`: the desktop is busy; it runs later, `position` queued runs ahead of it.
+ */
 export interface ComputerGoalAnswer {
   run_id: string;
-  status: "done" | "stopped";
+  status: "done" | "stopped" | "queued";
   steps: string[];
   reason: string | null;
+  position?: number;
 }
 
 const GOAL_INPUT = {
@@ -348,19 +376,31 @@ const stepMessage = (g: ComputerGoal, step: number, steps: readonly string[], se
  * says done or the first cap. Each step: the skip list, a screenshot, its egress scan (channel tool_result), and only
  * then the model; the picked action goes through computer.run's checks (its fields, the skip list, the secret rule,
  * the scan of what it answers). The run's end is stored once with its last scanned screenshot and one activity row,
- * and the slot is released. A refusal when no plugin is selected or another run holds the slot.
+ * and the slot is released. Queued with its caps while another run holds the slot; its time cap starts when it gets
+ * the slot. A refusal when no plugin is selected or the goal is running already.
  */
 export async function runComputerGoal(d: ComputerGoalDeps, g: ComputerGoal): Promise<ComputerGoalAnswer | ComputerRunRefusal> {
   if (d.computer === null) return { status: 404, refused: NO_COMPUTER };
-  const c = d.computer;
-  if (!(await d.store.claimComputerRun({ run_id: g.run_id, lease_ms: d.lease_ms ?? Math.max(COMPUTER_LEASE_MS, g.time_cap_ms + 60_000) }))) return { status: 409, refused: BUSY };
+  if ((await d.store.activeComputerRun()) === g.run_id) return { status: 409, refused: "This goal is running already." };
+  const request = { goal: g.goal, step_cap: g.step_cap, time_cap_ms: g.time_cap_ms, actor_id: g.actor_id };
+  const position = await claimOrQueue(d.store, { run_id: g.run_id, kind: "goal", request, held_id: g.held_id ?? null }, goalLease(d, g));
+  if (position !== null) return { run_id: g.run_id, status: "queued", steps: [], reason: null, position };
+  return goalLoop(d, d.computer, g);
+}
+
+/** How long a goal run's claim holds the slot: past its time cap, so a live run never loses it. */
+const goalLease = (d: ComputerRunDeps, g: Pick<ComputerGoal, "time_cap_ms">): number => d.lease_ms ?? Math.max(COMPUTER_LEASE_MS, g.time_cap_ms + 60_000);
+
+/** Runs goal `g` under the slot it holds; its time cap starts now, and the slot is released at the end. */
+async function goalLoop(d: ComputerGoalDeps, c: Computer, g: ComputerGoal): Promise<ComputerGoalAnswer> {
   const start = d.clock.now().getTime();
   const steps: string[] = [], seen: string[] = [];
   let last: Screenshot | null = null;
-  const end = (status: "done" | "stopped", reason: string | null): ComputerGoalAnswer => ({ run_id: g.run_id, status, steps, reason });
+  type Ended = ComputerGoalAnswer & { status: "done" | "stopped" };
+  const end = (status: Ended["status"], reason: string | null): Ended => ({ run_id: g.run_id, status, steps, reason });
   const capReached = (step: number): string | null => step > g.step_cap ? `the step cap of ${g.step_cap} steps was reached`
     : d.clock.now().getTime() - start >= g.time_cap_ms ? `the time cap of ${Math.round(g.time_cap_ms / 60_000)} minutes was reached` : null;
-  let answer: ComputerGoalAnswer = end("stopped", null);
+  let answer: Ended = end("stopped", null);
   try {
     answer = await (async () => {
       for (let step = 1; ; step++) {
@@ -418,4 +458,60 @@ export async function runComputerGoal(d: ComputerGoalDeps, g: ComputerGoal): Pro
       await d.store.releaseComputerRun(g.run_id);
     }
   }
+}
+
+/** The drain's deps: a goal run's, with the held writes a queued goal starts from. */
+export interface ComputerDrainDeps extends ComputerGoalDeps {
+  store: ComputerRunStore & HeldWriteAnswers;
+}
+
+/** Why queued run `q` leaves the queue unrun: its goal's held write is gone or no longer confirmed, or the goal ran; else null. */
+async function dropReason(store: ComputerDrainDeps["store"], q: QueuedComputerRun): Promise<string | null> {
+  if (q.kind !== "goal") return null;
+  const held = q.held_id === null ? null : await store.getHeldWrite(q.held_id);
+  if (q.held_id !== null && held?.status !== "confirmed") return `its held write is ${held?.status ?? "gone"}`;
+  return (await store.getComputerGoal(q.run_id)) ? "the goal already ran" : null;
+}
+
+/** What one drain pass did: the queued run it started (its answer once it ends; not awaited), and the runs it dropped, each with why. */
+export interface DrainPass {
+  started: { run_id: string; kind: QueuedComputerRun["kind"]; done: Promise<ComputerRunAnswer | ComputerGoalAnswer> } | null;
+  dropped: { run_id: string; why: string }[];
+}
+
+/**
+ * One drain pass (the controller's poll): drops the queued goals whose held write is no longer confirmed, then starts
+ * the head run when the slot is free or its lease expired. The slot claim and the head row's delete are one
+ * transaction, so of two polls at once only one starts it. The started run goes on after the pass answers.
+ */
+export async function drainComputerQueue(d: ComputerDrainDeps): Promise<DrainPass> {
+  const pass: DrainPass = { started: null, dropped: [] };
+  if (d.computer === null) return pass;
+  const line: QueuedComputerRun[] = [];
+  for (const q of await d.store.listComputerQueue()) {
+    const why = await dropReason(d.store, q);
+    if (!why) line.push(q);
+    else if (await d.store.dropQueuedComputerRun(q.run_id)) pass.dropped.push({ run_id: q.run_id, why });
+  }
+  const q = line[0];
+  if (!q || (await d.store.activeComputerRun()) !== null) return pass;
+  const r = q.request;
+  const goal: ComputerGoal = { run_id: q.run_id, goal: String(r.goal), step_cap: Number(r.step_cap), time_cap_ms: Number(r.time_cap_ms), actor_id: String(r.actor_id) };
+  const lease_ms = q.kind === "goal" ? goalLease(d, goal) : d.lease_ms ?? COMPUTER_LEASE_MS;
+  if (!(await d.store.startQueuedComputerRun({ run_id: q.run_id, lease_ms }))) return pass;
+  const done = q.kind === "goal" ? goalLoop(d, d.computer, goal) : actionLoop(d, d.computer, q.run_id, r.actions as ComputerAction[], r.plan as string[]);
+  pass.started = { run_id: q.run_id, kind: q.kind, done };
+  return pass;
+}
+
+/**
+ * Takes queued run `run_id` out of line, so the runs behind it move up; a queued goal's confirmed held write is
+ * refused too, so its progress reads cancelled. A run that holds the slot is not stopped: 409. 404 when it is not queued.
+ */
+export async function cancelQueuedComputerRun(store: ComputerRunStore & HeldWriteAnswers, run_id: string): Promise<{ run_id: string } | ComputerRunRefusal> {
+  if ((await store.activeComputerRun()) === run_id) return { status: 409, refused: `Computer run ${run_id} holds the desktop already; cancel takes only a queued run out of line and never stops a running one.` };
+  const q = (await store.listComputerQueue()).find((x) => x.run_id === run_id);
+  if (!q || !(await store.dropQueuedComputerRun(run_id))) return { status: 404, refused: `Computer run ${run_id} is not queued.` };
+  if (q.held_id !== null) await store.answerHeldWrite({ id: q.held_id, from: "confirmed", to: "refused" });
+  return { run_id };
 }

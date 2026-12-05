@@ -167,6 +167,15 @@ CREATE TABLE controller_computer_goal_steps (
     at      TEXT NOT NULL
   );
 
+CREATE TABLE controller_computer_queue (
+    run_id     TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL,
+    request    TEXT NOT NULL,
+    held_id    TEXT,
+    queued_at  TEXT NOT NULL,
+    seq        INTEGER NOT NULL
+  );
+
 CREATE TABLE controller_computer_runs (
     slot        TEXT PRIMARY KEY,
     run_id      TEXT NOT NULL,
@@ -801,6 +810,8 @@ CREATE INDEX controller_chat_turns_created ON controller_chat_turns (created_at)
 CREATE INDEX controller_claim_decisions_work_item ON controller_claim_decisions (work_item_id, at);
 
 CREATE UNIQUE INDEX controller_computer_goal_steps_once ON controller_computer_goal_steps (run_id, step);
+
+CREATE INDEX controller_computer_queue_seq ON controller_computer_queue (seq);
 
 CREATE INDEX controller_dependency_edges_target ON controller_dependency_edges (depends_on);
 
