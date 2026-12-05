@@ -5,16 +5,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EfficiencyFigure, EfficiencyTierMerges, EfficiencyView, EfficiencyWeek } from "../web/src/api/efficiency.js";
+import type { EfficiencyFigure, EfficiencyPeriod, EfficiencyTierMerges, EfficiencyView } from "../web/src/api/efficiency.js";
 
-// Health's Efficiency tab (design 06-efficiency): one Card with the finished-item charts and their totals, the picked
-// week's figures with the change from the week before ("−18%", "so far" for the running week), "no data" for a week
-// with none, the left-out and not-counted numbers, the week's slowest and costliest items linking to their pages, and
-// the per-tier merge record with the rule's result (an empty state with no merge).
+// Health's Efficiency tab (design 06-efficiency): one Card with the finished-item charts and their totals, the chosen
+// period's figures (7 days by default; a quick choice, a Custom duration or a week's bar) with the change from the
+// period of the same length before ("−18% vs previous 7 days"), "no data" for a period with none, the medians' trend,
+// every chart value in a tooltip on hover and focus, the left-out and not-counted numbers, the period's slowest and
+// costliest items linking to their pages, and the per-tier merge record with the rule's result.
 
 const PAGE_MODULE = "../web/src/views/pages.js";
 const EFFICIENCY_MODULE = "../web/src/views/efficiency.js";
-const { EfficiencyTab } = (await import(/* @vite-ignore */ EFFICIENCY_MODULE)) as { EfficiencyTab: FunctionComponent };
+const { EfficiencyTab, customRange } = (await import(/* @vite-ignore */ EFFICIENCY_MODULE)) as { EfficiencyTab: FunctionComponent; customRange(amount: string, unit: "h" | "d"): string | null };
 const { HealthPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { HealthPage: FunctionComponent };
 
 const SLOW = { timeout: 5_000 };
@@ -22,9 +23,11 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const HOUR = 3_600_000;
 
 const fig = (over: Partial<EfficiencyFigure> = {}): EfficiencyFigure => ({ median: null, p90: null, median_change: null, p90_change: null, not_counted: 0, ...over });
-const week = (start: string, over: Partial<EfficiencyWeek> = {}): EfficiencyWeek => ({
-  start, current: false, finished: 0, finished_change: null, tokens: fig(), total: fig(), agent: fig(), waiting: fig(), slowest: [], costliest: [], ...over,
+const owner = { merged: 0, asks: 0, touches_per_merged: null, wait_hours_median: null, revert_rate: null, reverted_or_fixed: 0 };
+const period = (over: Partial<EfficiencyPeriod> = {}): EfficiencyPeriod => ({
+  finished: 0, finished_change: null, tokens: fig(), total: fig(), agent: fig(), waiting: fig(), owner, slowest: [], costliest: [], trend: { step: "day", points: [] }, ...over,
 });
+const trendPoint = (start: string, tokens: number | null) => ({ start, finished: tokens === null ? 0 : 1, tokens, total: tokens === null ? null : 3 * HOUR, agent: null, waiting: null });
 const item = (id: string, title: string, total_ms: number, cost_usd: number) => ({
   work_item_id: id, title, merged_at: "2026-11-19T00:00:00.000Z", total_ms, agent_ms: HOUR, waiting_ms: total_ms - HOUR, tokens: 1000, cost_usd, runs_without_usage: 0,
 });
@@ -49,27 +52,47 @@ const view: EfficiencyView = {
   hours: { bars: bars(24, HOUR, { 23: 1 }), total: 1 },
   days: { bars: bars(14, 24 * HOUR, { 13: 1 }), total: 1 },
   weeks: { bars: weeks, total: 3 },
-  week_figures: [
-    ...weeks.slice(0, 6).map((b) => week(b.start.slice(0, 10))),
-    week(weeks[6]!.start.slice(0, 10), { finished: 2, tokens: fig({ median: 1000, p90: 1000 }), slowest: [item("wi_old", "Older task", 10 * HOUR, 1)], costliest: [item("wi_old", "Older task", 10 * HOUR, 1)] }),
-    week(weeks[7]!.start.slice(0, 10), {
-      current: true, finished: 1, finished_change: -50,
-      tokens: fig({ median: 820, p90: 820, median_change: -18, p90_change: 5, not_counted: 2 }),
-      total: fig({ median: 8 * HOUR, p90: 8 * HOUR, median_change: -18 }),
-      agent: fig({ median: 2 * HOUR, p90: 2 * HOUR, not_counted: 1 }),
-      waiting: fig({ median: 6 * HOUR, p90: 6 * HOUR }),
-      slowest: [item("wi_new", "Newest task", 8 * HOUR, 3)],
-      costliest: [item("wi_new", "Newest task", 8 * HOUR, 3)],
-    }),
-  ],
+  range: { from: "2026-11-13T12:30:00.000Z", to: "2026-11-20T12:30:00.000Z", previous_from: "2026-11-06T12:30:00.000Z" },
+  period: period({
+    finished: 1, finished_change: -50,
+    tokens: fig({ median: 820, p90: 820, median_change: -18, p90_change: 5, not_counted: 2 }),
+    total: fig({ median: 8 * HOUR, p90: 8 * HOUR, median_change: -18 }),
+    agent: fig({ median: 2 * HOUR, p90: 2 * HOUR, not_counted: 1 }),
+    waiting: fig({ median: 6 * HOUR, p90: 6 * HOUR }),
+    slowest: [item("wi_new", "Newest task", 8 * HOUR, 3)],
+    costliest: [item("wi_new", "Newest task", 8 * HOUR, 3)],
+    trend: { step: "day", points: [trendPoint("2026-11-18T12:30:00.000Z", null), trendPoint("2026-11-19T12:30:00.000Z", 1_800_000)] },
+  }),
   left_out: { total: 3, cancelled: 1, rejected: 1, failed: 1 },
   runs_without_usage: 2,
   merges: tierRows,
 };
 
+/** The efficiency reads asked for, as their query strings. */
+let reads: string[];
+
+/** The answer for one efficiency query: a week's (from/to) is the week of Nov 9 with an older task; a range is its length. */
+function answer(query: URLSearchParams): EfficiencyView {
+  const from = query.get("from");
+  if (from === weeks[0]!.start) return { ...view, range: { from, to: "2026-10-05T00:00:00.000Z", previous_from: "2026-09-21T00:00:00.000Z" }, period: period() };
+  if (from) {
+    return { ...view, range: { from, to: new Date(Date.parse(from) + 7 * 24 * HOUR).toISOString(), previous_from: "2026-11-02T00:00:00.000Z" },
+      period: period({ finished: 2, tokens: fig({ median: 1000, p90: 1000 }), slowest: [item("wi_old", "Older task", 10 * HOUR, 1)], costliest: [item("wi_old", "Older task", 10 * HOUR, 1)] }) };
+  }
+  const r = query.get("range")!;
+  const ms = Number(r.slice(0, -1)) * (r.endsWith("h") ? HOUR : 24 * HOUR);
+  const to = Date.parse(view.as_of);
+  return { ...view, range: { from: new Date(to - ms).toISOString(), to: view.as_of, previous_from: new Date(to - 2 * ms).toISOString() } };
+}
+
 beforeEach(() => {
+  reads = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (url === "/api/v1/efficiency") return json(200, { ...view, merges });
+    if (url.startsWith("/api/v1/efficiency?")) {
+      const query = url.slice("/api/v1/efficiency?".length);
+      reads.push(query);
+      return json(200, { ...answer(new URLSearchParams(query)), merges });
+    }
     if (url === "/api/v1/health") return json(200, { checked_at: view.as_of, checks: [] });
     if (url === "/api/v1/unreviewed-merges") return json(200, { merges: [] });
     if (url === "/api/v1/pauses") return json(200, { pauses: [], csrf_token: null });
@@ -94,15 +117,16 @@ async function show() {
 }
 
 describe("Health page: Efficiency tab", () => {
-  it("?tab=efficiency opens the Cost tab at it and shows the charts' totals and the latest week's figures with their change", async () => {
+  it("?tab=efficiency opens the Cost tab at it and shows the charts' totals and the last 7 days' figures with their change", async () => {
     const card = await show();
     expect(screen.getByRole("tab", { name: "Cost" }).getAttribute("aria-selected")).toBe("true");
-    expect(card.querySelectorAll("[data-chart]")).toHaveLength(3);
+    expect(reads).toEqual(["range=7d"]);
+    expect(card.querySelectorAll("[data-chart]")).toHaveLength(3 + 4); // the finished charts, and one trend per figure
     expect(card.textContent).toContain("3 finished");
-    expect(card.textContent).toContain("Week of Nov 16, so far");
-    expect(card.querySelector("[data-finished]")!.textContent).toBe("1 finished−50% so far");
-    expect(card.textContent).toContain("−18% so far");
-    expect(card.textContent).toContain("+5% so far");
+    expect(card.textContent).toContain("Last 7 days");
+    expect(card.querySelector("[data-finished]")!.textContent).toBe("1 finished−50% vs previous 7 days");
+    expect(card.textContent).toContain("−18% vs previous 7 days");
+    expect(card.textContent).toContain("+5% vs previous 7 days");
     expect(card.textContent).toContain("2 items not counted for tokens");
     expect(card.textContent).toContain("1 items not counted for time");
     expect(card.querySelector("[data-left-out]")!.textContent).toContain("3 items closed without finishing: 1 cancelled, 1 rejected, 1 failed");
@@ -112,20 +136,82 @@ describe("Health page: Efficiency tab", () => {
     expect(card.textContent).not.toContain("wi_");
   });
 
-  it("a click on a week's bar picks that week; a week with no figures shows no data, never 0", async () => {
+  it("a click on a week's bar reads that week by from and to; a week with no figures shows no data, never 0; again goes back to 7 days", async () => {
     const card = await show();
     const weekly = within(card).getByRole("list", { name: "Last 8 weeks" });
     const buttons = within(weekly).getAllByRole("button");
     fireEvent.click(buttons[6]!);
+    expect(await within(card).findByRole("heading", { name: "Week of Nov 9" }, SLOW)).toBeTruthy();
     expect(buttons[6]!.getAttribute("aria-pressed")).toBe("true");
-    expect(card.textContent).toContain("Week of Nov 9");
-    expect(card.textContent).not.toContain("so far");
-    expect(within(card).getAllByRole("link", { name: "Older task" }).length).toBeGreaterThan(0);
+    expect(reads).toContain(`from=${encodeURIComponent(weeks[6]!.start)}&to=${encodeURIComponent(weeks[7]!.start)}`);
+    expect((await within(card).findAllByRole("link", { name: "Older task" }, SLOW)).length).toBeGreaterThan(0);
+    // No quick choice is checked while a week is picked.
+    expect(within(card).getByRole("radiogroup", { name: "Period" }).querySelector('[aria-checked="true"]')).toBeNull();
     fireEvent.click(buttons[0]!);
-    expect(card.textContent).toContain("Week of Sep 28");
+    expect(await within(card).findByRole("heading", { name: "Week of Sep 28" }, SLOW)).toBeTruthy();
+    expect((await within(card).findAllByText("No item finished in this period.", undefined, SLOW)).length).toBeGreaterThan(0);
     expect(card.textContent).toContain("no data");
-    expect(card.textContent).toContain("No item finished this week.");
+    expect(card.textContent).toContain("No item finished in this period.");
+    fireEvent.click(buttons[0]!);
+    expect(await within(card).findByRole("heading", { name: "Last 7 days" }, SLOW)).toBeTruthy();
     expect(location.search).toBe("?tab=efficiency");
+  });
+
+  it("a quick choice reads that period and labels the change against the previous period of the same length", async () => {
+    const card = await show();
+    const group = within(card).getByRole("radiogroup", { name: "Period" });
+    expect(within(group).getAllByRole("radio").map((r) => r.textContent)).toEqual(["24h", "7d", "30d", "90d", "Custom"]);
+    expect(within(group).getByRole("radio", { name: "7d" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(group).getByRole("radio", { name: "30d" }));
+    expect(await within(card).findByRole("heading", { name: "Last 30 days" }, SLOW)).toBeTruthy();
+    expect(reads.at(-1)).toBe("range=30d");
+    expect(card.querySelector("[data-finished]")!.textContent).toBe("1 finished−50% vs previous 30 days");
+    fireEvent.click(within(group).getByRole("radio", { name: "24h" }));
+    expect(await within(card).findByRole("heading", { name: "Last 24 hours" }, SLOW)).toBeTruthy();
+    expect(reads.at(-1)).toBe("range=24h");
+  });
+
+  it("Custom takes a whole number of days or hours: a valid one is read, an invalid one says so and reads nothing new", async () => {
+    const card = await show();
+    fireEvent.click(within(card).getByRole("radio", { name: "Custom" }));
+    expect(await within(card).findByRole("heading", { name: "Last 14 days" }, SLOW)).toBeTruthy();
+    expect(reads.at(-1)).toBe("range=14d");
+    const amount = within(card).getByLabelText("Last");
+    fireEvent.change(amount, { target: { value: "45" } });
+    expect(await within(card).findByRole("heading", { name: "Last 45 days" }, SLOW)).toBeTruthy();
+    expect(reads.at(-1)).toBe("range=45d");
+    fireEvent.change(amount, { target: { value: "400" } });
+    expect(within(card).getByRole("alert").textContent).toContain("up to 365 days");
+    expect(reads).not.toContain("range=400d");
+    expect(within(card).getByRole("heading", { name: "Last 45 days" })).toBeTruthy();
+    // The rule itself, hours included: 1 hour up to 365 days, whole numbers only.
+    expect(customRange("36", "h")).toBe("36h");
+    expect(customRange("8760", "h")).toBe("8760h");
+    expect(customRange("8761", "h")).toBeNull();
+    expect(customRange("0", "d")).toBeNull();
+    expect(customRange("1.5", "d")).toBeNull();
+  });
+
+  it("hovering or focusing a chart bar shows its period and value in a tooltip, formatted as the table", async () => {
+    const card = await show();
+    const hourly = within(card).getByRole("list", { name: "Last 24 hours" });
+    const lastHour = hourly.querySelectorAll<HTMLElement>("[data-chart-bar]")[23]!;
+    fireEvent.mouseEnter(lastHour);
+    expect(screen.getByRole("tooltip").textContent).toMatch(/^\d{1,2}\s?(AM|PM): 1 finished$/i);
+    fireEvent.mouseLeave(lastHour);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    // A trend bar is a tab stop: focus shows its day, the median formatted as the table (1.8M tokens) and the count.
+    const tokens = card.querySelector<HTMLElement>('[data-trend="efficiency.tokens"]')!;
+    const bar = tokens.querySelectorAll<HTMLElement>("[data-chart-bar]")[1]!;
+    expect(bar.tabIndex).toBe(0);
+    fireEvent.focus(bar);
+    expect(screen.getByRole("tooltip").textContent).toBe("Nov 19: 1.8M (1 finished)");
+    fireEvent.blur(bar);
+    fireEvent.focus(tokens.querySelectorAll<HTMLElement>("[data-chart-bar]")[0]!);
+    expect(screen.getByRole("tooltip").textContent).toBe("Nov 18: no data (0 finished)");
+    const total = card.querySelector<HTMLElement>('[data-trend="efficiency.totalTime"]')!;
+    fireEvent.mouseEnter(total.querySelectorAll<HTMLElement>("[data-chart-bar]")[1]!);
+    expect(screen.getAllByRole("tooltip").at(-1)!.textContent).toBe("Nov 19: 3h (1 finished)");
   });
 
   it("shows the per-tier merge record and whether each tier meets the rule, in a table under Merges by risk level", async () => {

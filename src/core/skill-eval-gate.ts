@@ -18,7 +18,7 @@ import { caseRates } from "./skill-eval-stats.js";
 import type { Timestamp, UserId } from "../shared/types.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { SkillEvalRun, SkillEvalStore, SkillVersionGate, SkillVersionGateFinish } from "../interfaces/skill-eval-store.js";
+import type { SkillEvalRun, SkillEvalStore, SkillVersionGate, SkillVersionGateFinish } from "../shared/stores/skill-evals.js";
 
 /** Replays per case of a gate run. */
 export const GATE_REPLAYS = 3;

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type ChatDeps, CHAT_SYSTEM, chatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker } from "../src/core/chat-agent-tools.js";
-import { CONTEXT_READ_MAX_CHARS, CONTEXT_SEARCH_MAX_HITS, type ContextEntry, type ContextReader, contextTools } from "../src/core/contexts.js";
+import { CONTEXT_READ_MAX_CHARS, CONTEXT_SEARCH_MAX_HITS, type ContextReader, contextTools } from "../src/core/contexts.js"; import { type ContextEntry } from "../src/shared/config-types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

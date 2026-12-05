@@ -7,9 +7,8 @@
 // Pure, apart from readSpend's three store reads.
 
 import { type Run, type RunKind, type Timestamp, type WorkItemId, outcomeCost, runTokenCount } from "../shared/types.js";
-import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
+import type { Alert, FactoryStore } from "../interfaces/factory-store.js"; import { DAY_MS } from "../shared/time.js";
 
-export const DAY_MS = 24 * 3_600_000;
 /** The run kinds whose agent reports a cost: the same kinds the status page's cost table counts, a routine's runs included. */
 export const SPEND_KINDS: readonly RunKind[] = ["triage", "implement", "review", "resolve", "update", "routine"];
 /** The most items a day names as its top items. */

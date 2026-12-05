@@ -9,7 +9,7 @@
 // the item's non-factory thread entries (a GitHub or Slack message, already stored once) and its verdicts are the
 // owner's too. The factory's own entries have role `factory`.
 
-import { MERGE_COMMAND } from "../core/local-merge.js";
+import { MERGE_COMMAND } from "../shared/local-commands.js";
 import type { StateChange, Verdict, WorkItemId } from "../shared/types.js";
 import type { FactoryStore, ItemMessage } from "../interfaces/factory-store.js";
 

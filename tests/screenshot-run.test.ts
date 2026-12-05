@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { detectAlarms } from "../src/core/alarms.js";
-import { ALARM_DEFAULTS, type FactoryConfig } from "../src/core/config.js";
+import { ALARM_DEFAULTS } from "../src/core/config.js"; import { type FactoryConfig } from "../src/shared/config-types.js";
 import { WORKER_KINDS } from "../src/core/settings.js";
 import type { Run, RunOutcome, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import type { NewRun } from "../src/interfaces/factory-store.js";

@@ -7,7 +7,7 @@
 // second call changes nothing; an aborted wait stops at once, posting nothing and changing no run.
 
 import { PENDING_RUN_CLAIM_MS, PENDING_RUN_EXPIRED, type PendingRun, type PendingRunStore } from "../../interfaces/factory-store.js";
-import type { StepBrowser } from "../../interfaces/step-browser.js";
+import type { StepBrowser } from "../../shared/step-browser.js";
 import type { Contexts } from "../../plugin-api.js";
 
 /** How often the wait reads the pending run back. */

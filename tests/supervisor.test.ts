@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { DRAIN_MARGIN_MS, GitWorktreeUpdater } from "../src/impl/updater/git-worktree.js";
+import { GitWorktreeUpdater } from "../src/impl/updater/git-worktree.js"; import { DRAIN_MARGIN_MS } from "../src/shared/updater.js";
 import { NoneUpdater } from "../src/impl/updater/none.js";
 import type { ExecResult } from "../src/shared/sandbox.js";
 import { type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";

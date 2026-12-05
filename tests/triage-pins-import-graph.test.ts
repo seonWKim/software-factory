@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pinTests } from "../src/core/triage-pins.js";
+import { pinTests } from "../src/worker/triage-pins.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 import { pinned } from "./helpers/triage-pins-fixture.js";
 

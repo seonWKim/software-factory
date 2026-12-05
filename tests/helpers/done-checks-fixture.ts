@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { FactoryConfig } from "../../src/core/config.js";
+import type { FactoryConfig } from "../../src/shared/config-types.js";
 import type { DoneCheck } from "../../src/shared/types.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import type { WorkItem, WorkerId } from "../../src/shared/types.js";
@@ -8,7 +8,7 @@ import { Worker } from "../../src/worker/index.js";
 import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunResult, AgentRunSpec } from "../../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../../src/shared/sandbox.js";
 import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../src/shared/tool-broker.js";
 import { FakeForge } from "./fakes/forge.js";

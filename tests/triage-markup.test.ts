@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";
@@ -7,7 +7,7 @@ import { RunFailure } from "../src/worker/support.js";
 import triage from "../src/worker/runs/triage/triage.run.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 
-// Issue #488: a tool-call markup refusal gets one re-prompt in the same step; nothing else does.
+// Issue #488: a tool-call markup refusal gets one re-prompt in the same step; so does a done_checks refusal (2026-12-05).
 const STRAY = `The runner fails.</problem>\n<${"parameter"} name="decisions">[]`;
 const clean = { ...triageSpec, decisions: [] };
 const stray = { ...clean, problem: STRAY };
@@ -138,5 +138,50 @@ describe("triage re-prompt on a done-check test file the base lacks", () => {
     expect(calls).toHaveLength(1);
     expect(out.spec.done_checks).toEqual(clean.done_checks);
     expect(out.spec.done_criteria).toEqual(clean.done_criteria);
+  });
+});
+
+// A done_checks refusal gets the one re-prompt (design 04-triage, 2026-12-05): 10 of 11 triage invalid_output runs on
+// 2026-12-04 failed at once on a split or reworded line, a `<stamp>` test file or an empty list.
+describe("triage re-prompt on a done_checks refusal", () => {
+  const LINE = clean.done_criteria[0]!;
+  const cases: [string, unknown, string][] = [
+    ["a `<stamp>` test file", [{ line: LINE, test_file: "tests/<stamp>-state-flow-steps.test.ts", new: true }], "has no name yet"],
+    ["a reworded line", [{ line: "Something else entirely happens now.", command: "npm test" }], "as written, in the same order"],
+    ["an empty list", [], "neither a check nor a manual reason"],
+  ];
+  for (const [name, done_checks, error] of cases) {
+    it(`sends ${name} back once with the error and keeps the fixed answer`, async () => {
+      const { result, calls, steps } = await run([{ ...clean, done_checks }, clean]);
+      const out = (await result) as { spec: { done_checks: unknown[] } };
+      expect(out.spec.done_checks).toEqual(clean.done_checks);
+      expect(calls).toHaveLength(2);
+      expect(steps).toEqual(["run-agent"]);
+      expect(calls[1]!.step).toBe("done-checks-retry");
+      expect(calls[1]!.prompt.startsWith(calls[0]!.prompt)).toBe(true);
+      expect(calls[1]!.prompt).toContain(error);
+    });
+  }
+
+  it("fails as invalid_output with the second error when the re-prompt is refused too, with no third call", async () => {
+    const stamped = { ...clean, done_checks: [{ line: LINE, test_file: "tests/<stamp>-x-y.test.ts", new: true }] };
+    const { result, calls } = await run([stamped, stamped, clean]);
+    const err = await result.then(() => null, (e: unknown) => e);
+    expect((err as RunFailure).code).toBe("invalid_output");
+    expect((err as RunFailure).message).toContain("has no name yet");
+    expect(calls).toHaveLength(2);
+  });
+});
+
+// A field leaked as a parameter tag inside the one before it is moved back before any check (design 04-triage,
+// 2026-12-05): three runs spent their one re-prompt on it, then failed on another refusal or the same leak.
+describe("triage recovers a field leaked into the one before it", () => {
+  it("parses the answer on the first call with the leaked decisions as its own field", async () => {
+    const { decisions: _d, ...rest } = clean;
+    const leaked = { ...rest, problem: `${clean.problem}</problem>\n<parameter name="decisions">[]` };
+    const { result, calls } = await run([leaked, clean]);
+    const out = (await result) as { spec: { problem: string } };
+    expect(calls).toHaveLength(1);
+    expect(out.spec.problem).toBe(clean.problem);
   });
 });

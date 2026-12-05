@@ -4,7 +4,7 @@
 // load nor a start calls the forge. Every write is a conditional set, so two replicas starting at once are safe.
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import { type ProjectRef, UNKNOWN_PROJECT_LABEL, isProjectKey, projectKeyCursor, projectLabelCursor } from "./project.js";
+import { type ProjectRef, UNKNOWN_PROJECT_LABEL, isProjectKey, projectKeyCursor, projectLabelCursor } from "../shared/project.js";
 
 const SAVE_ATTEMPTS = 5;
 

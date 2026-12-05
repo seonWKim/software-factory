@@ -1,6 +1,6 @@
 import { fixReferences, isRevertSubject, revertedShas, subjectOf, unique } from "../../core/links.js";
 import type { SourceRef } from "../../shared/types.js";
-import type { BaseChecks, BasePushInput, ChangeLinks, Forge, ForgePollResult, PrChecks, PrMergeResult } from "../../interfaces/forge.js";
+import type { BaseChecks, BasePushInput, ChangeLinks, Forge, ForgePollResult, PrChecks, PrMergeResult } from "../../shared/forge.js";
 import { pushBaseToOrigin } from "../git/base-push.js";
 
 /**

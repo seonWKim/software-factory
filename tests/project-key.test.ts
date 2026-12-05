@@ -8,9 +8,9 @@ import { githubProjectKey, resolveProject } from "../src/impl/github/forge.plugi
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import {
   assertProjectKey, isLegacyProject, isProjectKey, projectKeyCursor, projectLabel, projectLabelCursor,
-} from "../src/core/project.js";
+} from "../src/shared/project.js";
 import { readProjectLabel, saveProject, saveProjectLabel } from "../src/core/project-labels.js";
-import { type FactoryConfig, cliUserConfig } from "../src/core/config.js";
+import { type FactoryConfig } from "../src/shared/config-types.js"; import { cliUserConfig } from "../src/shared/cli-user-config.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

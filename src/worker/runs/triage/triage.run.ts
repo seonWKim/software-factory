@@ -1,13 +1,19 @@
-import { TRIAGE_SCHEMA, checkTestFiles, parseTriage, pinTests } from "../../../core/outputs.js";
+import { TRIAGE_SCHEMA, parseTriage } from "../../../shared/outputs.js"; import { pinTests } from "../../triage-pins.js"; import { checkTestFiles } from "../../../shared/done-checks.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
 import type { SandboxHandle } from "../../../shared/sandbox.js";
 import { ownerAnswersFor } from "../../../shared/command-notes.js";
+import { recoverLeakedFields } from "../../../shared/leaked-fields.js";
 import { RunFailure, addedContext, renderAttachments, renderOwnerAnswers, renderRevision, renderWorkItem, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 
-/** The `parseTriage` refusal (issue #454) that earns one re-prompt (issue #488); any other refusal fails at once. */
+/** The answer fields a leaked parameter tag may name. */
+const TRIAGE_FIELDS = Object.keys(TRIAGE_SCHEMA.properties);
+
+/** The `parseTriage` refusal (issue #454) that earns one re-prompt (issue #488). */
 const MARKUP_REFUSAL = ": tool-call markup outside code";
+/** A `done_checks` refusal (design 04-triage, 2026-12-05): a line reworded or split, a `<stamp>` test file, a line with no check. */
+const DONE_CHECKS_REFUSAL = /^done_checks\b/;
 
 /** What to tell triage after a refused answer, per refusal that earns the one re-prompt, and the re-prompt's step name. */
 const RETRY = {
@@ -16,7 +22,14 @@ const RETRY = {
     text: "Name an existing test file for each done-when check, or mark a test file the change creates with new: true and list it in allowed_paths. Answer with the whole spec as JSON.",
     step: "check-files-retry",
   },
+  done_checks: {
+    text: "Give done_checks one entry per done_criteria line, in the same order, each line copied exactly as written there. Answer with the whole spec as JSON.",
+    step: "done-checks-retry",
+  },
 } as const;
+
+/** The re-prompt a `parseTriage` refusal earns, or null when it fails at once. */
+const retryFor = (error: string) => (error.endsWith(MARKUP_REFUSAL) ? RETRY.markup : DONE_CHECKS_REFUSAL.test(error) ? RETRY.done_checks : null);
 
 /**
  * The base's files under tests/, from the run folder's index; null when git cannot list them or lists none (then nothing
@@ -66,10 +79,11 @@ async function triage(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle
     // The base tests that hold a string the answer quotes, import a module it changes or assert on its lists or counts
     // join its paths, as "Tests that pin this" (design 04-triage).
     const parse = async (output: unknown) => {
-      const pinned = await pinTests(output, pinGit(w, handle));
+      // A field the model wrote as a parameter tag inside the one before it is moved back first (design 04-triage, 2026-12-05).
+      const pinned = await pinTests(recoverLeakedFields(output, TRIAGE_FIELDS), pinGit(w, handle));
       const checked = tests ? checkTestFiles(pinned, tests) : { answer: pinned, refusal: null };
       const spec = parseTriage(checked.answer);
-      if (!spec.ok) return { ...spec, retry: spec.error.endsWith(MARKUP_REFUSAL) ? RETRY.markup : null };
+      if (!spec.ok) return { ...spec, retry: retryFor(spec.error) };
       return checked.refusal ? { ok: false as const, error: checked.refusal, retry: RETRY.check_files } : spec;
     };
     let result = await ask(prompt);

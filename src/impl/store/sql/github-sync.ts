@@ -4,7 +4,8 @@
 
 import { sha256Hex } from "../../../shared/hash.js";
 import type { Timestamp, WorkItemId } from "../../../shared/types.js";
-import type { LabelState, LabelTarget, MergeCheck, NewMergeCheck, NewPostedComment, PostedComment } from "../../../interfaces/factory-store.js";
+import type { LabelState, LabelTarget, MergeCheck, NewMergeCheck, NewPostedComment } from "../../../interfaces/factory-store.js";
+import type { PostedComment } from "../../../shared/stores/posted-comments.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
 import * as posted from "./posted-comments.js";
 import { placeholders } from "./retention.js";

@@ -12,7 +12,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { slackConfig } from "../src/impl/source/slack-config.js";
 import { SlackSource, type SlackSourceDeps } from "../src/impl/source/slack-source.js";
 import slackPlugin from "../src/impl/source/slack.plugin.js";
-import type { SourceNotice } from "../src/interfaces/source-adapter.js";
+import type { SourceNotice } from "../src/shared/source-adapter.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
 import { runSettings } from "../src/settings-cmd.js";
 import { HealthMonitor } from "../src/ui/health.js";

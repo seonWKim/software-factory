@@ -7,7 +7,7 @@
 // each entry's checked real path. Nothing here writes into a context folder: the only write is the setting row.
 // Code outside src/api/ is imported inside each run, so scripts/gen-api.mjs never loads it.
 
-import type { ContextEntry, ContextReader, ContextsCheck } from "../../core/contexts.js";
+import type { ContextReader, ContextsCheck } from "../../core/contexts.js"; import type { ContextEntry } from "../../shared/config-types.js";
 import type { ServerDeps } from "../../ui/server.js";
 import { type Declared, declare, refuse } from "../registry.js";
 import { array, boolean, nullable, object, oneOf, optional, string } from "../schema.js";

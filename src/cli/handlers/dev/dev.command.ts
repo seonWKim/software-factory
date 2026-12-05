@@ -1,6 +1,6 @@
 import { build } from "../../../compose.js";
 import { ConsoleLogger } from "../../../impl/log/console-logger.js";
-import { SUPERVISED_ENV, processChannel, runDev, runDevChild } from "../../../supervisor.js";
+import { processChannel, runDev, runDevChild } from "../../../supervisor.js"; import { SUPERVISED_ENV } from "../../../shared/updater.js";
 import { defineCommand } from "../../command.js";
 import { runLoops } from "../../support.js";
 

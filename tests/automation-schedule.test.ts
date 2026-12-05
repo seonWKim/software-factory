@@ -21,7 +21,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { occurrenceSourceId } from "../src/impl/schedule-action/routed-action.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Logger } from "../src/core/log.js";
-import type { AutomationChat, AutomationPost, AutomationStep } from "../src/interfaces/step-browser.js";
+import type { AutomationChat, AutomationPost, AutomationStep } from "../src/shared/step-browser.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { respond } from "../src/ui/server.js";

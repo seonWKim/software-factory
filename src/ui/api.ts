@@ -12,10 +12,10 @@
 // GET and POST /api/v1/settings and GET /api/v1/settings/capabilities are its settings capabilities
 // (src/api/capabilities/settings.ts).
 
-import { phaseOf } from "../core/phase.js";
-import type { SplitLimits } from "../core/split.js";
+import { phaseOf } from "../shared/phase.js";
+import type { SplitLimits } from "../shared/split-rule.js";
 import { readProjectLabel } from "../core/project-labels.js";
-import { conflictCounts } from "../core/resolve.js";
+import { conflictCounts } from "../shared/resolve.js";
 import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import { itemAlarms, openAlarms } from "./alarms.js";
 import { actorGrant, itemCommands, itemProposals, itemReplies, mergeReadiness, needsYouCommands, projectCaps, readSession, waitingSpec } from "./commands.js";
@@ -97,7 +97,7 @@ export async function api(d: ApiDeps, url: URL): Promise<ApiResult> {
     case "/failures":
       return failures({ store: d.store, text: (v) => c.text(v, "run_outcome").then((t) => t!), now: c.now }, url.searchParams);
     case "/spend": return spend({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now, budgets: { daily_usd: (await effectiveGlobal(d, "spend.daily_budget_usd")).value, weekly_usd: (await effectiveGlobal(d, "spend.weekly_budget_usd")).value } }, url.searchParams);
-    case "/efficiency": return efficiency({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now });
+    case "/efficiency": return efficiency({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now }, url.searchParams);
     case "/session": {
       const session = readSession(d, c.now);
       return session ? ok(session) : apiError(404, "Not found.");

@@ -11,8 +11,8 @@
 
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { HeldWriteAnswers, PendingRunStore } from "../interfaces/factory-store.js";
-import type { AutomationChat, AutomationStep, StepBrowser } from "../interfaces/step-browser.js";
-import { asksSecret, needsValue, stepsRefusal } from "./tools/browse-steps.js";
+import type { AutomationChat, AutomationStep, StepBrowser } from "../shared/step-browser.js";
+import { asksSecret, needsValue, stepsRefusal } from "../shared/tools/browse-steps.js";
 
 /** Why Confirm runs nothing with no step browser selected. */
 export const NO_STEP_BROWSER = "no step browser is selected (plugins.step_browser), so nothing ran";

@@ -7,11 +7,11 @@ import { describe, expect, it } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry } from "../src/api/registry.js";
 import { AGENT_WRITE_IN_CHAT, CHAT_WRITES, authorizeWrite, permissionGate } from "../src/core/authorize.js";
-import { CHAT_SYSTEM, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM, type ChatDeps, HELD_FOR_CONFIRM, chatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker, chatCallContext, featureMapTools } from "../src/core/chat-agent-tools.js";
-import { COMMAND_TABLE } from "../src/core/command-table.js";
+import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import type { UserId } from "../src/shared/types.js";
-import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
+import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -97,9 +97,11 @@ describe("the chat's add through permissionGate", () => {
     expect(await store.listTasks(100)).toEqual([]);
     const held = await store.listHeldWrites(10);
     expect(held.map((h) => [h.key, h.command, h.args, h.write_origin, h.mode, h.status])).toEqual([["tk_ct_1", "task add", [WORDS], "agent", "ask_all", "pending"]]);
-    const tool = JSON.parse(llm.seen[1]!.messages.find((m) => m.role === "tool")!.content) as { outcome: string; held_write: string };
-    expect(tool).toMatchObject({ outcome: "held", held_write: held[0]!.id });
-    expect(r).toEqual({ ok: true, reply: "It waits for your confirm." });
+    // The model reads that it is held, never the held write's id or a `confirm <id>` line: the id goes to the page (held).
+    const tool = llm.seen[1]!.messages.find((m) => m.role === "tool")!.content;
+    expect(JSON.parse(tool)).toEqual({ outcome: "held", mode: "ask_all", message: HELD_FOR_CONFIRM });
+    expect(tool).not.toContain("hw_");
+    expect(r).toEqual({ ok: true, reply: "It waits for your confirm.", held: [{ id: held[0]!.id, tool: "add_task" }] });
   });
 
   it.each(["ask_irreversible", "full"] as const)("%s runs it at once (task add is reversible) and its row records origin agent and the mode", async (mode) => {

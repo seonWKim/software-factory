@@ -10,7 +10,7 @@ import {
   type PluginSelectionInput, callFeatureTool, chatCallContext, chatToolsOf, computerGoalTool, featureMapTools, pluginsImportTool,
 } from "../src/core/chat-agent-tools.js";
 import { AGENT_WRITE_IN_CHAT, permissionGate } from "../src/core/authorize.js";
-import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
+import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { newStore } from "./helpers/store.js";
 import { type ChatDeps, CHAT_SYSTEM, chatTools, chatTurn } from "../src/core/chat-agent.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

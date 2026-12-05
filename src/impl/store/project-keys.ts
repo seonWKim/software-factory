@@ -7,7 +7,7 @@
 // be resolved the step stops with an error naming it and writes nothing. A key never contains '/', and an
 // `owner/name` never contains ':', so a second run finds nothing to change.
 
-import { type ProjectRef, isLegacyProject, projectLabelCursor } from "../../core/project.js";
+import { type ProjectRef, isLegacyProject, projectLabelCursor } from "../../shared/project.js";
 import type { Row, SqlExecutor } from "../../state/index.js";
 
 /** Every table with a project column. A new one must be added here (tests/project-migration.test.ts checks). */

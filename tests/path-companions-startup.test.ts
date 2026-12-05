@@ -43,10 +43,10 @@ describe("path_companions load check", () => {
       return (out.answer as { allowed_paths: string[] }).allowed_paths;
     };
 
-    it("naming the store interface adds the SQL store, the SQLite schema and the contract test", async () => {
+    it("naming the store interface adds the SQL store folder (a new store file goes there), the SQLite schema and the contract test", async () => {
       const paths = await allowedFor("src/interfaces/factory-store.ts");
       expect(paths).toEqual(expect.arrayContaining([
-        "src/impl/store/sql/sql-factory-store.ts",
+        "src/impl/store/sql/",
         "src/impl/store/sqlite/schema.ts",
         "tests/store-contract.test.ts",
       ]));

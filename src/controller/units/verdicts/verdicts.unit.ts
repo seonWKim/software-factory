@@ -2,12 +2,13 @@
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
 import { prNumber } from "../../../shared/change-ref.js";
-import { LOCAL_SOURCE } from "../../../core/local-merge.js";
+import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
 import { workItemIdFromBranch } from "../../../shared/policy.js";
 import { type Actor, type StateChangeDetail, type VerdictKind, type VerdictSeverity, type VerdictTarget, type WorkItem, type WorkItemId } from "../../../shared/types.js";
-import { type ParsedVerdict, parseVerdict, verdictRefusal } from "../../../core/verdict.js";
-import type { Principal } from "../../../interfaces/auth-provider.js";
-import type { SourceEvent } from "../../../interfaces/source-adapter.js";
+import { parseVerdict, verdictRefusal } from "../../../shared/verdict.js";
+import { type ParsedVerdict } from "../../../shared/types.js";
+import type { Principal } from "../../../shared/auth-provider.js";
+import type { SourceEvent } from "../../../shared/source-adapter.js";
 import { MAX_CONFLICT_RETRIES } from "../support.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";

@@ -1,20 +1,21 @@
 import { prNumber } from "../../shared/change-ref.js";
 import { type CommandPr, githubCommand, githubCommentKey, syncedCommand } from "../../core/command-inbox.js";
-import { parseComment } from "../../core/commands.js";
-import { type DependencyLink, type DependencySource, parseDependsOn } from "../../core/coordination.js";
-import { MERGE_COMMAND } from "../../core/local-merge.js";
+import { parseComment } from "../../shared/commands.js";
+import { parseDependsOn } from "../../core/coordination.js"; import { type DependencySource } from "../../shared/stores/coordination.js";
+import { type DependencyLink } from "../../shared/stores/coordination.js";
+import { MERGE_COMMAND } from "../../shared/local-commands.js";
 import { workItemIdFromBranch } from "../../shared/policy.js";
 import { type ListedReaction, REACTION_WINDOW_MS, changeComments, newReactionEvents } from "../../core/reaction-verdict.js";
-import type { WorkStatus } from "../../core/status-label.js";
+import type { WorkStatus } from "../../shared/work-status.js";
 import type { Logger } from "../../core/log.js";
 import type { DependencyState, SourceRef, WorkItemId } from "../../shared/types.js";
 import type { Clock } from "../../interfaces/clock.js";
 import { type FactoryStore, type NewCliCommand, labelTarget } from "../../interfaces/factory-store.js";
 import type {
   IssueInput, PollResult, PollSource, SourceCloseReason, SourceEvent, SubIssueInput, VerdictEventTarget,
-} from "../../interfaces/source-adapter.js";
+} from "../../shared/source-adapter.js";
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
-import { DEFAULT_STATUS_LABEL_PREFIX } from "../../interfaces/forge.js";
+import { DEFAULT_STATUS_LABEL_PREFIX } from "../../shared/forge.js";
 import { GitHubError, type RepoRef, issueNumberFromSourceId } from "./github-client.js";
 import {
   type GhComment, type GhCommit, type GhIssue, type GhIssueFull, type GhIssueRef, type GhLinkedIssue, type GhPullHead,
@@ -112,7 +113,7 @@ export class GitHubIssueSource implements PollSource, DependencySource {
     private readonly label: string | LiveIntakeLabel,
     private readonly branchPrefix: string,
     private readonly baseBranch: string,
-    /** `status_label_prefix`: the forge-neutral default (src/interfaces/forge.ts) when left out. */
+    /** `status_label_prefix`: the forge-neutral default (src/shared/forge.ts) when left out. */
     private readonly statusPrefix: string = DEFAULT_STATUS_LABEL_PREFIX,
     /**
      * Where posted comments and written labels are recorded, shared by every replica (design §5, GitHub call

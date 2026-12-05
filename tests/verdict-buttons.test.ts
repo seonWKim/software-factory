@@ -10,7 +10,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { resultMarker } from "../src/impl/source/slack-format.js";
 import { SlackSource, slackSourceId } from "../src/impl/source/slack-source.js";
-import type { AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/interfaces/auth-provider.js";
+import type { AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/shared/auth-provider.js";
 import { recordingLog } from "./helpers/fakes/config.js";
 import { BOT, CHANNEL, FakeSlackApi, FakeSocket, TEAM } from "./helpers/slack.js";
 import { PROJECT_KEY, newStore, system } from "./helpers/store.js";

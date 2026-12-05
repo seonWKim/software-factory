@@ -9,28 +9,15 @@ import { parseJson } from "./scorer.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { EgressScanner, ScanResult } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
-import type { IssueInput } from "../interfaces/source-adapter.js";
-import type { FailureGroup, ImproveReport, Run, SourceRef, Timestamp, UserId } from "../shared/types.js";
+import type { IssueInput } from "../shared/source-adapter.js";
+import type { FailureGroup, ImproveReport, Run, SourceRef, UserId } from "../shared/types.js";
 import { isRecord } from "../shared/is-record.js";
+import type { GoldenEvidence, NewProposal, Proposal, ProposalVerdict } from "../shared/stores/proposals.js";
+import { PROPOSAL_VERDICTS } from "../shared/stores/proposals.js"; import { IMPROVER_SCHEDULES, type ImproverConfig, type ImproverSchedule } from "../shared/config-types.js";
 
 // ---------------------------------------------------------------------------------------------------------
 // Settings: `improver.max_proposals`, `improver.schedule`, `improver.daily_trigger`, `distill.min_cases` in factory.config.json.
 
-/** When the improve run proposes: only in the daily run, in every improve run, or never (default: each proposal costs two golden replays). */
-export const IMPROVER_SCHEDULES = ["daily", "every_run", "off"] as const;
-export type ImproverSchedule = (typeof IMPROVER_SCHEDULES)[number];
-export interface ImproverConfig {
-  /** At most this many proposals per improve run (largest groups first); the rest are skipped with `proposal_cap`. */
-  max_proposals: number;
-  schedule: ImproverSchedule;
-  /** A group with fewer failed runs than this stays `watching`: recorded, no draft, no replay. */
-  min_cases: number;
-  /**
-   * Whether the controller queues the daily improve run itself (design 07-self-improvement); unset means on. Off
-   * turns off only that daily step, so an `improve` schedule owns the daily run; the failure-count trigger stays.
-   */
-  daily_trigger?: boolean;
-}
 /** The defaults when factory.config.json sets none: no proposals (opt in with `improver.schedule`), then one per run from a pattern of 2 or more runs. */
 export const IMPROVER_DEFAULTS: ImproverConfig = { max_proposals: 1, schedule: "off", min_cases: 2 };
 export const IMPROVER_KEYS = ["max_proposals", "schedule", "daily_trigger"] as const;
@@ -75,63 +62,6 @@ export function proposesIn(schedule: ImproverSchedule, run: Pick<Run, "idempoten
 export const PROPOSAL_FILE = "prompts/review.md";
 /** The skip reason of a group past `improver.max_proposals`. */
 export const PROPOSAL_CAP = "proposal_cap";
-
-/**
- * `watching`: under `distill.min_cases`. `skipped`: past the cap, or its draft or replay failed (`reason`). `withheld`: the
- * G5 scan flagged its item body or record, kept with its rules only. `pending` waits for a verdict; `held` was held
- * and may still be promoted or rejected; `promoted` and `rejected` are decided for good.
- */
-export type ProposalState = "watching" | "skipped" | "withheld" | "pending" | "held" | "promoted" | "rejected";
-export const PROPOSAL_VERDICTS = ["promote", "reject", "hold"] as const;
-export type ProposalVerdict = (typeof PROPOSAL_VERDICTS)[number];
-
-/** One golden replay of the review cases: each case's verdict, and the rates (null: no completed case of that kind). */
-export interface GoldenEvidence {
-  cases: { id: string; expect: "should_flag" | "should_pass"; verdict: "bug" | "pass" | "errored" }[];
-  catch_rate: number | null;
-  false_alarm_rate: number | null;
-}
-
-export interface NewProposal {
-  project: string;
-  report_id: string;
-  pattern_key: string;
-  error_code: string;
-  run_count: number;
-  file: string;
-  state: ProposalState;
-  reason?: string | null;
-  /** The model's one-line reason for the change (unverified). */
-  why?: string | null;
-  diff?: string | null;
-  before?: GoldenEvidence | null;
-  after?: GoldenEvidence | null;
-  rules?: string[] | null;
-  /** The diff touches a GATE_PATHS path: its fix waits for a person's merge. */
-  needs_human_merge: boolean;
-}
-
-export interface Proposal extends Required<NewProposal> {
-  id: string;
-  decided_by: UserId | null;
-  decided_at: Timestamp | null;
-  filed_ref: SourceRef | null;
-  created_at: Timestamp;
-}
-
-/** The proposals table (SQLite only). Each write is conditional, so a retry or a second replica changes nothing more. */
-export interface ProposalStore {
-  /** Inserts the proposal of (report, pattern key) unless it is stored; returns the stored one either way. */
-  recordProposal(p: NewProposal): Promise<{ proposal: Proposal; created: boolean }>;
-  getProposal(id: string): Promise<Proposal | null>;
-  /** Newest first. `unfiled`: only those with no filed item. */
-  listProposals(q: { project?: string; report_id?: string; state?: ProposalState; unfiled?: boolean; limit?: number }): Promise<Proposal[]>;
-  /** The verdict, only on a `pending` proposal (or a `held` one, by promote or reject); false: nothing changed. */
-  decideProposal(id: string, verdict: ProposalVerdict, by: UserId): Promise<boolean>;
-  /** Takes the filing of a promoted, unfiled proposal unless another caller took it under `wait_ms` ago. */
-  claimProposalFiling(id: string, wait_ms: number): Promise<boolean>;
-  setProposalFiledRef(id: string, ref: SourceRef): Promise<void>;
-}
 
 // ---------------------------------------------------------------------------------------------------------
 // Drafting

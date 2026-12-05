@@ -2,9 +2,9 @@
 // of sql-factory-store.ts so that file stays within its line budget, and the SQLite migration that creates the table
 // (MySQL: migrations/mysql/0044-command-proposals.sql, the same columns). Store data only: no sync plugin.
 
-import type { CommandName } from "../../../core/commands.js";
+import type { CommandName } from "../../../shared/stores/command-specs.js";
 import type { Timestamp, WorkItemId } from "../../../shared/types.js";
-import type { CommandProposal, CommandProposalStatus, CommandProposalStore, NewCommandProposal } from "../../../core/interpret.js";
+import type { CommandProposal, CommandProposalStatus, CommandProposalStore, NewCommandProposal } from "../../../shared/stores/command-proposals.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 
 /**

@@ -11,7 +11,7 @@ import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/t
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { alice, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

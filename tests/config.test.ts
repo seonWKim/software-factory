@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { SKILL_IMPROVE_DEFAULTS, skillImproveConfig } from "../src/core/config.js";
-import { ConfigKeyError } from "../src/config-keys.js";
+import { ConfigKeyError } from "../src/shared/config-errors.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;

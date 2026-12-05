@@ -8,7 +8,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProjectLabel, saveProject, saveProjectLabel } from "../src/core/project-labels.js";
-import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase } from "../src/core/settings.js";
+import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type SettingsBase } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
 
 const catalog = await loadSettingCatalog();

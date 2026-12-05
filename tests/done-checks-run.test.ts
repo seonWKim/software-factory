@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneCheckRound } from "../src/core/checks.js";
+import { doneCheckRound } from "../src/shared/checks.js";
 import { config } from "./helpers/fakes/config.js";
 import { commitFile, LINES, NEW_TEST, TESTS, manual, setup, testFile } from "./helpers/done-checks-fixture.js";
 

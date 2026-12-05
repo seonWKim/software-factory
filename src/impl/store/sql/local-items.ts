@@ -3,7 +3,7 @@
 // Outbox claims are fenced by a token that only a claim bumps, like run leases.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import type { NewHeldWrite } from "../../../core/authorize.js";
+import type { NewHeldWrite } from "../../../shared/stores/held-writes.js";
 import type { SourceRef, SourceType, Timestamp, UserId, WorkItemId } from "../../../shared/types.js";
 import type {
   AppCommandRequest, CliCommand, ItemMessage, NewAppCommandRequest, NewCliCommand, NewItemMessage, RunIntent, SyncFence, ThreadDelivery, ThreadLinkField,

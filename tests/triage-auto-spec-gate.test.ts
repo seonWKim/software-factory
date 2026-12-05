@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_FILES_REFUSAL } from "../src/core/commands.js";
+import { NO_FILES_REFUSAL } from "../src/shared/commands.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 import { autoTriage } from "./helpers/classifier.js";
 

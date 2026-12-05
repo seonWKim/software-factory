@@ -3,11 +3,9 @@
 // state (absent for an insert, done_at unset for a completion or an edit), so applying one twice changes nothing more.
 // No CLI or chat logic: the methods take plain arguments, so an HTTP route can call them too.
 
-import {
-  type AddSubTaskResult, type CompleteTaskResult, type DeleteTaskResult, type DoneTasks, type DoneWindow, type NewTask, type Recurrence, type ReopenTaskResult, type SetTaskBodyResult, type Task, type TaskEdit, type TaskPriority,
-  type TaskTime, type UpdateTaskResult, applyTaskEdit, dueDate, nextDueDate, reminderDays, reminderDue,
-} from "../../../core/tasks.js";
-import type { NewNotice } from "../../../core/notifications.js";
+import { applyTaskEdit, dueDate, nextDueDate, reminderDays, reminderDue } from "../../../core/tasks.js";
+import { type AddSubTaskResult, type CompleteTaskResult, type DeleteTaskResult, type DoneTasks, type DoneWindow, type NewTask, type Recurrence, type ReopenTaskResult, type SetTaskBodyResult, type Task, type TaskEdit, type TaskPriority, type TaskTime, type UpdateTaskResult } from "../../../shared/stores/tasks.js";
+import type { NewNotice } from "../../../shared/stores/notifications.js";
 import type { Timestamp, UserId, WorkItem, WorkItemId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { recordNotice } from "./notices.js";

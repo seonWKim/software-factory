@@ -14,7 +14,7 @@ import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
 import { type SuggestionAnswerInput, suggestionAnswerTool } from "../src/core/chat-agent-tools.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/shared/types.js";
-import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
+import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore, NewSuggestion } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -65,7 +65,7 @@ async function setup(mode: Mode | null) {
     ({ store, scanner: cleanScanner, clock, commands: { actor, source: "environment", token: "" }, settings: { ask: { llm, log: silent } } }) as unknown as ServerDeps;
   const send = async (llm: LLMProvider, text: string, actor: UserId | null = OWNER) => {
     const r = await registryWrite(REGISTRY, deps(llm, actor), "/api/v1/chat/send", { text }, new Withholder(cleanScanner));
-    return r.value as { turn_id: string; session_id: string; outcome: string; reply?: string };
+    return r.value as { turn_id: string; session_id: string; outcome: string; reply?: string; held?: { id: string; tool: string }[] };
   };
   const stored = async (id: string) => (await store.listSuggestions(100)).find((s) => s.id === id)!;
   return { store, clock, a, b, send, stored };
@@ -165,7 +165,9 @@ describe("a held suggestion_answer", () => {
   it.each([["ask_all"], ["ask_irreversible"], [null]] as const)("in %s, is held once and changes nothing; confirm <id> answers it through suggestions.answer", async (mode) => {
     const h = await setup(mode);
     const r = await h.send(answerer({ id: h.a.id, answer: "dismiss", reason: "not now" }), "dismiss it");
-    expect(r.reply).toMatch(/confirm hw_/);
+    // The model, and so the reply, never gets the held write's id: the page gets it in held, for its Confirm.
+    expect(r.reply).not.toContain("hw_");
+    expect(r.held).toEqual([{ id: expect.stringMatching(/^hw_/), tool: "suggestion_answer" }]);
     expect(await h.stored(h.a.id)).toMatchObject({ state: "new", answered_by: null });
     const held = (await h.store.listHeldWrites(100)).filter((w) => w.command === "suggestions answer");
     expect(held.map((w) => [w.key, w.args, w.actor, w.write_origin, w.mode, w.status])).toEqual([[`sa_${r.turn_id}_1`, [h.a.id, "dismiss", "not now"], OWNER, "agent", mode ?? "ask_irreversible", "pending"]]);

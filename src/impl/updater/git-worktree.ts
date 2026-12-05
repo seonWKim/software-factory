@@ -9,10 +9,7 @@ import {
 } from "../../shared/updater.js";
 import { BUILT_MARKER, PID_FILE, VersionFolders, tail } from "./version-folders.js";
 import { SupervisorIo } from "./supervisor-io.js";
-import { type Migration, MigrationPhases } from "./migration-phases.js";
-
-/** Added to run_timeout_ms before a draining child is hard-stopped. */
-export const DRAIN_MARGIN_MS = 60_000;
+import { type Migration, MigrationPhases } from "./migration-phases.js"; import { DRAIN_MARGIN_MS } from "../../shared/updater.js";
 
 /**
  * Files whose change needs a build and a restart. Anything else (docs) only moves the newest folder.

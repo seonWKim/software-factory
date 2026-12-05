@@ -18,7 +18,7 @@
 
 import { type Proposal, enqueueImprove, parseProposalVerdict, pendingImprove } from "../core/improver.js";
 import type { UserId } from "../shared/types.js";
-import type { SkillDraft } from "../interfaces/skill-draft-store.js";
+import type { SkillDraft } from "../shared/stores/skill-drafts.js";
 import type { ApiResult } from "./api.js";
 import type { PauseDeps, UiPauses } from "./pause-api.js";
 import type { UiSettings } from "./settings-api.js";

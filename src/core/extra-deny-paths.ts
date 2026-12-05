@@ -4,8 +4,8 @@
 // state folder or a declared toolchain cache. It only adds. Core does no I/O: the loader passes `real`.
 // A run with entries set needs the OS sandbox: `osSandboxRunner` refuses it before its agent starts when there is none.
 
-import type { AgentRunResult, AgentRunner } from "../interfaces/agent-runner.js";
-import { isAbsolute, isUnder, normalize } from "./tools/paths.js";
+import type { AgentRunResult, AgentRunner } from "../shared/agent-runner.js";
+import { isAbsolute, isUnder, normalize } from "../shared/tools/paths.js";
 
 export const EXTRA_DENY_PATHS_KEY = "extra_deny_paths";
 

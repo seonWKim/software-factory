@@ -4,7 +4,7 @@
 // Every ledger here is a fake: no test runs the real tacit or evolve CLI.
 
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { LearnedRules } from "../src/core/learned-rules.js";
 import { LiveSettings, baseFromConfig, keyRefusal, parseSettable } from "../src/core/settings.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
