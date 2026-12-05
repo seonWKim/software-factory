@@ -216,6 +216,35 @@ describe("auto mode: merges", { timeout: 60_000 }, () => {
     });
   }
 
+  // Owner decision 2026-12-05: the gate list is checked against the files the change touched, not its allowed paths.
+  const tests = (file: string) => ({ spec: { allowed_paths: ["tests/"], files_to_change: [file] } });
+  for (const [what, o, held] of [
+    ["a spec allowing tests/ that changes only a file off the gate list merges", tests("tests/unit.test.ts"), null],
+    ["a change touching a gated file is held, its reason naming the file", tests("tests/architecture/x.test.ts"), "it touches the gate list (`tests/architecture/x.test.ts`)"],
+    ["an incomplete change off the gate list still waits", { ...tests("tests/unit.test.ts"), missing: ["the docs"] }, "it is incomplete"],
+  ] as const) {
+    it(what, async () => {
+      const f = await autoFactory(o);
+      await f.setting("auto_merge_max_tier", 3);
+      await f.mode("auto");
+      const id = await f.create();
+      await f.step();
+      // allowed_paths `tests/` hold the gate list's `tests/architecture/`: the spec waits for a person's /approve.
+      await f.cli(ME, { action: "command", command: "approve", id, text: "" });
+      await f.step();
+      await f.step();
+      const msgs = await f.messages(id, "<!-- factory:auto-merge-held:");
+      if (held === null) {
+        expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
+        expect(msgs).toEqual([]);
+      } else {
+        expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "REVIEW", blocked_reason: "merge_pending" });
+        expect(msgs).toHaveLength(1);
+        expect(msgs[0]).toContain(held);
+      }
+    });
+  }
+
   it("an item the improver filed is triaged with no person starting it, and its change touching the gate list waits for a person's merge", async () => {
     const f = await autoFactory({ spec: { allowed_paths: ["prompts/"], files_to_change: ["prompts/x.md"] } });
     await f.setting("auto_merge_max_tier", 3);

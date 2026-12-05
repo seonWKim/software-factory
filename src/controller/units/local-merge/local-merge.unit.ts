@@ -10,7 +10,7 @@ import {
   LOCAL_SOURCE, MERGE_COMMAND, RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase, droppedBack, reconcileOf,
   reconcileSourceId, restartRefusal, restartReply, restartRunKey, runHint, tierRule,
 } from "../../../core/local-merge.js";
-import { gatePathTouched } from "../../../core/improver.js";
+import { mergeGatePaths } from "../../../core/merge-gate.js";
 import { lastPrNotes } from "../../../shared/pr-body.js";
 import { sha256Hex } from "../../../shared/hash.js";
 import { type Actor, RECURRING_FAILURE, type Run, type SourceRef, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
@@ -477,7 +477,7 @@ export class LocalMergeUnit {
       const record = (merges ??= await this.c.k.reader.listMergeEvaluations(null)).filter((m) => m.tier === tier);
       const refusal = autoMergeRefusal({
         tier, max_tier: this.c.k.live.values().auto_merge_max_tier, incomplete: missing.length > 0,
-        gate_path: gatePathTouched([...it.allowed_paths, ...(it.pr_files ?? [])]), local: true,
+        gate_paths: mergeGatePaths(it), local: true,
         rule: tierRule(tier, record), dropped_back: droppedBack(record),
       });
       if (refusal === null) {

@@ -21,18 +21,18 @@ describe("auto mode rules (design 03-risk)", () => {
   });
 
   it("merges only a complete local change below tier 4, off the gate list, at or under the setting's tier", () => {
-    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_path: null, local: true, rule: "met" as const, dropped_back: false };
+    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_paths: [] as string[], local: true, rule: "met" as const, dropped_back: false };
     expect(autoMergeRefusal(ok)).toBeNull();
     expect(autoMergeRefusal({ ...ok, local: false })).toContain("local");
     expect(autoMergeRefusal({ ...ok, tier: 4, max_tier: 9 })).toContain("tier 4");
-    expect(autoMergeRefusal({ ...ok, gate_path: "src/shared/policy.ts" })).toContain("gate list");
+    expect(autoMergeRefusal({ ...ok, gate_paths: ["src/shared/policy.ts", "prompts/x.md"] })).toBe("it touches the gate list (`src/shared/policy.ts`, `prompts/x.md`)");
     expect(autoMergeRefusal({ ...ok, incomplete: true })).toContain("incomplete");
     expect(autoMergeRefusal({ ...ok, max_tier: 1 })).toContain("auto_merge_max_tier (1)");
     expect(autoMergeRefusal({ ...ok, max_tier: 0 })).toContain("auto_merge_max_tier (0)");
   });
 
   it("under the setting, refuses a tier whose rule fails or that dropped back, naming the tier and the rule", () => {
-    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_path: null, local: true, rule: "met" as const, dropped_back: false };
+    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_paths: [] as string[], local: true, rule: "met" as const, dropped_back: false };
     expect(autoMergeRefusal({ ...ok, rule: "not_met" })).toBe(
       "tier 2 does not meet the auto-merge rule: it has more than 1 reverted or fixed-forward merge, or a critical verdict, in its last 50",
     );

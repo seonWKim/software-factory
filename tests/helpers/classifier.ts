@@ -235,6 +235,8 @@ export interface Opts {
   ui_check?: FactoryConfig["repo"]["ui_check"];
   /** The review tier's merge record seeded before the change (seedMergeRecord); default 50 clean merges, a met rule. */
   record?: { merges?: number; bad?: number };
+  /** The work the implement run reports as not done (an incomplete change, issue #229). */
+  missing?: readonly string[];
 }
 
 export async function autoFactory(opts: Opts = {}) {
@@ -270,7 +272,7 @@ export async function autoFactory(opts: Opts = {}) {
     triage: () => ({ output: spec }),
     implement: (s) => {
       commitIn(s.sandbox.workdir, { [file]: opts.change?.(++implemented) ?? "changed\n" }, "the change");
-      return { output: { summary: "done", next_steps: "none" } };
+      return { output: { summary: "done", next_steps: "none", ...(opts.missing ? { missing: opts.missing } : {}) } };
     },
     review: () => ({ output: { verdict: "pass", tier: opts.reviewTier ?? 2, findings: [], summary: "s" } }),
   });
