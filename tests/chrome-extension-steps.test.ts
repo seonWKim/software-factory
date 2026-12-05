@@ -37,7 +37,7 @@ const sync = (await import(pathToFileURL(join(DIR, "sync.js")).href)) as {
   stepsView(d: Deps): Promise<{ scope: string; hosts: { host: string; granted: boolean }[]; allSites: boolean }>;
   syncContentScripts(d: Deps): Promise<string[]>;
 };
-type StepOpts = { lists: unknown; stepsHosts: string[]; stepsScope?: string; paused: boolean; url: string; at: string };
+type StepOpts = { lists: unknown; stepsHosts: string[]; stepsScope?: string | undefined; paused: boolean; url: string; at: string };
 const filter = (await import(pathToFileURL(join(DIR, "filter.js")).href)) as {
   STEP_ACTIONS: string[];
   MAX_NAME: number;
