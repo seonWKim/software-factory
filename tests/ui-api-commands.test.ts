@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { commandState, commandsFor } from "../src/core/commands.js";
 import { APP_COMMANDS, type PageAction } from "../src/ui/commands.js";
-import type { AuthDecision } from "../src/interfaces/auth-provider.js";
+import type { AuthDecision } from "../src/shared/auth-provider.js";
 import type { UserId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";

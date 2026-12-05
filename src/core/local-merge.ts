@@ -5,7 +5,7 @@
 
 import type { SourceRef, SourceType, WorkItem } from "../shared/types.js";
 import type { NewThreadDelivery, ThreadLinkField } from "../interfaces/factory-store.js";
-import type { Forge } from "../interfaces/forge.js";
+import type { Forge } from "../shared/forge.js";
 import type { Sandbox } from "../shared/sandbox.js";
 
 // What follows a merge: the restart command and the merge reply's run hint (design 04-gate-commands, restart).

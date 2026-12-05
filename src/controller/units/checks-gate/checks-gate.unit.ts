@@ -7,7 +7,7 @@ import { errorText } from "../../../core/log.js";
 import { type ReviewOutput, parseReview } from "../../../core/outputs.js";
 import { failingTestDetails } from "../../../shared/output-summary.js";
 import { lastPrNotes } from "../../../shared/pr-body.js";
-import type { BaseChecks, PrChecks } from "../../../interfaces/forge.js";
+import type { BaseChecks, PrChecks } from "../../../shared/forge.js";
 import {
   type Decision, type Run, type RunId, type RunInput, type Tier, type WorkItem, type WorkItemId, SYSTEM, UNCHANGED_HEAD, CHECKS_FAILED, CHECKS_FAILED_UPDATE,
   branchFor, footerAfter, runKey, updateKey,

@@ -15,7 +15,7 @@ import { GitHubError } from "../src/impl/github/github-client.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { parseComment } from "../src/core/commands.js";
-import type { AuthProvider } from "../src/interfaces/auth-provider.js";
+import type { AuthProvider } from "../src/shared/auth-provider.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";

@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { commentEvent } from "../src/core/comment-event.js";
 import type { SourceRef } from "../src/shared/types.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
 
 // The comment-to-event mapping has one copy, in core (issue #282): the command inbox reader and the Slack source
 // import it, and no copy remains under src/impl.

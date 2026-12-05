@@ -4,7 +4,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
 import { secretName } from "../src/shared/secret-store.js";
 import { newStore } from "./helpers/store.js";
-import { WORK_STATUSES } from "../src/core/status-label.js";
+import { WORK_STATUSES } from "../src/shared/work-status.js";
 import type { UserId } from "../src/shared/types.js";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";

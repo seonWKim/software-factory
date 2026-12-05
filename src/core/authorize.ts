@@ -2,7 +2,7 @@ import type { Timestamp, UserId } from "../shared/types.js";
 import { COMMAND_TABLE } from "./command-table.js";
 import permissionMode, { PERMISSION_MODES, type PermissionMode } from "../controller/settings/permission-mode.setting.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
-import type { AuthAction, AuthDecision, AuthProvider, AuthResource, ExternalIdentity, Principal } from "../interfaces/auth-provider.js";
+import type { AuthAction, AuthDecision, AuthProvider, AuthResource, ExternalIdentity, Principal } from "../shared/auth-provider.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 /**

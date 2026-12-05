@@ -1,13 +1,11 @@
-import type { ParsedVerdict } from "./verdict.js";
+import type { ParsedVerdict, VerdictReaction } from "../shared/types.js";
 import type { PostedComment } from "../interfaces/factory-store.js";
-import type { ReactionTarget, SourceEvent } from "../interfaces/source-adapter.js";
-import type { ExternalIdentity } from "../interfaces/auth-provider.js";
+import type { ReactionTarget, SourceEvent } from "../shared/source-adapter.js";
+import type { ExternalIdentity } from "../shared/auth-provider.js";
 
 // Pure mapping from a 👍 or 👎 on a factory message to the verdict `/verdict` would store (design §4, issue #524).
 // No I/O: the sources read the reactions and build the events with it, the verdicts unit stores them.
 
-/** A reaction that means a verdict: 👍 (`+1`) or 👎 (`-1`). */
-export type VerdictReaction = "+1" | "-1";
 
 /** How far back reactions are read: a reaction on a factory message posted longer ago is ignored (no backfill). */
 export const REACTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;

@@ -2,7 +2,7 @@ import type { Timestamp, UserId } from "../shared/types.js";
 
 /**
  * Task projects (phase 1 of 3): a named group the owner puts plain tasks in, stored in `controller_projects`, a task's
- * membership in `controller_task_projects`. Not a repository: `src/core/project.ts` is the repository key. A task may
+ * membership in `controller_task_projects`. Not a repository: `src/shared/project.ts` is the repository key. A task may
  * be in several projects. Archive hides a project and keeps its links; delete removes it and its links, never a task.
  */
 

@@ -9,7 +9,7 @@ import { parseJson } from "./scorer.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { EgressScanner, ScanResult } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
-import type { IssueInput } from "../interfaces/source-adapter.js";
+import type { IssueInput } from "../shared/source-adapter.js";
 import type { FailureGroup, ImproveReport, Run, SourceRef, Timestamp, UserId } from "../shared/types.js";
 import { isRecord } from "../shared/is-record.js";
 

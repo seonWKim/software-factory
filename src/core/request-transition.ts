@@ -8,7 +8,7 @@
 
 import type { EgressScanner, ScanResult } from "../shared/egress-scanner.js";
 import type { AppCommandRequest, FactoryStore, NewRun, TransitionInput } from "../interfaces/factory-store.js";
-import type { AuthDecision } from "../interfaces/auth-provider.js";
+import type { AuthDecision } from "../shared/auth-provider.js";
 import { refusalReply } from "./authorize.js";
 import { BUDGET_CHECKPOINT } from "../shared/budget.js";
 import { prNumber } from "../shared/change-ref.js";

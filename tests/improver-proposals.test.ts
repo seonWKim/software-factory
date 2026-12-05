@@ -15,7 +15,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
 import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { IssueInput } from "../src/interfaces/source-adapter.js";
+import type { IssueInput } from "../src/shared/source-adapter.js";
 import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

@@ -10,7 +10,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/p
 import { dirname, join } from "node:path";
 import type { LoadedConfig, Prompts } from "./core/config.js";
 import { DEFAULT_MODEL_TABLE, type ModelTable, isModelRunKind, modelClassFor } from "./shared/model-choice.js";
-import type { ProjectRef } from "./core/project.js";
+import type { ProjectRef } from "./shared/project.js";
 import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parseJudge, parseReview, parseReviewConfirm, parseTriage } from "./core/outputs.js";
 import { isCovered } from "./shared/policy.js";
 import type { RunKind, StateChange, WorkItem, WorkItemId } from "./shared/types.js";

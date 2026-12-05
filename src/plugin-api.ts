@@ -16,7 +16,7 @@ import type { Capability, CapabilitySearch } from "./interfaces/capability-searc
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
-import type { Forge } from "./interfaces/forge.js";
+import type { Forge } from "./shared/forge.js";
 import type { KeepAwake } from "./shared/keep-awake.js";
 import type { LLMProvider } from "./shared/llm-provider.js";
 import type { NetworkProbe } from "./interfaces/network-probe.js";
@@ -30,7 +30,7 @@ import type { ScheduleActionRoutes } from "./controller/units/schedule/plugins/p
 import type { ToolSpec } from "./core/tools/types.js";
 import type { SharedStorage } from "./interfaces/shared-storage.js";
 import type { SkillEvalSource } from "./interfaces/skill-eval-source.js";
-import type { SourceAdapter } from "./interfaces/source-adapter.js";
+import type { SourceAdapter } from "./shared/source-adapter.js";
 import type { TacitLedger } from "./interfaces/tacit-ledger.js";
 import type { ToolBroker } from "./shared/tool-broker.js";
 import type { ChildLauncher, CommandRunner, Updater } from "./shared/updater.js";

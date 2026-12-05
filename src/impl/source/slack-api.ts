@@ -1,5 +1,5 @@
 import { secretName, type SecretName, type SecretStore } from "../../shared/secret-store.js";
-import type { SourceFile } from "../../interfaces/source-adapter.js";
+import type { SourceFile } from "../../shared/source-adapter.js";
 import { retryAfterResetAt } from "../../shared/retry-after.js";
 
 // The Slack Web API calls the `slack` source makes (issue #109), behind a small interface so tests use a fake.

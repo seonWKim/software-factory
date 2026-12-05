@@ -13,7 +13,7 @@ import { Sessions } from "../src/core/session.js";
 import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { FakeAuth, FakeIssues, FakeSandbox, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";

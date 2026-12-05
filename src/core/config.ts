@@ -1,7 +1,7 @@
 import { type GateEntry, commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; export type { GateEntry } from "./checks.js";
 import type { PathCompanion } from "./companions.js"; import { type ContextEntry, enabledContexts } from "./contexts.js";
 import { type CoordinationSettings, DEFAULT_COORDINATION, type HotspotMode, HOTSPOT_MODES, parseHoldPolicy } from "./coordination.js";
-import type { ProjectRef } from "./project.js"; import type { Dials } from "../shared/policy.js";
+import type { ProjectRef } from "../shared/project.js"; import type { Dials } from "../shared/policy.js";
 import type { SettingsLayers } from "./settings.js";
 import { isUnder, normalize } from "./tools/paths.js";
 import type { RunKind, Tier, UserId, VerdictSeverity } from "../shared/types.js";

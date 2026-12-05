@@ -8,7 +8,7 @@ import { githubProjectKey, resolveProject } from "../src/impl/github/forge.plugi
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import {
   assertProjectKey, isLegacyProject, isProjectKey, projectKeyCursor, projectLabel, projectLabelCursor,
-} from "../src/core/project.js";
+} from "../src/shared/project.js";
 import { readProjectLabel, saveProject, saveProjectLabel } from "../src/core/project-labels.js";
 import { type FactoryConfig, cliUserConfig } from "../src/core/config.js";
 import type { UserId } from "../src/shared/types.js";

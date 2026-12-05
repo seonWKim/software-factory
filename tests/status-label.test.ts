@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { WORK_STATUSES, type WorkStatus, statusOf } from "../src/core/status-label.js";
+import { statusOf } from "../src/core/status-label.js";
+import { WORK_STATUSES, type WorkStatus } from "../src/shared/work-status.js";
 import type { BlockedOn, CloseReason, Stage } from "../src/shared/types.js";
 
 const item = (stage: Stage, blocked_on: BlockedOn = "none", blocked_reason: string | null = null, close_reason: CloseReason | null = null) =>

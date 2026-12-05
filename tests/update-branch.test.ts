@@ -13,7 +13,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
-import type { ForgeEvent } from "../src/interfaces/forge.js";
+import type { ForgeEvent } from "../src/shared/forge.js";
 import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../src/shared/tool-broker.js";
 import { FAKE_GITHUB_TOOLS } from "./helpers/fakes/broker.js";
 import { FakeAuth, FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";

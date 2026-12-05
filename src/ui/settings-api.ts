@@ -21,7 +21,7 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Loaded } from "../load-config.js";
 import { checkConfigKeys, configFailLines } from "../config-keys.js";
 import { type LearnedSetting, learnedFromRows } from "../core/learned-settings.js";
-import { type ProjectRef, rekeyProjectSettings } from "../core/project.js";
+import { type ProjectRef, rekeyProjectSettings } from "../shared/project.js";
 import { readProjectLabel, readStoredProject, saveProjectLabel } from "../core/project-labels.js";
 import {
   PROJECT_SETTABLE_KEYS, PR_ONLY_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettableKey,

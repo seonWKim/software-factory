@@ -244,7 +244,7 @@ Scale workers for throughput. Scale controllers for availability.
 
 ### Intake: poll and push
 
-A source's `intake` says how its events arrive (`SourceAdapter` is a union, `src/interfaces/source-adapter.ts`). Both paths end in the same place since RFC 0015 M4: inbound (`src/inbound/intake.ts`) stores each record in `inbound_raw_records` and publishes an `InboundReceived` on `inbound.records` in the transaction that moves its cursor; the `normalize-source` handler turns it into a `SourceEventReceived` on `controller.commands`, and the controller's router hands it to the unit that takes its kind. So an event is handled the same way whichever path brought it.
+A source's `intake` says how its events arrive (`SourceAdapter` is a union, `src/shared/source-adapter.ts`). Both paths end in the same place since RFC 0015 M4: inbound (`src/inbound/intake.ts`) stores each record in `inbound_raw_records` and publishes an `InboundReceived` on `inbound.records` in the transaction that moves its cursor; the `normalize-source` handler turns it into a `SourceEventReceived` on `controller.commands`, and the controller's router hands it to the unit that takes its kind. So an event is handled the same way whichever path brought it.
 
 ```mermaid
 graph LR

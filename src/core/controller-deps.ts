@@ -10,17 +10,17 @@ import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheck
 import { type CheckpointStore, type Schedule, type ScheduleRun, checkpointAnswer, runDueSchedules } from "./schedule.js";
 import type { LearnedSettingsSource, LiveSettings } from "./settings.js";
 import type { Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
-import type { AuthAction, AuthDecision, AuthProvider } from "../interfaces/auth-provider.js";
+import type { AuthAction, AuthDecision, AuthProvider } from "../shared/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { Computer } from "../interfaces/computer.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { Forge } from "../interfaces/forge.js";
+import type { Forge } from "../shared/forge.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
 import type { NetworkProbe } from "../interfaces/network-probe.js";
 import type { ScheduleAction } from "../interfaces/schedule-action.js";
 import type { Sandbox } from "../shared/sandbox.js";
-import type { SourceAdapter } from "../interfaces/source-adapter.js";
+import type { SourceAdapter } from "../shared/source-adapter.js";
 import type { TacitLedger } from "../interfaces/tacit-ledger.js";
 import type { ChildRestart } from "../shared/updater.js";
 

@@ -3,13 +3,13 @@ import { type ChatCommand, parseChatCommand } from "../../core/command-table.js"
 import { type CommandName, commandFooter, commandState, parseComment, parseLink } from "../../core/commands.js";
 import type { Logger } from "../../core/log.js";
 import { inReactionWindow, reactionEvent, verdictReaction } from "../../core/reaction-verdict.js";
-import type { WorkStatus } from "../../core/status-label.js";
+import type { WorkStatus } from "../../shared/work-status.js";
 import type { SourceRef, WorkItem } from "../../shared/types.js";
 import { buttonVerdictKey } from "../../core/verdict.js";
-import type { AuthProvider, ExternalIdentity } from "../../interfaces/auth-provider.js";
+import type { AuthProvider, ExternalIdentity } from "../../shared/auth-provider.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { PushedEvent, SourceCloseReason, SourceEvent, SourceFile, SourceNotice, StreamSource } from "../../interfaces/source-adapter.js";
+import type { PushedEvent, SourceCloseReason, SourceEvent, SourceFile, SourceNotice, StreamSource } from "../../shared/source-adapter.js";
 import type { RepoRef } from "../github/github-client.js";
 import { SlackApiError, type SlackApi, type SlackMessage, slackImageFiles } from "./slack-api.js";
 import { SlackModals, isModalPress } from "./slack-modals.js";

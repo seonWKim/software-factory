@@ -21,9 +21,9 @@ import {
   GITHUB_RATE_LIMIT, IMPLEMENT_KINDS, INTERACTIVE, MODEL_ANSWERED, MODEL_STALL, NETWORK, NETWORK_ANSWERED, PROBE_PAUSES, type ProbePause,
   SESSION_LOST, TAKEOVER_OUTCOME, failureClass, probePauseOf,
 } from "../../../shared/policy.js";
-import { assertProjectKey } from "../../../core/project.js";
+import { assertProjectKey } from "../../../shared/project.js";
 import type { StatsRecord } from "../../../core/stats.js";
-import type { LinkedAccount } from "../../../interfaces/auth-provider.js";
+import type { LinkedAccount } from "../../../shared/auth-provider.js";
 import type { Clock } from "../../../interfaces/clock.js";
 import type {
   AbandonedAttempt,

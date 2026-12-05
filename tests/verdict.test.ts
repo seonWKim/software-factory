@@ -6,8 +6,8 @@ import type { UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/
 import { parseVerdict, verdictRefusal } from "../src/core/verdict.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import type { AuthAction, Principal } from "../src/interfaces/auth-provider.js";
-import type { SourceEvent, VerdictEventTarget } from "../src/interfaces/source-adapter.js";
+import type { AuthAction, Principal } from "../src/shared/auth-provider.js";
+import type { SourceEvent, VerdictEventTarget } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";

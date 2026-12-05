@@ -17,7 +17,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SourceAdapter, SourceNotice } from "../src/interfaces/source-adapter.js";
+import type { SourceAdapter, SourceNotice } from "../src/shared/source-adapter.js";
 import { recordAction } from "../src/outbound/index.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { MIGRATIONS_TABLE } from "../src/state/index.js";

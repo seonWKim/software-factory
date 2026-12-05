@@ -9,7 +9,7 @@ import type { NewTask } from "../src/core/tasks.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
-import type { SourceAdapter, SourceNotice } from "../src/interfaces/source-adapter.js";
+import type { SourceAdapter, SourceNotice } from "../src/shared/source-adapter.js";
 import { recordAction } from "../src/outbound/index.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";

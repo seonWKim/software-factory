@@ -7,7 +7,7 @@ import type { LocalMergeResult, LocalMergeSpec } from "../src/core/local-merge.j
 import { APPROVED_RUN_QUEUED, MERGE_QUEUED, MERGE_REQUESTED, MERGE_RETURNED } from "../src/core/request-transition.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import type { AuthDecision, AuthProvider, Principal } from "../src/interfaces/auth-provider.js";
+import type { AuthDecision, AuthProvider, Principal } from "../src/shared/auth-provider.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, respond } from "../src/ui/server.js";

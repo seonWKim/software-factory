@@ -15,7 +15,7 @@ import { type IssueLookup, type SessionFile, type SessionFiles, type SessionResu
 import { ConsoleLogger } from "./impl/log/console-logger.js";
 import { baseEnv } from "./impl/process/run-process.js";
 import type { UserId, WorkItemId } from "./shared/types.js";
-import type { ExternalIdentity } from "./interfaces/auth-provider.js";
+import type { ExternalIdentity } from "./shared/auth-provider.js";
 import type { KeepAwake } from "./shared/keep-awake.js";
 
 export const SESSION_USAGE = `factory interactive start <issue number | work item id> [--spec <file> [--wait]] [--transcript <url>] [--as <github login>]

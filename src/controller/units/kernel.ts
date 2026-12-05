@@ -5,7 +5,7 @@ import { LOCAL_SOURCE, threadDelivery } from "../../core/local-merge.js";
 import { errorText } from "../../core/log.js";
 import { askDetail } from "../../core/owner-asks.js";
 import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
-import type { Forge } from "../../interfaces/forge.js";
+import type { Forge } from "../../shared/forge.js";
 import { type ControllerDeps, rateLimitWait } from "../../core/controller-deps.js";
 import { type Routine, type SuggestionDecision, carrierSource, fingerprint, lastCost, overRunCap, routineFindings, routineOfCarrier, routineOfHold, slotOfRun } from "../../core/check-page.js";
 import type { ActionRow, NewAction } from "../../outbound/index.js";

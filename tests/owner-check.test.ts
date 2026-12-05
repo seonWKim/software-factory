@@ -10,7 +10,7 @@ import type { UserId, WorkItem } from "../src/shared/types.js";
 import { startIdentity } from "../src/identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "../src/impl/auth/audited-auth.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
 import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { PackApprovalsStore, changeApproval } from "../src/packs/pack-approvals.store.js";
 import { PackEntriesStore } from "../src/packs/pack-entries.store.js";

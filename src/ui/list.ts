@@ -3,7 +3,7 @@
 
 import { type ConflictCounts, conflictCounts } from "../shared/resolve.js";
 import { prNumber } from "../shared/change-ref.js";
-import { UNKNOWN_PROJECT_LABEL } from "../core/project.js";
+import { UNKNOWN_PROJECT_LABEL } from "../shared/project.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_QUEUED, MERGE_REQUESTS_READ, mergeQueued, pendingApproval, pendingMerge } from "../core/commands.js";
 import { blockingRunKind } from "../shared/policy.js";

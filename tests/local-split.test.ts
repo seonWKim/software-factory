@@ -7,7 +7,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SubIssueInput } from "../src/interfaces/source-adapter.js";
+import type { SubIssueInput } from "../src/shared/source-adapter.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSlackPollSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";

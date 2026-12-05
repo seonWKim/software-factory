@@ -5,7 +5,7 @@ import { itemCommands } from "../src/ui/commands.js";
 import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { githubCommand } from "../src/core/command-inbox.js";
-import type { AuthProvider } from "../src/interfaces/auth-provider.js";
+import type { AuthProvider } from "../src/shared/auth-provider.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { overCapNoteRequired, sizeCaps } from "../src/core/size-cap.js";
 import { sizeDetail } from "../src/core/diff-gate.js";

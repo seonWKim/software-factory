@@ -8,10 +8,10 @@ import { IMPROVER, MAX_NEW_ITEMS, PUSHBACK, SYSTEM_ITEM, enqueueImprove, fileRep
 import { Worker } from "../src/worker/index.js";
 import type { FailureGroup, ImproveDraft, ImproveReport, ImproveWindow, RunId, SourceRef, Timestamp, UserId, WorkItem, WorkerId, WorkItemId } from "../src/shared/types.js";
 import type { AgentRunner } from "../src/interfaces/agent-runner.js";
-import type { AuthProvider } from "../src/interfaces/auth-provider.js";
+import type { AuthProvider } from "../src/shared/auth-provider.js";
 import type { EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
+import type { SourceAdapter } from "../src/shared/source-adapter.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { OwnerAuth } from "../src/core/authorize.js";

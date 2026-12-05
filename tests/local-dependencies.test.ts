@@ -8,7 +8,7 @@ import type { DependencyState, SourceRef, UserId, WorkItemId, WorkItemPatch } fr
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
+import type { SourceAdapter } from "../src/shared/source-adapter.js";
 import { whyWaiting } from "../src/ui/why.js";
 import { whyText } from "../web/src/lib/format.js";
 import { FakeSource } from "./helpers/fakes/source.js";

@@ -5,7 +5,7 @@
 // images (design 04-chat-agent) are rows of the same table that belong to a chat turn instead of an item: checked by
 // `chatImages`, stored with the turn's messages, and scanned as the text inside them (`imageText`) before the model.
 
-import type { AuthProvider } from "../interfaces/auth-provider.js";
+import type { AuthProvider } from "../shared/auth-provider.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { commandPhase, phaseLabel } from "./commands.js";
 import { cliName, resolveItem } from "./local-cli.js";

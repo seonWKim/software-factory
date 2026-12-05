@@ -1,13 +1,13 @@
 {
   "adapter→adapter": 29,
   "adapter→engine": 14,
-  "adapter→legacy": 60,
+  "adapter→legacy": 54,
   "adapter→root": 3,
   "engine→feature": 6,
   "engine→root": 3,
   "feature→adapter": 26,
   "feature→engine": 42,
   "feature→feature": 16,
-  "feature→legacy": 87,
+  "feature→legacy": 86,
   "feature→root": 38
 }

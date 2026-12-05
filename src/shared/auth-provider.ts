@@ -1,4 +1,4 @@
-import type { UserId } from "../shared/types.js";
+import type { UserId } from "./types.js";
 
 // design §8. Called by intake, tool wrappers and the human gate. One implementation: the owner check (`OwnerAuth`,
 // src/core/authorize.ts; design 08-permissions, One owner). `resolve` maps a provider account to a factory user
@@ -9,8 +9,8 @@ export interface Principal {
 }
 
 export interface ExternalIdentity {
-  /** `local`: an account on the machine the factory runs on (issue #198). */
-  provider: "github" | "slack" | "oidc" | "local";
+  /** The provider plugin's name; a plugin checks its own names. `local`: an account on this machine (issue #198). */
+  provider: string;
   subject: string; // provider's stable id, e.g. a forge's numeric user id
   /** Display handle, used transiently for provider API lookups. Never stored. */
   login?: string;

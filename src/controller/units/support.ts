@@ -5,7 +5,7 @@ import { AUTO_ACTOR, isCovered, runKey } from "../../shared/policy.js";
 import { MERGE_CONFLICT_PENDING } from "../../shared/resolve.js";
 import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type SourceRef, type SourceType, type StateChangeDetail, type Timestamp, type WipRef, type WorkItem, type WorkItemId, type WorkItemPatch } from "../../shared/types.js";
 import type { TransitionInput } from "../../interfaces/factory-store.js";
-import type { SourceEvent } from "../../interfaces/source-adapter.js";
+import type { SourceEvent } from "../../shared/source-adapter.js";
 
 // The split, delivery and gate states the approve gate checks live in core, shared with the dashboard's request path.
 export { DELIVERY_FAILED, FLOOR_TIER, RULE_OF_TWO, awaitingMerge, commandPhase, phaseLabel, splitFiling, splitOpen } from "../../core/commands.js";

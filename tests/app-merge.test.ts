@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { BasePullResult, BaseSyncResult, LocalMergeResult, LocalMergeSpec } from "../src/core/local-merge.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
-import type { AuthDecision, AuthProvider, Principal } from "../src/interfaces/auth-provider.js";
+import type { AuthDecision, AuthProvider, Principal } from "../src/shared/auth-provider.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";

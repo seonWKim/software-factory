@@ -1,5 +1,5 @@
 import { CLOSED_REFUSAL } from "./commands.js";
-import type { VerdictKind, VerdictSeverity, WorkItem } from "../shared/types.js";
+import type { ExplicitVerdictKind, ParsedVerdict, VerdictKind, VerdictSeverity, WorkItem } from "../shared/types.js";
 
 // Pure parser for `/verdict accept|changes|reject <severity> <reason>` (design §4), and its closed-item refusal.
 
@@ -12,8 +12,6 @@ export function verdictRefusal(it: Pick<WorkItem, "stage" | "merge_sha" | "chang
   return it.change_ref === null ? CLOSED_REFUSAL : `${CLOSED_REFUSAL} and its PR was not merged`;
 }
 
-/** The kinds a person can write; `reverted` is implicit only. */
-export type ExplicitVerdictKind = Exclude<VerdictKind, "reverted">;
 
 export const VERDICT_KINDS: readonly ExplicitVerdictKind[] = ["accept", "changes", "reject"];
 /** Words that mean a kind. */
@@ -23,12 +21,6 @@ export const VERDICT_USAGE =
   "`/verdict accept|changes|reject <none|minor|major|critical> <reason>` (`yes` and `ok` mean `accept`; " +
   "`accept` may leave out the severity, which is then `none`, and the reason)";
 
-export interface ParsedVerdict {
-  verdict: ExplicitVerdictKind;
-  severity: VerdictSeverity;
-  /** The text after the severity, following lines included. Null only for `accept` without one. */
-  reason: string | null;
-}
 
 export type VerdictParse = { ok: true; value: ParsedVerdict } | { ok: false; refuse: string };
 

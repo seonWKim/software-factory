@@ -3,7 +3,7 @@
 // read settings through, so a value this command accepts is a value they use. A refused command writes nothing.
 
 import { COMMAND_TABLE, cliUsageOf, topWords } from "./core/command-table.js";
-import { type ProjectRef, rekeyProjectSettings } from "./core/project.js";
+import { type ProjectRef, rekeyProjectSettings } from "./shared/project.js";
 import { readProjectLabel } from "./core/project-labels.js";
 import {
   APPROVE_MERGE_KEYS,

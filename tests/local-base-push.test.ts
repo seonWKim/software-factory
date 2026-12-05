@@ -18,7 +18,7 @@ import type { GitHubClient } from "../src/impl/github/github-client.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { BasePushInput, Forge } from "../src/interfaces/forge.js";
+import type { BasePushInput, Forge } from "../src/shared/forge.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import carry from "../src/outbound/migrations/20261109T1200-outbound-carry-base-pushes.migration.js";
 import { actionOf } from "../src/outbound/intents.js";

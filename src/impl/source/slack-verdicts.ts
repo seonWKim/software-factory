@@ -1,7 +1,7 @@
 import type { SourceRef, UserId, WorkItem } from "../../shared/types.js";
 import { utcMinute } from "../../core/spec-comment.js";
 import { type VerdictButton, VERDICT_BUTTON_LABELS, buttonVerdict, buttonVerdictKey, verdictButtonOf, verdictRefusal } from "../../core/verdict.js";
-import type { AuthProvider } from "../../interfaces/auth-provider.js";
+import type { AuthProvider } from "../../shared/auth-provider.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import type { Logger } from "../../core/log.js";

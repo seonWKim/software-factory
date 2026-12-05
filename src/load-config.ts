@@ -10,7 +10,7 @@ import {
   mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
 } from "./core/config.js";
 import { activityConfig } from "./activity/config.js";
-import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./core/project.js";
+import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./shared/project.js";
 import { pathCompanionsConfig } from "./core/companions.js";
 import { improverConfig } from "./core/proposals.js";
 import { checkCommands, commandText } from "./core/checks.js";
@@ -23,7 +23,7 @@ import {
 } from "./core/settings.js";
 import { checkConfigKeys, removedKeysWarning } from "./config-keys.js";
 import { checkStatePaths } from "./state-paths.js";
-import { DEFAULT_STATUS_LABEL_PREFIX } from "./interfaces/forge.js";
+import { DEFAULT_STATUS_LABEL_PREFIX } from "./shared/forge.js";
 import { CONFIG_ENV } from "./shared/updater.js";
 import { updaterConfig } from "./impl/updater/config.js";
 import { LOCAL_KEY_FILE } from "./identity/index.js";

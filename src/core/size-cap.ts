@@ -100,7 +100,7 @@ export function overCapApproval<D extends { refuse: string } | { patch: WorkItem
 export async function storedProjectCaps(
   store: OverrideSource & Pick<LearnedSettingsStore, "listLearnedSettings">, base: SettingsBase, ownerName: string, key: string | null, project: string,
 ): Promise<SplitLimits> {
-  const [{ resolveSettings, settingValues }, { learnedFromRows }, { rekeyProjectSettings }] = await Promise.all([import("./settings.js"), import("./learned-settings.js"), import("./project.js")]);
+  const [{ resolveSettings, settingValues }, { learnedFromRows }, { rekeyProjectSettings }] = await Promise.all([import("./settings.js"), import("./learned-settings.js"), import("../shared/project.js")]);
   const layers = key ? { ...base.layers, projects: rekeyProjectSettings(base.layers.projects, ownerName, key) } : base.layers;
   const r = resolveSettings({ ...base, layers }, await store.listSettingOverrides());
   return sizeCaps([], settingValues(project, r.layers, learnedFromRows(await store.listLearnedSettings())));

@@ -1,7 +1,5 @@
-import type { VerdictReaction } from "../core/reaction-verdict.js";
-import type { ParsedVerdict } from "../core/verdict.js";
-import type { WorkStatus } from "../core/status-label.js";
-import type { SourceRef, SourceType, UserId } from "../shared/types.js";
+import type { ParsedVerdict, SourceRef, SourceType, UserId, VerdictReaction } from "./types.js";
+import type { WorkStatus } from "../shared/work-status.js";
 import type { ExternalIdentity } from "./auth-provider.js";
 
 // Intake surface. Two kinds of source: polled (e.g. forge issues) and streamed (pushed events, e.g. Slack).

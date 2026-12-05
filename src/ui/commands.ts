@@ -41,7 +41,7 @@ import { isCovered } from "../shared/policy.js";
 import { type OverCapSizes, storedProjectCaps } from "../core/size-cap.js";
 import { type SplitLimits, overCap } from "../core/split.js";
 import type { Run, StateChange, UserId, WorkItem, WorkItemId } from "../shared/types.js";
-import type { AuthDecision } from "../interfaces/auth-provider.js";
+import type { AuthDecision } from "../shared/auth-provider.js";
 import type { AppCommandRequest } from "../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../shared/command-notes.js";
 import type { UiDeps } from "./deps.js";

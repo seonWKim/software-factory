@@ -12,9 +12,9 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { ACTION_MAKE_TASK } from "../src/impl/source/slack-format.js";
 import { SlackSource } from "../src/impl/source/slack-source.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
-import type { ForgeEvent, PrLineComment } from "../src/interfaces/forge.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
+import type { ForgeEvent, PrLineComment } from "../src/shared/forge.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { Worker } from "../src/worker/index.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

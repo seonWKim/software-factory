@@ -10,7 +10,7 @@ import { type LearnedSettingsSource, settingValues } from "./settings.js";
 import { itemSizeCaps } from "./size-cap.js";
 import type { Run, RunId, SourceRef, SourceType, Timestamp, WorkItem, WorkItemId, WorkItemPatch } from "../shared/types.js";
 import { type LocalRoute, TRUSTED_GIT_ENV, baseRefspec, hasTool, prTitle, routeFor, runPushIntents } from "./worker-deps.js";
-import type { AuthProvider, ExternalIdentity } from "../interfaces/auth-provider.js";
+import type { AuthProvider, ExternalIdentity } from "../shared/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult } from "../interfaces/factory-store.js";

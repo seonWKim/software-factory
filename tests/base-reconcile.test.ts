@@ -17,7 +17,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { BasePushInput, Forge } from "../src/interfaces/forge.js";
+import type { BasePushInput, Forge } from "../src/shared/forge.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import type { ActionRow } from "../src/outbound/index.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

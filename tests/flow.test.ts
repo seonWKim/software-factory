@@ -55,7 +55,7 @@ const review = (verdict: "pass" | "bug", tier = 2) => () => ({
 });
 
 describe("CI check gate before merge_pending", () => {
-  async function toReview(results: import("../src/interfaces/forge.js").PrChecks[]) {
+  async function toReview(results: import("../src/shared/forge.js").PrChecks[]) {
     const runner = new FakeRunner({
       triage: () => ({ output: triageSpec }),
       implement: () => ({ output: { summary: "s", next_steps: "n" } }),
@@ -165,7 +165,7 @@ describe("failed checks after an implement run that pushed nothing", () => {
    */
   async function noPush(
     n: number,
-    checks: import("../src/interfaces/forge.js").PrChecks[],
+    checks: import("../src/shared/forge.js").PrChecks[],
     opts: { reviews?: ("pass" | "bug")[]; before?: (f: Awaited<ReturnType<typeof factory>>, id: string) => Promise<void> } = {},
   ) {
     const verdicts = [...(opts.reviews ?? [])];
@@ -278,7 +278,7 @@ describe("failed checks after an implement run that pushed nothing", () => {
   describe("items stalled before the fix are swept by tickChecks", () => {
     const pending = { state: "pending" as const };
     /** A stalled item: its last review skipped an unchanged head with pending checks, so it sits in REVIEW, unblocked, with no run. */
-    async function stalled(n: number, checks: import("../src/interfaces/forge.js").PrChecks[], opts: Parameters<typeof noPush>[2] = {}) {
+    async function stalled(n: number, checks: import("../src/shared/forge.js").PrChecks[], opts: Parameters<typeof noPush>[2] = {}) {
       const f = await noPush(n, checks, opts);
       expect(f.item).toMatchObject({ stage: "REVIEW", blocked_on: "none", blocked_reason: null });
       const runs = await f.store.listRuns(f.item.id);
@@ -291,7 +291,7 @@ describe("failed checks after an implement run that pushed nothing", () => {
       runs: (await f.store.listRuns(f.item.id)).length,
       changes: (await f.store.listStateChanges(f.item.id)).length,
     });
-    async function unchangedAfterTicks(f: Awaited<ReturnType<typeof noPush>>, checks: import("../src/interfaces/forge.js").PrChecks) {
+    async function unchangedAfterTicks(f: Awaited<ReturnType<typeof noPush>>, checks: import("../src/shared/forge.js").PrChecks) {
       const before = await snapshot(f);
       f.forge.checkResults = [checks, checks];
       await f.controller.tickChecks();

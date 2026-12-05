@@ -4,9 +4,9 @@ import { commentEvent } from "./comment-event.js";
 import { type CommandName, type CommandState, applies, commandSpec, commandState, phaseLabel } from "./commands.js";
 import { withMessageStyle } from "./message-style.js";
 import type { SourceRef, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
-import type { ExternalIdentity } from "../interfaces/auth-provider.js";
+import type { ExternalIdentity } from "../shared/auth-provider.js";
 import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
-import { type SourceEvent, taskOfferMarker } from "../interfaces/source-adapter.js";
+import { type SourceEvent, taskOfferMarker } from "../shared/source-adapter.js";
 
 /**
  * Reads one plain-language message against the open items (design §4, 2026-11-11, issues #583 and the chat answer).
@@ -361,9 +361,9 @@ export function interpretTexts(r: Interpretation): string[] {
   return ps.map((p) => p.args).filter((a) => a !== "");
 }
 
-// The offer marker lives in interfaces/source-adapter.ts, beside the `offered` press it leads to; re-exported here for
+// The offer marker lives in shared/source-adapter.ts, beside the `offered` press it leads to; re-exported here for
 // the Slack renderer that reads it.
-export { parseTaskOfferMarker } from "../interfaces/source-adapter.js";
+export { parseTaskOfferMarker } from "../shared/source-adapter.js";
 
 // Stored proposals (design §4, issue #584): one row per proposed command of a `commands` reply, keyed by the reply's
 // proposal ID and the command's index, so storing the same reply again writes nothing. A press confirms or cancels

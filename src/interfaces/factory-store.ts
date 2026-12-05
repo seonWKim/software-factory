@@ -5,7 +5,7 @@ import type {
   FiledPattern, FiledPatternId, HostSleep, ImproveReport, ImproveReportId, ImproveWindow, Run, RunAttempt, RunId, RunInput, RunKind, RunOutcome, RunResume,
   RunStatus, SessionFinish, SourceRef, SourceType, StandingGate, StandingProposal, StandingRule, StateChange, StateChangeDetail, Stage, Timestamp,
   UnreviewedMerge, UnreviewedMergeId, UserId, Verdict, VerdictKind, VerdictSeverity, VerdictTarget, WorkItem, WorkItemId, WorkItemPatch, WorkerId, WorkerPause } from "../shared/types.js";
-import type { AuthAction, AuthResource, LinkedAccount } from "./auth-provider.js"; import type { SourceEvent } from "./source-adapter.js";
+import type { AuthAction, AuthResource, LinkedAccount } from "../shared/auth-provider.js"; import type { SourceEvent } from "../shared/source-adapter.js";
 import type { StatsRecord } from "../core/stats.js"; import type { MergeEvaluation, MergeWindow } from "../core/merge-evaluation.js";
 import type { LearnedSettingsStore } from "../core/learned-settings.js"; import type { CommandProposalStore } from "../core/interpret.js";
 import type { TaskStore } from "../core/tasks.js"; import type { NoticeStore } from "../core/notifications.js";
