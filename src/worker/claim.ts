@@ -4,10 +4,12 @@
 // The lease is one conditional update of worker_runs in the claim's transaction, under the claim lock, after the
 // same checks read again there: the claim pauses and `workers pause` (as claimRun reads them) and the slot cap. The
 // update names the request's run and attempt and needs the run still queued, so two workers, or a request published
-// twice, lease the run once. A request the checks refuse in the transaction is left unacked: the bus hands it out
+// twice, lease the run once. A request the run scheduler withdrew (its row in controller_run_requests, read through
+// the controller's runRequestLive) is acked and leases nothing. A request the checks refuse in the transaction is left unacked: the bus hands it out
 // again when its claim runs out. Holds and run order were decided by the run scheduler before it published.
 
 import { type Claimed, type EventBus, SqlBus, ensureTopicTables } from "../bus/index.js";
+import { runRequestLive } from "../controller/index.js";
 import { ALL_WORKERS, CLAIM_PAUSES, fitsSlot, pauseAllows } from "../shared/claim-rules.js";
 import { IMPLEMENT_KINDS, INTERACTIVE } from "../shared/policy.js";
 import { addMs } from "../shared/time.js";
@@ -64,13 +66,16 @@ export class BusClaim {
 
   /**
    * In one transaction under the claim lock: the checks again for the request's kind, then the conditional lease and
-   * the run's attempt record. undefined: refused by the checks (left unacked); null: the run is no longer queued at
-   * that attempt (acked); else the leased run. The lock read, the lease update and the attempt record match claimRun's
+   * the run's attempt record. undefined: refused by the checks (left unacked); null: the scheduler withdrew the
+   * request or never recorded it, or the run is no longer queued at that attempt (acked: a request brought back is
+   * published again); else the leased run. The lock read, the lease update and the attempt record match claimRun's
    * on these worker tables but stay here: src/worker/ may not import the store (src/impl), and phase 2 removes claimRun.
    */
   private async lease(tx: SqlExecutor, c: Claimed, kinds: readonly RunKind[], r: ClaimRequest): Promise<RunId | null | undefined> {
     const p = c.message.payload as { run_id: RunId; attempt: number; kind: RunKind; work_item_id: string };
     await tx.all("SELECT name FROM worker_claim_locks WHERE name = ?", ["claim"]); // first: one claimer at a time, as claimRun
+    // A withdrawal publishes nothing: a run that may no longer start (a hold, a session, its cost) keeps its message.
+    if (!(await runRequestLive(tx, p))) return null;
     const now = this.now();
     if (!(await startableKinds(tx, now, this.o.id, kinds, r.workers)).includes(p.kind)) return undefined;
     // One branch writer per item (architecture §4): an implement-type run waits while its item has one running.

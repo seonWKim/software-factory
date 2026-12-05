@@ -35,9 +35,10 @@ async function queued(store: SqlFactoryStore, clock: FakeClock, n: number, kind:
   return (await store.listRuns(item.id as WorkItemId))[0]!;
 }
 
-/** RunRequested for `run` as the run scheduler publishes it: through controller_outbox, then the relay. */
+/** RunRequested for `run` as the run scheduler publishes it: its request row, then through controller_outbox and the relay. */
 async function request(store: SqlFactoryStore, clock: FakeClock, run: Run): Promise<void> {
   const db = store.db;
+  await store.recordRunRequest({ run_id: run.id, attempt: run.attempt });
   await ensureTopicTables({ dialect: db.dialect.name, all: (s, p) => db.all(s, p), run: (s, p) => db.run(s, p) }, [RUNS_REQUESTS]); // as the controller role does at start
   const bus = new SqlBus().component({ db, component: "controller", topics: [RUNS_REQUESTS], consumerId: "controller" });
   const at = clock.now().toISOString();
@@ -100,6 +101,21 @@ describe("worker bus claim", () => {
     const check = await queued(store, clock, 3, "merge-check");
     await request(store, clock, check);
     expect((await claim(w, ALL, 1))?.id).toBe(check.id);
+  });
+
+  it("leases nothing from a request the run scheduler withdrew, and acks it", async () => {
+    const { store, clock } = await setup();
+    const run = await queued(store, clock, 1);
+    await request(store, clock, run);
+    // The run may no longer start (a claim pause here), so the scheduler's plan withdraws its request; its message stays.
+    await store.pauseClaims(new Date(clock.now().getTime() + 60_000).toISOString() as Timestamp);
+    const plan = await store.planRunRequests({ workers: 4 });
+    expect(plan.withdraw).toEqual([{ run_id: run.id, attempt: run.attempt }]);
+    for (const key of plan.withdraw) await store.withdrawRunRequest(key);
+    clock.advance(61_000); // the pause ends; no scheduler tick has requested the run again
+    expect(await claim(claimer(store, clock, "w1"))).toBeNull();
+    expect((await store.getRun(run.id))?.status).toBe("queued");
+    expect(await unacked(store)).toBe(0);
   });
 
   it("two workers never lease the same run, and a request published twice leases once", async () => {

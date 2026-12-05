@@ -13,7 +13,10 @@
   branch writer per item. Two workers, or a request published twice, so lease the run once; the conditional update
   is the dedupe, so the claim writes no `worker_inbox` row. A request the checks refuse in that transaction stays
   unacked and is handed out again when its bus claim runs out; one whose run is no longer queued at its attempt is
-  acked. The pause, the extra-slot kinds and the slot-cap rule are pure functions in `src/shared/claim-rules.ts`
+  acked, and so is one the run scheduler withdrew: a withdrawal (a hold, a session, the cost rule) publishes nothing,
+  so the lease reads the request's `controller_run_requests` row through the controller's `runRequestLive`
+  (`src/controller/index.ts`, the controller's own table) and leases only a live one; a request brought back is
+  published again. The pause, the extra-slot kinds and the slot-cap rule are pure functions in `src/shared/claim-rules.ts`
   (`pauseAllows`, `EXTRA_SLOT_KINDS`, `fitsSlot`) that claimRun, the run scheduler and the bus claim all call; each
   caller reads the rows in its own transaction. The claim's SQL names only worker tables, and `src/worker/` may not
   import the store, so its lock read, lease update and attempt record mirror claimRun's until phase 2 removes
