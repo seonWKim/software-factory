@@ -81,18 +81,16 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
     expect((await f.store.listVerdicts(id)).filter((v) => v.verdict === "reverted").map((v) => v.reason)).toEqual([`reverted by commit ${tip}`]);
   });
 
-  it("a second run for the same merge (another replica) adds no loop and no alert; its pass on the revert resolves the red_main alarm", async () => {
+  it("the merge noted again and a second poll step (another replica) add no loop, no alert and no revert", async () => {
     const { f, id, merge, tip } = await reverted();
     const before = { item: await f.store.getWorkItem(id), changes: await f.changes(id), alerts: await f.store.listAlerts({ limit: 50 }), modes: await f.modeRows() };
-    const atMerge = { ...before.item!, stage: "CLOSED" as const, close_reason: "completed" as const, merge_sha: merge };
-    await (await f.controller.unit("local-merge")).redMainCheck(atMerge);
+    const lm = await f.controller.unit("local-merge");
+    await lm.noteMerge(before.item!, merge);
+    await lm.fullSuiteStep();
     expect(git(f.repo, "rev-parse", "main")).toBe(tip);
     expect(await f.store.getWorkItem(id)).toEqual(before.item);
     expect(await f.changes(id)).toEqual(before.changes);
-    // The checks pass on the revert, which descends from the red merge: the same alerts, the red_main one resolved.
-    const after = await f.store.listAlerts({ limit: 50 });
-    expect(after.map((a) => a.id)).toEqual(before.alerts.map((a) => a.id));
-    expect(after.find((a) => a.pattern_key === `red_main:${merge}`)?.dismissed_at).toBeDefined();
+    expect(await f.store.listAlerts({ limit: 50 })).toEqual(before.alerts);
     expect(await f.modeRows()).toEqual(before.modes);
   });
 
@@ -175,7 +173,6 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
     const done = (await f.store.getWorkItem(id))!;
     expect(done).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
     expect((await f.changes(id)).find((c) => c.reason === "local_merged")?.actor).toEqual({ kind: "user", id: ME });
-    await (await f.controller.unit("local-merge")).redMainCheck(done);
     expect(git(f.repo, "rev-parse", "main")).toBe(done.merge_sha);
     expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "CLOSED", loop_count: 0 });
     await stopped(f, "red_main");

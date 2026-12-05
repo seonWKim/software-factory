@@ -253,7 +253,8 @@ export async function autoFactory(opts: Opts = {}) {
     ...config,
     project,
     local_only: true,
-    repo: { ...config.repo, path: repo, install_command: OK, test_command: opts.test_command ?? OK, ...(opts.ui_check ? { ui_check: opts.ui_check } : {}) },
+    // The batched full suite on main (design 03-risk) runs after every merge here, at the step after it lands.
+    repo: { ...config.repo, path: repo, install_command: OK, test_command: opts.test_command ?? OK, full_suite_every_merges: 1, ...(opts.ui_check ? { ui_check: opts.ui_check } : {}) },
     ...opts.config,
   };
   const clock = new FakeClock();
@@ -284,6 +285,9 @@ export async function autoFactory(opts: Opts = {}) {
   const step = async () => {
     await controller.tickIntake();
     while (await worker.tick()) await controller.tickRuns();
+    await controller.tickRuns();
+    // The full suite's poll step (the role runs it each poll interval), then what its red main filed.
+    await (await controller.unit("local-merge")).fullSuiteStep();
     await controller.tickRuns();
   };
   let n = 0;

@@ -220,7 +220,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `coordinator` | none | none | `coordinator` (tick) |
 | `improve` | none | none | `improve` (tick) |
 | `intake` | `item_requested` | none | none |
-| `local-merge` | none | none | `red main fixed` (poll) |
+| `local-merge` | none | none | `full suite` (poll), `red main fixed` (poll) |
 | `merge-check` | none | none | `merge check` (poll) |
 | `merge-queue` | none | `MergeCheckTimedOut` | `merge queue` (tick) |
 | `mirror` | none | none | `cli mirror` (tick) |

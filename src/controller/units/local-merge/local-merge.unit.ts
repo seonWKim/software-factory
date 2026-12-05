@@ -17,7 +17,7 @@ import { AUTO, CONFLICT_PENDING, SYSTEM, awaitingMerge } from "../support.js";
 import { type ControllerReader, type ControllerWrite, newestModeChange } from "../kernel.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { type RedMainOutput, redMainCheck, redMainFixedStep, redMainPassed } from "./red-main.js";
+import { type RedMainOutput, redMainFixedStep } from "./red-main.js"; import { fullSuiteStep, noteMerge } from "./full-suite.js";
 
 /** The reason of the state change that sends a branch fixed by hand to its fresh review. */
 const HAND_FIXED = "conflict_fixed_by_hand";
@@ -226,8 +226,8 @@ export class LocalMergeUnit {
       throw new Error(`the close of ${item.id} after its local merge did not apply; applied again`);
     }
     await this.c.unit("pr-events").closeLinkedTasks(item.id);
-    // Its merge check passed on the tree now at `r.sha`: a red main on a tip it descends from is green again (design 03-risk).
-    await this.c.k.guard("red main", () => redMainPassed(this.c, r.sha, `the merge check of ${item.id}`));
+    // The merge check ran only the tests the change reaches: the full suite runs on main in batches (design 03-risk).
+    await this.c.k.guard("full suite", () => this.noteMerge(item, r.sha));
     this.c.k.d.log.info("local merge", { work_item_id: item.id, merge_sha: r.sha, user_id: by, base_push: push });
     const how = auto ? " in auto mode" : "";
     const body = [
@@ -501,10 +501,13 @@ export class LocalMergeUnit {
     return (await newestModeChange(this.c.k.reader, level))?.seq ?? null;
   }
 
-  /** Red main after an automatic merge (design 03-risk): the checks on the new base tip, and the revert (red-main.ts). */
-  redMainCheck(it: WorkItem): Promise<void> {
-    return redMainCheck(this.c, it);
+  /** The batched full suite on the base tip when due (design 03-risk, full-suite.ts): a poll step. */
+  fullSuiteStep(): Promise<void> {
+    return fullSuiteStep(this.c);
   }
+
+  /** A merge landed at `sha` (full-suite.ts): it joins the untested merges. */
+  noteMerge(it: Pick<WorkItem, "id" | "project">, sha: string): Promise<void> { return noteMerge(this.c, it, sha); }
 
   /** A red main whose fix item closed as already done resolves (design 03-risk, red-main.ts): a poll step. */
   redMainFixedStep(): Promise<void> {
@@ -591,5 +594,5 @@ declare module "../../router/unit.js" {
 export default controllerUnit({
   name: "local-merge",
   create: (c: Ctx) => new LocalMergeUnit(c),
-  steps: [{ name: "red main fixed", every: "poll", order: 72, run: (u) => u.redMainFixedStep() }],
+  steps: [{ name: "red main fixed", every: "poll", order: 72, run: (u) => u.redMainFixedStep() }, { name: "full suite", every: "poll", order: 73, run: (u) => u.fullSuiteStep() }],
 });

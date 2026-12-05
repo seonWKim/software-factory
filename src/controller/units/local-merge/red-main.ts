@@ -1,10 +1,11 @@
-// Red main after an automatic merge (design 03-risk): the checks on the new base tip, the last green base they store,
-// and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
+// Red main after merges (design 03-risk): the checks on the base tip, run by the batched full suite (full-suite.ts),
+// the last green base they store, and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 
 import { runChecks } from "../../../shared/run-checks.js"; import { checkCommands, missingToolchain } from "../../../shared/checks.js"; import { runKey } from "../../../shared/policy.js"; import { canReadChangedFiles, canRevertLocal } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
 import { touchesUi } from "../../../shared/screenshots.js";
-import { failingTestNames } from "../../../worker/index.js";
+import { failingTestNames, testSlotCap } from "../../../worker/index.js";
+import { availableParallelism } from "node:os";
 import { AUTO, SYSTEM } from "../support.js";
 import type { Ctx } from "../context.js";
 import { newestModeChange } from "../kernel.js";
@@ -134,32 +135,49 @@ async function environment(c: Ctx, tip: string | null, r: Round): Promise<void> 
 }
 
 /**
- * Red main (design 03-risk): after an automatic merge, the checks run again on the new base tip. A pass stores that
- * tip as the project's green base. A check the host could not run (`environment`) is not red main. A failure of a check reverts the merge when it may (`revert`), and the checks run
- * again on the reverted tip: green raises the `red_main` alert with a note that the merge was reverted, files no fix
- * item and keeps auto mode; still red, or no revert, is today's red main (`redMain`: its alert, its fix item, auto
- * mode set back to manual). The revert is never undone. Safe to run twice: a repeat finds the merge reverted or the
- * item reopened, so it changes nothing.
+ * Red main (design 03-risk): the batched full suite (full-suite.ts) runs the checks on the base tip. A pass stores that
+ * tip as the project's green base. A check the host could not run (`environment`) is not red main. A failure of a
+ * check reverts the merge when the batch is one automatic merge, `sole` (`revert`), and the checks run again on the
+ * reverted tip: green raises the `red_main` alert with a note that the merge was reverted, files no fix item and
+ * keeps auto mode; still red, or no revert, is red main (`redMain`: its alert, its fix item, auto mode set back to
+ * manual), its text naming the batch's untested merges (`batch`). The revert is never undone. Returns the tip checked
+ * first (null when none could be read). Safe to run twice: a repeat finds the merge reverted or the item reopened.
  */
-export async function redMainCheck(c: Ctx, it: WorkItem): Promise<void> {
-  if (!c.k.d.sandbox) return;
+export async function redMainCheck(c: Ctx, project: string, sole: WorkItem | null, batch: string): Promise<string | null> {
+  if (!c.k.d.sandbox) return null;
   const lm = c.unit("local-merge");
-  const first = await checkTip(c, "the new tip");
+  const first = await checkTip(c, "the tip");
   if (first.failed === null) {
-    if (first.tip === null) return;
-    await greenBases(c)?.set(it.project, first.tip);
-    return redMainPassed(c, first.tip, `the red-main check after the merge of ${it.id}`);
+    if (first.tip === null) return null;
+    await greenBases(c)?.set(project, first.tip);
+    await redMainPassed(c, first.tip, "the full suite on the base tip");
+    return first.tip;
   }
-  if (first.env) return environment(c, first.tip ?? (await lm.baseTip()), first);
-  const merge = first.command !== null ? await revertable(c, it, first.tip) : null;
+  if (first.env) {
+    await environment(c, first.tip ?? (await lm.baseTip()), first);
+    return first.tip;
+  }
+  const merge = first.command !== null && sole ? await revertable(c, sole, first.tip) : null;
   const done = merge ? await revert(c, merge.item, merge.parent) : null;
-  if (!merge || !done) return lm.redMain(it.project, first.tip ?? (await lm.baseTip()), first.failed, first.output);
+  if (!merge || !done) {
+    await lm.redMain(project, first.tip ?? (await lm.baseTip()), `${first.failed}; ${batch}`, first.output);
+    return first.tip;
+  }
   const again = await checkTip(c, "the reverted tip");
-  if (again.failed === null && again.tip !== null) await greenBases(c)?.set(it.project, again.tip);
+  if (again.failed === null && again.tip !== null) await greenBases(c)?.set(project, again.tip);
   await reopen(c, merge.item, done.sha, first);
-  const reverted = `the factory reverted the merge of ${it.id} (\`${merge.item.merge_sha}\`) as \`${done.sha}\``;
-  if (again.failed === null) return lm.redMain(it.project, first.tip, `${first.failed}; ${reverted}, and the checks pass on it`, first.output, done.sha);
-  await lm.redMain(it.project, again.tip ?? done.sha, `${again.failed}; ${reverted} after \`${first.command}\` ${first.how} on the merge`, again.output);
+  const reverted = `the factory reverted the merge of ${merge.item.id} (\`${merge.item.merge_sha}\`) as \`${done.sha}\``;
+  if (again.failed === null) await lm.redMain(project, first.tip, `${first.failed}; ${reverted}, and the checks pass on it`, first.output, done.sha);
+  else await lm.redMain(project, again.tip ?? done.sha, `${again.failed}; ${reverted} after \`${first.command}\` ${first.how} on the merge`, again.output);
+  return first.tip;
+}
+
+/** The host's test slot cap (`test_slots`, else a quarter of its cores), as a worker's full test run reads it. */
+export const hostSlotCap = (c: Ctx): number => testSlotCap(c.k.live.values().test_slots, availableParallelism());
+
+/** Whether a red main is open (openRedMains): the full suite then runs after any merge, so a fix turns it green soon. */
+export async function hasOpenRedMain(c: Ctx): Promise<boolean> {
+  return (await openRedMains(c)).length > 0;
 }
 
 /**
