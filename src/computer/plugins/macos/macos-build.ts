@@ -9,6 +9,9 @@
 // Both permissions belong to the app that runs the factory (Terminal, iTerm, cmux, the Gongbang desktop app), not to
 // node or osascript: macOS charges a child process to the app that started it. Every dependency is injectable, so
 // tests check the refusal without a Mac.
+//
+// Off macOS (a Linux CI host with the checked-in plugins.computer "macos", say) the same rule holds: the build logs why
+// and answers a Computer whose every action refuses with that reason, so the factory still starts.
 
 import type { Logger } from "../../../core/log.js";
 import type { Computer, ComputerApp, MouseButton, ScreenPoint, Screenshot } from "../../../interfaces/computer.js";
@@ -71,8 +74,23 @@ export interface GateDeps {
   starter: string | undefined;
 }
 
+/** What GatedComputer asks before an action: resolves to let it run, rejects with why it may not. */
+export interface Gate {
+  require(): Promise<void>;
+}
+
+/** The refusal on a host that is not macOS. */
+export const offMacos = (platform: string): string =>
+  `the "macos" computer plugin runs only on macOS (this host is ${platform}); computer.run refuses here`;
+
+/** The gate off macOS: every action refuses with `reason`; it checks, opens and runs nothing. */
+export class RefuseGate implements Gate {
+  constructor(private readonly reason: string) {}
+  require(): Promise<void> { return Promise.reject(new Error(this.reason)); }
+}
+
 /** Checks both permissions before an action; once both have been seen on, it stops asking. */
-export class PermissionGate {
+export class PermissionGate implements Gate {
   private granted = false;
 
   constructor(private readonly d: GateDeps) {}
@@ -105,7 +123,7 @@ export class PermissionGate {
 export class GatedComputer implements Computer {
   constructor(
     private readonly inner: Computer,
-    private readonly gate: PermissionGate,
+    private readonly gate: Gate,
   ) {}
 
   private async gated<T>(act: () => Promise<T>): Promise<T> {
@@ -137,18 +155,23 @@ const STDERR_LOG: Pick<Logger, "warn"> = {
 };
 
 /**
- * The plugin's factory: refuses off macOS (a config mistake on that host). On macOS it always builds: a missing
- * permission is logged, not thrown, and the answered Computer refuses each action until it is on.
+ * The plugin's factory. It always builds, so startup never fails over it. Off macOS it logs why once and answers a
+ * Computer whose every action, listApps too, refuses with that reason and runs nothing. On macOS a missing permission
+ * is logged, not thrown, and the answered Computer refuses each action until it is on.
  */
 export async function buildMacosComputer(deps: BuildDeps = {}): Promise<GatedComputer> {
   const platform = deps.platform ?? process.platform;
+  const log = deps.log ?? STDERR_LOG;
   if (platform !== "darwin") {
-    throw new Error(`the "macos" computer plugin runs only on macOS (this host is ${platform}); leave plugins.computer out on this machine`);
+    const reason = offMacos(platform);
+    log.warn(reason);
+    // listApps skips the gate, so the driver's exec refuses too: no osascript is ever run on this host.
+    const refuse: Exec = async () => { throw new Error(reason); };
+    return new GatedComputer(new MacosComputer({ ...deps, exec: refuse }), new RefuseGate(reason));
   }
   const exec = deps.exec ?? execFileExec;
   const starter = "starter" in deps ? deps.starter : process.env.__CFBundleIdentifier;
   const gate = new PermissionGate({ exec, starter, open: deps.open ?? (async (url) => void (await exec("open", [url]))) });
-  const log = deps.log ?? STDERR_LOG;
   const missing = await gate.missing().catch((e: Error) => {
     log.warn(`the "macos" computer plugin could not check its macOS permissions; computer.run checks again: ${e.message}`);
     return [];

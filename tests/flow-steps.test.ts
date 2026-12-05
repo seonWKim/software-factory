@@ -96,9 +96,18 @@ describe("the activity design topic", () => {
   it("records the steps capability, the flow-steps table and the opt-in host list as dated decisions, before the older ones", () => {
     const first = (needle: string) => topic.indexOf(needle);
     for (const needle of ["`activity.steps`", "`controller_flow_steps`", "`activity.steps_hosts`"]) expect(first(needle)).toBeGreaterThanOrEqual(0);
-    const steps = topic.split("\n").find((l) => l.startsWith("- **") && l.includes("`activity.steps`")) ?? "";
+    const steps = topic.split("\n").find((l) => l.startsWith("- **A paired source posts page steps to `activity.steps`")) ?? "";
     expect(steps).toMatch(/decision added 2026-12-04/);
     expect(first(steps)).toBeLessThan(first("- **An event may carry `kind`"));
+  });
+
+  it("states the steps scope decision first, and moves the replaced empty-list rule to history", () => {
+    const scope = topic.split("\n").find((l) => l.startsWith("- **`activity.steps_scope`")) ?? "";
+    expect(scope).toMatch(/decision changed 2026-12-05/);
+    expect(topic.indexOf(scope)).toBeLessThan(topic.indexOf("- **A paired source posts page steps to `activity.steps`"));
+    expect(topic).not.toMatch(/An empty opt-in list stores no step/);
+    expect(history).toMatch(/activity\.steps_scope/);
+    expect(history).toMatch(/empty opt-in list stored no step/);
   });
 
   it("has a history line naming what the steps decisions replaced", () => {

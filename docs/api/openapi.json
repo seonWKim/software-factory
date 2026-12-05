@@ -260,7 +260,7 @@
     "/api/v1/activity/ingest": {
       "post": {
         "operationId": "activity.ingest",
-        "summary": "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, the skip and allow host lists, and the hosts opted in for steps (activity.steps_hosts), so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "summary": "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, the skip and allow host lists, the hosts opted in for steps (activity.steps_hosts) and where steps are stored (steps_scope: all or listed, activity.steps_scope), so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
         "tags": [
           "activity"
         ],
@@ -351,6 +351,13 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "steps_scope": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "listed"
+                      ]
                     }
                   },
                   "required": [
@@ -358,7 +365,8 @@
                     "skipped",
                     "skip_hosts",
                     "allow_hosts",
-                    "steps_hosts"
+                    "steps_hosts",
+                    "steps_scope"
                   ],
                   "additionalProperties": false
                 }
@@ -759,7 +767,7 @@
     "/api/v1/activity/steps": {
       "post": {
         "operationId": "activity.steps",
-        "summary": "Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default) and not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "summary": "Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default), or on any host when activity.steps_scope is all, and in either case not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
         "tags": [
           "activity"
         ],
