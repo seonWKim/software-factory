@@ -18,7 +18,7 @@ import { ACTION_MAKE_TASK, cutNote, escapeSlack, proposalButtons, renderSpecMess
 import { runLocalCli } from "../src/core/local-cli.js";
 import { TOP_LEVEL_FACT } from "../src/core/interpret.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { chatForm, commandFooter, commandState, commandsFor, helpReply, refusalText, specNotWaiting } from "../src/core/commands.js";
+import { chatForm, commandFooter, commandState, commandsFor, helpReply, refusalText, specNotWaiting } from "../src/shared/commands.js";
 import { parseTriage } from "../src/shared/outputs.js";
 import { autoApprovedFooter, renderSpec, utcMinute } from "../src/core/spec-comment.js";
 import { HealthMonitor } from "../src/ui/health.js";

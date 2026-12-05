@@ -1,5 +1,5 @@
 import type { UserId } from "../shared/types.js";
-import { COMMAND_TABLE } from "./command-table.js";
+import { COMMAND_TABLE } from "../shared/command-table.js";
 import permissionMode from "../controller/settings/permission-mode.setting.js";
 import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING, phaseMarker } from "../src/core/split.js"; import { sizeCaps } from "../src/shared/size-caps.js";
+import { SPLIT_FILING, phaseMarker } from "../src/core/split.js"; import { PHASE_HOLD, PHASES_OPEN } from "../src/shared/split-rule.js"; import { sizeCaps } from "../src/shared/size-caps.js";
 import { REFUSED_ATTEMPTS } from "../src/outbound/outbound.js";
 import type { RunOutcome, SourceRef, UserId, WorkItem } from "../src/shared/types.js";
 import type { SourceEvent } from "../src/shared/source-adapter.js";

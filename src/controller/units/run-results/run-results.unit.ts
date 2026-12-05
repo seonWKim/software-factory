@@ -4,7 +4,7 @@
 // (conflict resolve) and notices.ts (needs-human, floor, empty diff, pauses, spec revision, unchanged head).
 
 import { prNumber } from "../../../shared/change-ref.js";
-import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, withholdReplyLines } from "../../../core/commands.js"; import { retryPathsReply } from "../../../shared/command-paths.js";
+import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, withholdReplyLines } from "../../../shared/commands.js"; import { retryPathsReply } from "../../../shared/command-paths.js";
 import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../shared/outputs.js"; import { doneCheckCommands } from "../../../shared/checks.js";
 import { AGENT_NEEDS_HUMAN, AUTO_ACTOR, AUTO_RESOLVE_LIMIT, autoApproveRefusal, REPEATED_FAILURE, type FailureClass, failureLine, repeatsFastInfraFailure, repeatsLastFailure, preflightCheck, PREFLIGHT_ACCESS, autoResolveAttempts, autoResolveKey, effectiveTier, failureClass, floorTier, isCovered, needsSpecApproval, nextAutoResolveAttempt, parseAutoResolveKey, retryDelayMs, retryKey, retryNotBefore, GITHUB_RATE_LIMITED, runKey, sameStep, STALL_STREAK_HOLD, stallStreak, takenOver, FORGE_AUTH, NO_AUTO_RETRY, CHECKS_ENV, CHECKS_ENV_LIMIT, SESSION_RELEASED, freeMigrationStamps, takenStamps } from "../../../shared/policy.js";
 import { FIX_SPEC_APPROVED, gatePathTouched } from "../../../core/improver.js"; import { autoApprovalDetail, defaultAnswers, ownerAnswersFor } from "../../../shared/command-notes.js";

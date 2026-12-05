@@ -1,4 +1,4 @@
-import { CLOSED_REFUSAL } from "./commands.js";
+import { CLOSED_REFUSAL } from "../shared/commands.js";
 import type { ExplicitVerdictKind, ParsedVerdict, VerdictKind, VerdictSeverity, WorkItem } from "../shared/types.js";
 
 // Pure parser for `/verdict accept|changes|reject <severity> <reason>` (design §4), and its closed-item refusal.

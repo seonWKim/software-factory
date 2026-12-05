@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandPhase } from "../src/core/commands.js";
+import { commandPhase } from "../src/shared/commands.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { RunOutcome, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

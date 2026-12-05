@@ -1,6 +1,6 @@
-import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "../shared/policy.js";
-import { PHASE_HOLD, PHASES_OPEN } from "./split.js";
-import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "../shared/types.js";
+import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "./policy.js";
+import { PHASE_HOLD, PHASES_OPEN } from "./split-rule.js";
+import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "./types.js";
 
 /**
  * Where a work item stands (design 09-status-page, one rule for an item's phase): the one place that reads stage,
@@ -149,3 +149,24 @@ export const FAILED_PHASES: ReadonlySet<ItemPhase> = new Set<ItemPhase>(["too_la
 
 /** True for a closed item, merged or not. */
 export const isClosedPhase = (p: ItemPhase): p is "done" | "closed" => p === "done" || p === "closed";
+
+/** blocked_reason of a held occurrence's item; and the reason of the `/approve` that answers it. */
+export const SCHEDULE_CHECKPOINT = "schedule_checkpoint";
+
+/**
+ * A write an item waited for was given up by outbound (refused for good, RFC 0015 §7): a run's PR or push, or a
+ * split's phase filing. The item waits for a person (`blocked_on: human`), with the action and its last error in
+ * the transition's detail.
+ */
+export const DELIVERY_FAILED = "delivery_failed";
+
+/** A split whose phase filing outbound gave up: it waits for `/approve` again. */
+export const splitFilingFailed = (it: WorkItem) => it.stage === "READY" && it.blocked_on === "human" && it.blocked_reason === DELIVERY_FAILED && it.parent_id === null;
+
+/**
+ * A spec waiting for `/approve`, `/reject` or `/revise`; past the revision limit, only the first two apply. A split
+ * whose phase filing outbound gave up waits too: `/approve` again files the rest under new keys, none twice.
+ */
+export function awaitingSpec(it: WorkItem): boolean {
+  return it.stage === "READY" && (it.blocked_reason === "spec_pending" || it.blocked_reason === "max_revisions" || splitFilingFailed(it));
+}

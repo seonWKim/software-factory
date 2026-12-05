@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cliUserConfig } from "../src/shared/cli-user-config.js";
 import { CLI_TOP_WORDS, parseLocalCliArgs } from "../src/core/local-cli.js"; import { cliIdentity } from "../src/shared/cli-identity.js";
 import type { UserId, WorkItemId } from "../src/shared/types.js";
-import { COMMAND_TABLE } from "../src/core/command-table.js";
+import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import { USER, setup } from "./helpers/local-cli.js";
 
 describe("the CLI identity", () => {

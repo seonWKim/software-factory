@@ -1,6 +1,6 @@
 import type { WorkItemId } from "../shared/types.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
-import { COMMAND_TABLE, cliUsageOf, commandLine } from "./command-table.js";
+import { COMMAND_TABLE, cliUsageOf, commandLine } from "../shared/command-table.js";
 import { VERDICT_USAGE, parseVerdict } from "./verdict.js";
 import { isProposalId } from "./interpret.js";
 import { parseQuickAdd, parseQuickEdit } from "./quick-add.js"; import { projectSlug } from "./projects.js";
@@ -44,7 +44,7 @@ export type CliAction =
 /** A held write's ID as the store writes it (`hw_` and 32 hex characters). */
 export const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
 
-/** This module's commands, from the command table (src/core/command-table.ts). */
+/** This module's commands, from the command table (src/shared/command-table.ts). */
 const LOCAL_COMMANDS = COMMAND_TABLE.filter((c) => (CLI_TOP_WORDS as readonly string[]).includes(c.name.split(" ")[0]!));
 
 export function cliUsage(): string {

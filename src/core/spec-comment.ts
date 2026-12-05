@@ -1,4 +1,4 @@
-import { type CommandState, commandFooter } from "./commands.js";
+import { type CommandState } from "./commands.js"; import { commandFooter } from "../shared/commands.js";
 import type { AddedPath } from "./companions.js";
 import { doneCheckText } from "../shared/done-checks.js";
 import { CLOSES_ITEM_REASON, MAX_DECISIONS, type OptionChange, type SpecDecision, type TriageOutput, type TriagePhase, optionChange } from "../shared/outputs.js";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandState, commandsFor } from "../src/core/commands.js";
+import { commandState, commandsFor } from "../src/shared/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { repeatsFastInfraFailure } from "../src/shared/policy.js";
 import type { Run, WorkerId } from "../src/shared/types.js";

@@ -1,5 +1,5 @@
 import type { StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
-import { FAILED_PHASES, type PhaseInput, phaseOf } from "./phase.js";
+import { FAILED_PHASES, type PhaseInput, phaseOf } from "../shared/phase.js";
 import type { NewNotice, Notice, NoticeKind } from "../shared/stores/notifications.js";
 import { FINISHED_KIND, NOTICE_KINDS, SUMMARY_KIND, WAIT_KINDS } from "../shared/stores/notifications.js";
 
@@ -41,7 +41,7 @@ export interface ClosedItem {
   changes: readonly Pick<StateChange, "id" | "at" | "changes">[];
 }
 
-/** A waiting item's notice kind, from its phase (core/phase.ts): a spec at its revision limit is a spec to approve too. */
+/** A waiting item's notice kind, from its phase (shared/phase.ts): a spec at its revision limit is a spec to approve too. */
 export function noticeKind(it: PhaseInput): WaitKind {
   const p = phaseOf(it);
   if (p === "spec_pending" || p === "max_revisions") return "spec";

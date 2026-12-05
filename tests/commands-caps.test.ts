@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandPhase, refusalText } from "../src/core/commands.js";
+import { commandPhase, refusalText } from "../src/shared/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { itemCommands } from "../src/ui/commands.js";
 import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";

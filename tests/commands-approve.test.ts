@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandState, commandsFor, parseComment } from "../src/core/commands.js";
+import { commandState, commandsFor, parseComment } from "../src/shared/commands.js";
 import { autoApprovedFooter, utcMinute } from "../src/core/spec-comment.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";

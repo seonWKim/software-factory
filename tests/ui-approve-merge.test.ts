@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { refusalText, specNotWaiting } from "../src/core/commands.js";
+import { refusalText, specNotWaiting } from "../src/shared/commands.js";
 import { refusalReply } from "../src/shared/owner-refusal.js";
 import type { LocalMergeResult, LocalMergeSpec } from "../src/core/local-merge.js";
 import { APPROVED_RUN_QUEUED, MERGE_QUEUED, MERGE_REQUESTED, MERGE_RETURNED } from "../src/core/request-transition.js";

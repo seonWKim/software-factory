@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { commandFooter } from "../src/core/commands.js";
+import { commandFooter } from "../src/shared/commands.js";
 import { enqueueImprove } from "../src/core/improver.js";
 import { interpretRequest, openItems } from "../src/core/interpret.js";
 import { MESSAGE_STYLE_LABEL, withMessageStyle } from "../src/core/message-style.js";

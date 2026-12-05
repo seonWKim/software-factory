@@ -222,3 +222,9 @@ export function suggestedSplit(detail: string, paths: readonly string[], limits:
   out.push("");
   return out;
 }
+
+/** blocked_reason (with `blocked_on: upstream`, stage NEW) of a phase waiting for the phase before it. */
+export const PHASE_HOLD = "phase_hold";
+
+/** blocked_reason (with `blocked_on: upstream`, stage READY) of a split parent whose phases are filed and open. */
+export const PHASES_OPEN = "phases_open";

@@ -4,7 +4,7 @@
 // No item field changes. Without the command, the local merge reply says how to run the result (runHint).
 
 import { exitText } from "../shared/checks.js"; import { commandText } from "../shared/checks.js";
-import { refusalText } from "./commands.js";
+import { refusalText } from "../shared/commands.js";
 import { fence } from "../shared/resolve.js";
 import type { Run, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

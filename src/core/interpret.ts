@@ -1,10 +1,10 @@
 import { issueNumber } from "../shared/change-ref.js";
 import { classifyMessage } from "./classify-message.js";
 import { commentEvent } from "./comment-event.js";
-import { type CommandState, applies, commandSpec, commandState, phaseLabel } from "./commands.js";
+import { type CommandState, commandSpec } from "./commands.js"; import { applies, commandState, phaseLabel } from "../shared/commands.js";
 import { type CommandName } from "../shared/stores/command-specs.js";
 import { withMessageStyle } from "./message-style.js";
-import type { SourceRef, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
+import type { SourceRef, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ExternalIdentity } from "../shared/auth-provider.js";
 import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 import { type SourceEvent, taskOfferMarker } from "../shared/source-adapter.js";

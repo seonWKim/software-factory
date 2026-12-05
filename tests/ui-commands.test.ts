@@ -14,7 +14,7 @@ import { parseProposalMarker } from "../src/core/interpret.js";
 import { type PageAction, stopCount } from "../src/ui/commands.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiDeps, respond } from "../src/ui/server.js";
-import { refusalText } from "../src/core/commands.js";
+import { refusalText } from "../src/shared/commands.js";
 import { REVISE_APPLIED } from "../src/controller/units/commands/queued-revise.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";

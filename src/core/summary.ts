@@ -6,8 +6,8 @@
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
-import { commandState, commandsFor, failedRunKind } from "./commands.js";
-import { FAILED_PHASES, phaseOf } from "./phase.js";
+import { commandState, commandsFor, failedRunKind } from "../shared/commands.js";
+import { FAILED_PHASES, phaseOf } from "../shared/phase.js";
 import type { ScheduleStore } from "../shared/stores/schedule.js";
 import type { Run, Timestamp, WorkItem } from "../shared/types.js";
 

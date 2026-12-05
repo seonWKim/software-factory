@@ -5,9 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
-import { COMMANDS, commandSpec, parseComment, withholdReplyLines } from "../src/core/commands.js";
+import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { parseComment, withholdReplyLines } from "../src/shared/commands.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/core/command-table.js";
+import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
 import { type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
 import { Sessions } from "../src/core/session.js";
 import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";

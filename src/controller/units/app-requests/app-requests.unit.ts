@@ -2,7 +2,7 @@
 // and through the commands unit a sentence and a proposal's Confirm all and Cancel; anything else is refused).
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
-import { APP_REQUEST, COMMANDS, MERGE_REQUESTED, mergeEntered, mergeQueued, refusalText } from "../../../core/commands.js";
+import { APP_REQUEST, COMMANDS, MERGE_REQUESTED, mergeEntered, mergeQueued } from "../../../core/commands.js"; import { refusalText } from "../../../shared/commands.js";
 import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
 import { type Actor, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { AppCommandRequest } from "../../../interfaces/factory-store.js";

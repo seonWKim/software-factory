@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { CHILD_ERROR_MESSAGE } from "./shared/updater.js";
 import { CODE_ROOT_ENV, Plugins, cliConfig, loadConfig, ownerRefusal } from "./compose.js";
 import { defineCommand, loadCommands, resolveCommand } from "./cli/index.js";
-import { SENTENCE_FORM } from "./core/command-table.js";
+import { SENTENCE_FORM } from "./shared/command-table.js";
 import { createPlugin } from "./plugins.js";
 import { importSkillEvalCases } from "./runtime/skill-evals/import.js";
 import { cliName, parseSentence, runSentence } from "./core/local-cli.js";

@@ -7,10 +7,6 @@ import { dependsOnIds, withDependsOn } from "./task-build.js"; import { type Siz
 // ordered phases. On /approve the factory files one sub-issue per phase; each later phase is held until the
 // one before it closes as completed. Pure: the controller does the I/O.
 
-/** blocked_reason (with `blocked_on: upstream`, stage NEW) of a phase waiting for the phase before it. */
-export const PHASE_HOLD = "phase_hold";
-/** blocked_reason (with `blocked_on: upstream`, stage READY) of a split parent whose phases are filed and open. */
-export const PHASES_OPEN = "phases_open";
 /** State change reason on the parent when /approve filed every phase; its detail lists them. */
 export const SPLIT_APPROVED = "split_approved";
 /**

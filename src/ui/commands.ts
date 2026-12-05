@@ -25,8 +25,8 @@
 // marker of the replies in its thread. This process makes no model call and applies none of them.
 
 import { randomUUID } from "node:crypto";
-import { COMMAND_TABLE } from "../core/command-table.js";
-import { COMMANDS, ROW_LABELS, commandPhase, commandSpec, commandsFor, itemCommandState, latestSpec, mergeQueued, mergeQueuedLabel, mergeRoute, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText, requestTransition } from "../core/commands.js";
+import { COMMAND_TABLE } from "../shared/command-table.js";
+import { COMMANDS, ROW_LABELS, commandSpec, mergeQueued, mergeQueuedLabel, mergeRoute, requestTransition } from "../core/commands.js"; import { commandPhase, commandsFor, itemCommandState, latestSpec, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText } from "../shared/commands.js";
 import { type CommandName } from "../shared/stores/command-specs.js";
 import { refusalReply } from "../shared/owner-refusal.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";
@@ -34,7 +34,7 @@ import { CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND } from "../core/local-cli.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
 import { RESTART_COMMAND, mergedIntoBase } from "../core/restart.js";
 import { parseNeedsHuman } from "../shared/outputs.js";
-import { phaseOf } from "../core/phase.js";
+import { phaseOf } from "../shared/phase.js";
 import { isCovered } from "../shared/policy.js";
 import { type OverCapSizes, storedProjectCaps } from "../core/size-cap.js";
 import { overCap } from "../core/split.js"; import { type SplitLimits } from "../shared/split-rule.js";

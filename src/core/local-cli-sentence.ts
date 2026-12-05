@@ -1,7 +1,7 @@
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
-import { SENTENCE_FORM } from "./command-table.js";
+import { SENTENCE_FORM } from "../shared/command-table.js";
 import { INTERPRET_MAX_CHARS, INTERPRET_MAX_ITEMS, interpretMessage, interpretReply, interpretTexts, isProposalId, openItems, typed } from "./interpret.js";
 import { CONFIRM_WORD, DEFAULT_CLI_NAME } from "./local-cli-identity.js"; import { type CliIdentity } from "../shared/cli-identity.js";
 import type { CliResult } from "./local-cli-run.js";

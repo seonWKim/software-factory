@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALREADY_DONE_MAX_CHARS, parseImplement } from "../src/shared/outputs.js";
-import { PHASE_HOLD, PHASES_OPEN } from "../src/core/split.js";
+import { PHASE_HOLD, PHASES_OPEN } from "../src/shared/split-rule.js";
 import type { RunOutcome, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";

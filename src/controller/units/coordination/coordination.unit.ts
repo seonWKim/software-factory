@@ -1,7 +1,7 @@
 // Dependencies between items: edges, holds, cycles and releases.
 // Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
-import { DEPENDENCY_CLOSED, LOCAL_ID, applies, commandSpec, dependsOnId, dependsOnIds, localItemOf, phaseLabel, refusalText, wantedDependsOn, withDependsOn } from "../../../core/commands.js";
+import { DEPENDENCY_CLOSED, LOCAL_ID, commandSpec, dependsOnId, dependsOnIds, localItemOf, wantedDependsOn, withDependsOn } from "../../../core/commands.js"; import { applies, phaseLabel, refusalText } from "../../../shared/commands.js";
 import { type DependencyVerdict, dependencyReason, dependencyRef, dependencyVerdict, holdReason, isDependencySource } from "../../../shared/stores/coordination.js";
 import { type DependencyLink } from "../../../shared/stores/coordination.js";
 import { AGENT_NEEDS_HUMAN, runKey } from "../../../shared/policy.js";

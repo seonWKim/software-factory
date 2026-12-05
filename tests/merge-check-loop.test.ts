@@ -7,7 +7,7 @@ import { localProject } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
 import { runKey } from "../src/shared/policy.js";
-import { helpReply } from "../src/core/commands.js";
+import { helpReply } from "../src/shared/commands.js";
 import type { Run, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

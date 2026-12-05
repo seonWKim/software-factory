@@ -1,6 +1,6 @@
 import { prNumber } from "../../shared/change-ref.js";
 import { type CommandPr, githubCommand, githubCommentKey, syncedCommand } from "../../core/command-inbox.js";
-import { parseComment } from "../../core/commands.js";
+import { parseComment } from "../../shared/commands.js";
 import { parseDependsOn } from "../../core/coordination.js"; import { type DependencySource } from "../../shared/stores/coordination.js";
 import { type DependencyLink } from "../../shared/stores/coordination.js";
 import { MERGE_COMMAND } from "../../shared/local-commands.js";
