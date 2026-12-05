@@ -105,10 +105,10 @@ export async function answerAutomation(d: AutomationDeps, i: AutomationInput): P
   return handOff(d, held.id, steps, values, browser);
 }
 
-/** Queues the checked `steps` as one pending run and hands it to `browser`: running once a source claimed it. */
+/** Queues the checked `steps` and their typed values as one pending run and hands it to `browser`: running once a source claimed it. */
 async function handOff(d: AutomationDeps, id: string, steps: readonly AutomationStep[], values: ReadonlyMap<number, string>, browser: StepBrowser): Promise<AutomationResult> {
-  const { run } = await d.store.enqueuePendingRun({ held_id: id, steps: [...steps] });
   const typed = steps.flatMap((s, n) => (needsValue(s) ? [{ step: n + 1, value: values.get(n + 1)! }] : []));
+  const { run } = await d.store.enqueuePendingRun({ held_id: id, steps: [...steps], values: typed });
   try {
     const out = await browser.run({ run_id: run.id, steps, values: typed, ...(d.signal && { signal: d.signal }) });
     return out.claimed ? { state: "running", run_id: run.id } : refused(409, NOT_CLAIMED);

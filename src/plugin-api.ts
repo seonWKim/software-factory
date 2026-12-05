@@ -9,7 +9,7 @@ import type { Loaded } from "./load-config.js";
 import type { Logger } from "./core/log.js";
 import type { ActivitySource } from "./activity/activity-source.js";
 import type { AgentRunner } from "./interfaces/agent-runner.js";
-import type { StepBrowser } from "./interfaces/step-browser.js";
+import type { AutomationChat, StepBrowser } from "./interfaces/step-browser.js";
 import type { CalendarSource } from "./interfaces/calendar-source.js";
 import type { Computer } from "./interfaces/computer.js";
 import type { Capability, CapabilitySearch } from "./interfaces/capability-search.js";
@@ -149,9 +149,10 @@ export interface Contexts {
   computer: BaseContext;
   /**
    * Built on Confirm only, by automation.run (src/api/capabilities/automation.ts), which hands it each checked run:
-   * `store` holds the pending run a paired source claims, `clock` times the wait for that claim.
+   * `store` holds the pending run a paired source claims, `clock` times the wait for that claim, `chat` takes the
+   * result of a run nothing claimed (compose passes NO_AUTOMATION_CHAT until the owner's chat exists).
    */
-  step_browser: BaseContext & { store: FactoryStore; clock: Clock };
+  step_browser: BaseContext & { store: FactoryStore; clock: Clock; chat: AutomationChat };
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */
