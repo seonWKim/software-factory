@@ -1,7 +1,7 @@
 import type { OverCap } from "./split.js"; import type { SplitLimits } from "../shared/split-rule.js";
 import type { Actor, StateChangeDetail, WorkItemPatch } from "../shared/types.js";
 import type { LearnedSettingsStore } from "../shared/stores/learned-settings.js";
-import type { OverrideSource, SettingsBase } from "./settings.js"; import { SIZE_CAP_APPROVED, type SizeCapApproval, sizeCaps } from "../shared/size-caps.js";
+import type { OverrideSource, SettingsBase } from "./settings.js"; import { SIZE_CAP_APPROVED, type SizeCapApproval, sizeCaps } from "../shared/size-caps.js"; import { settingValues } from "../shared/settings-values.js";
 
 // An item's size caps (design 04-split-specs): the one place a size reader of one item gets `max_diff_lines` and
 // `max_diff_files`. An item may carry a one-time cap that replaces the project settings for it alone; without one,
@@ -60,7 +60,7 @@ export function overCapApproval<D extends { refuse: string } | { patch: WorkItem
 export async function storedProjectCaps(
   store: OverrideSource & Pick<LearnedSettingsStore, "listLearnedSettings">, base: SettingsBase, ownerName: string, key: string | null, project: string,
 ): Promise<SplitLimits> {
-  const [{ resolveSettings, settingValues }, { learnedFromRows }, { rekeyProjectSettings }] = await Promise.all([import("./settings.js"), import("./learned-settings.js"), import("../shared/project.js")]);
+  const [{ resolveSettings }, { learnedFromRows }, { rekeyProjectSettings }] = await Promise.all([import("./settings.js"), import("./learned-settings.js"), import("../shared/project.js")]);
   const layers = key ? { ...base.layers, projects: rekeyProjectSettings(base.layers.projects, ownerName, key) } : base.layers;
   const r = resolveSettings({ ...base, layers }, await store.listSettingOverrides());
   return sizeCaps([], settingValues(project, r.layers, learnedFromRows(await store.listLearnedSettings())));

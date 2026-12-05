@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import { settingValues, settingsLayers } from "../src/core/settings.js";
+import { settingsLayers } from "../src/core/settings.js"; import { settingValues } from "../src/shared/settings-values.js";
 
 /** The global diff limits a config with these top-level keys gives (settingsLayers checks them). */
 function diffLimits(raw: Record<string, unknown>) {
@@ -12,7 +12,7 @@ function diffLimits(raw: Record<string, unknown>) {
   return { max_diff_lines: s.max_diff_lines, max_diff_files: s.max_diff_files };
 }
 import { DIFF_LIMIT_DEFAULTS, floorHits, generatedFromCheckAttr } from "../src/shared/diff-gate.js"; import { diffStat, overSizeLimit, requiredTier, sizeDetail } from "../src/shared/diff-gate.js";
-import { diffGates } from "../src/core/pre-push.js";
+import { diffGates } from "../src/shared/pre-push.js";
 
 const limits = { max_diff_lines: 1500, max_diff_files: 40 };
 /** numstat -z text for plain entries [added, deleted, path]. */

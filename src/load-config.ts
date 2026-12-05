@@ -18,9 +18,7 @@ import { type SplitLimits, splitThresholds } from "./shared/split-rule.js";
 import type { Tier } from "./shared/types.js";
 import { budgetConfig } from "./shared/budget.js";
 import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./shared/model-choice.js";
-import {
-  BUILT_IN_SETTINGS, HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingValues, settingsLayers, workerCount,
-} from "./core/settings.js";
+import { HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingsLayers, workerCount } from "./core/settings.js"; import { BUILT_IN_SETTINGS, settingValues } from "./shared/settings-values.js";
 import { checkConfigKeys, removedKeysWarning } from "./config-keys.js";
 import { checkStatePaths } from "./state-paths.js";
 import { DEFAULT_STATUS_LABEL_PREFIX } from "./shared/forge.js";

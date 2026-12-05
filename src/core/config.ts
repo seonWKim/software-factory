@@ -2,7 +2,7 @@ import { gateEntryConfig, nonEmptyStrings } from "./checks.js"; import { command
 import type { PathCompanion } from "./companions.js"; import { type ContextEntry, enabledContexts } from "./contexts.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type CoordinationSettings, type HotspotMode, HOTSPOT_MODES } from "../shared/stores/coordination.js";
 import type { ProjectRef } from "../shared/project.js"; import type { Dials } from "../shared/policy.js";
-import type { SettingsLayers } from "./settings.js";
+import type { SettingsLayers } from "../shared/settings-values.js";
 import { isUnder, normalize } from "../shared/tools/paths.js";
 import type { RunKind, VerdictSeverity } from "../shared/types.js";
 import type { ToolBroker } from "../shared/tool-broker.js";

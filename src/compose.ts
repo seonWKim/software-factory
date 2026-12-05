@@ -30,7 +30,7 @@ import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-ev
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
 import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
 import { feedbackGrants } from "./core/schedule-grants.js";
-import { type LearnedSettingsSource, LiveSettings, maxWorkers, workerCount } from "./core/settings.js";
+import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
 import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js";
 import { type BrokerDeps, Plugins } from "./plugin-set.js";

@@ -1,18 +1,18 @@
 import type { Budgets } from "../shared/budget.js";
 import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS, type ToolGrants, coordinationProblems, toolGrantsShape } from "./config.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type HoldPolicy } from "../shared/stores/coordination.js";
-import { DIFF_LIMIT_DEFAULTS } from "../shared/diff-gate.js"; import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
+import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
 import { errorText, type Logger } from "./log.js";
 import { parseMessageStyle, withMessageStyle } from "./message-style.js";
 import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS, type NoticeKind } from "../shared/stores/notifications.js";
 import { DEFAULT_MODEL_BY, MODEL_RUN_KINDS, type ModelNames, type ModelTable, TIER_KEYS, parseModelBy, parseModels } from "../shared/model-choice.js";
 import { usdBudget } from "./spend.js"; import { fewOrdinaryPaths, testPathsOnly } from "./auto-grant.js";
-import type { RunId, RunKind, Tier, Timestamp } from "../shared/types.js";
+import type { RunKind, Tier } from "../shared/types.js";
 import type { SettingOverride } from "../interfaces/factory-store.js";
 import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
 import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { type ContextSetting, parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { type StepsScope, parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js";
-import type { Floor } from "../shared/policy.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings, loosening } from "../shared/project-settings.js";
+import type { Floor } from "../shared/policy.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings, loosening } from "../shared/project-settings.js"; import { BUILT_IN_SETTINGS, type EffectiveSettings, type SettingsLayers, globalSettings } from "../shared/settings-values.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
 // gate checks run once at config load; settingsFor resolves one project's effective values on each read.
@@ -20,75 +20,6 @@ import type { Floor } from "../shared/policy.js"; import { PROJECT_SETTING_KEYS,
 // Order, first hit wins: learned value → project override → `defaults` (or the same key at top level) →
 // built-in default. Every per-project key is a gate: a project override may only tighten it against the global
 // value (`defaults`, else built-in), and a learned value against the project override, else the global value.
-
-/** Where an effective value came from, highest priority first. */
-export const SETTING_LAYERS = ["learned", "project", "defaults", "built-in"] as const;
-export type SettingLayer = (typeof SETTING_LAYERS)[number];
-
-export const BUILT_IN_SETTINGS: Readonly<ProjectSettings> = Object.freeze({
-  max_attempts: 3,
-  max_diff_lines: DIFF_LIMIT_DEFAULTS.max_diff_lines,
-  max_diff_files: DIFF_LIMIT_DEFAULTS.max_diff_files,
-  budgets: {},
-  floors: [],
-});
-
-/** The checked config layers. Built once at load by `settingsLayers`; core reads them only through settingsFor. */
-export interface SettingsLayers {
-  /** `defaults` merged with the same keys at top level (setting both is a startup error). */
-  defaults: Partial<ProjectSettings>;
-  /**
-   * Project to its overrides. Keyed by "owner/name" as factory.config.json writes it until startup resolves
-   * the repo; the composition root then re-keys it to the project key, as in WorkItem.project (design 2026-11-01).
-   */
-  projects: Readonly<Record<string, Partial<ProjectSettings>>>;
-}
-
-/** The learned layer (src/core/learned-settings.ts), written by the daily improve run. A learned value looser than the project override, else the global value, is ignored. */
-export interface LearnedSettingsSource {
-  get<K extends ProjectSettingKey>(project: string, key: K): ProjectSettings[K] | undefined;
-  /** Why a learned value is there, for the Settings page: the failed runs it was learned from and when it was set. Absent: the source keeps none (the gates need only `get`). */
-  record?(project: string, key: ProjectSettingKey): { evidence_run_ids: RunId[]; set_at: Timestamp } | undefined;
-}
-
-export type EffectiveSetting<K extends ProjectSettingKey> = { value: ProjectSettings[K]; layer: SettingLayer };
-export type EffectiveSettings = { [K in ProjectSettingKey]: EffectiveSetting<K> };
-
-/** The global value of each key: `defaults`, else the built-in default. What a project must not loosen. */
-export function globalSettings(layers: SettingsLayers): EffectiveSettings {
-  const out = {} as Record<ProjectSettingKey, EffectiveSetting<ProjectSettingKey>>;
-  for (const k of PROJECT_SETTING_KEYS) {
-    const v = layers.defaults[k];
-    out[k] = v === undefined ? { value: BUILT_IN_SETTINGS[k], layer: "built-in" } : { value: v, layer: "defaults" };
-  }
-  return out as EffectiveSettings;
-}
-
-/** Each per-project key's effective value for `project`, and the layer it came from. */
-export function settingsFor(project: string, layers: SettingsLayers, learned?: LearnedSettingsSource): EffectiveSettings {
-  const global = globalSettings(layers);
-  const own = Object.hasOwn(layers.projects, project) ? layers.projects[project]! : {};
-  const out = {} as Record<ProjectSettingKey, EffectiveSetting<ProjectSettingKey>>;
-  for (const k of PROJECT_SETTING_KEYS) {
-    const l = learned?.get(project, k);
-    if (l !== undefined && loosening(k, l, own[k] ?? global[k].value) === null) out[k] = { value: l, layer: "learned" };
-    else if (own[k] !== undefined) out[k] = { value: own[k], layer: "project" };
-    else out[k] = global[k];
-  }
-  return out as EffectiveSettings;
-}
-
-/** settingsFor without the layers: the values core code acts on. */
-export function settingValues(project: string, layers: SettingsLayers, learned?: LearnedSettingsSource): ProjectSettings {
-  const s = settingsFor(project, layers, learned);
-  return {
-    max_attempts: s.max_attempts.value,
-    max_diff_lines: s.max_diff_lines.value,
-    max_diff_files: s.max_diff_files.value,
-    budgets: s.budgets.value,
-    floors: s.floors.value,
-  };
-}
 
 /** One line per key: `max_attempts = 3 (defaults)`. What doctor and the status page show. */
 export function describeSettings(s: EffectiveSettings): string[] {

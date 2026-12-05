@@ -4,7 +4,7 @@
 
 import { changesNoFile, latestSpec } from "./commands.js";
 import { type Floor, floorTier } from "../shared/policy.js";
-import type { SettingsLayers } from "./settings.js";
+import type { SettingsLayers } from "../shared/settings-values.js";
 import { droppedAnswers, droppedValues } from "./spec-comment.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { GateOutcome, StandingGate, StandingRule, StateChange, Tier, WorkItem } from "../shared/types.js";
@@ -167,7 +167,7 @@ function runStart(events: readonly GateEvent[], gate: StandingGate, tier: Tier):
  */
 export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
   gates: [
-    "src/controller/", "src/shared/policy.ts", "src/shared/diff-gate.ts", "src/core/pre-push.ts", "src/core/checks.ts",
+    "src/controller/", "src/shared/policy.ts", "src/shared/diff-gate.ts", "src/shared/pre-push.ts", "src/core/checks.ts",
     "src/core/merge-check.ts", "src/core/standing.ts", "src/runtime/hooks/",
     // The G1 toolchain check and the PassportToolBroker around every broker; G5 and the passport before a delivery.
     "src/compose.ts", "src/outbound/outbound.ts",

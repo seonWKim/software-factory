@@ -10,7 +10,7 @@ import { settingsBase } from "./core/settings-base.js";
 import { runCanary } from "./canary.js";
 import { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus } from "./core/health-check.js";
 import { type LoadedConfig, readOnlyOverlaps } from "./core/config.js";
-import { describeSettings, resolveSettings, settingsFor } from "./core/settings.js";
+import { describeSettings, resolveSettings } from "./core/settings.js"; import { settingsFor } from "./shared/settings-values.js";
 import { llmCheckFromPlugins } from "./llm-check.js";
 import { GitHubError } from "./impl/github/github-client.js";
 import { prFlagLabels, statusLabels } from "./impl/github/status-labels.js";

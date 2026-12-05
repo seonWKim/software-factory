@@ -13,7 +13,7 @@ import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/pr
 import type { Socket } from "node:net";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runChecks, selectedChecks } from "../../core/checks.js"; import { commandText, ranEntry } from "../../shared/checks.js";
-import { diffGates } from "../../core/pre-push.js";
+import { diffGates } from "../../shared/pre-push.js";
 import { isCovered } from "../../shared/policy.js";
 import { NO_COMMITS_DETAIL, TRUSTED_GIT_ENV, fenced, runCommits } from "../../worker/index.js";
 import type { GateEntry } from "../../shared/checks.js";

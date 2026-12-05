@@ -7,7 +7,7 @@
 
 import { IMPROVER, dailyImproveKey } from "./improver.js";
 import { errorText, type Logger } from "./log.js";
-import { type LearnedSettingsSource, type SettingsLayers, parseSetting, settingsFor } from "./settings.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings } from "../shared/project-settings.js";
+import { parseSetting } from "./settings.js"; import { type LearnedSettingsSource, type SettingsLayers, settingsFor } from "../shared/settings-values.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings } from "../shared/project-settings.js";
 import type { ImproveReport, Run, RunId } from "../shared/types.js";
 
 import type { LearnedSetting, LearnedSettingChange, LearnedSettingsStore } from "../shared/stores/learned-settings.js";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Loaded, SessionParts } from "../src/compose.js";
 import { StoredLearnedSettings } from "../src/core/learned-settings.js";
-import { settingValues } from "../src/core/settings.js";
+import { settingValues } from "../src/shared/settings-values.js";
 import { splitThresholds } from "../src/shared/split-rule.js";
 import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

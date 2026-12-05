@@ -9,7 +9,7 @@ import { isModelRunKind } from "../shared/model-choice.js";
 
 export { threadDelivery };
 import type { FactoryConfig, Prompts } from "./config.js";
-import { type LearnedSettingsSource, LiveSettings } from "./settings.js";
+import { LiveSettings } from "./settings.js"; import { type LearnedSettingsSource } from "../shared/settings-values.js";
 import type { ModelNames, ModelTable } from "../shared/model-choice.js";
 import type { GoldenEvidence } from "../shared/stores/proposals.js";
 import type { SkillImproveWiring } from "./skill-improve.js";

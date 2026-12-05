@@ -6,7 +6,7 @@ import type { FactoryConfig } from "./config.js";
 import { failingTests, stripAnsi } from "../shared/output-summary.js";
 import { type SelectionRecord, type TestSelection, noteSelection, selectTests, selectionMode, uncovered } from "./test-selection.js";
 import { REDACTED, type SelectionMode, redact } from "../shared/checks.js";
-import type { TrustedGit } from "./pre-push.js";
+import type { TrustedGit } from "../shared/pre-push.js";
 import { closestTestFile } from "../shared/done-checks.js";
 import type { DoneCheck, RunId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

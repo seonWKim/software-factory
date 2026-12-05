@@ -6,7 +6,7 @@ import { alarmConfig } from "../src/config-values.js";
 import { loadConfig } from "../src/load-config.js";
 import { unknownConfigKeys } from "../src/config-keys.js"; import { ConfigKeyError } from "../src/shared/config-errors.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
-import { BUILT_IN_SETTINGS, LiveSettings, baseFromConfig, type LearnedSettingsSource, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsLayers, describeSettings, isProjectSettableKey, keyRefusal, parseSettable, resolveSettings, settingsFor, settingsLayers } from "../src/core/settings.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings } from "../src/shared/project-settings.js";
+import { LiveSettings, baseFromConfig, SETTABLE_DEFAULTS, SETTABLE_KEYS, describeSettings, isProjectSettableKey, keyRefusal, parseSettable, resolveSettings, settingsLayers } from "../src/core/settings.js"; import { BUILT_IN_SETTINGS, type LearnedSettingsSource, type SettingsLayers, settingsFor } from "../src/shared/settings-values.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings } from "../src/shared/project-settings.js";
 import type { UserId } from "../src/shared/types.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LiveIntakeLabel } from "../src/impl/github/intake-label.js";

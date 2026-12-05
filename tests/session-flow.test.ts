@@ -8,7 +8,7 @@ import { type CoordinationSettings } from "../src/shared/stores/coordination.js"
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { RESERVATION_MS, Sessions, WAIT_POLL_MS, parseTarget } from "../src/core/session.js";
 import type { LocalRoute } from "../src/core/worker-deps.js";
-import { settingValues } from "../src/core/settings.js";
+import { settingValues } from "../src/shared/settings-values.js";
 import { MODE_KEY, SELECTION_ACTOR, cleanCursor } from "../src/core/test-selection.js";
 import type { Run, RunKind, Tier, UserId, WorkItem, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

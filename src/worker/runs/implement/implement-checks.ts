@@ -358,7 +358,7 @@ export async function prePushGates(
 ): Promise<{ floor: FloorHit[] | null; paths: string[] }> {
   await scopeGateStep(w, run, item, handle, baseSha, conflicts);
   // The item's project's gate settings (design 2026-11-01), read only through settingValues, with its size caps. The
-  // gates themselves are src/core/pre-push.ts, shared with `session finish` (design §5, 2026-11-01).
+  // gates themselves are src/shared/pre-push.ts, shared with `session finish` (design §5, 2026-11-01).
   const s = settingValues(item.project, w.cfg.settings, w.d.learned);
   let gates;
   try {
