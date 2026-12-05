@@ -87,7 +87,7 @@ force.
     `shared/stores/`, so `factory-store.ts` imports only `shared/` (core cycle 57 → 39 files). `agent-runner` →
     `shared/`, `runFailureDetail` → `worker/` 179 → 174. Role output parsers → `shared/` 174 → 166. Pure parts the
     components import from `commands`, `settings`, `config`, `checks`, `split`, `standing` and others → `shared/`
-    (`diff-gate` whole), `triage-pins` → `worker/` 166 → 141; `pre-push` whole and `settingValues` → `shared/` 141 → 139. The config's types (`FactoryConfig` and its parts) → `shared/config-types.ts` 139 → 138. `checks` stays: `core/local-merge.ts` and
+    (`diff-gate` whole), `triage-pins` → `worker/` 166 → 141; `pre-push` whole and `settingValues` → `shared/` 141 → 139. The config's types (`FactoryConfig` and its parts) → `shared/config-types.ts` 139 → 138. The pure check helpers (check lists, toolchain lines, test file filters, done check rounds) → `shared/checks.ts`; `core/checks.ts` keeps `runChecks` and test selection, no count change. `checks` stays: `core/local-merge.ts` and
     `core/session.ts` run it.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the

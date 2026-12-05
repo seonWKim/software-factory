@@ -1,5 +1,5 @@
 import { refusalReply } from "../shared/owner-refusal.js";
-import { PrePushSelection, failingTestFiles, runChecks } from "./checks.js"; import { checkedLines, commandText } from "../shared/checks.js";
+import { PrePushSelection, runChecks } from "./checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { checkedLines, commandText } from "../shared/checks.js";
 import type { FactoryConfig } from "../shared/config-types.js";
 import { requiredTier } from "../shared/diff-gate.js";
 import type { Logger } from "./log.js";

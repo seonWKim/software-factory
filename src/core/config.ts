@@ -1,4 +1,4 @@
-import { gateEntryConfig, nonEmptyStrings } from "./checks.js"; import { commandText } from "../shared/checks.js"; 
+import { gateEntryConfig, nonEmptyStrings } from "../shared/checks.js"; import { commandText } from "../shared/checks.js"; 
 import { enabledContexts } from "./contexts.js"; import { type ContextEntry } from "../shared/config-types.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type CoordinationSettings, type HotspotMode, HOTSPOT_MODES } from "../shared/stores/coordination.js";
 
