@@ -6,9 +6,8 @@
 // for a person at once. A failure pattern that already alerted or was filed re-raises, at most once an hour, when it
 // keeps failing: its items are held and its filed item gets a comment. A stall (`agent_stalled`) is an infra failure
 // its own item's retry rules handle (design 05-restarts): its pattern alerts, with the stall rate, and holds no item
-// through any of these paths. None of these repeated-error paths counts a stall run that followed a recorded host sleep,
-// an interactive run the owner abandoned or a run the factory stopped for its own version switch: none is a failure a
-// person must act on, and the zero-token check leaves the last out too. The same step checks the spend budgets
+// through any of these paths. None of these repeated-error paths counts a stall run that followed a recorded host sleep
+// or a run no person acts on (`notAFailure`), which the zero-token check skips too. The same step checks the spend budgets
 // (design 06-spend): 80% and 100% of a daily or weekly budget alert once each per period, and never stop, pause or
 // hold anything. A run the pack grant check refused holds its item for a person at once and alerts once an hour, so
 // an unattended run that could not reach its tools is never a silent no-op. A pattern the owner dismissed counts only
@@ -87,8 +86,7 @@ export interface AlarmFinding {
  * the window that share an error code and normalized detail, on at least `alarm_repeat_count` distinct items, leaving out
  * the runs in `skip` (stalls that followed a host sleep, `sleptStalls`) and the runs no person acts on (`notAFailure`); a
  * stall pattern's detail adds the stall rate (`stallRate`, which counts every stall) and it holds no item.
- * Zero tokens: the newest `alarm_repeat_count` or more agent runs finished inside the window all used no tokens,
- * leaving out the runs the factory stopped for its own version switch.
+ * Zero tokens: the newest `alarm_repeat_count` or more agent runs finished inside the window, but `notAFailure`, used no tokens.
  * Child restarts: at least `alarm_restart_count` restarts within RESTART_WINDOW_MS, with the last exit reason.
  * Each pattern counts only what finished (or restarted) after its key's dismissal in `dismissed`.
  */
@@ -155,14 +153,8 @@ function stallRate(inWindow: readonly Run[], windowMinutes: number): string {
 const noImage = (r: Run) => r.input?.screenshot_review === true && (r.input.screenshots?.captures.length ?? 0) === 0;
 const isAgentRun = (r: Run) => AGENT_RUN_KINDS.includes(r.kind) && (r.status === "succeeded" || r.status === "failed") && !noImage(r);
 const isStall = (r: Run) => r.outcome?.status === "failed" && r.outcome.error_code === AGENT_STALLED;
-/**
- * A failed run no person acts on (design 05-alarms): an interactive run the owner abandoned (2026-11-23, the owner's
- * choice), or a run the factory stopped itself on a version switch (`code_version_restart`, 2026-12-05; it used no
- * tokens and its retry starts over).
- */
-const notAFailure = (r: Run) =>
-  r.outcome?.status === "failed" &&
-  ((r.kind === INTERACTIVE && r.outcome.error_code === SESSION_ABANDONED) || r.outcome.error_code === CODE_VERSION_RESTART);
+/** A failed run no person acts on (design 05-alarms): an abandoned interactive run (2026-11-23), the factory's version-switch stop (2026-12-05). */
+const notAFailure = (r: Run) => r.outcome?.status === "failed" && (r.outcome.error_code === CODE_VERSION_RESTART || (r.kind === INTERACTIVE && r.outcome.error_code === SESSION_ABANDONED));
 
 /**
  * The stall runs of `runs` that followed a recorded host sleep (`sleptRuns`, the improver's rule), which the repeated-error
