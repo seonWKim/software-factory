@@ -6,10 +6,10 @@
 // registry, and the chat import's scan (src/import/import-plugins.ts), are imported at that call, as import-plugins.ts
 // imports the registry, so loading the controller never loads the capabilities and their handlers.
 // The desktop's queue drain (drainDesktop, design 05-computer-use) runs on the commands unit's poll with the same
-// desktop, banks and model a confirmed goal reads: it starts the head queued computer run once the slot is free.
+// desktop, banks and model a confirmed goal reads: it starts the head queued computer run once the slot is free. The
+// run loop (src/computer/computer-run.ts) is imported at that call too, as the registry is.
 
 import { automationTask } from "../../../shared/step-browser.js";
-import { type ComputerDrainDeps, drainComputerQueue } from "../../../computer/computer-run.js";
 import type { AuthUnit } from "../auth/auth.unit.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
@@ -157,7 +157,7 @@ export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command
 }
 
 /** The desktop, computer.banks, model, store, scanner and Clock a computer run reads, from the kernel's dependencies. */
-function desktopDeps(c: Ctx): ComputerDrainDeps & { banks: readonly string[] } {
+function desktopDeps(c: Ctx) {
   const d = c.k.d;
   return { computer: d.computer?.computer ?? null, banks: d.computer?.banks ?? [], llm: d.llm ?? null, store: d.store, scanner: d.scanner, clock: d.clock };
 }
@@ -168,6 +168,7 @@ function desktopDeps(c: Ctx): ComputerDrainDeps & { banks: readonly string[] } {
  * past this poll; its end is logged. Answers the started run's promise, for tests to await, or null.
  */
 export async function drainDesktop(c: Ctx): Promise<Promise<unknown> | null> {
+  const { drainComputerQueue } = await import("../../../computer/computer-run.js");
   const log = c.k.d.log, pass = await drainComputerQueue(desktopDeps(c));
   for (const x of pass.dropped) log.info("queued computer run dropped", { run_id: x.run_id, reason: x.why });
   const s = pass.started;
