@@ -61,16 +61,27 @@ export async function pendingMigrations(db: MigrationDb, migrations?: readonly M
 
 /**
  * Why a contract migration may not run yet: a migration it follows is not applied, or was applied less than
- * CONTRACT_MIN_DAYS ago (the down path of D9 stays open that long). Null when it may run.
+ * CONTRACT_MIN_DAYS ago (the down path of D9 stays open that long). Null when it may run. With `waive` (the
+ * owner's `--waive-wait`), a migration applied too recently does not hold it back: `waive` gets its id and age
+ * instead. A migration that is not applied always does.
  */
-export async function contractNotReady(db: MigrationDb, m: Migration, now: string): Promise<string | null> {
+export async function contractNotReady(
+  db: MigrationDb,
+  m: Migration,
+  now: string,
+  waive?: (id: string, days: number) => void,
+): Promise<string | null> {
+  const young: { id: string; days: number }[] = [];
   for (const id of m.after ?? []) {
     if (!(await tableExists(db, MIGRATIONS_TABLE))) return `${id} is not applied`;
     const [row] = await db.all(`SELECT finished_at FROM ${MIGRATIONS_TABLE} WHERE id = ?`, [id]);
     if (!row) return `${id} is not applied`;
     const days = (Date.parse(now) - Date.parse(String(row.finished_at))) / 86_400_000;
-    if (days < CONTRACT_MIN_DAYS) return `${id} was applied ${Math.floor(days)} days ago; contract waits ${CONTRACT_MIN_DAYS}`;
+    if (days >= CONTRACT_MIN_DAYS) continue;
+    if (!waive) return `${id} was applied ${Math.floor(days)} days ago; contract waits ${CONTRACT_MIN_DAYS}`;
+    young.push({ id, days: Math.floor(days) });
   }
+  for (const y of young) waive?.(y.id, y.days);
   return null;
 }
 
@@ -82,6 +93,11 @@ export interface ApplyOptions {
   readonly migrations?: readonly Migration[];
   /** Runs the pending contract migrations instead (and only those whose `after` is old enough). */
   readonly contract?: boolean;
+  /**
+   * The owner's waiver (`--contract --waive-wait`): a contract runs even when a migration it follows was applied
+   * less than CONTRACT_MIN_DAYS ago, printing one line per waived wait. Every `after` migration must still be applied.
+   */
+  readonly waiveWait?: boolean;
   /**
    * Runs each migration that would apply inside a savepoint and rolls it back: its report lines print, nothing is
    * backed up, recorded or changed (`npm run migrate -- --contract --dry-run`).
@@ -125,7 +141,10 @@ export async function applyMigrations(db: MigrationDb, opts: ApplyOptions): Prom
   const out: string[] = [];
   for (const m of pending) {
     const started_at = opts.now();
-    const wait = m.change === "contract" ? await contractNotReady(db, m, started_at) : null;
+    const waive = opts.waiveWait
+      ? (id: string, days: number) => opts.print?.(`waived the ${CONTRACT_MIN_DAYS}-day wait for ${id} (applied ${days} days ago)`)
+      : undefined;
+    const wait = m.change === "contract" ? await contractNotReady(db, m, started_at, waive) : null;
     if (wait) {
       opts.print?.(`skipping ${m.id}: ${wait}`);
       continue;

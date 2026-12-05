@@ -1,0 +1,11 @@
+// Store contract types split out of src/core/stall.ts so the FactoryStore contract imports only shared/ (RFC 0015 burn-down).
+
+import type { RunId, Timestamp } from "../types.js";
+
+/** A running run's last model output time, written by the worker that holds its lease and read by the controller. */
+export interface RunOutputStore {
+  /** Stores now as the run's last model output time while it is `running` with `token`; false otherwise. Never the heartbeat's. */
+  recordRunOutput(runId: RunId, token: number): Promise<boolean>;
+  /** The latest last model output time of any `running` run, or null when none got output. */
+  latestRunningOutput(): Promise<Timestamp | null>;
+}

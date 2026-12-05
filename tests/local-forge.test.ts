@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { Loaded } from "../src/load-config.js";
 import { mergeQueuePushBase } from "../src/core/config.js";
 import { forgeRoles } from "../src/core/local-merge.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalForge } from "../src/impl/forge/local-forge.js";
 import { githubLinks } from "../src/impl/github/github-forge.js";

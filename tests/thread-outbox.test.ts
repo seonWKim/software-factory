@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { SourceRef, UserId, WorkerId, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkerId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
+import type { SourceAdapter } from "../src/shared/source-adapter.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSlackPollSource, FakeSource } from "./helpers/fakes/source.js";

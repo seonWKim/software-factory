@@ -18,7 +18,7 @@
 // moves nothing: every such move names the run.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import { runKey } from "../../../core/policy.js";
+import { runKey } from "../../../shared/policy.js";
 import type { EntryFields, MergeQueue, MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
 import { MergeQueueStore } from "../../actors/merge-queue/merge-queue.store.js";
 import { LIVE_ENTRY_STATES } from "../../actors/merge-queue-entry/merge-queue-entry.actor.js";
@@ -113,7 +113,7 @@ export class MergeQueueUnit {
     const last = (await this.c.k.reader.listRuns(id))
       .filter((r) => r.kind === "review" && r.outcome?.status === "succeeded" && r.outcome.data.review != null)
       .at(-1);
-    // Read the stored verdict's field directly (core/outputs.ts parses it the same way: true or absent).
+    // Read the stored verdict's field directly (shared/outputs.ts parses it the same way: true or absent).
     return last?.outcome?.status === "succeeded" && (last.outcome.data.review as { ui_unverified?: unknown }).ui_unverified === true;
   }
 

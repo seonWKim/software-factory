@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { REVIEW_SCHEMA, TRIAGE_SCHEMA, parseTriage } from "../src/core/outputs.js";
+import { REVIEW_SCHEMA, TRIAGE_SCHEMA, parseTriage } from "../src/shared/outputs.js";
 import { TRIAGE_PARTS } from "../src/golden.js";
 import { type TriageCheck, failedCheck, loadTriageCases, triageReplayRunner } from "../src/controller/golden-gate/triage-replay.js";
 import { triageSpec } from "./helpers/fakes/config.js";

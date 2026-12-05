@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { Logger } from "../src/core/log.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

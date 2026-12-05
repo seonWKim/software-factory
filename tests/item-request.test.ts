@@ -1,7 +1,7 @@
 // About's request (GET /api/v1/items/:id `item.request`): the body's first paragraph for each intake path, never the title.
 import { describe, expect, it } from "vitest";
 import { buildTask, createLocalItem } from "../src/core/task-build.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { requestOf } from "../src/ui/item-checks.js";
 import { PROJECT_KEY, human, newStore } from "./helpers/store.js";
 

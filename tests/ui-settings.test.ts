@@ -8,14 +8,14 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProjectLabel, saveProject, saveProjectLabel } from "../src/core/project-labels.js";
-import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase } from "../src/core/settings.js";
+import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type SettingsBase } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
 
 const catalog = await loadSettingCatalog();
 const SETTING_DESCRIPTIONS = Object.fromEntries(catalog.all().map((s) => [s.key, s.description])) as Record<string, string>;
 const PR_ONLY_DESCRIPTIONS = SETTING_DESCRIPTIONS;
 const SETTING_APPLIES = Object.fromEntries(catalog.all().map((s) => [s.key, s.applies])) as Record<string, string>;
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

@@ -2,12 +2,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { ImproveReportId, RunId, Timestamp, UserId, WorkItemId } from "../src/core/types.js";
+import type { ImproveReportId, RunId, Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import { SKILL_DRAFT_STATES, type SkillDraftState } from "../src/interfaces/skill-draft-store.js";
+import { SKILL_DRAFT_STATES, type SkillDraftState } from "../src/shared/stores/skill-drafts.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
 
 const LEASE = 60_000;

@@ -1,5 +1,4 @@
-import type { DoneCheck } from "../core/done-checks.js";
-import type { Run, WorkItem } from "../core/types.js";
+import type { DoneCheck, Run, WorkItem } from "../shared/types.js";
 
 // The item page's About fields (docs/design/09-dashboard-item.md): the request, the approved spec, and the done-when
 // checks (RFC 0024 WP3 phase 3), each done-when line with its check and its latest result, read from the item's

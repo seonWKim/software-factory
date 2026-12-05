@@ -3,8 +3,8 @@
 // path (the secrets folder), the sandbox denies the agents their own worktrees. Refuse at startup.
 
 import { resolve } from "node:path";
-import { ConfigKeyError } from "./config-keys.js";
-import { isUnder } from "./core/tools/paths.js";
+import { ConfigKeyError } from "./shared/config-errors.js";
+import { isUnder } from "./shared/tools/paths.js";
 
 /**
  * Throws one line per setting whose resolved folder is a denied path or inside one. One direction

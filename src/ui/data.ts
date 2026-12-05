@@ -10,7 +10,7 @@ import { TOPIC_TABLE_DOCS, TABLE_DOCS as BUS } from "../bus/table-docs.js";
 import { TABLE_DOCS as CALENDAR } from "../calendar/table-docs.js";
 import { TABLE_DOCS as CONTROLLER } from "../controller/table-docs.js";
 import { collectAutonomy } from "../core/stats.js";
-import type { RunId } from "../core/types.js";
+import type { RunId } from "../shared/types.js";
 import { TABLE_DOCS as IDENTITY } from "../identity/table-docs.js";
 import { TABLE_DOCS as INBOUND } from "../inbound/table-docs.js";
 import { type FactoryStore, type StoreTable, TABLE_PAGE_DEFAULT, TABLE_PAGE_MAX, type TableCell } from "../interfaces/factory-store.js";

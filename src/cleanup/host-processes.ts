@@ -1,7 +1,7 @@
 // This host's process table for the process handler (design 08-cleanup): every process's working folder from
 // `lsof -d cwd` (macOS and Linux), stopped with SIGTERM. A host without lsof lists none, so nothing is stopped.
 
-import type { CommandRunner } from "../interfaces/updater.js";
+import type { CommandRunner } from "../shared/updater.js";
 import { baseEnv } from "../impl/process/run-process.js";
 import type { HostProcess, ProcessTable } from "./handler.js";
 

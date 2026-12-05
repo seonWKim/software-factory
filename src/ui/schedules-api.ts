@@ -15,10 +15,11 @@
 // model call; the model is the Data page's Ask model (settings.ask.llm, compose.ts buildUiParts), and none is a 503, a refusal of the core (src/core/schedule-draft.ts) a 409 with its reason; else 200 with
 // the proposal (a draft's ID and add fields, or improve's old and new text). Neither stores anything.
 
-import type { Schedule, ScheduleFields, ScheduleWrite, writeSchedule } from "../core/schedule.js";
+import type { ScheduleFields, ScheduleWrite, writeSchedule } from "../core/schedule.js";
+import type { Schedule } from "../shared/stores/schedule.js";
 import type { draftSchedule, improveSchedule } from "../core/schedule-draft.js";
-import type { LLMProvider } from "../interfaces/llm-provider.js";
-import type { UserId } from "../core/types.js";
+import type { LLMProvider } from "../shared/llm-provider.js";
+import type { UserId } from "../shared/types.js";
 import type { Logger } from "../core/log.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { UiDeps } from "./deps.js";

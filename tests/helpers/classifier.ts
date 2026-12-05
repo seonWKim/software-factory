@@ -4,20 +4,20 @@ import { tmpdir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "vitest";
-import type { FactoryConfig } from "../../src/core/config.js";
+import type { FactoryConfig } from "../../src/shared/config-types.js";
 import { LiveSettings, baseFromConfig } from "../../src/core/settings.js";
 import type { Logger } from "../../src/core/log.js";
-import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/core/types.js";
-import type { ExternalIdentity } from "../../src/interfaces/auth-provider.js";
-import type { ForgeEvent } from "../../src/interfaces/forge.js";
-import type { SourceEvent } from "../../src/interfaces/source-adapter.js";
-import type { EgressScanner } from "../../src/interfaces/egress-scanner.js";
+import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/shared/types.js";
+import type { ExternalIdentity } from "../../src/shared/auth-provider.js";
+import type { ForgeEvent } from "../../src/shared/forge.js";
+import type { SourceEvent } from "../../src/shared/source-adapter.js";
+import type { EgressScanner } from "../../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import { skillVersion } from "../../src/runtime/capabilities/capabilities.js";
 import { type SkillEvalWiring, runSkillEvalFor } from "../../src/skill-evals.js";
 import { readApi } from "../../src/ui/read-routes.js";
 import type { ServerDeps, UiRequest } from "../../src/ui/server.js";
-import type { Sandbox } from "../../src/interfaces/sandbox.js";
+import type { Sandbox } from "../../src/shared/sandbox.js";
 import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
@@ -29,12 +29,12 @@ import { FakeForge } from "./fakes/forge.js";
 import { FakeSource } from "./fakes/source.js";
 import { newStore } from "./store.js";
 import { CLASSIFY_SYSTEM } from "../../src/core/classify-message.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../../src/shared/llm-provider.js";
 import { localProject } from "../../src/load-config.js";
 import { type CliAction, runLocalCli } from "../../src/core/local-cli.js";
 import { IMPROVER } from "../../src/core/improver.js";
-import { AUTO_ACTOR } from "../../src/core/policy.js";
-import type { ChildRestart } from "../../src/interfaces/updater.js";
+import { AUTO_ACTOR } from "../../src/shared/policy.js";
+import type { ChildRestart } from "../../src/shared/updater.js";
 import { OwnerAuth } from "../../src/core/authorize.js";
 import { LocalToolBroker } from "../../src/impl/broker/local-tool-broker.js";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";
@@ -43,8 +43,8 @@ import { LocalSource } from "../../src/impl/source/local-source.js";
 import { parseModeArgs, runSettings } from "../../src/settings-cmd.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
-import { type PathCompanion, applyCompanions, companionNote } from "../../src/core/companions.js";
-import type { Floor } from "../../src/core/settings.js";
+import { applyCompanions, companionNote } from "../../src/core/companions.js"; import { type PathCompanion } from "../../src/shared/config-types.js";
+import type { Floor } from "../../src/shared/policy.js";
 
 // Fake LLMs written for the interpreter answer the classifier in front of it (design 04-gate-commands) with this,
 // so their scripted interpreter answers stay as they were.
@@ -235,6 +235,8 @@ export interface Opts {
   ui_check?: FactoryConfig["repo"]["ui_check"];
   /** The review tier's merge record seeded before the change (seedMergeRecord); default 50 clean merges, a met rule. */
   record?: { merges?: number; bad?: number };
+  /** The work the implement run reports as not done (an incomplete change, issue #229). */
+  missing?: readonly string[];
 }
 
 export async function autoFactory(opts: Opts = {}) {
@@ -270,7 +272,7 @@ export async function autoFactory(opts: Opts = {}) {
     triage: () => ({ output: spec }),
     implement: (s) => {
       commitIn(s.sandbox.workdir, { [file]: opts.change?.(++implemented) ?? "changed\n" }, "the change");
-      return { output: { summary: "done", next_steps: "none" } };
+      return { output: { summary: "done", next_steps: "none", ...(opts.missing ? { missing: opts.missing } : {}) } };
     },
     review: () => ({ output: { verdict: "pass", tier: opts.reviewTier ?? 2, findings: [], summary: "s" } }),
   });

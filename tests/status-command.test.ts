@@ -5,7 +5,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { loadCommands } from "../src/cli/index.js";
 import { ownerLine, statusLines } from "../src/cli/handlers/status/lines.js";
 import { REASON_WORDS } from "../src/cli/handlers/status/reason-words.js";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 

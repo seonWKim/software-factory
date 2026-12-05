@@ -1,6 +1,6 @@
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import type { RunKind } from "../../../src/core/types.js";
+import type { RunKind } from "../../../src/shared/types.js";
 import { StatusBadge } from "../components/ui/badge.js";
 
 /** A run kind as people read it: an `interactive` run is an interactive task (a person handles the item in their own session). */

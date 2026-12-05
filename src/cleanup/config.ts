@@ -1,7 +1,7 @@
 // The `cleanup` block of factory.config.json (design 08-cleanup): file-only, like `retention`, so a shorter keep
 // changes only by a reviewed PR. config-keys.ts checks it at load; compose and the CLI read it with cleanupConfig.
 
-import { isRecord } from "../core/is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 /** What the cleanup reads from the config. */
 export interface CleanupConfig {

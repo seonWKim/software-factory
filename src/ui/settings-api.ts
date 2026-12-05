@@ -19,20 +19,17 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Loaded } from "../load-config.js";
-import { checkConfigKeys, configFailLines } from "../config-keys.js";
-import { type LearnedSetting, learnedFromRows } from "../core/learned-settings.js";
-import { type ProjectRef, rekeyProjectSettings } from "../core/project.js";
+import { checkConfigKeys } from "../config-keys.js"; import { configFailLines } from "../shared/config-errors.js";
+import { learnedFromRows } from "../core/learned-settings.js";
+import { type LearnedSetting } from "../shared/stores/learned-settings.js";
+import { type ProjectRef, rekeyProjectSettings } from "../shared/project.js";
 import { readProjectLabel, readStoredProject, saveProjectLabel } from "../core/project-labels.js";
-import {
-  PROJECT_SETTABLE_KEYS, PR_ONLY_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettableKey,
-  type GlobalSettableKey, type LearnedSettingsSource, type SettableValues, type SettingsBase, type SettingSource,
-  effectiveSetting, isGateSettableKey, isProjectSettableKey, resolveSettings, settingsFor,
-} from "../core/settings.js";
-import type { RunId, Timestamp, UserId, WorkItemId } from "../core/types.js";
+import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type GlobalSettableKey, type SettingsBase, effectiveSetting, isGateSettableKey, isProjectSettableKey, resolveSettings } from "../core/settings.js"; import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, type SettableKey, type SettableValues, type SettingSource } from "../shared/settings-keys.js"; import { type LearnedSettingsSource, settingsFor } from "../shared/settings-values.js";
+import type { RunId, Timestamp, UserId, WorkItemId } from "../shared/types.js";
 import { ConfigFileChangesSql } from "../impl/store/sql/config-file-changes.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { Sandbox } from "../interfaces/sandbox.js";
+import type { Sandbox } from "../shared/sandbox.js";
 import { loadSettingCatalog } from "../runtime/index.js";
 import { type ConfigEditRequest, type ConfigEditResult, FILE_ONLY_KEYS, editConfigFile } from "../core/config-writer.js";
 import { type SettingsAction, type SettingsDeps, runSettings } from "../settings-cmd.js";

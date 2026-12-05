@@ -155,7 +155,7 @@ export function menuEntry(id: string, c: ItemCommand, off: boolean, onSelect: ()
   };
 }
 
-/** The actions that are `factory task <verb>` commands (src/core/command-table.ts); every other action is `factory <verb>`. */
+/** The actions that are `factory task <verb>` commands (src/shared/command-table.ts); every other action is `factory <verb>`. */
 const TASK_VERBS = ["build", "done", "reopen"];
 
 /** Action `action` on `id` as typed in a terminal: `factory approve wi_1`, `factory task reopen tk_1`. */

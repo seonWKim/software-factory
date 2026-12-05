@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { enqueueImprove, listImproveRuns } from "../src/core/improver.js";
-import type { RunId, Timestamp, UserId, WorkerId } from "../src/core/types.js";
+import type { RunId, Timestamp, UserId, WorkerId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

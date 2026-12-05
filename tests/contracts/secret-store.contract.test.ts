@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe } from "vitest";
-import type { SecretName } from "../../src/interfaces/secret-store.js";
+import type { SecretName } from "../../src/shared/secret-store.js";
 import { EnvFileSecretStore } from "../../src/impl/secrets/env-file-secret-store.js";
 import { MemorySecretStore } from "../helpers/fakes/secrets.js";
 import { type MakeSecretStore, secretStoreContract } from "./secret-store.contract.js";

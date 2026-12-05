@@ -3,29 +3,29 @@
 // its tick generators wait on, run timestamps), which src/worker/ may not import (no-clock). They move into the
 // worker as those waits move onto its ticks and the session's pushes and PR writes go to outbound (RFC 0015 M6/M7).
 
-import { LOCAL_SOURCE, threadDelivery } from "./local-merge.js";
-import { MODEL_CREDENTIAL, MODEL_CREDENTIAL_UNTIL, SETUP_MISSING } from "./policy.js";
-import { isModelRunKind } from "./model-choice.js";
+import { threadDelivery } from "./local-merge.js"; import { LOCAL_SOURCE } from "../shared/local-commands.js";
+import { MODEL_CREDENTIAL, MODEL_CREDENTIAL_UNTIL, SETUP_MISSING } from "../shared/policy.js";
+import { isModelRunKind } from "../shared/model-choice.js";
 
 export { threadDelivery };
-import type { FactoryConfig, Prompts } from "./config.js";
-import { type LearnedSettingsSource, LiveSettings } from "./settings.js";
-import type { ModelNames, ModelTable } from "./model-choice.js";
-import type { GoldenEvidence } from "./proposals.js";
+import type { FactoryConfig, Prompts } from "../shared/config-types.js";
+import { LiveSettings } from "./settings.js"; import { type LearnedSettingsSource } from "../shared/settings-values.js";
+import type { ModelNames, ModelTable } from "../shared/model-choice.js";
+import type { GoldenEvidence } from "../shared/stores/proposals.js";
 import type { SkillImproveWiring } from "./skill-improve.js";
 import type { LogFields, Logger } from "./log.js";
-import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "./types.js";
-import type { AgentRunner } from "../interfaces/agent-runner.js";
+import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/types.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
 import type { CapabilitySearch } from "../interfaces/capability-search.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, RunIntent } from "../interfaces/factory-store.js";
-import type { KeepAwake } from "../interfaces/keep-awake.js";
-import type { LLMProvider } from "../interfaces/llm-provider.js";
-import type { ExecResult, Sandbox } from "../interfaces/sandbox.js";
+import type { KeepAwake } from "../shared/keep-awake.js";
+import type { LLMProvider } from "../shared/llm-provider.js";
+import type { ExecResult, Sandbox } from "../shared/sandbox.js";
 import type { SharedStorage } from "../interfaces/shared-storage.js";
 import type { TacitHandOff } from "../interfaces/tacit-ledger.js";
-import type { RunPassportIssuer, ToolBroker } from "../interfaces/tool-broker.js";
+import type { RunPassportIssuer, ToolBroker } from "../shared/tool-broker.js";
 
 /** Where a local item's runs go: the local broker (no remote, no PR) and a sandbox on the local base branch. */
 export interface LocalRoute {

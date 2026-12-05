@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { settleHeldSkillVersion } from "../src/core/commands.js";
 import { heldAlertKey } from "../src/core/skill-eval-gate.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { EVALS_LIST_PATH, EVALS_WRITE_PATH, type UiEvals } from "../src/ui/evals-api.js";

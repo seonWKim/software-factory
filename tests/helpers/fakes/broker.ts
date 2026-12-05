@@ -1,6 +1,6 @@
 // Tool broker fakes (RFC 0023 R4).
-import type { Run } from "../../../src/core/types.js";
-import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../../src/interfaces/tool-broker.js";
+import type { Run } from "../../../src/shared/types.js";
+import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../../src/shared/tool-broker.js";
 
 const OBJECT_SCHEMA = { type: "object" } as const;
 

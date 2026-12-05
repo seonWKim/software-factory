@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CODE_ROOT_ENV } from "../src/interfaces/updater.js";
+import { CODE_ROOT_ENV } from "../src/shared/updater.js";
 import { Plugins } from "../src/plugin-set.js";
 import { loadConfig } from "../src/load-config.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -14,10 +14,10 @@ import { type GitWorktreeOptions, GitWorktreeUpdater, isCodePath } from "../src/
 import { PID_FILE, removeWorktree } from "../src/impl/updater/version-folders.js";
 import { NoneUpdater } from "../src/impl/updater/none.js";
 import { CODE_UPDATE_INTERVAL_MS, autoMigrate, codeUpdateIntervalMs } from "../src/impl/updater/config.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
-import { CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, WORKER_INDEX_BASE_ENV } from "../src/interfaces/updater.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
+import { CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
-import { SUPERVISED_ENV, createUpdater, supervise } from "../src/supervisor.js";
+import { createUpdater, supervise } from "../src/supervisor.js"; import { SUPERVISED_ENV } from "../src/shared/updater.js";
 import { recordingLog, waitFor } from "./helpers/fakes/config.js";
 
 // A fake git remote + checkout, fake npm, and a fake process launcher. Commands touch a real temp dir

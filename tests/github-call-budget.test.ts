@@ -5,7 +5,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { GITHUB_BUDGET_CURSOR } from "../src/inbound/index.js";
 import { GitHubClient, GitHubError, githubBudgetShare, githubMinRemaining } from "../src/impl/github/github-client.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";

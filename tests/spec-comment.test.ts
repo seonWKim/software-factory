@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { parseTriage, scopeText, TRIAGE_SCHEMA, type TriageOutput } from "../src/core/outputs.js";
-import { renderSpec, repeatsDone } from "../src/core/spec-comment.js";
+import { parseTriage, scopeText, TRIAGE_SCHEMA, type TriageOutput } from "../src/shared/outputs.js";
+import { renderSpec, repeatsDone } from "../src/shared/spec-comment.js";
 
 const IN_SHORT =
   "AS-IS: a pull request can change any file and nothing stops it.\nTO-BE: CI fails when a pull request changes a file outside its scope.";

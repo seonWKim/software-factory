@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { ACTIVITY } from "../src/api/capabilities/activity.js";
 import { callCapability, callWrite } from "../src/api/registry.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NewActivityEvent } from "../src/interfaces/factory-store.js";
 import type { ServerDeps } from "../src/ui/server.js";

@@ -2,7 +2,7 @@
 // from a fake exec (no git runs).
 import { describe, expect, it } from "vitest";
 import { UPDATE_SUBJECTS, revListCount, updateChanges } from "../src/impl/updater/code-origin.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
 
 const ok = (stdout: string): ExecResult => ({ exit_code: 0, signal: null, stdout, stderr: "", timed_out: false });
 const failed: ExecResult = { exit_code: 128, signal: null, stdout: "", stderr: "fatal: bad revision", timed_out: false };

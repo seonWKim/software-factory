@@ -6,11 +6,14 @@
 // computer.goal runs a goal run (runComputerGoal) for a held `computer run` write the owner confirmed, by its id: it has
 // no confirm field, so neither the chat nor the model loop can start one; the confirm is the held write's (callWrite
 // from src/controller/units/commands/held-writes.ts). Its model is settings.ask.llm, as chat.send's.
+// computer.progress and computer.screenshot read a goal run's steps, end and saved screenshots by its held write's id
+// (src/computer/computer-progress.ts): the chat polls them under the held write's box after Confirm.
 
+import { PROGRESS_STATUSES, goalProgress, goalRunId } from "../../computer/computer-progress.js";
 import { ACTION_KINDS as KINDS, GOAL_COMMAND, goalOfWords, runComputer, runComputerGoal } from "../../computer/computer-run.js";
 import type { Computer } from "../../interfaces/computer.js";
-import { type Declared, declare, refuse } from "../registry.js";
-import { array, boolean, integer, nullable, object, oneOf, optional, string } from "../schema.js";
+import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
+import { array, boolean, bytes, integer, nullable, object, oneOf, optional, string } from "../schema.js";
 
 declare module "../../ui/settings-api.js" {
   interface UiSettings {
@@ -32,6 +35,13 @@ const OBSERVATION = object({
 });
 /** The most actions one run takes. */
 const ACTIONS_MAX = 50;
+
+/** The held `computer run` write `held_id`, or the refusal: 404 when it is not stored, 400 when it is another command. */
+async function goalHeld(c: CapabilityCtx, held_id: string): Promise<{ id: string; status: string } | Refusal> {
+  const held = await c.d.store.getHeldWrite(held_id);
+  if (held === null) return refuse(404, "This held write is not stored.");
+  return held.command === GOAL_COMMAND ? held : refuse(400, `This held write is not a \`${GOAL_COMMAND}\`.`);
+}
 
 export const COMPUTER: readonly Declared[] = [
   declare({
@@ -64,6 +74,37 @@ export const COMPUTER: readonly Declared[] = [
       const deps = { computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner, banks: c.d.settings?.computer_banks ?? [], llm: c.d.settings?.ask?.llm ?? null, clock: c.d.clock };
       const r = await runComputerGoal(deps, { run_id, goal: g.goal, step_cap: g.step_cap, time_cap_ms: g.time_cap_min * 60_000, actor_id: c.d.commands?.actor ?? held.actor });
       return "refused" in r ? refuse(r.status, r.refused) : r;
+    },
+  }),
+  declare({
+    id: "computer.progress", area: "computer",
+    description: `What the desktop goal run of a held \`${GOAL_COMMAND}\` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), `
+      + "each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, "
+      + "and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
+    permission: "owner", method: "GET", path: "/api/v1/computer/progress",
+    input: object({ held_id: string() }),
+    output: object({
+      status: oneOf(PROGRESS_STATUSES), steps: array(object({ step: integer(), at: string(), words: string(), screenshot: boolean() })),
+      result: nullable(string()), end_screenshot: boolean(),
+    }),
+    run: async (c, i) => {
+      const held = await goalHeld(c, i.held_id);
+      return "id" in held ? goalProgress(c.d.store, held) : held;
+    },
+  }),
+  declare({
+    id: "computer.screenshot", area: "computer",
+    description: `One screenshot a desktop goal run saved (held_id of its \`${GOAL_COMMAND}\` write): the one the model saw at step, or without step the last one the run ended with, `
+      + "as a base64 PNG with its size; every saved screenshot passed the egress scan. 404 when the held write is unknown or that screenshot was not saved, 400 for a held write that is not a goal.",
+    permission: "owner", method: "GET", path: "/api/v1/computer/screenshot",
+    input: object({ held_id: string(), step: optional(integer()) }),
+    output: object({ image: bytes(), width: integer(), height: integer() }),
+    run: async (c, i) => {
+      const held = await goalHeld(c, i.held_id);
+      if (!("id" in held)) return held;
+      const run_id = goalRunId(held.id);
+      const shot = i.step === undefined ? (await c.d.store.getComputerGoal(run_id))?.screenshot ?? null : await c.d.store.getComputerGoalStepScreenshot(run_id, i.step);
+      return shot ?? refuse(404, "No screenshot was saved there.");
     },
   }),
 ];

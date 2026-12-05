@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { failingTestNames, renderMergeCheckFailure, renderRequest, renderWorkItem } from "../src/worker/support.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { alice, issueRef, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 

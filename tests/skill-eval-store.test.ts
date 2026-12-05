@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
 
 // The skill-eval store's run list and figures: a skill's runs over its suites only, newest first, and a finished

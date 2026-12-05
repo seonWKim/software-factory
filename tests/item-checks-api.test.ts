@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DoneCheck } from "../src/core/done-checks.js";
-import type { RunOutcome, WorkItem } from "../src/core/types.js";
+import type { DoneCheck } from "../src/shared/types.js";
+import type { RunOutcome, WorkItem } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

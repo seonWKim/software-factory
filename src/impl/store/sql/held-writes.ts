@@ -2,8 +2,8 @@
 // and HeldWriteAnswers over controller_held_writes (src/state/migrations/20261127T1100-state-held-writes), kept out of
 // sql-factory-store.ts so that file stays within its line budget. Store data only.
 
-import type { HeldWrite, NewHeldWrite } from "../../../core/authorize.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { HeldWrite, NewHeldWrite } from "../../../shared/stores/held-writes.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { HeldWriteAnswers } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { newId } from "./rows.js";

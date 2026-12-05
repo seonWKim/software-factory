@@ -5,8 +5,8 @@
 // expired row is deleted where it is met. SqlRunOutputStore extends SqlReservationStore, so these methods add no line
 // to sql-factory-store.ts's budget.
 
-import type { ReserveResult, SessionReservation, SessionReservationStore } from "../../../core/session.js";
-import type { Timestamp, WorkItemId } from "../../../core/types.js";
+import type { ReserveResult, SessionReservation, SessionReservationStore } from "../../../shared/stores/sessions.js";
+import type { Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { SqlProjectStore } from "./projects.js";
 

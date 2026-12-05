@@ -1,15 +1,15 @@
 // The ranked item list (design §9): every listed item with its level and what the filters read, for the JSON
 // API (src/ui/api.ts): the items list and its facet counts read the same rows in the same order. Reads only.
 
-import { type ConflictCounts, conflictCounts } from "../core/resolve.js";
-import { prNumber } from "../core/change-ref.js";
-import { UNKNOWN_PROJECT_LABEL } from "../core/project.js";
+import { type ConflictCounts, conflictCounts } from "../shared/resolve.js";
+import { prNumber } from "../shared/change-ref.js";
+import { UNKNOWN_PROJECT_LABEL } from "../shared/project.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
-import { MERGE_QUEUED, MERGE_REQUESTS_READ, mergeQueued, pendingApproval, pendingMerge } from "../core/commands.js";
-import { blockingRunKind } from "../core/policy.js";
-import { PERSON_PHASES, phaseOf } from "../core/phase.js";
+import { MERGE_REQUESTS_READ, pendingApproval, pendingMerge } from "../core/commands.js"; import { MERGE_QUEUED, mergeQueued } from "../shared/phase.js";
+import { blockingRunKind } from "../shared/policy.js";
+import { PERSON_PHASES, phaseOf } from "../shared/phase.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
-import type { ClaimDecision, Run, RunKind, StateChange, WorkItem, WorkItemId } from "../core/types.js";
+import type { ClaimDecision, Run, RunKind, StateChange, WorkItem, WorkItemId } from "../shared/types.js";
 import { alarmText, alarmsFor, itemAlarms, openAlarms } from "./alarms.js";
 import { type FilterRow, type Filters, runKindOf, searchKeys } from "./filters.js";
 import { filterShowsFinished, stateLabel } from "../shared/states.js";

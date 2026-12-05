@@ -1,5 +1,6 @@
-// A per-process stored result of a slow read (the Health checks, the Plugins listing): the UI routes answer from it
-// at once and never wait for a refresh (design 09-health, 09-dashboard-settings, 2026-11-19, wi_926cad13). In-process
+// A per-process stored result of a slow read (the Plugins listing; Health keeps its own, run only on request since
+// 2026-12-05): the UI routes answer from it at once and never wait for a refresh (design 09-dashboard-settings,
+// 2026-11-19, wi_926cad13). In-process
 // on purpose: it is a cache of a read-only probe for this process's own page, never state another worker needs.
 //
 // A read returns the stored result and its as-of time, or `pending` before the first refresh ends. It starts a

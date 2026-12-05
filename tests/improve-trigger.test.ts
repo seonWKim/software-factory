@@ -4,7 +4,7 @@ import {
   TRIGGER_AGE_MS, TRIGGER_FAILURES, TRIGGER_WINDOW_MS, dailyImproveKey, enqueueImprove, improveTriggerDue, listImproveRuns, triggerImprove, triggerImproveKey,
 } from "../src/core/improver.js";
 import { IMPROVER_DEFAULTS } from "../src/core/proposals.js";
-import type { Run, RunId, RunKind, Timestamp, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Run, RunId, RunKind, Timestamp, WorkItemId, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { issue, newStore, system } from "./helpers/store.js";

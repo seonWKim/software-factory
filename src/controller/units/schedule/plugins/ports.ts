@@ -42,7 +42,7 @@ export interface ActionPorts {
   record(r: { output: string; tokens: number; cost_usd: number | null }): Promise<void>;
 }
 
-/** One agent tool: a ToolSpec of src/core/tools, named by shape so this file imports nothing outside the controller. */
+/** One agent tool: a ToolSpec of src/worker/tools, named by shape so this file imports nothing outside the controller. */
 export interface AgentTool { readonly name: string; readonly capability: "read" | "write" | "exec" }
 
 /** A schedule's grants as ScheduleGrantBroker handed them out (src/core/schedule-grants.ts): what its agent run gets. */

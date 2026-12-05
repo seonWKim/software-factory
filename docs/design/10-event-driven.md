@@ -18,6 +18,12 @@ force.
   it no longer produces; `tests/architecture/schema-snapshot.test.ts` fails when one is stale, missing or extra.
   Reason: the one file was a path companion of every migration, so items for different owners held each other on
   it (5 held items in a week, no conflict runs). One file per table (about 104) would pass the file cap.
+- **ARCHITECTURE.md's unit, plugin and topic tables are generated** (since 2026-12-05, owner goal "keep the
+  codebase cheap for agents to change"). Only the text between `<!-- generated:<units|plugins|topics> -->` and
+  its closing marker is generated, from the discovered `*.unit.ts`, `*.plugin.ts` and `*.topic.ts` descriptors,
+  sorted, with their counts; the rest stays hand-written and names no count. `npm run gen:architecture` rewrites
+  the blocks; `tests/architecture/architecture-doc.test.ts` fails while one is stale. Reason: the hand-written
+  "23 units" had drifted to 34, and agents read this file first.
 - **Schema changes are timestamped migrations** (since 2026-11-08): `<yyyymmddThhmm>-<component>-<slug>.migration.ts`
   in the owning component's `migrations/` folder, found by discovery, recorded in `runtime_schema_migrations`.
   They run after the frozen numbered baseline (the list in `src/impl/store/sqlite/schema.ts`), which gets no
@@ -28,6 +34,7 @@ force.
   `legacy_<old>` at once (one transaction). The legacy tables stay
   until a contract migration drops them after the owner confirms.
 - **One contract migration copies missing `legacy_*` rows, then drops every `legacy_*` table** (decision changed
+  2026-12-05: the owner may waive the 14-day wait with `--waive-wait`, owner approval of 2026-12-05; before that
   2026-11-15: the legacy contract checks and copies before it drops, and `--contract --dry-run` exists; SQLite only;
   replaces "two contract migrations drop M1's and M4's `legacy_*` tables without checking", see History).
   Contract migrations run only on `npm run migrate -- --contract`: a `contract` migration names the breaking
@@ -36,6 +43,11 @@ force.
   the D9 down path's window) and prints why it skips the others; a table with rows is archived to `db/backups/`
   first, and with no backup folder the drop is refused (D4). `--contract --dry-run` runs each ready one inside a
   savepoint that is rolled back: it prints the same report and changes, backs up and records nothing.
+  `--contract --waive-wait` (also with `--dry-run`) is the owner's explicit waiver of that wait: a contract whose
+  `after` migrations are all applied runs even when one was applied less than 14 days ago, and it prints
+  `waived the 14-day wait for <id> (applied N days ago)` per such migration. It waives only the age: an `after`
+  migration that is not applied still holds the contract back, and archive before drop (D4) is unchanged. No setting
+  turns it on; it is a flag on one run.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
   merge and the change-ref rebuild (`20261112T1200`), finds every `legacy_*` table in `sqlite_master` and maps each
   to its current table (`LEGACY_TABLES`: the renames, both command tables into `inbound_commands` by `command_key`,
@@ -58,12 +70,24 @@ force.
   commands by file order (alphabetical).
 - **Plugins are found anywhere under `src/`** (since 2026-11-08): `src/plugins.ts` walks the whole code root for
   `*.plugin.ts` and `*.grant.ts`, so a component keeps its plugins in its own `plugins/` folder.
-- **Legacy code moves into its component when it is rewritten** (since 2026-11-08, RFC 0015 M2 re-planned):
-  `src/core/`, `src/impl/` and `src/interfaces/` stay where they are until the milestone that rebuilds them
-  (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9). Moving them first would rewrite
-  every import twice. New component code that still calls legacy code is listed by
-  `tests/architecture/dependency-direction.test.ts` as `component-imports-legacy`; those entries go as the
-  legacy code goes.
+- **Legacy code moves out leaf first, now** (decision changed 2026-12-05, owner goal; replaces "legacy code moves
+  into its component when it is rewritten", see History). A legacy module whose imports are all `node:`, `shared/`
+  or moved modules moves with `git mv`, importers re-pointed in the same commit: to `src/shared/` when several
+  components use it, else into its one component. `core/` and `interfaces/` may import `shared/`. `src/shared/` has
+  a tier-3 floor, so moved core code keeps it. Plugin contracts used by two or more components live in `shared/`; one used
+  by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
+  `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
+  bus replaces them): the worker's claim path and its FactoryStore methods.
+  - Log (`component-imports-legacy`), 2026-12-05: 299 → 125 by moving what components import from legacy files:
+    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
+    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
+    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
+    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
+    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
+    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
+    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
+  - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
   and each run kind is one discovered folder `src/worker/runs/<kind>/<kind>.run.ts` (`defineRunKind`: its named

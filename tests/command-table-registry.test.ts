@@ -1,7 +1,7 @@
 // The command table against the API registry (split from command-table.test.ts, no test changed).
 
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, SENTENCE_FORM } from "../src/core/command-table.js";
+import { COMMAND_TABLE, SENTENCE_FORM } from "../src/shared/command-table.js";
 import { REGISTRY } from "../src/api/index.js";
 
 /**

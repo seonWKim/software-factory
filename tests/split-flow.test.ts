@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING, phaseMarker, sizeCaps } from "../src/core/split.js";
+import { SPLIT_FILING, phaseMarker } from "../src/shared/split-rule.js"; import { PHASE_HOLD, PHASES_OPEN } from "../src/shared/split-rule.js"; import { sizeCaps } from "../src/shared/size-caps.js";
 import { REFUSED_ATTEMPTS } from "../src/outbound/outbound.js";
-import type { RunOutcome, SourceRef, UserId, WorkItem } from "../src/core/types.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { RunOutcome, SourceRef, UserId, WorkItem } from "../src/shared/types.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { SourceCloseReason } from "../src/interfaces/source-adapter.js";
+import type { SourceCloseReason } from "../src/shared/source-adapter.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, triageSpec } from "./helpers/fakes/config.js";

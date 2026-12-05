@@ -1,5 +1,5 @@
 import type { GitHubAccess, GitHubCredentials } from "../../interfaces/github-credentials.js";
-import type { Secret, SecretStore } from "../../interfaces/secret-store.js";
+import type { Secret, SecretStore } from "../../shared/secret-store.js";
 import type { Contexts } from "../../plugin-api.js";
 import { GitHubClient, clientOptions } from "./github-client.js";
 import { GITHUB_TOKEN } from "./token.plugin.js";

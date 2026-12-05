@@ -2,7 +2,7 @@
 // the caller reads a skill's labels from the store (listSkillEvalLabels) and passes them in. Self-improve
 // (src/core/skill-improve.ts) drafts nothing for a skill that is not calibrated.
 
-import type { SkillEvalLabel } from "../interfaces/skill-eval-store.js";
+import type { SkillEvalLabel } from "../shared/stores/skill-evals.js";
 
 /** The lowest judge agreement at which a skill's eval results are trusted for drafting. One constant, no setting. */
 export const CALIBRATION_THRESHOLD = 0.8;

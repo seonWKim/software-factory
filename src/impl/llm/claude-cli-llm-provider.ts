@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool, LLMToolCall } from "../../interfaces/llm-provider.js";
-import type { SecretStore } from "../../interfaces/secret-store.js";
+import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool, LLMToolCall } from "../../shared/llm-provider.js";
+import type { SecretStore } from "../../shared/secret-store.js";
 import { runProcess } from "../process/run-process.js";
 import { buildAgentEnv, harnessCredential, parseJsonResult } from "../runner/claude-code-runner.js";
 

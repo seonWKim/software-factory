@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ActionRow } from "../../src/outbound/index.js";
 import { buildTargets } from "../../src/outbound/targets/targets.js";
-import type { SourceAdapter } from "../../src/interfaces/source-adapter.js";
+import type { SourceAdapter } from "../../src/shared/source-adapter.js";
 import { LocalSource } from "../../src/impl/source/local-source.js";
 import { PROJECT_KEY, newStore } from "../helpers/store.js";
 

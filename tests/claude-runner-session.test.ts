@@ -3,8 +3,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { RunKind } from "../src/core/types.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { RunKind } from "../src/shared/types.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { ClaudeCodeRunner, buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";

@@ -23,7 +23,9 @@ export const overview = (over: Partial<Overview> = {}): Overview => ({
 });
 
 /** What the stubbed API answers; `useHealthFetch` resets it before each test. */
-export const health: { current: Overview; overviewReads: number; healthBody: unknown } = { current: overview(), overviewReads: 0, healthBody: null };
+export const health: { current: Overview; overviewReads: number; healthBody: unknown; runs: number; runBody: unknown } = {
+  current: overview(), overviewReads: 0, healthBody: null, runs: 0, runBody: null,
+};
 
 /** The viewer's local clock time, as the page writes it ("9:51 PM"). */
 export const clock = (at: string) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(at));
@@ -46,6 +48,8 @@ export function useHealthFetch(extra?: Extra): void {
     health.current = overview();
     health.overviewReads = 0;
     health.healthBody = { checked_at: RESET, checks: [] };
+    health.runs = 0;
+    health.runBody = null;
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       const own = extra?.(url, init);
       if (own) return own;
@@ -54,6 +58,13 @@ export function useHealthFetch(extra?: Extra): void {
         return json(200, health.current);
       }
       if (url === "/api/v1/health") return json(200, health.healthBody);
+      // Run checks (health.run): counted, and its report becomes what the next read answers.
+      if (url === "/api/v1/health/run" && init?.method === "POST") {
+        health.runs++;
+        health.healthBody = health.runBody;
+        return json(200, health.runBody);
+      }
+      if (url === "/api/v1/session") return json(200, { csrf_token: "t" });
       if (url === "/api/v1/unreviewed-merges") return json(200, { merges: [] });
       if (url === "/api/v1/pauses") return json(200, { pauses: [], csrf_token: null });
       if (url === "/api/v1/model-credential") return json(200, { secrets: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"], csrf_token: "t" });

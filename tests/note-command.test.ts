@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/core/command-table.js";
+import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { helpReply, parseComment } from "../src/core/commands.js";
+import { helpReply, parseComment } from "../src/shared/commands.js";
 import { OWNER_NOTE } from "../src/controller/units/commands/note.js";
 import { parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import { parseReview } from "../src/core/outputs.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import { parseReview } from "../src/shared/outputs.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { threadRows } from "../src/ui/thread.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { alice, issueRef } from "./helpers/fakes/config.js";

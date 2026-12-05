@@ -1,9 +1,9 @@
-import type { WorkStatus } from "../../core/status-label.js";
-import type { PrCheckResult, SourceRef } from "../../core/types.js";
-import type { ExternalIdentity } from "../../interfaces/auth-provider.js";
-import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, githubRateLimitMessage, networkDetail, unreachableHost } from "../../core/policy.js";
+import type { WorkStatus } from "../../shared/work-status.js";
+import type { PrCheckResult, SourceRef } from "../../shared/types.js";
+import type { ExternalIdentity } from "../../shared/auth-provider.js";
+import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, networkDetail, unreachableHost } from "../../shared/policy.js"; import { githubRateLimitMessage } from "../../core/forge-rate-limit.js";
 import { fixReferences, isRevertSubject, revertedShas, subjectOf, unique } from "../../core/links.js";
-import type { BaseChecks, BasePushInput, BranchPushInput, ChangeLinks, ClosePrInput, Forge, OpenPrInput, ForgeEvent, ForgePollResult, PrChecks, PrLineComment, PrMergeMethod, PrMergeResult } from "../../interfaces/forge.js";
+import type { BaseChecks, BasePushInput, BranchPushInput, ChangeLinks, ClosePrInput, Forge, OpenPrInput, ForgeEvent, ForgePollResult, PrChecks, PrLineComment, PrMergeMethod, PrMergeResult } from "../../shared/forge.js";
 import type { GitHubApi, GitHubCredentials } from "../../interfaces/github-credentials.js";
 import { factoryGit, factoryRemoteUrl } from "../broker/trusted-git.js";
 import { pushBaseToOrigin } from "../git/base-push.js";
@@ -11,7 +11,7 @@ import { GitHubError, GitHubRateLimitError, type RepoRef, issueNumberFromSourceI
 import { cancelledRun, summedUp } from "./check-summary.js";
 import { forgeAuthRefused, openOrUpdatePr } from "./pull-requests.js";
 import { resolveProject } from "./forge.plugin.js";
-import type { ProjectRef } from "../../core/project.js";
+import type { ProjectRef } from "../../shared/project.js";
 import type { GitHubIssueSource, PollContext } from "./github-issue-source.js";
 import { type GhUser, githubTime, identity, max } from "./github-wire.js";
 interface GhPull {

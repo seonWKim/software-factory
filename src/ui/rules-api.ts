@@ -48,7 +48,7 @@ import { LiveSettings } from "../core/settings.js";
 import { type AgentsHomeCheck, checkAgentsHome } from "../impl/tacit/agents-home-tacit-ledger.js";
 import { LiveTacit } from "../runtime/live-tacit.js";
 import type { AskRow, ProposalRow } from "../core/owner-asks.js";
-import type { FailureGroup, ImproveReport, UserId } from "../core/types.js";
+import type { FailureGroup, ImproveReport, UserId } from "../shared/types.js";
 import {
   type TacitEntryDetail, type TacitEvidence, type TacitLedger, type TacitPendingEntry, type TacitPromotion, TacitRefusal, TacitSyncFailed,
   type TacitVerdictRecord, proposalTaskId, tacitIdKind,

@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, chatCliArgv, cliUsageOf, parseChatCommand } from "../src/core/command-table.js";
+import { COMMAND_TABLE, chatCliArgv, cliUsageOf, parseChatCommand } from "../src/shared/command-table.js";
 import { CLI_TOP_WORDS, parseLocalCliArgs } from "../src/core/local-cli.js";
 
 describe("the command table", () => {

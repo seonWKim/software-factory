@@ -3,10 +3,10 @@
 // only, no forge call: the PR link is the item's stored change_url. A reason with nothing to add to the item's
 // why (why.ts) is `from_why`: the app shows the why's en.ts text instead, so Tasks and Work say the same words.
 
-import { LOCAL_SOURCE } from "../core/local-merge.js";
-import { parseNeedsHuman } from "../core/outputs.js";
-import { FAILED_PHASES, phaseOf } from "../core/phase.js";
-import type { Run, WorkItem } from "../core/types.js";
+import { LOCAL_SOURCE } from "../shared/local-commands.js";
+import { parseNeedsHuman } from "../shared/outputs.js";
+import { FAILED_PHASES, phaseOf } from "../shared/phase.js";
+import type { Run, WorkItem } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { HeldFailure } from "./why.js";
 import type { Withholder } from "./withhold.js";
@@ -49,7 +49,7 @@ function mergeText(m: MergeCheckNeed): string {
   return `${m.conflicts} conflicting ${m.conflicts === 1 ? "file" : "files"}`;
 }
 
-/** The item's need, by its phase (core/phase.ts). `check` is the merge check of a ready-to-merge item, when the caller has it. */
+/** The item's need, by its phase (shared/phase.ts). `check` is the merge check of a ready-to-merge item, when the caller has it. */
 export async function needOf(c: NeedCtx, it: WorkItem, check: MergeCheckNeed | null = null): Promise<Need> {
   const issue = { url: it.source.link, label: "issue" };
   const reason = it.blocked_reason ?? "";

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { Grep, Read } from "../src/core/tools/index.js";
+import { Grep, Read } from "../src/worker/tools/index.js";
 import { BASH_REFUSAL } from "../src/impl/runner/openai-compatible-runner.js";
 import {
   DENIED_SECRET, ENV_SECRET, KEY, OUTSIDE_SECRET, RecordingSandbox, final, outside, runner, serve, spec, toolCall, toolMessages, useFakeServers, useWorkdir, workdir,

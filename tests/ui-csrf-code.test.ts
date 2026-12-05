@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { cleanScanner, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 

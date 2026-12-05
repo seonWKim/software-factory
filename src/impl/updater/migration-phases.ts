@@ -2,7 +2,7 @@
 // moves waiting → draining → drained, then starts its target or goes back to waiting.
 
 import type { Logger } from "../../core/log.js";
-import { isBreakingStep, type SupervisorStatus } from "../../interfaces/updater.js";
+import { isBreakingStep, type SupervisorStatus } from "../../shared/updater.js";
 
 /**
  * An update waiting on `npm run migrate`. waiting: the old child (if any) keeps claiming while the steps are

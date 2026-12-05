@@ -10,13 +10,13 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src/interfaces/sandbox.js";
+import type { UserId } from "../src/shared/types.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src/shared/sandbox.js";
 import { frontMatterTools } from "../src/runtime/capabilities/capabilities.js";
 import { type SkillJudgeFn, runSkillEval, skillEvalReplay } from "../src/runtime/index.js";
 import type { SkillReplayOptions } from "../src/runtime/skill-evals/engine.js";
-import type { ToolSpec } from "../src/core/tools/types.js";
+import type { ToolSpec } from "../src/shared/tools/types.js";
 import { FakeRunner } from "./helpers/fakes/runner.js";
 import { newStore } from "./helpers/store.js";
 

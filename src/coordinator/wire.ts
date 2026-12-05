@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { StoreLease, syncLeaseOps } from "../core/lease.js";
 import type { Logger } from "../core/log.js";
-import type { FactoryConfig } from "../core/config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import { type AgentDeps, COORDINATOR_PROMPT, coordinatorAgent } from "./agent.js";

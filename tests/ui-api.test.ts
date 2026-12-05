@@ -4,9 +4,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { QUEUED_RUN } from "../src/core/commands.js";
-import type { AuthDecision } from "../src/interfaces/auth-provider.js";
-import type { Timestamp, UserId, WorkItem, WorkItemId } from "../src/core/types.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { AuthDecision } from "../src/shared/auth-provider.js";
+import type { Timestamp, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -14,7 +14,7 @@ import { stateLabel } from "../src/shared/states.js";
 import { type UiDeps, respond, wire } from "../src/ui/server.js";
 import { type FileKeysView, type UiSettings, fileKeysOf, newCsrfToken, storeProjectResolver, writeSettings } from "../src/ui/settings-api.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
-import { localProjectKey } from "../src/core/project.js";
+import { localProjectKey } from "../src/shared/project.js";
 import { PROJECT, silent } from "./helpers/fakes/config.js";
 import type { ConfigEditRequest, ConfigEditResult } from "../src/core/config-writer.js";
 import { type PauseDeps, resumePause } from "../src/ui/pause-api.js";

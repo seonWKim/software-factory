@@ -1,7 +1,7 @@
 // Improve reports (design §7): the store methods over `controller_improve_reports`, kept out of sql-factory-store.ts
 // so that file stays within its line budget. A report is keyed by its run, so recording one twice stores one row.
 
-import type { ImproveReport, ImproveReportId, RunId, Timestamp } from "../../../core/types.js";
+import type { ImproveReport, ImproveReportId, RunId, Timestamp } from "../../../shared/types.js";
 import type { NewImproveReport } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver } from "../../../state/index.js";
 import { newId } from "./rows.js";

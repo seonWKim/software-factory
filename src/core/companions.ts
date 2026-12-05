@@ -4,31 +4,10 @@
 // path limit never stops the implementer halfway.
 
 import { isGatePath } from "./improver.js";
-import { MAX_APPLIED_DEFAULTS } from "./outputs.js";
-import { floorTier, isCovered } from "./policy.js";
-import type { Floor } from "./settings.js";
-import { isRecord } from "./is-record.js";
-
-/**
- * One `path_companions` entry of factory.config.json: when `files_to_change` names `when` (and each `with` path),
- * also allow `also`; `reason` says why in the spec's applied defaults.
- */
-export interface PathCompanion {
-  /** A repo-relative path; one ending in `/` names a folder. */
-  when: string;
-  /** Repo-relative paths added to `allowed_paths`, at least one; a path ending in `/` names a folder. */
-  also: string[];
-  /** More paths `files_to_change` must also name for the entry to apply, matched like `when`. Absent: `when` alone. */
-  with?: string[];
-  /** Why the change needs `also`; the spec notes "Added by companion rule: <reason>" under its applied defaults. */
-  reason?: string;
-}
-
-/** A path the companion step added to `allowed_paths`, and the path that caused it. */
-export interface AddedPath {
-  path: string;
-  because: string;
-}
+import { MAX_APPLIED_DEFAULTS } from "../shared/outputs.js";
+import { floorTier, isCovered } from "../shared/policy.js";
+import type { Floor } from "../shared/policy.js";
+import { isRecord } from "../shared/is-record.js"; import { type PathCompanion } from "../shared/config-types.js"; import { type AddedPath } from "../shared/spec-comment.js";
 
 /** The keys a `path_companions` entry may have. */
 export const PATH_COMPANION_KEYS = ["when", "also", "with", "reason"] as const;
@@ -77,7 +56,7 @@ const kindRule = (when: RegExp, fixed: readonly string[], reason: string): Compa
  * (`npm run i18n:catalog`) is added only when `files_to_change` names it, as triage does for a new area file (decided
  * 2026-11-20); a source file under `src/` adds the test named after it; a migration directly under
  * `src/<owner>/migrations/` adds that owner's `src/<owner>/table-docs.ts`. The kind rules (decided 2026-11-26): a
- * migration adds the schema snapshot, a capability under `src/api/capabilities/` adds the API registry files, and
+ * migration adds the schema snapshot and (2026-12-05) the store interface and the SQL store folder, a capability under `src/api/capabilities/` adds the API registry files, and
  * `src/core/settings.ts` or a declaration `src/<owner>/settings/<name>.setting.ts` adds the Settings page's label and
  * group files. A declaration (or its `src/<owner>/settings/` folder) also adds its owner's generated catalog page
  * `docs/settings/<owner>.md` (`npm run settings:catalog`; decided 2026-11-27, wi_b228bcc9): a setting's file sits in
@@ -119,6 +98,7 @@ export const COMPANION_RULES: readonly CompanionRule[] = [
     },
   },
   kindRule(MIGRATION, ["schema/sqlite/controller.sql"], "a new migration changes the schema snapshot (npm run schema:snapshot)"),
+  kindRule(MIGRATION, ["src/interfaces/factory-store.ts", "src/impl/store/sql/"], "a new table or column is read and written through the store interface and the SQL store"),
   kindRule(
     /^src\/api\/capabilities\/(?:[^/]+\.ts)?$/,
     ["src/api/index.ts", "web/src/api/generated.ts", "docs/api/openapi.json"],

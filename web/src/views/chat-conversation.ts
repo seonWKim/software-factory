@@ -5,6 +5,7 @@ import { t } from "../i18n/index.js";
 import { withoutContext } from "../../../src/shared/chat-context.js";
 import { reasonWords } from "./chat-card.js";
 import { type SentImage } from "./chat-images.js";
+import type { HeldWrite } from "./chat-held.js";
 import { withheldNote } from "./chat-parts.js";
 import type { SuggestionRow } from "./suggestions-row.js";
 
@@ -13,10 +14,11 @@ import type { SuggestionRow } from "./suggestions-row.js";
  * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
  * A `partial` reply is the text that had streamed when a send broke or ended without an answer; that send's error row sits beneath it.
  * A reply's `suggestions` are the rows its turn's suggestions.list read returned (chat.send's suggestions), drawn under it as a card.
+ * A reply's `held` are the writes its turn held for your Confirm (chat.send's held), each with how you answered it once you did.
  */
 export type Said =
   | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true }
-  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[] };
+  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; held?: HeldWrite[] };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -154,11 +156,11 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
         if (res.value.reason === "setup_missing" && note === undefined) fail(reasonWords(res.value.reason), true);
         else fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }));
       } else {
-        const { reply, suggestions } = res.value;
+        const { reply, suggestions, held } = res.value;
         const note = withheldNote(res.value.images_withheld);
         settle((c) => ({
           ...c, sessionId: res.value.session_id,
-          said: [...c.said, { id: id + 0.5, who: "chat", text: reply, ...(note !== undefined && { note }), ...(suggestions?.length && { suggestions }) }],
+          said: [...c.said, { id: id + 0.5, who: "chat", text: reply, ...(note !== undefined && { note }), ...(suggestions?.length && { suggestions }), ...(held?.length && { held }) }],
         }));
       }
     } catch {
@@ -214,5 +216,9 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
     void send(mine.text, mine.images ?? [], mine.id);
   };
 
-  return { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate };
+  /** Your answer to held write `id` under reply `reply`, kept on the reply so its buttons stay answered. */
+  const answerHeld = (reply: number, id: string, state: NonNullable<HeldWrite["state"]>) =>
+    update((c) => ({ ...c, said: c.said.map((m) => (m.id === reply && m.who === "chat" && m.held ? { ...m, held: m.held.map((h) => (h.id === id ? { ...h, state } : h)) } : m)) }));
+
+  return { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld };
 }

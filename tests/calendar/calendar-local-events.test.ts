@@ -9,7 +9,7 @@ import { HealthMonitor } from "../../src/ui/health.js";
 import { newCsrfToken } from "../../src/ui/settings-api.js";
 import { type ApiDeps, type UiRequest, respond } from "../../src/ui/server.js";
 import { newStore } from "../helpers/store.js";
-import type { UserId } from "../../src/core/types.js";
+import type { UserId } from "../../src/shared/types.js";
 
 // The owner's own events (design 02-tasks-calendar, local events): the add, edit and delete routes behind the
 // commands token, and GET /api/v1/calendar/events placing each event, its repeats expanded, on the local days asked,

@@ -11,7 +11,7 @@
 // `workers resume` does.
 
 import type { Logger } from "./core/log.js";
-import type { Timestamp } from "./core/types.js";
+import type { Timestamp } from "./shared/types.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 
 /** The claim pauses an owner may end. `model_stall_since` and `model_answered` are parts of `model_stall`. */

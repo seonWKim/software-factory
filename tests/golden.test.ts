@@ -1,12 +1,12 @@
-import { DEFAULT_MODEL_BY, parseModelBy } from "../src/core/model-choice.js";
+import { DEFAULT_MODEL_BY, parseModelBy } from "../src/shared/model-choice.js";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REVIEW_SCHEMA, TRIAGE_SCHEMA } from "../src/core/outputs.js";
-import type { Actor, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/core/types.js";
+import { REVIEW_SCHEMA, TRIAGE_SCHEMA } from "../src/shared/outputs.js";
+import type { Actor, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import {
@@ -38,10 +38,10 @@ import { triageReplayRunner } from "../src/controller/golden-gate/triage-replay.
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubClient } from "../src/impl/github/github-client.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { EgressChannel, EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SecretStore } from "../src/interfaces/secret-store.js";
+import type { SecretStore } from "../src/shared/secret-store.js";
 import type { Selection } from "../src/plugins.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

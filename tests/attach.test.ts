@@ -2,8 +2,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import command from "../src/cli/handlers/attach/attach.command.js";
-import { ATTACH_USAGE, type AttachCliDeps, MAX_IMAGE_BYTES, parseAttachArgs, runAttach } from "../src/core/attachments.js";
-import type { UserId } from "../src/core/types.js";
+import { ATTACH_USAGE, type AttachCliDeps, parseAttachArgs, runAttach } from "../src/core/attachments.js"; import { MAX_IMAGE_BYTES } from "../src/shared/attachments.js";
+import type { UserId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { issue, newStore, system } from "./helpers/store.js";
 

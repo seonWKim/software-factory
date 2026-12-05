@@ -28,7 +28,7 @@ import { TimeBasedTicks } from "../../src/shared/ticks/plugins/time-based/time-b
 import { JournalEngines } from "../../src/worker/engine/plugins/journal/journal-engine.js";
 import { NoTacitLedger } from "../../src/impl/tacit/no-tacit-ledger.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
-import type { Secret, SecretName, SecretStore } from "../../src/interfaces/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../../src/shared/secret-store.js";
 import { type Contexts, PLUGIN_ROOT, type PluginDescriptor, findPluginFiles, type PluginKind, createPlugin } from "../../src/plugins.js";
 import { TokenCredentials } from "../../src/impl/github/token-credentials.js";
 

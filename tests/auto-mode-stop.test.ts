@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { lastAutoStop, openAlarms } from "../src/ui/alarms.js";
 import { systemActions } from "../src/ui/system-actions.js";
-import type { ChildRestart } from "../src/interfaces/updater.js";
-import { RECURRING_FAILURE, type WorkerId } from "../src/core/types.js";
-import { AUTO_ACTOR } from "../src/core/policy.js";
+import type { ChildRestart } from "../src/shared/updater.js";
+import { RECURRING_FAILURE, type WorkerId } from "../src/shared/types.js";
+import { AUTO_ACTOR } from "../src/shared/policy.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { config } from "./helpers/fakes/config.js";
 import { ME, UI_CHANGE, autoFactory, git, stopped, uiAfterMerge } from "./helpers/classifier.js";
 

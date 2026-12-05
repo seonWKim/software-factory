@@ -1,5 +1,5 @@
 // Identity's public types (RFC 0015 §6.2, §8 "Passports"). Names follow the command path's AuthProvider
-// (src/interfaces/auth-provider.ts).
+// (src/shared/auth-provider.ts).
 
 /** Who vouched for the principal at the edge. `service`: a factory process acting as itself. */
 export type Provider = "local" | "github" | "slack" | "oidc" | "service";

@@ -8,7 +8,7 @@
 // file imports outside src/api/ only as types or inside callWrite (a dynamic import), and a declaration file imports code outside src/api/ inside its run
 // (a dynamic import), so the script never loads a handler.
 
-import type { UserId } from "../core/types.js";
+import type { UserId } from "../shared/types.js";
 import type { ApiResult } from "../ui/api.js";
 import type { ServerDeps } from "../ui/server.js";
 import type { Withholder } from "../ui/withhold.js";

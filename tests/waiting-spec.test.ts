@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Run, WorkItem } from "../src/core/types.js";
+import type { Run, WorkItem } from "../src/shared/types.js";
 import { waitingSpec } from "../src/ui/commands.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 

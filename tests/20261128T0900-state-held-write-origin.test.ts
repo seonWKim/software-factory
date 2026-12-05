@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/state/migrations/20261128T0900-state-held-write-origin.migration.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
 
 // The held write's origin (design 08-permissions, phase 4): controller_held_writes gains a nullable `write_origin`,

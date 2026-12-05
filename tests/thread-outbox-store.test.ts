@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SourceRef, UserId, WorkItemId } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
