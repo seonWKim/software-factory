@@ -9,6 +9,7 @@ import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-pro
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -42,27 +43,29 @@ class NoSandbox extends FakeSandbox {
 }
 
 /** Fails a triage run of a new item `n` with `code` and `detail`; stores `transcript` for it when given. */
-async function failRun(store: FactoryStore, storage: MemoryStorage, n: number, code: string, detail: string, transcript?: string): Promise<RunId> {
+async function failRun(
+  store: FactoryStore, clock: FakeClock, storage: MemoryStorage, n: number, code: string, detail: string, transcript?: string,
+): Promise<RunId> {
   const { item } = await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["triage"]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail, infra: false });
   if (transcript !== undefined) await storage.put(`transcripts/${item.id}/${run.id}.json`, new TextEncoder().encode(transcript));
   return run.id;
 }
 
 /** Fails another triage run (idempotency key `key`) on the item of run `of` with `code`, as failRun's runs. */
-async function failAgain(store: FactoryStore, of: RunId, code: string, key: string): Promise<RunId> {
+async function failAgain(store: FactoryStore, clock: FakeClock, of: RunId, code: string, key: string): Promise<RunId> {
   const { run: queued } = await store.enqueueRun({ work_item_id: (await store.getRun(of))!.work_item_id, kind: "triage", idempotency_key: key });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["triage"]))!;
   expect(run.id).toBe(queued.id);
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail: "same detail", infra: false });
   return run.id;
 }
 
 /** A green merge-check run of a new item `n` whose one rerun passed `flaky` (design §4): its outcome names them. */
-async function flakyMergeCheck(store: FactoryStore, n: number, flaky: string[]): Promise<RunId> {
+async function flakyMergeCheck(store: FactoryStore, clock: FakeClock, n: number, flaky: string[]): Promise<RunId> {
   await store.createWorkItem(issue(n), system, { enqueue: { kind: "merge-check", idempotency_key: `m${n}` } });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["merge-check"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["merge-check"]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "", data: { result: "green", flaky_tests: flaky } });
   return run.id;
 }
@@ -85,21 +88,21 @@ async function world(
     ids.push([]);
     for (let i = 0; i < size; i++) {
       clock.advance(1_000);
-      ids[g]!.push(await failRun(store, storage, ++n, `code_${g}`, "same detail", transcripts(g, i)));
+      ids[g]!.push(await failRun(store, clock, storage, ++n, `code_${g}`, "same detail", transcripts(g, i)));
     }
   }
   for (const [g, count] of more.entries()) {
     for (let i = 0; i < count; i++) {
       clock.advance(1_000);
-      ids[g]!.push(await failAgain(store, ids[g]![0]!, `code_${g}`, `again${g}-${i}`));
+      ids[g]!.push(await failAgain(store, clock, ids[g]![0]!, `code_${g}`, `again${g}-${i}`));
     }
   }
   clock.advance(1_000);
-  const pattern = await failRun(store, storage, ++n, "lonely", "only once", "once");
+  const pattern = await failRun(store, clock, storage, ++n, "lonely", "only once", "once");
   const checks: RunId[] = [];
   for (const names of flaky) {
     clock.advance(1_000);
-    checks.push(await flakyMergeCheck(store, ++n, names));
+    checks.push(await flakyMergeCheck(store, clock, ++n, names));
   }
   clock.set("2026-03-05T06:00:00.000Z");
   const { run } = await enqueueImprove({ store, clock }, PROJECT.key, "daily");
