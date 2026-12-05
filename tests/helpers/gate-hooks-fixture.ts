@@ -8,7 +8,7 @@ import type { RunKind } from "../../src/shared/types.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner } from "../../src/impl/runner/claude-code-runner.js";
 import { GATE_HOOKS_DIR, gateAnswerer } from "../../src/impl/runner/gate-hooks.js";
-import type { AgentRunResult, AgentRunSpec, GateHooks } from "../../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec, GateHooks } from "../../src/shared/agent-runner.js";
 import agentStopCheck from "../../src/worker/settings/agent-stop-check-ms.setting.js";
 import type { ExecOptions, ExecResult, Sandbox, SandboxHandle } from "../../src/shared/sandbox.js";
 import type { SecretName, SecretStore } from "../../src/shared/secret-store.js";

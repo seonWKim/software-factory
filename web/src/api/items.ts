@@ -138,7 +138,7 @@ export interface ItemRow {
   id: string;
   source: SourceRef;
   title: string | null;
-  /** The item's state on the pages: its level (src/ui/priority.ts levelOf over core/phase.ts phaseOf and its run), a key of src/shared/states.ts. */
+  /** The item's state on the pages: its level (src/ui/priority.ts levelOf over shared/phase.ts phaseOf and its run), a key of src/shared/states.ts. */
   item_phase: string;
   /** The state table's label for `item_phase`, for API readers; the pages draw it with StatusBadge from `item_phase`. */
   state_label?: string;

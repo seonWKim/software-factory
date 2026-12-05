@@ -4,7 +4,7 @@ import { ACTIVITY } from "../src/api/capabilities/activity.js";
 import { REGISTRY } from "../src/api/index.js";
 import { callWrite, registryWrites } from "../src/api/registry.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AutomationStep } from "../src/interfaces/step-browser.js";
+import type { AutomationStep } from "../src/shared/step-browser.js";
 import migration from "../src/state/migrations/20261205T1001-state-automation-pending-runs.migration.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
 import { TABLE_DOCS } from "../src/state/table-docs.js";

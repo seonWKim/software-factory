@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  SNOOZE_MS, type Routine, type RoutineInput, addRoutine, afterSlot, carrierSource, dailyCap, dueSlot, fingerprint, firstDue, overDailyCap,
-  overRunCap, queueRoutineRun, routineFindings, routineProblem,
-} from "../src/core/check-page.js";
+import { type RoutineInput, addRoutine, afterSlot, dailyCap, dueSlot, firstDue, overDailyCap, queueRoutineRun, routineProblem } from "../src/core/check-page.js"; import { SNOOZE_MS, carrierSource, fingerprint, overRunCap, routineFindings } from "../src/shared/check-page.js";
+import { type Routine } from "../src/shared/stores/routines.js";
 import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
@@ -16,7 +14,7 @@ import { config, silent } from "./helpers/fakes/config.js";
 import { newStore, w1 } from "./helpers/store.js";
 import type { Ctx } from "../src/controller/units/context.js";
 import { RoutinesUnit } from "../src/controller/units/routines/routines.unit.js";
-import type { AutomationPost } from "../src/interfaces/step-browser.js";
+import type { AutomationPost } from "../src/shared/step-browser.js";
 import { AUTOMATION_COMMAND, stepLine, stepsOfArgs } from "../src/shared/step-browser.js";
 
 // Routines (src/core/check-page.ts). The schedule and trigger math runs on times read from a FakeClock;

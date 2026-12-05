@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { NO_FILES_REFUSAL, RECHECK_PATHS_REFUSAL, parseComment, refusalText } from "../src/core/commands.js";
+import { NO_FILES_REFUSAL, RECHECK_PATHS_REFUSAL, parseComment, refusalText } from "../src/shared/commands.js";
 import { RECHECK_AFTER_MS } from "../src/controller/units/commands/premise-recheck.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import { runLocalCli } from "../src/core/local-cli.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import type { UserId, WorkItem } from "../src/shared/types.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, respond } from "../src/ui/server.js";

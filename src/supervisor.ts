@@ -127,20 +127,21 @@ export interface DrainChannel {
 }
 
 interface Loops {
-  controller: { run(signal: AbortSignal): Promise<void> };
+  /** `outbound`: the role the controller role builds, run on the same signal, so a drain stops it too (a test's stub may have none). */
+  controller: { run(signal: AbortSignal): Promise<void>; outbound?: { run(signal: AbortSignal): Promise<void> } };
   worker: { run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> };
 }
 
 const quiet: Logger = { info() {}, warn() {}, error() {} };
 
 /**
- * The supervised `dev` child. A drain stops the controller loop (and its stream listeners) at once, so it
- * starts no new pass beside the new child's controller; a pass already running finishes. The worker stops
+ * The supervised `dev` child. A drain stops the controller loop (and its stream listeners) and the outbound loop at
+ * once, so neither starts a new pass beside the new child's; a pass already running finishes. The worker stops
  * claiming and hands its running implement and review runs over through the pause path (design
  * 05-restart-pauses, 2026-12-05): back in the queue with their WIP and session, for the new child to resume.
  * Other in-flight runs finish (they run on their own lease signal); the new child's controller applies their
  * outcomes on its next pass. Then the drain is acknowledged. `stop` (SIGINT/SIGTERM) is the
- * hard stop of both loops.
+ * hard stop of every loop.
  */
 export async function runDevChild(app: Loops, channel: DrainChannel, stop: AbortSignal, log: Logger = quiet): Promise<"drained" | "stopped"> {
   const drain = new AbortController();
@@ -150,7 +151,7 @@ export async function runDevChild(app: Loops, channel: DrainChannel, stop: Abort
   const controller = app.controller.run(signal).then(() => {
     if (drain.signal.aborted && !stop.aborted) log.info("controller stopped on drain: the new child handles outcomes");
   });
-  await Promise.all([worker, controller]);
+  await Promise.all([worker, controller, app.controller.outbound?.run(signal)]);
   if (stop.aborted || !drain.signal.aborted) return "stopped";
   await channel.acknowledge();
   return "drained";

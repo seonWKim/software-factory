@@ -2,7 +2,7 @@ import { commentEvent } from "./comment-event.js";
 import type { SourceRef } from "../shared/types.js";
 import { localIdentity } from "./local-cli.js";
 import type { CliCommand, NewCliCommand } from "../interfaces/factory-store.js";
-import type { SourceEvent } from "../interfaces/source-adapter.js";
+import type { SourceEvent } from "../shared/source-adapter.js";
 
 /**
  * The command inbox's reader (issue #282; design 05-sources "Thread first"). A CLI command (`args.item` the work

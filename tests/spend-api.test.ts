@@ -151,6 +151,33 @@ describe("GET /api/v1/spend", () => {
     expect(JSON.stringify(await store.listRunsFinishedWithin(24 * HOUR))).toBe(before);
   });
 
+  it("lists the items one page at a time by cost: 20 by default with the total, and the next offset continues", async () => {
+    const { d, store, clock } = await setup();
+    clock.advance(HOUR);
+    // 25 items, item k costing k dollars: by cost the order is 25, 24, ... 1.
+    const ids: string[] = [];
+    for (let k = 1; k <= 25; k++) ids.unshift((await run(store, succeeded(k, k))).id);
+    const first = (await get(d, "/api/v1/spend")).body!;
+    expect(first.items_total).toBe(25);
+    expect(first.items.map((x: any) => x.work_item_id)).toEqual(ids.slice(0, 20));
+    expect(first).toMatchObject({ limit: 20, offset: 0, next_offset: 20 });
+    // The totals still cover every item, not just the page.
+    expect(first.total.runs).toBe(25);
+    const second = (await get(d, `/api/v1/spend?offset=${first.next_offset}`)).body!;
+    expect(second.items.map((x: any) => x.work_item_id)).toEqual(ids.slice(20));
+    expect(second).toMatchObject({ items_total: 25, offset: 20, next_offset: null });
+    const small = (await get(d, "/api/v1/spend?limit=10&offset=10")).body!;
+    expect(small.items.map((x: any) => x.work_item_id)).toEqual(ids.slice(10, 20));
+    expect(small.next_offset).toBe(20);
+  });
+
+  it("answers 400 for a bad limit or offset", async () => {
+    const { d } = await setup();
+    for (const q of ["limit=0", "limit=201", "limit=ten", "offset=-1", "offset=1.5"]) {
+      expect((await get(d, `/api/v1/spend?${q}`)).status, q).toBe(400);
+    }
+  });
+
   it("passes item titles through the Withholder", async () => {
     const { d, store, clock } = await setup();
     clock.advance(HOUR);

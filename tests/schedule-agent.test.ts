@@ -7,14 +7,15 @@ import { agentAction } from "../src/controller/units/schedule/plugins/agent/agen
 import { buildAction } from "../src/controller/units/schedule/plugins/build/build-action.js";
 import { feedbackAction } from "../src/controller/units/schedule/plugins/feedback/feedback-action.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
-import { type AddScheduleInput, type ScheduleActionSpec, addSchedule } from "../src/core/schedule.js";
+import { type AddScheduleInput, addSchedule } from "../src/core/schedule.js";
+import { type ScheduleActionSpec } from "../src/shared/stores/schedule.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { RoutedScheduleAction, SCHEDULE_AGENT_TOOLS } from "../src/impl/schedule-action/routed-action.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import { READ_TOOLS, WRITE_TOOLS } from "../src/worker/index.js";
 import { silent } from "./helpers/fakes/config.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";

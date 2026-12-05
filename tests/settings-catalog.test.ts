@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  APPROVE_MERGE_KEYS,
-  GATE_SETTABLE_KEYS,
-  OWNER_KEYS,
-  PROJECT_SETTABLE_KEYS,
-  PR_ONLY_KEYS,
-  SETTABLE_DEFAULTS,
-  SETTABLE_KEYS,
-  WORKER_KINDS,
-  keyRefusal,
-  loosening,
-} from "../src/core/settings.js";
+import { APPROVE_MERGE_KEYS, OWNER_KEYS, PR_ONLY_KEYS, SETTABLE_DEFAULTS, WORKER_KINDS, keyRefusal } from "../src/core/settings.js"; import { GATE_SETTABLE_KEYS, PROJECT_SETTABLE_KEYS, SETTABLE_KEYS } from "../src/shared/settings-keys.js"; import { loosening } from "../src/shared/project-settings.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
 import { TASKS_ADD_KEYS } from "../src/runtime/settings/tasks-add-key.setting.js";
 import { loosens } from "../src/shared/setting.js";

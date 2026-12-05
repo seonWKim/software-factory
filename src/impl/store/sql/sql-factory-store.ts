@@ -7,76 +7,20 @@ import type {
   WorkItem, WorkItemId, WorkItemPatch, ClaimPauseName, RunResume, WorkerId, WorkerPause,
 } from "../../../shared/types.js";
 import { RECURRING_FAILURE, outcomeTokens } from "../../../shared/types.js";
-import {
-  type CoordinationSettings, type DependencyLink, type Holder,
-  DEFAULT_COORDINATION,
-  aheadOf,
-  claimDecision,
-  conflictWindowStart,
-  holdOutcome,
-  holdsOn,
-  sessionHold, shortRef,
-} from "../../../core/coordination.js";
+import { DEFAULT_COORDINATION, aheadOf, claimDecision, conflictWindowStart, holdOutcome, holdsOn, sessionHold } from "../../../core/coordination.js"; import { shortRef } from "../../../shared/stores/coordination.js";
+import { type CoordinationSettings, type DependencyLink } from "../../../shared/stores/coordination.js";
 import {
   GITHUB_RATE_LIMIT, IMPLEMENT_KINDS, INTERACTIVE, MODEL_ANSWERED, MODEL_STALL, NETWORK, NETWORK_ANSWERED, PROBE_PAUSES, type ProbePause,
   SESSION_LOST, TAKEOVER_OUTCOME, failureClass, probePauseOf,
 } from "../../../shared/policy.js";
-import { assertProjectKey } from "../../../core/project.js";
-import type { StatsRecord } from "../../../core/stats.js";
-import type { LinkedAccount } from "../../../interfaces/auth-provider.js";
+import { assertProjectKey } from "../../../shared/project.js";
+import type { StatsRecord } from "../../../shared/stores/stats.js";
+import type { LinkedAccount } from "../../../shared/auth-provider.js";
 import type { Clock } from "../../../interfaces/clock.js";
-import type {
-  AbandonedAttempt,
-  AnswerBudgetCheckpointInput,
-  ApproveClaimHoldInput,
-  RunIntent,
-  BudgetCheckpointResult,
-  ClaimInput,
-  FactoryStore,
-  LeaseResult,
-  ListenerLease,
-  ForgeBudget,
-  SyncFence,
-  SyncLease,
-  SyncLeaseResult,
-  LabelTarget,
-  NewMergeCheck,
-  NewPostedComment,
-  PostedComment,
-  ListenerLeaseResult,
-  NewAppCommandRequest,
-  NewCliCommand,
-  NewAlert,
-  NewFiledPattern,
-  NewImproveReport,
-  NewInboxEvent,
-  NewItemMessage,
-  NewRun,
-  NewSignal,
-  NewStandingProposal,
-  NewStandingRule,
-  NewUnreviewedMerge,
-  NewWorkItem,
-  OpenBudgetCheckpointInput,
-  RecordConflictsInput,
-  RecordPrHeadInput,
-  RecordVerdictInput,
-  RecordVerdictResult,
-  OwnerDecision,
-  ResetSettingInput,
-  SchemaVersion,
-  SessionUpdate,
-  SetSettingInput,
-  StartSessionInput,
-  StartSessionResult,
-  TablePageInput,
-  TransitionInput,
-  TransitionResult,
-  NewActivityEvent, NewFlowStep, NewPendingRun, PendingRunEnd, PendingRunStep,
-  WorkItemFilter,
-  WorkerProcessReport,
-} from "../../../interfaces/factory-store.js";
-import { EXTRA_SLOT_KINDS } from "../../../interfaces/factory-store.js";
+import type { AbandonedAttempt, AnswerBudgetCheckpointInput, ApproveClaimHoldInput, RunIntent, BudgetCheckpointResult, ClaimInput, FactoryStore, LeaseResult, ListenerLease, ForgeBudget, SyncFence, SyncLease, SyncLeaseResult, LabelTarget, NewMergeCheck, NewPostedComment, ListenerLeaseResult, NewAppCommandRequest, NewCliCommand, NewAlert, NewFiledPattern, NewImproveReport, NewInboxEvent, NewItemMessage, NewRun, NewSignal, NewStandingProposal, NewStandingRule, NewUnreviewedMerge, NewWorkItem, OpenBudgetCheckpointInput, RecordConflictsInput, RecordPrHeadInput, RecordVerdictInput, RecordVerdictResult, OwnerDecision, SchemaVersion, SessionUpdate, SetSettingInput, StartSessionInput, StartSessionResult, TablePageInput, TransitionInput, TransitionResult, NewActivityEvent, NewFlowStep, NewPendingRun, PendingRunEnd, PendingRunStep, WorkItemFilter, WorkerProcessReport } from "../../../interfaces/factory-store.js";
+import type { PostedComment } from "../../../shared/stores/posted-comments.js";
+import type { ResetSettingInput } from "../../../shared/stores/learned-settings.js";
+import type { RunRequestKey, RunRequestPlan } from "../../../interfaces/factory-store.js";
 import { type ChildRestart, migrationPendingError } from "../../../shared/updater.js";
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { countLegacyProjectRows, legacyRowsMessage } from "../project-keys.js";
@@ -92,7 +36,7 @@ import * as proposals from "./command-proposals.js";
 import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import { readPermissionMode } from "../../../core/authorize.js";
 import { SqlRoutineStore } from "./routines.js";
 import { claimLock, endReservations, liveReservations, reservationOf } from "./reservations.js";
-import { type CoordContext, claimDecisionsOf, claimOrder, claimOrderSql, implementTimes, releaseHolder, writeClaimDecision } from "./claim-coordination.js";
+import { type CoordContext, claimOrderSql, coordinationContext, releaseHolder, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
 import * as notices from "./notices.js";
 import * as alerts from "./alerts.js";
 import * as noticeMessages from "./notice-messages.js";
@@ -112,7 +56,7 @@ import * as events_ from "./activity-events.js"; import * as flowSteps from "./f
 import * as sync from "./github-sync.js";
 import * as health from "./worker-health.js";
 import * as local from "./local-items.js";
-import * as tables from "./tables.js"; import * as suggestions from "./suggestions.js";
+import * as tables from "./tables.js"; import * as suggestions from "./suggestions.js"; import * as batch from "./item-batch-reads.js";
 
 /**
  * FactoryStore over a SqlDriver (SQLite; `db` is public for components owning tables). Every write is one driver transaction. Correctness
@@ -377,12 +321,12 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   listStateChangesSince(q: Parameters<FactoryStore["listStateChangesSince"]>[0]): Promise<StateChange[]> { return signals.listStateChangesSince(this.db, q); }
   listVerdictsSince(since: Timestamp | null): Promise<Verdict[]> { return signals.listVerdictsSince(this.db, since); }
   listRunsFinishedSince(q: Parameters<FactoryStore["listRunsFinishedSince"]>[0]): Promise<Run[]> { return signals.listRunsFinishedSince(this.db, q); }
-  listMergeEvaluations(since: Parameters<FactoryStore["listMergeEvaluations"]>[0]) { return evaluations.listMergeEvaluations(this.db, since !== null && typeof since === "object" ? this.after(-since.within_ms) : since); }
+  listRunsOfItems(ids: readonly WorkItemId[]) { return batch.listRunsOfItems(this.db, ids); } listStateChangesOfItems(ids: readonly WorkItemId[]) { return batch.listStateChangesOfItems(this.db, ids); } listMergeEvaluations(since: Parameters<FactoryStore["listMergeEvaluations"]>[0]) { return evaluations.listMergeEvaluations(this.db, since !== null && typeof since === "object" ? this.after(-since.within_ms) : since); }
   // Command proposals (design 04-gate-commands, issue #584): command-proposals.ts
   recordCommandProposals(rows: Parameters<FactoryStore["recordCommandProposals"]>[0]) { return proposals.recordCommandProposals(this.db, rows, this.now()); }
   listCommandProposals(proposal_id: string) { return proposals.listCommandProposals(this.db, proposal_id); }
   answerCommandProposal(a: Parameters<FactoryStore["answerCommandProposal"]>[0]) { return proposals.answerCommandProposal(this.db, a, this.now()); }
-  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId) { return slots.releaseTestSlot(this.db, holder); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, computer-runs.ts
+  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId) { return slots.releaseTestSlot(this.db, holder); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } activeComputerRun() { return computerRuns.activeComputerRun(this.db, this.time); } appendComputerGoalStep(s: Parameters<FactoryStore["appendComputerGoalStep"]>[0]) { return computerRuns.appendComputerGoalStep(this.db, this.time, s); } listComputerGoalSteps(run_id: string) { return computerRuns.listComputerGoalSteps(this.db, run_id); } getComputerGoalStepScreenshot(run_id: string, step: number) { return computerRuns.getComputerGoalStepScreenshot(this.db, run_id, step); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, computer-runs.ts
   // Plain tasks (design 02-tasks, issue #606): tasks.ts
   addTask(t: Parameters<FactoryStore["addTask"]>[0]) { return tasks.addTask(this.db, t, this.clock.now()); }
   listTasks(limit: number) { return tasks.listTasks(this.db, limit); } listDoneTasks(w: Parameters<FactoryStore["listDoneTasks"]>[0]) { return tasks.listDoneTasks(this.db, w); }
@@ -510,93 +454,114 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     // An interactive run is a person's session, never a worker's (design §5, 2026-11-01).
     const kinds = input.kinds.filter((k) => k !== INTERACTIVE);
     if (kinds.length === 0) return null;
-    const { seq } = this.db.dialect;
-    const writeKinds = placeholders(IMPLEMENT_KINDS.length);
     return this.db.transaction(async (tx) => {
       await claimLock(tx); // first: the same-item check below runs one claimer at a time
       const now = this.now();
-      const reserved = await liveReservations(tx, now); // a waiting session's NEW item: its runs stay queued (05-interactive-sessions)
-      // A usage or rate limit pauses every claim, for every item, on every replica; a forge 401/403 pauses the
-      // implement-type claims only, and so does a failed push_access or pr_api preflight check; a GitHub rate
-      // limit pauses implement-type and review claims (design §5 Restarts). All are rows of claim_pauses, read
-      // under the lock.
-      const pauseNames = [RATE_LIMIT_PAUSE, FORGE_AUTH_PAUSE, PREFLIGHT_ACCESS_PAUSE, GITHUB_RATE_LIMIT, MODEL_STALL, MODEL_ANSWERED, NETWORK, NETWORK_ANSWERED];
-      const pauseRows = await tx.all(`SELECT name, resume_at FROM worker_claim_pauses WHERE name IN (${placeholders(pauseNames.length)})`, pauseNames);
-      const pauses = new Map(pauseRows.map((r) => [r.name as string, r.resume_at as string]));
-      const active = (name: ClaimPauseName) => (pauses.get(name) ?? "") > now;
-      if (active(RATE_LIMIT_PAUSE)) return null;
-      // A stall or a dead network pauses every claim until a probe passes, not until a time (design §5 Restarts).
-      const probing = (p: ProbePause) => probeInEffect(pauses.get(p), pauses.get(PROBE_PAUSES[p].answered));
-      if (probing(MODEL_STALL) || probing(NETWORK)) return null;
-      // `workers pause`: this loop's own row or the all-flag stops its claims (design §5 Pause), read under the lock.
-      const [workerPaused] = await tx.all("SELECT worker_id FROM worker_pauses WHERE worker_id IN (?, ?)", [input.worker_id, ALL_WORKERS]);
-      if (workerPaused) return null;
-      const forgePaused = active(FORGE_AUTH_PAUSE) || active(PREFLIGHT_ACCESS_PAUSE);
-      const githubPaused = active(GITHUB_RATE_LIMIT);
-
-      // Items with an implement-type run in progress (architecture §4, one branch writer per item). Items whose
-      // allowed_paths overlap do run side by side; their conflicts are resolved at merge.
-      const writing = await tx.all(`SELECT work_item_id FROM worker_runs WHERE status = 'running' AND kind IN (${writeKinds})`, [...IMPLEMENT_KINDS]);
-      const busy = new Set(writing.map((r) => r.work_item_id as string));
-      // Open sessions (design §5, 2026-11-01): an implement-type run waits while its item has one, or while its cost against one reaches max_cost (sessionHold, 2026-11-21).
-      const sessions = await this.runningItems(tx, [INTERACTIVE]), sc = input.coordination ?? DEFAULT_COORDINATION;
-      const overlapsSession = async (itemId: string): Promise<boolean> => {
-        if (sessions.length === 0 || sessions.some((x) => x.item.id === itemId)) return sessions.length > 0;
-        const it = await this.selectItem(tx, itemId as WorkItemId);
-        return it !== null && sessionHold(it, sessions, await this.projectConflicts(tx, it.project, sc), sc) !== null;
-      };
-
-      // Queued runs in claim order (claimOrderSql, design §5 Coordination). not_before: a retry waits out its backoff, whichever worker looks; a held item's (05-alarms) waits for its release.
-      const order = claimOrderSql(seq);
-      const queued = await tx.all(
-        `SELECT r.id, r.kind, r.work_item_id FROM worker_runs r
-         WHERE r.status = 'queued' AND r.kind IN (${placeholders(kinds.length)})
-           AND (r.not_before IS NULL OR r.not_before <= ?) AND NOT EXISTS (SELECT 1 FROM controller_work_items w WHERE w.id = r.work_item_id AND w.blocked_reason = ?)
-         ORDER BY ${order.sql}`,
-        [...kinds, now, RECURRING_FAILURE, ...order.params],
-      );
-      // Coordination (design §5, 2026-11-03): read once, only when an implement run is a candidate.
-      const settings = input.coordination ?? DEFAULT_COORDINATION;
-      const coord = queued.some((q) => q.kind === "implement") ? await this.coordinationContext(tx, queued, busy, settings) : null;
-      const fits = input.workers ? await this.slotCheck(tx, input.workers) : () => true; // the cap: every kind waits at `workers`, a merge check gets one slot beyond
-      for (const next of queued) {
-        if (!fits(next.kind as RunKind) || reserved.has(next.work_item_id as string)) continue;
-        // An implement-type run waits while its own item has one running, or while the forge refuses the
-        // credentials; it stays queued. Triage and review never wait.
-        const writer = (IMPLEMENT_KINDS as readonly string[]).includes(next.kind as string);
-        if (writer && (forgePaused || busy.has(next.work_item_id as string))) continue;
-        // A GitHub rate limit holds every kind that calls GitHub on its way (implement, update, review) until the
-        // reset; triage and resolve still claim.
-        if (githubPaused && (writer || next.kind === "review")) continue;
-        if (writer && (await overlapsSession(next.work_item_id as string))) continue;
-        // An implement run also waits for its dependencies and, before its PR exists, while its cost is too high.
-        if (next.kind === "implement" && coord && !(await this.coordinate(tx, next.id as RunId, next.work_item_id as WorkItemId, coord, settings))) {
-          continue;
-        }
+      const count = input.workers?.count, running = count === undefined ? 0 : await this.runningCount(tx); // the cap: every kind waits at `workers`, a merge check gets one slot beyond
+      const admit = (kind: RunKind) => count === undefined || requests.fitsSlot(running, count, kind);
+      let claimed: Run | null = null;
+      await this.startable(tx, now, { kinds, worker_id: input.worker_id, coordination: input.coordination ?? DEFAULT_COORDINATION, record: true, admit }, async (next) => {
         const id = next.id as RunId;
         // A paused run's resume adds nothing to attempt (design §5 Pause): it was not a new try.
-        const claimed = await tx.run(
+        const n = await tx.run(
           `UPDATE worker_runs SET status = 'running', attempt = attempt + CASE WHEN paused_at IS NULL THEN 1 ELSE 0 END,
              lease_owner = ?, lease_token = lease_token + 1, lease_expires_at = ?, started_at = ?, updated_at = ?,
              paused_at = NULL, paused_by = NULL
            WHERE id = ? AND status = 'queued'`,
           [input.worker_id, this.after(input.lease_ms), now, now, id],
         );
-        if (claimed === 1) {
-          const run = (await this.selectRun(tx, id))!;
-          await this.openAttempt(tx, run, now);
-          return run;
-        }
-      }
-      return null;
+        if (n !== 1) return false;
+        claimed = (await this.selectRun(tx, id))!;
+        await this.openAttempt(tx, claimed, now);
+        return true;
+      });
+      return claimed;
     });
   }
 
-  /** The slot cap (design §5): which kinds fit, by every process's running runs (not interactive) under the claim lock. */
-  private async slotCheck(tx: SqlExecutor, { count }: NonNullable<ClaimInput["workers"]>): Promise<(kind: RunKind) => boolean> {
-    const running = (await tx.all(`SELECT kind FROM worker_runs WHERE status = 'running' AND kind <> 'interactive'`, [])).map((r) => r.kind as RunKind);
-    return (kind) => running.length < count || (count > 0 && running.length === count && EXTRA_SLOT_KINDS.includes(kind));
+  /**
+   * The start decision (design 05-dependencies), the one rule claimRun and the run scheduler share: the queued runs
+   * of `kinds` that may start at `now`, in claim order, each handed to `take` until it returns true. `admit` is the
+   * caller's cap, checked first; `record`: write the claim decisions the cost rule makes (claimRun) or none (the scheduler).
+   */
+  private async startable(tx: SqlExecutor, now: Timestamp, s: StartInput, take: (run: Row) => Promise<boolean>): Promise<void> {
+    const reserved = await liveReservations(tx, now); // a waiting session's NEW item: its runs stay queued (05-interactive-sessions)
+    // A usage or rate limit pauses every claim, for every item, on every replica; a forge 401/403 pauses the
+    // implement-type claims only, and so does a failed push_access or pr_api preflight check; a GitHub rate
+    // limit pauses implement-type and review claims (design §5 Restarts). All are rows of claim_pauses.
+    const pauseNames = [RATE_LIMIT_PAUSE, FORGE_AUTH_PAUSE, PREFLIGHT_ACCESS_PAUSE, GITHUB_RATE_LIMIT, MODEL_STALL, MODEL_ANSWERED, NETWORK, NETWORK_ANSWERED];
+    const pauseRows = await tx.all(`SELECT name, resume_at FROM worker_claim_pauses WHERE name IN (${placeholders(pauseNames.length)})`, pauseNames);
+    const pauses = new Map(pauseRows.map((r) => [r.name as string, r.resume_at as string]));
+    const active = (name: ClaimPauseName) => (pauses.get(name) ?? "") > now;
+    if (active(RATE_LIMIT_PAUSE)) return;
+    // A stall or a dead network pauses every claim until a probe passes, not until a time (design §5 Restarts).
+    const probing = (p: ProbePause) => probeInEffect(pauses.get(p), pauses.get(PROBE_PAUSES[p].answered));
+    if (probing(MODEL_STALL) || probing(NETWORK)) return;
+    // `workers pause`: this loop's own row or the all-flag stops its claims (design §5 Pause); the scheduler has no row of its own.
+    const [workerPaused] = await tx.all("SELECT worker_id FROM worker_pauses WHERE worker_id IN (?, ?)", [s.worker_id ?? ALL_WORKERS, ALL_WORKERS]);
+    if (workerPaused) return;
+    const forgePaused = active(FORGE_AUTH_PAUSE) || active(PREFLIGHT_ACCESS_PAUSE);
+    const githubPaused = active(GITHUB_RATE_LIMIT);
+
+    // Items with an implement-type run in progress (architecture §4, one branch writer per item). Items whose
+    // allowed_paths overlap do run side by side; their conflicts are resolved at merge.
+    const writing = await tx.all(`SELECT work_item_id FROM worker_runs WHERE status = 'running' AND kind IN (${placeholders(IMPLEMENT_KINDS.length)})`, [...IMPLEMENT_KINDS]);
+    const busy = new Set(writing.map((r) => r.work_item_id as string));
+    // Open sessions (design §5, 2026-11-01): an implement-type run waits while its item has one, or while its cost against one reaches max_cost (sessionHold, 2026-11-21).
+    const sessions = await this.runningItems(tx, [INTERACTIVE]), settings = s.coordination;
+    const overlapsSession = async (itemId: string): Promise<boolean> => {
+      if (sessions.length === 0 || sessions.some((x) => x.item.id === itemId)) return sessions.length > 0;
+      const it = await this.selectItem(tx, itemId as WorkItemId);
+      return it !== null && sessionHold(it, sessions, await this.projectConflicts(tx, it.project, settings), settings) !== null;
+    };
+
+    // Queued runs in claim order (claimOrderSql, design §5 Coordination). not_before: a retry waits out its backoff, whichever worker looks; a held item's (05-alarms) waits for its release.
+    const order = claimOrderSql(this.db.dialect.seq);
+    const queued = await tx.all(
+      `SELECT r.* FROM worker_runs r
+       WHERE r.status = 'queued' AND ${s.kinds ? `r.kind IN (${placeholders(s.kinds.length)})` : "r.kind <> ?"}
+         AND (r.not_before IS NULL OR r.not_before <= ?) AND NOT EXISTS (SELECT 1 FROM controller_work_items w WHERE w.id = r.work_item_id AND w.blocked_reason = ?)
+       ORDER BY ${order.sql}`,
+      [...(s.kinds ?? [INTERACTIVE]), now, RECURRING_FAILURE, ...order.params],
+    );
+    // Coordination (design §5, 2026-11-03): read once, only when an implement run is a candidate.
+    const since = conflictWindowStart(this.clock.now(), settings);
+    const coord = queued.some((q) => q.kind === "implement") ? await coordinationContext(tx, queued, busy, (p) => this.conflictsByProject(tx, p, since)) : null;
+    for (const next of queued) {
+      if (!s.admit(next.kind as RunKind) || reserved.has(next.work_item_id as string)) continue;
+      // An implement-type run waits while its own item has one running, or while the forge refuses the
+      // credentials; it stays queued. Triage and review never wait.
+      const writer = (IMPLEMENT_KINDS as readonly string[]).includes(next.kind as string);
+      if (writer && (forgePaused || busy.has(next.work_item_id as string))) continue;
+      // A GitHub rate limit holds every kind that calls GitHub on its way (implement, update, review) until the
+      // reset; triage and resolve still claim.
+      if (githubPaused && (writer || next.kind === "review")) continue;
+      if (writer && (await overlapsSession(next.work_item_id as string))) continue;
+      // An implement run also waits for its dependencies and, before its PR exists, while its cost is too high.
+      if (next.kind === "implement" && coord && !(await this.coordinate(tx, next.id as RunId, next.work_item_id as WorkItemId, coord, settings, s.record))) {
+        continue;
+      }
+      if (await take(next)) return;
+    }
   }
+
+  /** The slot cap's count (design §5): every process's running runs, not interactive. */
+  private async runningCount(tx: SqlExecutor): Promise<number> {
+    return Number((await tx.all(`SELECT COUNT(*) AS n FROM worker_runs WHERE status = 'running' AND kind <> 'interactive'`))[0]!.n);
+  }
+
+  async planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan> {
+    return this.db.transaction(async (tx) => {
+      const startable: Run[] = [];
+      const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, record: false, admit: () => true };
+      await this.startable(tx, this.now(), s, async (r) => {
+        startable.push(rowToRun(r));
+        return false;
+      });
+      return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers);
+    });
+  }
+  recordRunRequest(r: RunRequestKey) { return requests.recordRunRequest(this.db, r, this.now()); } withdrawRunRequest(r: RunRequestKey) { return requests.withdrawRunRequest(this.db, r, this.now()); } // run-requests.ts
 
   async listQueuedInClaimOrder(limit: number): Promise<Run[]> {
     const order = claimOrderSql(this.db.dialect.seq);
@@ -613,61 +578,6 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   }
 
   /**
-   * What the claim needs for coordination, read under the claim lock: the queued implement runs' items, the
-   * items with an implement-type run running, every open PR's item, the queued items' dependency edges (with
-   * the state of the work item each points to), recorded conflicts and the stored claim decisions.
-   */
-  private async coordinationContext(tx: SqlExecutor, queued: Row[], busy: ReadonlySet<string>, s: CoordinationSettings): Promise<CoordContext> {
-    const runs = queued.filter((q) => q.kind === "implement");
-    const ids = [...new Set([...runs.map((q) => q.work_item_id as string), ...busy])];
-    const items = new Map<string, WorkItem>();
-    for (const r of await tx.all(`SELECT * FROM controller_work_items WHERE id IN (${placeholders(ids.length)})`, ids)) {
-      items.set(r.id as string, rowToWorkItem(r));
-    }
-    const openPrs = (await tx.all(`SELECT * FROM controller_work_items WHERE change_ref IS NOT NULL AND stage <> 'CLOSED'`)).map(rowToWorkItem);
-    for (const it of openPrs) items.set(it.id, it);
-    const queuedIds = [...new Set(runs.map((q) => q.work_item_id as string))];
-    const edges = await tx.all(
-      `SELECT e.work_item_id, e.state, w.stage, w.close_reason, w.merge_sha FROM controller_dependency_edges e
-       LEFT JOIN controller_work_items w ON w.source_type = 'github_issue' AND w.source_id = e.depends_on
-       WHERE e.work_item_id IN (${placeholders(queuedIds.length)})`,
-      queuedIds,
-    );
-    const unmet = new Set<string>();
-    for (const e of edges) {
-      const merged = e.state === "merged" || (e.stage === "CLOSED" && e.close_reason === "completed" && e.merge_sha !== null);
-      if (!merged) unmet.add(e.work_item_id as string);
-    }
-    const conflicts = await this.conflictsByProject(tx, [...new Set([...items.values()].map((it) => it.project))], conflictWindowStart(this.clock.now(), s));
-    const runIds = runs.map((q) => q.id as string);
-    const { decisions, released } = await claimDecisionsOf(tx, runIds);
-    const depHeld = (id: string) => unmet.has(id) || items.get(id)?.blocked_on === "dependency";
-    const times = await implementTimes(tx, [...items.keys()]);
-    // Holders: running items, open PRs, then other claimable queued implement runs of items with no PR.
-    const holders: Holder[] = [];
-    const ref = (it: WorkItem, self: string) => (it.change_ref !== null ? `#${it.change_ref}` : shortRef(it.source.id, self));
-    const holderOf = (it: WorkItem, kind: Holder["kind"]): Holder => ({
-      work_item_id: it.id,
-      project: it.project,
-      ref: ref(it, it.source.id),
-      kind,
-      files: it.pr_files ?? (it.change_ref === null ? it.files_to_change : null) ?? it.allowed_paths,
-      fallback: kind === "pr" && it.pr_files === null,
-      ...(kind === "waiting" ? {} : { queued: times.get(it.id)?.queued ?? null, started: times.get(it.id)?.started ?? null }),
-    });
-    for (const id of busy) {
-      const it = items.get(id);
-      if (it) holders.push(holderOf(it, "running"));
-    }
-    for (const it of openPrs) if (!busy.has(it.id)) holders.push(holderOf(it, "pr"));
-    for (const id of queuedIds) {
-      const it = items.get(id);
-      if (it && it.change_ref === null && !busy.has(id) && !depHeld(id)) holders.push(holderOf(it, "waiting"));
-    }
-    return { items, holders, conflicts, decisions, released, depHeld, times, ...claimOrder(runs, decisions) };
-  }
-
-  /**
    * Whether queued implement run `runId` may be claimed now (design §5, 2026-11-03). Writes the run's claim
    * decision when the cost rule decided it and the decision changed. A `held` run then follows `hold_policy`
    * (issue #314), timed from `held_since`: the start of the hold, kept while the run stays held. Oldest held first
@@ -675,7 +585,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
    * ahead of it (`aheadOf`), and an older queued run that is held holds it too.
    */
   private async coordinate(
-    tx: SqlExecutor, runId: RunId, itemId: WorkItemId, c: CoordContext, s: CoordinationSettings,
+    tx: SqlExecutor, runId: RunId, itemId: WorkItemId, c: CoordContext, s: CoordinationSettings, record: boolean,
   ): Promise<boolean> {
     if (c.depHeld(itemId)) return false;
     const it = c.items.get(itemId);
@@ -702,7 +612,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       c.conflicts.get(it.project) ?? new Map(), s);
     const verdict = claimDecision(holds);
     if (verdict === "free") return true;
-    const write = (decision: ClaimDecision["decision"]) =>
+    const write = async (decision: ClaimDecision["decision"]) => record &&
       writeClaimDecision(tx, (sql, params) => this.insertOnce(tx, sql, params), now, { it, runId, decision, hold: holds[0]!, threshold: s.max_cost, existing, held_since: since });
     if (existing?.approved_by) {
       await write("approved");
@@ -1671,6 +1581,8 @@ function whereOf(filter: Omit<WorkItemFilter, "limit">): { where: string; params
   return { where: where.length ? ` WHERE ${where.join(" AND ")}` : "", params };
 }
 
+/** What the start decision runs on: `kinds` (null: every kind but interactive), the claimer (null: the run scheduler), the cap check, whether to write claim decisions. */
+interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind) => boolean; record: boolean }
 /** The `worker_pauses` row that pauses every worker loop (`workers pause --all`). */
 const ALL_WORKERS = "*" as const;
 const PAUSE_INSERT = "INSERT INTO worker_pauses (worker_id, paused_by, paused_at) VALUES (?, ?, ?)";

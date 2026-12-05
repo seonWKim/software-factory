@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ALERT_DEDUPE_MS, GRANT_REFUSED_PREFIX, RERAISE_WINDOW_MS, RESTART_WINDOW_MS, alarmStep, chatEvalFailedAlert, coordinatorLimitAlert, detectAlarms, uncountedCycles } from "../src/core/alarms.js";
+import { GRANT_REFUSED_PREFIX, RERAISE_WINDOW_MS, RESTART_WINDOW_MS, alarmStep, chatEvalFailedAlert, coordinatorLimitAlert, detectAlarms, uncountedCycles } from "../src/core/alarms.js"; import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { usd } from "../src/core/spend.js";
-import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS } from "../src/core/config.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js"; import { type FactoryConfig } from "../src/shared/config-types.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { enqueueImprove, manualWindow, normalizeDetail, patternKey } from "../src/core/improver.js";
 import { AGENT_STALLED, INTERACTIVE, SESSION_ABANDONED } from "../src/shared/policy.js";
+import { CODE_VERSION_RESTART } from "../src/core/policy.js";
 import { RECURRING_FAILURE, type Run, type RunKind, type RunOutcome, type Timestamp, type UserId, type WorkerId } from "../src/shared/types.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
@@ -517,6 +518,50 @@ describe("alarms: runs that are not failures a person must act on", () => {
     await finish(store, abandon);
     await c.tickAlarms();
     expect((await repeated(store)).map((a) => [a.error_code, a.count])).toEqual([[SESSION_ABANDONED, 3]]);
+  });
+
+  // Decision of 2026-12-05: a run the factory stopped itself on a version switch is no failure either.
+  const restarted: RunOutcome = { status: "failed", error_code: CODE_VERSION_RESTART, detail: "the run was journaled by another code_version; its retry starts over", infra: true };
+  const zeroTokenAlerts = async (store: FactoryStore) => (await store.listAlerts({ limit: 50 })).filter((a) => a.pattern === "zero_tokens");
+
+  it("runs stopped by a version switch on several items raise no repeated-error alert and hold no item", async () => {
+    const { store, clock } = await newStore();
+    const c = controller(store, clock, { source: new FakeSource() });
+    const runs = [];
+    for (let i = 0; i < 4; i++) runs.push(await finish(store, restarted));
+    await c.tickAlarms();
+    clock.advance(MIN);
+    await c.tickAlarms();
+    expect(await repeated(store)).toEqual([]);
+    for (const r of runs) {
+      expect(await store.getWorkItem(r.work_item_id)).toMatchObject({ blocked_on: "none", blocked_reason: null });
+      expect((await store.listStateChanges(r.work_item_id)).map((ch) => ch.reason)).not.toContain(RECURRING_FAILURE);
+    }
+  });
+
+  it("the newest agent runs all stopped by a version switch with no tokens start no zero-token alert or pause", async () => {
+    const { store, clock } = await newStore();
+    const c = controller(store, clock);
+    for (let i = 0; i < 4; i++) await finish(store, restarted);
+    await c.tickAlarms();
+    expect(await zeroTokenAlerts(store)).toEqual([]);
+    expect(await store.getClaimPause("model_stall")).toBeNull();
+  });
+
+  it("real zero-token runs still alert and pause, with runs stopped by a version switch between them", async () => {
+    const { store, clock } = await newStore();
+    const c = controller(store, clock);
+    await finish(store, failedWith("one", false));
+    await finish(store, restarted);
+    await finish(store, failedWith("two", false));
+    await finish(store, restarted);
+    await c.tickAlarms();
+    expect(await zeroTokenAlerts(store)).toEqual([]);
+    await finish(store, failedWith("three", false));
+    await finish(store, restarted);
+    await c.tickAlarms();
+    expect((await zeroTokenAlerts(store)).map((a) => [a.count, a.detail])).toEqual([[3, "the last failed with checks_failed"]]);
+    expect(await store.getClaimPause("model_stall")).not.toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SourceRef } from "../../src/shared/types.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import type { EgressScanner } from "../../src/shared/egress-scanner.js";
-import type { SourceAdapter, SourceNotice } from "../../src/interfaces/source-adapter.js";
+import type { SourceAdapter, SourceNotice } from "../../src/shared/source-adapter.js";
 import { aggregate } from "../../src/outbound/aggregator/aggregator.js";
 import { NOTIFY_BATCHING, batchingPolicies, isNotifyDestination, policyFor } from "../../src/outbound/aggregator/batching.js";
 import { Outbound, buildTargets, recordAction, type Delivery } from "../../src/outbound/index.js";

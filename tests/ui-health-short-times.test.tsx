@@ -46,7 +46,7 @@ DAYS[29] = day("2026-11-30", 2);
 const SPEND: SpendView = {
   as_of: TODAY, today: "2026-11-30", week_start: "2026-11-30", budgets: { daily_usd: null, weekly_usd: null }, from: "2026-11-01", to: "2026-11-30",
   total: { cost_usd: 3, tokens: 0, runs: 0, unknown: 0 }, chat: { cost_usd: 0, tokens: 0, turns: 0, unknown: 0 }, coordinator: { cost_usd: 0, tokens: 0, turns: 0, unknown: 0 },
-  days: DAYS, items: [], items_total: 0,
+  days: DAYS, items: [], items_total: 0, limit: 20, offset: 0, next_offset: null,
 };
 
 const realTz = process.env.TZ;

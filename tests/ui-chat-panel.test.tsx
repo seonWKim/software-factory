@@ -222,6 +222,9 @@ describe("a held desktop run under the reply", () => {
         answers.push(body);
         return json(200, { state: body.answer === "confirm" ? "confirmed" : "cancelled" });
       }
+      if (u.pathname === "/api/v1/computer/progress" && u.searchParams.get("held_id") === HELD) {
+        return json(200, { status: "running", steps: [{ step: 1, at: AT, words: "Clicked the Load unpacked button", screenshot: false }], result: null, end_screenshot: false });
+      }
       if (u.pathname === "/api/v1/items") return json(200, { as_of: AT, total: 0, items: [], facets: {}, counts: {} });
       return json(404, { error: "Not found." });
     }));
@@ -236,10 +239,11 @@ describe("a held desktop run under the reply", () => {
     expect(document.body.textContent).not.toContain("hw_");
   });
 
-  it("Confirm sends the confirm for that held write and the reply then says it started", async () => {
+  it("Confirm sends the confirm for that held write, the reply says it started and shows the run's steps under it", async () => {
     await ask("Open Chrome and load the extension");
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await screen.findByText("Confirmed. It starts in a moment.", {}, SLOW);
+    expect(await screen.findByText("Clicked the Load unpacked button", {}, SLOW)).toBeTruthy();
     expect(answers).toEqual([{ id: HELD, answer: "confirm" }]);
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();

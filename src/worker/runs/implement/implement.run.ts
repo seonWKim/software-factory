@@ -1,7 +1,7 @@
 import { withoutUiCheck, type ModelClass, requiredTier, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkedLines, manualLines, IMPLEMENT_SCHEMA, type NeedsHuman, SPEC_CONFLICT, findingLine, parseImplement, parseReview, CHECKS_ENV, branchFor, wipBranchFor, type FloorHit, type Run, type WipRef, type WorkItem, type SandboxHandle, type ToolCallContext } from "./legacy-imports.js";
 import { type ContinueWip, type FixContext, LOOP_STARTS, MAX_PR_FILES, NO_COMMITS_DETAIL, type ResumePlan, RunFailure, RunPaused, STOPPED_CODES, WIP_TEXT_CHARS, continues, fenced, gitIdentity, prTitle, renderBudget, renderContextContinue, renderContinueNewSession, renderMergeCheckFailure, renderNewSessionResume, renderRequest, renderSessionResume, renderWorkItem, runCommits, specQuery, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
-import type { AgentRunResult } from "../../../interfaces/agent-runner.js";
+import type { AgentRunResult } from "../../../shared/agent-runner.js";
 import { RESUME_LOST } from "../../bundle.js";
 import { decisionsSection } from "../../../shared/command-notes.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
@@ -83,7 +83,6 @@ async function implementSteps(
       let prompt = plan?.session || kept
         ? [renderSessionResume(plan ? plan.state.head : continued?.head ?? null, plan ? null : "stopped"), budget].join("\n\n")
         : await fullPrompt(plan ? renderNewSessionResume(restored ? plan.state.head : null) : continued ? renderContinueNewSession(continued.head) : "");
-      const mode = (await PrePushSelection.open(w.d.store, w.cfg.repo, item.project, () => {})).mode; // the stored test selection mode, per step
       // The mid-run diff check: every DIFF_CHECK_MS on the clock while the agent step runs, over all its sessions.
       const watch: DiffBudget = { limits, stop: new AbortController(), over: null };
       const stopWatch = new AbortController();
@@ -91,7 +90,7 @@ async function implementSteps(
       // The spec of the step's turns, built per turn. writable_paths: none, as the run's git folder is inside its
       // workdir. Never the owner's checkout or its .git (architecture §5).
       const turn = async () => ({ model_class: model, output_schema: IMPLEMENT_SCHEMA, writable_paths: [],
-        env_allowlist: gitIdentity(w.cfg.agent_git_identity), gate_hooks: await gateHooks(w, run, item, start, baseSha, mode) });
+        env_allowlist: gitIdentity(w.cfg.agent_git_identity), gate_hooks: await gateHooks(w, run, item, start, baseSha) });
       // The context ceiling (design §5 Restarts): a session whose one model call reaches CONTEXT_CEILING_TOKENS is
       // stopped and the run continues in a new session from its WIP head. A session that never reaches it is the only one.
       let result: AgentRunResult;
@@ -161,7 +160,7 @@ async function implementSteps(
     if ("needs_human" in agentStep) return { needs_human: agentStep.needs_human, ...(agentStep.wip ? { wip: agentStep.wip } : {}) };
     // Already done: the check list and the done checks run on the base, with no sync, gates, push or PR. A failure is checks_failed.
     if ("already_done" in agentStep) {
-      const sel = await PrePushSelection.open(w.d.store, w.cfg.repo, item.project, (line) => w.d.log.info(line, { run_id: run.id }));
+      const sel = new PrePushSelection(w.cfg.repo, (line) => w.d.log.info(line, { run_id: run.id }));
       const done = await alreadyDoneChecks(w, run, item, handle, signal, baseSha, sel);
       return { already_done: agentStep.already_done, commits: 0, test_selection: sel.record() ?? undefined, ...(done ? { done_checks: done } : {}) };
     }
@@ -198,7 +197,7 @@ async function implementSteps(
     return { floor_block: true, required_tier: requiredTier(floor), floor_paths: floor, ...(stored ? { wip } : {}) };
   };
   const fix: FixContext = { gitDir, dirs, model, start, baseSha: sync.baseSha };
-  const sel = await PrePushSelection.open(w.d.store, w.cfg.repo, item.project, (line) => w.d.log.info(line, { run_id: run.id }));
+  const sel = new PrePushSelection(w.cfg.repo, (line) => w.d.log.info(line, { run_id: run.id }));
   let beforeFix: string | null = null; // HEAD before the first before_finish fix step, so its commits are counted
   // before_finish pack checks (design §4, issue #494): a refusal sends the agent back up to the check's retries, then
   // fails the run; a pass skips nothing: the gates, the checks and the gates again on a fix all still run below.
@@ -219,14 +218,12 @@ async function implementSteps(
   try {
     checked = await checksBeforePush(w, run, item, handle, signal, fix, sel);
   } catch (err) {
-    // Each keeps the commits on a wip branch, so the retry starts from them. A run whose failures fail on the base too is not counted (design §4, shadow mode).
+    // Each keeps the commits on a wip branch, so the retry starts from them.
     if (!(err instanceof RunFailure) || ![CHECKS_FAILED_RUN, CHECKS_ENV, TOOLCHAIN_MISSING].includes(err.code)) throw err;
-    if (err.code !== CHECKS_ENV) await sel.note(w.d, item.project, run.id);
     await countFixCommits();
     const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
     throw await keepAt(new RunFailure(err.code, err.message, err.infra, { ...err.extra, test_selection: sel.record() ?? undefined }), head, conflicts);
   }
-  await sel.note(w.d, item.project, run.id);
   // The lists the checks' shrink mode lowered (design §4) are committed alone; like a fix, they go through every gate again.
   const lowered = await commitWorktree(w, handle, "Lower the shrunk known-violations counts", [RATCHET_LISTS]);
   if (checked.fixed || packFixed || lowered) {

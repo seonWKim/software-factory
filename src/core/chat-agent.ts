@@ -26,15 +26,19 @@
 // With `signal` (chat.send's streamed run, aborted when its client disconnects), every model call gets it, and a turn
 // aborted before its reply ends returns reason `stopped` as a result, never a thrown error: the loop makes no further
 // model call, nothing is stored in the session, and its spend row still records the calls it made.
+// Before each model call, the messages pass windowHistory (src/core/chat-history.ts): fitted into
+// CHAT_HISTORY_BUDGET_TOKENS, with dropped turns replaced by a cheap-model summary whose cost the turn's spend adds.
 
 import type { EgressChannel, EgressScanner } from "../shared/egress-scanner.js";
 import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
 import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../shared/tool-broker.js";
-import { type ChatImage, imageText } from "./attachments.js";
+import { imageText } from "./attachments.js";
+import { type ChatImage } from "../shared/stores/attachments.js";
 import {
   type ChatWriteTool, type PluginImport, type SuggestionAnswerer, addTaskTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool, suggestionAnswerTool,
 } from "./chat-agent-tools.js";
+import { windowHistory } from "./chat-history.js";
 import { utcDay } from "./spend.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
@@ -241,13 +245,20 @@ export async function chatTurn(
   const held: HeldInTurn[] = [];
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
+  const summaries = new Map<number, string>();
+  const spent = (u: LLMResponse["usage"]): void => {
+    usage.tokens += u.input_tokens + u.output_tokens;
+    usage.cost_usd = usage.cost_usd === null || u.cost_usd === null ? null : usage.cost_usd + u.cost_usd;
+  };
   for (let step = 0; step < CHAT_MAX_STEPS; step++) {
     if (signal?.aborted) {
       result = stopped;
       break;
     }
-    const messages = [...before, ...turn.map(toLLM)];
     await phase("writing");
+    const windowed = await windowHistory(d.llm, [...before, ...turn.map(toLLM)], summaries, signal);
+    if (windowed.usage) spent(windowed.usage);
+    const messages = windowed.messages;
     let r: LLMResponse;
     try {
       r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
@@ -259,8 +270,7 @@ export async function chatTurn(
       result = stopped;
       break;
     }
-    usage.tokens += r.usage.input_tokens + r.usage.output_tokens;
-    usage.cost_usd = usage.cost_usd === null || r.usage.cost_usd === null ? null : usage.cost_usd + r.usage.cost_usd;
+    spent(r.usage);
     if (signal?.aborted) {
       result = stopped;
       break;

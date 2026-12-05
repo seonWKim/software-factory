@@ -3,8 +3,8 @@
 
 import type { SourceType } from "../shared/types.js";
 import type { CliCommand, SyncFence } from "../interfaces/factory-store.js";
-import type { ForgeEvent } from "../interfaces/forge.js";
-import type { SourceEvent } from "../interfaces/source-adapter.js";
+import type { ForgeEvent } from "../shared/forge.js";
+import type { SourceEvent } from "../shared/source-adapter.js";
 import { insertOrSkip } from "../bus/index.js";
 import type { Dialect, Row, SqlExecutor } from "../state/index.js";
 

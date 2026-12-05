@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";
@@ -170,5 +170,18 @@ describe("triage re-prompt on a done_checks refusal", () => {
     expect((err as RunFailure).code).toBe("invalid_output");
     expect((err as RunFailure).message).toContain("has no name yet");
     expect(calls).toHaveLength(2);
+  });
+});
+
+// A field leaked as a parameter tag inside the one before it is moved back before any check (design 04-triage,
+// 2026-12-05): three runs spent their one re-prompt on it, then failed on another refusal or the same leak.
+describe("triage recovers a field leaked into the one before it", () => {
+  it("parses the answer on the first call with the leaked decisions as its own field", async () => {
+    const { decisions: _d, ...rest } = clean;
+    const leaked = { ...rest, problem: `${clean.problem}</problem>\n<parameter name="decisions">[]` };
+    const { result, calls } = await run([leaked, clean]);
+    const out = (await result) as { spec: { problem: string } };
+    expect(calls).toHaveLength(1);
+    expect(out.spec.problem).toBe(clean.problem);
   });
 });

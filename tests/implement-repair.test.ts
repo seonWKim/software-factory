@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunOutcome } from "../src/shared/types.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import { pipeline } from "./helpers/harness.js";
 
 // Design §5 Restarts, the repair turn: an implement answer that fails the output schema gets one more turn in the

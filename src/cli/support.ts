@@ -4,8 +4,8 @@ import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
 import { promisify } from "node:util";
 import { type CleanupStore, type Loaded, Plugins, build, cleanupReport, hostCleaner } from "../compose.js";
-import { cliUserConfig } from "../core/config.js";
-import { type CliEnvironment, type CliIdentity, cliIdentity } from "../core/local-cli.js";
+import { cliUserConfig } from "../shared/cli-user-config.js";
+import { type CliEnvironment, type CliIdentity, cliIdentity } from "../shared/cli-identity.js";
 
 /** Aborts on SIGINT or SIGTERM. */
 export function stopOnSignals(): AbortSignal {
@@ -14,10 +14,10 @@ export function stopOnSignals(): AbortSignal {
   return stop.signal;
 }
 
-/** The controller and the worker in this process until `signal` aborts. */
+/** The controller, outbound and worker roles in this process until `signal` aborts. */
 export async function runLoops(loaded: Loaded, signal: AbortSignal): Promise<void> {
   const app = await build(loaded, { signal });
-  await Promise.all([app.controller.run(signal), app.worker.run(signal)]);
+  await Promise.all([app.controller.run(signal), app.controller.outbound.run(signal), app.worker.run(signal)]);
   await app.close();
 }
 

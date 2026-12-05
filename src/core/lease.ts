@@ -1,4 +1,4 @@
-import type { FactoryConfig } from "./config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import { errorText, type LogFields, type Logger } from "./log.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore, ListenerLease, SyncFence, SyncLease } from "../interfaces/factory-store.js";
@@ -205,5 +205,48 @@ export class TickLease {
       this.log.info("sync waiting: another replica holds the lease", { sync: this.label, holder: next.holder });
     }
     return next;
+  }
+}
+
+/**
+ * The fence rules of the synced type's writes (design 05-coordination), over the sync lease: one copy, shared by
+ * the controller's sync unit and the outbound role. Only the lease's holder writes the synced type, each write
+ * fenced with the held token; with no sync lease, nothing is fenced.
+ */
+export class SyncFences {
+  constructor(
+    private readonly lease: TickLease | null,
+    private readonly store: Pick<FactoryStore, "getSyncLease">,
+    private readonly synced: SourceType,
+  ) {}
+
+  /** The sync state as of the last sync step; null with no sync lease (or before the first step). */
+  get state(): SyncState | null {
+    return this.lease?.current ?? null;
+  }
+
+  /** True while another replica holds the sync lease: this one makes none of the sync's forge calls. */
+  syncedElsewhere(): boolean {
+    return this.state?.kind === "other";
+  }
+
+  /** Whether this replica may write source type `type`: any type but the synced one, which only the holder writes. */
+  canSend(type: string): boolean {
+    return type !== this.synced || !this.syncedElsewhere();
+  }
+
+  /** The fence of a write for source type `type`: the held sync lease for the synced type, else none. */
+  fenceFor(type: SourceType): SyncFence | null {
+    const st = this.state;
+    return type === this.synced && st?.kind === "held" ? st.fence : null;
+  }
+
+  /**
+   * A write fenced with `fence` was refused. When the lease's token moved on, another replica took it: the lease is
+   * dropped now rather than at the next heartbeat. A refusal under the current token (the delivery moved elsewhere)
+   * keeps it.
+   */
+  async fenceRefused(fence: SyncFence): Promise<void> {
+    if ((await this.store.getSyncLease(fence.name))?.token !== fence.token) this.lease?.lost();
   }
 }

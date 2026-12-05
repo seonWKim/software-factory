@@ -1,13 +1,10 @@
-import type { ParsedVerdict } from "./verdict.js";
-import type { PostedComment } from "../interfaces/factory-store.js";
-import type { ReactionTarget, SourceEvent } from "../interfaces/source-adapter.js";
-import type { ExternalIdentity } from "../interfaces/auth-provider.js";
+import type { ParsedVerdict, VerdictReaction } from "../shared/types.js";
+import type { PostedComment } from "../shared/stores/posted-comments.js";
+import type { ReactionTarget, SourceEvent } from "../shared/source-adapter.js";
+import type { ExternalIdentity } from "../shared/auth-provider.js";
 
 // Pure mapping from a 👍 or 👎 on a factory message to the verdict `/verdict` would store (design §4, issue #524).
 // No I/O: the sources read the reactions and build the events with it, the verdicts unit stores them.
-
-/** A reaction that means a verdict: 👍 (`+1`) or 👎 (`-1`). */
-export type VerdictReaction = "+1" | "-1";
 
 /** How far back reactions are read: a reaction on a factory message posted longer ago is ignored (no backfill). */
 export const REACTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -81,16 +78,3 @@ export function newReactionEvents(
   return { events, mark: next };
 }
 
-/** The store reads reactions need (issue #524), on the posted-comment records; read-only, no schema change. */
-export interface PostedCommentReads {
-  /**
-   * The posted records whose comment ID is `comment_id`, oldest first (a chat message's ts can be recorded under more
-   * than one marker, e.g. its button update). Rows of failed posts only are never returned.
-   */
-  listPostedCommentsById(comment_id: string): Promise<PostedComment[]>;
-  /**
-   * The comments posted on sources whose id starts with `source_prefix` (e.g. `owner/name#`) in the last `within_ms`
-   * by the store clock, oldest first. Rows of failed posts only are never returned.
-   */
-  listPostedComments(source_prefix: string, within_ms: number): Promise<PostedComment[]>;
-}

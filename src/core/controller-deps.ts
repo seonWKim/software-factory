@@ -3,49 +3,27 @@
 // interfaces (M11).
 
 import type { CoordinatorLimitAlert } from "./alarms.js";
-import type { FactoryConfig } from "./config.js";
-import type { TickLease } from "./lease.js";
+import type { FactoryConfig } from "../shared/config-types.js";
+import type { SyncFences, TickLease } from "./lease.js";
 import { type Logger, errorText } from "./log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";
-import { type CheckpointStore, type Schedule, type ScheduleRun, checkpointAnswer, runDueSchedules } from "./schedule.js";
-import type { LearnedSettingsSource, LiveSettings } from "./settings.js";
+import { type CheckpointStore, checkpointAnswer, runDueSchedules } from "./schedule.js";
+import { type Schedule, type ScheduleRun } from "../shared/stores/schedule.js";
+import type { LiveSettings } from "./settings.js"; import type { LearnedSettingsSource } from "../shared/settings-values.js";
 import type { Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
-import type { AuthAction, AuthDecision, AuthProvider } from "../interfaces/auth-provider.js";
+import type { AuthAction, AuthDecision, AuthProvider } from "../shared/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { Computer } from "../interfaces/computer.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { Forge } from "../interfaces/forge.js";
+import type { Forge } from "../shared/forge.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
 import type { NetworkProbe } from "../interfaces/network-probe.js";
 import type { ScheduleAction } from "../interfaces/schedule-action.js";
 import type { Sandbox } from "../shared/sandbox.js";
-import type { SourceAdapter } from "../interfaces/source-adapter.js";
+import type { SourceAdapter } from "../shared/source-adapter.js";
 import type { TacitLedger } from "../interfaces/tacit-ledger.js";
 import type { ChildRestart } from "../shared/updater.js";
-
-/**
- * The forge's core rate limit as one process sees it (design §5 Sources, call budget): the forge's limit,
- * remaining calls and reset time, this process's `budget_share`, the calls it may count (`share_limit`, null before
- * the forge reported a limit) and its counted calls in the window. `waiting`: no calls left before the reset; `low`:
- * optional reads wait (under `min_remaining`, or the share is used).
- */
-export interface GitHubBudgetStatus {
-  limit: number;
-  remaining: number;
-  reset_at: string;
-  budget_share: number;
-  share_limit: number | null;
-  counted: number;
-  state: "ok" | "low" | "waiting";
-  as_of: string;
-}
-
-/** The reset time a call refused for a used-up rate limit waits for (its `wait_until`), else null. */
-export function rateLimitWait(err: unknown): string | null {
-  const v = err instanceof Error ? (err as { wait_until?: unknown }).wait_until : undefined;
-  return typeof v === "string" && v !== "" ? v : null;
-}
 
 export interface ControllerDeps {
   store: FactoryStore;
@@ -141,6 +119,8 @@ export interface ControllerDeps {
    * the synced type's outbox rows. Absent or null: nothing is leased.
    */
   sync?: TickLease | null;
+  /** The fence rules over `sync` (one copy, built with it by the controller role), read by the sync unit and outbound. */
+  fences?: SyncFences;
   /**
    * Reads the shared forge budget (`forge_budget`) into the forge client, at most once per tick (design 05-sources,
    * call budget), so every replica's optional reads see the last response any replica got. Called before each

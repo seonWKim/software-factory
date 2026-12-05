@@ -1,15 +1,16 @@
 // The controller units' shared kernel (RFC 0015 M5).
 
-import { LiveSettings, type ProjectSettings, modeOf, settingValues } from "../../core/settings.js";
-import { LOCAL_SOURCE, threadDelivery } from "../../core/local-merge.js";
+import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
+import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
 import { errorText } from "../../core/log.js";
-import { askDetail } from "../../core/owner-asks.js";
+import { askDetail } from "../../shared/owner-asks.js";
 import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
-import type { Forge } from "../../interfaces/forge.js";
-import { type ControllerDeps, rateLimitWait } from "../../core/controller-deps.js";
-import { type Routine, type SuggestionDecision, carrierSource, fingerprint, lastCost, overRunCap, routineFindings, routineOfCarrier, routineOfHold, slotOfRun } from "../../core/check-page.js";
+import type { Forge } from "../../shared/forge.js";
+import { type ControllerDeps } from "../../core/controller-deps.js"; import { rateLimitWait } from "../../shared/forge-budget.js";
+import { carrierSource, fingerprint, lastCost, overRunCap, routineFindings, routineOfCarrier, routineOfHold, slotOfRun } from "../../shared/check-page.js";
+import { type Routine, type SuggestionDecision } from "../../shared/stores/routines.js";
 import type { ActionRow, NewAction } from "../../outbound/index.js";
-import type { Draft } from "../../shared/envelope.js";
+import type { Draft } from "../../shared/envelope.js"; import { RUN_REQUESTED, requiresOf } from "../../worker/index.js";
 import { CODE_ROOT, type SqlDriver, forgetOnFailure } from "../../state/index.js";
 import { loadDescriptors } from "../../runtime/index.js";
 import { type SignalDescriptor, uniqueSignals } from "../signals/signal.js";
@@ -17,8 +18,8 @@ import { type SignalDescriptor, uniqueSignals } from "../signals/signal.js";
 /** A configured source, as the deps carry it. */
 type SourceAdapter = NonNullable<ControllerDeps["source"]>;
 /** The routines unit's constants and types (src/core/check-page.ts), through the kernel, which reads and writes for it. */
-export { ROUTINE_CAP, ROUTINE_CAP_APPROVED, ROUTINE_CAP_REJECTED, SNOOZE_MS } from "../../core/check-page.js";
-export type { RoutineSuggestion } from "../../core/check-page.js";
+export { ROUTINE_CAP, ROUTINE_CAP_APPROVED, ROUTINE_CAP_REJECTED, SNOOZE_MS } from "../../shared/check-page.js";
+export type { RoutineSuggestion } from "../../shared/stores/routines.js";
 /** The core types the improve unit uses, through the kernel, so the unit adds no legacy import. */
 export type { FiledPattern, Run, SourceRef, Timestamp, WorkItem } from "../../shared/types.js";
 
@@ -62,7 +63,7 @@ const READS = [
   "getMergeCheck", "getAppCommandRequest", "listItemMessages", "listSettingChanges", "getWorkItemByMergeSha",
   "listVerdicts", "listStandingRules", "latestSignalTimes", "listSignalRefs", "listStateChangesSince", "listVerdictsSince", "listRunsFinishedSince",
   "listNoticesFor", "listHeldNotices", "listDueReminders", "listMergeEvaluations", "getRoutine", "getRoutineSuggestion", "listRoutineSuggestions", "listScheduleRuns",
-  "listAlerts",
+  "listAlerts", "planRunRequests",
 ] as const;
 
 /**
@@ -144,6 +145,13 @@ export type ControllerWrite =
   | { kind: "emit"; draft: Draft }
   /** An intent for outbound (RFC 0015 M7): an action the outbox step announces; a keyed one is stored once. */
   | { kind: "intent"; action: NewAction }
+  /**
+   * A run request (design 05-dependencies, run scheduler): RunRequested on runs.requests (`runRequested`), then its row,
+   * once per run and attempt. Published first: a crash between the two publishes it again on the next tick under the same idempotency key.
+   */
+  | { kind: "run_request"; request: Awaited<ReturnType<Store["planRunRequests"]>>["request"][number] }
+  /** A run request whose run may no longer start, withdrawn so it frees its slot. */
+  | { kind: "run_request_withdrawn"; request: Parameters<Store["withdrawRunRequest"]>[0] }
   /** A signal ledger row, skipped when its (source, source_ref) is stored (design 11-signal-ledger). */
   | { kind: "signal"; signal: Parameters<Store["recordSignal"]>[0] }
   /** An owner notice, skipped when its (work item, wait key) is stored (design 09-notifications). */
@@ -327,6 +335,8 @@ export class Kernel {
       else if (w.kind === "standing_proposal") await store.recordStandingProposal(w.proposal);
       else if (w.kind === "emit") await this.deliveries.emit(w.draft, this.d.clock.now().toISOString());
       else if (w.kind === "intent") await this.deliveries.record(w.action, this.d.clock.now().toISOString());
+      else if (w.kind === "run_request") await this.deliveries.emit(runRequested(w.request), this.d.clock.now().toISOString()).then(() => store.recordRunRequest({ run_id: w.request.run.id, attempt: w.request.run.attempt }));
+      else if (w.kind === "run_request_withdrawn") await store.withdrawRunRequest(w.request);
       else if (w.kind === "signal") await store.recordSignal(w.signal);
       else if (w.kind === "notice") await store.recordNotice(w.notice);
       else if (w.kind === "task_reminder") await store.remindTask(w.id, w.at, w.notice);
@@ -524,4 +534,16 @@ export class Kernel {
       return err;
     }
   }
+}
+
+/**
+ * RunRequested for a planned run at its attempt (here, not in the run-scheduler unit: a feature may not import the
+ * worker engine). Its key names the run and attempt, and for a request brought back after a withdrawal also the stored
+ * withdrawal, so a second controller's copy dedupes and a new request is not deduped away.
+ */
+function runRequested({ run, withdrawn_at }: Extract<ControllerWrite, { kind: "run_request" }>["request"]): Draft {
+  return {
+    type: RUN_REQUESTED, subject: run.id, idempotency_key: `run-requested:${run.id}:${run.attempt}${withdrawn_at ? `:${withdrawn_at}` : ""}`, idempotency_key_ttl_ms: null,
+    payload: { run_id: run.id, attempt: run.attempt, kind: run.kind, work_item_id: run.work_item_id, requires: requiresOf(run) },
+  };
 }

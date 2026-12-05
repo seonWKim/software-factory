@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "vitest";
-import type { FactoryConfig } from "../../src/core/config.js";
+import type { FactoryConfig } from "../../src/shared/config-types.js";
 import { LiveSettings, baseFromConfig } from "../../src/core/settings.js";
 import type { Logger } from "../../src/core/log.js";
 import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/shared/types.js";
-import type { ExternalIdentity } from "../../src/interfaces/auth-provider.js";
-import type { ForgeEvent } from "../../src/interfaces/forge.js";
-import type { SourceEvent } from "../../src/interfaces/source-adapter.js";
+import type { ExternalIdentity } from "../../src/shared/auth-provider.js";
+import type { ForgeEvent } from "../../src/shared/forge.js";
+import type { SourceEvent } from "../../src/shared/source-adapter.js";
 import type { EgressScanner } from "../../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import { skillVersion } from "../../src/runtime/capabilities/capabilities.js";
@@ -43,7 +43,7 @@ import { LocalSource } from "../../src/impl/source/local-source.js";
 import { parseModeArgs, runSettings } from "../../src/settings-cmd.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
-import { type PathCompanion, applyCompanions, companionNote } from "../../src/core/companions.js";
+import { applyCompanions, companionNote } from "../../src/core/companions.js"; import { type PathCompanion } from "../../src/shared/config-types.js";
 import type { Floor } from "../../src/shared/policy.js";
 
 // Fake LLMs written for the interpreter answer the classifier in front of it (design 04-gate-commands) with this,
@@ -216,6 +216,8 @@ const OK = ["sh", "-c", "exit 0"];
  */
 export const uiAfterMerge = (script: string) => ["sh", "-c", `git log -1 --format=%s | grep -q '(merge check)$' && exit 0; ${script}`];
 /** A change to a `repo.ui_check` path ("web/"), so the merge check and the red-main check after its merge run the UI check. */
+/** Whether the run folder `dir` is checked out at the tip of `repo`'s main: the batched full suite's run (design 03-risk), not a merge check's merged commit or an implement run's branch. */
+export const onBaseTip = (repo: string, dir: string) => git(dir, "rev-parse", "HEAD") === git(repo, "rev-parse", "main");
 export const UI_CHANGE = { allowed_paths: ["web/"], files_to_change: ["web/app.css"] };
 
 export interface Opts {
@@ -226,6 +228,8 @@ export interface Opts {
   test_command?: string[];
   /** Wraps the controller's sandbox (the worker keeps the real one); `clock` is the factory's. */
   controllerSandbox?: (s: NoOpSandbox, clock: FakeClock) => Sandbox;
+  /** Wraps the worker's sandbox, which runs the batched full suite on main (design 03-risk); `clock` is the factory's. */
+  workerSandbox?: (s: NoOpSandbox, clock: FakeClock) => Sandbox;
   /** The text the `n`th implement run (1-based, across items) writes to the spec's file; default "changed\n". */
   change?: (n: number) => string;
   config?: Partial<FactoryConfig>;
@@ -235,6 +239,8 @@ export interface Opts {
   ui_check?: FactoryConfig["repo"]["ui_check"];
   /** The review tier's merge record seeded before the change (seedMergeRecord); default 50 clean merges, a met rule. */
   record?: { merges?: number; bad?: number };
+  /** The work the implement run reports as not done (an incomplete change, issue #229). */
+  missing?: readonly string[];
 }
 
 export async function autoFactory(opts: Opts = {}) {
@@ -251,7 +257,8 @@ export async function autoFactory(opts: Opts = {}) {
     ...config,
     project,
     local_only: true,
-    repo: { ...config.repo, path: repo, install_command: OK, test_command: opts.test_command ?? OK, ...(opts.ui_check ? { ui_check: opts.ui_check } : {}) },
+    // The batched full suite on main (design 03-risk) runs after every merge here, at the step after it lands.
+    repo: { ...config.repo, path: repo, install_command: OK, test_command: opts.test_command ?? OK, full_suite_every_merges: 1, ...(opts.ui_check ? { ui_check: opts.ui_check } : {}) },
     ...opts.config,
   };
   const clock = new FakeClock();
@@ -270,17 +277,22 @@ export async function autoFactory(opts: Opts = {}) {
     triage: () => ({ output: spec }),
     implement: (s) => {
       commitIn(s.sandbox.workdir, { [file]: opts.change?.(++implemented) ?? "changed\n" }, "the change");
-      return { output: { summary: "done", next_steps: "none" } };
+      return { output: { summary: "done", next_steps: "none", ...(opts.missing ? { missing: opts.missing } : {}) } };
     },
     review: () => ({ output: { verdict: "pass", tier: opts.reviewTier ?? 2, findings: [], summary: "s" } }),
   });
   const broker = new LocalToolBroker({ store, scanner: cleanScanner, branchPrefix: cfg.branch_prefix, repoPath: repo });
   const worker = new Worker({
-    id: "w1" as WorkerId, store, sandbox, runner, broker, storage: new MemoryStorage(), clock, config: cfg, prompts, log: silent,
+    id: "w1" as WorkerId, store, sandbox: opts.workerSandbox ? opts.workerSandbox(sandbox, clock) : sandbox, runner, broker, storage: new MemoryStorage(), clock, config: cfg, prompts, log: silent,
     scanner: cleanScanner, toolEnv: { PATH: process.env.PATH ?? "", HOME: root, GIT_CONFIG_GLOBAL: "/dev/null" }, awake: new NoKeepAwake(),
   });
   const step = async () => {
     await controller.tickIntake();
+    while (await worker.tick()) await controller.tickRuns();
+    await controller.tickRuns();
+    // The full suite's poll step (the role runs it each poll interval) queues its run; the worker runs it (and the run on
+    // a reverted tip), the controller applies each result, then what its red main filed.
+    await (await controller.unit("local-merge")).fullSuiteStep();
     while (await worker.tick()) await controller.tickRuns();
     await controller.tickRuns();
   };

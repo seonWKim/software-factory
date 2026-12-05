@@ -5,25 +5,20 @@ import { sha256Hex } from "./shared/hash.js";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import {
-  type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig, uiCheckConfig, uiCheckSentence, coordinationConfig,
-  mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
-} from "./core/config.js";
+import { uiCheckConfig, uiCheckSentence, coordinationConfig, mergeQueuePushBase, readOnlyInputsConfig, retentionConfig } from "./core/config.js"; import { type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig } from "./shared/config-types.js";
 import { activityConfig } from "./activity/config.js";
-import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./core/project.js";
+import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./shared/project.js";
 import { pathCompanionsConfig } from "./core/companions.js";
 import { improverConfig } from "./core/proposals.js";
-import { checkCommands, commandText } from "./core/checks.js";
-import { type SplitLimits, splitThresholds } from "./core/split.js";
+import { checkCommands } from "./shared/checks.js"; import { commandText } from "./shared/checks.js";
+import { type SplitLimits, splitThresholds } from "./shared/split-rule.js";
 import type { Tier } from "./shared/types.js";
 import { budgetConfig } from "./shared/budget.js";
 import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./shared/model-choice.js";
-import {
-  BUILT_IN_SETTINGS, HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingValues, settingsLayers, workerCount,
-} from "./core/settings.js";
+import { HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingsLayers, workerCount } from "./core/settings.js"; import { BUILT_IN_SETTINGS, settingValues } from "./shared/settings-values.js";
 import { checkConfigKeys, removedKeysWarning } from "./config-keys.js";
 import { checkStatePaths } from "./state-paths.js";
-import { DEFAULT_STATUS_LABEL_PREFIX } from "./interfaces/forge.js";
+import { DEFAULT_STATUS_LABEL_PREFIX } from "./shared/forge.js";
 import { CONFIG_ENV } from "./shared/updater.js";
 import { updaterConfig } from "./impl/updater/config.js";
 import { LOCAL_KEY_FILE } from "./identity/index.js";
@@ -41,8 +36,8 @@ import {
 } from "./config-values.js";
 import { testSelectionConfig } from "./core/test-selection.js";
 import { extraDenyPaths, osSandboxRunner } from "./core/extra-deny-paths.js";
-import { type ContextEntry, contextsConfig } from "./core/contexts.js";
-import type { AgentRunner } from "./interfaces/agent-runner.js";
+import { contextsConfig } from "./core/contexts.js"; import { type ContextEntry } from "./shared/config-types.js";
+import type { AgentRunner } from "./shared/agent-runner.js";
 import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import { isRecord } from "./shared/is-record.js";
 
@@ -59,10 +54,12 @@ export interface FileConfig {
    * merge-time UI check (uiCheckConfig).
    * check_tz: the merge check's time zone (checkTzConfig).
    * restart_command: argv, the restart run's command (design 04-gate-commands, restart); absent: off. health_command: argv,
-   * the restart run's health check, retried until it exits 0; absent: no check. test_selection: testSelectionConfig. */
+   * the restart run's health check, retried until it exits 0; absent: no check. test_selection: testSelectionConfig.
+   * full_suite_every_merges, full_suite_max_wait_minutes: the batched full suite on main (fullSuiteConfig). */
   repo: {
     owner: string; name: string; path: string; base_branch: string; install_command?: unknown; install_commands?: unknown;
-    test_command?: unknown; check_commands?: unknown; ui_check?: unknown; check_tz?: unknown; restart_command?: unknown; health_command?: unknown; test_selection?: unknown };
+    test_command?: unknown; check_commands?: unknown; ui_check?: unknown; check_tz?: unknown; restart_command?: unknown; health_command?: unknown; test_selection?: unknown;
+    full_suite_every_merges?: unknown; full_suite_max_wait_minutes?: unknown };
   intake_label: string;
   /** Prefix of the status labels (docs/plugins.md, SourceAdapter). Absent: "sf: ". */
   status_label_prefix?: string;
@@ -389,7 +386,8 @@ export async function loadConfig(
   const secretsFile = defaultSecretsFile();
 
   const home = process.env.HOME ?? "";
-  const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, health_command: rawHealth, test_selection: rawSelection, ...fileRepo } = file.repo;
+  const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, health_command: rawHealth, test_selection: rawSelection,
+    full_suite_every_merges: rawEvery, full_suite_max_wait_minutes: rawWait, ...fileRepo } = file.repo;
   const test_command = testCommand(file.repo.test_command);
   const config: LoadedConfig = {
     repo: {
@@ -397,7 +395,7 @@ export async function loadConfig(
       path: repoPath,
       install_command: argvConfig("repo.install_command", file.repo.install_command, ["npm", "ci"]),
       test_command,
-      ...installCommandsConfig(rawInstalls), ...checkCommandsConfig(rawChecks), ...uiCheckConfig(rawUiCheck), ...checkTzConfig(rawTz), ...testSelectionConfig(rawSelection, test_command), ...(rawRestart === undefined ? {} : { restart_command: argvConfig("repo.restart_command", rawRestart, ["bin/restart"]) }),
+      ...installCommandsConfig(rawInstalls), ...checkCommandsConfig(rawChecks), ...uiCheckConfig(rawUiCheck), ...checkTzConfig(rawTz), ...testSelectionConfig(rawSelection, test_command), ...fullSuiteConfig(rawEvery, rawWait), ...(rawRestart === undefined ? {} : { restart_command: argvConfig("repo.restart_command", rawRestart, ["bin/restart"]) }),
       ...(rawHealth === undefined ? {} : { health_command: argvConfig("repo.health_command", rawHealth, ["bin/health"]) }),
     },
     ...(local ? { local_only: true as const } : {}),
@@ -552,6 +550,21 @@ function checkTzConfig(value: unknown): { check_tz?: string } {
     throw new Error(`repo.check_tz must be an IANA time zone name, e.g. "UTC" or "Asia/Seoul"; got ${JSON.stringify(value)}`);
   }
   return { check_tz: value };
+}
+
+/**
+ * `repo.full_suite_every_merges` and `repo.full_suite_max_wait_minutes` (design 03-risk, batched full suite): the full
+ * check list runs on the base tip once this many merges are untested, or once the oldest untested merge is this many
+ * minutes old, whichever comes first. Each is a positive integer; absent: 5 and 60. Any other value fails startup
+ * naming the key.
+ */
+export function fullSuiteConfig(every: unknown, wait: unknown): { full_suite_every_merges: number; full_suite_max_wait_minutes: number } {
+  const int = (key: string, v: unknown, d: number): number => {
+    if (v === undefined) return d;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 1) throw new Error(`repo.${key} must be a positive integer; got ${JSON.stringify(v)}`);
+    return v;
+  };
+  return { full_suite_every_merges: int("full_suite_every_merges", every, 5), full_suite_max_wait_minutes: int("full_suite_max_wait_minutes", wait, 60) };
 }
 
 function knownZone(zone: string): boolean {

@@ -1,5 +1,5 @@
-import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../interfaces/agent-runner.js";
-import { toolsNotExposedMessage } from "../interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../shared/agent-runner.js";
+import { toolsNotExposedMessage } from "../shared/agent-runner.js";
 
 // The AgentRunner fallback chain (design 2026-11-07): `plugins.runner` lists several runners, tried in order.
 // No vendor code and no state between runs: every run starts at the first member, so a replica never needs to

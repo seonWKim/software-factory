@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DIFF_CHECK_MS } from "../src/worker/index.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { Run } from "../src/shared/types.js";
 import { alice, waitFor } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";

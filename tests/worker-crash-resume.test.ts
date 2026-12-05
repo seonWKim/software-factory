@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { WorkItem, WorkerId } from "../src/shared/types.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
