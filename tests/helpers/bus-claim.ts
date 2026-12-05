@@ -1,4 +1,4 @@
-import { SqlBus, topicTables } from "../../src/bus/index.js";
+import { SqlBus, ensureTopicTables, topicTables } from "../../src/bus/index.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../../src/impl/store/sql/sql-factory-store.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
@@ -7,7 +7,6 @@ import { envelope } from "../../src/shared/envelope.js";
 import { tickAt } from "../../src/shared/ticks/tick-generator.js";
 import type { Run, RunKind, WorkItemId, WorkerId } from "../../src/shared/types.js";
 import { roleRegistry } from "../../src/runtime/roles/outbound-role.js";
-import { ensureDiscoveredTopicTables } from "../../src/runtime/registry/topic-tables.js";
 import { BusClaim } from "../../src/worker/claim.js";
 import { requiresOf } from "../../src/worker/capabilities.js";
 import RUNS_REQUESTS, { RUN_REQUESTED } from "../../src/worker/topics/runs-requests.topic.js";
@@ -33,15 +32,19 @@ export async function queued(store: SqlFactoryStore, clock: FakeClock, n: number
   return (await store.listRuns(item.id as WorkItemId))[0]!;
 }
 
+/** The runs.requests tables, made if missing as the controller role does at start; no other topic's. */
+const requestTables = ({ db }: SqlFactoryStore) =>
+  ensureTopicTables({ dialect: db.dialect.name, all: (s, p) => db.all(s, p), run: (s, p) => db.run(s, p) }, [RUNS_REQUESTS]);
+
 /**
  * RunRequested for `run` as the run scheduler publishes it: its request row, then through controller_outbox and the
  * relay. The relay knows every discovered topic, as the controller role's does, so it also moves what a controller in
- * the test left in that outbox.
+ * the test left in that outbox (that controller made those topics' tables).
  */
 export async function request(store: SqlFactoryStore, clock: { now(): Date }, run: Run): Promise<void> {
   const db = store.db;
   await store.recordRunRequest({ run_id: run.id, attempt: run.attempt });
-  await ensureDiscoveredTopicTables(db.dialect.name, db);
+  await requestTables(store);
   const topics = (await roleRegistry([])).topics.map((t) => t.descriptor);
   const bus = new SqlBus().component({ db, component: "controller", topics, consumerId: "controller" });
   const at = clock.now().toISOString();
@@ -76,7 +79,7 @@ export async function claimNext(
   o: { workers?: number; lease_ms?: number; coordination?: CoordinationSettings } = {},
 ): Promise<Run | null> {
   const s = store as SqlFactoryStore, workers = o.workers ?? 4;
-  await ensureDiscoveredTopicTables(s.db.dialect.name, s.db); // as the controller role does at start
+  await requestTables(s);
   const plan = await s.planRunRequests({ workers, ...(o.coordination ? { coordination: o.coordination } : {}) });
   for (const key of plan.withdraw) await s.withdrawRunRequest(key);
   for (const { run } of plan.request) await request(s, clock, run);
