@@ -10,7 +10,7 @@ import { outputLines } from "./conflict-ask.js";
  * The pre-push checks of an implement run (design §4, decided 2026-11-03): `repo.check_commands` in order on
  * the committed branch, stopping at the first failure. A failure gets one fix step in the same run (the
  * implement prompt with the failing command and its output tail; the agent commits the fix), then the whole
- * list runs again. On a second failure the failing test files run again on the base commit (baseRerun):
+ * list runs again. On a second failure the failing test files run again on the base commit (failsOnBase):
  * when they all fail there too, the run fails with `checks_env`. When every failing test file outside allowed_paths
  * failed in this run and passes on the base, they are granted in the run (inRunGrant, design 04-pre-push-gates,
  * 2026-12-05): the item's allowed_paths widen in the store and one more fix step runs, then the list again. Otherwise
@@ -41,7 +41,7 @@ export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, hand
     await cleanTree(w, handle);
     const next = await round();
     if (!next.failed) return { results: next.results, fixed: true, done: done.results(next), item };
-    const base = next.failed.missing ? null : await baseRerun(w, run, handle, signal, s.baseSha, next.failed);
+    const base = next.failed.missing ? null : await failsOnBase(w, run, handle, signal, s.baseSha, next.failed);
     if (base && base.files.every((f) => base.failing.has(f))) return checksEnv(w, run, item, next.failed, base.files);
     const outside = outsideTests(item, [first.failed, next.failed], ask?.paths ?? []);
     const widened = granted || !base ? null : await inRunGrant(w, run, item, outside, ask?.paths ?? [], base);
@@ -77,7 +77,7 @@ export async function alreadyDoneChecks(w: Worker, run: Run, item: WorkItem, han
  * base round passes); null when the output names no test file (no base run) or when the base run cannot start
  * (logged): those stay `checks_failed`.
  */
-async function baseRerun(w: Worker, run: Run, handle: SandboxHandle, signal: AbortSignal, baseSha: string, failed: CheckResult): Promise<{ files: string[]; failing: ReadonlySet<string> } | null> {
+async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: AbortSignal, baseSha: string, failed: CheckResult): Promise<{ files: string[]; failing: ReadonlySet<string> } | null> {
   const files = failingTestFiles(failed.tail);
   if (files.length === 0) return null;
   const cannotStart = (why: string) => {
