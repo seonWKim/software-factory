@@ -10,4 +10,4 @@ export {
   DIFF_CHECK_MS, HOST_SLEEP_MS, NETWORK_PAUSED_BY, NO_COMMITS_DETAIL, READ_TOOLS, TRUSTED_GIT_ENV, WARM_FAILED, WRITE_TOOLS,
   failingTestNames, fenced, reviewComment, runCommits, testWorkerShare, toolsNamed, untrustedGitConfig,
   type LocalRoute, type WorkerDeps,
-} from "./support.js"; export { GRANT_TOOLS } from "./tools/index.js"; export { testSlotCap } from "./settings/test-slots.setting.js";
+} from "./support.js"; export { GRANT_TOOLS } from "./tools/index.js";

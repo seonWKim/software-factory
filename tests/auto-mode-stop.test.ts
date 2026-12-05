@@ -7,14 +7,19 @@ import { AUTO_ACTOR } from "../src/shared/policy.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import { config } from "./helpers/fakes/config.js";
-import { ME, UI_CHANGE, autoFactory, git, stopped, uiAfterMerge } from "./helpers/classifier.js";
+import { ME, UI_CHANGE, autoFactory, git, onBaseTip, stopped, uiAfterMerge } from "./helpers/classifier.js";
 
 describe("auto mode: stop conditions", { timeout: 60_000 }, () => {
   it("red main: the checks fail on the new base tip after an auto merge, so the mode goes back to manual", async () => {
+    let repo = "";
+    // Every command of the full suite's run on the base tip fails, printing nothing; its git reads and every other run pass.
     const failing = (s: NoOpSandbox): Sandbox => new Proxy(s, {
-      get: (t, k) => (k === "exec" ? async () => ({ exit_code: 1, signal: null, stdout: "", stderr: "", timed_out: false }) : Reflect.get(t, k, t)),
+      get: (t, k) => (k === "exec"
+        ? async (...a: Parameters<NoOpSandbox["exec"]>) => (a[1][0] !== "git" && onBaseTip(repo, a[0].workdir) ? { exit_code: 1, signal: null, stdout: "", stderr: "", timed_out: false } : t.exec(...a))
+        : Reflect.get(t, k, t)),
     });
-    const f = await autoFactory({ controllerSandbox: failing });
+    const f = await autoFactory({ workerSandbox: failing });
+    repo = f.repo;
     await f.setting("auto_merge_max_tier", 3);
     await f.mode("auto");
     const first = await f.create();

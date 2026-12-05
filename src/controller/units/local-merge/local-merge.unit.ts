@@ -17,7 +17,7 @@ import { AUTO, CONFLICT_PENDING, SYSTEM, awaitingMerge } from "../support.js";
 import { type ControllerReader, type ControllerWrite, newestModeChange } from "../kernel.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { type RedMainOutput, redMainFixedStep } from "./red-main.js"; import { fullSuiteStep, noteMerge } from "./full-suite.js";
+import { type RedMainOutput, redMainFixedStep } from "./red-main.js"; import { fullSuiteChecked, fullSuiteStep, noteMerge } from "./full-suite.js";
 
 /** The reason of the state change that sends a branch fixed by hand to its fresh review. */
 const HAND_FIXED = "conflict_fixed_by_hand";
@@ -501,10 +501,11 @@ export class LocalMergeUnit {
     return (await newestModeChange(this.c.k.reader, level))?.seq ?? null;
   }
 
-  /** The batched full suite on the base tip when due (design 03-risk, full-suite.ts): a poll step. */
-  fullSuiteStep(): Promise<void> {
-    return fullSuiteStep(this.c);
-  }
+  /** The batched full suite on the base tip when due (design 03-risk, full-suite.ts): a poll step that queues its run. */
+  fullSuiteStep(): Promise<void> { return fullSuiteStep(this.c); }
+
+  /** A finished full-suite run (full-suite.ts): its result applied once, then acknowledged. */
+  fullSuiteChecked(run: Run): Promise<void> { return fullSuiteChecked(this.c, run); }
 
   /** A merge landed at `sha` (full-suite.ts): it joins the untested merges. */
   noteMerge(it: Pick<WorkItem, "id" | "project">, sha: string): Promise<void> { return noteMerge(this.c, it, sha); }
