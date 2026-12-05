@@ -83,20 +83,6 @@ describe("Copy in the chat panel", () => {
     expect(within(document.body).getAllByRole("button", { name: "Send" })).toHaveLength(1);
   });
 
-  it("Copy conversation shows only with messages and copies them as Markdown, with Copied beside it", async () => {
-    render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ChatPage)));
-    await screen.findByLabelText("Your message");
-    expect(screen.queryByRole("button", { name: "Copy conversation" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "Fix it" } });
-    await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false), SLOW);
-    fireEvent.keyDown(screen.getByLabelText("Your message"), { key: "Enter" });
-    await screen.findByRole("button", { name: "Copy reply" }, SLOW);
-    fireEvent.click(screen.getByRole("button", { name: "Copy conversation" }));
-    await waitFor(() => expect(writes).toEqual([`**You:** Fix it\n\n${REPLY}`]), SLOW);
-    const actions = document.querySelector("[data-chat-actions]") as HTMLElement;
-    await waitFor(() => expect(actions.querySelector('[aria-live="polite"]')?.textContent).toBe("Copied"));
-  });
-
   it("adds no fetch of its own and reads and writes through the generated client", () => {
     for (const f of ["web/src/views/chat-conversation.ts", "web/src/views/chat-card.tsx"]) {
       const source = readFileSync(f, "utf8");
@@ -158,11 +144,10 @@ describe("New chat", () => {
     const newChat = within(actions).getByRole("button", { name: "New chat" });
     expect(newChat.className).toContain("border-border-strong"); // the secondary variant
     // The row holds the mode Badge at its start and New chat at its end: no PageHeader, no close Button.
-    // Copy conversation (ghost) comes just before New chat, and New chat is last.
-    const copyAll = within(actions).getByRole("button", { name: "Copy conversation" });
-    expect(within(actions).getAllByRole("button")).toEqual([copyAll, newChat]);
-    expect(copyAll.className).not.toContain("border-border-strong");
-    expect(actions.lastElementChild?.lastElementChild).toBe(newChat);
+    // New chat is the row's one button (the owner removed Copy conversation on 2026-12-05), and it is last.
+    expect(within(actions).getAllByRole("button")).toEqual([newChat]);
+    expect(screen.queryByRole("button", { name: "Copy conversation" })).toBeNull();
+    expect(actions.lastElementChild).toBe(newChat);
     expect(actions.querySelector("header, h1, h2")).toBeNull();
     expect(screen.queryByRole("button", { name: /^close/i })).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).className).toContain("sr-only");
@@ -216,5 +201,55 @@ describe("Chat Card rows", () => {
     render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(ChatCard)));
     expect(await screen.findByText("What needs me today?", {}, SLOW)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Transcript" })).toBeTruthy();
+  });
+});
+
+// A write the chat held for the owner's Confirm (chat.send's held): Cancel and Confirm under the reply, through chat.held.
+describe("a held desktop run under the reply", () => {
+  const HELD = "hw_0123456789abcdef0123456789abcdef";
+  let answers: unknown[];
+
+  beforeEach(() => {
+    answers = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(url, "http://127.0.0.1");
+      if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
+      if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") {
+        return json(200, { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: "The desktop run is held, not started. Press Confirm to run it.", held: [{ id: HELD, tool: "computer_goal" }] });
+      }
+      if (u.pathname === "/api/v1/chat/held" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { answer: string };
+        answers.push(body);
+        return json(200, { state: body.answer === "confirm" ? "confirmed" : "cancelled" });
+      }
+      if (u.pathname === "/api/v1/items") return json(200, { as_of: AT, total: 0, items: [], facets: {}, counts: {} });
+      return json(404, { error: "Not found." });
+    }));
+  });
+
+  it("shows Cancel and Confirm under the reply, and never the held write's id", async () => {
+    await ask("Open Chrome and load the extension");
+    const held = document.querySelector("[data-chat-held]") as HTMLElement;
+    expect(within(held).getByText("Run this on your desktop?")).toBeTruthy();
+    expect(within(held).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel", "Confirm"]);
+    expect(within(held).getByRole("button", { name: "Confirm" }).className).toContain("bg-accent");
+    expect(document.body.textContent).not.toContain("hw_");
+  });
+
+  it("Confirm sends the confirm for that held write and the reply then says it started", async () => {
+    await ask("Open Chrome and load the extension");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await screen.findByText("Confirmed. It starts in a moment.", {}, SLOW);
+    expect(answers).toEqual([{ id: HELD, answer: "confirm" }]);
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
+  it("Cancel sends only a cancel, so nothing runs, and the reply says so", async () => {
+    await ask("Open Chrome and load the extension");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await screen.findByText("Cancelled. Nothing ran.", {}, SLOW);
+    expect(answers).toEqual([{ id: HELD, answer: "cancel" }]);
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
   });
 });

@@ -60,8 +60,8 @@ async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
 }
 
 describe("the chat declarations", () => {
-  it("declares chat.send, chat.transcript, chat.image, chat.turns, chat.decision, chat.command and chat.mode, owner-only with schemas and a description, listed in src/api/index.ts", () => {
-    const ids = ["chat.send", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.mode"];
+  it("declares chat.send, chat.transcript, chat.image, chat.turns, chat.decision, chat.command, chat.held and chat.mode, owner-only with schemas and a description, listed in src/api/index.ts", () => {
+    const ids = ["chat.send", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.mode"];
     expect(CHAT.map((c) => c.id)).toEqual(ids);
     for (const c of CHAT) {
       expect(c.permission).toBe("owner");
@@ -70,7 +70,7 @@ describe("the chat declarations", () => {
       expect(c.output.json()).toMatchObject({ type: "object" });
       expect(DECLARATIONS).toContain(c);
     }
-    expect(CHAT.filter((c) => c.method === "POST").map((c) => c.id)).toEqual(["chat.send", "chat.command"]);
+    expect(CHAT.filter((c) => c.method === "POST").map((c) => c.id)).toEqual(["chat.send", "chat.command", "chat.held"]);
   });
 });
 
