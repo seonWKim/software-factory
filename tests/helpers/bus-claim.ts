@@ -1,9 +1,13 @@
-import { SqlBus, ensureTopicTables, topicTables } from "../../src/bus/index.js";
+import { SqlBus, topicTables } from "../../src/bus/index.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../../src/impl/store/sql/sql-factory-store.js";
+import type { FactoryStore } from "../../src/interfaces/factory-store.js";
+import type { CoordinationSettings } from "../../src/shared/stores/coordination.js";
 import { envelope } from "../../src/shared/envelope.js";
 import { tickAt } from "../../src/shared/ticks/tick-generator.js";
 import type { Run, RunKind, WorkItemId, WorkerId } from "../../src/shared/types.js";
+import { roleRegistry } from "../../src/runtime/roles/outbound-role.js";
+import { ensureDiscoveredTopicTables } from "../../src/runtime/registry/topic-tables.js";
 import { BusClaim } from "../../src/worker/claim.js";
 import { requiresOf } from "../../src/worker/capabilities.js";
 import RUNS_REQUESTS, { RUN_REQUESTED } from "../../src/worker/topics/runs-requests.topic.js";
@@ -29,12 +33,17 @@ export async function queued(store: SqlFactoryStore, clock: FakeClock, n: number
   return (await store.listRuns(item.id as WorkItemId))[0]!;
 }
 
-/** RunRequested for `run` as the run scheduler publishes it: its request row, then through controller_outbox and the relay. */
-export async function request(store: SqlFactoryStore, clock: FakeClock, run: Run): Promise<void> {
+/**
+ * RunRequested for `run` as the run scheduler publishes it: its request row, then through controller_outbox and the
+ * relay. The relay knows every discovered topic, as the controller role's does, so it also moves what a controller in
+ * the test left in that outbox.
+ */
+export async function request(store: SqlFactoryStore, clock: { now(): Date }, run: Run): Promise<void> {
   const db = store.db;
   await store.recordRunRequest({ run_id: run.id, attempt: run.attempt });
-  await ensureTopicTables({ dialect: db.dialect.name, all: (s, p) => db.all(s, p), run: (s, p) => db.run(s, p) }, [RUNS_REQUESTS]); // as the controller role does at start
-  const bus = new SqlBus().component({ db, component: "controller", topics: [RUNS_REQUESTS], consumerId: "controller" });
+  await ensureDiscoveredTopicTables(db.dialect.name, db);
+  const topics = (await roleRegistry([])).topics.map((t) => t.descriptor);
+  const bus = new SqlBus().component({ db, component: "controller", topics, consumerId: "controller" });
   const at = clock.now().toISOString();
   const m = envelope({
     type: RUN_REQUESTED, subject: run.id, idempotency_key: `run-requested:${run.id}:${run.attempt}`, idempotency_key_ttl_ms: null,
@@ -44,9 +53,40 @@ export async function request(store: SqlFactoryStore, clock: FakeClock, run: Run
   await bus.relay(tickAt("relay", 1, clock.now().getTime()));
 }
 
-export const claimer = (store: SqlFactoryStore, clock: FakeClock, id: string) =>
+export const claimer = (store: SqlFactoryStore, clock: { now(): Date }, id: string) =>
   new BusClaim({ db: store.db, id: id as WorkerId, clock, getRun: (r) => store.getRun(r) });
-export const claim = (c: BusClaim, kinds: RunKind[] = ALL, workers = 4) => c.claim({ kinds, lease_ms: LEASE, workers });
+export const claim = (c: BusClaim, kinds: readonly RunKind[] = ALL, workers = 4, lease_ms = LEASE) => c.claim({ kinds, lease_ms, workers });
+
+/** `run` requested (request), then leased by worker `id`'s bus claim offering `kinds`. */
+export async function claimRequested(
+  store: FactoryStore, clock: { now(): Date }, run: Run, id: string, kinds: readonly RunKind[] = [run.kind], lease_ms = LEASE,
+): Promise<Run | null> {
+  const s = store as SqlFactoryStore;
+  await request(s, clock, run);
+  return claim(claimer(s, clock, id), kinds, 4, lease_ms);
+}
+
+/**
+ * One run scheduler step, then worker `id`'s claim as its loop makes it: the plan's withdrawals are withdrawn, each run
+ * planRunRequests lets start is requested (request), and the bus claim takes requests until it leases a run of `kinds`
+ * or none it can take is left (a request whose run moved on is acked and the next one taken, as the loop's next tick would).
+ */
+export async function claimNext(
+  store: FactoryStore, clock: { now(): Date }, id: string, kinds: readonly RunKind[],
+  o: { workers?: number; lease_ms?: number; coordination?: CoordinationSettings } = {},
+): Promise<Run | null> {
+  const s = store as SqlFactoryStore, workers = o.workers ?? 4;
+  await ensureDiscoveredTopicTables(s.db.dialect.name, s.db); // as the controller role does at start
+  const plan = await s.planRunRequests({ workers, ...(o.coordination ? { coordination: o.coordination } : {}) });
+  for (const key of plan.withdraw) await s.withdrawRunRequest(key);
+  for (const { run } of plan.request) await request(s, clock, run);
+  const c = claimer(s, clock, id);
+  for (;;) {
+    const before = await unacked(s);
+    const run = await claim(c, kinds, workers, o.lease_ms);
+    if (run || (await unacked(s)) === before) return run;
+  }
+}
 /** RunRequested messages on runs.requests not acked yet. */
 export const unacked = async (store: SqlFactoryStore) =>
   Number((await store.db.all(`SELECT COUNT(*) AS n FROM ${topicTables(RUNS_REQUESTS.name).messages} WHERE acked_at IS NULL`))[0]!.n);
