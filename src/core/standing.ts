@@ -5,10 +5,10 @@
 import { changesNoFile, latestSpec } from "../shared/commands.js";
 import { type Floor, floorTier } from "../shared/policy.js";
 import type { SettingsLayers } from "../shared/settings-values.js";
-import { droppedAnswers, droppedValues } from "./spec-comment.js";
+import { droppedAnswers, droppedValues } from "../shared/spec-comment.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { GateOutcome, StandingGate, StandingRule, StateChange, Tier, WorkItem } from "../shared/types.js";
-import { SPLIT_APPROVED } from "./split.js"; import { SPEC_GATE, ruleId } from "../shared/standing-rules.js";
+import { SPLIT_APPROVED } from "../shared/split-rule.js"; import { SPEC_GATE, ruleId } from "../shared/standing-rules.js";
 
 /** The state-change reasons that record a human's spec decision, and the outcome of each. */
 export const SPEC_DECISIONS: Readonly<Record<string, GateOutcome>> = {

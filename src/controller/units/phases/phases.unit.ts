@@ -4,7 +4,7 @@
 import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../shared/outputs.js";
 import { failureClass, runKey, sameStep, takenOver } from "../../../shared/policy.js";
 import { specDecisionDetail } from "../../../shared/standing-rules.js";
-import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle, withParentDependsOn } from "../../../core/split.js"; import { PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
+import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
 import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { type Decision, DELIVERY_FAILED, type Refusal, SYSTEM, completed, splitFiling, splitOpen, footerAfter } from "../support.js";

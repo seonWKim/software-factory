@@ -10,7 +10,7 @@ import { needsDueDate } from "./quick-add.js"; import { projectSlug } from "./pr
 import { type Project } from "../shared/stores/projects.js";
 export { storedProjectCaps } from "./size-cap.js"; // the project's size caps for `approve` (LocalCliDeps.caps), for the CLI handler
 import { ProjectRefused, projectRefusal, taskLine } from "./tasks.js";
-import { NO_PROJECT_KEY, buildTask, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn, withDependsOn } from "./task-build.js";
+import { NO_PROJECT_KEY, buildTask, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn } from "./task-build.js"; import { withDependsOn } from "../shared/stores/coordination.js";
 import { type DraftTerminal, runScheduleWords } from "./schedule-draft.js";
 import { ANONYMOUS_USER, DEFAULT_CLI_NAME } from "./local-cli-identity.js"; import { CLI_KEY_PREFIX, type CliIdentity } from "../shared/cli-identity.js";
 import { type CliAction as ParsedAction, parseLocalCliArgs } from "./local-cli-parse.js"; import { HELD_CONFIRM_COMMAND } from "../shared/local-commands.js";

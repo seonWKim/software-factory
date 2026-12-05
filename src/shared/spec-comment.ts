@@ -1,10 +1,9 @@
-import { type CommandState } from "./commands.js"; import { commandFooter } from "../shared/commands.js";
-import type { AddedPath } from "./companions.js";
-import { doneCheckText } from "../shared/done-checks.js";
-import { CLOSES_ITEM_REASON, MAX_DECISIONS, type OptionChange, type SpecDecision, type TriageOutput, type TriagePhase, optionChange } from "../shared/outputs.js";
+import { type CommandState } from "./command-specs.js"; import { commandFooter } from "./commands.js";
+import { doneCheckText } from "./done-checks.js";
+import { CLOSES_ITEM_REASON, MAX_DECISIONS, type OptionChange, type SpecDecision, type TriageOutput, type TriagePhase, optionChange } from "./outputs.js";
 import { type MissingAnswer, missingAnswers, missingValues, specText } from "./given-values.js";
-import { inShortParagraphs } from "../shared/pr-body.js";
-import type { Tier } from "../shared/types.js";
+import { inShortParagraphs } from "./pr-body.js";
+import type { Tier } from "./types.js";
 
 /** The first answer that picks an option marked closes_item: its decision's number (1-based) and the answer; null when none does. */
 export function closingAnswer(decisions: readonly Pick<SpecDecision, "option_changes">[], answers: readonly { answer: string | null }[]): { n: number; answer: string } | null {
@@ -228,4 +227,10 @@ export function renderSpec(
   if (o.answers?.length) out.push(...answersSection(o.answers), "");
   out.push(footer);
   return out.join("\n");
+}
+
+/** A path the companion step added to `allowed_paths`, and the path that caused it. */
+export interface AddedPath {
+  path: string;
+  because: string;
 }

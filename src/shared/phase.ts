@@ -1,5 +1,5 @@
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "./policy.js";
-import { PHASE_HOLD, PHASES_OPEN } from "./split-rule.js";
+import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING } from "./split-rule.js";
 import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "./types.js";
 
 /**
@@ -169,4 +169,38 @@ export const splitFilingFailed = (it: WorkItem) => it.stage === "READY" && it.bl
  */
 export function awaitingSpec(it: WorkItem): boolean {
   return it.stage === "READY" && (it.blocked_reason === "spec_pending" || it.blocked_reason === "max_revisions" || splitFilingFailed(it));
+}
+
+/** The state change detail key that names the app request a transition applied, so a second apply finds it. */
+export const APP_REQUEST = "app_request";
+
+/** blocked_reason of a local item whose Merge the controller took: its merge queue has it now. */
+export const MERGE_QUEUED = "merge_queued";
+
+/** The reason of the controller's entry of a dashboard Merge: merge_pending → merge_queued. */
+export const MERGE_REQUESTED = "merge_requested";
+
+/** blocked_reason of an item whose diff touches a floor above its tier (design §4). */
+export const FLOOR_TIER = "floor_tier";
+
+/**
+ * blocked_reason of an item whose next run's role holds all three Rule of Two facts while no person approved it (auto
+ * mode approved its spec, RFC 0015 §8): the run is held until a person's `/approve` (design 10-event-driven).
+ */
+export const RULE_OF_TWO = "rule_of_two";
+
+/** A split parent whose `/approve` claimed the filing and has not settled it yet. */
+export const splitFiling = (it: WorkItem): boolean => it.stage === "READY" && it.blocked_on === "upstream" && it.blocked_reason === SPLIT_FILING;
+
+/** A split parent whose phases are filed and not all closed as completed. */
+export const splitOpen = (it: WorkItem): boolean => it.stage === "READY" && it.blocked_on === "upstream" && it.blocked_reason === PHASES_OPEN;
+
+/** In the merge queue or at the forge's merge since its Merge was pressed (blocked on those checks, not on a person). */
+export function mergeQueued(it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason">): boolean {
+  return it.stage === "REVIEW" && it.blocked_on === "ci" && it.blocked_reason === MERGE_QUEUED;
+}
+
+/** Waiting for its merge: ready for a person's Merge (merge_pending), or that Merge taken by the controller (merge_queued). */
+export function awaitingMerge(it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason">): boolean {
+  return (it.stage === "REVIEW" && it.blocked_on === "human" && it.blocked_reason === "merge_pending") || mergeQueued(it);
 }

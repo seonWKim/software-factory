@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyCompanions, pathCompanionProblems, pathCompanionsConfig } from "../src/core/companions.js"; import { type PathCompanion } from "../src/shared/config-types.js";
 import { parseTriage } from "../src/shared/outputs.js";
-import { renderSpec } from "../src/core/spec-comment.js";
+import { renderSpec } from "../src/shared/spec-comment.js";
 import { SCHEMA, answer } from "./helpers/classifier.js";
 
 // Path companions (design 04-triage.md, issue #224): a change to one path also needs others. The controller

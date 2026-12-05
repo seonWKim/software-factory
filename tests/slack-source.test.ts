@@ -20,7 +20,7 @@ import { TOP_LEVEL_FACT } from "../src/core/interpret.js";
 import { commentEvent } from "../src/core/comment-event.js";
 import { chatForm, commandFooter, commandState, commandsFor, helpReply, refusalText, specNotWaiting } from "../src/shared/commands.js";
 import { parseTriage } from "../src/shared/outputs.js";
-import { autoApprovedFooter, renderSpec, utcMinute } from "../src/core/spec-comment.js";
+import { autoApprovedFooter, renderSpec, utcMinute } from "../src/shared/spec-comment.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";
 import { plainRefusal } from "../web/src/api.js";

@@ -2,6 +2,8 @@
 
 import type { DependencyKind } from "../types.js";
 import type { DependencyState, SharedPath, SourceRef } from "../types.js";
+import type { WorkItem } from "../types.js";
+import { answersYes, proposedDependency } from "../dependency-proposal.js";
 
 /**
  * `hold_policy` (design §5, issue #314): what a cost hold does. `hold` keeps the run queued until `/approve`;
@@ -160,4 +162,58 @@ export interface DependencySource {
 export function isDependencySource(x: object): x is DependencySource {
   const d = x as Partial<DependencySource>;
   return typeof d.dependencyLinks === "function" && typeof d.dependencyState === "function";
+}
+
+export const DEPENDS_LINE = /^\s*(?:[-*]\s*)?depends\s+on\b\s*:?(.*)$/i;
+
+/**
+ * The text after `Depends on` on each such line of `text` (`Depends on: #12`, `depends on #12, #13`, `- Depends on
+ * wi_abc`), in order. parseDependsOn reads `#N` refs from it, the local source wi_ and tk_ ids.
+ */
+export function dependsOnLines(text: string): string[] {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const m = DEPENDS_LINE.exec(line);
+    return m ? [m[1]!] : [];
+  });
+}
+
+/** A wi_ or tk_ id as `--depends-on`, `/hold` and a local `Depends on:` line take it. */
+export const LOCAL_ID = /^(?:wi|tk)_[\w-]+$/;
+
+/** How a `Depends on:` line names `dep`, the item localItemOf found for `id`: a tk_ id as given, else the item's full wi_ ID. */
+export const dependsOnId = (id: string, dep: Pick<WorkItem, "id">): string => (id.startsWith("tk_") ? id : dep.id);
+
+/**
+ * The dependency edge of a local item (design 05-dependencies): a `Depends on: <id>` line in its problem, naming a
+ * wi_ (work item) or tk_ (task) id. `task create --depends-on`, an approved yes to triage's "Depends on wi_X? yes/no"
+ * and `/hold <id>` all write this one line; the local source reads it.
+ */
+export const dependsOnLine = (id: string): string => `Depends on: ${id}`;
+
+/** The wi_ and tk_ ids on the `Depends on:` lines of `text`, in order, each once. */
+export function dependsOnIds(text: string): string[] {
+  return [...new Set(dependsOnLines(text).flatMap((l) => [...l.matchAll(/\b(?:wi|tk)_[\w-]+/g)].map((m) => m[0])))];
+}
+
+/** `text` with a `Depends on:` line for each of `ids` it does not name yet, after a blank line; `text` itself when none is missing. */
+export function withDependsOn(text: string, ids: readonly string[]): string {
+  const have = dependsOnIds(text);
+  const missing = [...new Set(ids)].filter((id) => !have.includes(id));
+  return missing.length === 0 ? text : [text.trimEnd(), missing.map(dependsOnLine).join("\n")].filter((t) => t !== "").join("\n\n");
+}
+
+/**
+ * The ids a local item's `Depends on:` lines must name (design 05-dependencies, 2026-11-20): each item the owner
+ * answered yes to in a dependency proposal (`answers`, the approval's), then each line of the request as filed
+ * (`task create --depends-on`), which triage's spec replaces; never the item itself. None for an item of another source.
+ */
+export function wantedDependsOn(
+  it: Pick<WorkItem, "id" | "source" | "issue_text">, answers: readonly { question: string; answer: string | null }[],
+): string[] {
+  if (it.source.type !== "local") return [];
+  const yes = answers.flatMap((a) => {
+    const id = proposedDependency(a.question);
+    return id !== null && answersYes(a.answer) ? [id] : [];
+  });
+  return [...new Set([...yes, ...dependsOnIds(it.issue_text ?? "")])].filter((id) => id !== it.id);
 }

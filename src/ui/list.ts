@@ -5,7 +5,7 @@ import { type ConflictCounts, conflictCounts } from "../shared/resolve.js";
 import { prNumber } from "../shared/change-ref.js";
 import { UNKNOWN_PROJECT_LABEL } from "../shared/project.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
-import { MERGE_QUEUED, MERGE_REQUESTS_READ, mergeQueued, pendingApproval, pendingMerge } from "../core/commands.js";
+import { MERGE_REQUESTS_READ, pendingApproval, pendingMerge } from "../core/commands.js"; import { MERGE_QUEUED, mergeQueued } from "../shared/phase.js";
 import { blockingRunKind } from "../shared/policy.js";
 import { PERSON_PHASES, phaseOf } from "../shared/phase.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";

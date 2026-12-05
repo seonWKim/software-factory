@@ -26,7 +26,7 @@
 
 import { randomUUID } from "node:crypto";
 import { COMMAND_TABLE } from "../shared/command-table.js";
-import { COMMANDS, ROW_LABELS, commandSpec, mergeQueued, mergeQueuedLabel, mergeRoute, requestTransition } from "../core/commands.js"; import { commandPhase, commandsFor, itemCommandState, latestSpec, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText } from "../shared/commands.js";
+import { COMMANDS, ROW_LABELS, commandSpec, mergeQueuedLabel, mergeRoute, requestTransition } from "../core/commands.js"; import { mergeQueued } from "../shared/phase.js"; import { commandPhase, commandsFor, itemCommandState, latestSpec, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText } from "../shared/commands.js";
 import { type CommandName } from "../shared/stores/command-specs.js";
 import { refusalReply } from "../shared/owner-refusal.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";

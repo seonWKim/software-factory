@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { commandState, commandsFor, parseComment } from "../src/shared/commands.js";
-import { autoApprovedFooter, utcMinute } from "../src/core/spec-comment.js";
+import { autoApprovedFooter, utcMinute } from "../src/shared/spec-comment.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { runLocalCli } from "../src/core/local-cli.js";

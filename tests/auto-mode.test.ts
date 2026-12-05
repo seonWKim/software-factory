@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IMPROVER } from "../src/core/improver.js";
 import { AUTO_ACTOR } from "../src/shared/policy.js";
-import { utcMinute } from "../src/core/spec-comment.js";
+import { utcMinute } from "../src/shared/spec-comment.js";
 import { footerCommands } from "../src/impl/source/slack-format.js";
 import { issue, system } from "./helpers/store.js";
 import { AUTO, DEV, FAILS_ON_MERGE, ME, autoFactory, git } from "./helpers/classifier.js";

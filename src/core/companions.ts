@@ -7,13 +7,7 @@ import { isGatePath } from "./improver.js";
 import { MAX_APPLIED_DEFAULTS } from "../shared/outputs.js";
 import { floorTier, isCovered } from "../shared/policy.js";
 import type { Floor } from "../shared/policy.js";
-import { isRecord } from "../shared/is-record.js"; import { type PathCompanion } from "../shared/config-types.js";
-
-/** A path the companion step added to `allowed_paths`, and the path that caused it. */
-export interface AddedPath {
-  path: string;
-  because: string;
-}
+import { isRecord } from "../shared/is-record.js"; import { type PathCompanion } from "../shared/config-types.js"; import { type AddedPath } from "../shared/spec-comment.js";
 
 /** The keys a `path_companions` entry may have. */
 export const PATH_COMPANION_KEYS = ["when", "also", "with", "reason"] as const;

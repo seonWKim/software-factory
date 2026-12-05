@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { refusalText, specNotWaiting } from "../src/shared/commands.js";
 import { refusalReply } from "../src/shared/owner-refusal.js";
 import type { LocalMergeResult, LocalMergeSpec } from "../src/shared/local-merge-sandbox.js";
-import { APPROVED_RUN_QUEUED, MERGE_QUEUED, MERGE_REQUESTED, MERGE_RETURNED } from "../src/core/request-transition.js";
+import { APPROVED_RUN_QUEUED, MERGE_RETURNED } from "../src/core/request-transition.js"; import { MERGE_QUEUED, MERGE_REQUESTED } from "../src/shared/phase.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { AuthDecision, AuthProvider, Principal } from "../src/shared/auth-provider.js";

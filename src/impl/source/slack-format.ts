@@ -1,7 +1,7 @@
 import { COMMANDS, commandSpec } from "../../core/commands.js"; import { commandPhase, phaseLabel } from "../../shared/commands.js";
 import { type CommandName } from "../../shared/stores/command-specs.js";
 import { parseProposalMarker, parseTaskOfferMarker } from "../../core/interpret.js";
-import { utcMinute } from "../../core/spec-comment.js";
+import { utcMinute } from "../../shared/spec-comment.js";
 import type { WorkStatus } from "../../shared/work-status.js";
 import type { StateChange, WorkItem } from "../../shared/types.js";
 import { VERDICT_BUTTONS, VERDICT_BUTTON_LABELS, type VerdictButton } from "../../core/verdict.js";

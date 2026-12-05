@@ -1,7 +1,7 @@
 import { isUnder, pathsOverlap } from "../shared/policy.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { SharedPath, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
-import type { CoordinationSettings, HoldPolicy } from "../shared/stores/coordination.js"; 
+import type { CoordinationSettings, HoldPolicy } from "../shared/stores/coordination.js";  import { LOCAL_ID, dependsOnLines } from "../shared/stores/coordination.js";
 
 /**
  * Coordination (design §5, decided 2026-11-03): when an implement run may start next to other work. Pure: no
@@ -267,19 +267,7 @@ export function holdOutcome(holds: readonly Hold[], s: CoordinationSettings, hel
   return heldMs >= p.minutes * 60_000 ? "timed_out" : "held";
 }
 
-const DEPENDS_LINE = /^\s*(?:[-*]\s*)?depends\s+on\b\s*:?(.*)$/i;
 const REF = /(?:\b([\w.-]+\/[\w.-]+))?#(\d+)\b/g;
-
-/**
- * The text after `Depends on` on each such line of `text` (`Depends on: #12`, `depends on #12, #13`, `- Depends on
- * wi_abc`), in order. parseDependsOn reads `#N` refs from it, the local source wi_ and tk_ ids.
- */
-export function dependsOnLines(text: string): string[] {
-  return text.split(/\r?\n/).flatMap((line) => {
-    const m = DEPENDS_LINE.exec(line);
-    return m ? [m[1]!] : [];
-  });
-}
 
 /**
  * The source ids a text names on `Depends on` lines (`Depends on: #12`, `depends on #12, #13`, `- Depends on
@@ -295,9 +283,6 @@ export function parseDependsOn(text: string, repo: string): string[] {
   }
   return out;
 }
-
-/** A wi_ or tk_ id as `--depends-on`, `/hold` and a local `Depends on:` line take it. */
-export const LOCAL_ID = /^(?:wi|tk)_[\w-]+$/;
 
 /**
  * The local work item a wi_ id names (the full ID, or a prefix of exactly one item's ID, as the dashboard's short ID
@@ -317,5 +302,3 @@ export async function localItemOf(store: Pick<FactoryStore, "getTask" | "getWork
   return item?.source.type === "local" ? item : null;
 }
 
-/** How a `Depends on:` line names `dep`, the item localItemOf found for `id`: a tk_ id as given, else the item's full wi_ ID. */
-export const dependsOnId = (id: string, dep: Pick<WorkItem, "id">): string => (id.startsWith("tk_") ? id : dep.id);

@@ -78,16 +78,15 @@ force.
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
   `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log (`component-imports-legacy`), 2026-12-05: `core/types` 299 → 267; small pure helpers and the guard, model
-    and runner contracts 267 → 227; `budget`, `config-text`, `migration-stamps`, `updater`, `policy`, `resolve`
-    227 → 200; status and verdict types, `auth-provider`, `forge`, `source-adapter`, `core/project` 200 → 181. Tool
-    bodies → `src/worker/tools/` (pure parts in `shared/tools/`; `schedule-grants` takes Write, Edit and the browse GET
-    as `GrantBrokerDeps.tools`) 181 → 179. FactoryStore's sub-store contracts → `shared/stores/` (core cycle 57 → 39
-    files). `agent-runner` → `shared/`, `runFailureDetail` → `worker/` 179 → 174. Role output parsers 174 → 166. Pure
-    parts of `commands`, `settings`, `config`, `checks`, `split`, `standing` and others, `diff-gate` and `pre-push`
-    whole → `shared/`, `triage-pins` → `worker/` 166 → 139. Config types → `shared/config-types.ts` 139 → 138.
-    `command-table`, `command-specs`, `phase` and the gate commands' code → `shared/` (`core/commands.ts` is only the
-    units' re-export hub) 138 → 137. Pure parts of `attachments`, `notifications`, `restart`, `local-merge` (sandbox guards), `stats`, `verdict`, `status-label` → `shared/` 137 → 132. `runChecks` → `shared/run-checks.ts` (the worker and the controller both run checks); settings keys, modes and the component setting types → `shared/` 132 → 129. `LiveSettings` stays: it needs `core/log` and the components' setting parsers. Owner decision: composition root (`compose`, `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`). `core/checks.ts` keeps `runChecks` and test selection.
+  - Log (`component-imports-legacy`), 2026-12-05: 299 → 126 by moving what components import from legacy files:
+    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
+    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`.
+    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
+    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
+    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
+    `core/log` and the components' setting parsers), test selection. Owner decision: composition root (`compose`,
+    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
