@@ -20,9 +20,8 @@ import { loadTriageCases, triageReplayRunner } from "./controller/golden-gate/tr
 export { genTriageDrafts, parseGenArgs } from "./controller/golden-gate/triage-gen.js"; // golden gen (drafts triage cases from a closed item)
 import { ROLE_NAME, type RoleDescriptor } from "./shared/role.js";
 import { toolsNamed } from "./worker/index.js"; import { JUDGE_SCHEMA } from "./worker/runs/judge/judge.run.js"; import { ROUTINE_SCHEMA, parseRoutine } from "./worker/runs/routine/routine.run.js";
-import type { AgentRunner } from "./shared/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
-import type { Clock } from "./interfaces/clock.js";
-import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
+import type { AgentRunner } from "./shared/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner, fillPrompt } from "./load-config.js";
+import type { Clock } from "./interfaces/clock.js"; import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { Sandbox } from "./shared/sandbox.js";
 import type { SecretStore } from "./shared/secret-store.js";
@@ -286,6 +285,7 @@ export async function buildGoldenRunDeps(
   return { rolesDir, roles: await loadRoles(), prompt, resultsDir, sandbox, runner, scanner, clock, config: loaded.config, ...(loaded.model_by ? { model_by: loaded.model_by } : {}) };
 }
 
+export const goldenReplay = (p: GoldenPlugins, loaded: Parameters<typeof buildGoldenRunDeps>[1], built?: Promise<GoldenRunDeps>) => async (role: string, ids: readonly string[], replays: number, prompts: Readonly<Record<string, string>>) => { const d = await (built ??= buildGoldenRunDeps(p, loaded)); return runCases({ ...d, prompt: async (f) => (prompts[f] === undefined ? d.prompt(f) : fillPrompt(prompts[f], loaded.config.repo, loaded.plugins.forge ?? "local", loaded.config.toolchain)) }, { role, ids, replays }); }; // the golden gate's replay on a merge (design 06-measurement): golden run's parts, built on the first, with each changed prompt file's branch text, filled as at load, for the base's
 export const TRIAGE_PARTS = { schema: TRIAGE_SCHEMA, parse: (v: unknown) => parseTriage(v), covered: isCovered }; // a triage replay's schema, parser, path check
 
 export type Verdict = "bug" | "pass" | "errored";

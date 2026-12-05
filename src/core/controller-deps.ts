@@ -234,7 +234,7 @@ export function scheduledAction(store: CheckpointStore & CheckPageStore, action:
   };
 }
 
-/** The golden gate a merge waits on (ControllerDeps.golden; design 06-measurement, eval on change). Built by controller/golden-gate/merge-gate. */
+/** The golden gate a merge waits on (ControllerDeps.golden; design 06-measurement, eval on change). Built in compose by controller/golden-gate/merge-gate's goldenMergeGate. */
 export interface GoldenMergeGate {
   /** Replays the cases of the change's entities on `branch` and stores their verdicts; returns each entity checked with its fingerprint ([] when none). */
   replay(it: WorkItem, branch: string, comment: (it: WorkItem, key: string, body: string) => Promise<unknown>): Promise<readonly { id: string; fingerprint: string }[]>;

@@ -5,21 +5,13 @@
 // and blocks a regressed item on a human (`eval_regression`). The merge unit then reads the stored verdicts: the replay
 // runs here, never in the unit.
 
-import { join } from "node:path";
-import { goldenConfig } from "../../core/config.js";
-import type { GoldenMergeGate } from "../../core/controller-deps.js";
-import { isGatePath } from "../../core/improver.js";
-import { type GoldenPlugins, type GoldenRunDeps, buildGoldenRunDeps, runCases } from "../../golden.js";
-import { fillPrompt } from "../../load-config.js";
-import { ROLES_DIR, loadRoles } from "../../runtime/index.js";
-import type { Sandbox } from "../../shared/sandbox.js";
+import { loadRoles } from "../../runtime/index.js";
 import type { GoldenFingerprint, WorkItem } from "../units/support.js";
 import { EVAL_REGRESSION, type GoldenEntity, type GoldenGateDeps, type ReplayResult, checkChange, fingerprint } from "./golden-gate.js";
 
 /** Posts on the item (the outbox unit's `comment`), keyed. */
 type Comment = (it: WorkItem, key: string, body: string) => Promise<unknown>;
 
-export type { GoldenMergeGate };
 
 export interface MergeGateParts extends Pick<GoldenGateDeps, "golden" | "rolesDir" | "store"> {
   /** Whether a repo-relative path is on the gate list (core/improver's isGatePath). */
@@ -45,10 +37,10 @@ export function entityOf(path: string, isGatePath: (p: string) => boolean): stri
 /** The files a change touched: its `pr_files`, or with none stored its allowed paths (as the merge's gate-list hold reads them). */
 const changedFiles = (it: Pick<WorkItem, "pr_files" | "allowed_paths">): readonly string[] => (it.pr_files !== null && it.pr_files.length > 0 ? it.pr_files : it.allowed_paths);
 
-/** The merge's golden gate from its parts. A change that touches no prompt, role or gate file reads nothing and replays nothing. */
-export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
+/** The merge's golden gate from its parts (core's GoldenMergeGate). A change that touches no prompt, role or gate file reads nothing and replays nothing. */
+export function goldenMergeGate(parts: MergeGateParts) {
   return {
-    async replay(it, branch, comment) {
+    async replay(it: WorkItem, branch: string, comment: Comment): Promise<readonly { id: string; fingerprint: string }[]> {
       const entities: GoldenEntity[] = [];
       const prompts: Record<string, string> = {};
       for (const path of new Set(changedFiles(it))) {
@@ -67,7 +59,7 @@ export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
       }, it, entities);
       return entities.map((e) => ({ id: e.id, fingerprint: fingerprint(e.content) }));
     },
-    verdict: (entity_id) => parts.store.getGoldenFingerprint(entity_id),
+    verdict: (entity_id: string): Promise<GoldenFingerprint | null> => parts.store.getGoldenFingerprint(entity_id),
   };
 }
 
@@ -75,7 +67,7 @@ export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
  * The merge's golden check: waits on the gate's replay of `it` on `branch`, then reads each checked entity's stored
  * verdict. The refusal names the failing cases when any entity's verdict at its current content is a regression; null otherwise.
  */
-export async function goldenRefusal(gate: GoldenMergeGate, it: WorkItem, branch: string, comment: Comment): Promise<string | null> {
+export async function goldenRefusal(gate: ReturnType<typeof goldenMergeGate>, it: WorkItem, branch: string, comment: Comment): Promise<string | null> {
   const regressed: GoldenFingerprint[] = [];
   for (const e of await gate.replay(it, branch, comment)) {
     const v = await gate.verdict(e.id);
@@ -84,28 +76,4 @@ export async function goldenRefusal(gate: GoldenMergeGate, it: WorkItem, branch:
   if (regressed.length === 0) return null;
   const failing = [...new Set(regressed.flatMap((v) => v.failing_cases))];
   return `the change regressed its golden cases (\`${EVAL_REGRESSION}\`): ${regressed.map((v) => `\`${v.entity_id}\``).join(", ")}; failing: ${failing.map((c) => `\`${c}\``).join(", ")}`;
-}
-
-/**
- * The local merge's golden gate (ControllerDeps.golden; design 06-measurement, eval on change), or undefined with no
- * `golden` block in factory.config.json (the gate off). A replay runs on golden run's parts (buildGoldenRunDeps, as
- * `factory golden run`), built on the first replay; a changed prompt file's text on the branch, filled as at load,
- * replaces the base's. Each changed file is read on the branch through the sandbox; with no way to read it, nothing.
- */
-export function goldenGate(
-  p: GoldenPlugins,
-  loaded: Parameters<typeof buildGoldenRunDeps>[1] & { file: unknown },
-  store: MergeGateParts["store"],
-  sandbox: Pick<Sandbox, "readLocalFile">,
-): GoldenMergeGate | undefined {
-  const golden = goldenConfig(loaded.file);
-  if (golden === null) return undefined;
-  const fill = (text: string) => fillPrompt(text, loaded.config.repo, loaded.plugins.forge ?? "local", loaded.config.toolchain);
-  let built: Promise<GoldenRunDeps> | undefined;
-  const replay: MergeGateParts["replay"] = async (role, ids, replays, prompts) => {
-    const d = await (built ??= buildGoldenRunDeps(p, loaded));
-    return runCases({ ...d, prompt: async (f) => (prompts[f] === undefined ? d.prompt(f) : fill(prompts[f])) }, { role, ids, replays });
-  };
-  const read = async (branch: string, path: string) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref: branch, path }))?.text ?? null;
-  return goldenMergeGate({ golden, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, read, replay });
 }

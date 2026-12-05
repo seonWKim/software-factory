@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goldenConfig } from "../src/core/config.js";
 import { isGatePath } from "../src/core/improver.js";
 import { EVAL_REGRESSION, type ReplayResult, fingerprint } from "../src/controller/golden-gate/golden-gate.js";
-import { type GoldenMergeGate, entityOf, goldenGate, goldenMergeGate, goldenRefusal } from "../src/controller/golden-gate/merge-gate.js";
+import type { GoldenMergeGate } from "../src/core/controller-deps.js";
+import { goldenReplay } from "../src/golden.js";
+import { entityOf, goldenMergeGate, goldenRefusal } from "../src/controller/golden-gate/merge-gate.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
@@ -24,7 +26,7 @@ import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js
 import { PROJECT_KEY, newStore, system } from "./helpers/store.js";
 
 // The golden gate's caller on a merge (design 06-measurement, eval on change): the local merge waits on the replay
-// action (ControllerDeps.golden, built by goldenGate over golden run's parts), which replays the cases of the change's
+// action (ControllerDeps.golden, built in compose by goldenMergeGate over goldenReplay), which replays the cases of the change's
 // prompt, role and gate files and stores each verdict; the merge then reads the stored verdict, and a regression does
 // not merge. Every replay here goes through a fake runner: no model, no remote service.
 
@@ -78,7 +80,7 @@ describe("a changed file's entity", () => {
   });
 });
 
-describe("the replay action over golden run's parts (goldenGate)", () => {
+describe("the replay action over golden run's parts (goldenReplay)", () => {
   /** The gate as compose builds it, over a fake runner: the review prompt answers each case right, the broken one passes everything. */
   async function world(branchText: () => string, file: unknown = { golden: { replays: 1, regression_margin: 0.05 } }) {
     await cp(REVIEW_CASES, join(tmp, "src", "worker", "roles", "review", "golden"), { recursive: true });
@@ -99,7 +101,9 @@ describe("the replay action over golden run's parts (goldenGate)", () => {
     };
     const { store } = await newStore();
     const loaded = { root: tmp, stateDir: join(tmp, "state"), config: config as unknown as LoadedConfig, prompts: prompts as Prompts, plugins: { forge: "local" } as unknown as Selection, file };
-    const gate = goldenGate(plugins, loaded as Parameters<typeof goldenGate>[1], store, readable);
+    const read = async (ref: string, path: string) => (await readable.readLocalFile({ repo: config.repo.path, ref, path })).text;
+    const on = goldenConfig(file);
+    const gate = on === null ? undefined : goldenMergeGate({ golden: on, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath, read, replay: goldenReplay(plugins, loaded as Parameters<typeof goldenReplay>[1]) });
     const comments: string[] = [];
     const comment = async (_it: WorkItem, _key: string, body: string) => void comments.push(body);
     return { gate, store, runner, reads, comments, comment };
