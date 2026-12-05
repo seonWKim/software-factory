@@ -4,7 +4,7 @@
 // inside the claim's transaction, under the claim lock.
 
 import type { Hold, Holder } from "../../../core/coordination.js";
-import type { ClaimDecision, RunId, RunKind, Timestamp, WorkItem } from "../../../core/types.js";
+import type { ClaimDecision, RunId, RunKind, Timestamp, WorkItem } from "../../../shared/types.js";
 import type { Row, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { placeholders } from "./retention.js";
 import { rowToClaimDecision } from "./rows.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type PathCompanion, applyCompanions, companionNote } from "../src/core/companions.js";
-import { MAX_APPLIED_DEFAULTS, parseTriage } from "../src/core/outputs.js";
+import { MAX_APPLIED_DEFAULTS, parseTriage } from "../src/shared/outputs.js";
 import { answer } from "./helpers/classifier.js";
 
 // Path companions (design 04-triage.md, issue #224): a change to one path also needs others. The controller

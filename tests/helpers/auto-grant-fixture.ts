@@ -1,6 +1,6 @@
 import { MAX_ORDINARY_GRANT } from "../../src/core/auto-grant.js";
 import { SETTABLE_DEFAULTS, LiveSettings, baseFromConfig } from "../../src/core/settings.js";
-import type { Run, WorkerId, WorkItem } from "../../src/core/types.js";
+import type { Run, WorkerId, WorkItem } from "../../src/shared/types.js";
 import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";

@@ -1,17 +1,18 @@
-import type { Budgets } from "./budget.js";
+import type { Budgets } from "../shared/budget.js";
 import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS, type ToolGrants, coordinationProblems, toolGrantsShape } from "./config.js";
-import { DEFAULT_COORDINATION, type HoldPolicy, parseHoldPolicy } from "./coordination.js";
+import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type HoldPolicy } from "../shared/stores/coordination.js";
 import { DIFF_LIMIT_DEFAULTS } from "./diff-gate.js"; import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
 import { errorText, type Logger } from "./log.js";
 import { parseMessageStyle, withMessageStyle } from "./message-style.js";
-import { NOTICE_KINDS, type NoticeKind, parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js";
-import { DEFAULT_MODEL_BY, MODEL_RUN_KINDS, type ModelNames, type ModelTable, TIER_KEYS, parseModelBy, parseModels } from "./model-choice.js";
+import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS, type NoticeKind } from "../shared/stores/notifications.js";
+import { DEFAULT_MODEL_BY, MODEL_RUN_KINDS, type ModelNames, type ModelTable, TIER_KEYS, parseModelBy, parseModels } from "../shared/model-choice.js";
 import { usdBudget } from "./spend.js"; import { fewOrdinaryPaths, testPathsOnly } from "./auto-grant.js";
-import type { RunId, RunKind, Tier, Timestamp } from "./types.js";
+import type { RunId, RunKind, Tier, Timestamp } from "../shared/types.js";
 import type { SettingOverride } from "../interfaces/factory-store.js";
-import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode, { PERMISSION_MODES, type PermissionMode } from "../controller/settings/permission-mode.setting.js";
+import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
-import { isRecord } from "./is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { type ContextSetting, parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { type StepsScope, parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js";
+import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { type ContextSetting, parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { type StepsScope, parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js";
+import type { Floor } from "../shared/policy.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
 // gate checks run once at config load; settingsFor resolves one project's effective values on each read.
@@ -23,12 +24,6 @@ import { isRecord } from "./is-record.js"; import { parseContextsEnabled } from 
 /** The only keys a project may set. Everything else in a project block is an unknown key. */
 export const PROJECT_SETTING_KEYS = ["max_attempts", "max_diff_lines", "max_diff_files", "budgets", "floors"] as const;
 export type ProjectSettingKey = (typeof PROJECT_SETTING_KEYS)[number];
-
-/** A human floor (design §3): touching a path under `prefix` raises the tier to at least `tier`. */
-export interface Floor {
-  prefix: string;
-  tier: Tier;
-}
 
 export interface ProjectSettings {
   /** Task failures of one step before it blocks on a human. */

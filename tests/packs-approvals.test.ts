@@ -15,7 +15,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config as fakeConfig, prompts as fakePrompts, silent, triageSpec } from "./helpers/fakes/config.js";
-import type { AuthAction, AuthDecision, AuthProvider, AuthResource, Principal } from "../src/interfaces/auth-provider.js";
+import type { AuthAction, AuthDecision, AuthProvider, AuthResource, Principal } from "../src/shared/auth-provider.js";
 import { type FactoryConfig, toolGrantsConfig } from "../src/core/config.js";
 import { PR_ONLY_KEYS } from "../src/core/settings.js";
 import { ROLE_ACTIONS as IDENTITY_ROLE_ACTIONS } from "../src/identity/index.js";
@@ -26,8 +26,8 @@ import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { writePackApproval } from "../src/ui/packs-api.js";
 import { Worker } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
-import type { UserId, WorkerId } from "../src/core/types.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
+import type { UserId, WorkerId } from "../src/shared/types.js";
 import { fixture, load, loadError, temp, write } from "./helpers/git-fixture.js";
 
 // Every way to start a process, as pass-through spies: the pack add must call none of them (the fake process runner).

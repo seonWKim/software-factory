@@ -6,14 +6,14 @@
 // question's judged_answer. The run passes at CHAT_EVAL_PASS_BAR passes or more. Pure: the caller reads the file and
 // builds the providers (scripts/chat-eval.ts, and src/compose.ts for the daily run `chat_eval.schedule` turns on).
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { ChatMessageRecord } from "../interfaces/factory-store.js";
-import type { LLMProvider } from "../interfaces/llm-provider.js";
+import type { LLMProvider } from "../shared/llm-provider.js";
 import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
 import { type ChatTool, ChatToolBroker, type FeatureCaller, type FeatureMapReader, chatToolsOf } from "./chat-agent-tools.js";
-import type { Timestamp } from "./types.js";
-import { isRecord } from "./is-record.js";
+import type { Timestamp } from "../shared/types.js";
+import { isRecord } from "../shared/is-record.js";
 
 /** The fewest passing questions for the run to pass. */
 export const CHAT_EVAL_PASS_BAR = 8;

@@ -12,7 +12,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalForge } from "../src/impl/forge/local-forge.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 

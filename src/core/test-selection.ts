@@ -1,6 +1,6 @@
-import type { FactoryConfig } from "./config.js";
+import type { SelectionMode, TestSelectionConfig } from "../shared/checks.js";
 import type { TrustedGit } from "./pre-push.js";
-import type { Run, RunId, Timestamp, WorkItem } from "./types.js";
+import type { Run, RunId, Timestamp, WorkItem } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 // Test selection before push (design §4, decided 2026-11-21): the check before push (the implement run's two
@@ -11,9 +11,6 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 // Shadow mode (design §4, RFC 0023 §4): the selection narrows the test command only in enforce mode, a per-project
 // learned setting. In shadow mode (no stored mode) the full command runs and a failing test file outside the
 // selection is a miss; ENFORCE_AFTER clean runs in a row switch to enforce, a miss at the merge check back to shadow.
-
-/** `repo.test_selection`: hand-written hub files (neither picked nor walked) and the always-run files or prefixes. */
-export type TestSelectionConfig = NonNullable<FactoryConfig["repo"]["test_selection"]>;
 
 /** Full: the whole test command, and why. Otherwise the test files (and always-run prefixes) to run, why, and the diff's files. */
 export type TestSelection =
@@ -297,8 +294,6 @@ export function testSelectionConfig(value: unknown, testCommand?: readonly strin
   return { test_selection: { hubs: [...hubs] as string[], always: [...always] as string[] } };
 }
 
-/** Whether the check before push narrows the test command (enforce) or runs it whole and records the selection (shadow). */
-export type SelectionMode = "shadow" | "enforce";
 /** Clean runs in a row in shadow mode before the mode becomes enforce (RFC 0023 §4). */
 export const ENFORCE_AFTER = 50;
 /** The learned setting holding a project's mode (JSON "enforce" or "shadow"); none is shadow. Each switch is its change row. */

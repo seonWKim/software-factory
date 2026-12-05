@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { COMMANDS, COMMAND_PHASES, type CommandName, type CommandPhase, applies, commandFooter, commandPhase, commandState, phaseLabel } from "../src/core/commands.js";
+import { COMMANDS, COMMAND_PHASES, type CommandPhase, applies, commandFooter, commandPhase, commandState, phaseLabel } from "../src/core/commands.js";
+import { type CommandName } from "../src/shared/stores/command-specs.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { WorkItemPatch } from "../src/core/types.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { WorkItemPatch } from "../src/shared/types.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { retry } from "../src/controller/units/support.js";
 import { runKindLabel } from "../src/controller/units/run-results/run-kind-label.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

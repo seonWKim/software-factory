@@ -292,6 +292,16 @@ describe("prompts/implement.md on generated files", () => {
   });
 });
 
+// Sessions ended at the context ceiling after printing whole files with `cat` (design 04-agents, context budget).
+describe("prompts/implement.md: context budget (design 04-agents, 2026-12-05)", () => {
+  it("says to grep and read a range instead of printing a large file whole, `cat` included, and to commit early", () => {
+    const p = prompt("implement");
+    expect(p).toMatch(/Never print a large file whole \(over about 400 lines, `cat` included\): `grep -n` for the symbol/);
+    expect(p).toMatch(/Bound every listing and search/);
+    expect(p).toMatch(/Commit each finished part before you start the next/);
+  });
+});
+
 // The conflict rules live once in the conflict step's own prompt (implement-sync.ts) and in prompts/resolve.md,
 // not in every implement run's prompt (wi_314a66e5).
 describe("prompts/implement.md carries no merge-conflict rules", () => {

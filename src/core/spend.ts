@@ -6,7 +6,7 @@
 // same table with kind `coordinator`: totalled apart, under `coordinator`, added to neither the runs nor `chat`.
 // Pure, apart from readSpend's three store reads.
 
-import { type Run, type RunKind, type Timestamp, type WorkItemId, outcomeCost, runTokenCount } from "./types.js";
+import { type Run, type RunKind, type Timestamp, type WorkItemId, outcomeCost, runTokenCount } from "../shared/types.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
 
 export const DAY_MS = 24 * 3_600_000;

@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { STARTER_PROMPT, STARTER_TIMEOUT_MS, type SkillStarterDeps, skillStarter } from "../src/core/skill-eval-starter.js";
-import type { EgressChannel, EgressScanner } from "../src/interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { EgressChannel, EgressScanner } from "../src/shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { validateCase } from "../src/runtime/skill-evals/authoring.js";
 
 const PROMPT = readFileSync(join(import.meta.dirname, "..", STARTER_PROMPT), "utf8");

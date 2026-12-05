@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { RunId, WorkItemId } from "../src/core/types.js";
-import { Read } from "../src/core/tools/index.js";
+import type { RunId, WorkItemId } from "../src/shared/types.js";
+import { Read } from "../src/worker/tools/index.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
 import { contextFeed } from "../src/impl/runner/context-feed.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ExecResult, Sandbox } from "../src/interfaces/sandbox.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 
 // Design §5 Restarts, the context ceiling: the runner reads each model call's context (input + cache read + cache
 // write tokens) from the CLI's stream and reports it once per call through the spec's `on_context`.

@@ -5,7 +5,7 @@ import * as childProcess from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import packCommand from "../src/cli/handlers/pack/pack.command.js";
 import { Plugins } from "../src/plugin-set.js";
-import type { EgressChannel, EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import { PackEntriesStore, addLine, addPack, canonicalJson, descriptionHash, moduleHash } from "../src/packs/pack-entries.store.js";
 import { discoverMigrations } from "../src/state/index.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -14,7 +14,7 @@ import { packSkills } from "../src/packs/packs.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FAKE_GITHUB_TOOLS, FakeBroker } from "./helpers/fakes/broker.js";
 import { type ApprovalRequest, PackApprovalsStore, approvalLine, changeApproval } from "../src/packs/pack-approvals.store.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { fixture, load, REPO_ROOT, temp, write } from "./helpers/git-fixture.js";
 
 // Every way to start a process, as pass-through spies: the pack add must call none of them (the fake process runner).

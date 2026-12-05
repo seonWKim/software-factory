@@ -9,13 +9,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { AlertPattern, FactoryStore } from "../interfaces/factory-store.js";
-import { MIGRATION_PENDING } from "../interfaces/updater.js";
+import { MIGRATION_PENDING } from "../shared/updater.js";
 import { type Check, TOKEN_WARN_DAYS } from "../core/health-check.js";
 import type { FactoryStatus } from "./factory-status.js";
 import { type AutoStopNote, type ChatCheckResult, alarmCommand, alarmDetail, alarmFullText, alarmUntil, chatCheckResult, lastAutoStop, openAlarms, redMainDetail } from "./alarms.js";
 import type { ResumablePause } from "../resume-cmd.js";
 import { RESUME_IN_NEEDS_YOU, activePauses } from "./pause-api.js";
-import { MODEL_CREDENTIAL } from "../core/policy.js";
+import { MODEL_CREDENTIAL } from "../shared/policy.js";
 import { reconcileOf } from "../core/local-merge.js";
 
 /** Items blocked on a person read to find a failed base reconcile: few wait at once. */

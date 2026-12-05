@@ -3,13 +3,13 @@
 // which allowed paths a rule never approves. The controller does the reads, writes and posts.
 
 import { changesNoFile, latestSpec } from "./commands.js";
-import { floorTier } from "./policy.js";
-import type { Floor, SettingsLayers } from "./settings.js";
+import { type Floor, floorTier } from "../shared/policy.js";
+import type { SettingsLayers } from "./settings.js";
 import { droppedAnswers, droppedValues } from "./spec-comment.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type {
   Actor, GateOutcome, SpecKind, StandingGate, StandingRule, StateChange, StateChangeDetail, Tier, Timestamp, UserId, WorkItem,
-} from "./types.js";
+} from "../shared/types.js";
 import { SPLIT_APPROVED } from "./split.js";
 
 export const SPEC_GATE: StandingGate = "spec";
@@ -208,7 +208,7 @@ function runStart(events: readonly GateEvent[], gate: StandingGate, tier: Tier):
  */
 export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
   gates: [
-    "src/controller/", "src/core/policy.ts", "src/core/diff-gate.ts", "src/core/pre-push.ts", "src/core/checks.ts",
+    "src/controller/", "src/shared/policy.ts", "src/core/diff-gate.ts", "src/core/pre-push.ts", "src/core/checks.ts",
     "src/core/merge-check.ts", "src/core/standing.ts", "src/runtime/hooks/",
     // The G1 toolchain check and the PassportToolBroker around every broker; G5 and the passport before a delivery.
     "src/compose.ts", "src/outbound/outbound.ts",
@@ -221,7 +221,7 @@ export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
     "src/core/authorize.ts", "src/impl/auth/", ".claude/",
     "src/worker/roles/", "src/shared/role.ts", "src/identity/",
   ],
-  tools: ["src/core/tools/", "src/impl/broker/", "src/impl/github/github-tool-broker.ts", "src/impl/github/broker.plugin.ts"],
+  tools: ["src/worker/tools/", "src/shared/tools/", "src/impl/broker/", "src/impl/github/github-tool-broker.ts", "src/impl/github/broker.plugin.ts"],
   guard_settings: [
     "factory.config.json", "src/core/config.ts", "src/core/settings.ts", "src/config-keys.ts", "src/plugins.ts",
     "src/impl/egress/", "src/impl/secrets/",
@@ -295,32 +295,3 @@ export async function waitingForRule(
 
 // Changes to a rule (design 05-standing-approvals, 2026-11-22): one record per change, with who made it.
 
-/** Turned on (`add`, creating the row if none), turned off (`pause`), the threshold changed (`edit`), the row deleted (`remove`). */
-export type StandingChangeAction = "add" | "pause" | "edit" | "remove";
-/** The rule row's state, or the threshold, before or after a change. */
-export type StandingChangeValue = { enabled: boolean } | { threshold: number };
-
-/** One change as written: `actor` is the user ID of who made it, never a display name. `before` null: no row; `after` null: removed. */
-export interface NewStandingRuleChange {
-  gate: StandingGate;
-  tier: Tier;
-  action: StandingChangeAction;
-  before: StandingChangeValue | null;
-  after: StandingChangeValue | null;
-  actor: UserId;
-}
-
-export interface StandingRuleChange extends NewStandingRuleChange {
-  seq: number;
-  at: Timestamp;
-}
-
-/** The change-record methods of the store, part of FactoryStore; `putStandingRule` writes its own record too. */
-export interface StandingChangeStore {
-  /** Deletes the rule row of (gate, tier) and records `remove` in one transaction; false, with nothing written, when there is no row. */
-  deleteStandingRule(input: { gate: StandingGate; tier: Tier; actor: UserId }): Promise<boolean>;
-  /** Records one change that is not a rule-row write (the threshold edit). */
-  recordStandingRuleChange(input: NewStandingRuleChange): Promise<StandingRuleChange>;
-  /** Every change, oldest first. */
-  listStandingRuleChanges(): Promise<StandingRuleChange[]>;
-}

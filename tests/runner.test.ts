@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Worker } from "../src/worker/index.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
-import type { WorkerId, WorkItemId } from "../src/core/types.js";
+import type { WorkerId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { type JudgeInput, renderJudgePrompt } from "../src/worker/runs/judge/judge.run.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

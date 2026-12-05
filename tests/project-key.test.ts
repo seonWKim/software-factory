@@ -8,10 +8,10 @@ import { githubProjectKey, resolveProject } from "../src/impl/github/forge.plugi
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import {
   assertProjectKey, isLegacyProject, isProjectKey, projectKeyCursor, projectLabel, projectLabelCursor,
-} from "../src/core/project.js";
+} from "../src/shared/project.js";
 import { readProjectLabel, saveProject, saveProjectLabel } from "../src/core/project-labels.js";
 import { type FactoryConfig, cliUserConfig } from "../src/core/config.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { GitHubClient, GitHubError, webHost } from "../src/impl/github/github-client.js";
@@ -21,7 +21,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import { projectKeyChecks } from "../src/ui/factory-status.js";
 import { readApi } from "../src/ui/read-routes.js";
 import type { UiDeps } from "../src/ui/deps.js";
-import type { Secret } from "../src/interfaces/secret-store.js";
+import type { Secret } from "../src/shared/secret-store.js";
 import { REGISTRY, withPlugin } from "../src/plugins.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

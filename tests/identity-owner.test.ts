@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { NOT_OWNER, OwnerAuth } from "../src/core/authorize.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { NO_PASSPORT, OWNER_TABLE, readOwner } from "../src/identity/index.js";
 import { runChatCommand } from "../src/impl/source/slack-commands.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";

@@ -73,7 +73,7 @@ export async function liveUntracked(w: GitCtx, handle: SandboxHandle): Promise<S
 }
 
 /**
- * A run folder as src/core/mechanical.ts sees it. Reads come from the index (`ls-files -s`, then the blob), and
+ * A run folder as src/worker/mechanical.ts sees it. Reads come from the index (`ls-files -s`, then the blob), and
  * only for regular files; writes go through git (a blob, its index entry, then `checkout-index`), never
  * through a path in the working tree, so a symlink there cannot redirect them. Hooks stay off.
  */

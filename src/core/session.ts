@@ -3,19 +3,20 @@ import { PrePushSelection, checkedLines, commandText, failingTestFiles, runCheck
 import type { FactoryConfig } from "./config.js";
 import { requiredTier } from "./diff-gate.js";
 import type { Logger } from "./log.js";
-import { parseTriage } from "./outputs.js";
-import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, branchFor, effectiveTier, floorTier } from "./policy.js";
+import { parseTriage } from "../shared/outputs.js";
+import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, branchFor, effectiveTier, floorTier } from "../shared/policy.js";
 import { NumstatError, diffGates, scopeGate } from "./pre-push.js";
 import { type LearnedSettingsSource, settingValues } from "./settings.js";
 import { itemSizeCaps } from "./size-cap.js";
-import type { Run, RunId, SourceRef, SourceType, Timestamp, WorkItem, WorkItemId, WorkItemPatch } from "./types.js";
+import type { Run, RunId, SourceRef, SourceType, Timestamp, WorkItem, WorkItemId, WorkItemPatch } from "../shared/types.js";
 import { type LocalRoute, TRUSTED_GIT_ENV, baseRefspec, hasTool, prTitle, routeFor, runPushIntents } from "./worker-deps.js";
-import type { AuthProvider, ExternalIdentity } from "../interfaces/auth-provider.js";
+import type { AuthProvider, ExternalIdentity } from "../shared/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult } from "../interfaces/factory-store.js";
-import type { Sandbox, SandboxHandle } from "../interfaces/sandbox.js";
-import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../interfaces/tool-broker.js";
+import type { Sandbox, SandboxHandle } from "../shared/sandbox.js";
+import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../shared/tool-broker.js";
+import type { SessionReservation } from "../shared/stores/sessions.js";
 
 // `factory session` (design §5, 2026-11-01): the owner's own LLM session on an item, as one `interactive` run. `finish`
 // runs the worker's pre-push gates and `repo.test_command`, then stores the branch through the broker and records the
@@ -42,27 +43,8 @@ export interface SessionDeps {
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
 }
 
-/**
- * A waiting `session start --spec <file> --wait` on a NEW item (design 05-interactive-sessions, 2026-11-21): while it
- * holds, no claim takes the item's runs and only `owner` (the waiting session's lease owner) starts a session on it.
- */
-export interface SessionReservation { work_item_id: WorkItemId; owner: string; expires_at: Timestamp }
-export type ReserveResult =
-  | { ok: true; reservation: SessionReservation }
-  | { ok: false; reason: "not_found" | "not_new" }
-  | { ok: false; reason: "reserved"; reservation: SessionReservation };
 /** How long a reservation holds: a constant, no setting. Past it the item goes to triage as usual. */
 export const RESERVATION_MS = 2 * 60 * 60 * 1000;
-
-/** Every method one transaction under the claim lock; an expired reservation counts as none and is deleted when met. */
-export interface SessionReservationStore {
-  /** Reserves a NEW item nothing blocks for `owner`, until `ttl_ms` from now. `owner`'s own reservation is kept as it is (no renewal). */
-  reserveItem(input: { id: WorkItemId; owner: string; ttl_ms: number }): Promise<ReserveResult>;
-  /** The item's reservation in effect, or null. */
-  getReservation(id: WorkItemId): Promise<SessionReservation | null>;
-  /** Ends `owner`'s reservation of the item; false when `owner` held none in effect. */
-  releaseReservation(id: WorkItemId, owner: string): Promise<boolean>;
-}
 
 /** `ok: false`: refused, and nothing the command would write was written (a finish records its reasons only). */
 export interface SessionResult { ok: boolean; lines: string[] }
@@ -525,7 +507,6 @@ export function parseTarget(s: string): { kind: "issue"; number: number } | { ki
 export function isTokenCount(n: number): boolean {
   return Number.isSafeInteger(n) && n >= 0;
 }
-
 
 function prBody(item: WorkItem, run: Run, checked: string[]): string {
   const issue = item.source.id.split("#")[1];

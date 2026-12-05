@@ -1,5 +1,5 @@
-import { isCovered } from "./policy.js";
-import { isRecord } from "./is-record.js";
+import { isCovered } from "../shared/policy.js";
+import { isRecord } from "../shared/is-record.js";
 
 // Tests that pin a change (design 04-triage): the base test files holding a string the spec quotes (2026-11-25), and the
 // ones that import a changed module or assert on a list or count it shrinks or grows (2026-11-30).
@@ -53,7 +53,7 @@ export function addPinnedTests(answer: unknown, files: readonly string[]): unkno
 export type PinGit = (args: string[]) => Promise<{ exit_code: number | null; stdout: string }>;
 
 /**
- * More tests than this hitting one rule for one module make it a hub (src/core/types.ts: 383 importers): the rule then
+ * More tests than this hitting one rule for one module make it a hub (src/shared/types.ts: 383 importers): the rule then
  * adds only its tests that declare a list, or none when those are more too, so a hub change does not take half of tests/.
  */
 export const MAX_PIN_TESTS = 10;

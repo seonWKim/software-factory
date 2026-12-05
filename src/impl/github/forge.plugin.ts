@@ -1,6 +1,6 @@
 import { definePlugin } from "../../plugin-api.js";
 import type { Contexts } from "../../plugin-api.js";
-import { type ProjectRef, projectLabel } from "../../core/project.js";
+import { type ProjectRef, projectLabel } from "../../shared/project.js";
 import type { RepoIdentity, RepoPath } from "../../interfaces/github-credentials.js";
 
 /**

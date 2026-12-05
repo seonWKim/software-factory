@@ -13,14 +13,14 @@
 import { TextDecoder } from "node:util";
 import type { Loaded } from "../load-config.js";
 import { GRANT_RUN_KINDS, capabilitiesConfig } from "../core/config.js";
-import { MODEL_RUN_KINDS } from "../core/model-choice.js";
+import { MODEL_RUN_KINDS } from "../shared/model-choice.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
-import type { Run, RunKind } from "../core/types.js";
+import type { Run, RunKind } from "../shared/types.js";
 import { harnessToolName } from "../impl/runner/tool-bridge.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
-import type { ToolBroker } from "../interfaces/tool-broker.js";
+import type { ToolBroker } from "../shared/tool-broker.js";
 import {
   type Capability, type CapabilitySources, type ProviderSource, type Skill, type SkillRef, type StoredRun, type ToolSource,
   capabilityList, grantName, lastUsed, providerId, providerRoles, readSkillRefs, readSkills, skillFolderPath, toolId,

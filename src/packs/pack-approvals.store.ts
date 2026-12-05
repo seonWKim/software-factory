@@ -5,8 +5,8 @@
 // ID and the description_hash; a refused one writes nothing. The latest row of a key decides: the approval is pinned
 // to that description, so a new description of the same name is off until it is approved in turn.
 
-import type { UserId } from "../core/types.js";
-import type { AuthProvider } from "../interfaces/auth-provider.js";
+import type { UserId } from "../shared/types.js";
+import type { AuthProvider } from "../shared/auth-provider.js";
 import type { SqlExecutor } from "../state/index.js";
 import { type PackEntriesStore, type PackEntryKind, type PackEntryRef, type StoredRef, PACK_ENTRY_KINDS, hashesText } from "./pack-entries.store.js";
 

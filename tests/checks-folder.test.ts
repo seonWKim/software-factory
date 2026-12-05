@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { checkedLines, commandText, runChecks } from "../src/core/checks.js";
-import type { GateEntry } from "../src/core/config.js";
-import type { ExecResult, Sandbox, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { GateEntry } from "../src/shared/checks.js";
+import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 
 function recording(exits: Record<string, number> = {}) {
   const calls: { argv: string[]; cwd: string | undefined }[] = [];

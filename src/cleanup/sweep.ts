@@ -5,7 +5,7 @@
 
 import { closeChange } from "../core/notifications.js";
 import { errorText, type Logger } from "../core/log.js";
-import type { Run, Timestamp, WorkItemId } from "../core/types.js";
+import type { Run, Timestamp, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { CleanupConfig } from "./config.js";
 import { cleanupHandlers } from "./discover.js";

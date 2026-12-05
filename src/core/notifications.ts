@@ -1,5 +1,7 @@
-import type { StateChange, Timestamp, WorkItem, WorkItemId } from "./types.js";
+import type { StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import { FAILED_PHASES, type PhaseInput, phaseOf } from "./phase.js";
+import type { NewNotice, Notice, NoticeKind } from "../shared/stores/notifications.js";
+import { FINISHED_KIND, NOTICE_KINDS, SUMMARY_KIND, WAIT_KINDS } from "../shared/stores/notifications.js";
 
 /**
  * Owner notices (design 09-notifications): one stored notice per wait, a wait being the state change that set an
@@ -8,14 +10,7 @@ import { FAILED_PHASES, type PhaseInput, phaseOf } from "./phase.js";
  * unit writes it, and the shell and the `notify_channels` adapters deliver it.
  */
 
-/** What an item waits on the owner for, from its blocked_reason: the needs-you kinds. */
-export const WAIT_KINDS = ["spec", "merge", "failure", "other"] as const;
 export type WaitKind = (typeof WAIT_KINDS)[number];
-/** An item closed: merged, rejected or dropped. */
-export const FINISHED_KIND = "finished";
-/** Every kind `notice_kinds` turns on or off. */
-export const NOTICE_KINDS = [...WAIT_KINDS, FINISHED_KIND] as const;
-export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 /** The ref of an adapter's notices destination (`<adapter type>:notify`): one per adapter in `notify_channels`. */
 export const NOTIFY_REF = "notify";
@@ -25,42 +20,8 @@ export const FINISHED_CUTOVER = "2026-11-12T00:00:00.000Z";
 /** How far back each pass reads closes (owner decision 2026-11-12): an older close raises no notice. */
 export const FINISHED_LOOKBACK_MS = 7 * 86_400_000;
 
-/** The kind of the one notice that covers the notices quiet hours held. */
-export const SUMMARY_KIND = "summary";
 /** A summary covers several items, so it names none: its work item ID is empty, its wait key `quiet:<window end>`. */
 export const SUMMARY_ITEM = "";
-
-export interface Notice {
-  /** The waiting item, or SUMMARY_ITEM for a summary. */
-  work_item_id: string;
-  /** The ID of the state change that set blocked_on to `human`; for a summary, `quiet:<held_until of what it covers>`. */
-  wait_key: string;
-  /**
-   * `backfill`: a wait the notices migration found already shown on the Needs-you list, stored as delivered. `task`: a
-   * plain task's reminder (design 02-tasks), its work_item_id the task's ID, its wait key the task's time.
-   */
-  kind: NoticeKind | typeof SUMMARY_KIND | "backfill" | "task";
-  created_at: Timestamp;
-  /** Set when quiet hours held the notice: the end of the window. A held notice is shown only through its summary. */
-  held_until: Timestamp | null;
-  /** Set by the shell once shown (phase 2). */
-  delivered_at: Timestamp | null;
-  /** 1 for an item's notice; for a summary, the held notices it covers. */
-  count: number;
-}
-
-export type NewNotice = Omit<Notice, "delivered_at">;
-
-export interface NoticeStore {
-  /** Inserts the notice, or skips it when its (work_item_id, wait_key) is stored; true when it inserted. */
-  recordNotice(n: NewNotice): Promise<boolean>;
-  /** Every stored notice of these work item IDs (SUMMARY_ITEM for the summaries), delivered or not. Read-only. */
-  listNoticesFor(work_item_ids: readonly string[]): Promise<Notice[]>;
-  /** The held notices not yet delivered, oldest first. Read-only. */
-  listHeldNotices(): Promise<Notice[]>;
-  /** What the owner has still to see: undelivered notices quiet hours do not hold, oldest first. Read-only. */
-  listPendingNotices(): Promise<Notice[]>;
-}
 
 export interface NoticeSettings {
   notice_kinds: readonly NoticeKind[];

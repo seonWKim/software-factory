@@ -1,11 +1,11 @@
-import { type GateEntry, commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; export type { GateEntry } from "./checks.js";
+import { commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; import type { GateEntry } from "../shared/checks.js";
 import type { PathCompanion } from "./companions.js"; import { type ContextEntry, enabledContexts } from "./contexts.js";
-import { type CoordinationSettings, DEFAULT_COORDINATION, type HotspotMode, HOTSPOT_MODES, parseHoldPolicy } from "./coordination.js";
-import type { ProjectRef } from "./project.js";
+import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type CoordinationSettings, type HotspotMode, HOTSPOT_MODES } from "../shared/stores/coordination.js";
+import type { ProjectRef } from "../shared/project.js"; import type { Dials } from "../shared/policy.js";
 import type { SettingsLayers } from "./settings.js";
-import { isUnder, normalize } from "./tools/paths.js";
-import type { RunKind, Tier, UserId, VerdictSeverity } from "./types.js";
-import type { ToolBroker } from "../interfaces/tool-broker.js";
+import { isUnder, normalize } from "../shared/tools/paths.js";
+import type { RunKind, Tier, UserId, VerdictSeverity } from "../shared/types.js";
+import type { ToolBroker } from "../shared/tool-broker.js";
 import agentStopCheck from "../worker/settings/agent-stop-check-ms.setting.js"; import stallMs from "../worker/settings/stall-ms.setting.js";
 
 /**
@@ -229,7 +229,7 @@ export interface LoadedConfig {
   status_label_prefix: string;
   /** Factory PR branches are `${branch_prefix}${work_item_id}`. The broker pushes nowhere else. */
   branch_prefix: string;
-  dials: { spec_gate_min_tier: Tier; auto_merge_max_tier: 0 };
+  dials: Dials;
   /**
    * The per-project gate settings in layers: max_attempts, max_diff_lines, max_diff_files, budgets, floors
    * (design 2026-11-01). Read only through settingsFor / settingValues (src/core/settings.ts), never directly.

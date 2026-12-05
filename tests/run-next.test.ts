@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import RUN_NEXT from "../src/cli/handlers/run-next/run-next.command.js";
 import type { CliEnvironment } from "../src/core/local-cli.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Loaded } from "../src/load-config.js";
 import { REGISTRY } from "../src/plugins.js";

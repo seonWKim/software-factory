@@ -18,16 +18,17 @@
 import type { ChatFailure } from "./chat-agent.js";
 import { groupFailures, normalizeDetail, patternKey, sleptRuns } from "./improver.js";
 import type { Logger } from "./log.js";
-import { AGENT_STALLED, CODE_VERSION_RESTART, INTERACTIVE, MODEL_STALL, SESSION_ABANDONED } from "./policy.js";
+import { AGENT_STALLED, INTERACTIVE, MODEL_STALL, SESSION_ABANDONED } from "../shared/policy.js";
+import { CODE_VERSION_RESTART } from "./policy.js";
 import { COORDINATOR_LIMIT_KEY, DAY_MS, coordinatorLimitKey, dayStart, spendTotals, usd, utcDay, weekStart } from "./spend.js";
 import {
   type FailureGroup, type FiledPattern, RECURRING_FAILURE, type Run, type RunId, type RunKind, type RunOutcome, type SourceRef, type StateChange, type Timestamp, type UserId, type WorkItem, type WorkItemId,
   runTokenCount,
-} from "./types.js";
+} from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { Alert, AlertPattern, FactoryStore, NewAlert } from "../interfaces/factory-store.js";
-import type { ChildRestart } from "../interfaces/updater.js";
+import type { ChildRestart } from "../shared/updater.js";
 
 /** One pattern alerts at most once per this long (the store's dedupe window). */
 export const ALERT_DEDUPE_MS = 6 * 3_600_000;
@@ -261,24 +262,6 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
 async function dismissalsSince(store: Pick<FactoryStore, "listAlertDismissals">, since: number): Promise<Map<string, number>> {
   const rows = await store.listAlertDismissals(new Date(since).toISOString() as Timestamp);
   return new Map(rows.map((r) => [r.pattern_key, Date.parse(r.dismissed_at)]));
-}
-
-/** A dismissed alert pattern (design 05-alarms): when, and by whom as an ID, never a display name. */
-export interface AlertDismissal {
-  pattern_key: string;
-  dismissed_at: Timestamp;
-  dismissed_by: UserId;
-}
-
-/** The store's alarm dismissals (FactoryStore; the SQL store's alerts.ts). */
-export interface AlertDismissalStore {
-  /**
-   * Dismisses the pattern of alert `alert_id` at the store clock's now, by `actor`. Conditional: a pattern already
-   * dismissed since its last alert keeps that dismissal (`dismissed: false`). Lifts no hold. Null: no such alert.
-   */
-  dismissAlert(alert_id: string, actor: UserId): Promise<{ pattern_key: string; dismissed: boolean; dismissed_at: Timestamp } | null>;
-  /** The patterns dismissed at or after `since`, newest first. Read-only. */
-  listAlertDismissals(since: Timestamp): Promise<AlertDismissal[]>;
 }
 
 /**

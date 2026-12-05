@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RunId, Timestamp, WorkerId } from "../src/core/types.js";
+import type { RunId, Timestamp, WorkerId } from "../src/shared/types.js";
 import { MIGRATIONS } from "../src/impl/store/sqlite/schema.js";
 import { issue, newStore, system } from "./helpers/store.js";
 

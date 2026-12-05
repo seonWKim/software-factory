@@ -1,8 +1,9 @@
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { dependsOnLines } from "./coordination.js";
 export { LOCAL_ID, dependsOnId, localItemOf } from "./coordination.js";
-import { ProjectRefused, type Task, projectRefusal, taskBody } from "./tasks.js";
-import type { UserId, WorkItem, WorkItemId } from "./types.js";
+import { ProjectRefused, projectRefusal, taskBody } from "./tasks.js";
+import { type Task } from "../shared/stores/tasks.js";
+import type { UserId, WorkItem, WorkItemId } from "../shared/types.js"; import { answersYes, proposedDependency } from "../shared/dependency-proposal.js";
 
 /**
  * The dependency edge of a local item (design 05-dependencies): a `Depends on: <id>` line in its problem, naming a
@@ -27,7 +28,6 @@ export async function recordDependsOn(
 export const CREATE_HELP = "--title <t> --body-file <f> [--project <project_slug>] [--depends-on <id>]. `--depends-on <id>` writes a " +
   "`Depends on: <id>` line in the item's problem, so its implement run (and every phase's, if it is split) waits until that local item (wi_… or its short ID, `wi_` optional, or a built task tk_…) merges";
 
-
 /** The wi_ and tk_ ids on the `Depends on:` lines of `text`, in order, each once. */
 export function dependsOnIds(text: string): string[] {
   return [...new Set(dependsOnLines(text).flatMap((l) => [...l.matchAll(/\b(?:wi|tk)_[\w-]+/g)].map((m) => m[0])))];
@@ -39,23 +39,6 @@ export function withDependsOn(text: string, ids: readonly string[]): string {
   const missing = [...new Set(ids)].filter((id) => !have.includes(id));
   return missing.length === 0 ? text : [text.trimEnd(), missing.map(dependsOnLine).join("\n")].filter((t) => t !== "").join("\n\n");
 }
-
-/**
- * Triage's dependency proposal (design 04-triage): a request that says it runs after another local item is asked as
- * this yes/no decision, never as free text; an approved yes writes the item's `Depends on: <id>` line.
- */
-export const dependencyQuestion = (id: string): string => `Depends on ${id}? yes/no`;
-const DEPENDENCY_QUESTION = /^\s*Depends on ((?:wi|tk)_[\w-]+)\?\s*yes\/no\s*$/i;
-/** The options of a dependency proposal, whatever triage wrote. */
-export const DEPENDENCY_OPTIONS: readonly string[] = ["yes", "no"];
-
-/** The wi_ or tk_ id a dependency proposal's question names; null for any other question. */
-export function proposedDependency(question: string): string | null {
-  return DEPENDENCY_QUESTION.exec(question)?.[1] ?? null;
-}
-
-/** Whether an answer to a dependency proposal is yes (`yes`, `Yes, wait`); anything else is no. */
-export const answersYes = (answer: string | null): boolean => /^\s*yes\b/i.test(answer ?? "");
 
 /**
  * The ids a local item's `Depends on:` lines must name (design 05-dependencies, 2026-11-20): each item the owner
@@ -72,7 +55,6 @@ export function wantedDependsOn(
   });
   return [...new Set([...yes, ...dependsOnIds(it.issue_text ?? "")])].filter((id) => id !== it.id);
 }
-
 
 /**
  * Build this (design 02-tasks, issue #607): a plain task sent to intake as one local work item, the link stored on

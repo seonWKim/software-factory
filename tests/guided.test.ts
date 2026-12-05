@@ -6,8 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { addImproveSchedule, addSummarySchedules, type ImproveScheduleDeps } from "../src/cli/handlers/setup/guided.js";
 import { improverConfig } from "../src/core/proposals.js";
-import type { NewSchedule, Schedule } from "../src/core/schedule.js";
-import type { UserId } from "../src/core/types.js";
+import type { NewSchedule, Schedule } from "../src/shared/stores/schedule.js";
+import type { UserId } from "../src/shared/types.js";
 
 const ME = "local:owner" as UserId;
 

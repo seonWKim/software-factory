@@ -2,10 +2,8 @@
 // a set toward `full` loosens it and needs approve_merge on the project. Nothing reads it yet: the gate is a later phase.
 
 import { defineSetting } from "../../shared/setting.js";
-
-/** The values, tightest first: ask before every write, before irreversible ones only, or never. */
-export const PERMISSION_MODES = ["ask_all", "ask_irreversible", "full"] as const;
-export type PermissionMode = (typeof PERMISSION_MODES)[number];
+import type { PermissionMode } from "../../shared/stores/permission-mode.js";
+import { PERMISSION_MODES } from "../../shared/stores/permission-mode.js";
 
 export default defineSetting<PermissionMode>({
   key: "permission_mode",

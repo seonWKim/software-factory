@@ -15,7 +15,7 @@ import { folderUnsafe, mergedRule } from "./cleanup/index.js";
 import { baseEnv, runProcess } from "./impl/process/run-process.js";
 import { DRAIN_MARGIN_MS } from "./impl/updater/git-worktree.js";
 import { PID_FILE } from "./impl/updater/version-folders.js";
-import { SUPERVISOR_STATUS_FILE, type CommandRunner, type SupervisorStatus } from "./interfaces/updater.js";
+import { SUPERVISOR_STATUS_FILE, type CommandRunner, type SupervisorStatus } from "./shared/updater.js";
 import { type DrainDeps, supervisorLive, withDrain } from "./migrate-drain.js";
 import { keysOf } from "./setup.js";
 import { REF_PREFIXES, RUN_FOLDER, VERSIONS_DIR, isScratchFolder, statePath } from "./setup-paths.js";

@@ -4,7 +4,7 @@
 // through the kernel's reader.
 
 import { refusalReply } from "../../../core/authorize.js";
-import type { AuthAction, ExternalIdentity, Principal } from "../../../interfaces/auth-provider.js";
+import type { AuthAction, ExternalIdentity, Principal } from "../../../shared/auth-provider.js";
 import { type Refusal } from "../support.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { approvalSourceFor, approvalSourceOf, approvedRefusal, lastApproval, specNotWaiting } from "../src/core/commands.js";
-import { AUTO_ACTOR, autoApproveRefusal } from "../src/core/policy.js";
-import { APPROVAL_SOURCE, APP_REQUEST_DETAIL } from "../src/core/types.js";
+import { AUTO_ACTOR, autoApproveRefusal } from "../src/shared/policy.js";
+import { APPROVAL_SOURCE, APP_REQUEST_DETAIL } from "../src/shared/types.js";
 import { APP_REQUEST } from "../src/core/request-transition.js";
-import type { StateChange, UserId, WorkItemId } from "../src/core/types.js";
+import type { StateChange, UserId, WorkItemId } from "../src/shared/types.js";
 import { withApprovalSource } from "../src/impl/store/sql/rows.js";
 import { loadCommands } from "../src/cli/index.js";
 import type { Loaded } from "../src/load-config.js";

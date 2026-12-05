@@ -8,7 +8,7 @@
 // <skill> is the suite's skill_ref, URL-encoded; the GET of the same path (evals-api.ts) is the runs read.
 
 import type { Logger } from "../core/log.js";
-import type { UserId } from "../core/types.js";
+import type { UserId } from "../shared/types.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { EvalsWriteDeps, UiEvals } from "./evals-api.js";
 import { Withholder } from "./withhold.js";

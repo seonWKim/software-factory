@@ -179,15 +179,12 @@ export interface UiServer {
 
 /** Listens on 127.0.0.1:`port` (0 picks a free port). */
 export async function startUi(d: ServerDeps, port: number): Promise<UiServer> {
-  // The Health and Plugins reads answer from their stored results, refreshed in the background when a read finds them
-  // older than their interval or marked stale by a successful write; a write starts a Plugins refresh at once, Health's
-  // only on its next read (design 09-health). No timer.
+  // The Health read answers the stored report and never runs the checks: only POST /api/v1/health/run does (design
+  // 09-health, 2026-12-05). The Plugins read answers its stored result, refreshed in the background when a read finds
+  // it older than its interval, and at once after a successful write. No timer.
   d.health.serveStored();
   const plugins = servePluginsStored(d);
-  const refreshAll = () => {
-    d.health.refreshNow();
-    plugins.refreshNow();
-  };
+  const refreshAll = () => plugins.refreshNow();
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
     const base: UiRequest = { method: req.method, url: req.url, host: req.headers.host, csrfToken: one(req.headers[CSRF_HEADER]) };
@@ -195,7 +192,7 @@ export async function startUi(d: ServerDeps, port: number): Promise<UiServer> {
     const intake = req.method === "POST" && isSourcePath(path);
     const write = intake || writeRoute(d, base) !== null;
     // A project file read is a POST behind the write guards, but writes nothing: no snapshot refresh after it; nor
-    // after a source's posted events or steps, which change no Health or Plugins row.
+    // after a source's posted events or steps, which change no Plugins row.
     const refreshes = !intake && (PROJECT_FILE_ROUTES[path]?.write ?? true);
     const max = path === PROJECT_FILE_WRITE_PATH ? MAX_FILE_BODY : path === ATTACH_PATH ? MAX_ATTACH_BODY : registryMaxBody(registryOf(d), path) ?? MAX_BODY;
     (write

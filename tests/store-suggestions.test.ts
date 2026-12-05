@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NewSuggestion } from "../src/interfaces/factory-store.js";
 import migration from "../src/state/migrations/20261204T1200-state-controller-suggestions.migration.js";

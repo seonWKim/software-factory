@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { type FactoryConfig } from "../src/core/config.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";
 import { LiveSettings, baseFromConfig, parseSettable, resolveSettings } from "../src/core/settings.js";
-import type { RunOutcome, WorkerId } from "../src/core/types.js";
+import type { RunOutcome, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

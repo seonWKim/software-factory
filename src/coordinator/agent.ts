@@ -6,11 +6,11 @@
 // carries the run's cost and tokens from the runner's own report (cost null when it gave none, design 06-spend).
 
 import type { FactoryConfig } from "../core/config.js";
-import type { ToolSpec } from "../core/tools/types.js";
-import type { RunId, WorkItem, WorkItemId } from "../core/types.js";
-import type { AgentRunner } from "../interfaces/agent-runner.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { Sandbox } from "../interfaces/sandbox.js";
+import type { ToolSpec } from "../shared/tools/types.js";
+import type { RunId, WorkItem, WorkItemId } from "../shared/types.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { Sandbox } from "../shared/sandbox.js";
 import type { SharedStorage } from "../interfaces/shared-storage.js";
 import { readOnlyTools } from "../impl/schedule-action/routed-action.js";
 import { type CoordinatorAgent, MERGE, type ProposedAction, SKIP } from "./cycle.js";

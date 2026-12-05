@@ -2,7 +2,7 @@
 // items and their mirror's delivery, and decides the thread entries and marks the router commits.
 
 import { LOCAL_SOURCE } from "../../../core/local-merge.js";
-import { type WorkItem, type WorkItemId } from "../../../core/types.js";
+import { type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { CliCommand } from "../../../interfaces/factory-store.js";
 import { QUOTABLE_COMMAND } from "../support.js";
 import { type ControllerReader, threadEntry } from "../kernel.js";

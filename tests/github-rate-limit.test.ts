@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, failureClass, githubRateLimitMessage, githubRateLimitReset, retryNotBefore,
-} from "../src/core/policy.js";
-import type { Run, RunOutcome, Timestamp, WorkItemId, WorkerId } from "../src/core/types.js";
+  GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, failureClass, retryNotBefore,
+} from "../src/shared/policy.js";
+import { githubRateLimitMessage, githubRateLimitReset } from "../src/core/forge-rate-limit.js";
+import type { Run, RunOutcome, Timestamp, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { GitHubClient, GitHubError, GitHubRateLimitError } from "../src/impl/github/github-client.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import { secretName } from "../src/interfaces/secret-store.js";
-import type { ToolResult } from "../src/interfaces/tool-broker.js";
+import { secretName } from "../src/shared/secret-store.js";
+import type { ToolResult } from "../src/shared/tool-broker.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";

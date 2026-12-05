@@ -15,7 +15,7 @@
 // the claiming source reports one step's outcome and finishes the run once, with the same token check; the run must be
 // the token's source's claimed run. Nothing enqueues a run until phase 2.
 
-import type { Timestamp } from "../../core/types.js";
+import type { Timestamp } from "../../shared/types.js";
 import type { PendingRun } from "../../interfaces/factory-store.js";
 import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
 import { array, boolean, integer, nullable, number, object, oneOf, optional, string } from "../schema.js";

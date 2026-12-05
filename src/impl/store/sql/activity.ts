@@ -7,7 +7,7 @@
 
 import type { ActivityKind, ActorOf } from "../../../controller/background-jobs.js";
 import type { AbandonedAttempt, Activity, ActivityStore, NewActivity } from "../../../interfaces/factory-store.js";
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { SqlRunOutputStore } from "./run-output.js";
 

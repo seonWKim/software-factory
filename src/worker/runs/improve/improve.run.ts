@@ -2,7 +2,7 @@ import {
   type Grade, type GradeSubject, IMPROVER_DEFAULTS, type ImproveDeps, improvePrompts, improveSkills, learnDesign, learnFromReport, proposeChanges, proposesIn, runImprove,
   scoreRun, scorerFor,
 } from "../../../core/improver.js";
-import type { Run, WorkItem } from "../../../core/types.js";
+import type { Run, WorkItem } from "../../../shared/types.js";
 import { factoryGit } from "../../../impl/broker/trusted-git.js";
 import { addUsage } from "../../support.js";
 import type { Worker } from "../../runner.js";

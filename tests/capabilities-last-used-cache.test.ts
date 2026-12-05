@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SettingsBase } from "../src/core/settings.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { harnessToolName } from "../src/impl/runner/tool-bridge.js";

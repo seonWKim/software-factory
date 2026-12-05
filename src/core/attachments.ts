@@ -5,11 +5,12 @@
 // images (design 04-chat-agent) are rows of the same table that belong to a chat turn instead of an item: checked by
 // `chatImages`, stored with the turn's messages, and scanned as the text inside them (`imageText`) before the model.
 
-import type { AuthProvider } from "../interfaces/auth-provider.js";
+import type { AuthProvider } from "../shared/auth-provider.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { commandPhase, phaseLabel } from "./commands.js";
 import { cliName, resolveItem } from "./local-cli.js";
-import type { Timestamp, UserId, WorkItem, WorkItemId } from "./types.js";
+import type { Timestamp, UserId, WorkItem, WorkItemId } from "../shared/types.js";
+import type { Attachment, AttachmentStore, ChatImage, ImageType, NewAttachment } from "../shared/stores/attachments.js";
 
 /** The `at` detail of added context: a `revise_queued` state change on a New or in-triage item (design 02-attachments). */
 export const AT_TRIAGE = "triage";
@@ -19,36 +20,11 @@ export function addedContext(changes: readonly { reason: string; detail: Readonl
   return changes.flatMap((c) => (c.reason === "revise_queued" && c.detail?.at === AT_TRIAGE && typeof c.detail.feedback === "string" ? [c.detail.feedback] : []));
 }
 
-/** The image types an attachment may have, found from the file's first bytes, never from its name. */
-export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
-export type ImageType = (typeof IMAGE_TYPES)[number];
 /** The largest image taken: 5 MB. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** The longest URL and label taken. */
 export const MAX_URL_CHARS = 2000;
 export const MAX_LABEL_CHARS = 200;
-
-export interface Attachment {
-  id: string;
-  work_item_id: WorkItemId;
-  kind: "image" | "link";
-  /** An image's type; null for a link. */
-  media_type: ImageType | null;
-  /** An image's bytes, base64; null for a link. */
-  data: string | null;
-  /** An image's size in bytes; null for a link. */
-  size_bytes: number | null;
-  /** An image's file name as given (no folder); null for a link. */
-  name: string | null;
-  /** A link's http or https URL; null for an image. */
-  url: string | null;
-  /** A link's optional label. */
-  label: string | null;
-  created_by: UserId;
-  created_at: Timestamp;
-}
-
-export type NewAttachment = Omit<Attachment, "created_at">;
 
 /** The most images one chat message takes. */
 export const MAX_CHAT_IMAGES = 5;
@@ -59,33 +35,8 @@ export interface ChatImageInput {
   data: string;
 }
 
-/**
- * A chat message's image, checked: its type from its first bytes, its size, its bytes (base64) and who sent it. It is
- * stored in `controller_attachments` with the user message of its turn (session and seq), with no work item.
- */
-export interface ChatImage {
-  id: string;
-  name: string;
-  media_type: ImageType;
-  data: string;
-  size_bytes: number;
-  created_by: UserId;
-}
-
 /** A stored chat image as a page reads it: everything but its bytes. */
 export type ChatImageRef = Omit<ChatImage, "data" | "created_by">;
-
-export interface AttachmentStore {
-  /**
-   * Stores `a` only while its item's stage is NEW, in one conditional insert: null when the item is gone or past
-   * triage, and nothing is stored. An ID already stored returns the stored row.
-   */
-  addAttachment(a: NewAttachment): Promise<Attachment | null>;
-  /** The item's attachments, oldest first, images with their bytes. */
-  listAttachments(work_item_id: WorkItemId): Promise<Attachment[]>;
-  /** One stored chat image with its bytes, or null (unknown, or an item's attachment). Chat images are written with their turn (`appendChatMessages`). */
-  getChatImage(id: string): Promise<ChatImage | null>;
-}
 
 /** The type of an image from its first bytes (png, jpeg, gif, webp), else null. */
 export function imageType(b: Uint8Array): ImageType | null {

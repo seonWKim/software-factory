@@ -3,13 +3,13 @@ import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import { uiCommandsActor } from "../src/config-values.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
-import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { parseVerdict } from "../src/core/verdict.js";
 // TS6142: tsconfig.test.json has no JSX, so this .tsx view stays untyped here; web/tsconfig.json checks it.
 // @ts-expect-error -- see above
 import { oneTapNote, pendingFeedback, verdictNote } from "../web/src/views/item-commands.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { parseProposalMarker } from "../src/core/interpret.js";
 import { type PageAction, stopCount } from "../src/ui/commands.js";
 import { HealthMonitor } from "../src/ui/health.js";

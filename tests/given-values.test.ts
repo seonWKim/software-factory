@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { givenValues, missingAnswers, missingValues, specText } from "../src/core/given-values.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import type { WorkItem, WorkerId } from "../src/core/types.js";
+import type { WorkItem, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

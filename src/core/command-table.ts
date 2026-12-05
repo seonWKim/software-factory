@@ -1,4 +1,4 @@
-import type { CommandName } from "./commands.js";
+import type { CommandName } from "../shared/stores/command-specs.js";
 
 /**
  * The one table of factory commands (issue #498; design 05-sources, "One command table"): every CLI command, with

@@ -4,7 +4,7 @@
 // command word but what any other first word means (design 04-gate-commands).
 
 import { randomUUID } from "node:crypto";
-import { CHILD_ERROR_MESSAGE } from "./interfaces/updater.js";
+import { CHILD_ERROR_MESSAGE } from "./shared/updater.js";
 import { CODE_ROOT_ENV, Plugins, cliConfig, loadConfig, ownerRefusal } from "./compose.js";
 import { defineCommand, loadCommands, resolveCommand } from "./cli/index.js";
 import { SENTENCE_FORM } from "./core/command-table.js";

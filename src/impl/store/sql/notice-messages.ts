@@ -3,7 +3,7 @@
 // sql-factory-store.ts so that file stays within its line budget. Each write is an insert that skips a stored key, so
 // a repeated post or a redelivered reply stores nothing more.
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { NoticeMessage, NoticeQuestion } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 

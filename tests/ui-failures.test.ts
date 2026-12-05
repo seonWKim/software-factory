@@ -3,7 +3,7 @@
 // factory.workers, which reports the effective setting rather than the status file's value.
 
 import { describe, expect, it } from "vitest";
-import type { WorkItem, WorkerId } from "../src/core/types.js";
+import type { WorkItem, WorkerId } from "../src/shared/types.js";
 import { type SettingsBase } from "../src/core/settings.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

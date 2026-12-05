@@ -5,10 +5,10 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { Logger } from "../src/core/log.js";
-import type { SourceRef, WorkItem } from "../src/core/types.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
-import type { LLMProvider, LLMResponse } from "../src/interfaces/llm-provider.js";
-import type { SourceAdapter, SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceRef, WorkItem } from "../src/shared/types.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
+import type { LLMProvider, LLMResponse } from "../src/shared/llm-provider.js";
+import type { SourceAdapter, SourceEvent } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

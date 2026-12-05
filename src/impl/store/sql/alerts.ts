@@ -3,8 +3,8 @@
 // file stays within its line budget. Every write is conditional on the pattern's row, so replicas writing one
 // pattern at once store one alert and one dismissal.
 
-import type { AlertDismissal } from "../../../core/alarms.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { AlertDismissal } from "../../../shared/stores/alert-dismissals.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Alert, NewAlert } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver } from "../../../state/index.js";
 import { newId } from "./rows.js";

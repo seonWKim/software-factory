@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 import { createLabels } from "../src/impl/github/status-labels.js";
 import { checkStatus, ensureSecretFile, removeSecret, setSecret, statusLabelChecks, tokenExpiryCheck } from "../src/setup.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";

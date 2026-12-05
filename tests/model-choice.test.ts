@@ -11,8 +11,8 @@ import {
   bumpClass,
   modelClassFor,
   parseModelBy,
-} from "../src/core/model-choice.js";
-import type { Tier, WorkerId } from "../src/core/types.js";
+} from "../src/shared/model-choice.js";
+import type { Tier, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

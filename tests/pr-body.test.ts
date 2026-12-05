@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/core/config.js";
-import { canAutoMerge } from "../src/core/policy.js";
-import { inShortParagraphs, lastPrNotes, prBody, splitSummary } from "../src/core/pr-body.js";
-import type { Run } from "../src/core/types.js";
+import { canAutoMerge } from "../src/shared/policy.js";
+import { inShortParagraphs, lastPrNotes, prBody, splitSummary } from "../src/shared/pr-body.js";
+import type { Run } from "../src/shared/types.js";
 import { openOrUpdatePr } from "../src/impl/github/pull-requests.js";
 import { GitHubError, type GitHubClient } from "../src/impl/github/github-client.js";
 import { pipeline } from "./helpers/harness.js";

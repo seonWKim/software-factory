@@ -3,7 +3,7 @@ import { OVER_CAP_NO_SIZE, SIZE_CAP_APPROVED, itemSizeCaps, oneTimeCap, overCapA
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { TOO_LARGE, atSizeCheckpoint, estimateCap, overCap, proposedCap, sizeCheckpointNote, suggestedSplit } from "../src/core/split.js";
 import { sizeDetail } from "../src/core/diff-gate.js";
-import type { Run, StateChangeDetail } from "../src/core/types.js";
+import type { Run, StateChangeDetail } from "../src/shared/types.js";
 
 const project = { max_diff_lines: 1500, max_diff_files: 40 };
 

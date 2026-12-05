@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import type { ExecResult } from "../../interfaces/sandbox.js";
+import type { ExecResult } from "../../shared/sandbox.js";
 
 export interface RunProcessOptions {
   cwd: string;

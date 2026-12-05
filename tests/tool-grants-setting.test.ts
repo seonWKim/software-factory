@@ -8,13 +8,13 @@ import { PassportService, REVOCATIONS_TICK, secretKeyring } from "../src/identit
 import { grantsFor } from "../src/core/config.js";
 import { LiveSettings, type SettingsBase, resolveSettings } from "../src/core/settings.js";
 import type { FactoryConfig } from "../src/core/config.js";
-import type { RunId, WorkItemId } from "../src/core/types.js";
+import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
 import { NOT_GRANTED, ToolGate } from "../src/impl/runner/tool-bridge.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { ToolBroker } from "../src/interfaces/tool-broker.js";
+import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { type SettingsDeps, parseSettingsArgs, runSettings } from "../src/settings-cmd.js";
 import { ManualTickGenerator } from "../src/shared/ticks/plugins/manual/manual-tick-generator.js";
 import { RunPassports } from "../src/worker/passports/run-passports.js";

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatCommand } from "../src/core/command-table.js";
 import { chatForm, commandState, commandsFor } from "../src/core/commands.js";
-import type { SourceRef, WorkItem } from "../src/core/types.js";
+import type { SourceRef, WorkItem } from "../src/shared/types.js";
 import type { NoticeMessage, NoticeQuestion } from "../src/interfaces/factory-store.js";
 import { type ChatAnswer, UNLINKED } from "../src/impl/source/slack-commands.js";
 import {

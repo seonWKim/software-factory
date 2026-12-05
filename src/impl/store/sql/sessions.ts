@@ -2,7 +2,7 @@
 // sql-factory-store.ts so that file stays within its line budget. Fenced by the run's lease token like a heartbeat.
 // The session start is a claim, so it stays in the class with claimRun.
 
-import type { RunId, SessionRecord } from "../../../core/types.js";
+import type { RunId, SessionRecord } from "../../../shared/types.js";
 import type { LeaseResult, SessionUpdate } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 import type { StoreSteps, StoreTime } from "./store-steps.js";

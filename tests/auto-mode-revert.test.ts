@@ -2,10 +2,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { WorkItemId } from "../src/core/types.js";
+import type { WorkItemId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { AUTO, ME, type Opts, UI_CHANGE, autoFactory, commitIn, git, stopped, uiAfterMerge } from "./helpers/classifier.js";
 
 describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 }, () => {

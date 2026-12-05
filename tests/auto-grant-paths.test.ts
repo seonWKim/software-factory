@@ -37,7 +37,7 @@ describe("fewOrdinaryPaths", () => {
     expect(fewOrdinaryPaths(MANY.slice(0, MAX_ORDINARY_GRANT))).toBe(true);
     expect(fewOrdinaryPaths(MANY)).toBe(false);
     expect(fewOrdinaryPaths([])).toBe(false);
-    for (const p of ["src/ui/", "src/**/x.ts", "prompts/implement.md", "src/core/policy.ts", "factory.config.json", "CLAUDE.md", "web/AGENTS.md"]) {
+    for (const p of ["src/ui/", "src/**/x.ts", "prompts/implement.md", "src/shared/policy.ts", "factory.config.json", "CLAUDE.md", "web/AGENTS.md"]) {
       expect(fewOrdinaryPaths([p]), p).toBe(false);
     }
   });

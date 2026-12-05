@@ -4,16 +4,16 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { parseImplement, parseReview, type ReviewOutput } from "../src/core/outputs.js";
-import type { Run, WorkerId, WorkItem } from "../src/core/types.js";
+import { parseImplement, parseReview, type ReviewOutput } from "../src/shared/outputs.js";
+import type { Run, WorkerId, WorkItem } from "../src/shared/types.js";
 import { Worker, reviewComment } from "../src/worker/index.js";
 import { type GoldenRunDeps, runCases } from "../src/golden.js";
 import { loadRoles } from "../src/runtime/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ForgeEvent } from "../src/interfaces/forge.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { ForgeEvent } from "../src/shared/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -157,8 +157,8 @@ describe("review routing", () => {
   });
 
   for (const [name, findings] of [
-    ["alone", [spec("criterion 2 needs src/core/policy.ts, outside allowed_paths")]],
-    ["with code findings", [code("off by one"), spec("criterion 2 needs src/core/policy.ts, outside allowed_paths")]],
+    ["alone", [spec("criterion 2 needs src/shared/policy.ts, outside allowed_paths")]],
+    ["with code findings", [code("off by one"), spec("criterion 2 needs src/shared/policy.ts, outside allowed_paths")]],
   ] as const) {
     it(`a spec finding ${name} starts one spec revision: triage under :v1, no implement run`, async () => {
       const f = await factory({ reviews: [bug([...findings])] });
@@ -166,7 +166,7 @@ describe("review routing", () => {
       const it1 = await f.item();
       // The revised spec waits at the gate (tier 2 needs approval in the test config).
       expect(it1).toMatchObject({ stage: "READY", blocked_reason: "spec_pending", revision_count: 1, loop_count: 0, restart_count: 1, change_ref: "42" });
-      expect(it1.spec_feedback).toContain("criterion 2 needs src/core/policy.ts");
+      expect(it1.spec_feedback).toContain("criterion 2 needs src/shared/policy.ts");
       if (findings.length === 2) expect(it1.spec_feedback).toContain("off by one");
       const triage = await f.runs("triage");
       expect(triage).toHaveLength(2);
@@ -175,7 +175,7 @@ describe("review routing", () => {
       expect(await f.reasons()).toContain("review_spec_revision");
       expect(await f.reasons()).not.toContain("review_bug");
       expect((await f.reviewComments())[0]).toMatch(/^## Factory review: spec needs a change/);
-      expect(f.runner.specs.filter((s) => s.role === "triage").at(-1)!.prompt).toContain("criterion 2 needs src/core/policy.ts");
+      expect(f.runner.specs.filter((s) => s.role === "triage").at(-1)!.prompt).toContain("criterion 2 needs src/shared/policy.ts");
     });
   }
 

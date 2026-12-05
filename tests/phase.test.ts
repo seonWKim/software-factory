@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type ItemPhase, PHASE_RULES, phaseOf, phaseRule } from "../src/core/phase.js";
-import type { BlockedOn, CloseReason, Stage } from "../src/core/types.js";
+import type { BlockedOn, CloseReason, Stage } from "../src/shared/types.js";
 
 type Row = [Stage, BlockedOn, string | null, CloseReason | null, ItemPhase];
 

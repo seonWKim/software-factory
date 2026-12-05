@@ -1,7 +1,7 @@
-import { prNumber } from "../../../core/change-ref.js";
+import { prNumber } from "../../../shared/change-ref.js";
 import { checkedLines, commandText } from "../../../core/checks.js";
-import { AUTO_RESOLVE_LIMIT, branchFor } from "../../../core/policy.js";
-import { mergeAppendedConflicts } from "../../../core/mechanical.js";
+import { AUTO_RESOLVE_LIMIT, branchFor } from "../../../shared/policy.js";
+import { mergeAppendedConflicts } from "../../mechanical.js";
 import { NO_HOOKS, RunFailure, gitIdentity } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";

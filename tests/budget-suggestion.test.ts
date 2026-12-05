@@ -10,7 +10,7 @@ import {
   parseBudgetAmount,
   suggestBudget,
   tierBudget,
-} from "../src/core/budget.js";
+} from "../src/shared/budget.js";
 import { loadConfig } from "../src/load-config.js";
 import { settingValues, settingsLayers } from "../src/core/settings.js";
 

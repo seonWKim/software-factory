@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isCovered } from "../src/core/policy.js";
+import { isCovered } from "../src/shared/policy.js";
 import { sizeDetail } from "../src/core/diff-gate.js";
 import { NO_COMMITS_DETAIL } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";

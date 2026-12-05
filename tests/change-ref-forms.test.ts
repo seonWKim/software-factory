@@ -3,23 +3,23 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // A change ref is the forge's to read (Forge.parseLinks, docs/plugins/forge.md): core, the dashboard and the
-// interfaces carry no `#<digits>` form of their own. This scan (what `rg '#\d' src/core src/ui src/interfaces` finds,
+// interfaces carry no `#<digits>` form of their own. This scan (what `rg '#\d' src/core src/ui src/interfaces src/shared` finds,
 // plus the regex and template forms that make one) fails on any such line in code outside the allowlist. Comment
 // lines are skipped. Each allowlisted file is a current match, named with why; removing those is a follow-up.
 
 const SRC = join(import.meta.dirname, "..", "src");
-const DIRS = ["core", "ui", "interfaces"];
+const DIRS = ["core", "ui", "interfaces", "shared"];
 
 /** `#` then digits: written out (`#42`), in a regex (`#(\d+)`, `#\d`) or from a template (`#${n}`). */
 const HASH_NUMBER = /#(?:\d|\(\\d|\\d|\$\{)/;
 
 const ALLOWED: Readonly<Record<string, string>> = {
-  "core/budget.ts": "the budget report names an item's PR as `PR #N`",
-  "core/change-ref.ts": "issueNumber reads the forge issue number from an `owner/repo#N` source id",
+  "shared/budget.ts": "the budget report names an item's PR as `PR #N`",
+  "shared/change-ref.ts": "issueNumber reads the forge issue number from an `owner/repo#N` source id",
   "core/command-table.ts": "a command's help names the issue that will allow it in chat",
   "core/coordination.ts": "dependency refs `#N` and `owner/repo#N` in an item's text",
-  "core/pr-body.ts": "the PR body's `Closes #N`",
-  "core/resolve.ts": "the resolve prompt names the PR as `PR #N`",
+  "shared/pr-body.ts": "the PR body's `Closes #N`",
+  "shared/resolve.ts": "the resolve prompt names the PR as `PR #N`",
   "core/session.ts": "session messages name issues and PRs as `#N`, and its PR body's `Closes #N`",
   "ui/api.ts": "an issue item's number from its `owner/repo#N` source id, and an issue number in a code comment",
   "ui/filters.ts": "the `#N` search key of an issue item",

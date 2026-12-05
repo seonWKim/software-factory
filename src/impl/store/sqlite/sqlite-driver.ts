@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { dirname, join } from "node:path";
-import { migrationPendingError } from "../../../interfaces/updater.js";
+import { migrationPendingError } from "../../../shared/updater.js";
 import { type Row, type SqlDialect, type SqlDriver, type SqlExecutor, type SqlValue, applyMigrations, pendingMigrations } from "../../../state/index.js";
 import type { ReadOnlyQueryOpts, ReadOnlyQueryResult } from "../../../interfaces/factory-store.js";
 import { readOnlyQuery } from "./readonly-query.js";

@@ -19,7 +19,7 @@ import {
   pathWeight,
   UNCLAIMED_INDEXES,
 } from "../src/core/coordination.js";
-import { pathsOverlap } from "../src/core/policy.js";
+import { pathsOverlap } from "../src/shared/policy.js";
 import { statusOf } from "../src/core/status-label.js";
 
 const S = DEFAULT_COORDINATION;

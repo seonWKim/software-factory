@@ -3,16 +3,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { isCovered, scopeViolations } from "../src/core/policy.js";
+import { isCovered, scopeViolations } from "../src/shared/policy.js";
 import { countDrift, ratchet } from "./architecture/lib.js";
 
 const z = (...paths: string[]) => paths.map((p) => `${p}\0`).join("");
 
 describe("scopeViolations (pure)", () => {
-  const allowed = ["src/core/policy.ts", "tests/"];
+  const allowed = ["src/shared/policy.ts", "tests/"];
 
   it("passes a diff entirely inside allowed_paths", () => {
-    expect(scopeViolations(z("src/core/policy.ts", "tests/scope-gate.test.ts", "tests/helpers/x.ts"), allowed)).toEqual([]);
+    expect(scopeViolations(z("src/shared/policy.ts", "tests/scope-gate.test.ts", "tests/helpers/x.ts"), allowed)).toEqual([]);
     expect(scopeViolations("", allowed)).toEqual([]);
   });
 
@@ -21,7 +21,7 @@ describe("scopeViolations (pure)", () => {
   });
 
   it("uses the shared coverage rule: no-slash prefixes and sibling directories do not cover", () => {
-    expect(isCovered("src/core/outputs.ts", ["src/core"])).toBe(false);
+    expect(isCovered("src/shared/outputs.ts", ["src/core"])).toBe(false);
     expect(isCovered("tests2/x.ts", ["tests/"])).toBe(false);
     expect(scopeViolations(z("tests2/x.ts"), allowed)).toEqual(["tests2/x.ts"]);
   });

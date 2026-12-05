@@ -3,9 +3,9 @@ import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { PROTECTED_PATHS, protectedCategory } from "../src/core/standing.js";
-import type { Tier, UserId, WorkItem, WorkerId } from "../src/core/types.js";
+import type { Tier, UserId, WorkItem, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { newStore } from "./helpers/store.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -207,11 +207,11 @@ describe("standing approvals: the rule at the spec gate", () => {
   });
 
   const protectedCases: [string, string][] = [
-    ["gates", "src/core/policy.ts"],
+    ["gates", "src/shared/policy.ts"],
     ["gates", "tests/architecture/known-violations/unit-purity.json"],
     ["prompts", "prompts/triage.md"],
     ["permissions", "src/impl/auth/link-code.ts"],
-    ["tools", "src/core/tools/bash.ts"],
+    ["tools", "src/worker/tools/bash.ts"],
     ["guard_settings", "factory.config.json"],
     ["floor_paths", `${LOW_FLOOR}x.md`],
   ];

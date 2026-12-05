@@ -3,7 +3,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { CONTEXT_QUEUED_PATH, REVISE_APPLIED, REVISE_QUEUED, pendingRevises } from "../src/controller/units/commands/queued-revise.js";
 import { AT_TRIAGE, addedContext } from "../src/core/attachments.js";
 import { Worker } from "../src/worker/index.js";
-import type { UserId, WorkerId } from "../src/core/types.js";
+import type { UserId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

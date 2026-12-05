@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { failingTestFiles, toolchainMissing } from "../src/core/checks.js";
-import { failingTestDetails, failingTests, failingTestsAndSuites, firstErrorLine, stripAnsi } from "../src/core/output-summary.js";
+import { failingTestDetails, failingTests, failingTestsAndSuites, firstErrorLine, stripAnsi } from "../src/shared/output-summary.js";
 import { failingTestNames } from "../src/worker/support.js";
 
 // What a person reads first in a failure comment (issue #229).

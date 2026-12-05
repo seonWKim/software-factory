@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { commandFooter, commandState, commandsFor } from "../src/core/commands.js";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { VERDICT_USAGE } from "../src/core/verdict.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

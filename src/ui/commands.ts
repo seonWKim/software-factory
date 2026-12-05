@@ -26,22 +26,20 @@
 
 import { randomUUID } from "node:crypto";
 import { COMMAND_TABLE } from "../core/command-table.js";
-import {
-  COMMANDS, type CommandName, ROW_LABELS, commandPhase, commandSpec, commandsFor, itemCommandState, latestSpec, mergeQueued, mergeQueuedLabel, mergeRoute, noFilesRefusal,
-  parseCommandPaths, phaseLabel, refusalText, requestTransition,
-} from "../core/commands.js";
+import { COMMANDS, ROW_LABELS, commandPhase, commandSpec, commandsFor, itemCommandState, latestSpec, mergeQueued, mergeQueuedLabel, mergeRoute, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText, requestTransition } from "../core/commands.js";
+import { type CommandName } from "../shared/stores/command-specs.js";
 import { refusalReply } from "../core/authorize.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";
 import { CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND } from "../core/local-cli.js";
 import { MERGE_COMMAND } from "../core/local-merge.js";
 import { RESTART_COMMAND, mergedIntoBase } from "../core/restart.js";
-import { parseNeedsHuman } from "../core/outputs.js";
+import { parseNeedsHuman } from "../shared/outputs.js";
 import { phaseOf } from "../core/phase.js";
-import { isCovered } from "../core/policy.js";
+import { isCovered } from "../shared/policy.js";
 import { type OverCapSizes, storedProjectCaps } from "../core/size-cap.js";
-import { type SplitLimits, overCap } from "../core/split.js";
-import type { Run, StateChange, UserId, WorkItem, WorkItemId } from "../core/types.js";
-import type { AuthDecision } from "../interfaces/auth-provider.js";
+import { overCap } from "../core/split.js"; import { type SplitLimits } from "../shared/split-rule.js";
+import type { Run, StateChange, UserId, WorkItem, WorkItemId } from "../shared/types.js";
+import type { AuthDecision } from "../shared/auth-provider.js";
 import type { AppCommandRequest } from "../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../shared/command-notes.js";
 import type { UiDeps } from "./deps.js";

@@ -2,7 +2,7 @@
 // a few ordinary files too since 2026-11-19).
 
 import { isGatePath } from "./improver.js";
-import { globToRegExp } from "./tools/search-tools.js";
+import { globToRegExp } from "../shared/tools/glob.js";
 
 /** Refused by the automatic grant only, at any folder depth; they are not on the shared gate list (GATE_PATHS). */
 const AGENT_INSTRUCTIONS = ["CLAUDE.md", "AGENTS.md"];

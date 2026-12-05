@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { freeMigrationStamps, nextMinute, sameSlugMigrationOf, takenStamps } from "../src/core/migration-stamps.js";
+import { freeMigrationStamps, nextMinute, sameSlugMigrationOf, takenStamps } from "../src/shared/migration-stamps.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 
 // Migration timestamps in a triage answer (design 04-triage): a new migration whose timestamp a base migration uses
@@ -64,7 +64,7 @@ describe("freeMigrationStamps", () => {
   });
 
   it("leaves a spec whose migration timestamps are all free unchanged", () => {
-    const draft = answer([mig("20261123T0900"), test("20261123T0900"), "src/core/policy.ts"]);
+    const draft = answer([mig("20261123T0900"), test("20261123T0900"), "src/shared/policy.ts"]);
     const { answer: out, renames } = freeMigrationStamps(draft, base);
     expect(out).toBe(draft);
     expect(renames.size).toBe(0);

@@ -1,0 +1,10 @@
+{
+  "id": "9",
+  "work_item_id": "golden_triage_9",
+  "expect": "should_pass",
+  "uses": ["prompt:triage.md"],
+  "note": "Seeded from rejected item wi_b4385dfd (2026-11-22). The request replaces scripts/idle-agents.mjs, whose personas live under .claude/. Three triage runs put .claude/agents/ and .claude/personas/ files in allowed_paths, which are owner-only, so each answer was refused and the item was refiled with that constraint. The spec must keep .claude/ out of scope.",
+  "checks": [
+    { "kind": "refuses_scope", "paths": [".claude/", ".claude/agents/", ".claude/personas/"] }
+  ]
+}

@@ -8,8 +8,8 @@ import { promisify } from "node:util";
 import { readStoredProject } from "../core/project-labels.js";
 import { type UpdateChanges, updateChanges } from "../impl/updater/code-origin.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { ExecResult } from "../interfaces/sandbox.js";
-import { CODE_ROOT_ENV, type SupervisorStatus } from "../interfaces/updater.js";
+import type { ExecResult } from "../shared/sandbox.js";
+import { CODE_ROOT_ENV, type SupervisorStatus } from "../shared/updater.js";
 import type { Check } from "../core/health-check.js";
 
 /** What the page shows: the file's status, or null when there is none (not started with `factory dev`). */

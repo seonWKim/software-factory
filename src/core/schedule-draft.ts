@@ -5,16 +5,15 @@
 // owner's words and the schedule's text are egress-scanned before the model call and the model's text before it is
 // returned; a finding names its rule only. The words are untrusted data in the prompt, and never choose the ID.
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
-import { fence } from "./resolve.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
+import { fence } from "../shared/resolve.js";
 import { notesFolder } from "./schedule-grants.js";
-import { CADENCE_KINDS, type CadenceKind, cadenceProblem } from "./schedule-cadence.js";
-import {
-  SCHEDULE_ACTION_KINDS, type Schedule, type ScheduleAdminStore, type ScheduleCommand, type ScheduleFields, createSchedule, editSchedule, parseScheduleArgs,
-  runScheduleCommand, scheduleActionOf, scheduleLine,
-} from "./schedule.js";
-import type { UserId } from "./types.js";
+import { cadenceProblem } from "./schedule-cadence.js";
+import { CADENCE_KINDS, type CadenceKind } from "../shared/stores/schedule-cadence.js";
+import { SCHEDULE_ACTION_KINDS, type ScheduleAdminStore, type ScheduleCommand, type ScheduleFields, createSchedule, editSchedule, parseScheduleArgs, runScheduleCommand, scheduleActionOf, scheduleLine } from "./schedule.js";
+import { type Schedule } from "../shared/stores/schedule.js";
+import type { UserId } from "../shared/types.js";
 
 /** A drafted schedule: its new ID and the fields `schedule add` (and POST /api/v1/schedules/add) takes. */
 export interface ScheduleProposal {

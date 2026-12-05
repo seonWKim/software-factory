@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import type { RunOutcome, WorkItem } from "../src/core/types.js";
+import type { RunOutcome, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
@@ -62,7 +62,7 @@ describe("the controller's triage branch", () => {
   it("passes the project's floors, so a rule's path under a floor is refused", async () => {
     const f = await setup({ settings: { ...config.settings, defaults: { ...config.settings.defaults, floors: [{ prefix: "tests/hotspots", tier: 4 }] } } });
     const it0 = await f.intake(4);
-    await f.triage(answer({ tier: 3, allowed_paths: ["src/core/hotspots.ts", "src/core/policy.ts"], files_to_change: ["src/core/hotspots.ts", "src/core/policy.ts"] }));
+    await f.triage(answer({ tier: 3, allowed_paths: ["src/core/hotspots.ts", "src/shared/policy.ts"], files_to_change: ["src/core/hotspots.ts", "src/shared/policy.ts"] }));
     const it1 = await f.get(it0);
     expect(it1.allowed_paths).not.toContain("tests/hotspots.test.ts");
     expect(it1.allowed_paths).toContain("tests/policy.test.ts");

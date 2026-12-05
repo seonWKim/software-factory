@@ -6,8 +6,8 @@
 import type { Plugins } from "./plugin-set.js";
 import { selectedLlms } from "./plugins.js";
 import type { Clock } from "./interfaces/clock.js";
-import type { EgressScanner } from "./interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "./interfaces/llm-provider.js";
+import type { EgressScanner } from "./shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "./shared/llm-provider.js";
 
 export type ModelClass = LLMRequest["model_class"];
 

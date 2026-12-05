@@ -6,7 +6,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { capabilitiesConfig } from "../src/core/config.js";
 import { type ConfigWriterDeps, FILE_ONLY_KEYS, editConfigFile } from "../src/core/config-writer.js";
 import type { SettingsBase } from "../src/core/settings.js";
-import type { UserId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PackEntriesStore } from "../src/packs/pack-entries.store.js";
 import type { UiPauses } from "../src/ui/pause-api.js";

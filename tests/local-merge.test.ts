@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/core/config.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

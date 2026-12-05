@@ -34,7 +34,7 @@ export function statusLines(rows: readonly StatusRow[], owner: OwnerInput): stri
   return [...lines, ownerLine(owner)];
 }
 
-/** What a trail line reads of one state change (`StateChange` in core/types). */
+/** What a trail line reads of one state change (`StateChange` in shared/types). */
 export interface TrailChange {
   at: string;
   reason: string;

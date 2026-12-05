@@ -6,7 +6,7 @@
 
 import { SYSTEM_ITEM } from "../core/improver.js";
 import { FAILED_PHASES, type ItemPhase, PERSON_PHASES, isClosedPhase, phaseOf } from "../core/phase.js";
-import type { BlockedOn, CloseReason, RunKind, Stage, Tier } from "../core/types.js";
+import type { BlockedOn, CloseReason, RunKind, Stage, Tier } from "../shared/types.js";
 import { ITEM_STATES, type ItemState, STATES, groupStates } from "../shared/states.js";
 
 /** The levels in display order: the state table's work item states. */
@@ -59,7 +59,7 @@ export interface PriorityInput {
   deadlock?: boolean;
   /** The item's queued run is held by an unapproved `held` claim decision (why.ts `heldBy`): a coordination hold. */
   held?: boolean;
-  /** The kind of the run behind an `agent_needs_human` block (core/policy.ts `blockingRunKind`), else null. */
+  /** The kind of the run behind an `agent_needs_human` block (shared/policy.ts `blockingRunKind`), else null. */
   asked_by?: RunKind | null;
   /** The owner's dashboard command stored and not carried out by the controller yet (list.ts pendingOf), else null. */
   pending?: Pending | null;

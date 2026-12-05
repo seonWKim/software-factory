@@ -2,8 +2,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Architecture §1: core talks only to interfaces. Core and interfaces may import each other and nothing
-// else: no implementations, no vendor packages, no node: I/O. Implementations are picked in src/compose.ts.
+// Architecture §1: core talks only to interfaces. Core and interfaces may import each other and src/shared/ (the
+// kernel every layer may import, RFC 0015 §6.1), and nothing else: no implementations, no vendor packages, no node:
+// I/O. Implementations are picked in src/compose.ts.
 // One exception: core may read a setting file (`src/<owner>/settings/<key>.setting.ts`, a pure descriptor), the
 // one place a setting's default is written.
 
@@ -25,12 +26,12 @@ function imports(file: string): string[] {
 
 describe("layer boundaries", () => {
   for (const layer of ["core", "interfaces"]) {
-    it(`${layer}/ imports only core/ and interfaces/`, () => {
+    it(`${layer}/ imports only core/, interfaces/ and shared/`, () => {
       const violations: string[] = [];
       for (const file of files(join(SRC, layer))) {
         for (const spec of imports(file)) {
           const target = relative(SRC, join(file, "..", spec));
-          const ok = spec.startsWith(".") && (/^(core|interfaces)\//.test(target) || (layer === "core" && SETTING_FILE.test(target.replace(/\.js$/, ".ts"))));
+          const ok = spec.startsWith(".") && (/^(core|interfaces|shared)\//.test(target) || (layer === "core" && SETTING_FILE.test(target.replace(/\.js$/, ".ts"))));
           if (!ok) violations.push(`${relative(SRC, file)} → ${spec}`);
         }
       }
@@ -52,17 +53,17 @@ interface Allowed {
 }
 
 const ALLOWED: readonly Allowed[] = [
-  { token: /\bgithub_issue\b/g, files: ["interfaces/forge.ts"], reason: "stored source type of GitHub items and its `intake:github_issue` cursor name" },
-  { token: /\bgithub_rate_limit(?:ed)?\b/g, files: ["core/types/runs.ts", "core/policy.ts", "interfaces/factory-store.ts"], reason: "stored run error code `github_rate_limited` and claim pause name `github_rate_limit`" },
-  { token: /\bGITHUB_RATE_LIMIT(?:ED)?\b/g, files: ["core/policy.ts"], reason: "exported constant names of that error code and claim pause" },
-  { token: /\bgithubRateLimit(?:Message|Reset)\b/g, files: ["core/policy.ts"], reason: "exported function names the GitHub broker calls" },
-  { token: /["`]github["`]/g, files: ["core/command-inbox.ts", "interfaces/auth-provider.ts"], reason: "stored provider name of identities and project keys" },
+  { token: /\bgithub_issue\b/g, files: ["shared/forge.ts"], reason: "stored source type of GitHub items and its `intake:github_issue` cursor name" },
+  { token: /\bgithub_rate_limit(?:ed)?\b/g, files: ["shared/types/runs.ts", "shared/policy.ts", "interfaces/factory-store.ts"], reason: "stored run error code `github_rate_limited` and claim pause name `github_rate_limit`" },
+  { token: /\bGITHUB_RATE_LIMIT(?:ED)?\b/g, files: ["shared/policy.ts"], reason: "exported constant names of that error code and claim pause" },
+  { token: /\bgithubRateLimit(?:Message|Reset)\b/g, files: ["core/forge-rate-limit.ts", "core/policy.ts"], reason: "exported function names the GitHub broker calls" },
+  { token: /["`]github["`]/g, files: ["core/command-inbox.ts"], reason: "stored provider name of identities and project keys" },
   { token: /\bgithub:/g, files: ["core/command-inbox.ts"], reason: "prefix of stored values: project keys, comment inbox keys and actors, the `github:budget` cursor" },
   { token: /\b(?:githubCommentKey|githubCommand|GITHUB_KEY|GITHUB_ACTOR)\b/g, files: ["core/command-inbox.ts"], reason: "exported function names and the code names of their key patterns" },
   { token: /\bGitHubBudgetStatus\b/g, files: ["core/controller-deps.ts"], reason: "exported type name of the GitHub call budget" },
   { token: /\b(?:GitHubCredentials|GitHubApi|GitHubAccess)\b/g, files: ["interfaces/github-credentials.ts"], reason: "exported interface names: the credentials, the forge client every plugin shares, and the credential plugin's build of both" },
   { token: /\bGitHubBudgetStatus\b/g, files: ["interfaces/github-credentials.ts"], reason: "the client's budget type, exported by core/controller-deps.ts, as GitHubApi.status returns it" },
-  { token: /"GitHub rate limit, calls resume at "/g, files: ["core/policy.ts"], reason: "marker stored in run outcome details; githubRateLimitReset parses it back from runs stored before this change" },
+  { token: /"GitHub rate limit, calls resume at "/g, files: ["core/forge-rate-limit.ts"], reason: "marker stored in run outcome details; githubRateLimitReset parses it back from runs stored before this change" },
   { token: /"src\/impl\/github\/(?:github-tool-broker|broker\.plugin)\.ts"/g, files: ["core/standing.ts"], reason: "gate paths of the default ToolBroker's files (a guard, runtime review H3)" },
 ];
 
@@ -80,27 +81,27 @@ function forgeWordViolations(sources: readonly { path: string; text: string }[])
 }
 
 function layerSources(): { path: string; text: string }[] {
-  return ["core", "interfaces"].flatMap((layer) =>
+  return ["core", "interfaces", "shared"].flatMap((layer) =>
     files(join(SRC, layer)).map((f) => ({ path: relative(SRC, f), text: readFileSync(f, "utf8") })),
   );
 }
 
 describe("forge-neutral wording", () => {
-  it("core/ and interfaces/ name GitHub or pull requests only through allow-listed tokens", () => {
+  it("core/, interfaces/ and shared/ name GitHub or pull requests only through allow-listed tokens", () => {
     expect(forgeWordViolations(layerSources())).toEqual([]);
   });
 
   it("fails on a fixture file under src/core that holds github_issue, which is allowed only in its own files", () => {
     const line = 'const type = "github_issue";';
     expect(forgeWordViolations([{ path: "core/fixture.ts", text: line }])).toEqual([`core/fixture.ts:1: ${line}`]);
-    expect(forgeWordViolations([{ path: "interfaces/forge.ts", text: line }])).toEqual([]);
+    expect(forgeWordViolations([{ path: "shared/forge.ts", text: line }])).toEqual([]);
   });
 
   it("fails on GitHub and pull request prose in either layer", () => {
     const text = "// posted on GitHub\n// the pull request\n// the change";
-    expect(forgeWordViolations([{ path: "interfaces/forge.ts", text }])).toEqual([
-      "interfaces/forge.ts:1: // posted on GitHub",
-      "interfaces/forge.ts:2: // the pull request",
+    expect(forgeWordViolations([{ path: "shared/forge.ts", text }])).toEqual([
+      "shared/forge.ts:1: // posted on GitHub",
+      "shared/forge.ts:2: // the pull request",
     ]);
   });
 

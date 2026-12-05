@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Timestamp, UserId, WorkerId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkerId } from "../src/shared/types.js";
 import { ACTIVITY_DEFAULTS, type ActivityConfig, activityConfig } from "../src/activity/config.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import setting from "../src/controller/settings/activity-retention-days.setting.js";

@@ -2,7 +2,7 @@
 // Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
 import type { SyncState, TickLease } from "../../../core/lease.js";
-import { type SourceType } from "../../../core/types.js";
+import { type SourceType } from "../../../shared/types.js";
 import type { SyncFence } from "../../../interfaces/factory-store.js";
 import { GITHUB_SOURCE_TYPE } from "../support.js";
 import type { Ctx } from "../context.js";

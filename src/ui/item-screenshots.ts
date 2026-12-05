@@ -3,7 +3,7 @@
 // unverified lines. Every text passes the Withholder, as the other item fields do. Served beside api.ts, which may not
 // grow (file budget); GET /api/v1/screenshot returns one stored image of the item's screenshot run.
 
-import type { Run, WorkItemId } from "../core/types.js";
+import type { Run, WorkItemId } from "../shared/types.js";
 import { SCREENSHOT_REVIEW, type ScreenshotTheme, parseScreenshotOutcome, parseScreenshotReview, screenshotKey } from "../shared/screenshots.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { ServerDeps } from "./server.js";

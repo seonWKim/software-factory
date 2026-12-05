@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";

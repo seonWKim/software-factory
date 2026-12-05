@@ -1,7 +1,7 @@
 import { parseComment } from "./commands.js";
-import type { SourceRef } from "./types.js";
-import type { ExternalIdentity } from "../interfaces/auth-provider.js";
-import type { SourceEvent } from "../interfaces/source-adapter.js";
+import type { SourceRef } from "../shared/types.js";
+import type { ExternalIdentity } from "../shared/auth-provider.js";
+import type { SourceEvent } from "../shared/source-adapter.js";
 
 /**
  * One comment on an item as the event a source issue comment with the same text gives, read by the one comment

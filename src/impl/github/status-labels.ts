@@ -1,5 +1,5 @@
-import { incompleteLabel } from "../../core/pr-body.js";
-import { WORK_STATUSES, type WorkStatus } from "../../core/status-label.js";
+import { incompleteLabel } from "../../shared/pr-body.js";
+import { WORK_STATUSES, type WorkStatus } from "../../shared/work-status.js";
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
 import { GitHubError, type RepoRef } from "./github-client.js";
 

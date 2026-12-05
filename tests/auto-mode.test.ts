@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IMPROVER } from "../src/core/improver.js";
-import { AUTO_ACTOR } from "../src/core/policy.js";
+import { AUTO_ACTOR } from "../src/shared/policy.js";
 import { utcMinute } from "../src/core/spec-comment.js";
 import { footerCommands } from "../src/impl/source/slack-format.js";
 import { issue, system } from "./helpers/store.js";
@@ -176,6 +176,24 @@ describe("auto mode: merges", { timeout: 60_000 }, () => {
     expect((await f.messages(id, "<!-- factory:auto-merge-held:")).join("")).toContain("above auto_merge_max_tier (0)");
   });
 
+  it("a change held for its tier enters the merge queue by itself once auto_merge_max_tier is raised to its tier (owner 2026-12-05)", async () => {
+    const f = await autoFactory();
+    await f.setting("auto_merge_max_tier", 1);
+    await f.mode("auto");
+    const id = await f.create();
+    await f.step();
+    await f.approveRun(id);
+    await f.step();
+    expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "REVIEW", blocked_reason: "merge_pending" });
+    expect(await f.messages(id, "<!-- factory:auto-merge-held:")).toHaveLength(1);
+    await f.setting("auto_merge_max_tier", 3);
+    await f.step();
+    await f.step();
+    expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
+    expect((await f.changes(id)).find((c) => c.reason === "merge_requested")).toMatchObject({ actor: AUTO });
+    expect(await f.messages(id, "<!-- factory:auto-merge-held:")).toHaveLength(1);
+  });
+
   for (const [what, o] of [
     ["a tier 4 change", { reviewTier: 4 }],
     ["a change touching the gate list", { spec: { allowed_paths: ["prompts/"], files_to_change: ["prompts/x.md"] } }],
@@ -195,6 +213,35 @@ describe("auto mode: merges", { timeout: 60_000 }, () => {
       expect(git(f.repo, "rev-parse", "main")).toBe(mainBefore);
       expect((await f.changes(id)).some((c) => c.reason === "local_merged")).toBe(false);
       expect(await f.messages(id, "<!-- factory:auto-merge-held:")).toHaveLength(1);
+    });
+  }
+
+  // Owner decision 2026-12-05: the gate list is checked against the files the change touched, not its allowed paths.
+  const tests = (file: string) => ({ spec: { allowed_paths: ["tests/"], files_to_change: [file] } });
+  for (const [what, o, held] of [
+    ["a spec allowing tests/ that changes only a file off the gate list merges", tests("tests/unit.test.ts"), null],
+    ["a change touching a gated file is held, its reason naming the file", tests("tests/architecture/x.test.ts"), "it touches the gate list (`tests/architecture/x.test.ts`)"],
+    ["an incomplete change off the gate list still waits", { ...tests("tests/unit.test.ts"), missing: ["the docs"] }, "it is incomplete"],
+  ] as const) {
+    it(what, async () => {
+      const f = await autoFactory(o);
+      await f.setting("auto_merge_max_tier", 3);
+      await f.mode("auto");
+      const id = await f.create();
+      await f.step();
+      // allowed_paths `tests/` hold the gate list's `tests/architecture/`: the spec waits for a person's /approve.
+      await f.cli(ME, { action: "command", command: "approve", id, text: "" });
+      await f.step();
+      await f.step();
+      const msgs = await f.messages(id, "<!-- factory:auto-merge-held:");
+      if (held === null) {
+        expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
+        expect(msgs).toEqual([]);
+      } else {
+        expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "REVIEW", blocked_reason: "merge_pending" });
+        expect(msgs).toHaveLength(1);
+        expect(msgs[0]).toContain(held);
+      }
     });
   }
 

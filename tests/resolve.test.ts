@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   AUTO_RESOLVE_LIMIT, autoResolveAttempts, autoResolveKey, nextAutoResolveAttempt, parseAutoResolveKey, runKey, scopeViolations,
-} from "../src/core/policy.js";
-import { MERGE_CONFLICT_PENDING, conflictCounts, conflictCountsLine, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../src/core/resolve.js";
-import type { Run, StateChange, WorkItem } from "../src/core/types.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+} from "../src/shared/policy.js";
+import { MERGE_CONFLICT_PENDING, conflictCounts, conflictCountsLine, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../src/shared/resolve.js";
+import type { Run, StateChange, WorkItem } from "../src/shared/types.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { pipeline } from "./helpers/harness.js";
 import { runComments } from "./helpers/fakes/config.js";
 import { issue, system } from "./helpers/store.js";

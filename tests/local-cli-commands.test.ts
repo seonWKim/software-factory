@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { CLI_NAME_ENV, type LocalCliDeps, cliName, parseLocalCliArgs, parseSentence, runLocalCli, runSentence } from "../src/core/local-cli.js";
-import type { UserId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { SENTENCE_FORM } from "../src/core/command-table.js";
 import { helpReply, itemCommandState, refusalText, specNotWaiting } from "../src/core/commands.js";
 import { OwnerAuth } from "../src/core/authorize.js";
@@ -12,7 +12,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { USER, answers, at, setup, snapshot } from "./helpers/local-cli.js";
 
 describe("hold", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../../src/core/types.js";
+import type { UserId } from "../../src/shared/types.js";
 import { newStore } from "../helpers/store.js";
 
 // Inbound relays `inbound_commands` through a seq cursor (`seq > cursor`). Every writer takes the `commands` lock row

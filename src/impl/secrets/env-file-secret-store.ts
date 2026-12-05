@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Secret, SecretName, SecretStore } from "../../interfaces/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../../shared/secret-store.js";
 
 /** `${XDG_CONFIG_HOME:-~/.config}/software-factory/.env`, or SOFTWARE_FACTORY_SECRETS_FILE. */
 export function defaultSecretsFile(env: NodeJS.ProcessEnv = process.env): string {

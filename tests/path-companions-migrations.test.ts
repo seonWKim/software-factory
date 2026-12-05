@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyCompanions, refusedCompanion } from "../src/core/companions.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { allowedAfter, answer, kindNote } from "./helpers/classifier.js";
 
@@ -21,10 +21,12 @@ describe("built-in companion rules", () => {
     const { paths, added } = allowedAfter([migration]);
     expect(paths).not.toContain("src/controller/table-docs.ts");
     expect(added.filter((a) => a.path.includes("table-docs"))).toEqual([]);
-    // Only the covering-test rule's and the schema snapshot rule's paths are added for it.
+    // Only the covering-test rule's, the schema snapshot rule's and the store rule's paths are added for it.
     expect(added.filter((a) => a.because === migration)).toEqual([
       { path: "tests/20261120T1000-x.test.ts", because: migration },
       { path: "schema/sqlite/controller.sql", because: migration },
+      { path: "src/interfaces/factory-store.ts", because: migration },
+      { path: "src/impl/store/sql/", because: migration },
     ]);
   });
 
@@ -57,6 +59,17 @@ describe("built-in companion rules", () => {
     expect(added).toContainEqual({ path: "schema/sqlite/controller.sql", because: migration });
     expect(kindNote([migration], "a new migration changes the schema snapshot (npm run schema:snapshot)")).toHaveLength(1);
   });
+
+  // Three implement runs stopped with spec_conflict on 2026-12-04: a new table needed store methods outside allowed_paths.
+  it.each(["src/state/migrations/20261205T1000-state-flow-steps.migration.ts", "src/activity/migrations/"])(
+    "a migration %s adds the store interface and the SQL store folder, with the reason in the applied defaults",
+    (migration) => {
+      const { paths, added } = allowedAfter([migration]);
+      for (const p of ["src/interfaces/factory-store.ts", "src/impl/store/sql/"]) expect(added).toContainEqual({ path: p, because: migration });
+      expect(paths).toContain("src/impl/store/sql/");
+      expect(kindNote([migration], "a new table or column is read and written through the store interface and the SQL store")).toHaveLength(1);
+    },
+  );
 
   it.each(["src/api/capabilities/items.ts", "src/api/capabilities/quotas.ts", "src/api/capabilities/"])(
     "a capability %s adds the API registry files, with the reason in the applied defaults",

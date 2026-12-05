@@ -5,8 +5,8 @@
 
 import { commandText, exitText } from "./checks.js";
 import { refusalText } from "./commands.js";
-import { fence } from "./resolve.js";
-import type { Run, UserId, WorkItem, WorkItemId } from "./types.js";
+import { fence } from "../shared/resolve.js";
+import type { Run, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 /** The app request's command, the run kind and the CLI word. */

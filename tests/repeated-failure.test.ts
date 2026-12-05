@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { commandState, commandsFor } from "../src/core/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { repeatsFastInfraFailure } from "../src/core/policy.js";
-import type { Run, WorkerId } from "../src/core/types.js";
+import { repeatsFastInfraFailure } from "../src/shared/policy.js";
+import type { Run, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { badgesOf, levelOf } from "../src/ui/priority.js";

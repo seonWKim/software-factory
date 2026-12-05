@@ -1,5 +1,5 @@
-import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse } from "../../interfaces/llm-provider.js";
-import { type SecretName, type SecretStore, secretName } from "../../interfaces/secret-store.js";
+import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse } from "../../shared/llm-provider.js";
+import { type SecretName, type SecretStore, secretName } from "../../shared/secret-store.js";
 import { type ChatMessage, type ChatRequest, chatCompletion } from "../openai/chat-client.js";
 import type { OpenAICompatibleConfig } from "../openai/config.js";
 import { checkSchema, validateAgainstSchema } from "../openai/json-schema.js";

@@ -6,24 +6,24 @@
 // "Merging…" with nothing written, or its refusal. The controller enters the merge queue (merge_queued) on its next
 // pass; the merge conflict check, the merge queue and the forge's merge stay in the controller.
 
-import type { EgressScanner, ScanResult } from "../interfaces/egress-scanner.js";
+import type { EgressScanner, ScanResult } from "../shared/egress-scanner.js";
 import type { AppCommandRequest, FactoryStore, NewRun, TransitionInput } from "../interfaces/factory-store.js";
-import type { AuthDecision } from "../interfaces/auth-provider.js";
+import type { AuthDecision } from "../shared/auth-provider.js";
 import { refusalReply } from "./authorize.js";
-import { BUDGET_CHECKPOINT } from "./budget.js";
-import { prNumber } from "./change-ref.js";
+import { BUDGET_CHECKPOINT } from "../shared/budget.js";
+import { prNumber } from "../shared/change-ref.js";
 import {
   CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, retryPathsReply, specNotWaiting,
 } from "./commands.js";
 import { LOCAL_SOURCE } from "./local-merge.js";
-import { effectiveTier, isCovered, runKey } from "./policy.js";
-import { MERGE_CONFLICT_PENDING } from "./resolve.js";
+import { effectiveTier, isCovered, runKey } from "../shared/policy.js";
+import { MERGE_CONFLICT_PENDING } from "../shared/resolve.js";
 import { SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED } from "./schedule.js";
 import { PHASES_OPEN, SPLIT_FILING } from "./split.js";
 import { SPEC_DECISIONS, specChanged, specDecisionDetail, specKind } from "./standing.js";
-import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, optionChange } from "./outputs.js";
+import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, optionChange } from "../shared/outputs.js";
 import { closingAnswer, closingNote } from "./spec-comment.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "./types.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
 export type Transition = Omit<TransitionInput, "id" | "expected_version">;

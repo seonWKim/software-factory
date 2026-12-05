@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261123T1000-controller-schedule-skip.migration.js";
 import { type AddScheduleInput, SKIP_WHEN_BUSY_THRESHOLD, addSchedule, runDueSchedules } from "../src/core/schedule.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";

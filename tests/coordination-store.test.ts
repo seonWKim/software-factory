@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { type CoordinationSettings, DEFAULT_COORDINATION, pathWeight } from "../src/core/coordination.js";
-import type { RunKind, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import { DEFAULT_COORDINATION, pathWeight } from "../src/core/coordination.js";
+import { type CoordinationSettings } from "../src/shared/stores/coordination.js";
+import type { RunKind, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 // One contract for the FactoryStore (SQLite only; see helpers/store.ts).

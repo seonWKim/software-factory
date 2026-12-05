@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { builtinEnvironments } from "vitest/environments";
 import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { PROJECT_KEY } from "./helpers/store.js";

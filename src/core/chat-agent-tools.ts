@@ -23,15 +23,15 @@
 // A tool call that names a command of the command table (`task_done`, `merge`) is an agent write in a chat turn: the
 // permission gate refuses it in every mode, and the owner types the command instead.
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../interfaces/tool-broker.js";
-import type { RunId, UserId, WorkItemId } from "./types.js";
+import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../shared/tool-broker.js";
+import type { RunId, UserId, WorkItemId } from "../shared/types.js";
 import { CHAT_ADD_TASK, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "./command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
 export type FeatureMapReader = (path: string) => { status: number; value: unknown } | null;

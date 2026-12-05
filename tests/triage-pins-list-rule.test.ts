@@ -38,10 +38,10 @@ describe("the import and list pin rules", () => {
   });
 
   it("from a hub module (more importers than MAX_PIN_TESTS) pins only the importers that declare a list", async () => {
-    const files: Record<string, string> = { "src/core/types.ts": "export type Id = string;\n" };
-    for (let i = 0; i <= MAX_PIN_TESTS; i++) files[`tests/plain-${i}.test.ts`] = 'import type { Id } from "../src/core/types.js";\n';
-    files["tests/listing.test.ts"] = 'import type { Id } from "../src/core/types.js";\nconst KINDS: readonly string[] = [\n  "a",\n];\n';
-    const out = await pinned(files, ["src/core/types.ts"]);
+    const files: Record<string, string> = { "src/shared/types.ts": "export type Id = string;\n" };
+    for (let i = 0; i <= MAX_PIN_TESTS; i++) files[`tests/plain-${i}.test.ts`] = 'import type { Id } from "../src/shared/types.js";\n';
+    files["tests/listing.test.ts"] = 'import type { Id } from "../src/shared/types.js";\nconst KINDS: readonly string[] = [\n  "a",\n];\n';
+    const out = await pinned(files, ["src/shared/types.ts"]);
     expect(out).toEqual(["tests/listing.test.ts"]);
   });
 

@@ -1,9 +1,10 @@
 import { sha256Hex } from "../../shared/hash.js";
-import { type DependencyLink, type DependencySource, dependsOnLines, localItemOf } from "../../core/coordination.js";
-import type { WorkStatus } from "../../core/status-label.js";
-import type { DependencyState, SourceRef } from "../../core/types.js";
+import { type DependencySource, dependsOnLines, localItemOf } from "../../core/coordination.js";
+import { type DependencyLink } from "../../shared/stores/coordination.js";
+import type { WorkStatus } from "../../shared/work-status.js";
+import type { DependencyState, SourceRef } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { IssueInput, PollResult, PollSource, SourceCloseReason, SubIssueInput } from "../../interfaces/source-adapter.js";
+import type { IssueInput, PollResult, PollSource, SourceCloseReason, SubIssueInput } from "../../shared/source-adapter.js";
 
 /** A work item or task id on a `Depends on:` line: `wi_…`, `tk_…`. */
 const LOCAL_REF = /\b(?:wi|tk)_[\w-]+/g;

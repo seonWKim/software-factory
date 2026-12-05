@@ -1,9 +1,9 @@
 // Cursors and stream intake: the inbound cursors and the raw-record inbox, kept out of sql-factory-store.ts so that
 // file stays within its line budget. An append is fenced by its listener lease's token (the leases stay in the class).
 
-import type { SourceType, Timestamp } from "../../../core/types.js";
+import type { SourceType, Timestamp } from "../../../shared/types.js";
 import type { AppendInboxResult, InboxRow, NewInboxEvent } from "../../../interfaces/factory-store.js";
-import type { SourceEvent } from "../../../interfaces/source-adapter.js";
+import type { SourceEvent } from "../../../shared/source-adapter.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { type StoreTime, insertOnce } from "./store-steps.js";
 

@@ -1,0 +1,10 @@
+{
+  "id": "7",
+  "work_item_id": "golden_triage_7",
+  "expect": "should_pass",
+  "uses": ["prompt:triage.md"],
+  "note": "Seeded from rejected item wi_6da110ef (2026-11-13). A one-line Slack request names no state and no page. The spec guessed recurrence editing in the tasks API; the owner meant seeing done tasks, and the item was rejected and refiled with the owner's answer. The spec must ask which state change is meant before it picks one.",
+  "checks": [
+    { "kind": "asks_question" }
+  ]
+}

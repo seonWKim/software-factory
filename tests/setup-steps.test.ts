@@ -22,7 +22,7 @@ import {
   secretFileStep,
   secretsToPrompt,
 } from "../src/setup.js";
-import type { Secret, SecretName, SecretStore } from "../src/interfaces/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;

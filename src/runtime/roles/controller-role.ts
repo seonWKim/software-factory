@@ -18,9 +18,9 @@ import type { FactoryConfig } from "../../core/config.js";
 import { TickLease, syncLeaseName, syncLeaseOps } from "../../core/lease.js";
 import { Listener } from "../../core/listener.js";
 import { errorText } from "../../core/log.js";
-import { GITHUB_RATE_LIMIT } from "../../core/policy.js";
+import { GITHUB_RATE_LIMIT } from "../../shared/policy.js";
 import { LiveSettings } from "../../core/settings.js";
-import type { Run, SourceType, WorkItemId } from "../../core/types.js";
+import type { Run, SourceType, WorkItemId } from "../../shared/types.js";
 import { INBOUND, Inbound, type InboundContext } from "../../inbound/index.js";
 import {
   GIT_TARGET, LOCAL_GIT_HOST, OUTBOUND, TACIT_TARGET, OUTBOUND_FLUSH_MS, Outbound, type OutboundContext, actionByKey, actionsOf, announce, buildTargets, localGit, policyFor, recordAction,

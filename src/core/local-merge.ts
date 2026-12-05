@@ -3,10 +3,10 @@
 // so core runs no git. Never automatic. With a forge that pushes a base, the merge queues one base push, which
 // outbound's `local` target brings to the remote later (`BaseSyncSandbox` here, `Forge.pushBase` there).
 
-import type { SourceRef, SourceType, WorkItem } from "./types.js";
+import type { SourceRef, SourceType, WorkItem } from "../shared/types.js";
 import type { NewThreadDelivery, ThreadLinkField } from "../interfaces/factory-store.js";
-import type { Forge } from "../interfaces/forge.js";
-import type { Sandbox } from "../interfaces/sandbox.js";
+import type { Forge } from "../shared/forge.js";
+import type { Sandbox } from "../shared/sandbox.js";
 
 // What follows a merge: the restart command and the merge reply's run hint (design 04-gate-commands, restart).
 export * from "./restart.js";
@@ -15,7 +15,7 @@ export { droppedBack, tierRule } from "./stats.js";
 // The red-main check's runner, its missing-toolchain match and the revert's loop key (design 03-risk), read by the
 // unit through this module too.
 export { checkCommands, missingToolchain, runChecks } from "./checks.js";
-export { runKey } from "./policy.js";
+export { runKey } from "../shared/policy.js";
 
 /**
  * The source type of items filed in the factory itself: the store holds their thread and state, so they need no
@@ -119,7 +119,7 @@ export type BaseSyncResult =
   | { synced: false; conflicts: string[]; remote: string };
 
 // The base reconcile's item key (design 05-sources, Base reconcile), kept beside the sandbox port its run uses.
-export { reconcileOf, reconcileSourceId } from "../interfaces/sandbox.js";
+export { reconcileOf, reconcileSourceId } from "../shared/sandbox.js";
 
 /**
  * A sandbox that can bring the remote base into the local one: fetches only the remote base branch, and when it

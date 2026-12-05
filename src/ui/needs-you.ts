@@ -6,7 +6,7 @@
 // top-bar chip, the Work page's Needs-you group and the Tasks page's section (web/src/views/task-work.tsx) agree.
 
 import { FAILED_PHASES, phaseOf } from "../core/phase.js";
-import { AGENT_NEEDS_HUMAN, blockingRunKind } from "../core/policy.js";
+import { AGENT_NEEDS_HUMAN, blockingRunKind } from "../shared/policy.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { LIST_LIMIT } from "./list.js";
 

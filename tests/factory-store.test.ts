@@ -7,7 +7,7 @@ import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqlSkillDraftStore } from "../src/impl/store/sql/skill-drafts.js";
 import { SqlSkillEvalStore } from "../src/impl/store/sql/skill-evals.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SkillDraftStore } from "../src/interfaces/skill-draft-store.js";
+import type { SkillDraftStore } from "../src/shared/stores/skill-drafts.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 
 const METHODS = ["addSkillDraft", "getSkillDraft", "listSkillDrafts", "setSkillDraftState", "takeSkillDraftSlot", "skillDraftCount"] as const;

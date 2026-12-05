@@ -5,10 +5,10 @@ import {
 } from "../src/core/improver.js";
 import { ASK_PROPOSAL, type AskRow, OWNER_ASK, type ProposalRow } from "../src/core/owner-asks.js";
 import { Worker } from "../src/worker/index.js";
-import type { Run, RunId, Timestamp, WorkItemId, WorkerId } from "../src/core/types.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { Run, RunId, Timestamp, WorkItemId, WorkerId } from "../src/shared/types.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider } from "../src/shared/llm-provider.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { issue, newStore, system } from "./helpers/store.js";

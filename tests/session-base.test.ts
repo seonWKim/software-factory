@@ -6,7 +6,7 @@ import type { FactoryConfig } from "../src/core/config.js";
 import { Sessions } from "../src/core/session.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeAuth, FakeIssues, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { alice, cleanScanner, config, silent } from "./helpers/fakes/config.js";

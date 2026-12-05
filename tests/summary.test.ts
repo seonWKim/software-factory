@@ -8,7 +8,7 @@ import { nextSummaryAt, summaryAction, summaryKey } from "../src/controller/unit
 import { addSchedule, runDueSchedules, writeSchedule } from "../src/core/schedule.js";
 import { type SummaryReads, summaryDeps } from "../src/core/summary.js";
 import { parseSettable } from "../src/core/settings.js";
-import type { RunKind, UserId, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { RunKind, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

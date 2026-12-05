@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { Sessions } from "../src/core/session.js";
 import { SIZE_CAP_APPROVED } from "../src/core/size-cap.js";
-import type { SplitLimits } from "../src/core/split.js";
+import type { SplitLimits } from "../src/shared/split-rule.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FakeAuth, FakeIssues, FakeSandbox, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

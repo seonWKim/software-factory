@@ -2,21 +2,20 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  AGENT_STOP_CHECKS_DEFAULT, ALARM_DEFAULTS, STALL_DEFAULTS, type GateEntry, type StatsConfig, type ToolchainConfig, readOnlyFolders,
-} from "./core/config.js";
+import { AGENT_STOP_CHECKS_DEFAULT, ALARM_DEFAULTS, STALL_DEFAULTS, type StatsConfig, type ToolchainConfig, readOnlyFolders } from "./core/config.js";
+import { type GateEntry } from "./shared/checks.js";
 import { gateListConfig } from "./core/checks.js";
-import { toolchainEnvKeyRefusal } from "./core/tools/policy.js";
+import { toolchainEnvKeyRefusal } from "./shared/tools/policy.js";
 import type { CliIdentity } from "./core/local-cli.js";
-import type { Tier, UserId, VerdictSeverity } from "./core/types.js";
+import type { Tier, UserId, VerdictSeverity } from "./shared/types.js";
 import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { positiveInteger } from "./core/settings.js";
-import type { EgressScanner } from "./interfaces/egress-scanner.js";
-import { type ChildRestart, type SupervisorStatus } from "./interfaces/updater.js";
+import type { EgressScanner } from "./shared/egress-scanner.js";
+import { type ChildRestart, type SupervisorStatus } from "./shared/updater.js";
 import type { UiCommands } from "./ui/commands.js";
 import type { FileConfig } from "./load-config.js";
 import maxRestart from "./controller/settings/max-restart.setting.js"; import retryBase from "./controller/settings/retry-base-ms.setting.js"; import retryMax from "./controller/settings/retry-max-ms.setting.js";
-import { isRecord } from "./core/is-record.js";
+import { isRecord } from "./shared/is-record.js";
 
 /** SF_WORKER_INDEX_BASE as set by the supervisor: unset, empty or not a non-negative integer means 0. */
 export function workerIndexBase(value: string | undefined): number {

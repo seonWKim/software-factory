@@ -1,5 +1,5 @@
-import type { UserId } from "./types.js";
-import type { ExternalIdentity } from "../interfaces/auth-provider.js";
+import type { UserId } from "../shared/types.js";
+import type { ExternalIdentity } from "../shared/auth-provider.js";
 import { topWords } from "./command-table.js";
 
 // The CLI's identity and names (split from src/core/local-cli.ts, issue #834): who a command acts as, the hints' command name, the CLI key prefix.

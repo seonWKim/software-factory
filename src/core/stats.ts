@@ -1,36 +1,18 @@
 import type { StatsConfig } from "./config.js";
 import { type OwnerFigures, ownerFigures } from "./efficiency.js";
 import { isHotspot } from "./hotspots.js";
-import type { MergeEvaluation } from "./merge-evaluation.js";
+import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
 import { DAY_MS } from "./spend.js";
-import type { SourceRef, Stage, Tier, VerdictSeverity, WorkItemId, WorkItemOrigin } from "./types.js";
+import type { SourceRef, Stage, Tier, VerdictSeverity, WorkItemId, WorkItemOrigin } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
+import type { TierRuleResult } from "../shared/policy.js";
+import type { StatsRecord } from "../shared/stores/stats.js";
 
 // Per-tier human-correction numbers and the per-tier merge record for `factory stats` (design §6 Measurement).
 // Read-only: nothing here writes, and no dial or merge reads these numbers or the rule.
 
 /** The state_changes reasons a human command writes when it is applied. A refused command writes none. */
 export const STATS_REASONS = { reject: "spec_rejected", retry: "retry_requested" } as const;
-
-/** One work item as the stats need it: no title, problem or display name. */
-export interface StatsRecord {
-  id: WorkItemId;
-  tier: Tier | null;
-  stage: Stage;
-  token_cost: number;
-  /** One entry per state change whose reason is one of the requested reasons. */
-  reasons: string[];
-  /** One entry per explicit verdict (`/verdict`) on the item. */
-  severities: VerdictSeverity[];
-  /** How many implicit verdicts (from PR events) the item has. Absent means 0. */
-  implicit?: number;
-  /** Absent means `factory`. Adopted items count only in the `adopted` row, never in a tier row. */
-  origin?: WorkItemOrigin;
-  /** An implicit `changes` verdict (a person's push to the PR) is stored for the item. Absent means false. */
-  pushed?: boolean;
-  /** The item is CLOSED with close_reason completed. Absent means false. */
-  merged?: boolean;
-}
 
 /** Autonomy (design §6): the share of merged factory items that merged with no person's push. */
 export interface AutonomyReport {
@@ -170,9 +152,6 @@ export const TIER_RULE_SAMPLE = 50;
 export const TIER_RULE_MAX_BAD = 1;
 /** Tiers that never qualify, whatever their record. */
 export const NEVER_QUALIFY: readonly Tier[] = [4, 5];
-
-/** The rule's result: met, not met, too few merges (under the sample), or never (tiers 4 and 5). */
-export type TierRuleResult = "met" | "not_met" | "too_few" | "never";
 
 /** The merge figures the rule reads. */
 export type RuleMerge = Pick<MergeEvaluation, "reverted" | "fixed_forward" | "critical">;

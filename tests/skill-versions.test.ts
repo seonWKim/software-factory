@@ -7,7 +7,7 @@ import { type FoundFile, scanUserConfigs } from "../src/import/scan.js";
 import { SqlSkillEvalStore } from "../src/impl/store/sql/skill-evals.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { skillVersion } from "../src/runtime/capabilities/capabilities.js";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import type { SqlDriver } from "../src/state/index.js";
 import type { MigrationDb } from "../src/state/migrate/migration.js";
 import { cleanScanner } from "./helpers/fakes/config.js";

@@ -12,8 +12,8 @@ import {
 import type { CleanupLeaseStore, CleanupPort } from "../src/controller/units/cleanup/cleanup.unit.js";
 import { CleanupUnit } from "../src/controller/units/cleanup/cleanup.unit.js";
 import type { Ctx } from "../src/controller/units/context.js";
-import type { Run, Stage, StateChange, WorkItem } from "../src/core/types.js";
-import type { CommandRunner } from "../src/interfaces/updater.js";
+import type { Run, Stage, StateChange, WorkItem } from "../src/shared/types.js";
+import type { CommandRunner } from "../src/shared/updater.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { runProcess } from "../src/impl/process/run-process.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";

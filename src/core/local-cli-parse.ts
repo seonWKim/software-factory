@@ -1,10 +1,10 @@
-import type { WorkItemId } from "./types.js";
+import type { WorkItemId } from "../shared/types.js";
 import { MERGE_COMMAND } from "./local-merge.js";
 import { COMMAND_TABLE, cliUsageOf, commandLine } from "./command-table.js";
 import { VERDICT_USAGE, parseVerdict } from "./verdict.js";
 import { isProposalId } from "./interpret.js";
 import { parseQuickAdd, parseQuickEdit } from "./quick-add.js"; import { projectSlug } from "./projects.js";
-import type { TaskEdit, TaskFields } from "./tasks.js";
+import type { TaskEdit, TaskFields } from "../shared/stores/tasks.js";
 import { CREATE_HELP, LOCAL_ID } from "./task-build.js";
 import { type ScheduleWords, parseScheduleWords } from "./schedule-draft.js";
 import { CLI_TOP_WORDS, CONFIRM_WORD, HELP_WORD } from "./local-cli-identity.js";

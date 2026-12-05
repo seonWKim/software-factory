@@ -1,4 +1,5 @@
-import type { RunKind } from "./types.js";
+import type { RunKind } from "../shared/types.js";
+import type { CommandName } from "../shared/stores/command-specs.js";
 
 /**
  * The item command table (design §4): the phases an item can be in for human commands, the state a command is
@@ -58,8 +59,6 @@ export interface CommandState {
    */
   asked_by?: RunKind; merge_check?: true;
 }
-
-export type CommandName = "approve" | "reject" | "revise" | "retry" | "resolve" | "paths" | "hold" | "note" | "budget" | "verdict" | "standing" | "link" | "help";
 
 export interface CommandSpec {
   name: CommandName;
