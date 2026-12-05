@@ -7,7 +7,7 @@ import { localProject } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
 import { parseReview, REVIEW_SCHEMA, type ReviewOutput } from "../src/core/outputs.js";
-import type { UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

@@ -9,7 +9,7 @@ import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import { commandState, commandsFor, failedRunKind } from "./commands.js";
 import { FAILED_PHASES, phaseOf } from "./phase.js";
 import type { ScheduleStore } from "./schedule.js";
-import type { Run, Timestamp, WorkItem } from "./types.js";
+import type { Run, Timestamp, WorkItem } from "../shared/types.js";
 
 /** The window one summary covers (the summary action's SummaryWindow, src/controller/units/schedule/plugins/ports.ts). */
 export interface SummaryWindow { slot: "morning" | "evening"; since: string; until: string; exclude_schedule: string }

@@ -5,7 +5,7 @@ import { refusalText, specNotWaiting } from "../src/core/commands.js";
 import { refusalReply } from "../src/core/authorize.js";
 import type { LocalMergeResult, LocalMergeSpec } from "../src/core/local-merge.js";
 import { APPROVED_RUN_QUEUED, MERGE_QUEUED, MERGE_REQUESTED, MERGE_RETURNED } from "../src/core/request-transition.js";
-import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { AuthDecision, AuthProvider, Principal } from "../src/interfaces/auth-provider.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";

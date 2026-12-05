@@ -1,4 +1,4 @@
-import type { Tier, SourceType, WorkItem, WorkItemId } from "../../src/core/types.js";
+import type { Tier, SourceType, WorkItem, WorkItemId } from "../../src/shared/types.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

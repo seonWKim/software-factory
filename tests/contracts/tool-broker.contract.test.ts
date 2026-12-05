@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import type { Run, RunId, WorkItemId } from "../../src/core/types.js";
+import type { Run, RunId, WorkItemId } from "../../src/shared/types.js";
 import type { PassportChecker } from "../../src/identity/index.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { LocalToolBroker } from "../../src/impl/broker/local-tool-broker.js";

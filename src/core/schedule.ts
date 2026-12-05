@@ -14,7 +14,7 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 import { overBudget } from "./budget.js";
 import { type Cadence, type CadenceKind, cadenceProblem, nextDue } from "./schedule-cadence.js";
 import { type GrantFields, grantsLine, withGrantWords } from "./schedule-grants.js";
-import type { Actor, Timestamp, UserId, WorkItem } from "./types.js";
+import type { Actor, Timestamp, UserId, WorkItem } from "../shared/types.js";
 
 /** The triggers a routine may run on: `merge`, a change merged into the base branch since the routine's last run. */
 export const ROUTINE_TRIGGERS = ["merge"] as const; export type RoutineTrigger = (typeof ROUTINE_TRIGGERS)[number];

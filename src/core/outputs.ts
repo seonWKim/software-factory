@@ -1,8 +1,8 @@
-import { DONE_CHECKS_SCHEMA, type DoneCheck, parseDoneChecks } from "./done-checks.js";
+import { DONE_CHECKS_SCHEMA, parseDoneChecks } from "./done-checks.js";
 import { isCovered } from "./policy.js";
 import { MAX_PHASES, MIN_PHASES, type SplitLimits, parseGoalLines, splitError } from "./split.js";
 import { DEPENDENCY_OPTIONS, proposedDependency } from "./task-build.js";
-import type { CloseReason, Tier } from "./types.js";
+import type { CloseReason, DoneCheck, Tier } from "../shared/types.js";
 import { isRecord } from "./is-record.js";
 export { checkTestFiles, doneCheckCommands } from "./done-checks.js"; export { sizeCaps } from "./size-cap.js"; export { pinTests, removedPins } from "./triage-pins.js"; // the triage branch's check_commands, test file check and pinned tests (removedPins: the checks grant's); an item's size caps for the implement run
 

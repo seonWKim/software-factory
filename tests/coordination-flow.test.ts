@@ -4,7 +4,7 @@ import type { DependencyLink, DependencySource } from "../src/core/coordination.
 import { DEPENDENCY_STATE_TTL_MS } from "../src/controller/units/coordination/coordination.unit.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { statusOf } from "../src/core/status-label.js";
-import type { DependencyState, RunKind, SourceRef, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import type { DependencyState, RunKind, SourceRef, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";

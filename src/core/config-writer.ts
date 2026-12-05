@@ -9,7 +9,7 @@
 
 import type { Sandbox } from "../interfaces/sandbox.js";
 import { type Json, isJsonObject, setConfigKey } from "./config-text.js";
-import type { Timestamp, UserId, WorkItem, WorkItemId } from "./types.js";
+import type { Timestamp, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 
 /**
  * The keys the writer edits (owner list, phase 1 owns any change to it): plugins, models, model_by, slack, the repo

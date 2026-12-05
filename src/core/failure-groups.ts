@@ -4,7 +4,7 @@
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { FailureGroup, ImproveWindow, Run, RunId, Timestamp, WorkItemId } from "./types.js";
+import type { FailureGroup, ImproveWindow, Run, RunId, Timestamp, WorkItemId } from "../shared/types.js";
 
 /** Characters of a normalized detail kept as a group's key. */
 const DETAIL_CHARS = 200;

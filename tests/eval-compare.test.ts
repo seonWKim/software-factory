@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareSkillEvalRuns, pairedVerdict, skillEvalGrid } from "../src/core/skill-eval-compare.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { SkillEvalRun } from "../src/interfaces/skill-eval-store.js";
 
 // The pure grid and compare over stored skill-eval runs (src/core/skill-eval-compare.ts), shared by the CLI and the

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { IMPROVER, MAX_NEW_ITEMS, PUSHBACK, SYSTEM_ITEM, enqueueImprove, fileReport, issueMarker, manualWindow, patternKey, systemSource } from "../src/core/improver.js";
 import { Worker } from "../src/worker/index.js";
-import type { FailureGroup, ImproveDraft, ImproveReport, ImproveWindow, RunId, SourceRef, Timestamp, UserId, WorkItem, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { FailureGroup, ImproveDraft, ImproveReport, ImproveWindow, RunId, SourceRef, Timestamp, UserId, WorkItem, WorkerId, WorkItemId } from "../src/shared/types.js";
 import type { AgentRunner } from "../src/interfaces/agent-runner.js";
 import type { AuthProvider } from "../src/interfaces/auth-provider.js";
 import type { EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";

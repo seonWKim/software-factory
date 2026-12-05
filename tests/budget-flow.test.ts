@@ -3,7 +3,7 @@ import type { Budgets } from "../src/core/budget.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
-import type { UserId, WorkItem, WorkerId } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunResult } from "../src/interfaces/agent-runner.js";

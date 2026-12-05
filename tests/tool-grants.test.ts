@@ -7,7 +7,7 @@ import { loadConfig } from "../src/load-config.js";
 import { type FactoryConfig, GRANT_RUN_KINDS, toolGrantsConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { LiveSettings } from "../src/core/settings.js";
-import type { WorkerId, WorkItemId } from "../src/core/types.js";
+import type { WorkerId, WorkItemId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";

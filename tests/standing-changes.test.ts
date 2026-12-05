@@ -10,7 +10,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { parseTriage } from "../src/core/outputs.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import type { Tier, UserId, WorkItem } from "../src/core/types.js";
+import type { Tier, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

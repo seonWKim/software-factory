@@ -1,7 +1,7 @@
 // The factory's PR description (issue #229): In short → Before you merge → What changed → Tests, built from the
 // implementer's summary and lists plus the factory's own checks. Pure, so every push can rebuild it.
 
-import type { Run } from "./types.js";
+import type { Run } from "../shared/types.js";
 
 /** The PR label for missing work, after the status label prefix (`sf: incomplete`). */
 export const INCOMPLETE_LABEL_SUFFIX = "incomplete";

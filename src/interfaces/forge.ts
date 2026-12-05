@@ -1,6 +1,6 @@
 import type { ProjectRef } from "../core/project.js";
 import type { WorkStatus } from "../core/status-label.js";
-import type { PrCheckResult, SourceRef, SourceType } from "../core/types.js";
+import type { PrCheckResult, SourceRef, SourceType } from "../shared/types.js";
 import type { ExternalIdentity } from "./auth-provider.js";
 
 // The forge: where changes live (one implementation today). Optional: config may select none (plugins.forge). Since

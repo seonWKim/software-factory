@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Run, WorkItem, WorkerId } from "../src/core/types.js";
+import type { Run, WorkItem, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../src/interfaces/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

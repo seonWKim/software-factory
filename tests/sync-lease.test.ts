@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { syncLeaseName } from "../src/core/lease.js";
-import type { WorkItemId } from "../src/core/types.js";
+import type { WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubClient } from "../src/impl/github/github-client.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";

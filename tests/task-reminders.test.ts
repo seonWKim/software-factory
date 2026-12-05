@@ -6,7 +6,7 @@ import taskRemindersUnit from "../src/controller/units/task-reminders/task-remin
 import type { ControllerDeps } from "../src/core/controller-deps.js";
 import { NOTICE_KINDS } from "../src/core/notifications.js";
 import type { NewTask } from "../src/core/tasks.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import type { SourceAdapter, SourceNotice } from "../src/interfaces/source-adapter.js";

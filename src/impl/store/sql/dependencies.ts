@@ -2,7 +2,7 @@
 // sql-factory-store.ts so that file stays within its line budget. The claim and the recorded file conflicts its cost
 // rule reads stay in the class; a hold's approval runs the class's transition (store-steps.ts) in the same transaction.
 
-import type { ClaimDecision, DependencyEdge, DependencyState, Timestamp, WorkItemId } from "../../../core/types.js";
+import type { ClaimDecision, DependencyEdge, DependencyState, Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { DependencyLink } from "../../../core/coordination.js";
 import type { ApproveClaimHoldInput, ApproveClaimHoldResult } from "../../../interfaces/factory-store.js";
 import type { SqlDriver, SqlValue } from "../../../state/index.js";

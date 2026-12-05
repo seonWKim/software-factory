@@ -3,7 +3,7 @@
 // so core runs no git. Never automatic. With a forge that pushes a base, the merge queues one base push, which
 // outbound's `local` target brings to the remote later (`BaseSyncSandbox` here, `Forge.pushBase` there).
 
-import type { SourceRef, SourceType, WorkItem } from "./types.js";
+import type { SourceRef, SourceType, WorkItem } from "../shared/types.js";
 import type { NewThreadDelivery, ThreadLinkField } from "../interfaces/factory-store.js";
 import type { Forge } from "../interfaces/forge.js";
 import type { Sandbox } from "../interfaces/sandbox.js";

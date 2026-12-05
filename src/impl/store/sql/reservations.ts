@@ -6,7 +6,7 @@
 // to sql-factory-store.ts's budget.
 
 import type { ReserveResult, SessionReservation, SessionReservationStore } from "../../../core/session.js";
-import type { Timestamp, WorkItemId } from "../../../core/types.js";
+import type { Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { SqlProjectStore } from "./projects.js";
 

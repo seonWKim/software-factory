@@ -3,7 +3,7 @@ import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { PROTECTED_PATHS, protectedCategory } from "../src/core/standing.js";
-import type { Tier, UserId, WorkItem, WorkerId } from "../src/core/types.js";
+import type { Tier, UserId, WorkItem, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SourceEvent } from "../src/interfaces/source-adapter.js";
 import { newStore } from "./helpers/store.js";

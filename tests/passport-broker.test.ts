@@ -4,7 +4,7 @@ import { controllerServiceAuth } from "../src/impl/auth/audited-auth.js";
 import { PassportToolBroker, type HeldRunPassport } from "../src/impl/broker/passport-broker.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { ToolBroker, ToolCallContext } from "../src/interfaces/tool-broker.js";
-import type { RunId, WorkItemId } from "../src/core/types.js";
+import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { ManualTickGenerator } from "../src/shared/ticks/plugins/manual/manual-tick-generator.js";
 import { RunPassports } from "../src/worker/passports/run-passports.js";
 import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";

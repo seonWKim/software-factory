@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RunKind, Timestamp, UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { RunKind, Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { projectLabelCursor } from "../src/core/project.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";

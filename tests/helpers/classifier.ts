@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import type { FactoryConfig } from "../../src/core/config.js";
 import { LiveSettings, baseFromConfig } from "../../src/core/settings.js";
 import type { Logger } from "../../src/core/log.js";
-import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/core/types.js";
+import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/shared/types.js";
 import type { ExternalIdentity } from "../../src/interfaces/auth-provider.js";
 import type { ForgeEvent } from "../../src/interfaces/forge.js";
 import type { SourceEvent } from "../../src/interfaces/source-adapter.js";

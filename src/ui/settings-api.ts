@@ -28,7 +28,7 @@ import {
   type GlobalSettableKey, type LearnedSettingsSource, type SettableValues, type SettingsBase, type SettingSource,
   effectiveSetting, isGateSettableKey, isProjectSettableKey, resolveSettings, settingsFor,
 } from "../core/settings.js";
-import type { RunId, Timestamp, UserId, WorkItemId } from "../core/types.js";
+import type { RunId, Timestamp, UserId, WorkItemId } from "../shared/types.js";
 import { ConfigFileChangesSql } from "../impl/store/sql/config-file-changes.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

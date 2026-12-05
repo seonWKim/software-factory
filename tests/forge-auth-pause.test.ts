@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { forgeAuthRefused } from "../src/impl/github/pull-requests.js";
 import { GitHubError, type GitHubClient } from "../src/impl/github/github-client.js";

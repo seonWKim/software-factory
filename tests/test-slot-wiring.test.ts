@@ -3,7 +3,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CheckRound } from "../src/core/checks.js";
-import type { Run, RunId } from "../src/core/types.js";
+import type { Run, RunId } from "../src/shared/types.js";
 import { GATE_HOOKS_DIR, STOP_HOOK_SLACK_MS, gateAnswerer, hookLimits, runDeadline } from "../src/impl/runner/gate-hooks.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { readTestSlots, recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";

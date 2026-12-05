@@ -3,7 +3,7 @@
 // methods add no line to that file's budget.
 
 import type { RunOutputStore } from "../../../core/stall.js";
-import type { RunId, Timestamp } from "../../../core/types.js";
+import type { RunId, Timestamp } from "../../../shared/types.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { SqlReservationStore } from "./reservations.js";
 import { SQL_DRIVER } from "./store-sql.js";

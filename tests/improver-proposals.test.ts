@@ -6,7 +6,7 @@ import {
   IMPROVER_DEFAULTS, PROPOSAL_CAP, PROPOSAL_FILE, type GoldenEvidence, type ProposeDeps, applyEdits, fileProposals, improverConfig, proposalMarker,
   proposeChanges, proposesIn,
 } from "../src/core/proposals.js";
-import type { FailureGroup, ImproveReport, RunId, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { FailureGroup, ImproveReport, RunId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { checkConfigKeys } from "../src/config-keys.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";

@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { OwnerAuth } from "../../src/core/authorize.js";
 import type { WorkStatus } from "../../src/core/status-label.js";
-import type { SourceRef, UserId } from "../../src/core/types.js";
+import type { SourceRef, UserId } from "../../src/shared/types.js";
 import type { SourceEvent } from "../../src/interfaces/source-adapter.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import { GitHubIssueSource } from "../../src/impl/github/github-issue-source.js";

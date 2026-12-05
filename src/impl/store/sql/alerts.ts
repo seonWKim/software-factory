@@ -4,7 +4,7 @@
 // pattern at once store one alert and one dismissal.
 
 import type { AlertDismissal } from "../../../core/alarms.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Alert, NewAlert } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver } from "../../../state/index.js";
 import { newId } from "./rows.js";

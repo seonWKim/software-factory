@@ -1,4 +1,4 @@
-import type { BudgetCheckpoint, RunKind, Stage, Tier } from "./types.js";
+import type { BudgetCheckpoint, RunKind, Stage, Tier } from "../shared/types.js";
 
 // Token budgets per tier (design §6). Pure: the limit check, the suggested next budget, the checkpoint text.
 

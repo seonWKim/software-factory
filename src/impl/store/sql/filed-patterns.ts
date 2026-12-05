@@ -1,7 +1,7 @@
 // The filed patterns' reads and writes (design 07-self-improvement), kept out of sql-factory-store.ts so that file
 // stays within its line budget. The claim takes the store's conditional insert (`insertOnce`) as an argument.
 
-import type { FiledPattern, FiledPatternId, ImproveReportId, SourceRef, Timestamp, WorkItem } from "../../../core/types.js";
+import type { FiledPattern, FiledPatternId, ImproveReportId, SourceRef, Timestamp, WorkItem } from "../../../shared/types.js";
 import type { FactoryStore, NewFiledPattern } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
 import { newId, rowToWorkItem } from "./rows.js";

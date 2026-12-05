@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DONE_WINDOW_DAYS, type NewTask, doneWindow, localDate, taskViews } from "../src/core/tasks.js";
-import type { Timestamp, UserId, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";

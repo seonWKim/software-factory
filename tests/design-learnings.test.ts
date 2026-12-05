@@ -10,7 +10,7 @@ import {
   type DesignLearning, DESIGN_KINDS, LEARNINGS_HEAD, activeLines, captureDesignLearning, captureKey, isDesignFinding, pageOf, parseKind,
   planProposals, recentActive, renderLine, supersedeDesignLearning, tagDesignLearnings, touchesWeb,
 } from "../src/core/design-learnings.js";
-import type { Timestamp, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import { appendNew, localGit } from "../src/outbound/targets/local-git.js";

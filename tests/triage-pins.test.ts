@@ -3,7 +3,7 @@ import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
 import { parseTriage } from "../src/core/outputs.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { pinStrings, pinTests, quotedStrings, removedPins } from "../src/core/triage-pins.js";
-import type { Run, WorkItem } from "../src/core/types.js";
+import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";
 import triage from "../src/worker/runs/triage/triage.run.js";

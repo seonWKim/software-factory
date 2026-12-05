@@ -11,7 +11,7 @@ import type {
   NewRoutine, Routine, RoutineEdit, RoutineMarks, RoutinePatch, RoutineStore, RoutineSuggestion, SuggestionDecision, SuggestionState,
 } from "../../../core/check-page.js";
 import type { RoutineTrigger } from "../../../core/schedule.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
 import { SqlAttachmentStore } from "./attachments.js";
 import { rowCadence, rowCapRaise } from "./schedules.js";

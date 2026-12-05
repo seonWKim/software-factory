@@ -15,7 +15,7 @@ import type { LogFields, Logger } from "../src/core/log.js";
 import type { CliEnvironment } from "../src/core/local-cli.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig, parseSettable } from "../src/core/settings.js";
-import type { UserId, WorkerId } from "../src/core/types.js";
+import type { UserId, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

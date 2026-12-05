@@ -3,7 +3,7 @@ import { type FactoryConfig, type Prompts, RETENTION_DEFAULTS } from "../../../s
 import type { ProjectRef } from "../../../src/core/project.js";
 import { type ProjectSettings, type SettingsLayers, settingValues } from "../../../src/core/settings.js";
 import type { LogFields, Logger } from "../../../src/core/log.js";
-import type { SourceRef, WorkItemId } from "../../../src/core/types.js";
+import type { SourceRef, WorkItemId } from "../../../src/shared/types.js";
 import { PatternEgressScanner } from "../../../src/impl/egress/pattern-egress-scanner.js";
 import type { ExternalIdentity } from "../../../src/interfaces/auth-provider.js";
 import type { FactoryStore } from "../../../src/interfaces/factory-store.js";

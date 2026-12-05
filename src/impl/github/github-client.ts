@@ -1,5 +1,5 @@
 import type { GitHubBudgetStatus } from "../../core/controller-deps.js";
-import type { Timestamp } from "../../core/types.js";
+import type { Timestamp } from "../../shared/types.js";
 import { errorText, type Logger } from "../../core/log.js";
 import type { Clock } from "../../interfaces/clock.js";
 import { ConsoleLogger } from "../log/console-logger.js";

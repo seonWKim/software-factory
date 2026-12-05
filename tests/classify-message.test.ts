@@ -4,7 +4,7 @@ import { INTERPRET_MAX_CHARS, interpretMessage, openItems } from "../src/core/in
 import { type SentenceDeps, parseSentence, runSentence } from "../src/core/local-cli.js";
 import { proposalId } from "../src/controller/units/commands/proposals.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import type { SourceEvent } from "../src/interfaces/source-adapter.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

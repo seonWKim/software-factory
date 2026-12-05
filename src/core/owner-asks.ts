@@ -5,7 +5,7 @@
 
 import { SPEC_DECISIONS, specChanged } from "./standing.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { BlockedOn, FailureGroup, ImproveWindow, StateChange, StateChangeDetail, Tier, Timestamp, WorkItemId } from "./types.js";
+import type { BlockedOn, FailureGroup, ImproveWindow, StateChange, StateChangeDetail, Tier, Timestamp, WorkItemId } from "../shared/types.js";
 
 /** The detail keys an owner entry carries. */
 export const ASK_REASON = "ask_reason";

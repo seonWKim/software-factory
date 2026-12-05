@@ -8,7 +8,7 @@ import type { FactoryConfig } from "../src/core/config.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
 import { runKey } from "../src/core/policy.js";
 import { helpReply } from "../src/core/commands.js";
-import type { Run, UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { Run, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";

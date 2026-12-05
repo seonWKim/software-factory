@@ -18,7 +18,7 @@ import { needsDueDate, parseQuickAdd, parseQuickEdit } from "../core/quick-add.j
 import { buildTask, createProjectTask } from "../core/task-build.js";
 import { isProjectSlug } from "../core/projects.js";
 import { MAX_TASK_BODY, ProjectRefused, type Task, type TaskStore, doneWindow, dueDate, projectRefusal, taskBody, taskViews } from "../core/tasks.js";
-import type { CloseReason } from "../core/types.js";
+import type { CloseReason } from "../shared/types.js";
 import { TASK_LIST_LIMIT } from "../core/local-cli.js";
 import type { ApiResult } from "./api.js";
 import type { UiDeps } from "./deps.js";

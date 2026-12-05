@@ -9,7 +9,7 @@ import type { AuthProvider } from "../interfaces/auth-provider.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { commandPhase, phaseLabel } from "./commands.js";
 import { cliName, resolveItem } from "./local-cli.js";
-import type { Timestamp, UserId, WorkItem, WorkItemId } from "./types.js";
+import type { Timestamp, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 
 /** The `at` detail of added context: a `revise_queued` state change on a New or in-triage item (design 02-attachments). */
 export const AT_TRIAGE = "triage";

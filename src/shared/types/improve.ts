@@ -1,4 +1,4 @@
-// Improve reports and standing approvals (split from src/core/types.ts). No vendor types here.
+// Improve reports and standing approvals (split from src/shared/types.ts). No vendor types here.
 // Field names follow docs/design.md §2. IDs only, never display names.
 
 import type { Brand, RunId, Timestamp, UserId, WorkItemId } from "./ids.js";

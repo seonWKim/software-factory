@@ -14,7 +14,7 @@ import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js";
 import type { CliEnvironment } from "../src/core/local-cli.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import { patternKey } from "../src/core/improver.js";
-import { RECURRING_FAILURE, type RunKind, type RunOutcome, type UserId, type WorkerId } from "../src/core/types.js";
+import { RECURRING_FAILURE, type RunKind, type RunOutcome, type UserId, type WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { Alert, FactoryStore } from "../src/interfaces/factory-store.js";

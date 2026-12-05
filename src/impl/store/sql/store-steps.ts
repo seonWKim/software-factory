@@ -2,7 +2,7 @@
 // SqlFactoryStore: its injected Clock's time, its conditional insert, and the work-item and run reads and the
 // transition a group shares with the claims, which stay in the class.
 
-import type { Run, RunId, Timestamp, WorkItem, WorkItemId } from "../../../core/types.js";
+import type { Run, RunId, Timestamp, WorkItem, WorkItemId } from "../../../shared/types.js";
 import type { TransitionInput, TransitionResult } from "../../../interfaces/factory-store.js";
 import type { SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
 

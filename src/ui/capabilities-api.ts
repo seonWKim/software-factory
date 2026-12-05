@@ -15,7 +15,7 @@ import type { Loaded } from "../load-config.js";
 import { GRANT_RUN_KINDS, capabilitiesConfig } from "../core/config.js";
 import { MODEL_RUN_KINDS } from "../core/model-choice.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
-import type { Run, RunKind } from "../core/types.js";
+import type { Run, RunKind } from "../shared/types.js";
 import { harnessToolName } from "../impl/runner/tool-bridge.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { decisionOf } from "../src/api/capabilities/chat.js";
 import { OwnerAuth } from "../src/core/authorize.js";
-import type { UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { HealthMonitor } from "../src/ui/health.js";

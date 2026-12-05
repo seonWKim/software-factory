@@ -7,7 +7,7 @@
 import type { MergeEvaluation } from "./merge-evaluation.js";
 import { ownerAsks } from "./owner-asks.js";
 import { DAY_MS, SPEND_KINDS, dayStart, utcDay, weekStart } from "./spend.js";
-import { type Run, type StateChange, type Timestamp, type WorkItem, type WorkItemId, outcomeCost, runTokenCount } from "./types.js";
+import { type Run, type StateChange, type Timestamp, type WorkItem, type WorkItemId, outcomeCost, runTokenCount } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 const HOUR_MS = 3_600_000;

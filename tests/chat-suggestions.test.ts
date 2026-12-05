@@ -13,7 +13,7 @@ import { AGENT_WRITE_IN_CHAT, CHAT_SUGGESTION_ANSWER, CHAT_WRITES, OwnerAuth, pe
 import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
 import { type SuggestionAnswerInput, suggestionAnswerTool } from "../src/core/chat-agent-tools.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore, NewSuggestion } from "../src/interfaces/factory-store.js";

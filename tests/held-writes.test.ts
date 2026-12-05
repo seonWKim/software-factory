@@ -16,7 +16,7 @@ import { GOAL_TOOL } from "../src/computer/computer-run.js";
 import { type PluginSelectionInput, addTaskTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
 import { chatPluginImport } from "../src/import/import-plugins.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

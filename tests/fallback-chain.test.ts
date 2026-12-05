@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FallbackLLM } from "../src/core/fallback-llm.js";
 import { FallbackRunner, transcriptSeparator } from "../src/core/fallback-runner.js";
-import type { RunId, WorkItemId } from "../src/core/types.js";
+import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { type AgentRunResult, type AgentRunSpec, type AgentRunner, toolsNotExposedMessage } from "../src/interfaces/agent-runner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import type { SandboxHandle } from "../src/interfaces/sandbox.js";

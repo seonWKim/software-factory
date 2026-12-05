@@ -1,31 +1,31 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import * as barrel from "../src/core/types.js";
-import type { BudgetCheckpoint, ClaimDecision, ImproveReport, Run, RunOutcome, StandingRule, Timestamp, WorkItem, WorkItemId } from "../src/core/types.js";
-import type { BudgetCheckpoint as CoordBudget, ClaimDecision as CoordClaim } from "../src/core/types/coordination.js";
-import type { Timestamp as IdTimestamp, WorkItemId as IdWorkItemId } from "../src/core/types/ids.js";
-import type { ImproveReport as ImpReport, StandingRule as ImpRule } from "../src/core/types/improve.js";
-import * as runs from "../src/core/types/runs.js";
-import * as workItem from "../src/core/types/work-item.js";
+import * as barrel from "../src/shared/types.js";
+import type { BudgetCheckpoint, ClaimDecision, ImproveReport, Run, RunOutcome, StandingRule, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
+import type { BudgetCheckpoint as CoordBudget, ClaimDecision as CoordClaim } from "../src/shared/types/coordination.js";
+import type { Timestamp as IdTimestamp, WorkItemId as IdWorkItemId } from "../src/shared/types/ids.js";
+import type { ImproveReport as ImpReport, StandingRule as ImpRule } from "../src/shared/types/improve.js";
+import * as runs from "../src/shared/types/runs.js";
+import * as workItem from "../src/shared/types/work-item.js";
 
-// src/core/types.ts is a barrel over src/core/types/, one file per domain (issue #857), so items that touch
-// different domains stop conflicting on one file. Callers keep importing from src/core/types.ts.
+// src/shared/types.ts is a barrel over src/shared/types/, one file per domain (issue #857), so items that touch
+// different domains stop conflicting on one file. Callers keep importing from src/shared/types.ts.
 
-const CORE = join(import.meta.dirname, "..", "src", "core");
+const SHARED = join(import.meta.dirname, "..", "src", "shared");
 const DOMAIN_FILES = ["ids", "work-item", "runs", "improve", "coordination"];
 
-describe("src/core/types.ts barrel", () => {
-  it("holds only re-export lines that point into src/core/types/", () => {
-    const lines = readFileSync(join(CORE, "types.ts"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"));
+describe("src/shared/types.ts barrel", () => {
+  it("holds only re-export lines that point into src/shared/types/", () => {
+    const lines = readFileSync(join(SHARED, "types.ts"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"));
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(line).toMatch(/^export (?:type )?(?:\*|\{[^}]*\}) from "\.\/types\/[a-z-]+\.js";$/);
   });
 
   it("re-exports every domain file, each of which exists", () => {
-    const text = readFileSync(join(CORE, "types.ts"), "utf8");
+    const text = readFileSync(join(SHARED, "types.ts"), "utf8");
     for (const f of DOMAIN_FILES) {
-      expect(existsSync(join(CORE, "types", `${f}.ts`))).toBe(true);
+      expect(existsSync(join(SHARED, "types", `${f}.ts`))).toBe(true);
       expect(text).toContain(`"./types/${f}.js"`);
     }
   });
@@ -59,6 +59,6 @@ describe("src/core/types.ts barrel", () => {
   });
 
   it("does not re-export the internal Brand helper", () => {
-    expect(readFileSync(join(CORE, "types.ts"), "utf8")).not.toMatch(/\bBrand\b/);
+    expect(readFileSync(join(SHARED, "types.ts"), "utf8")).not.toMatch(/\bBrand\b/);
   });
 });

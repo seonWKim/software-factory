@@ -118,7 +118,7 @@
       "reason": "the SQL store is at its line budget (tests/architecture), so new store code goes in a new file under src/impl/store/sql/"
     },
     {
-      "when": "src/core/types.ts",
+      "when": "src/shared/types.ts",
       "with": ["src/worker/runs/"],
       "also": ["src/core/settings.ts", "src/worker/settings/worker-kinds.setting.ts", "docs/settings/worker.md", "tests/settings-catalog.test.ts", "tests/worker-kinds.test.ts", "tests/architecture/rule-of-two.test.ts"],
       "reason": "a new run kind must be in WORKER_KINDS (src/core/settings.ts) or the pool refuses to start; it also joins the worker_kinds setting, its catalog page (npm run settings:catalog) and the catalog test; tests/worker-kinds.test.ts and tests/architecture/rule-of-two.test.ts pin the exact kind and role lists, so a new kind or role is added on purpose and reviewed (the rule-of-two test is a gate path)"

@@ -27,7 +27,7 @@ import { writePackApproval } from "../src/ui/packs-api.js";
 import { Worker } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import type { AgentRunner } from "../src/interfaces/agent-runner.js";
-import type { UserId, WorkerId } from "../src/core/types.js";
+import type { UserId, WorkerId } from "../src/shared/types.js";
 import { fixture, load, loadError, temp, write } from "./helpers/git-fixture.js";
 
 // Every way to start a process, as pass-through spies: the pack add must call none of them (the fake process runner).

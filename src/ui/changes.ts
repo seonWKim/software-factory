@@ -6,7 +6,7 @@
 // next merge check stores a new result (design 05-merge-conflict). The overlap note reads only the stored pr_files.
 
 import { phaseOf } from "../core/phase.js";
-import type { WorkItem, WorkItemId } from "../core/types.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { MergeCheck } from "../interfaces/factory-store.js";
 import type { ChangesRead, ChangesSpec } from "../interfaces/sandbox.js";
 import type { UiDeps } from "./deps.js";

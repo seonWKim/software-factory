@@ -3,7 +3,7 @@ import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { DEFAULT_MODEL_TABLE } from "../src/core/model-choice.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import type { Run, WorkItem, WorkerId } from "../src/core/types.js";
+import type { Run, WorkItem, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { WorkerPool } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

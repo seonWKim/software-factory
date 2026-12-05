@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SourceRef } from "../../src/core/types.js";
+import type { SourceRef } from "../../src/shared/types.js";
 import { DEFAULT_BATCHING, Outbound, recordAction } from "../../src/outbound/index.js";
 import { aggregate } from "../../src/outbound/aggregator/aggregator.js";
 import type { Delivery, DeliveryTarget } from "../../src/outbound/targets/target.js";

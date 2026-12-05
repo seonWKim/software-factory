@@ -6,7 +6,7 @@
 import { LOCAL_SOURCE } from "../core/local-merge.js";
 import { parseNeedsHuman } from "../core/outputs.js";
 import { FAILED_PHASES, phaseOf } from "../core/phase.js";
-import type { Run, WorkItem } from "../core/types.js";
+import type { Run, WorkItem } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { HeldFailure } from "./why.js";
 import type { Withholder } from "./withhold.js";

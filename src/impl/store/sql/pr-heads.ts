@@ -2,7 +2,7 @@
 // sql-factory-store.ts so that file stays within its line budget.
 
 import { prNumber } from "../../../core/change-ref.js";
-import type { Handoff, Run, RunId, RunOutcome, WorkItemId } from "../../../core/types.js";
+import type { Handoff, Run, RunId, RunOutcome, WorkItemId } from "../../../shared/types.js";
 import type { RecordPrHeadInput, RecordPrHeadResult } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { newId, rowToHandoff } from "./rows.js";

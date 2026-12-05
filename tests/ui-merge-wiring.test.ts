@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { buildUiParts } from "../src/compose.js";
 import type { CliIdentity } from "../src/core/local-cli.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
 import type { Sandbox } from "../src/interfaces/sandbox.js";
 import { withPlugin } from "../src/plugins.js";
 import { mergeReadiness } from "../src/ui/commands.js";

@@ -4,7 +4,7 @@
 // is unset, so two replicas or a retry write each value once.
 
 import type { DesignKind, DesignLearning, DesignLearningStore, NewDesignLearning } from "../../../core/design-learnings.js";
-import type { Timestamp, WorkItemId } from "../../../core/types.js";
+import type { Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { Row, SqlDriver } from "../../../state/index.js";
 import { SqlProposalStore } from "./improve-proposals.js";
 

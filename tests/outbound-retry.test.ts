@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { DEAD_LETTERED } from "../src/bus/index.js";
-import type { SourceRef } from "../src/core/types.js";
+import type { SourceRef } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { HttpSlackApi, type FetchFn } from "../src/impl/source/slack-api.js";
 import type { ThreadDelivery } from "../src/interfaces/factory-store.js";

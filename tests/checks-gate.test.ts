@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Run, WorkerId } from "../src/core/types.js";
+import type { Run, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

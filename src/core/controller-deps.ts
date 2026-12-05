@@ -9,7 +9,7 @@ import { type Logger, errorText } from "./log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";
 import { type CheckpointStore, type Schedule, type ScheduleRun, checkpointAnswer, runDueSchedules } from "./schedule.js";
 import type { LearnedSettingsSource, LiveSettings } from "./settings.js";
-import type { Timestamp, WorkItem, WorkItemId } from "./types.js";
+import type { Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import type { AuthAction, AuthDecision, AuthProvider } from "../interfaces/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { Computer } from "../interfaces/computer.js";

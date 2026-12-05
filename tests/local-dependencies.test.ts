@@ -4,7 +4,7 @@ import { type DependencyLink, type DependencySource, parseDependsOn } from "../s
 import { commandFooter, itemCommandState } from "../src/core/commands.js";
 import { buildTask, createLocalItem, dependencyQuestion } from "../src/core/task-build.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
-import type { DependencyState, SourceRef, UserId, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import type { DependencyState, SourceRef, UserId, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";

@@ -30,7 +30,7 @@ import { codeVersion } from "./config-values.js";
 import { type ToolGrants, capabilitiesConfig, skillImproveConfig, toolGrantsConfig } from "./core/config.js";
 import { type SkillImproveWiring, baselineVersion } from "./core/skill-improve.js";
 import { type SkillGateWiring, runSkillVersionGates } from "./core/skill-eval-gate.js";
-import type { UserId } from "./core/types.js";
+import type { UserId } from "./shared/types.js";
 import { type Loaded, extraDenyRunner, localProject } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 import { createPlugin } from "./plugins.js";

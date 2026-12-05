@@ -1,5 +1,5 @@
 import type { OverCap, SplitLimits } from "./split.js";
-import type { Actor, StateChange, StateChangeDetail, WorkItemId, WorkItemPatch } from "./types.js";
+import type { Actor, StateChange, StateChangeDetail, WorkItemId, WorkItemPatch } from "../shared/types.js";
 import type { LearnedSettingsStore } from "./learned-settings.js";
 import type { OverrideSource, SettingsBase } from "./settings.js";
 

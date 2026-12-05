@@ -1,4 +1,4 @@
-import type { StateChange, Timestamp, WorkItem, WorkItemId } from "./types.js";
+import type { StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import { FAILED_PHASES, type PhaseInput, phaseOf } from "./phase.js";
 
 /**

@@ -4,7 +4,7 @@
 // and keeps the last good result on a failure. Health's read never runs its checks: only a run request does (2026-12-05).
 
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { type Check } from "../src/setup.js";

@@ -4,7 +4,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING, phaseMarker, sizeCaps } from "../src/core/split.js";
 import { REFUSED_ATTEMPTS } from "../src/outbound/outbound.js";
-import type { RunOutcome, SourceRef, UserId, WorkItem } from "../src/core/types.js";
+import type { RunOutcome, SourceRef, UserId, WorkItem } from "../src/shared/types.js";
 import type { SourceEvent } from "../src/interfaces/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SourceCloseReason } from "../src/interfaces/source-adapter.js";

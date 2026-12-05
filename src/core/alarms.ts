@@ -23,7 +23,7 @@ import { COORDINATOR_LIMIT_KEY, DAY_MS, coordinatorLimitKey, dayStart, spendTota
 import {
   type FailureGroup, type FiledPattern, RECURRING_FAILURE, type Run, type RunId, type RunKind, type RunOutcome, type SourceRef, type StateChange, type Timestamp, type UserId, type WorkItem, type WorkItemId,
   runTokenCount,
-} from "./types.js";
+} from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { Alert, AlertPattern, FactoryStore, NewAlert } from "../interfaces/factory-store.js";

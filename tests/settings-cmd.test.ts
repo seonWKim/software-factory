@@ -3,7 +3,7 @@ import { retryConfig, stallConfig } from "../src/config-values.js";
 import { coordinationConfig } from "../src/core/config.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
 import { SETTABLE_KEYS, type SettingsBase, intakeLabel } from "../src/core/settings.js";
-import type { Timestamp, UserId, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

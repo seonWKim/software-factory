@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { Run, WorkItem } from "../src/core/types.js";
+import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";
 import { RunFailure } from "../src/worker/support.js";

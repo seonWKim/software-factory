@@ -1,7 +1,7 @@
 // Per-merge evaluation (design 06-measurement): one stored row per merge, written once by the merge's own
 // transition, and what happened after it, read from the store only (state changes and verdicts). Pure.
 
-import type { Tier, Timestamp, VerdictKind, WorkItemId } from "./types.js";
+import type { Tier, Timestamp, VerdictKind, WorkItemId } from "../shared/types.js";
 import { VERDICT_KINDS } from "./verdict.js";
 
 /** One merge and what followed it. */

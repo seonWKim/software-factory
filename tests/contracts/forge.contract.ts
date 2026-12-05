@@ -2,7 +2,7 @@
 // port's doc comments (src/interfaces/forge.ts) and what the controller and outbound rely on. A case that needs a
 // PR, a check or a review runs only where the harness can set one up: the local forge has no PRs.
 import { describe, expect, it } from "vitest";
-import type { PrCheckResult, SourceRef } from "../../src/core/types.js";
+import type { PrCheckResult, SourceRef } from "../../src/shared/types.js";
 import type { ExternalIdentity } from "../../src/interfaces/auth-provider.js";
 import type { Forge, ForgeEvent } from "../../src/interfaces/forge.js";
 

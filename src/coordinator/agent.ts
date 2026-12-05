@@ -7,7 +7,7 @@
 
 import type { FactoryConfig } from "../core/config.js";
 import type { ToolSpec } from "../core/tools/types.js";
-import type { RunId, WorkItem, WorkItemId } from "../core/types.js";
+import type { RunId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { AgentRunner } from "../interfaces/agent-runner.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { Sandbox } from "../interfaces/sandbox.js";

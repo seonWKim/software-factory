@@ -4,7 +4,7 @@ import { type CommandName, commandFooter, commandState, parseComment, parseLink 
 import type { Logger } from "../../core/log.js";
 import { inReactionWindow, reactionEvent, verdictReaction } from "../../core/reaction-verdict.js";
 import type { WorkStatus } from "../../core/status-label.js";
-import type { SourceRef, WorkItem } from "../../core/types.js";
+import type { SourceRef, WorkItem } from "../../shared/types.js";
 import { buttonVerdictKey } from "../../core/verdict.js";
 import type { AuthProvider, ExternalIdentity } from "../../interfaces/auth-provider.js";
 import type { EgressScanner } from "../../interfaces/egress-scanner.js";

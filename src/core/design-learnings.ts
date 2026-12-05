@@ -9,7 +9,7 @@
 
 import { fence } from "./resolve.js";
 import type { ReviewFinding } from "./outputs.js";
-import type { Timestamp, WorkItem, WorkItemId } from "./types.js";
+import type { Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
 

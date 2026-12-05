@@ -9,7 +9,7 @@ import { droppedAnswers, droppedValues } from "./spec-comment.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type {
   Actor, GateOutcome, SpecKind, StandingGate, StandingRule, StateChange, StateChangeDetail, Tier, Timestamp, UserId, WorkItem,
-} from "./types.js";
+} from "../shared/types.js";
 import { SPLIT_APPROVED } from "./split.js";
 
 export const SPEC_GATE: StandingGate = "spec";

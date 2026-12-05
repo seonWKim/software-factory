@@ -4,7 +4,7 @@ import { sameSlugMigrationOf, tableListFollowing } from "./migration-stamps.js";
 export { freeMigrationStamps, takenStamps } from "./migration-stamps.js"; // the triage branch's step, beside the scope rule
 // Type only: a value import of stats.ts would close an import cycle back to this file (phase.ts reads its constants).
 import type { TierRuleResult } from "./stats.js";
-import { type Run, type RunKind, type RunOutcome, type Tier, type Timestamp, type WorkItem } from "./types.js";
+import { type Run, type RunKind, type RunOutcome, type Tier, type Timestamp, type WorkItem } from "../shared/types.js";
 
 // Deterministic gate rules (control plane). Same input, same output.
 
@@ -35,7 +35,7 @@ export function canAutoMerge(tier: Tier, dials: FactoryConfig["dials"], incomple
   return autoMergeRefusal({ tier, max_tier: dials.auto_merge_max_tier, incomplete, gate_path: null, local: true, rule: "met", dropped_back: false }) === null;
 }
 
-export { AUTO_ACTOR } from "./types/coordination.js";
+export { AUTO_ACTOR } from "../shared/types/coordination.js";
 /** The lowest tier auto mode never approves or merges, whatever the settings say. */
 export const AUTO_NEVER_TIER = 4;
 

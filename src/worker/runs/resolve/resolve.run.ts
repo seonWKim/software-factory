@@ -4,7 +4,7 @@ import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type Ne
 import { branchFor, isCovered, parseAutoResolveKey } from "../../../core/policy.js";
 import { mergeAppendedConflicts } from "../../../core/mechanical.js";
 import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../../../core/resolve.js";
-import type { Run, WorkItem } from "../../../core/types.js";
+import type { Run, WorkItem } from "../../../shared/types.js";
 import { type Sandbox, type SandboxHandle, reconcileOf } from "../../../interfaces/sandbox.js";
 import type { ToolCallContext } from "../../../interfaces/tool-broker.js";
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";

@@ -9,7 +9,7 @@ import { checkPageAction } from "../src/controller/units/schedule/plugins/check-
 import { routineQueue, scheduledAction } from "../src/core/controller-deps.js";
 import { ROUTINE_CAP, type RoutineInput, addRoutine, carrierSource, holdSource } from "../src/core/check-page.js";
 import { SCHEDULE_CHECKPOINT, SCHEDULE_TOKEN_CAP, checkpointSourceId } from "../src/core/schedule.js";
-import type { Timestamp, UserId, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { RoutedScheduleAction } from "../src/impl/schedule-action/routed-action.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

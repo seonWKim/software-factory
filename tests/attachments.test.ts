@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AT_TRIAGE, IMAGE_TYPES, MAX_IMAGE_BYTES, addedContext, attach, attachStageRefusal, imageRefusal, imageType, linkRefusal } from "../src/core/attachments.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import { inputArgs, stdinOf } from "../src/impl/runner/image-input.js";

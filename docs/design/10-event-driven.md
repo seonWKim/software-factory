@@ -70,12 +70,19 @@ force.
   commands by file order (alphabetical).
 - **Plugins are found anywhere under `src/`** (since 2026-11-08): `src/plugins.ts` walks the whole code root for
   `*.plugin.ts` and `*.grant.ts`, so a component keeps its plugins in its own `plugins/` folder.
-- **Legacy code moves into its component when it is rewritten** (since 2026-11-08, RFC 0015 M2 re-planned):
-  `src/core/`, `src/impl/` and `src/interfaces/` stay where they are until the milestone that rebuilds them
-  (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9). Moving them first would rewrite
-  every import twice. New component code that still calls legacy code is listed by
-  `tests/architecture/dependency-direction.test.ts` as `component-imports-legacy`; those entries go as the
-  legacy code goes.
+- **Legacy code moves out leaf first, now** (decision changed 2026-12-05, owner goal "finish RFC 0015 as fast as
+  possible"; replaces "legacy code moves into its component when it is rewritten", see History). A legacy module
+  (`src/core/`, `src/impl/`, `src/interfaces/`, `src/ui/`, `src/api/`, root files) whose imports are all `node:`,
+  `src/shared/` or already-moved modules moves, one theme per commit, with `git mv` and every importer re-pointed in
+  the same commit: to `src/shared/` when it is a pure type or helper several components use, else into the one
+  component that uses it (behind its `index.ts` when another component needs it). `src/core/` and
+  `src/interfaces/` may import `src/shared/` (`tests/boundaries.test.ts`), since the kernel is below every layer.
+  The `component-imports-legacy` budget falls with each slice (burn-down log below). An old path keeps a one-line
+  re-export shim only while an open factory branch imports it; the shims are listed below and go in RFC 0015 M11.
+  - Burn-down log (`component-imports-legacy`, total before → after):
+    - 2026-12-05: `core/types.ts` and `core/types/` → `shared/types.ts`, `shared/types/` (`DoneCheck` moved
+      with them from `core/done-checks.ts`): 299 → 267.
+  - Shims (remove after in-flight branches merge): `src/core/types.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
   and each run kind is one discovered folder `src/worker/runs/<kind>/<kind>.run.ts` (`defineRunKind`: its named

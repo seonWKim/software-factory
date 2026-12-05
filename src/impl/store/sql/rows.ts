@@ -33,8 +33,8 @@ import type {
   WorkItemId,
   WorkItemPatch,
   WorkerId,
-} from "../../../core/types.js";
-import { APPROVAL_SOURCE, APP_REQUEST_DETAIL, AUTO_ACTOR } from "../../../core/types.js";
+} from "../../../shared/types.js";
+import { APPROVAL_SOURCE, APP_REQUEST_DETAIL, AUTO_ACTOR } from "../../../shared/types.js";
 import type { NewWorkItem } from "../../../interfaces/factory-store.js";
 import type { ChangeFields } from "./change-fields.js";
 import type { Row, SqlValue } from "../../../state/index.js";

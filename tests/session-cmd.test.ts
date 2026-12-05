@@ -6,7 +6,7 @@ import type { Loaded, SessionParts } from "../src/compose.js";
 import { StoredLearnedSettings } from "../src/core/learned-settings.js";
 import { settingValues } from "../src/core/settings.js";
 import { splitThresholds } from "../src/core/split.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

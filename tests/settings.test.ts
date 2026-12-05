@@ -25,7 +25,7 @@ import {
   settingsFor,
   settingsLayers,
 } from "../src/core/settings.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LiveIntakeLabel } from "../src/impl/github/intake-label.js";
 import { settingsChecks } from "../src/setup.js";

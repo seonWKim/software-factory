@@ -14,7 +14,7 @@ import type { Contexts } from "../src/plugin-api.js";
 import { REGISTRY as PLUGINS, withPlugin } from "../src/plugins.js";
 import { NO_ACTIVITY_SOURCE, NO_STEP_BROWSER, NOT_CLAIMED } from "../src/core/automation-run.js";
 import { asksSecret, stepRefusal, urlRefusal } from "../src/core/tools/browse-steps.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
 import type { AutomationPost, AutomationStep, StepBrowser } from "../src/interfaces/step-browser.js";

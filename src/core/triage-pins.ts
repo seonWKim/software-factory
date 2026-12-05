@@ -53,7 +53,7 @@ export function addPinnedTests(answer: unknown, files: readonly string[]): unkno
 export type PinGit = (args: string[]) => Promise<{ exit_code: number | null; stdout: string }>;
 
 /**
- * More tests than this hitting one rule for one module make it a hub (src/core/types.ts: 383 importers): the rule then
+ * More tests than this hitting one rule for one module make it a hub (src/shared/types.ts: 383 importers): the rule then
  * adds only its tests that declare a list, or none when those are more too, so a hub change does not take half of tests/.
  */
 export const MAX_PIN_TESTS = 10;

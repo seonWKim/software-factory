@@ -20,7 +20,7 @@ import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { buildAgentEnv } from "../src/impl/runner/claude-code-runner.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
 import { type Secret, type SecretName, type SecretStore, secretName } from "../src/interfaces/secret-store.js";
-import type { Run, RunId, UserId, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Run, RunId, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { ScriptedLLM, ScriptedRunner } from "./helpers/scripted-runner.js";
 import { fixture, load, loadError, temp, write } from "./helpers/git-fixture.js";
 

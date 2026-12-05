@@ -3,7 +3,7 @@
 // HEAD answer, a POST gets 405); titles through the Withholder.
 
 import { describe, expect, it } from "vitest";
-import type { RunKind, RunOutcome, WorkItem, WorkerId } from "../src/core/types.js";
+import type { RunKind, RunOutcome, WorkItem, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";

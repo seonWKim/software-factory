@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Listener } from "../src/core/listener.js";
 import type { Logger } from "../src/core/log.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
 import type { AuthAction, AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/interfaces/auth-provider.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";

@@ -5,7 +5,7 @@
 // runs (the newest) are read per window, and the answer says when it left some out.
 
 import { AGENT_STALLED, FORGE_AUTH, PREFLIGHT_ACCESS, RATE_LIMITED, SESSION_ABANDONED, SESSION_LOST, SETUP_MISSING } from "../core/policy.js";
-import type { Run, RunId, WorkItemId } from "../core/types.js";
+import type { Run, RunId, WorkItemId } from "../shared/types.js";
 import { PROVIDER_SETUP } from "../interfaces/agent-runner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 

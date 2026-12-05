@@ -12,14 +12,14 @@ import {
   type SkillImproveWiring, baselineVersion, heldOutVersion, holdSkillDraft, improveSkills, ownerLabelled, promoteSkillDraft, rejectSkillDraft, scratchVersion, skillDraftId, skillTrigger,
 } from "../src/core/skill-improve.js";
 import { SKILL_IMPROVE_DEFAULTS, type SkillImproveConfig } from "../src/core/skill-improve-config.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import type { SkillEvalRun } from "../src/interfaces/skill-eval-store.js";
 import type { TacitHandOff } from "../src/interfaces/tacit-ledger.js";
 import { systemSource } from "../src/core/improver.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";

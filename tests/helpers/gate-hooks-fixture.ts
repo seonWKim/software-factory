@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RunKind } from "../../src/core/types.js";
+import type { RunKind } from "../../src/shared/types.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner } from "../../src/impl/runner/claude-code-runner.js";
 import { GATE_HOOKS_DIR, gateAnswerer } from "../../src/impl/runner/gate-hooks.js";

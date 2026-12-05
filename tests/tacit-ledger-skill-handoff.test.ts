@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NoTacitLedger } from "../src/impl/tacit/no-tacit-ledger.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { type TacitChangeProposal, type TacitHandOff, type TacitLedger, type TacitVerdictRecord } from "../src/interfaces/tacit-ledger.js";
 import type { LLMProvider } from "../src/interfaces/llm-provider.js";
 import type { LogFields, Logger } from "../src/core/log.js";

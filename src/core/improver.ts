@@ -24,7 +24,7 @@ import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
 import type {
   Actor, FailureGroup, FiledPattern, ImproveDraft, ImproveFiling, ImproveReport, ImproveTail, ImproveWindow, Run, RunId, SourceRef,
   Timestamp, UserId, WorkItem, WorkItemId,
-} from "./types.js";
+} from "../shared/types.js";
 
 /** Who queues improve runs and owns the system work items. */
 export const IMPROVER: Actor = { kind: "system", id: "system:improver" };

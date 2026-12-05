@@ -8,7 +8,7 @@ import { PassportService, REVOCATIONS_TICK, secretKeyring } from "../src/identit
 import { grantsFor } from "../src/core/config.js";
 import { LiveSettings, type SettingsBase, resolveSettings } from "../src/core/settings.js";
 import type { FactoryConfig } from "../src/core/config.js";
-import type { RunId, WorkItemId } from "../src/core/types.js";
+import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
 import { NOT_GRANTED, ToolGate } from "../src/impl/runner/tool-bridge.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";

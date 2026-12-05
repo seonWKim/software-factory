@@ -1,4 +1,4 @@
-import type { UserId } from "../core/types.js";
+import type { UserId } from "../shared/types.js";
 
 // design §8. Called by intake, tool wrappers and the human gate. One implementation: the owner check (`OwnerAuth`,
 // src/core/authorize.ts; design 08-permissions, One owner). `resolve` maps a provider account to a factory user

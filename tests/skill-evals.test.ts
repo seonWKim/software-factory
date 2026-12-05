@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LlmJudge, judgeCompletion, parseCheckAnswers, skillJudge } from "../src/core/scorer.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { type GoldenRunDeps, runCases } from "../src/golden.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

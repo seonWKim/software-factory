@@ -5,7 +5,7 @@ import {
 } from "../src/core/improver.js";
 import { ASK_PROPOSAL, type AskRow, OWNER_ASK, type ProposalRow } from "../src/core/owner-asks.js";
 import { Worker } from "../src/worker/index.js";
-import type { Run, RunId, Timestamp, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Run, RunId, Timestamp, WorkItemId, WorkerId } from "../src/shared/types.js";
 import type { AgentRunner } from "../src/interfaces/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider } from "../src/interfaces/llm-provider.js";

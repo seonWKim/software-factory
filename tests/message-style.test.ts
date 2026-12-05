@@ -13,7 +13,7 @@ import { MESSAGE_STYLE_LABEL, withMessageStyle } from "../src/core/message-style
 import { improvePrompts } from "../src/core/scorer.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { Prompts } from "../src/core/config.js";
-import type { RunId, WorkerId } from "../src/core/types.js";
+import type { RunId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";

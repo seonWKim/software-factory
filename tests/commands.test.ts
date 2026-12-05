@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { type CommandName, commandTableMarkdown, helpReply, parseCommandPaths, parseComment, retryPathsReply, withholdReplyLines } from "../src/core/commands.js";
 import { itemCommands, resolveScopePaths } from "../src/ui/commands.js";
 import { resolveScopeDetail } from "../src/worker/support.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 
 describe("parseComment", () => {
   const cmd = (name: CommandName, text = "") => ({ kind: "command", name, text });

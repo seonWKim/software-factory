@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buttonVerdict, buttonVerdictKey, verdictButtonOf } from "../src/core/verdict.js";
-import type { SourceRef, UserId, WorkItem } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { resultMarker } from "../src/impl/source/slack-format.js";

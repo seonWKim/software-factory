@@ -4,7 +4,7 @@
 import { prNumber } from "../../../core/change-ref.js";
 import { LOCAL_SOURCE } from "../../../core/local-merge.js";
 import { workItemIdFromBranch } from "../../../core/policy.js";
-import { type Actor, type StateChangeDetail, type VerdictKind, type VerdictSeverity, type VerdictTarget, type WorkItem, type WorkItemId } from "../../../core/types.js";
+import { type Actor, type StateChangeDetail, type VerdictKind, type VerdictSeverity, type VerdictTarget, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import { type ParsedVerdict, parseVerdict, verdictRefusal } from "../../../core/verdict.js";
 import type { Principal } from "../../../interfaces/auth-provider.js";
 import type { SourceEvent } from "../../../interfaces/source-adapter.js";

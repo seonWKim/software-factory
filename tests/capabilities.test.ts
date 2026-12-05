@@ -11,7 +11,7 @@ import { checkConfigKeys } from "../src/config-keys.js";
 import { capabilitiesConfig } from "../src/core/config.js";
 import { MODEL_RUN_KINDS } from "../src/core/model-choice.js";
 import type { SettingsBase } from "../src/core/settings.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { harnessToolName } from "../src/impl/runner/tool-bridge.js";

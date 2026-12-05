@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
 import { OwnerAuth } from "../src/core/authorize.js";

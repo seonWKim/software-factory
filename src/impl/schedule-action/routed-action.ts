@@ -17,7 +17,7 @@ import type { Schedule } from "../../core/schedule.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { GrantBrokerDeps } from "../../core/schedule-grants.js";
 import type { ToolSpec } from "../../core/tools/types.js";
-import { type RunId, type Timestamp, type WorkItemId, usageTokens } from "../../core/types.js";
+import { type RunId, type Timestamp, type WorkItemId, usageTokens } from "../../shared/types.js";
 import type { ScheduleAction } from "../../interfaces/schedule-action.js";
 
 /** What ScheduleGrantBroker reads and runs on this machine: core may not import node's I/O (tests/boundaries.test.ts). */

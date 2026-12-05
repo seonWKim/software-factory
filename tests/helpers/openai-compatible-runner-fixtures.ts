@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { Bash, Edit, Glob, Grep, Read, Write } from "../../src/core/tools/index.js";
-import type { RunId, WorkItemId } from "../../src/core/types.js";
+import type { RunId, WorkItemId } from "../../src/shared/types.js";
 import type { OpenAICompatibleConfig } from "../../src/impl/openai/config.js";
 import { OpenAICompatibleRunner } from "../../src/impl/runner/openai-compatible-runner.js";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";

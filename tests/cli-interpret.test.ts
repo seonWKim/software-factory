@@ -4,7 +4,7 @@ import { defineCommand } from "../src/cli/command.js";
 import { SENTENCE_FORM } from "../src/core/command-table.js";
 import { type SentenceDeps, parseSentence, runSentence } from "../src/core/local-cli.js";
 import { isProposalId } from "../src/core/interpret.js";
-import type { UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

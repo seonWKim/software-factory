@@ -1,5 +1,5 @@
 import { parseComment } from "./commands.js";
-import type { SourceRef } from "./types.js";
+import type { SourceRef } from "../shared/types.js";
 import type { ExternalIdentity } from "../interfaces/auth-provider.js";
 import type { SourceEvent } from "../interfaces/source-adapter.js";
 

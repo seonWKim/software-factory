@@ -1,6 +1,6 @@
 import type { NewNotice } from "./notifications.js";
 import type { Project, ProjectStore } from "./projects.js";
-import type { Timestamp, UserId, WorkItemId } from "./types.js";
+import type { Timestamp, UserId, WorkItemId } from "../shared/types.js";
 
 /**
  * Plain tasks (design 02-tasks, issue #606): a to-do the owner keeps beside the work items, stored in

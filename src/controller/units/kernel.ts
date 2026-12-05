@@ -4,7 +4,7 @@ import { LiveSettings, type ProjectSettings, modeOf, settingValues } from "../..
 import { LOCAL_SOURCE, threadDelivery } from "../../core/local-merge.js";
 import { errorText } from "../../core/log.js";
 import { askDetail } from "../../core/owner-asks.js";
-import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../core/types.js";
+import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
 import type { Forge } from "../../interfaces/forge.js";
 import { type ControllerDeps, rateLimitWait } from "../../core/controller-deps.js";
 import { type Routine, type SuggestionDecision, carrierSource, fingerprint, lastCost, overRunCap, routineFindings, routineOfCarrier, routineOfHold, slotOfRun } from "../../core/check-page.js";
@@ -20,7 +20,7 @@ type SourceAdapter = NonNullable<ControllerDeps["source"]>;
 export { ROUTINE_CAP, ROUTINE_CAP_APPROVED, ROUTINE_CAP_REJECTED, SNOOZE_MS } from "../../core/check-page.js";
 export type { RoutineSuggestion } from "../../core/check-page.js";
 /** The core types the improve unit uses, through the kernel, so the unit adds no legacy import. */
-export type { FiledPattern, Run, SourceRef, Timestamp, WorkItem } from "../../core/types.js";
+export type { FiledPattern, Run, SourceRef, Timestamp, WorkItem } from "../../shared/types.js";
 
 /**
  * The sources a controller runs (design 2026-11-01): any number, no two of one type. PRs come from the forge,

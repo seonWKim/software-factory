@@ -6,7 +6,7 @@
 // a chat turn (`chat_session_id`, `chat_seq`): written in that turn's append (chat.ts), read back by session.
 
 import type { Attachment, AttachmentStore, ChatImage, ImageType, NewAttachment } from "../../../core/attachments.js";
-import type { Timestamp, UserId, WorkItemId } from "../../../core/types.js";
+import type { Timestamp, UserId, WorkItemId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { SqlSkillDraftStore } from "./skill-drafts.js";
 

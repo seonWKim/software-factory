@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { COMMANDS, COMMAND_PHASES, type CommandPhase, applies, appliesOnPr, chatHelpReply, commandFooter, commandPhase, commandSpec, commandState, commandsFor, commandTableMarkdown, helpReply, parseComment, phaseLabel, prCommandsFor, unknownCommandReply } from "../src/core/commands.js";
 import { itemCommands } from "../src/ui/commands.js";
 import { COMMAND_TABLE, cliHelpLine, cliUsageOf } from "../src/core/command-table.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { alice, issueRef } from "./helpers/fakes/config.js";
 
 describe("command table", () => {

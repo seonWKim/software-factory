@@ -5,8 +5,8 @@ import type {
   RunInput, RunStatus, SessionRecord, SourceRef, SourceType, Stage, StandingGate, StandingProposal, StandingProposalId, StandingRule, StateChange,
   StateChangeDetail, StateChangeId, Tier, Timestamp, UnreviewedMergeId, UserId, Verdict, VerdictId, VerdictSeverity,
   WorkItem, WorkItemId, WorkItemPatch, ClaimPauseName, RunResume, WorkerId, WorkerPause,
-} from "../../../core/types.js";
-import { RECURRING_FAILURE, outcomeTokens } from "../../../core/types.js";
+} from "../../../shared/types.js";
+import { RECURRING_FAILURE, outcomeTokens } from "../../../shared/types.js";
 import {
   type CoordinationSettings, type DependencyLink, type Holder,
   DEFAULT_COORDINATION,

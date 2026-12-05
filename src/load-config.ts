@@ -15,7 +15,7 @@ import { pathCompanionsConfig } from "./core/companions.js";
 import { improverConfig } from "./core/proposals.js";
 import { checkCommands, commandText } from "./core/checks.js";
 import { type SplitLimits, splitThresholds } from "./core/split.js";
-import type { Tier } from "./core/types.js";
+import type { Tier } from "./shared/types.js";
 import { budgetConfig } from "./core/budget.js";
 import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./core/model-choice.js";
 import {

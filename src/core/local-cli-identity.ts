@@ -1,4 +1,4 @@
-import type { UserId } from "./types.js";
+import type { UserId } from "../shared/types.js";
 import type { ExternalIdentity } from "../interfaces/auth-provider.js";
 import { topWords } from "./command-table.js";
 

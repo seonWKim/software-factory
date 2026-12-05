@@ -3,7 +3,7 @@
 // budget; the reads for reactions are in posted-comments.ts.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import type { Timestamp, WorkItemId } from "../../../core/types.js";
+import type { Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { LabelState, LabelTarget, MergeCheck, NewMergeCheck, NewPostedComment, PostedComment } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
 import * as posted from "./posted-comments.js";

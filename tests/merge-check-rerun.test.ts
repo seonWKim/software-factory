@@ -1,7 +1,7 @@
 // One rerun of failing test files in a merge-check run (fake sandbox).
 
 import { describe, expect, it } from "vitest";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { MODE_KEY, SELECTION_ACTOR, type SelectionRecord, cleanCursor } from "../src/core/test-selection.js";
 import { renderMergeCheckFailure } from "../src/worker/support.js";
 import { config } from "./helpers/fakes/config.js";

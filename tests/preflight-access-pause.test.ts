@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Timestamp, WorkerId } from "../src/core/types.js";
+import type { Timestamp, WorkerId } from "../src/shared/types.js";
 import type { ToolResult } from "../src/interfaces/tool-broker.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";

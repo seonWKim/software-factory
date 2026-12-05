@@ -6,7 +6,7 @@
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore, NewMergeCheck } from "../interfaces/factory-store.js";
 import type { Sandbox } from "../interfaces/sandbox.js";
-import type { WorkItem, WorkItemId } from "./types.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 
 /** Ready-to-merge items one merge check step looks at. */
 export const MERGE_CHECK_BATCH = 50;

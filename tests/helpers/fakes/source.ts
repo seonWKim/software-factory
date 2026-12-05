@@ -1,6 +1,6 @@
 // Source adapter fakes (RFC 0023 R4): poll and stream sources. Their registries are in ../harness.ts.
 import { WORK_STATUSES, type WorkStatus } from "../../../src/core/status-label.js";
-import type { SourceRef, SourceType } from "../../../src/core/types.js";
+import type { SourceRef, SourceType } from "../../../src/shared/types.js";
 import type { ExternalIdentity } from "../../../src/interfaces/auth-provider.js";
 import type {
   PollResult, PollSource, PushedEvent, SourceCloseReason, SourceEvent, StreamSource, SubIssueInput,

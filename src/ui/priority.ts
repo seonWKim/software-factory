@@ -6,7 +6,7 @@
 
 import { SYSTEM_ITEM } from "../core/improver.js";
 import { FAILED_PHASES, type ItemPhase, PERSON_PHASES, isClosedPhase, phaseOf } from "../core/phase.js";
-import type { BlockedOn, CloseReason, RunKind, Stage, Tier } from "../core/types.js";
+import type { BlockedOn, CloseReason, RunKind, Stage, Tier } from "../shared/types.js";
 import { ITEM_STATES, type ItemState, STATES, groupStates } from "../shared/states.js";
 
 /** The levels in display order: the state table's work item states. */

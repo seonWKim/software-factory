@@ -11,7 +11,7 @@ import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SKILL_IMPROVE_DEFAULTS } from "../src/core/skill-improve-config.js";
 import { skillTrigger } from "../src/core/skill-improve.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { LLMProvider } from "../src/interfaces/llm-provider.js";
 import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src/interfaces/sandbox.js";
 import { skillVersion } from "../src/runtime/capabilities/capabilities.js";

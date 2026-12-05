@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261122T1000-controller-schedules.migration.js";
 import { type AddScheduleInput, type ScheduleStore, addSchedule, runDueSchedules } from "../src/core/schedule.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";

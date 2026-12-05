@@ -10,7 +10,7 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { EgressScanner, ScanResult } from "../interfaces/egress-scanner.js";
 import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
 import type { IssueInput } from "../interfaces/source-adapter.js";
-import type { FailureGroup, ImproveReport, Run, SourceRef, Timestamp, UserId } from "./types.js";
+import type { FailureGroup, ImproveReport, Run, SourceRef, Timestamp, UserId } from "../shared/types.js";
 import { isRecord } from "./is-record.js";
 
 // ---------------------------------------------------------------------------------------------------------

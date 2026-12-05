@@ -4,7 +4,7 @@
 
 import { sha256Hex } from "../../../shared/hash.js";
 import type { NewHeldWrite } from "../../../core/authorize.js";
-import type { SourceRef, SourceType, Timestamp, UserId, WorkItemId } from "../../../core/types.js";
+import type { SourceRef, SourceType, Timestamp, UserId, WorkItemId } from "../../../shared/types.js";
 import type {
   AppCommandRequest, CliCommand, ItemMessage, NewAppCommandRequest, NewCliCommand, NewItemMessage, RunIntent, SyncFence, ThreadDelivery, ThreadLinkField,
 } from "../../../interfaces/factory-store.js";

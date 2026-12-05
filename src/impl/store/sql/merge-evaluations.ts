@@ -2,7 +2,7 @@
 // kept out of sql-factory-store.ts so that file stays within its line budget. Store data only: no sync plugin.
 
 import { type MergeEvaluation, noVerdicts } from "../../../core/merge-evaluation.js";
-import type { Tier, Timestamp, VerdictKind, WorkItem, WorkItemId } from "../../../core/types.js";
+import type { Tier, Timestamp, VerdictKind, WorkItem, WorkItemId } from "../../../shared/types.js";
 import type { SqlExecutor, SqlValue } from "../../../state/index.js";
 
 /**

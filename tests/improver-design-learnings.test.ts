@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { LEARNINGS_HEAD, LEARNINGS_PATH, learnDesign } from "../src/core/design-learnings.js";
 import { enqueueImprove, runImprove } from "../src/core/improver.js";
-import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import type { Sandbox } from "../src/interfaces/sandbox.js";

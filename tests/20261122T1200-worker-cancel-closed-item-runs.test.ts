@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/worker/migrations/20261122T1200-worker-cancel-closed-item-runs.migration.js";
-import type { WorkerId, WorkItemId } from "../src/core/types.js";
+import type { WorkerId, WorkItemId } from "../src/shared/types.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import type { MigrationDb } from "../src/state/index.js";
 import { issue, newStore, system } from "./helpers/store.js";

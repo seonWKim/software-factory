@@ -1,6 +1,6 @@
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "./policy.js";
 import { PHASE_HOLD, PHASES_OPEN } from "./split.js";
-import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "./types.js";
+import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "../shared/types.js";
 
 /**
  * Where a work item stands (design 09-status-page, one rule for an item's phase): the one place that reads stage,

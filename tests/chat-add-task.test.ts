@@ -10,7 +10,7 @@ import { AGENT_WRITE_IN_CHAT, CHAT_WRITES, authorizeWrite, permissionGate } from
 import { CHAT_SYSTEM, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker, chatCallContext, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { COMMAND_TABLE } from "../src/core/command-table.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

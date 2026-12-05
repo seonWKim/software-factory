@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   ASK_PROPOSAL_RUN, ASK_REASON, ASK_TIER, ASK_TOP, type OwnerAsk, askDetail, ownerAction, ownerAsks, proposalText, reasonCode, standingProposals, topAskReasons,
 } from "../src/core/owner-asks.js";
-import type { StateChange, StateChangeDetail, StateChangeId, Timestamp, WorkItemId } from "../src/core/types.js";
+import type { StateChange, StateChangeDetail, StateChangeId, Timestamp, WorkItemId } from "../src/shared/types.js";
 
 const T0 = Date.parse("2026-11-20T00:00:00.000Z");
 const MIN = 60_000;

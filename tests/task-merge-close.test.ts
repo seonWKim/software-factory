@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUDGET_CHECKPOINT } from "../src/core/budget.js";
-import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/interfaces/auth-provider.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { HealthMonitor } from "../src/ui/health.js";

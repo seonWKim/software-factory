@@ -1,5 +1,5 @@
 import type { TriagePhase } from "./outputs.js";
-import type { Run, SourceRef, StateChangeDetail, WorkItem, WorkItemId } from "./types.js";
+import type { Run, SourceRef, StateChangeDetail, WorkItem, WorkItemId } from "../shared/types.js";
 import { type SizeCapChanges, itemSizeCaps, sizeCaps } from "./size-cap.js";
 import { dependsOnIds, withDependsOn } from "./task-build.js";
 export { itemSizeCaps, sizeCaps }; // an item's size caps, for the size readers that import the split rule

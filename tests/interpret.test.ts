@@ -5,7 +5,7 @@ import { type SourceEvent, parseTaskOfferMarker, taskOfferMarker } from "../src/
 import { withMessageStyle } from "../src/core/message-style.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";

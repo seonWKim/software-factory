@@ -1,6 +1,6 @@
 import { errorText } from "../core/log.js";
 import { LiveSettings, WORKER_KINDS } from "../core/settings.js";
-import type { Timestamp, UserId, WorkerId } from "../core/types.js";
+import type { Timestamp, UserId, WorkerId } from "../shared/types.js";
 import { loadRunKinds, runKindProblems } from "./run-kind.js";
 import { Worker, type WorkerPlugins } from "./runner.js";
 import type { WorkerDeps } from "./support.js";

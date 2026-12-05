@@ -10,7 +10,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
 import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src/interfaces/sandbox.js";
 import { frontMatterTools } from "../src/runtime/capabilities/capabilities.js";

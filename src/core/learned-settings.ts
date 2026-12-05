@@ -8,7 +8,7 @@
 import { IMPROVER, dailyImproveKey } from "./improver.js";
 import { errorText, type Logger } from "./log.js";
 import { type LearnedSettingsSource, PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings, type SettingsLayers, parseSetting, settingsFor } from "./settings.js";
-import type { ImproveReport, Run, RunId, Timestamp } from "./types.js";
+import type { ImproveReport, Run, RunId, Timestamp } from "../shared/types.js";
 import type { ResetSettingInput } from "../interfaces/factory-store.js";
 
 /** The one key the factory learns. */

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { topicTables } from "../src/bus/index.js";
 import { NOT_OWNER, NOT_OWNER_REPLY, OwnerAuth, authorizeOwner } from "../src/core/authorize.js";
 import { runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
 import { startIdentity } from "../src/identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "../src/impl/auth/audited-auth.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";

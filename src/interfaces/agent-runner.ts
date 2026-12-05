@@ -2,7 +2,7 @@ import type { CheckRound } from "../core/checks.js";
 import type { GateEntry } from "../core/config.js";
 import type { SelectionMode, TestSelectionConfig } from "../core/test-selection.js";
 import type { ToolSpec } from "../core/tools/types.js";
-import type { Run, RunId, RunKind, WorkItemId } from "../core/types.js";
+import type { Run, RunId, RunKind, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "./factory-store.js";
 import type { LLMImage } from "./llm-provider.js";
 import type { SandboxHandle } from "./sandbox.js";

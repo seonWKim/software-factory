@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RunOutcome } from "../src/core/types.js";
+import type { RunOutcome } from "../src/shared/types.js";
 import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
 import { pipeline } from "./helpers/harness.js";
 

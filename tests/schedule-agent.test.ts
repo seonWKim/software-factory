@@ -8,7 +8,7 @@ import { buildAction } from "../src/controller/units/schedule/plugins/build/buil
 import { feedbackAction } from "../src/controller/units/schedule/plugins/feedback/feedback-action.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
 import { type AddScheduleInput, type ScheduleActionSpec, addSchedule } from "../src/core/schedule.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { RoutedScheduleAction, SCHEDULE_AGENT_TOOLS } from "../src/impl/schedule-action/routed-action.js";

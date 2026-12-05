@@ -3,7 +3,7 @@
 // delete by key with the guards checked again, so a second pass on the same rows deletes nothing. Cutoffs come from
 // the store's clock, as timestamps. Also the pause history the deletes never touch (design 07-self-improvement).
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { PauseInterval } from "../../../interfaces/factory-store.js";
 import { ALERT_DEDUPE_MS } from "../../../core/alarms.js";
 import { PROBE_PAUSES } from "../../../core/policy.js";

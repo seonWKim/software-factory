@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import type { ForgeEvent } from "../src/interfaces/forge.js";
 import { SKIP_LABEL } from "../src/core/policy.js";
 import { projectLabelCursor } from "../src/core/project.js";

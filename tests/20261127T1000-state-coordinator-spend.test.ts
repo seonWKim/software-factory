@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import migration from "../src/state/migrations/20261127T1000-state-coordinator-spend.migration.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
 import type { CoordinatorPorts } from "../src/core/controller-deps.js";
-import type { WorkItem, WorkItemId } from "../src/core/types.js";
+import type { WorkItem, WorkItemId } from "../src/shared/types.js";
 import { CommandsUnit } from "../src/controller/units/commands/commands.unit.js";
 import coordinatorUnit, { type CoordinatorUnit } from "../src/controller/units/coordinator/coordinator.unit.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

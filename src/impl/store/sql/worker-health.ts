@@ -3,7 +3,7 @@
 // within its line budget. Every write is keyed, so a repeat or another replica stores one row.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import type { HostSleep, Timestamp, WorkerId, WorkItemId } from "../../../core/types.js";
+import type { HostSleep, Timestamp, WorkerId, WorkItemId } from "../../../shared/types.js";
 import type { WorkerProcess, WorkerProcessReport } from "../../../interfaces/factory-store.js";
 import type { ChildRestart } from "../../../interfaces/updater.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";

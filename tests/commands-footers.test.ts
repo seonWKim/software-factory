@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { COMMANDS, COMMAND_PHASES, type CommandName, type CommandPhase, applies, commandFooter, commandPhase, commandState, phaseLabel } from "../src/core/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { WorkItemPatch } from "../src/core/types.js";
+import type { WorkItemPatch } from "../src/shared/types.js";
 import type { SourceEvent } from "../src/interfaces/source-adapter.js";
 import { retry } from "../src/controller/units/support.js";
 import { runKindLabel } from "../src/controller/units/run-results/run-kind-label.js";

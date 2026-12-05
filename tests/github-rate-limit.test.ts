@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, failureClass, githubRateLimitMessage, githubRateLimitReset, retryNotBefore,
 } from "../src/core/policy.js";
-import type { Run, RunOutcome, Timestamp, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Run, RunOutcome, Timestamp, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";

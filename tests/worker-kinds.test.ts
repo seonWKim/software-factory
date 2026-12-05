@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { LiveSettings, WORKER_KINDS, baseFromConfig } from "../src/core/settings.js";
-import type { Run, RunKind, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Run, RunKind, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

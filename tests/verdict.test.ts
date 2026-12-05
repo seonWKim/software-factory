@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { parseVerdict, verdictRefusal } from "../src/core/verdict.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LocalSource } from "../src/impl/source/local-source.js";

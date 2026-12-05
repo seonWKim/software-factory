@@ -10,7 +10,7 @@
 import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
 import { THREAD_BARE_COMMANDS, chatForm, commandState, commandsFor, parseLink, withSlash } from "../../core/commands.js";
 import { LOCAL_SOURCE } from "../../core/local-merge.js";
-import type { SourceRef, WorkItem, WorkItemId } from "../../core/types.js";
+import type { SourceRef, WorkItem, WorkItemId } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import { type ChatAnswer, type ChatStore, UNLINKED } from "./slack-commands.js";
 import { type SlackRendered, button, escapeSlack } from "./slack-format.js";

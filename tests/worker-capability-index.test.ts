@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { WRITE_TOOLS, Worker } from "../src/worker/index.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import type { WorkerDeps } from "../src/core/worker-deps.js";
 import type { Logger } from "../src/core/log.js";
 import { Bm25CapabilitySearch } from "../src/impl/capability/bm25-capability-search.js";

@@ -15,7 +15,7 @@ import {
 import { improveAction } from "../src/controller/units/schedule/plugins/improve/improve-action.js";
 import { dailyImproveKey, enqueueImprove } from "../src/core/improver.js";
 import { addSchedule, runScheduleCommand } from "../src/core/schedule.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { readSchedules } from "../src/ui/schedules-api.js";

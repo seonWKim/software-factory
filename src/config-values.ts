@@ -8,7 +8,7 @@ import {
 import { gateListConfig } from "./core/checks.js";
 import { toolchainEnvKeyRefusal } from "./core/tools/policy.js";
 import type { CliIdentity } from "./core/local-cli.js";
-import type { Tier, UserId, VerdictSeverity } from "./core/types.js";
+import type { Tier, UserId, VerdictSeverity } from "./shared/types.js";
 import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { positiveInteger } from "./core/settings.js";
 import type { EgressScanner } from "./interfaces/egress-scanner.js";

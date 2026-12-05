@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { HostSleep, RunId, RunKind, Timestamp, UserId, WorkItemId } from "../src/core/types.js";
+import type { HostSleep, RunId, RunKind, Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore, ForgeBudget, NewAlert, WorkerProcessReport } from "../src/interfaces/factory-store.js";

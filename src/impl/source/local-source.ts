@@ -1,7 +1,7 @@
 import { sha256Hex } from "../../shared/hash.js";
 import { type DependencyLink, type DependencySource, dependsOnLines, localItemOf } from "../../core/coordination.js";
 import type { WorkStatus } from "../../core/status-label.js";
-import type { DependencyState, SourceRef } from "../../core/types.js";
+import type { DependencyState, SourceRef } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import type { IssueInput, PollResult, PollSource, SourceCloseReason, SubIssueInput } from "../../interfaces/source-adapter.js";
 

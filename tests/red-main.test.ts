@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AUTO_ACTOR } from "../src/core/policy.js";
-import type { Timestamp, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, WorkItemId } from "../src/shared/types.js";
 import type { Sandbox } from "../src/interfaces/sandbox.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { ME, UI_CHANGE, autoFactory, commitIn, git, stopped } from "./helpers/classifier.js";

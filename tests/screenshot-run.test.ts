@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { detectAlarms } from "../src/core/alarms.js";
 import { ALARM_DEFAULTS, type FactoryConfig } from "../src/core/config.js";
 import { WORKER_KINDS } from "../src/core/settings.js";
-import type { Run, RunOutcome, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/core/types.js";
+import type { Run, RunOutcome, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import type { NewRun } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

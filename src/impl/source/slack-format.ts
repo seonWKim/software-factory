@@ -2,7 +2,7 @@ import { COMMANDS, type CommandName, commandPhase, commandSpec, phaseLabel } fro
 import { parseProposalMarker, parseTaskOfferMarker } from "../../core/interpret.js";
 import { utcMinute } from "../../core/spec-comment.js";
 import type { WorkStatus } from "../../core/status-label.js";
-import type { StateChange, WorkItem } from "../../core/types.js";
+import type { StateChange, WorkItem } from "../../shared/types.js";
 import { VERDICT_BUTTONS, VERDICT_BUTTON_LABELS, type VerdictButton } from "../../core/verdict.js";
 import type { RepoRef } from "../github/github-client.js";
 

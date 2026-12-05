@@ -3,7 +3,7 @@
 // (MySQL: migrations/mysql/0044-command-proposals.sql, the same columns). Store data only: no sync plugin.
 
 import type { CommandName } from "../../../core/commands.js";
-import type { Timestamp, WorkItemId } from "../../../core/types.js";
+import type { Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { CommandProposal, CommandProposalStatus, CommandProposalStore, NewCommandProposal } from "../../../core/interpret.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 

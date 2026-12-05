@@ -2,7 +2,7 @@
 // is finished: the finish paths close the current attempt in the same transaction, doctor flags any run where
 // they disagree, and a one-off migration repairs rows written before.
 import { describe, expect, it } from "vitest";
-import type { RunId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { RunId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { checkLine } from "../src/setup.js";
 import { runAttemptChecks, storeRunAttemptChecks } from "../src/worker/migrations/run-attempt-status.js";

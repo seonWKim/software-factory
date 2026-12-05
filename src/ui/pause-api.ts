@@ -5,7 +5,7 @@
 // allowed `approve_spec` on the configured project. Only then is the store written.
 
 import type { Logger } from "../core/log.js";
-import type { Timestamp, UserId } from "../core/types.js";
+import type { Timestamp, UserId } from "../shared/types.js";
 import type { AuthDecision, AuthProvider } from "../interfaces/auth-provider.js";
 import { OWNER_PAUSE, RESUMABLE_PAUSES, RESUME_NAMES, type ResumablePause, endPause, isResumablePause, ownerPause, stopAgents } from "../resume-cmd.js";
 import type { ApiResult } from "./api.js";

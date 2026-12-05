@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SourceRef } from "../../src/core/types.js";
+import type { SourceRef } from "../../src/shared/types.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import type { EgressScanner } from "../../src/interfaces/egress-scanner.js";
 import type { SourceAdapter, SourceNotice } from "../../src/interfaces/source-adapter.js";

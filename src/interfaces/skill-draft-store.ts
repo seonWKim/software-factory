@@ -3,7 +3,7 @@
 // taken per project and UTC day). `detail` is JSON stored as text and read back as written; it never holds a
 // transcript. The improve run writes them (src/core/skill-improve.ts), which also holds the verdicts.
 
-import type { Timestamp } from "../core/types.js";
+import type { Timestamp } from "../shared/types.js";
 
 /** A draft's states; the store refuses any other. */
 export const SKILL_DRAFT_STATES = ["tried", "proposed", "promoted", "rejected", "held"] as const;

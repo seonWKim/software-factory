@@ -4,7 +4,7 @@
 // selected action. With no action selected, nothing is claimed.
 
 import type { Schedule } from "../core/schedule.js";
-import type { Timestamp } from "../core/types.js";
+import type { Timestamp } from "../shared/types.js";
 
 export interface ScheduleAction {
   /**

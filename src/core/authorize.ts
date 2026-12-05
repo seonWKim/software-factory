@@ -1,4 +1,4 @@
-import type { Timestamp, UserId } from "./types.js";
+import type { Timestamp, UserId } from "../shared/types.js";
 import { COMMAND_TABLE } from "./command-table.js";
 import permissionMode, { PERMISSION_MODES, type PermissionMode } from "../controller/settings/permission-mode.setting.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";

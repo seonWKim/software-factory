@@ -9,7 +9,7 @@ import { COORDINATOR_LEASE, CYCLE_MS, Coordinator, type CoordinatorAgent, costRe
 import { CoordinatorStore, SPEND_SESSION } from "../src/coordinator/store.js";
 import { StoreLease, syncLeaseOps } from "../src/core/lease.js";
 import { awaitingMerge } from "../src/core/request-transition.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";

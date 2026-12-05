@@ -24,7 +24,7 @@ import type { Cadence, CadenceKind } from "../../../core/schedule-cadence.js";
 import type {
   CheckPageClaim, ClaimOutcome, NewSchedule, Schedule, ScheduleActionKind, ScheduleClaim, ScheduleOutcome, SchedulePatch, ScheduleRun, ScheduleRunResult, ScheduleStore, TokenPeriod,
 } from "../../../core/schedule.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { SqlActivityStore, activityOf, insertActivity, scheduleRunsRef } from "./activity.js";
 

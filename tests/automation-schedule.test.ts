@@ -15,7 +15,7 @@ import type { ActionPorts } from "../src/controller/units/schedule/plugins/ports
 import { runDueSchedules } from "../src/core/schedule.js";
 import { nextDue } from "../src/core/schedule-cadence.js";
 import { machineZone } from "../src/core/schedule-draft.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { occurrenceSourceId } from "../src/impl/schedule-action/routed-action.js";

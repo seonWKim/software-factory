@@ -7,7 +7,7 @@
 // appends one outcome to `step_results` while the source holds the claim; a finish sets `typed_values` to NULL. An
 // enqueue stores the typed values; a fail (the step browser's wait ran out) moves only a pending run to failed.
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { AutomationStep } from "../../../interfaces/step-browser.js";
 import {
   type NewPendingRun, PENDING_RUN_CLAIM_MS, PENDING_RUN_EXPIRED, type PendingRun, type PendingRunEnd, type PendingRunStatus, type PendingRunStep,

@@ -2,7 +2,7 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 import { dependsOnLines } from "./coordination.js";
 export { LOCAL_ID, dependsOnId, localItemOf } from "./coordination.js";
 import { ProjectRefused, type Task, projectRefusal, taskBody } from "./tasks.js";
-import type { UserId, WorkItem, WorkItemId } from "./types.js";
+import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 
 /**
  * The dependency edge of a local item (design 05-dependencies): a `Depends on: <id>` line in its problem, naming a

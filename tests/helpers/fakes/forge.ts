@@ -1,7 +1,7 @@
 // Forge fakes (RFC 0023 R4).
 import { execFileSync } from "node:child_process";
 import type { WorkStatus } from "../../../src/core/status-label.js";
-import type { PrCheckResult, SourceRef } from "../../../src/core/types.js";
+import type { PrCheckResult, SourceRef } from "../../../src/shared/types.js";
 import type { ExternalIdentity } from "../../../src/interfaces/auth-provider.js";
 import type { BranchPushInput, ChangeLinks, ClosePrInput, Forge, ForgeEvent, ForgePollResult, OpenPrInput, PrChecks, PrMergeMethod, PrMergeResult } from "../../../src/interfaces/forge.js";
 import { githubLinks } from "../../../src/impl/github/github-forge.js";

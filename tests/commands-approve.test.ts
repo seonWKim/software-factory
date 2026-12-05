@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commandState, commandsFor, parseComment } from "../src/core/commands.js";
 import { autoApprovedFooter, utcMinute } from "../src/core/spec-comment.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { SourceRef, UserId, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import type { AuthProvider } from "../src/interfaces/auth-provider.js";

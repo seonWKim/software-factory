@@ -2,7 +2,7 @@
 // title backfill of rows recorded before titles were kept (design 09-dashboard-tasks-needs). Kept out of
 // sql-factory-store.ts so that file stays within its line budget.
 
-import type { Timestamp, UnreviewedMerge, UnreviewedMergeId } from "../../../core/types.js";
+import type { Timestamp, UnreviewedMerge, UnreviewedMergeId } from "../../../shared/types.js";
 import type { NewUnreviewedMerge } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { newId, rowToUnreviewedMerge } from "./rows.js";

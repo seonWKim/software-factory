@@ -9,7 +9,7 @@
 // forge, its token fences their cursor moves, and the controller reads the same lease before its fenced
 // deliveries. Time comes only from the tick.
 
-import type { SourceType } from "../core/types.js";
+import type { SourceType } from "../shared/types.js";
 import { type GitHubBudgetStatus, rateLimitWait } from "../core/controller-deps.js";
 import type { TickLease } from "../core/lease.js";
 import { errorText, type Logger } from "../core/log.js";

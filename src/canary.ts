@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { RunId, WorkItemId } from "./core/types.js";
+import type { RunId, WorkItemId } from "./shared/types.js";
 import { toolsNamed } from "./worker/index.js";
 import { type Loaded, extraDenyRunner } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";

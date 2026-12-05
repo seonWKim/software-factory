@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RunId } from "../src/core/types.js";
+import type { RunId } from "../src/shared/types.js";
 import setting, { testSlotCap } from "../src/worker/settings/test-slots.setting.js";
 import { newStore } from "./helpers/store.js";
 

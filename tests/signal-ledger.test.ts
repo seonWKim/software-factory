@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { ControllerDeps } from "../src/core/controller-deps.js";
-import type { RunId, RunKind, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { RunId, RunKind, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { type SignalDescriptor, roleOfRun, uniqueSignals } from "../src/controller/signals/signal.js";

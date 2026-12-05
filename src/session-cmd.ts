@@ -14,7 +14,7 @@ import { type CliEnvironment, type CliIdentity, cliIdentity, localIdentity } fro
 import { type IssueLookup, type SessionFile, type SessionFiles, type SessionResult, Sessions } from "./core/session.js";
 import { ConsoleLogger } from "./impl/log/console-logger.js";
 import { baseEnv } from "./impl/process/run-process.js";
-import type { UserId, WorkItemId } from "./core/types.js";
+import type { UserId, WorkItemId } from "./shared/types.js";
 import type { ExternalIdentity } from "./interfaces/auth-provider.js";
 import type { KeepAwake } from "./interfaces/keep-awake.js";
 

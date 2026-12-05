@@ -10,7 +10,7 @@ import { type MergeEvaluation, noVerdicts } from "../src/core/merge-evaluation.j
 import {
   type StatsRecord, aggregateAutonomy, aggregateStats, aggregateTierMerges, collectAutonomy, collectStats, collectTierMerges, droppedBack, formatStatsText, tierRule,
 } from "../src/core/stats.js";
-import type { Tier, Timestamp, UserId, VerdictSeverity, WorkItemId } from "../src/core/types.js";
+import type { Tier, Timestamp, UserId, VerdictSeverity, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { HOTSPOT } from "../src/core/hotspots.js";

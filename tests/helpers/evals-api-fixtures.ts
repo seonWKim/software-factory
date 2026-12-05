@@ -1,7 +1,7 @@
 // Shared by the eval route test files (tests/evals-api, evals-labels-api, evals-starter-api): the owner, the skill,
 // the scanners, one seeded store and the read helpers.
 
-import type { UserId } from "../../src/core/types.js";
+import type { UserId } from "../../src/shared/types.js";
 import type { EgressScanner } from "../../src/interfaces/egress-scanner.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import { readApi } from "../../src/ui/read-routes.js";

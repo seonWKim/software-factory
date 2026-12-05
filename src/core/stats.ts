@@ -3,7 +3,7 @@ import { type OwnerFigures, ownerFigures } from "./efficiency.js";
 import { isHotspot } from "./hotspots.js";
 import type { MergeEvaluation } from "./merge-evaluation.js";
 import { DAY_MS } from "./spend.js";
-import type { SourceRef, Stage, Tier, VerdictSeverity, WorkItemId, WorkItemOrigin } from "./types.js";
+import type { SourceRef, Stage, Tier, VerdictSeverity, WorkItemId, WorkItemOrigin } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 // Per-tier human-correction numbers and the per-tier merge record for `factory stats` (design §6 Measurement).

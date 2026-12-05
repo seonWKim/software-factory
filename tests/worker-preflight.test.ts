@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkItemId, WorkerId } from "../src/core/types.js";
+import type { WorkItemId, WorkerId } from "../src/shared/types.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { GitHubError, type GitHubClient } from "../src/impl/github/github-client.js";
 import type { ToolCallContext } from "../src/interfaces/tool-broker.js";

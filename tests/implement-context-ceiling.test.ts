@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RunOutcome } from "../src/core/types.js";
+import type { RunOutcome } from "../src/shared/types.js";
 import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
 import { CONTEXT_CEILING, CONTEXT_CEILING_TOKENS } from "../src/worker/runs/implement/implement-wip.js";
 import { pipeline } from "./helpers/harness.js";

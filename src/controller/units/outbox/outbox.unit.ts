@@ -8,7 +8,7 @@ import { prNumber } from "../../../core/change-ref.js";
 import { LOCAL_SOURCE, threadDelivery } from "../../../core/local-merge.js";
 import { isCliCommandKey } from "../../../core/local-cli.js";
 import { type WorkStatus, statusOf } from "../../../core/status-label.js";
-import { type SourceRef, type WorkItem, type WorkItemId } from "../../../core/types.js";
+import { type SourceRef, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ThreadLinkField } from "../../../interfaces/factory-store.js";
 import { labelTarget } from "../../../interfaces/factory-store.js";
 import { TACIT_LEDGER, THREAD_INTENT, type NewAction } from "../../../outbound/index.js";

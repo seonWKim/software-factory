@@ -1,6 +1,6 @@
 import type { FactoryConfig } from "./config.js";
 import type { TrustedGit } from "./pre-push.js";
-import type { Run, RunId, Timestamp, WorkItem } from "./types.js";
+import type { Run, RunId, Timestamp, WorkItem } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 // Test selection before push (design §4, decided 2026-11-21): the check before push (the implement run's two

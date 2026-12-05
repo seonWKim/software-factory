@@ -6,7 +6,7 @@ import improve from "../src/cli/handlers/improve/improve.command.js";
 import type { CommandContext } from "../src/cli/command.js";
 import { SKILL_IMPROVE_DEFAULTS } from "../src/core/skill-improve-config.js";
 import { type SkillImproveWiring, holdSkillDraft, promoteSkillDraft, rejectSkillDraft } from "../src/core/skill-improve.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { SkillDraftState } from "../src/interfaces/skill-draft-store.js";
 import type { UiPauses } from "../src/ui/pause-api.js";

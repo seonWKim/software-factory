@@ -310,7 +310,7 @@ Some files always change together: a store interface change needs the SQL store,
 "path_companions": [
   { "when": "src/interfaces/factory-store.ts", "also": ["src/impl/store/sql/sql-factory-store.ts", "src/impl/store/sqlite/schema.ts", "tests/store-contract.test.ts"] },
   { "when": "docs/design.md", "also": ["docs/design/"], "reason": "a design decision lives in a topic file beside the index" },
-  { "when": "src/core/types.ts", "with": ["src/worker/runs/"], "also": ["src/worker/settings/worker-kinds.setting.ts"], "reason": "a new run kind joins the worker_kinds setting" }
+  { "when": "src/shared/types.ts", "with": ["src/worker/runs/"], "also": ["src/worker/settings/worker-kinds.setting.ts"], "reason": "a new run kind joins the worker_kinds setting" }
 ]
 ```
 

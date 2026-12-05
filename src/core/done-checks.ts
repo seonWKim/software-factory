@@ -8,12 +8,8 @@ import type { FactoryConfig } from "./config.js";
 import { STAMP_PLACEHOLDER } from "./migration-stamps.js";
 import { isCovered } from "./policy.js";
 import { isRecord } from "./is-record.js";
+import type { DoneCheck } from "../shared/types.js";
 
-/**
- * One done-when line's check: a repo check command (its text), a test file (`new: true` when the base lacks it and the
- * run creates it, design 04-triage), or a manual reason.
- */
-export type DoneCheck = { line: string; command: string } | { line: string; test_file: string; new?: true } | { line: string; manual: true; reason: string };
 
 /**
  * The JSON Schema of triage's `done_checks`. The three forms share one item schema (the runners' schema check has no

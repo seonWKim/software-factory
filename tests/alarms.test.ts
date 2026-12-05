@@ -7,7 +7,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { enqueueImprove, manualWindow, normalizeDetail, patternKey } from "../src/core/improver.js";
 import { AGENT_STALLED, INTERACTIVE, SESSION_ABANDONED } from "../src/core/policy.js";
-import { RECURRING_FAILURE, type Run, type RunKind, type RunOutcome, type Timestamp, type UserId, type WorkerId } from "../src/core/types.js";
+import { RECURRING_FAILURE, type Run, type RunKind, type RunOutcome, type Timestamp, type UserId, type WorkerId } from "../src/shared/types.js";
 import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { ChildRestart } from "../src/interfaces/updater.js";

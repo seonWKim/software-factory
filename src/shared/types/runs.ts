@@ -1,4 +1,4 @@
-// Runs, their attempts, leases, usage and outcomes (split from src/core/types.ts). No vendor types here.
+// Runs, their attempts, leases, usage and outcomes (split from src/shared/types.ts). No vendor types here.
 // Field names follow docs/design.md §2. IDs only, never display names.
 
 import type { HandoffId, RunId, Timestamp, UserId, WorkItemId, WorkerId } from "./ids.js";

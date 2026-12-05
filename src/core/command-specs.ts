@@ -1,4 +1,4 @@
-import type { RunKind } from "./types.js";
+import type { RunKind } from "../shared/types.js";
 
 /**
  * The item command table (design §4): the phases an item can be in for human commands, the state a command is

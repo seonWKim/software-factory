@@ -8,7 +8,7 @@ import { thrownFailure } from "../src/worker/support.js";
 import { MemorySecretStore } from "./helpers/fakes/secrets.js";
 import { parseTriage } from "../src/core/outputs.js";
 import { PROVIDER_SETUP } from "../src/interfaces/agent-runner.js";
-import type { WorkItemId } from "../src/core/types.js";
+import type { WorkItemId } from "../src/shared/types.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 
 describe("policy", () => {

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { SETTINGS } from "../src/api/capabilities/settings.js";
 import { DECLARATIONS } from "../src/api/index.js";
 import { OWNER_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, parseSettable } from "../src/core/settings.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";

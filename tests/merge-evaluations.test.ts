@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { digestMerges, noVerdicts } from "../src/core/merge-evaluation.js";
-import type { Actor, Timestamp, UserId, WorkItem } from "../src/core/types.js";
+import type { Actor, Timestamp, UserId, WorkItem } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { recordMergeEvaluation } from "../src/impl/store/sql/merge-evaluations.js";

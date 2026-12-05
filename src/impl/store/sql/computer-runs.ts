@@ -5,7 +5,7 @@
 // The end of a goal run goes to controller_computer_goal_screenshots, one row per run, and its result to
 // controller_activity in the same transaction, so a second finish of one run writes neither.
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { ComputerGoalEnd, ComputerGoalRecord, ComputerRunStore } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { insertActivity } from "./activity.js";

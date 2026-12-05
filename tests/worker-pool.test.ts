@@ -11,7 +11,7 @@ import { CODE_VERSION_ENV } from "../src/interfaces/updater.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import type { Logger } from "../src/core/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { type RunKind, type Timestamp, type WorkerId, usageTokens } from "../src/core/types.js";
+import { type RunKind, type Timestamp, type WorkerId, usageTokens } from "../src/shared/types.js";
 import { CountedKeepAwake, WorkerPool } from "../src/worker/index.js";
 import { testWorkerShare } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

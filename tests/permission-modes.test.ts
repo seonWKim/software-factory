@@ -13,7 +13,7 @@ import { AGENT_WRITE_IN_CHAT, EGRESS_BLOCKED, OwnerAuth, SECRET_READ, type Write
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import { HELD_CONFIRM_COMMAND, parseLocalCliArgs } from "../src/core/local-cli-parse.js";
 import { LOCAL_SOURCE } from "../src/core/local-merge.js";
-import type { WorkItemPatch } from "../src/core/types.js";
+import type { WorkItemPatch } from "../src/shared/types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { FakeSource } from "./helpers/fakes/source.js";
@@ -28,7 +28,7 @@ import { ChatToolBroker, chatCallContext } from "../src/core/chat-agent-tools.js
 import { saveProjectLabel } from "../src/core/project-labels.js";
 import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
 import { LiveSettings, OWNER_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase, baseFromConfig, parseSettable } from "../src/core/settings.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

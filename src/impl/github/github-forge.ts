@@ -1,5 +1,5 @@
 import type { WorkStatus } from "../../core/status-label.js";
-import type { PrCheckResult, SourceRef } from "../../core/types.js";
+import type { PrCheckResult, SourceRef } from "../../shared/types.js";
 import type { ExternalIdentity } from "../../interfaces/auth-provider.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, githubRateLimitMessage, networkDetail, unreachableHost } from "../../core/policy.js";
 import { fixReferences, isRevertSubject, revertedShas, subjectOf, unique } from "../../core/links.js";

@@ -1,7 +1,7 @@
 // The harness (RFC 0023 R4): what wires the controller, the worker or the plugin REGISTRY over the fakes. Only a
 // test that runs the whole loop or a registry imports it; a fake never does (tests/architecture/test-helper-reach.test.ts).
 import type { FactoryConfig } from "../../src/core/config.js";
-import type { Run, WorkItem, WorkerId } from "../../src/core/types.js";
+import type { Run, WorkItem, WorkerId } from "../../src/shared/types.js";
 import type { AgentRunResult, AgentRunSpec } from "../../src/interfaces/agent-runner.js";
 import type { EgressScanner } from "../../src/interfaces/egress-scanner.js";
 import type { NetworkProbe } from "../../src/interfaces/network-probe.js";

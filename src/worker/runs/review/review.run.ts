@@ -8,7 +8,7 @@ import {
   parseReviewConfirm, unverifiedOf,
 } from "../../../core/outputs.js";
 import { branchFor } from "../../../core/policy.js";
-import type { Run, WorkItem } from "../../../core/types.js";
+import type { Run, WorkItem } from "../../../shared/types.js";
 import type { SandboxHandle } from "../../../interfaces/sandbox.js";
 import { PREFLIGHT, type ToolCallContext } from "../../../interfaces/tool-broker.js";
 import { type ResumePlan, RunFailure, ciResults, fenced, gitIdentity, hasTool, lastVerdictHead, renderAdoptedPr, renderSessionResume, renderWorkItem, reviewComment, specQuery, tail } from "../../support.js";

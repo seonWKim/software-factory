@@ -9,7 +9,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { AttachDeps, AttachInput, Attachment } from "../core/attachments.js";
-import type { UserId, WorkItem, WorkItemId } from "../core/types.js";
+import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ApiResult } from "./api.js";
 import type { UiDeps } from "./deps.js";
 

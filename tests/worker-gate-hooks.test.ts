@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AGENT_STOP_CHECKS_DEFAULT } from "../src/core/config.js";
 import { MODE_KEY, SELECTION_ACTOR, cleanCursor } from "../src/core/test-selection.js";
 import { type AgentRunResult, type AgentRunSpec, type GateBlock, STOP_CHECK_TIMED_OUT } from "../src/interfaces/agent-runner.js";
-import type { Run, Timestamp, WorkerId } from "../src/core/types.js";
+import type { Run, Timestamp, WorkerId } from "../src/shared/types.js";
 import { LiveSettings, SETTABLE_DEFAULTS, baseFromConfig } from "../src/core/settings.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";

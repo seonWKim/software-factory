@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { WorkItemId } from "../src/core/types.js";
+import type { WorkItemId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { Sandbox } from "../src/interfaces/sandbox.js";

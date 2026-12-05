@@ -9,7 +9,7 @@ import {
   GOAL_TOOL, NO_COMPUTER, SKIP_APPS, computerBanks, goalOfWords, runComputer, runComputerGoal,
 } from "../src/computer/computer-run.js";
 import { GOAL_DEFAULT_CAPS } from "../src/core/chat-agent-tools.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { EgressChannel, EgressScanner } from "../src/interfaces/egress-scanner.js";

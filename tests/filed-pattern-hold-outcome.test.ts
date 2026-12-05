@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FILED_INTAKE_MS } from "../src/core/alarms.js";
 import { OUTCOME_WAIT_MS, enqueueImprove, manualWindow, patternKey, settleOutcomes } from "../src/core/improver.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";
-import { RECURRING_FAILURE, type CloseReason, type RunOutcome, type WipRef, type WorkerId, type WorkItemId } from "../src/core/types.js";
+import { RECURRING_FAILURE, type CloseReason, type RunOutcome, type WipRef, type WorkerId, type WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";

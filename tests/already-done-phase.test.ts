@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALREADY_DONE_MAX_CHARS, parseImplement } from "../src/core/outputs.js";
 import { PHASE_HOLD, PHASES_OPEN } from "../src/core/split.js";
-import type { RunOutcome, UserId, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { RunOutcome, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

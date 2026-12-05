@@ -14,7 +14,7 @@ import {
   SCHEDULE_ACTION_KINDS, type Schedule, type ScheduleAdminStore, type ScheduleCommand, type ScheduleFields, createSchedule, editSchedule, parseScheduleArgs,
   runScheduleCommand, scheduleActionOf, scheduleLine,
 } from "./schedule.js";
-import type { UserId } from "./types.js";
+import type { UserId } from "../shared/types.js";
 
 /** A drafted schedule: its new ID and the fields `schedule add` (and POST /api/v1/schedules/add) takes. */
 export interface ScheduleProposal {

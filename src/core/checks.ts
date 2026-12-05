@@ -6,8 +6,8 @@ import type { FactoryConfig } from "./config.js";
 import { failingTests, stripAnsi } from "./output-summary.js";
 import { type SelectionMode, type SelectionRecord, type TestSelection, noteSelection, selectTests, selectionMode, uncovered } from "./test-selection.js";
 import type { TrustedGit } from "./pre-push.js";
-import { type DoneCheck, closestTestFile } from "./done-checks.js";
-import type { RunId, StateChangeDetail } from "./types.js";
+import { closestTestFile } from "./done-checks.js";
+import type { DoneCheck, RunId, StateChangeDetail } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../interfaces/sandbox.js";
 

@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClaimDecision, Timestamp, UserId, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { ClaimDecision, Timestamp, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { reconcileSourceId } from "../src/core/local-merge.js";
 import type { FactoryStore, SchemaVersion } from "../src/interfaces/factory-store.js";
 import { ALERT_DEDUPE_MS, chatEvalFailedAlert } from "../src/core/alarms.js";

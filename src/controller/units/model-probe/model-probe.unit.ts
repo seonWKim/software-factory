@@ -3,7 +3,7 @@
 
 import { STALL_DEFAULTS } from "../../../core/config.js";
 import { AGENT_STALLED, MODEL_STALL, NETWORK, NETWORK_SINCE, type ProbePause, networkProbeDelayMs, stallIsGlobal } from "../../../core/policy.js";
-import type { Run, Timestamp } from "../../../core/types.js";
+import type { Run, Timestamp } from "../../../shared/types.js";
 import type { LLMProvider } from "../../../interfaces/llm-provider.js";
 import { type Decision, iso } from "../support.js";
 import type { Ctx } from "../context.js";

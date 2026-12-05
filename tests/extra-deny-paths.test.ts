@@ -10,7 +10,7 @@ import { FILE_ONLY_KEYS, editConfigFile } from "../src/core/config-writer.js";
 import { EXTRA_DENY_PATHS_KEY, OS_SANDBOX_REQUIRED, osSandboxRunner } from "../src/core/extra-deny-paths.js";
 import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, keyRefusal } from "../src/core/settings.js";
 import { Glob, Grep, Read, guardPolicy, type ToolContext } from "../src/core/tools/index.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { RoutedScheduleAction } from "../src/impl/schedule-action/routed-action.js";
@@ -26,7 +26,7 @@ import { runCanary } from "../src/canary.js";
 import { skillEvalRun } from "../src/skill-evals.js";
 import { withPlugin } from "../src/plugins.js";
 import type { LLMProvider } from "../src/interfaces/llm-provider.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
 
 // `extra_deny_paths` (design 05-sandbox.md): the owner's extra folders, appended to the one loaded `deny_paths` list

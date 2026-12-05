@@ -5,7 +5,7 @@
 import { BUDGET_CHECKPOINT, DEFAULT_BUDGET_MIN_SAMPLE, checkpointComment, currentBudget, overBudget, suggestBudget, tierBudget } from "../../../core/budget.js";
 import {
   RECURRING_FAILURE, type RunKind, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, type WorkItemPatch,
-} from "../../../core/types.js";
+} from "../../../shared/types.js";
 import type { NewBudgetCheckpoint, TransitionInput } from "../../../interfaces/factory-store.js";
 import { loadRoles } from "../../../runtime/index.js";
 import { holdsAllFacts, ruleOfTwoRefusal } from "../../../shared/role.js";

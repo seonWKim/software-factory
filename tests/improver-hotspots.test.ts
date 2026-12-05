@@ -16,7 +16,7 @@ import { IMPROVER, SYSTEM_ITEM, patternKey, systemSource } from "../src/core/imp
 import { DEFAULT_HOTSPOT_THRESHOLD, HOTSPOT, conflictFiles, hotspotGroups } from "../src/core/hotspots.js";
 import { SETTABLE_DEFAULTS, SETTABLE_KEYS, parseSettable } from "../src/core/settings.js";
 import { Worker } from "../src/worker/index.js";
-import type { ClaimDecision, ImproveReport, ImproveWindow, Run, RunId, RunKind, RunOutcome, Timestamp, UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { ClaimDecision, ImproveReport, ImproveWindow, Run, RunId, RunKind, RunOutcome, Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import type { AgentRunner } from "../src/interfaces/agent-runner.js";
 import type { EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

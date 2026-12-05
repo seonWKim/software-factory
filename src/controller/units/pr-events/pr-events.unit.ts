@@ -4,7 +4,7 @@
 import { prNumber } from "../../../core/change-ref.js";
 import { errorText } from "../../../core/log.js";
 import { SKIP_LABEL, floorTier, workItemIdFromBranch } from "../../../core/policy.js";
-import { type Actor, type SourceRef, type StateChangeDetail, type UnreviewedMergeId, type UserId, type WorkItem, type WorkItemId } from "../../../core/types.js";
+import { type Actor, type SourceRef, type StateChangeDetail, type UnreviewedMergeId, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ForgeEvent } from "../../../interfaces/forge.js";
 import { prMergeOutcome, type ActionRow } from "../../../outbound/index.js";
 import { SYSTEM, updateKey, awaitingMerge } from "../support.js";

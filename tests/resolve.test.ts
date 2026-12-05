@@ -4,7 +4,7 @@ import {
   AUTO_RESOLVE_LIMIT, autoResolveAttempts, autoResolveKey, nextAutoResolveAttempt, parseAutoResolveKey, runKey, scopeViolations,
 } from "../src/core/policy.js";
 import { MERGE_CONFLICT_PENDING, conflictCounts, conflictCountsLine, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../src/core/resolve.js";
-import type { Run, StateChange, WorkItem } from "../src/core/types.js";
+import type { Run, StateChange, WorkItem } from "../src/shared/types.js";
 import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
 import { pipeline } from "./helpers/harness.js";
 import { runComments } from "./helpers/fakes/config.js";

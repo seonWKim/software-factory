@@ -3,7 +3,7 @@
 // root parses `model_by` and `models` from factory.config.json once at startup; the worker and golden only
 // look classes up.
 
-import type { RunKind, Tier } from "./types.js";
+import type { RunKind, Tier } from "../shared/types.js";
 import { isRecord } from "./is-record.js";
 
 /** Model classes, cheapest first. A class maps to a model name through `models` in factory.config.json. */

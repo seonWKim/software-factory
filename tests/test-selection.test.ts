@@ -5,7 +5,7 @@ import {
   ENFORCE_AFTER, MODE_KEY, type SelectionMode, type SelectionRecord, cleanCursor, importersOf, mergeMiss, readersOf, nextMode, noteSelection, selectionMode,
   testSelectionConfig, uncovered,
 } from "../src/core/test-selection.js";
-import type { Run, RunId, Timestamp, WorkItemId } from "../src/core/types.js";
+import type { Run, RunId, Timestamp, WorkItemId } from "../src/shared/types.js";
 import { branch } from "./helpers/test-selection-fixture.js";
 
 // Test selection before push (design §4, decided 2026-11-21), on a fixture repository: which test files the check

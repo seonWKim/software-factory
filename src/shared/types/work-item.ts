@@ -1,8 +1,13 @@
-// Work items, their sources and their state changes (split from src/core/types.ts). No vendor types here.
+// Work items, their sources and their state changes (split from src/shared/types.ts). No vendor types here.
 // Field names follow docs/design.md §2. IDs only, never display names.
 
-import type { DoneCheck } from "../done-checks.js";
 import type { AgentId, RunId, StateChangeId, Timestamp, UserId, WorkItemId } from "./ids.js";
+
+/**
+ * One done-when line's check: a repo check command (its text), a test file (`new: true` when the base lacks it and the
+ * run creates it, design 04-triage), or a manual reason.
+ */
+export type DoneCheck = { line: string; command: string } | { line: string; test_file: string; new?: true } | { line: string; manual: true; reason: string };
 
 export type Stage = "NEW" | "READY" | "RUNNING" | "REVIEW" | "CLOSED";
 /**

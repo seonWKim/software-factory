@@ -1,7 +1,7 @@
 // Inbound's own tables (RFC 0015 §6.3): raw records, commands, cursors and the sync lease's fence. Every write
 // here runs in the caller's transaction, beside the outbox rows that announce it.
 
-import type { SourceType } from "../core/types.js";
+import type { SourceType } from "../shared/types.js";
 import type { CliCommand, SyncFence } from "../interfaces/factory-store.js";
 import type { ForgeEvent } from "../interfaces/forge.js";
 import type { SourceEvent } from "../interfaces/source-adapter.js";

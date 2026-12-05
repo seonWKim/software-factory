@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { MIGRATIONS } from "../src/impl/store/sqlite/schema.js";
 import { BACKENDS } from "./helpers/store.js";
 

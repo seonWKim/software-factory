@@ -14,7 +14,7 @@ import { packSkills } from "../src/packs/packs.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FAKE_GITHUB_TOOLS, FakeBroker } from "./helpers/fakes/broker.js";
 import { type ApprovalRequest, PackApprovalsStore, approvalLine, changeApproval } from "../src/packs/pack-approvals.store.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { fixture, load, REPO_ROOT, temp, write } from "./helpers/git-fixture.js";
 
 // Every way to start a process, as pass-through spies: the pack add must call none of them (the fake process runner).

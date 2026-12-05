@@ -9,7 +9,7 @@ import {
   type ProjectStore, type RenameProjectResult, type SetProjectFolderResult, projectName,
 } from "../../../core/projects.js";
 import { ProjectRefused } from "../../../core/tasks.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import { SqlDesignLearningStore } from "./design-learnings.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 

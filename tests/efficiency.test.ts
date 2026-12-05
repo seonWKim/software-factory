@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { type FinishedItem, change, itemFigures, median, ownerFigures, p90, runHasUsage, summarizeEfficiency } from "../src/core/efficiency.js";
-import type { CloseReason, Run, RunKind, RunOutcome, StateChange, Timestamp, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { CloseReason, Run, RunKind, RunOutcome, StateChange, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 
 const NOW = Date.parse("2026-11-20T12:30:00.000Z"); // a Friday; its ISO week starts 2026-11-16
 const HOUR = 3_600_000;

@@ -3,7 +3,7 @@
 // transaction as the rule write, so `/standing`, the turn-off and the Rules page all leave one record per change.
 
 import type { NewStandingRuleChange, StandingChangeAction, StandingChangeValue, StandingRuleChange } from "../../../core/standing.js";
-import type { StandingGate, StandingRule, Tier, Timestamp, UserId } from "../../../core/types.js";
+import type { StandingGate, StandingRule, Tier, Timestamp, UserId } from "../../../shared/types.js";
 import type { NewStandingRule } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 

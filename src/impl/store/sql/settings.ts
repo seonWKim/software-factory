@@ -3,7 +3,7 @@
 // audit row commit in one transaction.
 
 import type { LearnedSetting, LearnedSettingChange, SetLearnedSettingInput } from "../../../core/learned-settings.js";
-import type { RunId, Timestamp } from "../../../core/types.js";
+import type { RunId, Timestamp } from "../../../shared/types.js";
 import type { ResetSettingInput, SetSettingInput, SettingChange, SettingOverride } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import type { StoreTime } from "./store-steps.js";

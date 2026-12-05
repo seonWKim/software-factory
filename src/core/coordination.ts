@@ -1,6 +1,6 @@
 import { isUnder, pathsOverlap } from "./policy.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { DependencyKind, DependencyState, SharedPath, SourceRef, Timestamp, WorkItem, WorkItemId } from "./types.js";
+import type { DependencyKind, DependencyState, SharedPath, SourceRef, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 
 /**
  * Coordination (design §5, decided 2026-11-03): when an implement run may start next to other work. Pure: no

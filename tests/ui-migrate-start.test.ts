@@ -13,7 +13,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import type { CliIdentity } from "../src/core/local-cli.js";
 import type { ProjectRef } from "../src/core/project.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { PROJECT_TABLES, type ResolveRepo } from "../src/impl/store/project-keys.js";

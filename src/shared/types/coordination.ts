@@ -1,4 +1,4 @@
-// Coordination, verdicts and token budgets (split from src/core/types.ts). No vendor types here.
+// Coordination, verdicts and token budgets (split from src/shared/types.ts). No vendor types here.
 // Field names follow docs/design.md §2. IDs only, never display names.
 
 import type { Brand, RunId, StateChangeId, Timestamp, UserId, WorkItemId } from "./ids.js";

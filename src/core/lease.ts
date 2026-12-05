@@ -2,7 +2,7 @@ import type { FactoryConfig } from "./config.js";
 import { errorText, type LogFields, type Logger } from "./log.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore, ListenerLease, SyncFence, SyncLease } from "../interfaces/factory-store.js";
-import type { SourceType } from "./types.js";
+import type { SourceType } from "../shared/types.js";
 
 /**
  * Store leases, one copy for every lease a replica holds for a while (docs/architecture.md, Intake; design

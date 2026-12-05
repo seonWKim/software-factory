@@ -9,7 +9,7 @@ import { MERGE_QUEUED, MERGE_REQUESTS_READ, mergeQueued, pendingApproval, pendin
 import { blockingRunKind } from "../core/policy.js";
 import { PERSON_PHASES, phaseOf } from "../core/phase.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
-import type { ClaimDecision, Run, RunKind, StateChange, WorkItem, WorkItemId } from "../core/types.js";
+import type { ClaimDecision, Run, RunKind, StateChange, WorkItem, WorkItemId } from "../shared/types.js";
 import { alarmText, alarmsFor, itemAlarms, openAlarms } from "./alarms.js";
 import { type FilterRow, type Filters, runKindOf, searchKeys } from "./filters.js";
 import { filterShowsFinished, stateLabel } from "../shared/states.js";

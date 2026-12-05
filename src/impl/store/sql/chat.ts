@@ -7,7 +7,7 @@
 // append transaction into controller_attachments (attachments.ts, design 04-chat-agent) and read back with it; an
 // append that replaces the newest turn removes it and its images in that transaction too.
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { ChatSpend } from "../../../core/spend.js";
 import { CHAT_TURN_PHASES, type ChatMessageRecord, type ChatSpendKind, type ChatTurnPhase, type ChatTurnRecord, type ChatTurnStatus, type NewChatMessage } from "../../../interfaces/factory-store.js";
 import type { LLMToolCall } from "../../../interfaces/llm-provider.js";

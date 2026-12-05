@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { SkillEvalTryFn } from "../src/cli/command.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { skillEvalAuthoring, tryCaseFor, type SkillEvalWiring } from "../src/skill-evals.js";
 import type { Loaded } from "../src/load-config.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { issueNumber } from "../src/core/change-ref.js";
-import type { SourceRef, WorkItem, WorkerId } from "../src/core/types.js";
+import type { SourceRef, WorkItem, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";

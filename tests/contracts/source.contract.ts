@@ -4,7 +4,7 @@
 // closed, a local item has no labels.
 import { describe, expect, it } from "vitest";
 import type { WorkStatus } from "../../src/core/status-label.js";
-import type { SourceRef, UserId, WorkItemId } from "../../src/core/types.js";
+import type { SourceRef, UserId, WorkItemId } from "../../src/shared/types.js";
 import { phaseMarker } from "../../src/core/split.js";
 import type { PushedEvent, SourceAdapter, SourceCloseReason, SourceEvent } from "../../src/interfaces/source-adapter.js";
 import { PROJECT_KEY } from "../helpers/store.js";

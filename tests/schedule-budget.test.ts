@@ -12,7 +12,7 @@ import {
   SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED, SCHEDULE_TOKEN_CAP, type ScheduleActionSpec, type TokenPeriod, addSchedule, checkpointSourceId, raisedCap,
   runDueSchedules,
 } from "../src/core/schedule.js";
-import type { Timestamp, UserId, WorkItem } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";

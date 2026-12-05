@@ -1,4 +1,4 @@
-// Branded IDs and timestamps shared by every layer (split from src/core/types.ts). No vendor types here.
+// Branded IDs and timestamps shared by every layer (split from src/shared/types.ts). No vendor types here.
 // Field names follow docs/design.md §2. IDs only, never display names.
 
 export type Brand<T, B extends string> = T & { readonly __brand: B };

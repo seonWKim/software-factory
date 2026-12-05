@@ -3,7 +3,7 @@
 // (work_item_id, wait_key), so a repeated pass or another replica stores nothing more.
 
 import type { NewNotice, Notice } from "../../../core/notifications.js";
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 
 const COLUMNS = "work_item_id, wait_key, kind, created_at, held_until, delivered_at, count";

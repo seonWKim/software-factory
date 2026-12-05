@@ -8,7 +8,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { REVISE_APPLIED, REVISE_QUEUED, REVISE_QUEUED_PATH, pendingRevises } from "../src/controller/units/commands/queued-revise.js";
 import type { Logger } from "../src/core/log.js";
 import { Worker } from "../src/worker/index.js";
-import type { Run, UserId, WipRef, WorkerId } from "../src/core/types.js";
+import type { Run, UserId, WipRef, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

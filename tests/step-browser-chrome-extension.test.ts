@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { answerAutomation, type AutomationDeps } from "../src/core/automation-run.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ChromeExtensionStepBrowser } from "../src/impl/step-browser/chrome-extension.js";
 import { PENDING_RUN_EXPIRED } from "../src/interfaces/factory-store.js";

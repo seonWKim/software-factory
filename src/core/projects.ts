@@ -1,4 +1,4 @@
-import type { Timestamp, UserId } from "./types.js";
+import type { Timestamp, UserId } from "../shared/types.js";
 
 /**
  * Task projects (phase 1 of 3): a named group the owner puts plain tasks in, stored in `controller_projects`, a task's

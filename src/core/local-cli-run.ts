@@ -1,4 +1,4 @@
-import type { WorkItem, WorkItemId } from "./types.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "./local-merge.js";
 import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, settleHeldSkillVersion, helpReply, itemCommandState, latestSpec, overCap, overCapApproval, refusalText } from "./commands.js";

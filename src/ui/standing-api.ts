@@ -7,7 +7,7 @@
 // the owner check, the pause route's own (`approve_spec` on the configured project). Only then is the store written.
 
 import { SPEC_GATE, STANDING_APPROVED, STANDING_TIER, findRule, parseRuleId, ruleId, standingActor, waitingForRule } from "../core/standing.js";
-import type { StandingProposal, StandingRule, UserId } from "../core/types.js";
+import type { StandingProposal, StandingRule, UserId } from "../shared/types.js";
 import { ownerAnswersFor } from "../shared/command-notes.js";
 import type { ApiResult } from "./api.js";
 import type { PauseDeps, UiPauses } from "./pause-api.js";

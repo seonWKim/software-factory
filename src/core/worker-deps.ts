@@ -14,7 +14,7 @@ import type { ModelNames, ModelTable } from "./model-choice.js";
 import type { GoldenEvidence } from "./proposals.js";
 import type { SkillImproveWiring } from "./skill-improve.js";
 import type { LogFields, Logger } from "./log.js";
-import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "./types.js";
+import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/types.js";
 import type { AgentRunner } from "../interfaces/agent-runner.js";
 import type { CapabilitySearch } from "../interfaces/capability-search.js";
 import type { Clock } from "../interfaces/clock.js";

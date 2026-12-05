@@ -1,7 +1,7 @@
 // GET /api/v1/rules: the excerpt of each waiting proposal (design 09-dashboard-rules): the first changed lines of its
 // current and proposed text, at most 3 lines and 200 characters a side, read through TacitLedger.show and the Withholder.
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { baseFromConfig } from "../src/core/settings.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

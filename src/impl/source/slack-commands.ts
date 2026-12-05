@@ -2,7 +2,7 @@ import { type ChatCommand, type CommandWho, type TableCommand, chatCliArgv, cliU
 import { chatForm, chatHelpReply, commandSpec, commandState } from "../../core/commands.js";
 import { CONFIRM_COMMAND, isProposalId } from "../../core/interpret.js";
 import { type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../../core/local-cli.js";
-import type { UserId, WorkItem } from "../../core/types.js";
+import type { UserId, WorkItem } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../../shared/command-notes.js";
 import { ACTION_PROPOSAL, ACTION_PROPOSAL_ALL, ACTION_PROPOSAL_CANCEL } from "./slack-format.js";

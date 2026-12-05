@@ -21,7 +21,7 @@ import { errorText, type Logger } from "./core/log.js";
 import type { CliEnvironment, CliIdentity } from "./core/local-cli.js";
 import { canMergeLocal, forgeRoles } from "./core/local-merge.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";
-import type { UserId } from "./core/types.js";
+import type { UserId } from "./shared/types.js";
 import { gitHost, hostId } from "./runtime/host-id.js";
 import { ControllerRole } from "./runtime/roles/controller-role.js";
 import { SqlHookAudit, loadHooks, validateCase } from "./runtime/index.js";

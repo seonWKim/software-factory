@@ -95,14 +95,14 @@ describe("path_companions load check", () => {
     ];
     it("a new run kind (the RunKind union and a run folder) adds WORKER_KINDS, the worker_kinds setting, its catalog page, the catalog test and the two tests that pin the kind and role lists", async () => {
       const loaded = await loadConfig(root(SQLITE));
-      const files = ["src/core/types.ts", "src/worker/runs/judge/judge.run.ts"];
+      const files = ["src/shared/types.ts", "src/worker/runs/judge/judge.run.ts"];
       const a = applyCompanions(answer({ allowed_paths: files, files_to_change: files }), loaded.config.path_companions ?? [], []).answer as { allowed_paths: string[]; applied_defaults: string[] };
       expect(a.allowed_paths).toEqual(expect.arrayContaining(KIND_FILES));
       expect(a.applied_defaults.some((d) => d.startsWith("Added by companion rule: a new run kind"))).toBe(true);
     });
 
     it("an edit to one existing run, or to the types alone, adds none of the run-kind files (they are gate paths)", async () => {
-      for (const file of ["src/worker/runs/review/review.run.ts", "src/core/types.ts"]) {
+      for (const file of ["src/worker/runs/review/review.run.ts", "src/shared/types.ts"]) {
         const paths = await allowedFor(file);
         expect(paths.filter((p) => KIND_FILES.includes(p))).toEqual([]);
       }

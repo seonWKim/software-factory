@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CALENDAR_SYNC_MS, MAX_SPAN_DAYS, calendarSql, runSyncRequests } from "../../src/calendar/index.js";
 import { rangeWindow } from "../../src/calendar/calendar-sync.js";
 import calendarCommand, { WAIT_MS, WAIT_SCHEDULE, WAIT_TICK_MS, parseCalendarArgs, runCalendarSync } from "../../src/cli/handlers/calendar/calendar.command.js";
-import type { UserId } from "../../src/core/types.js";
+import type { UserId } from "../../src/shared/types.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import type { CalendarSource } from "../../src/interfaces/calendar-source.js";

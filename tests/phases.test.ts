@@ -3,7 +3,7 @@ import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { SIZE_CAP_APPROVED } from "../src/core/size-cap.js";
-import type { RunOutcome, SourceRef, WorkItem } from "../src/core/types.js";
+import type { RunOutcome, SourceRef, WorkItem } from "../src/shared/types.js";
 import type { SourceCloseReason } from "../src/interfaces/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

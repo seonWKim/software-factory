@@ -1,4 +1,4 @@
-import type { SourceRef, UserId, WorkItem } from "../../core/types.js";
+import type { SourceRef, UserId, WorkItem } from "../../shared/types.js";
 import { utcMinute } from "../../core/spec-comment.js";
 import { type VerdictButton, VERDICT_BUTTON_LABELS, buttonVerdict, buttonVerdictKey, verdictButtonOf, verdictRefusal } from "../../core/verdict.js";
 import type { AuthProvider } from "../../interfaces/auth-provider.js";

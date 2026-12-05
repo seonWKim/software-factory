@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { REVIEW_SCHEMA, parseReview, type ReviewOutput } from "../src/core/outputs.js";
-import type { WorkerId, WorkItem } from "../src/core/types.js";
+import type { WorkerId, WorkItem } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

@@ -8,7 +8,7 @@ import type { FactoryConfig } from "../src/core/config.js";
 import { setConfigKey } from "../src/core/config-text.js";
 import { type ConfigWriterDeps, FILE_ONLY_KEYS, editConfigFile } from "../src/core/config-writer.js";
 import { runLocalCli } from "../src/core/local-cli.js";
-import type { Timestamp, UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { ConfigFileChangesSql } from "../src/impl/store/sql/config-file-changes.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { configWriter } from "../src/ui/settings-api.js";

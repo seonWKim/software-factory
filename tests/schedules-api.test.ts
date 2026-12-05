@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { readScheduleRuns } from "../src/ui/schedules-api.js";
 import { newStore } from "./helpers/store.js";

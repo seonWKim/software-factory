@@ -7,7 +7,7 @@
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { MergeEvaluation } from "./merge-evaluation.js";
-import type { ClaimDecision, FailureGroup, ImproveWindow, Run, RunId, Timestamp, WorkItemId } from "./types.js";
+import type { ClaimDecision, FailureGroup, ImproveWindow, Run, RunId, Timestamp, WorkItemId } from "../shared/types.js";
 
 /** A hot-file row's error code; its detail is the file path, so the pattern key is `hotspot` plus the path. */
 export const HOTSPOT = "hotspot";

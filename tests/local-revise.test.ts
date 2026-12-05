@@ -7,7 +7,7 @@ import { localProject } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
 import { REVISE_APPLIED, REVISE_QUEUED_PATH } from "../src/controller/units/commands/queued-revise.js";
-import type { UserId, WorkerId, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkerId, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";

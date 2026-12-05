@@ -8,7 +8,7 @@ import {
   type TaskTime, type UpdateTaskResult, applyTaskEdit, dueDate, nextDueDate, reminderDays, reminderDue,
 } from "../../../core/tasks.js";
 import type { NewNotice } from "../../../core/notifications.js";
-import type { Timestamp, UserId, WorkItem, WorkItemId } from "../../../core/types.js";
+import type { Timestamp, UserId, WorkItem, WorkItemId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { recordNotice } from "./notices.js";
 import { linkTaskProjects, unlinkTask } from "./projects.js";
