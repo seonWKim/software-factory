@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
-import { MAX_IMAGE_BYTES } from "../src/core/attachments.js";
+import { MAX_IMAGE_BYTES } from "../src/shared/attachments.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

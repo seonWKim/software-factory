@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AT_TRIAGE, MAX_IMAGE_BYTES, addedContext, attach, attachStageRefusal, imageRefusal, imageType, linkRefusal } from "../src/core/attachments.js";
+import { MAX_IMAGE_BYTES, attach, attachStageRefusal, imageRefusal, imageType, linkRefusal } from "../src/shared/attachments.js"; import { AT_TRIAGE, addedContext } from "../src/shared/stores/attachments.js";
 import { IMAGE_TYPES } from "../src/shared/stores/attachments.js";
 import type { UserId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

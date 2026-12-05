@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { Run, WorkItem, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
@@ -19,7 +19,7 @@ import { alice, cleanScanner, config, gates, issueRef, runComments, silent } fro
 import { git, gitTemplate } from "./helpers/git-fixture.js";
 import { conflictAsk } from "../src/worker/runs/implement/conflict-ask.js";
 import { testPathsOnly } from "../src/core/auto-grant.js";
-import { failingTestFiles } from "../src/core/checks.js";
+import { failingTestFiles } from "../src/shared/checks.js";
 import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/shared/outputs.js";
 import { isCovered } from "../src/shared/policy.js";
 import { newStore } from "./helpers/store.js";

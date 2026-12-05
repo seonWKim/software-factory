@@ -5,22 +5,17 @@ import { sha256Hex } from "./shared/hash.js";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import {
-  type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig, uiCheckConfig, uiCheckSentence, coordinationConfig,
-  mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
-} from "./core/config.js";
+import { uiCheckConfig, uiCheckSentence, coordinationConfig, mergeQueuePushBase, readOnlyInputsConfig, retentionConfig } from "./core/config.js"; import { type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig } from "./shared/config-types.js";
 import { activityConfig } from "./activity/config.js";
 import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./shared/project.js";
 import { pathCompanionsConfig } from "./core/companions.js";
 import { improverConfig } from "./core/proposals.js";
-import { checkCommands, commandText } from "./core/checks.js";
+import { checkCommands } from "./shared/checks.js"; import { commandText } from "./shared/checks.js";
 import { type SplitLimits, splitThresholds } from "./shared/split-rule.js";
 import type { Tier } from "./shared/types.js";
 import { budgetConfig } from "./shared/budget.js";
 import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./shared/model-choice.js";
-import {
-  BUILT_IN_SETTINGS, HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingValues, settingsLayers, workerCount,
-} from "./core/settings.js";
+import { HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingsLayers, workerCount } from "./core/settings.js"; import { BUILT_IN_SETTINGS, settingValues } from "./shared/settings-values.js";
 import { checkConfigKeys, removedKeysWarning } from "./config-keys.js";
 import { checkStatePaths } from "./state-paths.js";
 import { DEFAULT_STATUS_LABEL_PREFIX } from "./shared/forge.js";
@@ -41,7 +36,7 @@ import {
 } from "./config-values.js";
 import { testSelectionConfig } from "./core/test-selection.js";
 import { extraDenyPaths, osSandboxRunner } from "./core/extra-deny-paths.js";
-import { type ContextEntry, contextsConfig } from "./core/contexts.js";
+import { contextsConfig } from "./core/contexts.js"; import { type ContextEntry } from "./shared/config-types.js";
 import type { AgentRunner } from "./shared/agent-runner.js";
 import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import { isRecord } from "./shared/is-record.js";

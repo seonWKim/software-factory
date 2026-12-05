@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { COMMANDS, COMMAND_PHASES, type CommandPhase, applies, commandFooter, commandPhase, commandState, phaseLabel } from "../src/core/commands.js";
+import { COMMANDS, COMMAND_PHASES, type CommandPhase } from "../src/core/commands.js"; import { applies, commandFooter, commandPhase, commandState, phaseLabel } from "../src/shared/commands.js";
 import { type CommandName } from "../src/shared/stores/command-specs.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { WorkItemPatch } from "../src/shared/types.js";

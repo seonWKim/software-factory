@@ -5,7 +5,7 @@
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { type FactoryConfig, cliUserConfig, toolGrantsConfig } from "./core/config.js";
+import { toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
 import type { ProjectRef } from "./shared/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
@@ -18,8 +18,8 @@ import { improveAction } from "./controller/units/schedule/plugins/improve/impro
 import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
 import { errorText, type Logger } from "./core/log.js";
-import type { CliEnvironment, CliIdentity } from "./core/local-cli.js";
-import { canMergeLocal, forgeRoles } from "./core/local-merge.js";
+import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
+import { forgeRoles } from "./core/local-merge.js"; import { canMergeLocal } from "./shared/local-merge-sandbox.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";
 import type { UserId } from "./shared/types.js";
 import { gitHost, hostId } from "./runtime/host-id.js";
@@ -30,7 +30,7 @@ import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-ev
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
 import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
 import { feedbackGrants } from "./core/schedule-grants.js";
-import { type LearnedSettingsSource, LiveSettings, maxWorkers, workerCount } from "./core/settings.js";
+import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
 import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js";
 import { type BrokerDeps, Plugins } from "./plugin-set.js";

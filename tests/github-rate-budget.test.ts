@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DependencySource } from "../src/core/coordination.js";
+import type { DependencySource } from "../src/shared/stores/coordination.js";
 import type { DependencyLink } from "../src/shared/stores/coordination.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { DependencyState, SourceRef } from "../src/shared/types.js";

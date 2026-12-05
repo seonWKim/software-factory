@@ -12,7 +12,7 @@ import type { CoordinatorPorts } from "../src/core/controller-deps.js";
 import { COORDINATOR_LEASE, CYCLE, CYCLE_MS, Coordinator, type CoordinatorAgent, NOTHING_TO_DO, type TickResult } from "../src/coordinator/cycle.js";
 import { CoordinatorStore } from "../src/coordinator/store.js";
 import { StoreLease, syncLeaseOps } from "../src/core/lease.js";
-import { awaitingMerge } from "../src/core/request-transition.js";
+import { awaitingMerge } from "../src/shared/phase.js";
 import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";

@@ -1,7 +1,7 @@
 // Standing approvals: the command, proposals after a run of approvals, turning a rule off.
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
-import { SPEC_GATE, STANDING_APPROVED, STANDING_TIER, dueProposal, findRule, gateEvents, parseRuleId, parseStanding, protectedCategory, ruleId } from "../../../core/standing.js";
+import { STANDING_TIER, dueProposal, findRule, gateEvents, parseRuleId, parseStanding, protectedCategory } from "../../../core/standing.js"; import { SPEC_GATE, STANDING_APPROVED, ruleId } from "../../../shared/standing-rules.js";
 import { type Tier, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import { type CommandEvent, COMMAND } from "../support.js";
 import type { ControllerEvent, Ctx } from "../context.js";

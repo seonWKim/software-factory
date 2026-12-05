@@ -5,7 +5,7 @@
 
 import type { Timestamp } from "../../../shared/types.js";
 import type { PauseInterval } from "../../../interfaces/factory-store.js";
-import { ALERT_DEDUPE_MS } from "../../../core/alarms.js";
+import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js";
 import { PROBE_PAUSES } from "../../../shared/policy.js";
 import { COMMANDS_CURSOR } from "../../../inbound/index.js";
 import { ACTION_INTENT, THREAD_INTENT } from "../../../outbound/index.js";

@@ -5,12 +5,12 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Loaded, SessionParts } from "./compose.js";
-import { cliUserConfig } from "./core/config.js";
+import { cliUserConfig } from "./shared/cli-user-config.js";
 import { type Logger, errorText } from "./core/log.js";
 import { Plugins } from "./plugin-set.js";
 import { createPlugin, selectedSources } from "./plugins.js";
 import { hostId } from "./runtime/host-id.js";
-import { type CliEnvironment, type CliIdentity, cliIdentity, localIdentity } from "./core/local-cli.js";
+import { localIdentity } from "./core/local-cli.js"; import { type CliEnvironment, type CliIdentity, cliIdentity } from "./shared/cli-identity.js";
 import { type IssueLookup, type SessionFile, type SessionFiles, type SessionResult, Sessions } from "./core/session.js";
 import { ConsoleLogger } from "./impl/log/console-logger.js";
 import { baseEnv } from "./impl/process/run-process.js";

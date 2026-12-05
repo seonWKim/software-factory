@@ -12,7 +12,7 @@
 // With the owner's tacit ledger on, each `proposed` draft and each verdict the store accepts on it are also handed to
 // the ledger, after the store holds them; a ledger failure is logged and changes nothing here (`handOff`).
 
-import { cyrb53 } from "./hash.js";
+import { cyrb53 } from "../shared/hash.js";
 import { judgeCalibrated } from "./skill-eval-calibration.js";
 import { errorText, type Logger } from "./log.js";
 import { MODEL_CLASSES, type ModelClass } from "../shared/model-choice.js";

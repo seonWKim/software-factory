@@ -16,7 +16,7 @@ import { cadenceProblem, nextDue } from "./schedule-cadence.js";
 import { type Cadence, type CadenceKind } from "../shared/stores/schedule-cadence.js";
 import { type GrantFields, grantsLine, withGrantWords } from "./schedule-grants.js";
 import type { Actor, Timestamp, UserId, WorkItem } from "../shared/types.js";
-import type { ClaimOutcome, MissedRule, NewSchedule, Schedule, ScheduleActionKind, ScheduleActionSpec, SchedulePatch, ScheduleRun, ScheduleStore, TokenPeriod } from "../shared/stores/schedule.js";
+import type { ClaimOutcome, MissedRule, NewSchedule, Schedule, ScheduleActionKind, ScheduleActionSpec, SchedulePatch, ScheduleRun, ScheduleStore, TokenPeriod } from "../shared/stores/schedule.js"; import { SCHEDULE_CHECKPOINT } from "../shared/phase.js";
 
 /** Queued implement runs at which a `skip` schedule skips its due occurrence (the owner's "under 15"). */
 export const SKIP_WHEN_BUSY_THRESHOLD = 15;
@@ -113,8 +113,6 @@ export async function runDueSchedules(
 // completed (approveCheck, src/core/request-transition.ts) and `/reject` closes it as rejected; the next pass reads
 // that answer and runs or rejects the held occurrence.
 
-/** blocked_reason of a held occurrence's item; and the reason of the `/approve` that answers it. */
-export const SCHEDULE_CHECKPOINT = "schedule_checkpoint";
 export const SCHEDULE_CHECKPOINT_APPROVED = "schedule_checkpoint_approved";
 /** The actor of the checkpoint item's writes. */
 const SCHEDULER: Actor = { kind: "system", id: "system:schedule" };

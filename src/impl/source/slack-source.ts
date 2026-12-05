@@ -1,6 +1,6 @@
 import { sha256Hex } from "../../shared/hash.js";
-import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
-import { commandFooter, commandState, parseComment, parseLink } from "../../core/commands.js";
+import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
+import { commandFooter, commandState, parseComment, parseLink } from "../../shared/commands.js";
 import { type CommandName } from "../../shared/stores/command-specs.js";
 import type { Logger } from "../../core/log.js";
 import { inReactionWindow, reactionEvent, verdictReaction } from "../../core/reaction-verdict.js";
@@ -236,7 +236,7 @@ export class SlackSource implements StreamSource {
       const e = commentEvent(source, ts, who, said);
       return e ? { event: e, key } : null;
     }
-    // app_mention: a chat command (the command table's forms, src/core/command-table.ts) runs as the linked user;
+    // app_mention: a chat command (the command table's forms, src/shared/command-table.ts) runs as the linked user;
     // `/link` or another command after the mention is that command; else a request from the thread. In an item's
     // thread the reply is kept first, whatever it is; the mention that starts an item (the thread root) is not.
     // There a command word with no slash is that command (THREAD_BARE_COMMANDS, issues #528 and #541), read as if

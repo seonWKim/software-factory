@@ -1,5 +1,5 @@
 import type { SelectionMode, TestSelectionConfig } from "../shared/checks.js";
-import type { TrustedGit } from "./pre-push.js";
+import type { TrustedGit } from "../shared/pre-push.js";
 import type { Run, RunId, Timestamp, WorkItem } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 

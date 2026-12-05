@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/core/command-table.js";
+import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { helpReply, parseComment } from "../src/core/commands.js";
+import { helpReply, parseComment } from "../src/shared/commands.js";
 import { OWNER_NOTE } from "../src/controller/units/commands/note.js";
 import { parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
 import { parseReview } from "../src/shared/outputs.js";

@@ -6,7 +6,7 @@
 
 import { type CommandEvent, type Decision, type Refusal, MAX_FEEDBACK_CHARS, SYSTEM, footerAfter } from "../support.js";
 import type { Ctx } from "../context.js";
-import { AT_TRIAGE } from "../../../core/commands.js";
+import { AT_TRIAGE } from "../../../shared/stores/attachments.js";
 
 type ReviseEvent = Extract<CommandEvent, { kind: "revise_requested" }>;
 type WorkItem = Parameters<typeof footerAfter>[0];

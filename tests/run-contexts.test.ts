@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runContexts } from "../src/core/config.js";
-import type { ContextEntry } from "../src/core/contexts.js";
+import type { ContextEntry } from "../src/shared/config-types.js";
 import { Edit, Read, Write } from "../src/worker/tools/index.js";
 import { type ToolContext } from "../src/shared/tools/types.js";
 import { guardPolicy } from "../src/shared/tools/policy.js";

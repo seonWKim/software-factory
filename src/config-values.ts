@@ -2,13 +2,13 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AGENT_STOP_CHECKS_DEFAULT, ALARM_DEFAULTS, STALL_DEFAULTS, type StatsConfig, type ToolchainConfig, readOnlyFolders } from "./core/config.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS, readOnlyFolders } from "./core/config.js"; import { type StatsConfig, type ToolchainConfig } from "./shared/config-types.js"; import { AGENT_STOP_CHECKS_DEFAULT } from "./shared/ui-check.js";
 import { type GateEntry } from "./shared/checks.js";
-import { gateListConfig } from "./core/checks.js";
+import { gateListConfig } from "./shared/checks.js";
 import { toolchainEnvKeyRefusal } from "./shared/tools/policy.js";
-import type { CliIdentity } from "./core/local-cli.js";
+import type { CliIdentity } from "./shared/cli-identity.js";
 import type { Tier, UserId, VerdictSeverity } from "./shared/types.js";
-import { VERDICT_SEVERITIES } from "./core/verdict.js";
+import { VERDICT_SEVERITIES } from "./shared/verdict.js";
 import { positiveInteger } from "./core/settings.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
 import { type ChildRestart, type SupervisorStatus } from "./shared/updater.js";

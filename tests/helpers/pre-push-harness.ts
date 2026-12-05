@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { FactoryConfig } from "../../src/core/config.js";
+import type { FactoryConfig } from "../../src/shared/config-types.js";
 import type { Floor } from "../../src/shared/policy.js";
 import type { GateEntry } from "../../src/shared/checks.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";

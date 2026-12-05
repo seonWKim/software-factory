@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettingRow, SettingsView } from "../web/src/api.js";
-import { PR_ONLY_KEYS, SETTABLE_KEYS } from "../src/core/settings.js";
+import { PR_ONLY_KEYS } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { ADVANCED_GROUPS, GROUP_KEYS, appliesKey } from "../web/src/views/settings/advanced-groups.js";
 import { modelSummary } from "../web/src/views/settings/values.js";
 import { type MessageKey, en } from "../web/src/i18n/en.js";

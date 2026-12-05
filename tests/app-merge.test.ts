@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { BasePullResult, BaseSyncResult, LocalMergeResult, LocalMergeSpec } from "../src/core/local-merge.js";
+import type { BasePullResult, BaseSyncResult, LocalMergeResult, LocalMergeSpec } from "../src/shared/local-merge-sandbox.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { AuthDecision, AuthProvider, Principal } from "../src/shared/auth-provider.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";

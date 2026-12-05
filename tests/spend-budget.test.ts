@@ -4,7 +4,7 @@
 // The alert reaches Needs you through the alert record, and never stops, pauses or holds a run, in auto mode too.
 
 import { describe, expect, it } from "vitest";
-import { type FactoryConfig } from "../src/core/config.js";
+import { type FactoryConfig } from "../src/shared/config-types.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";
 import { LiveSettings, baseFromConfig, parseSettable, resolveSettings } from "../src/core/settings.js";
 import type { RunOutcome, WorkerId } from "../src/shared/types.js";

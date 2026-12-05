@@ -8,7 +8,7 @@
 // `attach`, so this route imports no core module.
 
 import { randomUUID } from "node:crypto";
-import type { AttachDeps, AttachInput } from "../core/attachments.js";
+import type { AttachDeps, AttachInput } from "../shared/attachments.js";
 import type { Attachment } from "../shared/stores/attachments.js";
 import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ApiResult } from "./api.js";

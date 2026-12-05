@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "vitest";
-import type { FactoryConfig } from "../../src/core/config.js";
+import type { FactoryConfig } from "../../src/shared/config-types.js";
 import { LiveSettings, baseFromConfig } from "../../src/core/settings.js";
 import type { Logger } from "../../src/core/log.js";
 import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/shared/types.js";
@@ -43,7 +43,7 @@ import { LocalSource } from "../../src/impl/source/local-source.js";
 import { parseModeArgs, runSettings } from "../../src/settings-cmd.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
-import { type PathCompanion, applyCompanions, companionNote } from "../../src/core/companions.js";
+import { applyCompanions, companionNote } from "../../src/core/companions.js"; import { type PathCompanion } from "../../src/shared/config-types.js";
 import type { Floor } from "../../src/shared/policy.js";
 
 // Fake LLMs written for the interpreter answer the classifier in front of it (design 04-gate-commands) with this,

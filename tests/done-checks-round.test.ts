@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCommands, doneCheckRound } from "../src/core/checks.js";
+import { checkCommands, doneCheckRound } from "../src/shared/checks.js";
 import { type CheckRound } from "../src/shared/checks.js";
 import { config } from "./helpers/fakes/config.js";
 import { NEW_TEST, manual, testFile } from "./helpers/done-checks-fixture.js";

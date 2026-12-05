@@ -3,7 +3,7 @@
 // in-use guard below, shared by every handler) and its handler's own check passes. Each removal writes one line to
 // the item's history; a failed one is logged and left for the next pass. This file names no resource kind.
 
-import { closeChange } from "../core/notifications.js";
+import { closeChange } from "../shared/notices.js";
 import { errorText, type Logger } from "../core/log.js";
 import type { Run, Timestamp, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

@@ -7,7 +7,7 @@
 // `next_offset` (null on the last page). Store reads only: one range read of runs, one of chat turns, one of
 // coordinator cycles, one per item shown.
 
-import { DAY_MS, SPEND_MAX_DAYS, readSpend, utcDay, weekStart } from "../core/spend.js";
+import { SPEND_MAX_DAYS, readSpend, utcDay, weekStart } from "../core/spend.js"; import { DAY_MS } from "../shared/time.js";
 import type { WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 

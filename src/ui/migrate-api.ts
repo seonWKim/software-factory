@@ -19,7 +19,7 @@ import { ConsoleLogger } from "../impl/log/console-logger.js";
 import { type ResolveRepo, runProjectKeyStep } from "../impl/store/project-keys.js";
 import { type SqliteMigrateSteps, migrateSqlite, sqlitePendingSteps } from "../impl/store/sqlite/rehearse.js";
 import type { SqliteDriver } from "../impl/store/sqlite/sqlite-driver.js";
-import { DRAIN_MARGIN_MS } from "../impl/updater/git-worktree.js";
+import { DRAIN_MARGIN_MS } from "../shared/updater.js";
 import { type DrainDeps, fileSupervisorRequest, isLiveSupervisor, processAlive, readSupervisorStatus, withDrain } from "../migrate-drain.js";
 import { ensureDiscoveredTopicTables } from "../runtime/index.js";
 import type { ApiResult } from "./api.js";

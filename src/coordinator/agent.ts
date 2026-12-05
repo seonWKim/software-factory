@@ -5,7 +5,7 @@
 // `transcripts/coordinator/<cycle>.json`; the link is null when the scan flagged it or no storage is given. The answer
 // carries the run's cost and tokens from the runner's own report (cost null when it gave none, design 06-spend).
 
-import type { FactoryConfig } from "../core/config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import type { ToolSpec } from "../shared/tools/types.js";
 import type { RunId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { AgentRunner } from "../shared/agent-runner.js";

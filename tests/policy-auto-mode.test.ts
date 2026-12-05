@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { autoApproveRefusal, autoMergeRefusal } from "../src/shared/policy.js";
 import { GATE_PATHS, gatePathTouched } from "../src/core/improver.js";
 import { PROTECTED_PATHS, protectedCategory } from "../src/core/standing.js";
-import { DROP_BACK_BAD, DROP_BACK_SAMPLE, TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE } from "../src/core/stats.js";
+import { DROP_BACK_BAD, DROP_BACK_SAMPLE, TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE } from "../src/shared/merge-stats.js";
 
 describe("auto mode rules (design 03-risk)", () => {
   const free = { default: "yes", owner_only: false };

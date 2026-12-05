@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { DependencySource } from "../src/core/coordination.js";
+import type { DependencySource } from "../src/shared/stores/coordination.js";
 import type { DependencyLink } from "../src/shared/stores/coordination.js";
 import { DEPENDENCY_STATE_TTL_MS } from "../src/controller/units/coordination/coordination.unit.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { statusOf } from "../src/core/status-label.js";
+import { statusOf } from "../src/shared/status-label.js";
 import type { DependencyState, RunKind, SourceRef, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";

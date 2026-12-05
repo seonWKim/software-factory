@@ -7,7 +7,7 @@ import type {
   WorkItem, WorkItemId, WorkItemPatch, ClaimPauseName, RunResume, WorkerId, WorkerPause,
 } from "../../../shared/types.js";
 import { RECURRING_FAILURE, outcomeTokens } from "../../../shared/types.js";
-import { type Holder, DEFAULT_COORDINATION, aheadOf, claimDecision, conflictWindowStart, holdOutcome, holdsOn, sessionHold, shortRef } from "../../../core/coordination.js";
+import { type Holder, DEFAULT_COORDINATION, aheadOf, claimDecision, conflictWindowStart, holdOutcome, holdsOn, sessionHold } from "../../../core/coordination.js"; import { shortRef } from "../../../shared/stores/coordination.js";
 import { type CoordinationSettings, type DependencyLink } from "../../../shared/stores/coordination.js";
 import {
   GITHUB_RATE_LIMIT, IMPLEMENT_KINDS, INTERACTIVE, MODEL_ANSWERED, MODEL_STALL, NETWORK, NETWORK_ANSWERED, PROBE_PAUSES, type ProbePause,

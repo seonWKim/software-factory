@@ -1,18 +1,18 @@
 import type { Budgets } from "../shared/budget.js";
-import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS, type ToolGrants, coordinationProblems, toolGrantsShape } from "./config.js";
-import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type HoldPolicy } from "../shared/stores/coordination.js";
-import { DIFF_LIMIT_DEFAULTS } from "./diff-gate.js"; import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS, coordinationProblems, toolGrantsShape } from "./config.js"; import { type FactoryConfig } from "../shared/config-types.js";
+import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; 
+import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
 import { errorText, type Logger } from "./log.js";
 import { parseMessageStyle, withMessageStyle } from "./message-style.js";
-import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS, type NoticeKind } from "../shared/stores/notifications.js";
+import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS } from "../shared/stores/notifications.js";
 import { DEFAULT_MODEL_BY, MODEL_RUN_KINDS, type ModelNames, type ModelTable, TIER_KEYS, parseModelBy, parseModels } from "../shared/model-choice.js";
 import { usdBudget } from "./spend.js"; import { fewOrdinaryPaths, testPathsOnly } from "./auto-grant.js";
-import type { RunId, RunKind, Tier, Timestamp } from "../shared/types.js";
+import type { RunKind, Tier } from "../shared/types.js";
 import type { SettingOverride } from "../interfaces/factory-store.js";
-import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
+import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES } from "../shared/stores/permission-mode.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
-import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { type ContextSetting, parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { type StepsScope, parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js";
-import type { Floor } from "../shared/policy.js";
+import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js"; 
+import type { Floor } from "../shared/policy.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings, loosening } from "../shared/project-settings.js"; import { BUILT_IN_SETTINGS, type EffectiveSettings, type SettingsLayers, globalSettings } from "../shared/settings-values.js"; import { AUTO_MERGE_TIER_MAX, GATE_SETTABLE_KEYS, type IgnoredOverride, MODES, type Mode, PROJECT_SETTABLE_KEYS, type ProjectSettableKey, type ResolvedSetting, type ResolvedSettings, SETTABLE_KEYS, type SettableKey, type SettableValues } from "../shared/settings-keys.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
 // gate checks run once at config load; settingsFor resolves one project's effective values on each read.
@@ -20,92 +20,6 @@ import type { Floor } from "../shared/policy.js";
 // Order, first hit wins: learned value → project override → `defaults` (or the same key at top level) →
 // built-in default. Every per-project key is a gate: a project override may only tighten it against the global
 // value (`defaults`, else built-in), and a learned value against the project override, else the global value.
-
-/** The only keys a project may set. Everything else in a project block is an unknown key. */
-export const PROJECT_SETTING_KEYS = ["max_attempts", "max_diff_lines", "max_diff_files", "budgets", "floors"] as const;
-export type ProjectSettingKey = (typeof PROJECT_SETTING_KEYS)[number];
-
-export interface ProjectSettings {
-  /** Task failures of one step before it blocks on a human. */
-  max_attempts: number;
-  /** Pre-push size gate: added plus deleted lines over the whole branch diff. */
-  max_diff_lines: number;
-  /** Pre-push size gate: changed files over the whole branch diff. */
-  max_diff_files: number;
-  /** Token budget per tier (design §6). A tier with no entry has no limit. */
-  budgets: Budgets;
-  /** Human floor directories (design §3). */
-  floors: Floor[];
-}
-
-/** Where an effective value came from, highest priority first. */
-export const SETTING_LAYERS = ["learned", "project", "defaults", "built-in"] as const;
-export type SettingLayer = (typeof SETTING_LAYERS)[number];
-
-export const BUILT_IN_SETTINGS: Readonly<ProjectSettings> = Object.freeze({
-  max_attempts: 3,
-  max_diff_lines: DIFF_LIMIT_DEFAULTS.max_diff_lines,
-  max_diff_files: DIFF_LIMIT_DEFAULTS.max_diff_files,
-  budgets: {},
-  floors: [],
-});
-
-/** The checked config layers. Built once at load by `settingsLayers`; core reads them only through settingsFor. */
-export interface SettingsLayers {
-  /** `defaults` merged with the same keys at top level (setting both is a startup error). */
-  defaults: Partial<ProjectSettings>;
-  /**
-   * Project to its overrides. Keyed by "owner/name" as factory.config.json writes it until startup resolves
-   * the repo; the composition root then re-keys it to the project key, as in WorkItem.project (design 2026-11-01).
-   */
-  projects: Readonly<Record<string, Partial<ProjectSettings>>>;
-}
-
-/** The learned layer (src/core/learned-settings.ts), written by the daily improve run. A learned value looser than the project override, else the global value, is ignored. */
-export interface LearnedSettingsSource {
-  get<K extends ProjectSettingKey>(project: string, key: K): ProjectSettings[K] | undefined;
-  /** Why a learned value is there, for the Settings page: the failed runs it was learned from and when it was set. Absent: the source keeps none (the gates need only `get`). */
-  record?(project: string, key: ProjectSettingKey): { evidence_run_ids: RunId[]; set_at: Timestamp } | undefined;
-}
-
-export type EffectiveSetting<K extends ProjectSettingKey> = { value: ProjectSettings[K]; layer: SettingLayer };
-export type EffectiveSettings = { [K in ProjectSettingKey]: EffectiveSetting<K> };
-
-/** The global value of each key: `defaults`, else the built-in default. What a project must not loosen. */
-export function globalSettings(layers: SettingsLayers): EffectiveSettings {
-  const out = {} as Record<ProjectSettingKey, EffectiveSetting<ProjectSettingKey>>;
-  for (const k of PROJECT_SETTING_KEYS) {
-    const v = layers.defaults[k];
-    out[k] = v === undefined ? { value: BUILT_IN_SETTINGS[k], layer: "built-in" } : { value: v, layer: "defaults" };
-  }
-  return out as EffectiveSettings;
-}
-
-/** Each per-project key's effective value for `project`, and the layer it came from. */
-export function settingsFor(project: string, layers: SettingsLayers, learned?: LearnedSettingsSource): EffectiveSettings {
-  const global = globalSettings(layers);
-  const own = Object.hasOwn(layers.projects, project) ? layers.projects[project]! : {};
-  const out = {} as Record<ProjectSettingKey, EffectiveSetting<ProjectSettingKey>>;
-  for (const k of PROJECT_SETTING_KEYS) {
-    const l = learned?.get(project, k);
-    if (l !== undefined && loosening(k, l, own[k] ?? global[k].value) === null) out[k] = { value: l, layer: "learned" };
-    else if (own[k] !== undefined) out[k] = { value: own[k], layer: "project" };
-    else out[k] = global[k];
-  }
-  return out as EffectiveSettings;
-}
-
-/** settingsFor without the layers: the values core code acts on. */
-export function settingValues(project: string, layers: SettingsLayers, learned?: LearnedSettingsSource): ProjectSettings {
-  const s = settingsFor(project, layers, learned);
-  return {
-    max_attempts: s.max_attempts.value,
-    max_diff_lines: s.max_diff_lines.value,
-    max_diff_files: s.max_diff_files.value,
-    budgets: s.budgets.value,
-    floors: s.floors.value,
-  };
-}
 
 /** One line per key: `max_attempts = 3 (defaults)`. What doctor and the status page show. */
 export function describeSettings(s: EffectiveSettings): string[] {
@@ -122,36 +36,6 @@ function formatValue(key: ProjectSettingKey, value: unknown): string {
     return entries.length === 0 ? "no limits" : entries.map(([t, n]) => `tier ${t}: ${n}`).join(", ");
   }
   return String(value);
-}
-
-/**
- * Why `value` would loosen the gate `key` past `global`, or null when it is equal or tighter. Numbers: not
- * above. Budgets: every global tier kept, none above. Floors: every global prefix kept, none at a lower tier.
- */
-export function loosening<K extends ProjectSettingKey>(key: K, value: ProjectSettings[K], global: ProjectSettings[K]): string | null {
-  if (key === "budgets") {
-    const v = value as Budgets;
-    const g = global as Budgets;
-    for (const [t, limit] of Object.entries(g) as [string, number][]) {
-      const own = v[Number(t) as Tier];
-      if (own === undefined) return `removes the global budget for tier ${t} (${limit})`;
-      if (own > limit) return `raises the budget for tier ${t} to ${own}, above the global value ${limit}`;
-    }
-    return null;
-  }
-  if (key === "floors") {
-    const v = value as Floor[];
-    for (const f of global as Floor[]) {
-      const tiers = v.filter((o) => o.prefix === f.prefix).map((o) => o.tier);
-      if (tiers.length === 0) return `removes the global floor "${f.prefix}" (tier ${f.tier})`;
-      const top = Math.max(...tiers);
-      if (top < f.tier) return `lowers the floor "${f.prefix}" to tier ${top}, below the global tier ${f.tier}`;
-    }
-    return null;
-  }
-  const v = value as number;
-  const g = global as number;
-  return v > g ? `is ${v}, above the global value ${g}` : null;
 }
 
 // Load-time parsing and checks. Each throws an Error naming the config path.
@@ -267,38 +151,9 @@ export function workerKinds(value: unknown): RunKind[] {
   return [...value] as RunKind[];
 }
 
-/** The keys `factory settings set` accepts. An allow-list: every other key is refused. */
-export const SETTABLE_KEYS = [
-  "max_attempts",
-  "max_loops", "max_restart",
-  "retry_base_ms", "retry_max_ms",
-  "max_diff_lines", "max_diff_files",
-  "run_timeout_ms", "first_output_ms",
-  "models", "model_by",
-  "poll_interval_ms", "tick_ms",
-  "heartbeat_ms", "lease_ms",
-  "workers", "test_slots",
-  "phases_auto_approve", "hold_policy", "auto_grant_test_paths", "test_globs",
-  "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count",
-  "standing_approvals.threshold",
-  "mode", "auto_merge_max_tier", "permission_mode",
-  "message_style", "notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "suggestions_max_per_run", "suggestions_window_days", "notify_channels", "integrations", "calendar", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope",
-  "stall_ms", "probe_interval_ms", "auth_pause_ms", "max_coordination_cost", "hotspot_weight", "mechanical_weight", "intake_label", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "tool_grants", "conflict_hotspot_threshold",
-  "worker_kinds", "agent_stop_check_ms", "coordinator",
-] as const;
-export type SettableKey = (typeof SETTABLE_KEYS)[number];
-
-/** Settable keys that are per-project gates: a project value may only tighten the global one. */
-export const GATE_SETTABLE_KEYS = ["max_attempts", "max_diff_lines", "max_diff_files"] as const;
 export type GateSettableKey = (typeof GATE_SETTABLE_KEYS)[number];
-/** Settable keys that take `--project`: the gates a project may tighten, `mode` (design 08-settings), and `auto_grant_test_paths`, which a project may only turn off (05-restarts). */
-export const PROJECT_SETTABLE_KEYS = [...GATE_SETTABLE_KEYS, "mode", "auto_grant_test_paths"] as const; export type ProjectSettableKey = (typeof PROJECT_SETTABLE_KEYS)[number];
 export type GlobalSettableKey = Exclude<SettableKey, ProjectSettableKey>;
 
-/** The factory's two modes (design 03-risk): `manual` waits for a person at both gates; `auto` may pass them itself. */
-export const MODES = ["manual", "auto"] as const; export type Mode = (typeof MODES)[number];
-/** The highest `auto_merge_max_tier` the setting takes: tier 4 and up never merge automatically. */
-export const AUTO_MERGE_TIER_MAX = 3;
 /** Keys whose change needs `approve_merge` on the project (design 08-settings): they decide what merges without a person. */
 export const APPROVE_MERGE_KEYS: readonly SettableKey[] = ["mode", "auto_merge_max_tier"];
 /** Keys only the owner changes (design 08-settings): plugins the factory runs, what it asks before a write (`permission_mode`, whose loosening also needs approve_merge), the context folders the chat reads (`contexts`, `contexts_enabled`), and the hosts whose page steps are stored (`activity.steps_hosts`, `activity.steps_scope`). */
@@ -312,38 +167,6 @@ export const PR_ONLY_KEYS = [
 
 // What each key controls and when a change applies live in its `*.setting.ts` file (RFC 0015 M10), read through
 // the settings catalog (src/runtime); tests/settings-catalog.test.ts holds the key lists here and the catalog equal.
-
-export interface SettableValues {
-  max_attempts: number;
-  max_loops: number; max_restart: number;
-  retry_base_ms: number; retry_max_ms: number;
-  max_diff_lines: number;
-  max_diff_files: number;
-  run_timeout_ms: number;
-  first_output_ms: number;
-  models: ModelNames;
-  model_by: ModelTable;
-  poll_interval_ms: number;
-  tick_ms: number;
-  heartbeat_ms: number;
-  lease_ms: number;
-  workers: number; test_slots: number | null; // null: none set, the cap follows the host's cores (testSlotCap)
-  phases_auto_approve: boolean;
-  hold_policy: HoldPolicy; auto_grant_test_paths: boolean; test_globs: string[];
-  alarm_repeat_count: number;
-  alarm_window_minutes: number;
-  alarm_restart_count: number;
-  "standing_approvals.threshold": number; "spend.daily_budget_usd": number | null; "spend.weekly_budget_usd": number | null; "spend.coordinator_daily_usd": number; // dollars; null: no budget (the coordinator's daily limit is never null, design 06-spend)
-  mode: Mode; permission_mode: PermissionMode;
-  auto_merge_max_tier: number;
-  message_style: string;
-  notice_kinds: NoticeKind[]; quiet_hours: string; review_time: string; summary_morning_time: string; summary_evening_time: string; suggestions_max_per_run: number; suggestions_window_days: number; notify_channels: string[];
-  integrations: Readonly<Record<string, string>>; calendar: readonly string[]; contexts: readonly ContextSetting[] | null; contexts_enabled: Readonly<Record<string, boolean>>; "activity.steps_hosts": readonly string[]; "activity.steps_scope": StepsScope; // interface → plugin name (no entry: the config's choice); calendar plugin names
-  stall_ms: number; probe_interval_ms: number; auth_pause_ms: number; conflict_hotspot_threshold: number;
-  max_coordination_cost: number; hotspot_weight: number; mechanical_weight: number; tool_grants: ToolGrants; // run kind → granted tools (design 08-settings)
-  intake_label: string | null; // null: no built-in default, and neither the file nor an override says
-  worker_kinds: RunKind[]; agent_stop_check_ms: number; coordinator: boolean; // the run kinds a worker claims (design 05-interactive-sessions); the gate Stop check's limit (04-pre-push-gates); the coordinator's switch (05-coordinator)
-}
 
 /** The built-in default of each settable key, in the form factory.config.json writes it (a key with a setting file read there reads it from that file). */
 export const SETTABLE_DEFAULTS: Readonly<Record<SettableKey, unknown>> = Object.freeze({
@@ -489,8 +312,6 @@ export function modelByRaw(table: ModelTable): Record<string, unknown> {
   return out;
 }
 
-export type SettingSource = "override" | "file" | "default";
-
 /** What the config file says, before any override. Checked at load. */
 export interface SettingsBase {
   /** The global keys the file sets, as written there. A key that is absent takes its built-in default. */
@@ -499,35 +320,6 @@ export interface SettingsBase {
   layers: SettingsLayers;
   /** The file's `max_workers` (absent: the file's `workers`): no `workers` override goes above it. */
   max_workers?: number;
-}
-
-export interface ResolvedSetting<K extends SettableKey = SettableKey> {
-  value: SettableValues[K];
-  /** The value as written (file, override or default), for display. */
-  raw: unknown;
-  source: SettingSource;
-}
-
-export interface IgnoredOverride {
-  key: string;
-  project: string;
-  value: string;
-  reason: string;
-}
-
-export interface ResolvedSettings {
-  /** Each key's global effective value and its source. `workers` is not capped here. */
-  global: { [K in SettableKey]: ResolvedSetting<K> };
-  /** The values the factory acts on: `global` with `workers` capped at `workers_cap`. */
-  values: SettableValues;
-  /** The per-project layers with the overrides applied, for settingsFor. */
-  layers: SettingsLayers;
-  /** Per project with a file block or a project override: the value and source of each key it sets. */
-  projects: Record<string, Partial<Record<ProjectSettableKey, { value: number | Mode | boolean; source: "override" | "file" }>>>;
-  /** Stored overrides that failed a check, with the reason. Their key keeps the file value. */
-  ignored: IgnoredOverride[];
-  /** The file's `max_workers` (else its `workers`, else 1): sizes the supervisor's index block, so no override goes above it. */
-  workers_cap: number;
 }
 
 type OverrideRow = Pick<SettingOverride, "key" | "project" | "value">;
@@ -658,16 +450,6 @@ export function effectiveSetting<K extends SettableKey>(r: ResolvedSettings, key
   }
   if (key === "workers") return { ...r.global.workers, value: r.values.workers } as ResolvedSetting<K>;
   return r.global[key];
-}
-
-/**
- * A project's mode (design 03-risk): its own override, else the global override, else `manual`. `level`: the
- * override row's project ("" global) the mode is stored in, so a stop writes that row; null when none is stored.
- */
-export function modeOf(r: ResolvedSettings, project: string): { mode: Mode; level: string | null } {
-  if (r.projects[project]?.mode) return { mode: r.projects[project].mode.value as Mode, level: project };
-  const g = r.global.mode;
-  return { mode: g.value, level: g.source === "override" ? "" : null };
 }
 
 /** The most worker slots a process has: the file's `max_workers`, else its `workers`, else 1. */

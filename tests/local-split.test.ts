@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING, phaseMarker } from "../src/core/split.js";
+import { SPLIT_FILING, phaseMarker } from "../src/shared/split-rule.js"; import { PHASE_HOLD, PHASES_OPEN } from "../src/shared/split-rule.js";
 import type { CloseReason, RunOutcome, SourceRef, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

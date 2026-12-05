@@ -7,7 +7,7 @@
 // 12-notification-channels), keyed so a second pass or replica stores it once, and written before its notice. It
 // writes no state change or item field. The shell shows the notices; outbound sends the intents.
 
-import { NOTIFY_REF, type ClosedItem, type NoticeSettings, SUMMARY_ITEM, type WaitingItem, closeOutcome, decideNotices, finishedSince, noticedSince, waitReason } from "../../../core/notifications.js";
+import { NOTIFY_REF, type ClosedItem, type NoticeSettings, SUMMARY_ITEM, type WaitingItem, closeOutcome, decideNotices, finishedSince, noticedSince, waitReason } from "../../../shared/notices.js";
 import { FINISHED_KIND, type NewNotice, SUMMARY_KIND, WAIT_KINDS } from "../../../shared/stores/notifications.js";
 import type { NewAction } from "../../../outbound/index.js";
 import type { Tick } from "../../../shared/ticks/tick-generator.js";

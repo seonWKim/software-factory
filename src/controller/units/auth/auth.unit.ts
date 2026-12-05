@@ -3,7 +3,7 @@
 // local owner. The controller's automatic steps are authorized under its service passport instead. Each is a check
 // through the kernel's reader.
 
-import { refusalReply } from "../../../core/authorize.js";
+import { refusalReply } from "../../../shared/owner-refusal.js";
 import type { AuthAction, ExternalIdentity, Principal } from "../../../shared/auth-provider.js";
 import { type Refusal } from "../support.js";
 import type { Ctx } from "../context.js";

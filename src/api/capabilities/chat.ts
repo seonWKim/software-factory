@@ -269,7 +269,7 @@ export const CHAT: readonly Declared[] = [
         return (await c.d.store.answerHeldWrite({ id: held.id, from: "pending", to: "refused" })) ? { state: "cancelled" as const } : refuse(409, "This was already answered.");
       }
       // The controller's confirm path (confirmHeldWrite) claims it pending → confirmed and runs it once; the key makes a second press store nothing.
-      const { HELD_CONFIRM_COMMAND } = await import("../../core/local-cli-parse.js");
+      const { HELD_CONFIRM_COMMAND } = await import("../../shared/local-commands.js");
       await c.d.store.appendCliCommand({ key: `chat-held:${held.id}`, actor, command: HELD_CONFIRM_COMMAND, args: { held: held.id }, write_origin: "human_command" });
       return { state: "confirmed" as const };
     },

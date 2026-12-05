@@ -9,21 +9,19 @@
 import type { EgressScanner, ScanResult } from "../shared/egress-scanner.js";
 import type { AppCommandRequest, FactoryStore, NewRun, TransitionInput } from "../interfaces/factory-store.js";
 import type { AuthDecision } from "../shared/auth-provider.js";
-import { refusalReply } from "./authorize.js";
+import { refusalReply } from "../shared/owner-refusal.js";
 import { BUDGET_CHECKPOINT } from "../shared/budget.js";
 import { prNumber } from "../shared/change-ref.js";
-import {
-  CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, retryPathsReply, specNotWaiting,
-} from "./commands.js";
-import { LOCAL_SOURCE } from "./local-merge.js";
+import { CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, specNotWaiting } from "../shared/commands.js"; import { retryPathsReply } from "../shared/command-paths.js";
+import { LOCAL_SOURCE } from "../shared/local-commands.js";
 import { effectiveTier, isCovered, runKey } from "../shared/policy.js";
 import { MERGE_CONFLICT_PENDING } from "../shared/resolve.js";
-import { SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED } from "./schedule.js";
-import { PHASES_OPEN, SPLIT_FILING } from "./split.js";
-import { SPEC_DECISIONS, specChanged, specDecisionDetail, specKind } from "./standing.js";
+import { SCHEDULE_CHECKPOINT_APPROVED } from "./schedule.js"; import { SCHEDULE_CHECKPOINT } from "../shared/phase.js";
+import { SPLIT_FILING } from "../shared/split-rule.js"; 
+import { SPEC_DECISIONS, specChanged } from "./standing.js"; import { specDecisionDetail, specKind } from "../shared/standing-rules.js";
 import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, optionChange } from "../shared/outputs.js";
-import { closingAnswer, closingNote } from "./spec-comment.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js";
+import { closingAnswer, closingNote } from "../shared/spec-comment.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen } from "../shared/phase.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
 export type Transition = Omit<TransitionInput, "id" | "expected_version">;
@@ -36,8 +34,6 @@ export type Widened = { patch: Pick<WorkItemPatch, "allowed_paths" | "tier">; de
 /** The store reads the checks make. */
 export type ItemReads = Pick<FactoryStore, "listRuns" | "listStateChanges">;
 
-/** The state change detail key that names the app request a transition applied, so a second apply finds it. */
-export const APP_REQUEST = "app_request";
 /**
  * The detail key of a request-time approval's run, as JSON (kind, key, input, not_before): the request path records
  * the state and leaves the run to the controller, whose transition queues it through the Rule of Two and budget holds.
@@ -45,10 +41,6 @@ export const APP_REQUEST = "app_request";
 export const QUEUED_RUN = "queued_run";
 /** The reason of the controller's transition that queues a request-time approval's run. */
 export const APPROVED_RUN_QUEUED = "approved_run_queued";
-/** blocked_reason of a local item whose Merge the controller took: its merge queue has it now. */
-export const MERGE_QUEUED = "merge_queued";
-/** The reason of the controller's entry of a dashboard Merge: merge_pending → merge_queued. */
-export const MERGE_REQUESTED = "merge_requested";
 /** The reason of a refused or failed merge: merge_queued → merge_pending, the refusal in its detail. */
 export const MERGE_RETURNED = "merge_returned";
 /**
@@ -70,19 +62,6 @@ const SPLIT_PATHS = "`+paths` does not apply to a split spec, whose `/approve` f
 export const HOLD_PATHS = "`+paths` does not apply to an implement run held by coordination cost, since that run is already queued; reply `/approve` without `+paths`";
 /** Any command but `/approve` and `/reject` on a Rule of Two block. */
 const RULE_OF_TWO_WAITS = "the item waits for a person to approve its run (Rule of Two); reply `/approve` to start it or `/reject <reason>` to close";
-/** blocked_reason of an item whose diff touches a floor above its tier (design §4). */
-export const FLOOR_TIER = "floor_tier";
-/**
- * blocked_reason of an item whose next run's role holds all three Rule of Two facts while no person approved it (auto
- * mode approved its spec, RFC 0015 §8): the run is held until a person's `/approve` (design 10-event-driven).
- */
-export const RULE_OF_TWO = "rule_of_two";
-/**
- * A write an item waited for was given up by outbound (refused for good, RFC 0015 §7): a run's PR or push, or a
- * split's phase filing. The item waits for a person (`blocked_on: human`), with the action and its last error in
- * the transition's detail.
- */
-export const DELIVERY_FAILED = "delivery_failed";
 
 /** An app request reads no `+paths`, so it widens nothing. */
 const NOT_WIDENED: Widened = { patch: {}, detail: {} };
@@ -91,21 +70,6 @@ const NOT_WIDENED: Widened = { patch: {}, detail: {} };
 function approvedAlready(changes: readonly StateChange[], it: WorkItem): boolean {
   const last = changes.at(-1);
   return last?.version === it.version && APPROVALS.includes(last.reason);
-}
-
-/** A split parent whose `/approve` claimed the filing and has not settled it yet. */
-export const splitFiling = (it: WorkItem): boolean => it.stage === "READY" && it.blocked_on === "upstream" && it.blocked_reason === SPLIT_FILING;
-/** A split parent whose phases are filed and not all closed as completed. */
-export const splitOpen = (it: WorkItem): boolean => it.stage === "READY" && it.blocked_on === "upstream" && it.blocked_reason === PHASES_OPEN;
-/** A split whose phase filing outbound gave up: it waits for `/approve` again. */
-const splitFilingFailed = (it: WorkItem) => it.stage === "READY" && it.blocked_on === "human" && it.blocked_reason === DELIVERY_FAILED && it.parent_id === null;
-
-/**
- * A spec waiting for `/approve`, `/reject` or `/revise`; past the revision limit, only the first two apply. A split
- * whose phase filing outbound gave up waits too: `/approve` again files the rest under new keys, none twice.
- */
-export function awaitingSpec(it: WorkItem): boolean {
-  return it.stage === "READY" && (it.blocked_reason === "spec_pending" || it.blocked_reason === "max_revisions" || splitFilingFailed(it));
 }
 
 /** An implementing item: `/approve` there lifts a coordination-cost hold on its queued implement run, the controller's to decide. */
@@ -345,16 +309,6 @@ export function queuedRun(c: Pick<StateChange, "detail">): Omit<NewRun, "work_it
 
 // The merge gate.
 
-/** In the merge queue or at the forge's merge since its Merge was pressed (blocked on those checks, not on a person). */
-export function mergeQueued(it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason">): boolean {
-  return it.stage === "REVIEW" && it.blocked_on === "ci" && it.blocked_reason === MERGE_QUEUED;
-}
-
-/** Waiting for its merge: ready for a person's Merge (merge_pending), or that Merge taken by the controller (merge_queued). */
-export function awaitingMerge(it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason">): boolean {
-  return (it.stage === "REVIEW" && it.blocked_on === "human" && it.blocked_reason === "merge_pending") || mergeQueued(it);
-}
-
 /** Parked on its merge conflict for a person (REVIEW / human / merge_conflict_pending): its automatic resolve stopped. */
 export function conflictParked(it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason">): boolean {
   return it.stage === "REVIEW" && it.blocked_on === "human" && it.blocked_reason === MERGE_CONFLICT_PENDING;
@@ -394,9 +348,6 @@ export function mergeCheckAgain(it: WorkItem, changes: readonly StateChange[], a
   if (!mergeCheckStopped(it, changes)) return null;
   return { patch: { blocked_on: "human", blocked_reason: "merge_pending" }, actor, reason: MERGE_CHECK_AGAIN, detail: { loop_count: it.loop_count } };
 }
-
-/** `/help`'s line for `factory merge <id>` on an item mergeCheckStopped (src/core/commands.ts helpReply). */
-export const MERGE_CHECK_HELP_LINE = "- `factory merge <id>` **(now)**: The owner checks the merged result once more and it merges when the check passes; the loop count does not block it, and a failed check stops it here again.";
 
 /** The reason for `/retry` on an item mergeCheckStopped: no run failed, and `factory merge` is a choice. */
 export function mergeCheckRetryRefusal(id: string): string {

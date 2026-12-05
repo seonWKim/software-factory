@@ -1,6 +1,6 @@
-import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "../shared/policy.js";
-import { PHASE_HOLD, PHASES_OPEN } from "./split.js";
-import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "../shared/types.js";
+import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "./policy.js";
+import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING } from "./split-rule.js";
+import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "./types.js";
 
 /**
  * Where a work item stands (design 09-status-page, one rule for an item's phase): the one place that reads stage,
@@ -149,3 +149,58 @@ export const FAILED_PHASES: ReadonlySet<ItemPhase> = new Set<ItemPhase>(["too_la
 
 /** True for a closed item, merged or not. */
 export const isClosedPhase = (p: ItemPhase): p is "done" | "closed" => p === "done" || p === "closed";
+
+/** blocked_reason of a held occurrence's item; and the reason of the `/approve` that answers it. */
+export const SCHEDULE_CHECKPOINT = "schedule_checkpoint";
+
+/**
+ * A write an item waited for was given up by outbound (refused for good, RFC 0015 §7): a run's PR or push, or a
+ * split's phase filing. The item waits for a person (`blocked_on: human`), with the action and its last error in
+ * the transition's detail.
+ */
+export const DELIVERY_FAILED = "delivery_failed";
+
+/** A split whose phase filing outbound gave up: it waits for `/approve` again. */
+export const splitFilingFailed = (it: WorkItem) => it.stage === "READY" && it.blocked_on === "human" && it.blocked_reason === DELIVERY_FAILED && it.parent_id === null;
+
+/**
+ * A spec waiting for `/approve`, `/reject` or `/revise`; past the revision limit, only the first two apply. A split
+ * whose phase filing outbound gave up waits too: `/approve` again files the rest under new keys, none twice.
+ */
+export function awaitingSpec(it: WorkItem): boolean {
+  return it.stage === "READY" && (it.blocked_reason === "spec_pending" || it.blocked_reason === "max_revisions" || splitFilingFailed(it));
+}
+
+/** The state change detail key that names the app request a transition applied, so a second apply finds it. */
+export const APP_REQUEST = "app_request";
+
+/** blocked_reason of a local item whose Merge the controller took: its merge queue has it now. */
+export const MERGE_QUEUED = "merge_queued";
+
+/** The reason of the controller's entry of a dashboard Merge: merge_pending → merge_queued. */
+export const MERGE_REQUESTED = "merge_requested";
+
+/** blocked_reason of an item whose diff touches a floor above its tier (design §4). */
+export const FLOOR_TIER = "floor_tier";
+
+/**
+ * blocked_reason of an item whose next run's role holds all three Rule of Two facts while no person approved it (auto
+ * mode approved its spec, RFC 0015 §8): the run is held until a person's `/approve` (design 10-event-driven).
+ */
+export const RULE_OF_TWO = "rule_of_two";
+
+/** A split parent whose `/approve` claimed the filing and has not settled it yet. */
+export const splitFiling = (it: WorkItem): boolean => it.stage === "READY" && it.blocked_on === "upstream" && it.blocked_reason === SPLIT_FILING;
+
+/** A split parent whose phases are filed and not all closed as completed. */
+export const splitOpen = (it: WorkItem): boolean => it.stage === "READY" && it.blocked_on === "upstream" && it.blocked_reason === PHASES_OPEN;
+
+/** In the merge queue or at the forge's merge since its Merge was pressed (blocked on those checks, not on a person). */
+export function mergeQueued(it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason">): boolean {
+  return it.stage === "REVIEW" && it.blocked_on === "ci" && it.blocked_reason === MERGE_QUEUED;
+}
+
+/** Waiting for its merge: ready for a person's Merge (merge_pending), or that Merge taken by the controller (merge_queued). */
+export function awaitingMerge(it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason">): boolean {
+  return (it.stage === "REVIEW" && it.blocked_on === "human" && it.blocked_reason === "merge_pending") || mergeQueued(it);
+}

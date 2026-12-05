@@ -23,7 +23,7 @@
 // on an accepted suggestion stops with that reason and runs nothing.
 
 import { pathToFileURL } from "node:url";
-import { ConfigKeyError, suggestion } from "./config-keys.js";
+import { suggestion } from "./config-keys.js"; import { ConfigKeyError } from "./shared/config-errors.js";
 import { findDescriptorFiles } from "./state/index.js";
 import type {
   Contexts,

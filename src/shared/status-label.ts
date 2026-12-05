@@ -1,8 +1,10 @@
-import { type ItemPhase, type PhaseInput, phaseOf } from "./phase.js";
-import type { WorkStatus } from "../shared/work-status.js";
+// An item's status label (design 03-status-labels). Pure.
+
+import { phaseOf, type ItemPhase, type PhaseInput } from "./phase.js";
+import type { WorkStatus } from "./work-status.js";
 
 /** Each phase's status. A wait on another item (a dependency, a split's phases) or on outbound shows its stage. */
-const STATUS: Record<ItemPhase, WorkStatus> = {
+export const STATUS: Record<ItemPhase, WorkStatus> = {
   done: "done",
   closed: "rejected",
   spec_pending: "needs_approval",
@@ -38,7 +40,7 @@ const STATUS: Record<ItemPhase, WorkStatus> = {
   person_wait: "needs_human",
 };
 
-/** The item's status, from its phase (core/phase.ts). */
+/** The item's status, from its phase (shared/phase.ts). */
 export function statusOf(it: PhaseInput): WorkStatus {
   return STATUS[phaseOf(it)];
 }

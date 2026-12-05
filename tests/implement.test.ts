@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIZE_CAP_APPROVED } from "../src/core/size-cap.js";
+import { SIZE_CAP_APPROVED } from "../src/shared/size-caps.js";
 import type { SplitLimits } from "../src/shared/split-rule.js";
 import type { StateChange } from "../src/shared/types.js";
 import { PROJECT, config } from "./helpers/fakes/config.js";

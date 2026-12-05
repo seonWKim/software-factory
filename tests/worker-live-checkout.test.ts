@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { Write } from "../src/worker/tools/index.js";
 import { guardPolicy } from "../src/shared/tools/policy.js";
 import type { WorkerId } from "../src/shared/types.js";

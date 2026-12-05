@@ -1,11 +1,11 @@
-import type { CommandName } from "../shared/stores/command-specs.js";
+import type { CommandName } from "./stores/command-specs.js";
 
 /**
  * The one table of factory commands (issue #498; design 05-sources, "One command table"): every CLI command, with
  * its arguments, who may run it, what it prints, and the form it takes in a chat source (typed after a mention of
  * the bot in Slack). The CLI's usage and parsers, the SET_UP.md lists, the dashboard's command list and the chat
  * parser all read it, so adding an entry gives it to every front end; tests/command-table.test.ts fails when one
- * front end lacks an entry. The item commands' phases stay in src/core/command-specs.ts, their replies in src/core/commands.ts.
+ * front end lacks an entry. The item commands' phases stay in src/shared/command-specs.ts, their replies in src/core/commands.ts.
  */
 
 /** Who may run a command: anyone, anyone who may submit work, or the owner (the actions are the owner check's). */
@@ -382,3 +382,6 @@ export function chatCliArgv(c: Extract<ChatCommand, { kind: "command" }>, id: st
   const rest = c.entry.item ? [...(id !== null ? [id] : []), ...(c.text !== "" ? [c.text] : [])] : c.args;
   return { word: word!, args: [...sub, ...rest] };
 }
+
+/** `/help`'s line for `factory merge <id>` on an item mergeCheckStopped (src/core/commands.ts helpReply). */
+export const MERGE_CHECK_HELP_LINE = "- `factory merge <id>` **(now)**: The owner checks the merged result once more and it merges when the check passes; the loop count does not block it, and a failed check stops it here again.";

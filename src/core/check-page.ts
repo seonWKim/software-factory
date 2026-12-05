@@ -13,22 +13,16 @@
 //   already stored is a duplicate: skipped and counted. A snoozed suggestion is pending again after SNOOZE_MS.
 
 import type { FactoryStore, NewWorkItem } from "../interfaces/factory-store.js";
-import { cyrb53 } from "./hash.js";
+
 import { SYSTEM_ITEM } from "./improver.js";
 import { overCap } from "./schedule.js";
-import { ROUTINE_TRIGGERS, type RoutineTrigger, type Schedule, type ScheduleRun, type ScheduleStore } from "../shared/stores/schedule.js";
+import { ROUTINE_TRIGGERS, type Schedule, type ScheduleRun, type ScheduleStore } from "../shared/stores/schedule.js";
 import { cadenceProblem, nextDue } from "./schedule-cadence.js";
-import { type Cadence } from "../shared/stores/schedule-cadence.js";
-import { DAY_MS, spendTotals, utcDay } from "./spend.js";
-import { type Actor, type Run, type SourceRef, type Timestamp, type UserId, type WorkItem, outcomeCost } from "../shared/types.js";
-import type { Routine, RoutineEdit, RoutineFields, RoutineMarks, RoutinePatch, RoutineStore } from "../shared/stores/routines.js";
 
-/** How long a snoozed suggestion stays out of the pending list: 14 days. */
-export const SNOOZE_MS = 14 * DAY_MS;
-/** blocked_reason of a routine run held at its daily cap; and the reasons of the `/approve` and `/reject` that answer it. */
-export const ROUTINE_CAP = "routine_cap";
-export const ROUTINE_CAP_APPROVED = "routine_cap_approved";
-export const ROUTINE_CAP_REJECTED = "routine_cap_rejected";
+import { spendTotals, utcDay } from "./spend.js"; 
+import { type Actor, type Run, type SourceRef, type Timestamp, type UserId, type WorkItem } from "../shared/types.js";
+import type { Routine, RoutineEdit, RoutineFields, RoutineMarks, RoutinePatch, RoutineStore } from "../shared/stores/routines.js"; import { HOLD, ROUTINE_CAP, carrierSource, lastCost, local, routineRunKey } from "../shared/check-page.js";
+
 /** The actor of the routines' own writes. */
 export const ROUTINES: Actor = { kind: "system", id: "system:routines" };
 
@@ -170,12 +164,6 @@ export function afterSlot(r: Routine, now: Date): RoutineMarks {
 /** The known cost of the routine runs among `runs` that finished on the UTC `day`. */
 export const spentOn = (runs: readonly Run[], day: string): number => spendTotals(runs.filter((r) => r.kind === "routine" && r.finished_at?.slice(0, 10) === day)).cost_usd;
 
-/** The cost of the last finished routine run among `runs` (by finish time); 0 with none or with no stored cost. */
-export function lastCost(runs: readonly Run[]): number {
-  const last = runs.filter((r) => r.kind === "routine" && r.finished_at !== null).sort((a, b) => (a.finished_at! < b.finished_at! ? -1 : 1)).at(-1);
-  return last ? (outcomeCost(last.outcome) ?? 0) : 0;
-}
-
 /** The daily cap of `r` on `day`: its cap plus what `/approve` added that day; null for no cap. */
 export function dailyCap(r: Pick<Routine, "daily_cap_usd" | "cap_raise">, day: string): number | null {
   if (r.daily_cap_usd === null) return null;
@@ -185,28 +173,8 @@ export function dailyCap(r: Pick<Routine, "daily_cap_usd" | "cap_raise">, day: s
 /** Whether a run like the last one would take the day's spend past the day's cap. */
 export const overDailyCap = (cap: number | null, spent: number, last: number): boolean => cap !== null && spent + last > cap;
 
-/** Whether a finished run's cost is over its routine's per-run cap. */
-export const overRunCap = (r: Pick<Routine, "run_cap_usd">, cost: number | null): boolean => r.run_cap_usd !== null && cost !== null && cost > r.run_cap_usd;
-
-const local = (id: string): SourceRef => ({ type: "local", id, link: `local:${id}` });
-const CARRIER = "routine:";
-const HOLD = "routine-cap:";
-/** The local system item that carries a routine's runs. */
-export const carrierSource = (routine_id: string): SourceRef => local(`${CARRIER}${routine_id}`);
 /** The local item that holds `routine_id`'s run for `slot` at its daily cap. */
 export const holdSource = (routine_id: string, slot: string): SourceRef => local(`${HOLD}${routine_id}@${slot}`);
-/** The routine a carrier item carries; null for any other item. */
-export const routineOfCarrier = (it: Pick<WorkItem, "source">): string | null => (it.source.type === "local" && it.source.id.startsWith(CARRIER) ? it.source.id.slice(CARRIER.length) : null);
-
-/** The routine and slot a hold item holds; null for any other item. */
-export function routineOfHold(it: Pick<WorkItem, "source">): { routine_id: string; slot: string } | null {
-  if (it.source.type !== "local" || !it.source.id.startsWith(HOLD)) return null;
-  const rest = it.source.id.slice(HOLD.length), at = rest.lastIndexOf("@");
-  return at <= 0 ? null : { routine_id: rest.slice(0, at), slot: rest.slice(at + 1) };
-}
-
-/** The run key of `routine_id`'s run for `slot`: a second fire of one slot queues nothing. */
-export const routineRunKey = (routine_id: string, slot: string): string => `routine:${routine_id}:${slot}`;
 
 /** The carrier item of `r` in `project`, held as a system item so no stage ever moves it (as the improve runs' item). */
 export const carrierItem = (r: Routine, project: string): NewWorkItem => ({
@@ -317,21 +285,3 @@ export async function queueRoutineRun(store: RoutineRunStore, project: string, i
   return store.enqueueRun({ work_item_id: item.id, kind: "routine", idempotency_key: routineRunKey(id, slot), input: { routine: { instruction: r.instruction, url: r.url } } });
 }
 
-/** The slot of routine `routine_id`'s run keyed `key` (routineRunKey); null for another key. */
-export function slotOfRun(routine_id: string, key: string): Timestamp | null {
-  const prefix = routineRunKey(routine_id, "");
-  return key.startsWith(prefix) && key.length > prefix.length ? (key.slice(prefix.length) as Timestamp) : null;
-}
-
-/** A finding's fingerprint: its text lowercased, whitespace collapsed and end punctuation dropped, hashed. */
-export const fingerprint = (text: string): string => cyrb53(text.toLowerCase().replace(/\s+/g, " ").trim().replace(/[.!;:,]+$/, ""));
-
-/**
- * The finding texts of a routine run's stored answer (`data.routine`, src/worker/runs/routine/routine.run.ts): none
- * for `pass` or an answer that does not parse, and no empty text. Read here as well, since the worker imports no core/.
- */
-export function routineFindings(answer: unknown): string[] {
-  const o = typeof answer === "object" && answer !== null ? (answer as { verdict?: unknown; findings?: unknown }) : {};
-  if (o.verdict !== "bug" || !Array.isArray(o.findings)) return [];
-  return (o.findings as { text?: unknown }[]).flatMap((f) => (typeof f?.text === "string" && f.text.trim() !== "" ? [f.text.trim()] : []));
-}

@@ -1,4 +1,4 @@
-import { TRIAGE_SCHEMA, parseTriage } from "../../../shared/outputs.js"; import { pinTests } from "../../../core/triage-pins.js"; import { checkTestFiles } from "../../../shared/done-checks.js";
+import { TRIAGE_SCHEMA, parseTriage } from "../../../shared/outputs.js"; import { pinTests } from "../../triage-pins.js"; import { checkTestFiles } from "../../../shared/done-checks.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
 import type { SandboxHandle } from "../../../shared/sandbox.js";
 import { ownerAnswersFor } from "../../../shared/command-notes.js";

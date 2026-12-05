@@ -1,12 +1,9 @@
-import type { Floor } from "../shared/policy.js";
-import type { ProjectSettings } from "./settings.js";
-import type { Tier } from "../shared/types.js";
-
 // Pre-push diff gates (design §4): size limit and floor check on the files a branch really changes.
 // Pure: same input, same output. The worker runs git; these functions only read its output.
 
-/** Defaults for `max_diff_lines` and `max_diff_files` when factory.config.json leaves them out. */
-export const DIFF_LIMIT_DEFAULTS = { max_diff_lines: 1500, max_diff_files: 40 } as const;
+import type { Tier } from "./types.js";
+import type { ProjectSettings } from "./project-settings.js";
+import type { Floor } from "./policy.js";
 
 export interface DiffStat {
   /** Added plus deleted lines over all text files. A binary file adds zero. */
@@ -19,7 +16,7 @@ export interface DiffStat {
   generated: string[];
 }
 
-const ENTRY = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/;
+export const ENTRY = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/;
 
 /**
  * Parses `git diff --numstat -z`. Each entry is `<added>\t<deleted>\t<path>\0`, or, for a rename or copy,
@@ -76,6 +73,20 @@ export function sizeDetail(stat: Pick<DiffStat, "lines" | "files"> & Partial<Pic
   );
 }
 
+export interface FloorHit {
+  path: string;
+  /** The highest floor tier whose prefix the path is under. */
+  tier: Tier;
+}
+
+/** The tier a floor block needs: the highest tier among its hits. */
+export function requiredTier(hits: readonly FloorHit[]): Tier | null {
+  return hits.reduce<Tier | null>((max, h) => (max === null || h.tier > max ? h.tier : max), null);
+}
+
+/** Defaults for `max_diff_lines` and `max_diff_files` when factory.config.json leaves them out. */
+export const DIFF_LIMIT_DEFAULTS = { max_diff_lines: 1500, max_diff_files: 40 } as const;
+
 /** The git attribute that marks a file generated, read from the base commit's `.gitattributes`. */
 export const GENERATED_ATTR = "linguist-generated";
 
@@ -88,12 +99,6 @@ export function generatedFromCheckAttr(outZ: string): Set<string> {
   const out = new Set<string>();
   for (let i = 0; i + 2 < t.length; i += 3) if (t[i + 2] === "set" || t[i + 2] === "true") out.add(t[i]!);
   return out;
-}
-
-export interface FloorHit {
-  path: string;
-  /** The highest floor tier whose prefix the path is under. */
-  tier: Tier;
 }
 
 /**
@@ -109,9 +114,4 @@ export function floorHits(paths: readonly string[], floors: readonly Floor[], it
     if (need !== null && need > itemTier) hits.push({ path, tier: need });
   }
   return hits;
-}
-
-/** The tier a floor block needs: the highest tier among its hits. */
-export function requiredTier(hits: readonly FloorHit[]): Tier | null {
-  return hits.reduce<Tier | null>((max, h) => (max === null || h.tier > max ? h.tier : max), null);
 }

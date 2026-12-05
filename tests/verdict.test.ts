@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
-import { parseVerdict, verdictRefusal } from "../src/core/verdict.js";
+import { parseVerdict, verdictRefusal } from "../src/shared/verdict.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { AuthAction, Principal } from "../src/shared/auth-provider.js";
