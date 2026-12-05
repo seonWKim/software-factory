@@ -10,7 +10,7 @@ export { NO_SCORER, type Grade, type GradeSubject, type Scorer, improvePrompts, 
 export { type SkillImproveResult, improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
 export { IMPROVER_DEFAULTS, dailyTriggerOn, fileProposals, parseProposalVerdict, proposeChanges, proposesIn } from "./proposals.js";
 export { type GoldenEvidence, type Proposal } from "../shared/stores/proposals.js"; // entity proposals
-import { cyrb53 } from "./hash.js";
+import { cyrb53 } from "../shared/hash.js";
 import { PUSHBACK, flakyTests, groupFailures, pushbacksIn, reviewable } from "./failure-groups.js";
 import { type MergeGit, hotspotBody, hotspotSince, hotspotsIn, isHotspot, ofProject } from "./hotspots.js";
 import { readAskRows } from "./owner-asks.js";

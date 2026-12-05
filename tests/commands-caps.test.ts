@@ -15,7 +15,7 @@ import { runKindLabel } from "../src/controller/units/run-results/run-kind-label
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
-import { ROUTINE_CAP, addRoutine, carrierSource, holdSource, queueRoutineRun } from "../src/core/check-page.js";
+import { addRoutine, holdSource, queueRoutineRun } from "../src/core/check-page.js"; import { ROUTINE_CAP, carrierSource } from "../src/shared/check-page.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";

@@ -3,7 +3,7 @@
 // comparison. Any read that shows figures over a chosen period takes the same query fields through parseTimeRange,
 // so the dashboard's range control works for each. Pure: the caller gives `now`.
 
-import { DAY_MS } from "./spend.js";
+import { DAY_MS } from "../shared/time.js";
 
 const HOUR_MS = 3_600_000;
 /** The longest range a read takes. */

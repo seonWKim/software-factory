@@ -8,7 +8,7 @@
 
 import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
 import { ownerAsks } from "./owner-asks.js";
-import { DAY_MS, SPEND_KINDS, dayStart, weekStart } from "./spend.js";
+import { SPEND_KINDS, dayStart, weekStart } from "./spend.js"; import { DAY_MS } from "../shared/time.js";
 import { type TimeRange, previousRange } from "./time-range.js";
 import { type Run, type StateChange, type Timestamp, type WorkItem, type WorkItemId, outcomeCost, runTokenCount } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

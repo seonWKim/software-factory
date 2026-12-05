@@ -19,7 +19,7 @@ import type { ChatFailure } from "./chat-agent.js";
 import { groupFailures, normalizeDetail, patternKey, sleptRuns } from "./improver.js";
 import type { Logger } from "./log.js";
 import { AGENT_STALLED, INTERACTIVE, MODEL_STALL, SESSION_ABANDONED } from "../shared/policy.js";
-import { COORDINATOR_LIMIT_KEY, DAY_MS, coordinatorLimitKey, dayStart, spendTotals, usd, utcDay, weekStart } from "./spend.js";
+import { COORDINATOR_LIMIT_KEY, coordinatorLimitKey, dayStart, spendTotals, usd, utcDay, weekStart } from "./spend.js"; import { DAY_MS } from "../shared/time.js";
 import { type FailureGroup, type FiledPattern, RECURRING_FAILURE, type Run, type RunId, type RunKind, type RunOutcome, type SourceRef, type StateChange, type Timestamp, type WorkItem, type WorkItemId, runTokenCount } from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";

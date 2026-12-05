@@ -78,14 +78,14 @@ force.
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
   `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log (`component-imports-legacy`), 2026-12-05: 299 → 126 by moving what components import from legacy files:
+  - Log (`component-imports-legacy`), 2026-12-05: 299 → 125 by moving what components import from legacy files:
     `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
     bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
-    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`.
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
     `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
     controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
     Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
-    `core/log` and the components' setting parsers), test selection. Owner decision: composition root (`compose`,
+    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
     `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the

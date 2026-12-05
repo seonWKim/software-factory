@@ -2,7 +2,7 @@ import type { StatsConfig } from "../shared/config-types.js";
 import { type OwnerFigures, ownerFigures } from "./efficiency.js";
 import { isHotspot } from "./hotspots.js";
 import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
-import { DAY_MS } from "./spend.js";
+import { DAY_MS } from "../shared/time.js";
 import type { SourceRef, Tier, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { TierRuleResult } from "../shared/policy.js";

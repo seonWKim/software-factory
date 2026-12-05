@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SNOOZE_MS, type RoutineInput, addRoutine, afterSlot, carrierSource, dailyCap, dueSlot, fingerprint, firstDue, overDailyCap, overRunCap, queueRoutineRun, routineFindings, routineProblem } from "../src/core/check-page.js";
+import { type RoutineInput, addRoutine, afterSlot, dailyCap, dueSlot, firstDue, overDailyCap, queueRoutineRun, routineProblem } from "../src/core/check-page.js"; import { SNOOZE_MS, carrierSource, fingerprint, overRunCap, routineFindings } from "../src/shared/check-page.js";
 import { type Routine } from "../src/shared/stores/routines.js";
 import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
