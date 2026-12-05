@@ -208,7 +208,7 @@ export async function tokenExpiryCheck(
 }
 
 /** The one line that names the config file in use: `--config` / FACTORY_CONFIG, or the checked-in file. */
-export function configFileCheck(loaded: Pick<Loaded, "configFile" | "externalConfig">): Check {
+function configFileCheck(loaded: Pick<Loaded, "configFile" | "externalConfig">): Check {
   const external = loaded.externalConfig !== null;
   return { ok: true, msg: `config file: ${loaded.configFile} (${external ? "--config / FACTORY_CONFIG" : "checked-in"})`, plain: external ? "Config file: the one --config or FACTORY_CONFIG names" : "Config file: the repository's own" };
 }
@@ -489,7 +489,7 @@ export function keysOf(text: string): string[] {
 }
 
 /** Appends `KEY=` for each key the file lacks. Existing lines and values are untouched; nothing is printed. */
-export async function addMissingKeys(file: string, keys: readonly string[]): Promise<string[]> {
+async function addMissingKeys(file: string, keys: readonly string[]): Promise<string[]> {
   const current = await readFile(file, "utf8");
   const have = new Set(keysOf(current));
   const missing = keys.filter((k) => !have.has(k));
@@ -522,7 +522,7 @@ export { connectHooks }; export { restoreOverrides, teardownSaveDir } from "./te
 export const CONNECT_COMMANDS = connectHooks(REGISTRY).map((h) => ({ kind: h.kind, name: h.name, command: h.hook.command, configKey: REGISTRY[h.kind].configKey }));
 
 /** One connect or disconnect of calendar plugin `name`: `factory setup calendar <command>`, or the dashboard's Calendar section. */
-export interface CalendarConnectRun {
+interface CalendarConnectRun {
   loaded: Loaded;
   store: FactoryStore; // where the live `calendar` setting and the one sync write
   actor: string; // who connects, as an ID: the setting's audit row

@@ -42,7 +42,7 @@ export interface GitBasePushSpec {
  */
 export type GitBasePushResult = { readonly pushed: string } | { readonly conflicts: readonly string[]; readonly remote?: string };
 
-export interface GitAppendSpec {
+interface GitAppendSpec {
   readonly base_ref: string;
   /** The file, relative to the repo root. */
   readonly path: string;
@@ -56,13 +56,13 @@ export interface GitAppendSpec {
 }
 
 /** `appended`: the base holds the lines at `sha`. `already`: the file held every line, nothing moved. */
-export type GitAppendResult = { readonly appended: number; readonly sha: string } | { readonly already: true };
+type GitAppendResult = { readonly appended: number; readonly sha: string } | { readonly already: true };
 
 /**
  * `pulled`: the local base moved to the remote one, `sha`. `current`: it already contains the remote base. `diverged`:
  * both have commits the other has not; nothing moved, and the pending base push merges them.
  */
-export type GitBasePullResult = { readonly pulled: string } | { readonly current: string } | { readonly diverged: string };
+type GitBasePullResult = { readonly pulled: string } | { readonly current: string } | { readonly diverged: string };
 
 /** The factory repo's git writes, as the `local` target makes them. */
 export interface LocalGit {

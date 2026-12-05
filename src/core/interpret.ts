@@ -38,7 +38,7 @@ const UNSURE_TEXT = "I can't tell whether you want this as a work item or were o
 const PROPOSABLE: readonly CommandName[] = ["approve", "reject", "revise", "retry", "resolve", "budget"];
 
 /** An open item as the interpreter sees it. Only `id`, `number`, `title` and the state label reach the model. */
-export interface OpenItem {
+interface OpenItem {
   id: WorkItemId;
   /** The forge issue number; null for a local item or a chat thread. */
   number: number | null;
@@ -64,7 +64,7 @@ export interface Proposal {
  * `none`: no usable answer (a failed call, malformed output, a request with no text, or entries that all fail the
  * checks).
  */
-export type Interpretation =
+type Interpretation =
   | { kind: "commands"; proposals: Proposal[] }
   | { kind: "show"; items: OpenItem[] }
   | { kind: "question"; readings: Proposal[] }
@@ -107,7 +107,7 @@ const OUTPUT_SCHEMA = {
  * Where a message was posted: on an open item (a reply in its thread, with the item's block reason, e.g.
  * `spec_pending`, or null), or top-level, on no item yet.
  */
-export type MessageAt = { item: OpenItem; blocked_reason: string | null } | "top_level";
+type MessageAt = { item: OpenItem; blocked_reason: string | null } | "top_level";
 
 /** The words that tell the model a message is top-level. */
 export const TOP_LEVEL_FACT = "The message was posted as a new top-level message, on no item.";

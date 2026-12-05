@@ -1,19 +1,19 @@
 // Per-merge evaluation (design 06-measurement): one stored row per merge, written once by the merge's own
 // transition, and what happened after it, read from the store only (state changes and verdicts). Pure.
 
-import type { Tier, Timestamp, VerdictKind, WorkItemId } from "../shared/types.js";
+import type { VerdictKind } from "../shared/types.js";
 import { VERDICT_KINDS } from "../shared/verdict.js";
 import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
 
 /** Every verdict kind: the ones a person writes, and `reverted` (implicit only). */
-export const ALL_VERDICT_KINDS: readonly VerdictKind[] = [...VERDICT_KINDS, "reverted"];
+const ALL_VERDICT_KINDS: readonly VerdictKind[] = [...VERDICT_KINDS, "reverted"];
 
 export function noVerdicts(): Record<VerdictKind, number> {
   return { accept: 0, changes: 0, reject: 0, reverted: 0 };
 }
 
 /** The digest of a set of merges: counts of merges, of reverted and fixed-forward ones, verdicts and tokens. */
-export interface MergeDigest {
+interface MergeDigest {
   readonly merged: number;
   /** Merges with at least one `reverted` state change. */
   readonly reverted: number;

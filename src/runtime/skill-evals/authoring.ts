@@ -10,7 +10,7 @@ import { parseCaseChecks } from "./checks.js";
 import { type CaseVerdict, type SkillEvalEngineDeps, judgeCase } from "./engine.js";
 import type { ImportedCases, SkillEvalImportRequest, SkillEvalImportStore } from "./import.js";
 
-export interface AuthoredSuite { id: string; skill_ref: string; title: string }
+interface AuthoredSuite { id: string; skill_ref: string; title: string }
 export interface AuthoredCase { id: string; suite_id: string; input: unknown; expected: unknown }
 
 /** The SkillEvalStore calls authoring makes. */
@@ -96,10 +96,10 @@ export interface TriedCase {
 }
 
 /** A case as `case from-run` copies it: its seed and MCP servers, and the split the copy gets. */
-export interface CopiedCase extends AuthoredCase { seed?: string | null; mcp?: readonly string[] | null; split?: "dev" | "held-out" }
+interface CopiedCase extends AuthoredCase { seed?: string | null; mcp?: readonly string[] | null; split?: "dev" | "held-out" }
 
 /** The SkillEvalStore calls `caseFromRun` makes. */
-export interface SkillEvalFromRunStore {
+interface SkillEvalFromRunStore {
   listSkillEvalReplays(run_id: string): Promise<readonly { case_id: string; verdict: string }[]>;
   getSkillEvalCase(id: string): Promise<CopiedCase | null>;
   addSkillEvalCase(c: CopiedCase): Promise<AuthoredCase>;

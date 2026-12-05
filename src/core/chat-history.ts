@@ -14,7 +14,7 @@ export const CHAT_HISTORY_BUDGET_TOKENS = 24_000;
 /** An old tool result longer than this many characters is cut to it before any turn is dropped. */
 export const CHAT_TOOL_RESULT_MAX_CHARS = 2_000;
 /** The summary's max_tokens: room for it is kept in the budget. */
-export const CHAT_SUMMARY_MAX_TOKENS = 256;
+const CHAT_SUMMARY_MAX_TOKENS = 256;
 export const CHAT_SUMMARY_PREFIX = "Summary of earlier messages left out of this call: ";
 const SUMMARY_SYSTEM = [
   "Summarize this earlier part of a chat in at most five short lines: what the owner asked, what was found, what was decided.",
@@ -28,7 +28,7 @@ export function estimateTokens(messages: readonly LLMMessage[]): number {
   return Math.ceil(chars / 4);
 }
 
-export interface WindowedHistory {
+interface WindowedHistory {
   messages: LLMMessage[];
   /** The summary call's usage, when one was made: the turn's spend adds it. */
   usage?: LLMResponse["usage"];

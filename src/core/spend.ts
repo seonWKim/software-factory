@@ -26,7 +26,7 @@ export interface SpendTotals {
 }
 
 /** One of a day's most costly items: its known cost that day. */
-export interface SpendDayItem { work_item_id: WorkItemId; cost_usd: number }
+interface SpendDayItem { work_item_id: WorkItemId; cost_usd: number }
 export interface SpendDay extends SpendTotals {
   day: string;
   /** The day's items with a known cost, most first (then by ID), at most SPEND_DAY_TOP; unknown-cost runs add nothing. */
@@ -53,7 +53,7 @@ export interface Spend {
 export type ChatSpend = Parameters<FactoryStore["recordChatSpend"]>[0];
 
 /** Totals over chat turns: the known cost, the tokens, the turns, and the turns with no known cost. */
-export interface ChatSpendTotals { cost_usd: number; tokens: number; turns: number; unknown: number }
+interface ChatSpendTotals { cost_usd: number; tokens: number; turns: number; unknown: number }
 
 /** The totals of these chat turns; a turn with no known cost is counted apart, never as 0. */
 export function chatSpendTotals(turns: readonly ChatSpend[]): ChatSpendTotals {
@@ -99,7 +99,7 @@ const byCostThenId = (a: { cost_usd: number; work_item_id: WorkItemId }, b: { co
   b.cost_usd - a.cost_usd || (a.work_item_id < b.work_item_id ? -1 : 1);
 
 /** Spend of `runs`, chat `turns` and coordinator `cycles` over the UTC days `from` to `to` (both inclusive, YYYY-MM-DD), by day and by item. */
-export function summarizeSpend(runs: readonly Run[], from: string, to: string, turns: readonly ChatSpend[], cycles: readonly ChatSpend[]): Spend {
+function summarizeSpend(runs: readonly Run[], from: string, to: string, turns: readonly ChatSpend[], cycles: readonly ChatSpend[]): Spend {
   const days = new Map<string, SpendDay>();
   for (let ms = Date.parse(`${from}T00:00:00.000Z`); ms <= Date.parse(`${to}T00:00:00.000Z`); ms += DAY_MS) {
     days.set(utcDay(ms), { day: utcDay(ms), ...zero(), top: [] });

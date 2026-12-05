@@ -65,7 +65,7 @@ const JUDGE_MAX_TOKENS = 800;
 const CHECK_TOKENS = 200;
 
 /** The judge's output schema: a score and a reason, nothing more. */
-export const GRADE_SCHEMA: Record<string, unknown> = {
+const GRADE_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["score", "reason"],
@@ -76,7 +76,7 @@ export const GRADE_SCHEMA: Record<string, unknown> = {
 };
 
 /** A judge's answer checked against GRADE_SCHEMA; null when it does not fit. */
-export function parseGrade(v: unknown): { score: number; reason: string } | null {
+function parseGrade(v: unknown): { score: number; reason: string } | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   if (Object.keys(o).some((k) => k !== "score" && k !== "reason")) return null;
@@ -86,7 +86,7 @@ export function parseGrade(v: unknown): { score: number; reason: string } | null
 }
 
 /** One judge call: its class, system prompt, untrusted user text, output schema and bound. */
-export interface JudgeCall {
+interface JudgeCall {
   model_class: ModelClass;
   system: string;
   content: string;
@@ -142,17 +142,17 @@ export interface CheckAnswer {
 }
 
 /** What the skill judge reads: the case's input, the replay's output, and the rubric's checks in order. */
-export interface SkillJudgeSubject {
+interface SkillJudgeSubject {
   input: string;
   output: string;
   checks: readonly string[];
 }
 
 /** The skill judge: one answer per check, in order; null when the call fails or the answer does not fit. */
-export type SkillJudge = (s: SkillJudgeSubject, signal: AbortSignal) => Promise<CheckAnswer[] | null>;
+type SkillJudge = (s: SkillJudgeSubject, signal: AbortSignal) => Promise<CheckAnswer[] | null>;
 
 /** The skill judge's output schema: one `yes` or `no` answer with a short reason per check. */
-export const CHECK_ANSWERS_SCHEMA: Record<string, unknown> = {
+const CHECK_ANSWERS_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["answers"],
@@ -211,7 +211,7 @@ export interface RubricAnswer {
 }
 
 /** The rubric judge's output schema: per criterion a reason, then an integer score from 1 to 5. */
-export const RUBRIC_ANSWERS_SCHEMA: Record<string, unknown> = {
+const RUBRIC_ANSWERS_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["answers"],
@@ -238,7 +238,7 @@ export function parseRubricAnswers(v: unknown, count: number): RubricAnswer[] | 
 }
 
 /** The pairwise judge's output schema: a reason, then `yes` or `no`. */
-export const PAIRWISE_SCHEMA: Record<string, unknown> = {
+const PAIRWISE_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["reason", "answer"],
@@ -259,13 +259,13 @@ export function skillJudge(llm: LLMProvider, system: string, producer: ModelClas
 }
 
 /** One rubric criterion with its anchor sentence per level "1" to "5". */
-export interface SkillRubricCriterion {
+interface SkillRubricCriterion {
   criterion: string;
   anchors: Record<"1" | "2" | "3" | "4" | "5", string>;
 }
 
 /** The rubric judge: one score per criterion, in order; null when the call fails or the answer does not fit. */
-export type SkillRubricJudge = (s: { input: string; output: string; criteria: readonly SkillRubricCriterion[] }, signal: AbortSignal) => Promise<RubricAnswer[] | null>;
+type SkillRubricJudge = (s: { input: string; output: string; criteria: readonly SkillRubricCriterion[] }, signal: AbortSignal) => Promise<RubricAnswer[] | null>;
 
 /**
  * The rubric judge over an LLMProvider, with prompts/skill-judge.md as `system`: one judgeCompletion per replay for all
@@ -281,7 +281,7 @@ export function skillRubricJudge(llm: LLMProvider, system: string, producer: Mod
 }
 
 /** What the pairwise judge reads: the input, the criterion, answers A and B in that order, and which one it is asked about. */
-export interface SkillPairwiseSubject {
+interface SkillPairwiseSubject {
   input: string;
   criterion: string;
   a: string;
@@ -290,7 +290,7 @@ export interface SkillPairwiseSubject {
 }
 
 /** The pairwise judge: whether the candidate answer beats the other; null when the call fails or the answer does not fit. */
-export type SkillPairwiseJudge = (s: SkillPairwiseSubject, signal: AbortSignal) => Promise<CheckAnswer | null>;
+type SkillPairwiseJudge = (s: SkillPairwiseSubject, signal: AbortSignal) => Promise<CheckAnswer | null>;
 
 /**
  * The pairwise judge over an LLMProvider, with prompts/skill-judge-pairwise.md as `system`: one judgeCompletion per

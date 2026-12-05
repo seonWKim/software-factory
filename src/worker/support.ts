@@ -15,7 +15,7 @@ export { type LocalRoute, type PrText, TRUSTED_GIT_ENV, type WorkerDeps, baseRef
 export { TRUSTED_GIT_KEYS, untrustedGitConfig } from "../shared/git-trust.js";
 
 /** At most one write of a run's last model output time per this many ms, and per a tenth of stall_ms (design 05-restarts). */
-export const OUTPUT_RECORD_MS = 30_000;
+const OUTPUT_RECORD_MS = 30_000;
 
 /**
  * The runner's `on_output` for one agent step (design 05-restarts): stores the run's last model output time through

@@ -1,6 +1,4 @@
-import type { NewNotice } from "../shared/stores/notifications.js";
-import type { Project, ProjectStore } from "../shared/stores/projects.js";
-import type { Timestamp, UserId, WorkItemId } from "../shared/types.js";
+import type { Timestamp } from "../shared/types.js";
 import type { DoneWindow, DueDay, Recurrence, Task, TaskEdit, TaskTime } from "../shared/stores/tasks.js";
 
 /**
@@ -100,7 +98,7 @@ export function taskLine(t: Task, projects?: readonly string[]): string {
 }
 
 /** The longest duration a task takes: one day. */
-export const MAX_DURATION_MINUTES = 24 * 60;
+const MAX_DURATION_MINUTES = 24 * 60;
 
 /** Why `n` is not a duration in minutes (a whole number from 1 to MAX_DURATION_MINUTES), or null. */
 export function durationError(n: unknown): string | null {
@@ -129,10 +127,10 @@ export function reminderDue(t: Task, now: Date): t is Task & TaskTime {
 }
 
 /** How many days after today the Upcoming view runs to; it starts today. */
-export const UPCOMING_DAYS = 7;
+const UPCOMING_DAYS = 7;
 
 /** A stored calendar event as the views take it (the calendar component's read, design 02-tasks). Times are ISO instants. */
-export interface CalendarEventInput {
+interface CalendarEventInput {
   source: string;
   id: string;
   title: string;
@@ -142,7 +140,7 @@ export interface CalendarEventInput {
 }
 
 /** An event placed on one day beside the tasks. `time`: local `HH:MM` it starts that day ("00:00" when it began on an earlier day); null all day. */
-export interface DayEvent extends CalendarEventInput {
+interface DayEvent extends CalendarEventInput {
   kind: "event";
   time: string | null;
 }
@@ -150,9 +148,9 @@ export interface DayEvent extends CalendarEventInput {
 /** One entry of a day: a task, or an event (`kind: "event"`). */
 export type DayEntry = Task | DayEvent;
 
-export const isEvent = (e: DayEntry): e is DayEvent => "kind" in e && e.kind === "event";
+const isEvent = (e: DayEntry): e is DayEvent => "kind" in e && e.kind === "event";
 
-export interface TaskDay {
+interface TaskDay {
   date: string;
   /** The day's tasks and events, in the order dayEntries gives. */
   tasks: DayEntry[];
@@ -168,7 +166,7 @@ export interface TaskDay {
  * shows the days after today). Projects: every task, undated included, by its
  * list label (unlabelled last), each by due date (undated last): the Tasks page's All view.
  */
-export interface TaskViews {
+interface TaskViews {
   today_date: string;
   today: { overdue: Task[]; due: DayEntry[] };
   upcoming: TaskDay[];

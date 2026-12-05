@@ -24,15 +24,15 @@ import { closingAnswer, closingNote } from "../shared/spec-comment.js";
 import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen, waitsOnGoal } from "../shared/phase.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
-export type Transition = Omit<TransitionInput, "id" | "expected_version">;
+type Transition = Omit<TransitionInput, "id" | "expected_version">;
 /** A refusal, in the words the controller replies with. */
 export type Refused = { refuse: string };
 /** A check's answer: the transition, a refusal, or null (nothing to do: the same command was answered already). */
 export type Checked = Transition | Refused | null;
 /** What a `+paths` adds to a transition (issue #280): the widened allowed_paths and a raised tier, and the added paths. */
-export type Widened = { patch: Pick<WorkItemPatch, "allowed_paths" | "tier">; detail: StateChangeDetail };
+type Widened = { patch: Pick<WorkItemPatch, "allowed_paths" | "tier">; detail: StateChangeDetail };
 /** The store reads the checks make. */
-export type ItemReads = Pick<FactoryStore, "listRuns" | "listStateChanges">;
+type ItemReads = Pick<FactoryStore, "listRuns" | "listStateChanges">;
 
 /**
  * The detail key of a request-time approval's run, as JSON (kind, key, input, not_before): the request path records
@@ -113,7 +113,7 @@ export async function commandNote(
 }
 
 /** What the approve gate reads of one decision's answer: the answer given (else the default) and whether it is the default. */
-export interface GateAnswer {
+interface GateAnswer {
   answer: string | null;
   accepted_default: boolean;
 }
@@ -125,7 +125,7 @@ export interface NoteAnswers<A extends GateAnswer> {
 }
 
 /** What an `/approve` carries into the approve gate. */
-export interface ApproveArgs<A extends GateAnswer> {
+interface ApproveArgs<A extends GateAnswer> {
   actor: Actor;
   note: string | null;
   paths: readonly string[];
@@ -137,7 +137,7 @@ export interface ApproveArgs<A extends GateAnswer> {
 }
 
 /** The approve gate's answer: a check's, or a split spec whose filing the controller claims (`approveSplit`). */
-export type ApproveChecked = Checked | { split: TriagePhase[]; note: string | null; tag: StateChangeDetail | null };
+type ApproveChecked = Checked | { split: TriagePhase[]; note: string | null; tag: StateChangeDetail | null };
 
 /** The latest claim of a split's filing (its `comment_id` names the approval that claimed it). */
 export async function splitClaim(r: ItemReads, it: WorkItem): Promise<StateChange | null> {
@@ -204,7 +204,7 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
 }
 
 /** A non-default answer's option paths outside the allowed paths: the decision's number and those paths. */
-export type UncoveredOption = { n: number; paths: string[] };
+type UncoveredOption = { n: number; paths: string[] };
 
 /**
  * The extra paths of each non-default answer's option (design 04-spec-gate-commands, 2026-11-21) that `allowed` does
@@ -361,7 +361,7 @@ export function mergeRoute(it: Pick<WorkItem, "source" | "change_ref">): "local"
 }
 
 /** How a refusal names a change by its ref: the forge's form (core writes no ref form of its own: tests/change-ref-forms). */
-export type ChangeName = (change_ref: string) => string;
+type ChangeName = (change_ref: string) => string;
 
 /**
  * Why the local merge does not apply to `it` (`canMerge`: a sandbox that merges locally), or null. A local item parked
@@ -438,7 +438,7 @@ export function mergeReturned(it: WorkItem, refusal: string, actor: Actor): Tran
 // The request path.
 
 /** What the request path needs: the store, the egress scanner, the owner check and the merge facts of this process. */
-export interface RequestDeps<A extends GateAnswer> {
+interface RequestDeps<A extends GateAnswer> {
   store: Pick<FactoryStore, "getWorkItem" | "listRuns" | "listStateChanges" | "transition" | "markAppCommandRequest" | "listAppCommandRequestsForItem">;
   scanner: EgressScanner;
   /** The owner check of the request's actor: approve_spec for Approve, approve_merge for Merge. */
@@ -456,7 +456,7 @@ export interface RequestDeps<A extends GateAnswer> {
  * `refused` (the controller's words), or `queued` (left to the controller: a Merge that passed its gate, a split's
  * filing, a coordination hold).
  */
-export type RequestOutcome =
+type RequestOutcome =
   | { outcome: "applied" | "already_done" | "queued"; item: WorkItem; label: string | null }
   | { outcome: "refused"; item: WorkItem; label: null; refusal: string };
 

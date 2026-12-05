@@ -41,7 +41,7 @@ interface ScreenshotFinding {
 }
 
 /** One page the change touches, the section of it the change touches, and whether that section appeared in a capture. */
-export interface ChangedPageResult {
+interface ChangedPageResult {
   readonly page: string;
   readonly section: string;
   readonly shown: boolean;

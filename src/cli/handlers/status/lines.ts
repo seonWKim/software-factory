@@ -2,7 +2,7 @@
 import { reasonWords } from "./reason-words.js";
 
 /** What a line reads of one row of the dashboard's list (`ListRow` in ui/list.ts). */
-export interface StatusRow {
+interface StatusRow {
   item: { id: string; title: string | null; blocked_reason: string | null };
   label: string;
   /** Why the item waits: a reason code and the values its sentence names (ui/why.ts). */
@@ -10,7 +10,7 @@ export interface StatusRow {
 }
 
 /** What the owner line reads: the dashboard's Needs-you count (needsYouCount) and the text of each system action (systemActions). */
-export interface OwnerInput {
+interface OwnerInput {
   count: number;
   actions: readonly string[];
 }
@@ -35,7 +35,7 @@ export function statusLines(rows: readonly StatusRow[], owner: OwnerInput): stri
 }
 
 /** What a trail line reads of one state change (`StateChange` in shared/types). */
-export interface TrailChange {
+interface TrailChange {
   at: string;
   reason: string;
   changes: { stage?: { from: unknown; to: unknown } };

@@ -4,14 +4,14 @@
 import { RESTRICTION_KEYS, type Action, type ResourceRef, type RestrictionKey, type Restrictions } from "./types.js";
 
 /** A path pattern is `**`, `dir/**`, or one exact relative path; never absolute, never with `..` or empty parts. */
-export function validPathPattern(p: string): boolean {
+function validPathPattern(p: string): boolean {
   if (p === "**") return true;
   const body = p.endsWith("/**") ? p.slice(0, -3) : p;
   return body !== "" && !body.startsWith("/") && body.split("/").every((s) => s !== "" && s !== "." && s !== ".." && s !== "**");
 }
 
 /** Whether pattern `p` covers path or pattern `x` (both valid). */
-export function pathCovers(p: string, x: string): boolean {
+function pathCovers(p: string, x: string): boolean {
   if (p === "**") return true;
   if (x === "**") return false;
   if (!p.endsWith("/**")) return p === x;

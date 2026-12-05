@@ -112,7 +112,7 @@ export function goldenConfig(raw: unknown): { replays: number; regression_margin
 }
 
 /** The paths a `repo.ui_check` without `paths` watches: the dashboard's sources. */
-export const UI_CHECK_DEFAULT_PATHS: readonly string[] = ["web/", "src/ui/"];
+const UI_CHECK_DEFAULT_PATHS: readonly string[] = ["web/", "src/ui/"];
 
 /**
  * `repo.ui_check` (design §4, UI check at merge): absent → nothing (off). Otherwise an object with `command`, a gate
@@ -160,7 +160,7 @@ export function readOnlyOverlaps(
 }
 
 /** What a read-only folder list is checked with: the HOME expansion of a configured path, and the denied paths. */
-export interface ReadOnlyContext {
+interface ReadOnlyContext {
   expand: (path: string) => string;
   deny_paths: readonly string[];
 }

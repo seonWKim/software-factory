@@ -133,7 +133,7 @@ void _allTopLevelListed;
  * Top-level keys no longer read (design 08-permissions, One owner): the owner check replaced the auth plugin choice
  * (`auth`) and the grants (`permissions`). A config that still has one loads, with one warning (removedKeysWarning).
  */
-export const REMOVED_TOP_LEVEL_KEYS = ["auth", "permissions"] as const;
+const REMOVED_TOP_LEVEL_KEYS = ["auth", "permissions"] as const;
 
 /** The one warning for the removed keys a parsed config still has, naming each; null when it has none. */
 export function removedKeysWarning(raw: unknown): string | null {
@@ -149,22 +149,22 @@ export const STORE_KEYS: Readonly<Record<string, readonly string[]>> = {
   sqlite: ["type"],
 };
 
-export const REPO_KEYS = ["owner", "name", "path", "base_branch", "install_command", "install_commands", "test_command", "check_commands", "ui_check", "check_tz", "restart_command", "health_command", "test_selection", "full_suite_every_merges", "full_suite_max_wait_minutes"] as const satisfies readonly (keyof FileConfig["repo"])[];
-export const DIALS_KEYS = ["spec_gate_min_tier", "auto_merge_max_tier"] as const satisfies readonly (keyof FileConfig["dials"])[];
-export const FLOOR_KEYS = ["prefix", "tier"] as const satisfies readonly (keyof NonNullable<FileConfig["floors"]>[number])[];
-export const MODELS_KEYS = ["cheap", "standard", "strong"] as const satisfies readonly (keyof FileConfig["models"])[];
-export const AGENT_GIT_IDENTITY_KEYS = ["name", "email"] as const satisfies readonly (keyof FileConfig["agent_git_identity"])[];
-export const UI_KEYS = ["port", "user_id"] as const satisfies readonly (keyof NonNullable<FileConfig["ui"]>)[];
-export const UPDATER_KEYS = ["auto_migrate", "code_update_interval_ms"] as const satisfies readonly (keyof NonNullable<FileConfig["updater"]>)[];
-export const GITHUB_KEYS = ["min_remaining", "budget_share", "history_since"] as const satisfies readonly (keyof NonNullable<FileConfig["github"]>)[];
-export const STATS_KEYS = ["weights", "min_sample"] as const satisfies readonly (keyof NonNullable<FileConfig["stats"]>)[];
-export const RETENTION_KEYS = ["outbox_days", "commands_days", "records_days", "raw_records_days"] as const satisfies readonly (keyof NonNullable<FileConfig["retention"]>)[];
-export const GOLDEN_KEYS = ["replays", "regression_margin"] as const;
-export const ACTIVITY_KEYS = ["retention_days", "skip_hosts", "allow_hosts"] as const satisfies readonly (keyof NonNullable<FileConfig["activity"]>)[];
-export const PACKS_KEYS = ["order", "org", "auto_approve_read_only"] as const satisfies readonly (keyof NonNullable<FileConfig["packs"]>)[];
+const REPO_KEYS = ["owner", "name", "path", "base_branch", "install_command", "install_commands", "test_command", "check_commands", "ui_check", "check_tz", "restart_command", "health_command", "test_selection", "full_suite_every_merges", "full_suite_max_wait_minutes"] as const satisfies readonly (keyof FileConfig["repo"])[];
+const DIALS_KEYS = ["spec_gate_min_tier", "auto_merge_max_tier"] as const satisfies readonly (keyof FileConfig["dials"])[];
+const FLOOR_KEYS = ["prefix", "tier"] as const satisfies readonly (keyof NonNullable<FileConfig["floors"]>[number])[];
+const MODELS_KEYS = ["cheap", "standard", "strong"] as const satisfies readonly (keyof FileConfig["models"])[];
+const AGENT_GIT_IDENTITY_KEYS = ["name", "email"] as const satisfies readonly (keyof FileConfig["agent_git_identity"])[];
+const UI_KEYS = ["port", "user_id"] as const satisfies readonly (keyof NonNullable<FileConfig["ui"]>)[];
+const UPDATER_KEYS = ["auto_migrate", "code_update_interval_ms"] as const satisfies readonly (keyof NonNullable<FileConfig["updater"]>)[];
+const GITHUB_KEYS = ["min_remaining", "budget_share", "history_since"] as const satisfies readonly (keyof NonNullable<FileConfig["github"]>)[];
+const STATS_KEYS = ["weights", "min_sample"] as const satisfies readonly (keyof NonNullable<FileConfig["stats"]>)[];
+const RETENTION_KEYS = ["outbox_days", "commands_days", "records_days", "raw_records_days"] as const satisfies readonly (keyof NonNullable<FileConfig["retention"]>)[];
+const GOLDEN_KEYS = ["replays", "regression_margin"] as const;
+const ACTIVITY_KEYS = ["retention_days", "skip_hosts", "allow_hosts"] as const satisfies readonly (keyof NonNullable<FileConfig["activity"]>)[];
+const PACKS_KEYS = ["order", "org", "auto_approve_read_only"] as const satisfies readonly (keyof NonNullable<FileConfig["packs"]>)[];
 
 /** A suggestion is offered only within this edit distance. */
-export const SUGGEST_MAX_DISTANCE = 2;
+const SUGGEST_MAX_DISTANCE = 2;
 
 /** Levenshtein edit distance (insert, delete, substitute; each costs 1). */
 export function editDistance(a: string, b: string): number {

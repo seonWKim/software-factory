@@ -70,7 +70,7 @@ export interface Schedule {
 }
 
 /** The fields a new row may leave out: each defaults to off, none or null. */
-export type Defaulted = "running_since" | "missed_rule" | "action" | "token_cap" | "token_period" | "trigger" | "run_cap_usd" | "daily_cap_usd" | "cap_raise" | "paused" | "last_run_at";
+type Defaulted = "running_since" | "missed_rule" | "action" | "token_cap" | "token_period" | "trigger" | "run_cap_usd" | "daily_cap_usd" | "cap_raise" | "paused" | "last_run_at";
 
 export type NewSchedule = Omit<Schedule, Defaulted> & Partial<Pick<Schedule, Exclude<Defaulted, "running_since">>>;
 

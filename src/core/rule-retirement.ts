@@ -10,7 +10,7 @@ export const STALE_DAYS = 30;
 export const DUPLICATE_MIN_CHARS = 20;
 
 /** The repo folders a rule's path must start with to be checked against this checkout. */
-export const REPO_FOLDERS = ["src/", "web/", "docs/", "prompts/", "tests/", "scripts/"] as const;
+const REPO_FOLDERS = ["src/", "web/", "docs/", "prompts/", "tests/", "scripts/"] as const;
 
 /** An applied rule as the suggestions read it: its block's parts (a part the block lacks is absent). */
 export interface RetireRule {
@@ -24,7 +24,7 @@ export interface RetireRule {
   readonly judged?: string;
 }
 
-export interface RetireInputs {
+interface RetireInputs {
   /** Every applied rule, `rule` among them or not; the others are checked for covering it. */
   readonly applied: readonly RetireRule[];
   /** How many incidents `evolve show` counts for the class now; absent when it could not be read (no stale check). */

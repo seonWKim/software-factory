@@ -6,9 +6,9 @@ import type { BudgetCheckpoint, RunKind, Stage, Tier } from "./types.js";
 export const BUDGET_CHECKPOINT = "budget_checkpoint";
 export const DEFAULT_BUDGET_MIN_SAMPLE = 10;
 /** History suggestions are rounded up to a multiple of this many tokens. */
-export const BUDGET_ROUNDING = 100_000;
+const BUDGET_ROUNDING = 100_000;
 /** The percentile of merged items' token_cost a history suggestion uses. */
-export const BUDGET_PERCENTILE = 90;
+const BUDGET_PERCENTILE = 90;
 
 export type Budgets = Partial<Record<Tier, number>>;
 

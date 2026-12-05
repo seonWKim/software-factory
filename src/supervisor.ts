@@ -31,11 +31,11 @@ import { modelCredentialCheck } from "./compose.js";
 
 export { SUPERVISED_ENV } from "./shared/updater.js";
 
-export interface SignalSource {
+interface SignalSource {
   once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
 }
 
-export interface SuperviseDeps {
+interface SuperviseDeps {
   updater: Updater;
   clock: Clock;
   pollMs: number;
@@ -123,7 +123,7 @@ export async function warnMissingCredential(check: (() => Promise<string | null>
 
 // --- child side -----------------------------------------------------------------------------------------
 
-export interface DrainChannel {
+interface DrainChannel {
   /** Calls `cb` once a drain was requested (at once if it already was). */
   onDrain(cb: () => void): void;
   /** Tells the supervisor the worker drained. */
@@ -133,7 +133,7 @@ export interface DrainChannel {
 }
 
 /** The outbound role as the loops run it: its loop, and one drain round (what moved) for the flush on a drain. */
-export interface OutboundLoop {
+interface OutboundLoop {
   run(signal: AbortSignal): Promise<void>;
   drain(t: Tick): Promise<number>;
 }
@@ -150,13 +150,13 @@ export interface Loops {
 export const OUTBOUND_BACKOFF_MS = 1_000;
 export const OUTBOUND_BACKOFF_MAX_MS = 60_000;
 /** The wait before the restart after the `crashes`-th crash in a row: base × 2^(crashes−1), capped. */
-export const outboundBackoff = (crashes: number): number => Math.min(OUTBOUND_BACKOFF_MS * 2 ** (crashes - 1), OUTBOUND_BACKOFF_MAX_MS);
+const outboundBackoff = (crashes: number): number => Math.min(OUTBOUND_BACKOFF_MS * 2 ** (crashes - 1), OUTBOUND_BACKOFF_MAX_MS);
 /** Drain rounds the flush on a drain runs at most before it leaves the rest to the new child. */
 const FLUSH_ROUNDS = 50;
 
 const quiet: Logger = { info() {}, warn() {}, error() {} };
 
-export interface RoleOptions {
+interface RoleOptions {
   /** A drain request: stops the controller at once, the worker hands over, outbound flushes after both. Absent: none. */
   drain?: AbortSignal;
   log?: Logger;
@@ -261,7 +261,7 @@ export function processChannel(proc: NodeJS.Process = process): DrainChannel {
 // --- supervisor side ------------------------------------------------------------------------------------
 
 /** Forks `dist/main.js` of a version folder with an IPC channel. Output goes to the supervisor's terminal. */
-export class ForkLauncher implements ChildLauncher {
+class ForkLauncher implements ChildLauncher {
   launch(spec: ChildSpec): ChildHandle {
     const child = fork(spec.entry, [...spec.args], {
       cwd: spec.cwd,

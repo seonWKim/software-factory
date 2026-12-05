@@ -39,7 +39,7 @@ import { type Ask, defaultsAsk, readHidden, terminalAsk } from "./ask.js";
 import { applyChoices, configDiffLines, currentChoices, editConfigText, parseSlackChannels } from "./config-edit.js";
 import { clearProgress, readProgress, writeProgress } from "./progress.js";
 
-export interface GuidedOptions {
+interface GuidedOptions {
   rotate: SetupState["rotate"];
   /** Take every default without asking. */
   yes: boolean;
@@ -199,7 +199,7 @@ const GITHUB_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new
  * Every secret the selected plugins declare (less GitHub's with GitHub off) that is missing or rotated, asked in
  * this run with hidden input. Under `--yes` nothing is read: the missing ones are the ✗ line.
  */
-export const secretsStep: SetupStep<SetupState> = {
+const secretsStep: SetupStep<SetupState> = {
   name: "secrets",
   title: "Secrets",
   why: "The credentials the selected plugins declare; each missing one is asked with hidden input and written only to the secret file.",
@@ -264,7 +264,7 @@ const savedSettingsStep: SetupStep<SetupState> = {
 };
 
 /** Registers the person (`registerYou`): the ID, a display name, the owner claim. */
-export interface YouDeps {
+interface YouDeps {
   store: { claimOwner(user_id: CliIdentity["user"]): Promise<string> };
   profiles: Pick<ProfileStore, "get" | "set">;
   identity: CliIdentity;
@@ -309,7 +309,7 @@ export async function registerYou(d: YouDeps): Promise<{ ok: boolean; lines: str
   return { ok: true, lines };
 }
 
-export const youStep: SetupStep<SetupState> = {
+const youStep: SetupStep<SetupState> = {
   name: "you",
   title: "You",
   why: "Your display name, stored once against your ID; the first person to register becomes the owner.",
@@ -356,7 +356,7 @@ const modeStep: SetupStep<GuidedState> = {
 type ScheduleInput = Parameters<typeof addSchedule>[1];
 
 /** A schedule only setup adds (design 08-schedules-actions): its ID, title, action and cadence. */
-export interface SetupSchedule {
+interface SetupSchedule {
   id: string;
   title: string;
   action: NonNullable<ScheduleInput["action"]>;
@@ -366,7 +366,7 @@ export interface SetupSchedule {
 }
 
 /** The schedule setup adds when `improver.daily_trigger` is off (design 08-schedules): it owns the daily improve run. */
-export const IMPROVE_SCHEDULE: SetupSchedule = {
+const IMPROVE_SCHEDULE: SetupSchedule = {
   id: "improve-daily", title: "Daily improve run", action: { kind: "improve", settings: {} }, cadence: { kind: "daily", spec: "09:00" }, when: "daily at 09:00",
 };
 
@@ -375,12 +375,12 @@ export const IMPROVE_SCHEDULE: SetupSchedule = {
  * only for the latest slot at or before its time, so a changed `summary_morning_time` or `summary_evening_time` still
  * moves the next post.
  */
-export const SUMMARY_SCHEDULES: readonly SetupSchedule[] = (["morning", "evening"] as const).map((part) => ({
+const SUMMARY_SCHEDULES: readonly SetupSchedule[] = (["morning", "evening"] as const).map((part) => ({
   id: `summary-${part}`, title: `${part[0]!.toUpperCase()}${part.slice(1)} summary`, action: { kind: "summary", settings: {} },
   cadence: { kind: "interval", spec: "15" }, when: "every 15 minutes",
 }));
 
-export interface SetupScheduleDeps {
+interface SetupScheduleDeps {
   store: Pick<FactoryStore, "listSchedules" | "addSchedule" | "getOwner">;
   plugins: Pick<Loaded["plugins"], "schedule_action">;
   /** The machine's IANA zone: the schedule's wall clock. */
@@ -540,7 +540,7 @@ export { CONNECT_COMMANDS };
 type Clock = ConnectContext["clock"];
 
 /** `factory setup <kind> <command>`, or with `disconnect` its `--disconnect` form. */
-export interface ConnectRequest {
+interface ConnectRequest {
   kind: string;
   command: string;
   disconnect: boolean;

@@ -71,7 +71,7 @@ export function gateEvents(changes: readonly StateChange[]): GateEvent[] {
 }
 
 /** The run check's answer for one (gate, tier). */
-export interface RunCheck {
+interface RunCheck {
   gate: StandingGate;
   tier: Tier;
   /** Approvals in a row with the spec unchanged, since the last revise, reject, retry or changed approval. */
@@ -109,7 +109,7 @@ export function parseRuleId(id: string): { gate: StandingGate; tier: Tier } | nu
 }
 
 /** What `/standing` asks for: the rules' state, or to accept or decline one rule. */
-export type StandingRequest = { action: "show" } | { action: "accept" | "decline"; gate: StandingGate; tier: Tier };
+type StandingRequest = { action: "show" } | { action: "accept" | "decline"; gate: StandingGate; tier: Tier };
 
 const STANDING_USAGE = "reply `/standing`, `/standing accept <rule>` or `/standing decline <rule>`";
 

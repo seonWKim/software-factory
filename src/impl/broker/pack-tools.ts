@@ -44,7 +44,7 @@ export interface PackTool {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Each secret name a built-in plugin declares, with the plugin that declares it (`<kind> <name>`). */
-export type ReservedSecrets = ReadonlyMap<string, string>;
+type ReservedSecrets = ReadonlyMap<string, string>;
 
 /** The secrets of `builtin` (the registry before any pack plugin joins): no pack tool may take one as its credential. */
 function reservedSecrets(builtin: Registry): ReservedSecrets {

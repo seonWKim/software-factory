@@ -50,24 +50,24 @@ export const GRANT_REFUSED_PREFIX = "grant_refused:";
 const AGENT_RUN_KINDS: readonly RunKind[] = ["triage", "implement", "review", "resolve"];
 
 /** The three alarm settings (settable live). */
-export interface AlarmSettings {
+interface AlarmSettings {
   alarm_repeat_count: number;
   alarm_window_minutes: number;
   alarm_restart_count: number;
 }
 
 /** The spend budgets in dollars (design 06-spend); null: no budget, no alert. */
-export interface SpendBudgets {
+interface SpendBudgets {
   daily_usd: number | null;
   weekly_usd: number | null;
 }
 /** The shares of a budget, in percent, that alert once each per period. */
-export const SPEND_THRESHOLDS = [80, 100] as const;
+const SPEND_THRESHOLDS = [80, 100] as const;
 /** Longer than the longest period: the key names its period, so the dedupe only has to outlast it. */
 const SPEND_DEDUPE_MS = 8 * DAY_MS;
 
 /** A pattern the detector found, before its detail is scanned and stored. */
-export interface AlarmFinding {
+interface AlarmFinding {
   pattern: AlertPattern;
   pattern_key: string;
   error_code: string;
@@ -192,7 +192,7 @@ const alertKey = (key: string) => `repeated_error:${key}`;
 /** The re-raise's key of a failure pattern: its own dedupe row, one per RERAISE_WINDOW_MS. */
 const reraiseKey = (key: string) => `recurring:${key}`;
 
-export interface AlarmDeps {
+interface AlarmDeps {
   store: Pick<
     FactoryStore,
     "listRunsFinishedWithin" | "listRunsFinishedBetween" | "recordAlert" | "listAlerts" | "getFiledPattern" | "pauseClaims" | "getWorkItemBySource" | "listStateChanges"
@@ -498,7 +498,7 @@ function cmp(a: string, b: string): number {
 }
 
 /** The coordinator's daily limit as a cycle met it (design 06-spend): the UTC day, the limit and the day's known spend. */
-export interface CoordinatorLimit {
+interface CoordinatorLimit {
   day: string;
   limit_usd: number;
   spent_usd: number;
@@ -507,7 +507,7 @@ export interface CoordinatorLimit {
 }
 
 /** The limit the question proposes: twice the current one. */
-export const proposedLimit = (limit_usd: number): number => limit_usd * 2;
+const proposedLimit = (limit_usd: number): number => limit_usd * 2;
 /** The day's coordinator cycles with no reported cost, as a clause after the spend ("" when there are none). */
 export const uncountedCycles = (n: number): string => (n === 0 ? "" : `; ${n} cycle${n === 1 ? "" : "s"} with no reported cost not counted`);
 /** A whole-dollar amount as the owner types it in `approve <usd>` (10, not 10.00). */
@@ -534,7 +534,7 @@ export function coordinatorLimitAlert(q: CoordinatorLimit): CoordinatorLimitAler
 }
 
 /** A chat eval turn as the daily run reports it: its failure code (null: answered, or failed on tools or the judge) and the provider's words. */
-export interface ChatEvalTurn { failure: string | null; detail?: string }
+interface ChatEvalTurn { failure: string | null; detail?: string }
 
 /** The failed turns' codes counted, in the order first seen. */
 function failureCounts(results: readonly ChatEvalTurn[]): [string, number][] {
@@ -557,7 +557,7 @@ export const CHAT_FAILURE_WORDS: Readonly<Record<ChatFailure, string>> = {
 };
 
 /** How a failed daily chat eval run ended: its counts and turns (ok false), or the error it threw. */
-export type ChatEvalFailure = { passed: number; total: number; bar: number; results?: readonly ChatEvalTurn[] } | { error: string };
+type ChatEvalFailure = { passed: number; total: number; bar: number; results?: readonly ChatEvalTurn[] } | { error: string };
 
 /**
  * The failed daily chat check's Needs-you alert (design 04-chat-agent); the chat-eval unit scans `detail` as UI text and

@@ -8,9 +8,9 @@ import { commandPhase, phaseLabel } from "./commands.js";
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** The longest URL and label taken. */
-export const MAX_URL_CHARS = 2000;
+const MAX_URL_CHARS = 2000;
 
-export const MAX_LABEL_CHARS = 200;
+const MAX_LABEL_CHARS = 200;
 
 /** The type of an image from its first bytes (png, jpeg, gif, webp), else null. */
 export function imageType(b: Uint8Array): ImageType | null {
@@ -59,7 +59,7 @@ export function linkRefusal(url: string, label: string | null): string | null {
 export type AttachInput = { kind: "image"; bytes: Uint8Array; name: string; size?: number } | { kind: "link"; url: string; label: string | null };
 
 /** The egress scan `attach` runs on a link's text (structurally the EgressScanner's `scan`). */
-export interface TextScanner {
+interface TextScanner {
   scan(channel: "comment", content: string): Promise<{ clean: true } | { clean: false; findings: readonly { rule: string }[] }>;
 }
 

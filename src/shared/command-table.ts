@@ -16,7 +16,7 @@ export type CommandWho = "anyone" | "submit_work" | "approve_spec" | "approve_me
  * handler (src/cli/handlers/run-next), schedules, (`plugins`) the plugins handler (src/cli/handlers/plugins), or
  * (`sentence`) the plain-words reader, which `factory` runs for any first word no handler claims (src/main.ts).
  */
-export type CommandGroup = "task" | "item" | "settings" | "queue" | "sentence" | "schedule" | "plugins";
+type CommandGroup = "task" | "item" | "settings" | "queue" | "sentence" | "schedule" | "plugins";
 
 /** The sentence form's name: `factory "<words>"`, a command in the owner's own words (design 04-gate-commands). */
 export const SENTENCE_FORM = '"<words>"';

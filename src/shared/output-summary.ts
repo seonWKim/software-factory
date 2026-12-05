@@ -101,7 +101,7 @@ export function failingTestsAndSuites(text: string, max: number): string[] {
 }
 
 /** A failing test and the first error line under its `FAIL` line (null when it has none). */
-export interface FailingTest {
+interface FailingTest {
   test: string;
   message: string | null;
 }

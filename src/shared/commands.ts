@@ -25,7 +25,7 @@ import { parseTriage, type TriageOutput } from "./outputs.js";
  */
 
 /** Block reasons whose step `/retry` reads from the stage (or, for the agent blocks, from the item's runs first). */
-export const STAGE_RETRY_REASONS: readonly (string | null)[] = ["max_attempts", "max_restart", AGENT_NEEDS_HUMAN, REPEATED_FAILURE];
+const STAGE_RETRY_REASONS: readonly (string | null)[] = ["max_attempts", "max_restart", AGENT_NEEDS_HUMAN, REPEATED_FAILURE];
 
 /**
  * The kind of run a human `/retry` would restart, or undefined if the item is not blocked by a failed run. For
@@ -46,13 +46,13 @@ export function failedRunKind(it: WorkItem): RunKind | undefined {
 export type ItemState = Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason" | "change_ref"> & Partial<Pick<WorkItem, "merge_sha" | "source" | "close_reason">>;
 
 /** The item phases that are a command phase of the same name; READY with nothing blocking is `implementing`, any other open phase `other_blocked`. */
-export const SAME: ReadonlySet<ItemPhase> = new Set<Extract<ItemPhase, CommandPhase>>([
+const SAME: ReadonlySet<ItemPhase> = new Set<Extract<ItemPhase, CommandPhase>>([
   "budget_checkpoint", "floor_tier", "rule_of_two", "agent_needs_human", "repeated_failure", "recurring_failure", "dependency_closed", "too_large",
   "failed_implement", "failed_review", "failed_run", "spec_pending", "max_revisions", "merge_pending", "max_loops", "merge_conflict", "dependency_hold",
   "phase_hold", "goal_wait", "session_released", "triaging", "implementing", "reviewing",
 ]);
 
-export const isCommandPhase = (p: ItemPhase): p is Extract<ItemPhase, CommandPhase> => SAME.has(p);
+const isCommandPhase = (p: ItemPhase): p is Extract<ItemPhase, CommandPhase> => SAME.has(p);
 
 /** The command phase of an item, from its phase (shared/phase.ts). */
 export function commandPhase(it: ItemState): CommandPhase {
@@ -124,9 +124,9 @@ export function meaning(c: CommandSpec, s: CommandState | null): string {
 export const line = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.description}.`;
 
 /** One command as a footer shows it: its first sentence only; the footer's last line, `/help`, gives the rest. */
-export const footerLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.description.split(/\.\s+(?=[A-Z`])/)[0]}.`;
+const footerLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.description.split(/\.\s+(?=[A-Z`])/)[0]}.`;
 
-export const prLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.pr_description ?? c.description}.`;
+const prLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.pr_description ?? c.description}.`;
 
 /**
  * The commands that apply now, then a note when none of them changes the state. Ends every waiting comment.
@@ -168,7 +168,7 @@ export function helpReply(s: CommandState | null): string {
   ].join("\n");
 }
 
-export const PHASE_LABELS: Record<CommandPhase, string> = {
+const PHASE_LABELS: Record<CommandPhase, string> = {
   triaging: "triaging", spec_pending: "spec waiting for approval", budget_checkpoint: "paused at a budget checkpoint", max_revisions: "spec at the revision limit", implementing: "implementing",
   dependency_hold: "waiting for a dependency to merge", dependency_closed: "blocked: a dependency was closed without a merge", floor_tier: "blocked by the floor check",
   rule_of_two: "waiting for a person to approve its run (Rule of Two)", too_large: "blocked: the change was too large", failed_implement: "blocked by a failed implement run",
@@ -232,7 +232,7 @@ export function parseComment(body: string): ParsedComment {
   return { kind: "command", name: name as CommandName, text: [same, ...rest].join("\n").trim() };
 }
 
-export const PATHS_FLAG = /^\+paths(?=$|\s)/;
+const PATHS_FLAG = /^\+paths(?=$|\s)/;
 
 /**
  * Splits `+paths <path>...` off the text after `command` (`/approve`, `/retry` or `/resolve`; issue #280): the flag starts the first
@@ -275,7 +275,7 @@ export function parseLink(body: string): string | null {
 }
 
 /** The bot as chat help names it (the Slack app's name, scripts/slack-app.sh). */
-export const CHAT_BOT = "@software-factory";
+const CHAT_BOT = "@software-factory";
 
 /**
  * The chat `help` reply: only the commands the sender may run in that place. `may` says whether the sender's role
@@ -317,7 +317,7 @@ export function withSlash(text: string, names: readonly CommandName[] = ["approv
   return m && names.includes(m[1]!.toLowerCase() as CommandName) ? `/${t}` : null;
 }
 
-export const SLASHED = new RegExp(`(^|[\\s\`(])/(${COMMANDS.map((c) => c.name).join("|")})(?![A-Za-z])`, "g");
+const SLASHED = new RegExp(`(^|[\\s\`(])/(${COMMANDS.map((c) => c.name).join("|")})(?![A-Za-z])`, "g");
 
 /** `s` with every command it names shown without its `/`, as typed after a mention in a chat thread (issue #541). */
 export function chatForm(s: string): string {
@@ -350,7 +350,7 @@ export function specNotWaiting(phase: CommandPhase): string {
 }
 
 /** Each approval source as a refusal names it. */
-export const SOURCE_WORDS: Record<ApprovalSource | "unknown", string> = { auto: "auto mode", cli: "the CLI", dashboard: "the dashboard", chat: "chat", unknown: "an unknown source" };
+const SOURCE_WORDS: Record<ApprovalSource | "unknown", string> = { auto: "auto mode", cli: "the CLI", dashboard: "the dashboard", chat: "chat", unknown: "an unknown source" };
 
 /**
  * The source a person's `/approve` is stored with (`approval_source`): an app request's is the dashboard's, a

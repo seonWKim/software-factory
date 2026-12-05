@@ -54,7 +54,7 @@ function table(name: string, columns: readonly string[], indexes: readonly Index
 }
 
 /** The DDL of one topic's tables. */
-export function topicTablesSql(topic: TopicDescriptor): string[] {
+function topicTablesSql(topic: TopicDescriptor): string[] {
   const n = topicTables(topic.name);
   const competing = topic.consumption === "competing";
   const messageColumns = [

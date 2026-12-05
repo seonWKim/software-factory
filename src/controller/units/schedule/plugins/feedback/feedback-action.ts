@@ -11,7 +11,7 @@ import type { GrantHandOut, ScheduleActionRoute } from "../ports.js";
 export const FEEDBACK_MAX_TASKS = 3;
 
 /** The answer the agent must give. */
-export const FEEDBACK_SCHEMA = {
+const FEEDBACK_SCHEMA = {
   type: "object",
   required: ["tasks"],
   properties: {
@@ -39,7 +39,7 @@ export type Unfiled = "over_cap" | "no_evidence" | "no_title" | "withheld";
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** The agent's tasks, each with only its evidence that names a path and quotes it. */
-export function feedbackTasks(output: unknown): Task[] {
+function feedbackTasks(output: unknown): Task[] {
   const tasks = (output as { tasks?: unknown } | null)?.tasks;
   if (!Array.isArray(tasks)) return [];
   return tasks.map((t: Record<string, unknown>) => ({
@@ -51,7 +51,7 @@ export function feedbackTasks(output: unknown): Task[] {
 }
 
 /** The cap for `settings`: FEEDBACK_MAX_TASKS, or a lower whole `max_tasks` of at least 1. */
-export function feedbackCap(settings: Readonly<Record<string, unknown>>): number {
+function feedbackCap(settings: Readonly<Record<string, unknown>>): number {
   const n = settings.max_tasks;
   return typeof n === "number" && Number.isSafeInteger(n) && n >= 1 ? Math.min(n, FEEDBACK_MAX_TASKS) : FEEDBACK_MAX_TASKS;
 }

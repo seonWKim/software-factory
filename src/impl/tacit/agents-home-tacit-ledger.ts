@@ -34,7 +34,7 @@ import {
 import { NoTacitLedger } from "./no-tacit-ledger.js";
 
 /** The owner's rules file, relative to the home: the one file the factory writes there (promote, edit and retire), and the verdict's `--encoded-to`. */
-export const RULES_FILE = "private/tacit/rules.md";
+const RULES_FILE = "private/tacit/rules.md";
 /** The ledger's own records, one JSON object per line; only read. */
 const LEDGER_FILE = "private/tacit/ledger.jsonl";
 /** The view `evolve pending` reads, rebuilt by the daily brief: a verdict newer than it is not in the view yet. */
@@ -62,7 +62,7 @@ export function agentsHome(env: Readonly<Record<string, string | undefined>>, ho
 }
 
 /** The two CLIs a home must hold, as executable files. */
-export const AGENTS_HOME_CLIS = ["bin/tacit", "bin/evolve"] as const;
+const AGENTS_HOME_CLIS = ["bin/tacit", "bin/evolve"] as const;
 
 /** One agents home and the first of its CLIs that is missing or not executable there (null: both are executable). */
 export interface AgentsHomeCheck {

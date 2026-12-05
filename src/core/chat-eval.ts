@@ -21,13 +21,13 @@ import { isRecord } from "../shared/is-record.js";
 /** The fewest passing questions for the run to pass. */
 export const CHAT_EVAL_PASS_BAR = 8;
 /** `--replays`: a whole number from 1 to 10 (the skill eval's `eval run --replays` range), default 1. */
-export const CHAT_EVAL_MAX_REPLAYS = 10;
+const CHAT_EVAL_MAX_REPLAYS = 10;
 /** `--margin`: the largest pass-rate drop a compare allows (the golden regression_margin default). */
-export const CHAT_EVAL_DEFAULT_MARGIN = 0.05;
+const CHAT_EVAL_DEFAULT_MARGIN = 0.05;
 /** The questions file, from the repository root. */
 export const CHAT_EVAL_QUESTIONS = "tests/chat-eval/owner-questions.json";
 /** `chat_eval.schedule` values: `daily` runs the eval once a UTC day; absent, no scheduled run. */
-export const CHAT_EVAL_SCHEDULES = ["daily"] as const;
+const CHAT_EVAL_SCHEDULES = ["daily"] as const;
 export const CHAT_EVAL_KEYS = ["schedule"] as const;
 /** The store cursor that marks the UTC day whose scheduled run some controller claimed. */
 export const CHAT_EVAL_CURSOR = "chat_eval:daily";
@@ -53,7 +53,7 @@ export interface ChatEvalDeps {
   newId: () => string;
 }
 
-export interface ChatEvalResult {
+interface ChatEvalResult {
   id: string;
   session_id: string;
   passed: boolean;
@@ -70,10 +70,10 @@ export interface ChatEvalResult {
 }
 
 /** One question over its replays: it passes when more than half of them pass. */
-export interface ChatEvalQuestionReport { id: string; replays: number; passes: number; pass_rate: number; tokens: number; passed: boolean }
+interface ChatEvalQuestionReport { id: string; replays: number; passes: number; pass_rate: number; tokens: number; passed: boolean }
 
 /** `results` holds every replay's turn in question order; `passed` and `total` count questions. */
-export interface ChatEvalReport {
+interface ChatEvalReport {
   results: ChatEvalResult[];
   questions: ChatEvalQuestionReport[];
   replays: number;
@@ -96,7 +96,7 @@ export function parseChatEvalQuestions(text: string): ChatEvalQuestion[] {
 }
 
 /** Whether the run passes: CHAT_EVAL_PASS_BAR passes or more. */
-export const chatEvalPasses = (passed: number): boolean => passed >= CHAT_EVAL_PASS_BAR;
+const chatEvalPasses = (passed: number): boolean => passed >= CHAT_EVAL_PASS_BAR;
 
 /** The script's exit code: 0 at the bar or more, 1 below it. */
 export const chatEvalExitCode = (passed: number): number => (chatEvalPasses(passed) ? 0 : 1);
@@ -128,8 +128,8 @@ export function parseChatEvalReport(text: string): { questions: Pick<ChatEvalQue
   return raw as { questions: Pick<ChatEvalQuestionReport, "id" | "pass_rate">[] };
 }
 
-export interface ChatEvalCompareRow { id: string; base: number; head: number; change: number; dropped: boolean }
-export interface ChatEvalCompare { rows: ChatEvalCompareRow[]; only_base: string[]; only_head: string[]; ok: boolean; lines: string[] }
+interface ChatEvalCompareRow { id: string; base: number; head: number; change: number; dropped: boolean }
+interface ChatEvalCompare { rows: ChatEvalCompareRow[]; only_base: string[]; only_head: string[]; ok: boolean; lines: string[] }
 
 /**
  * Base against head, question by question: a question whose pass rate fell by more than `margin` fails the compare
@@ -165,7 +165,7 @@ export function compareChatEval(
 
 export const CHAT_EVAL_USAGE = "usage: npm run eval:chat -- [--replays <1-10>] [--json <file>] [--compare <base.json>] [--margin <0-1>]";
 
-export interface ChatEvalArgs { replays: number; margin: number; json?: string; compare?: string }
+interface ChatEvalArgs { replays: number; margin: number; json?: string; compare?: string }
 
 /** The script's flags (`--flag value` or `--flag=value`); `{ error }` on an unknown flag, a missing value or a value out of range. */
 export function parseChatEvalArgs(argv: readonly string[]): ChatEvalArgs | { error: string } {

@@ -55,7 +55,7 @@ export function dailyImproveKey(project: string, day: string): string {
 }
 
 /** A manual run's key (`factory improve`): its own time, never a day's slot. */
-export function manualImproveKey(project: string, at: Date): string {
+function manualImproveKey(project: string, at: Date): string {
   return `improve:${project}:manual:${at.toISOString()}`;
 }
 
@@ -79,7 +79,7 @@ export function triggerImproveKey(project: string, after: RunId | null): string 
 }
 
 /** A trigger run: queued after the improve run `after` (null: none yet), reporting from `since` to now. */
-export interface ImproveTriggerInput {
+interface ImproveTriggerInput {
   after: RunId | null;
   since: Timestamp;
 }
@@ -125,7 +125,7 @@ export const TRIGGER_WINDOW_MS = DAY_MS;
 export const TRIGGER_AGE_MS = 3 * DAY_MS;
 
 /** Why the trigger fires: TRIGGER_FAILURES failures in the last TRIGGER_WINDOW_MS, or a failure older than TRIGGER_AGE_MS. */
-export type TriggerReason = { reason: "count"; failures: number } | { reason: "age"; oldest: Timestamp };
+type TriggerReason = { reason: "count"; failures: number } | { reason: "age"; oldest: Timestamp };
 
 /**
  * The trigger rule (design §7), pure: given the project's unreviewed runs (finished since its last improve run
