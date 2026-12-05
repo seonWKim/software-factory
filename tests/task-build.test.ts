@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261112T1500-controller-tasks-work-item.migration.js";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import { buildTask, dependsOnIds, dependsOnLine, localItemOf, withDependsOn } from "../src/core/task-build.js";
+import { buildTask, dependsOnIds, dependsOnLine, localItemOf, recordDependsOnIds, withDependsOn } from "../src/core/task-build.js";
 import type { UserId, WorkItemId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -262,6 +262,16 @@ describe("the Depends on line (design 05-dependencies, 2026-11-20)", () => {
     for (const none of ["wi_missing", "tk_missing", "#12", ""]) expect(await localItemOf(store, none), none).toBeNull();
     const { item: gh } = await store.createWorkItem({ source: { type: "github", id: "o/r#1", link: "x" }, requester_id: USER, project: PROJECT_KEY, problem: "p", resources: [] }, { kind: "system", id: "t" });
     expect(await localItemOf(store, gh.id)).toBeNull();
+  });
+
+  it("recordDependsOnIds writes one open edge per source id, the same rows when called again, and nothing for none", async () => {
+    const { store, cli } = await setup();
+    const id = (await cli("create", "--title", "First", "--body-file", "b")).lines[0] as WorkItemId;
+    await recordDependsOnIds(store, { id }, []);
+    expect(await store.listDependencyEdges({ work_item_id: id })).toEqual([]);
+    for (let i = 0; i < 2; i++) await recordDependsOnIds(store, { id }, ["local-a", "local-b", "local-a"]);
+    const edges = await store.listDependencyEdges({ work_item_id: id });
+    expect(edges.map((e) => [e.depends_on, e.kind, e.state]).sort()).toEqual([["local-a", "depends_on", "open"], ["local-b", "depends_on", "open"]]);
   });
 });
 

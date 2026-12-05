@@ -5,6 +5,7 @@ import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "..
 import { failureClass, runKey, sameStep, takenOver } from "../../../core/policy.js";
 import { specDecisionDetail } from "../../../core/standing.js";
 import { PHASE_HOLD, PHASES_OPEN, SPLIT_APPROVED, SPLIT_FILING, atSizeCheckpoint, goalLinesText, itemSizeCaps, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle, withParentDependsOn } from "../../../core/split.js";
+import { dependsOnIds, localItemOf, recordDependsOnIds } from "../../../core/task-build.js";
 import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../core/types.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { type Decision, DELIVERY_FAILED, type Refusal, SYSTEM, completed, splitFiling, splitOpen, footerAfter } from "../support.js";
@@ -220,7 +221,8 @@ export class PhasesUnit {
 
   /**
    * Phase `f.index` taken in as a work item under `ref`, linked to its parent, held after the first; keyed on `ref`.
-   * A local phase inherits its parent's `Depends on:` lines (withParentDependsOn).
+   * A local phase inherits its parent's `Depends on:` lines (withParentDependsOn) and their edges, written now, on
+   * every call, so its first implement run waits before any coordination pass (design 05-dependencies, 2026-12-05).
    */
   private async takeIn(it: WorkItem, actor: Actor, f: PhaseFiling, ref: SourceRef): Promise<SourceRef> {
     const title = phaseTitle(f.index, f.total, f.phase.title);
@@ -236,11 +238,19 @@ export class PhasesUnit {
         ...(f.prev ? {} : { enqueue: { kind: "triage" as const, idempotency_key: `${ref.type}:${ref.id}:triage` } }),
       },
     );
+    if (ref.type === "local") await this.recordPhaseDependsOn(item, body);
     if (created) {
       this.c.k.d.log.info("phase filed", { work_item_id: item.id, parent_work_item_id: it.id, phase: f.index, held: f.prev !== null });
       await this.c.unit("outbox").showStatus(item);
     }
     return ref;
+  }
+
+  /** The edges of local phase `item` to each local item a wi_ or tk_ id on its `Depends on:` lines names, by source id. */
+  private async recordPhaseDependsOn(item: WorkItem, body: string): Promise<void> {
+    const store = this.c.k.d.store;
+    const deps = await Promise.all(dependsOnIds(body).map((id) => localItemOf(store, id)));
+    await recordDependsOnIds(store, item, deps.flatMap((d) => (d && d.id !== item.id ? [d.source.id] : [])));
   }
 
   /**
