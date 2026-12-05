@@ -12,6 +12,7 @@ import {
 } from "../../../core/local-merge.js";
 import { gatePathTouched } from "../../../core/improver.js";
 import { lastPrNotes } from "../../../shared/pr-body.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import { type Actor, RECURRING_FAILURE, type Run, type SourceRef, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ExternalIdentity } from "../../../shared/auth-provider.js";
 import { LOCAL_GIT_HOST, basePushOutcome, basePushTarget, gitTarget, type ActionRow } from "../../../outbound/index.js";
@@ -45,6 +46,7 @@ interface AppActor {
 }
 /** Items waiting for a merge looked at per auto-merge step. */
 const AUTO_MERGE_BATCH = 20;
+/** Auto mode's held post's marker prefix; the review key and the refusal's hash follow. */ const AUTO_MERGE_HELD = "<!-- factory:auto-merge-held:";
 /** Why auto mode went back to manual: the alert's error code (design 03-risk, stop conditions). */
 type AutoStop = "red_main" | "failure_alert" | "budget_checkpoint";
 
@@ -451,7 +453,8 @@ export class LocalMergeUnit {
    * Auto mode's merge (design 03-risk): each local item waiting for a merge, in a project in auto mode, merges
    * through mergeLocal (actor `system:auto`, the mode change on its state change) when autoMergeRefusal allows it:
    * the change enters the merge queue, so a failing check or a conflict on its merged result moves nothing. One try per
-   * passed review: a refusal is posted once under a key of that review run, and the item stays in merge_pending for a person.
+   * passed review (the queue's reply under its key). A held change is checked again each step, so it enters the queue once
+   * its refusal goes away (auto_merge_max_tier raised, owner 2026-12-05); each refusal is posted once (hashed in the marker).
    * A sync source's item waits as in manual mode, with no post (no forge merge to call). Merge records: one store read per step.
    */
   async autoMergeStep(): Promise<void> {
@@ -466,7 +469,9 @@ export class LocalMergeUnit {
       // Keyed by the review that passed, not the item version: the merge queue's own state changes bump the version.
       const review = await this.c.unit("run-results").latestReview(it.id);
       const key = `auto-merge:${it.id}:${review?.id ?? `v${it.version}`}`;
-      if ((await this.c.k.reader.listItemMessages(it.id)).some((m) => m.marker.endsWith(`:${key} -->`))) continue;
+      const markers = (await this.c.k.reader.listItemMessages(it.id)).map((m) => m.marker);
+      // A held post is not a try: only the queue's own replies under this key end the step's work on the item.
+      if (markers.some((m) => m.endsWith(`:${key} -->`) && !m.startsWith(AUTO_MERGE_HELD))) continue;
       const missing = lastPrNotes(await this.c.k.reader.listRuns(it.id))?.missing ?? [];
       const tier = it.tier ?? 5;
       const record = (merges ??= await this.c.k.reader.listMergeEvaluations(null)).filter((m) => m.tier === tier);
@@ -479,10 +484,11 @@ export class LocalMergeUnit {
         await this.c.k.guard("auto merge", async () => void (await this.mergeLocal(it.id, AUTO_MERGE, key, { mode_change: auto.seq })));
         continue;
       }
+      const held = `${AUTO_MERGE_HELD}${key}:${sha256Hex(refusal, 12)} -->`;
+      if (markers.includes(held)) continue;
       this.c.k.d.log.info("auto merge held", { work_item_id: it.id, reason: refusal });
       await this.c.unit("outbox").post(it, it.source,
-        `Auto mode does not merge this change: ${refusal}. A person merges it: \`factory merge ${it.id}\` (approver role).`,
-        `<!-- factory:auto-merge-held:${key} -->`);
+        `Auto mode does not merge this change: ${refusal}. A person merges it: \`factory merge ${it.id}\` (approver role).`, held);
     }
   }
 

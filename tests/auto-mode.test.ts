@@ -176,6 +176,24 @@ describe("auto mode: merges", { timeout: 60_000 }, () => {
     expect((await f.messages(id, "<!-- factory:auto-merge-held:")).join("")).toContain("above auto_merge_max_tier (0)");
   });
 
+  it("a change held for its tier enters the merge queue by itself once auto_merge_max_tier is raised to its tier (owner 2026-12-05)", async () => {
+    const f = await autoFactory();
+    await f.setting("auto_merge_max_tier", 1);
+    await f.mode("auto");
+    const id = await f.create();
+    await f.step();
+    await f.approveRun(id);
+    await f.step();
+    expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "REVIEW", blocked_reason: "merge_pending" });
+    expect(await f.messages(id, "<!-- factory:auto-merge-held:")).toHaveLength(1);
+    await f.setting("auto_merge_max_tier", 3);
+    await f.step();
+    await f.step();
+    expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
+    expect((await f.changes(id)).find((c) => c.reason === "merge_requested")).toMatchObject({ actor: AUTO });
+    expect(await f.messages(id, "<!-- factory:auto-merge-held:")).toHaveLength(1);
+  });
+
   for (const [what, o] of [
     ["a tier 4 change", { reviewTier: 4 }],
     ["a change touching the gate list", { spec: { allowed_paths: ["prompts/"], files_to_change: ["prompts/x.md"] } }],
