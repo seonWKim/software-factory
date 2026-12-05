@@ -30,6 +30,8 @@ export interface Decisions {
   consumeCommand(c: CliCommand): Promise<void>;
   /** Outbound delivered these intents (DeliveryCompleted): what the controller keeps of them is recorded. */
   deliveryCompleted(intent_ids: readonly string[]): Promise<void>;
+  /** A run ended (RunCompleted or RunFailed): that run applied now, unless it is unknown or already acknowledged. */
+  runFinished(run_id: string): Promise<void>;
   /** A message a unit emitted for itself (controller.events), back to the unit that takes its type. */
   receive(m: Envelope): Promise<void>;
 }
