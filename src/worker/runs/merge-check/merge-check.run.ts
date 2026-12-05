@@ -93,8 +93,10 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     const nodeUsed = want ? `Node ${node.version} (${want.from})` : "the worker's Node: no version in .nvmrc or package.json engines";
     w.d.log.info(`merge check runs on ${nodeUsed}`, { run_id: run.id, node_bin: node.bin ?? "worker" });
     const jdk = await projectJdk(w, handle, merged_sha);
-    if (jdk) w.d.log.info(`merge check runs on JDK ${await checkJdk(w, handle, jdk)} (${jdk.from})`, { run_id: run.id });
-    const red = async (failed: Failed, ui = false) => ({ result: "red", why: "checks", ...(await failure(w, failed, ui)), base_sha, merged_sha, node: nodeUsed });
+    // The same for the JDK: the result and the worker log carry one text, and a project naming no JDK is said, never silent.
+    const jdkUsed = jdk ? `JDK ${await checkJdk(w, handle, jdk)} (${jdk.from})` : "no JDK was named in .java-version or the root Gradle toolchain";
+    w.d.log.info(`merge check runs on ${jdkUsed}`, { run_id: run.id });
+    const red = async (failed: Failed, ui = false) => ({ result: "red", why: "checks", ...(await failure(w, failed, ui)), base_sha, merged_sha, node: nodeUsed, jdk: jdkUsed });
     const runOn = async (commands: readonly GateEntry[]) => {
       // The full test command runs under the run's host test slot (design 04-pre-push-gates), matched off its Node wrapper.
       const r = await w.runCheckList(run, handle, signal, { commands: commands.map((c) => viaNode(node, c)), env: checkEnv(w), slot: offNodeEntry });
@@ -108,11 +110,11 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     const uiFailed = uiCheck ? (await runOn(uiCheck)).failed : null;
     if (uiFailed) {
       const onBase = await baseUiCheck(w, c, base_ref, base_sha, uiCheck!, node);
-      if (onBase) return { result: "red", why: "base_red", ...(await failure(w, onBase, true)), base_sha, node: nodeUsed };
+      if (onBase) return { result: "red", why: "base_red", ...(await failure(w, onBase, true)), base_sha, node: nodeUsed, jdk: jdkUsed };
       return red(uiFailed, true);
     }
     const flaky = list.flaky.length > 0 ? { flaky_tests: list.flaky } : {};
-    return { result: "green", base_sha, merged_sha, heads, node: nodeUsed, ...flaky };
+    return { result: "green", base_sha, merged_sha, heads, node: nodeUsed, jdk: jdkUsed, ...flaky };
   } finally {
     await w.d.sandbox.destroy(handle);
   }

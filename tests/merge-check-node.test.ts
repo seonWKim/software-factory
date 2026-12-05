@@ -146,19 +146,19 @@ describe("merge check run: the project's Node version (fake sandbox, fake runtim
     const r = await nodeRun({ ".java-version": "temurin-17.0.2\n" }, "", {}, `${JDK17}\n`);
     expect(r.jdkProbes.length).toBeGreaterThan(0);
     expect(r.argvs.map((c) => c.join(" "))).toEqual(project);
-    expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
+    expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "green", jdk: "JDK 17 (.java-version)" } });
   });
 
   it("a project with no .java-version and no Gradle toolchain reads no JDK", async () => {
     const r = await nodeRun({ "build.gradle": "plugins { id 'java' }\n" }, "", {}, "current=\n");
     expect(r.jdkProbes).toEqual([]);
     expect(r.argvs.map((c) => c.join(" "))).toEqual(project);
-    expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
+    expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "green", jdk: expect.stringContaining("no JDK was named in .java-version or the root Gradle toolchain") } });
   });
 
   it("a failing test on the right JDK is still a red check, not checks_env", async () => {
     const r = await nodeRun({ ".java-version": "17" }, "", { "npm test": [{ exit: 1, out: "BUILD FAILED\n" }] }, `${JDK17}\n`);
-    expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "red", why: "checks", command: "npm test" } });
+    expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "red", why: "checks", command: "npm test", jdk: "JDK 17 (.java-version)" } });
   });
 
   it("with no .java-version, the major comes from the root Gradle toolchain (build.gradle, then build.gradle.kts)", async () => {
