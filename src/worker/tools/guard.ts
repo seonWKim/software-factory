@@ -1,6 +1,6 @@
 import type { ExecResult } from "../../shared/sandbox.js";
 import { basename, isUnder, resolvePath } from "../../shared/tools/paths.js";
-import { DEFAULT_PATH } from "../../shared/tools/policy.js";
+import { DEFAULT_PATH, ENV_EXAMPLE } from "../../shared/tools/policy.js";
 import type { ToolContext, ToolResult, ToolSpec } from "../../shared/tools/types.js";
 
 /** Env for the tools' own helper commands (realpath, cat, find, grep): no allowlist, no credential. */
@@ -117,12 +117,6 @@ export async function resolveGuard(ctx: ToolContext, target: string): Promise<{ 
   const denies = [...deny_paths, ...all.slice(1 + rootList.length).filter((p): p is string => p !== null)];
   return { guard: { roots, denies }, canonical };
 }
-
-/**
- * The one `.env.*` name file tools may open: it lists secret names and must hold no values (architecture §5;
- * the push path checks that). Exact name only: `.env.example.local` or `.env.EXAMPLE` stay denied.
- */
-export const ENV_EXAMPLE = ".env.example";
 
 /** `.env` and `.env.*` files, except `.env.example`, are denied wherever they are, as the runner's rules do. */
 function isEnvFile(p: string): boolean {

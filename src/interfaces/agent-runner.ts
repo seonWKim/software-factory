@@ -23,7 +23,7 @@ export interface AgentRunSpec {
   system_prompt: string;
   prompt: string;
   /**
-   * The agent's file and shell tools, as specs from the shared module (src/core/tools): the runner exposes
+   * The agent's file and shell tools, as specs from the shared module (src/worker/tools): the runner exposes
    * exactly these, in this order, and adds none. Each carries its capability (read, write or exec), so a
    * read-only role is checkable from the spec alone. Path and env rules come from `guardPolicy` over
    * deny_paths, writable_paths and env_allowlist, shared by the tools and every runner.

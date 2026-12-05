@@ -211,7 +211,7 @@ describe("standing approvals: the rule at the spec gate", () => {
     ["gates", "tests/architecture/known-violations/unit-purity.json"],
     ["prompts", "prompts/triage.md"],
     ["permissions", "src/impl/auth/link-code.ts"],
-    ["tools", "src/core/tools/bash.ts"],
+    ["tools", "src/worker/tools/bash.ts"],
     ["guard_settings", "factory.config.json"],
     ["floor_paths", `${LOW_FLOOR}x.md`],
   ];

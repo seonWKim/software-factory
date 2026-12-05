@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
-import { Read } from "../src/core/tools/index.js";
+import { Read } from "../src/worker/tools/index.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
 import { contextFeed } from "../src/impl/runner/context-feed.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";

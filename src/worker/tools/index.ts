@@ -8,10 +8,10 @@
 // `policy.browse_url` and never reaches the sandbox.
 
 import { Bash } from "./bash.js";
-import { Browse } from "./browse.js";
+import { Browse, fetchOwnerUrl } from "./browse.js";
 import { Edit, Read, Write } from "./file-tools.js";
 import { Glob, Grep } from "./search-tools.js";
-import type { ToolSpec } from "../../shared/tools/types.js";
+import type { GrantTools, ToolSpec } from "../../shared/tools/types.js";
 
 export { Bash } from "./bash.js";
 export { Browse } from "./browse.js";
@@ -22,3 +22,5 @@ export type { ToolCapability, ToolContext, ToolResult, ToolSpec } from "../../sh
 
 /** The shared tools, in a fixed order. */
 export const TOOLS: readonly ToolSpec[] = [Read, Glob, Grep, Write, Edit, Bash, Browse];
+/** What a schedule's grants hand out (src/core/schedule-grants.ts `GrantBrokerDeps.tools`). */
+export const GRANT_TOOLS: GrantTools = { Write, Edit, fetchOwnerUrl };

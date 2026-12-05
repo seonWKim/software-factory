@@ -181,7 +181,7 @@ export async function triggerImprove(
 /**
  * The owner-only paths (design §7 and 03-risk): a change to any of them needs a human merge, and auto mode never
  * approves or merges one. One list, the merge check's and auto mode's: these paths, widened with every standing-rule
- * protected path (`PROTECTED_PATHS`, which holds `src/identity/` and `src/core/tools/`). A path ending in `/`
+ * protected path (`PROTECTED_PATHS`, which holds `src/identity/`, `src/worker/tools/` and `src/shared/tools/`). A path ending in `/`
  * covers everything under it; any other names one file.
  */
 export const GATE_PATHS: readonly string[] = [...new Set([

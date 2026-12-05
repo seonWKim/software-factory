@@ -7,7 +7,9 @@ import { TOOLCHAIN_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-confi
 import { checkToolchainEnv, toolchainConfig } from "../src/config-values.js";
 import type { FactoryConfig, ToolchainConfig } from "../src/core/config.js";
 import { keyRefusal, PR_ONLY_KEYS } from "../src/core/settings.js";
-import { Edit, FORBIDDEN_ENV, Read, Write, guardPolicy, type ToolContext } from "../src/core/tools/index.js";
+import { Edit, Read, Write } from "../src/worker/tools/index.js";
+import { type ToolContext } from "../src/shared/tools/types.js";
+import { FORBIDDEN_ENV, guardPolicy } from "../src/shared/tools/policy.js";
 import { WARM_FAILED, Worker } from "../src/worker/index.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner, TOOLCHAIN_HOMES, buildAgentEnv, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";

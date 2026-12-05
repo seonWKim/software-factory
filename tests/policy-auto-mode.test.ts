@@ -47,7 +47,7 @@ describe("auto mode rules (design 03-risk)", () => {
   });
 
   it("the gate list is one list: the merge check's paths, every standing-rule protected path, the identity and tool folders", () => {
-    expect(GATE_PATHS).toEqual(expect.arrayContaining([...Object.values(PROTECTED_PATHS).flat(), "src/identity/", "src/core/tools/"]));
+    expect(GATE_PATHS).toEqual(expect.arrayContaining([...Object.values(PROTECTED_PATHS).flat(), "src/identity/", "src/worker/tools/", "src/shared/tools/"]));
     expect(new Set(GATE_PATHS).size).toBe(GATE_PATHS.length);
   });
 
@@ -68,7 +68,7 @@ describe("auto mode rules (design 03-risk)", () => {
   it("an allowed path or changed file touches the gate list when it is on it, under it, or a folder holding it", () => {
     expect(gatePathTouched(["docs/x.md", "src/shared/policy.ts"])).toBe("src/shared/policy.ts");
     expect(gatePathTouched(["src/impl/auth/link-code.ts"])).toBe("src/impl/auth/link-code.ts");
-    expect(gatePathTouched(["src/core/tools/"])).toBe("src/core/tools/");
+    expect(gatePathTouched(["src/worker/tools/"])).toBe("src/worker/tools/");
     expect(gatePathTouched(["src/"])).toBe("src/");
     expect(gatePathTouched(["./prompts/triage.md"])).toBe("./prompts/triage.md");
     expect(gatePathTouched(["tests/architecture/known-violations/unit-purity.json"])).toBe("tests/architecture/known-violations/unit-purity.json");

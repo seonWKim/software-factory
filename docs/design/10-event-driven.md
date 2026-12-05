@@ -83,7 +83,9 @@ force.
     `egress-scanner`, `keep-awake`, `llm-provider`, `secret-store` 243 → 227; `budget`, `config-text`,
     `migration-stamps`, `updater` 227 → 223; `policy` (forge marker kept in `core/forge-rate-limit.ts`) 223 → 204; `resolve` 204 → 200; `WorkStatus` and the verdict types split out, contracts `auth-provider`, `forge`,
     `source-adapter` and `core/project` 200 → 181. The pure tool parts (`paths`, `policy`, `types`, `glob`) → `shared/tools/`, no
-    count change; the tool bodies go to `src/worker/tools/` once `core/schedule-grants.ts` stops building tools.
+    count change. `core/schedule-grants.ts` takes Write, Edit and the browse GET as `GrantBrokerDeps.tools` (compose
+    binds `GRANT_TOOLS`), and the tool bodies moved to `src/worker/tools/` (`browse-steps`, `ENV_EXAMPLE` → `shared/tools/`;
+    the owner-only path follows them) 181 → 179.
     FactoryStore's sub-store contracts left their core feature files for `shared/stores/` (`step-browser` merged into
     `shared/`), so `factory-store.ts` imports only `shared/`; core cycle 57 → 39 files, no count change.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.

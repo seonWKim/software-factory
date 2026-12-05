@@ -1,11 +1,13 @@
-import { Grep, Read, type ToolResult, type ToolSpec, guardPolicy } from "../../src/core/tools/index.js";
+import { Grep, Read } from "../../src/worker/tools/index.js";
+import { type ToolResult, type ToolSpec } from "../../src/shared/tools/types.js";
+import { guardPolicy } from "../../src/shared/tools/policy.js";
 import { type AgentRunResult, type AgentRunSpec, type AgentRunner, toolsNotExposedMessage } from "../../src/interfaces/agent-runner.js";
 import type { Sandbox } from "../../src/shared/sandbox.js";
 import type { ToolResult as BrokerResult } from "../../src/shared/tool-broker.js";
 import { type GrantedToolDeps, ToolGate } from "../../src/impl/runner/tool-bridge.js";
 
 // A test-only AgentRunner with no harness of its own (#90, part 3 of 3 for #58). A scripted fake LLM drives
-// it; every tool call goes through `ToolSpec.run` from src/core/tools, so the file guards (deny_paths, `.env`,
+// it; every tool call goes through `ToolSpec.run` from src/worker/tools, so the file guards (deny_paths, `.env`,
 // workdir bounds) come from the shared tools, not from this runner. It never reads a file itself.
 // Never registered in REGISTRY: tests select it with `withPlugin(REGISTRY, "runner", ...)`.
 

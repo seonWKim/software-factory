@@ -18,7 +18,7 @@ import { RoutedScheduleAction, readOnlyCheckout } from "../src/impl/schedule-act
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import { READ_TOOLS } from "../src/worker/index.js";
+import { GRANT_TOOLS, READ_TOOLS } from "../src/worker/index.js";
 import { silent } from "./helpers/fakes/config.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
 
@@ -48,7 +48,7 @@ async function setup(action: ScheduleActionSpec, answer: (spec: AgentRunSpec) =>
 
 /** Grant deps with no disk: every path exists, folders made are recorded, no command runs. */
 function fakeGrantDeps(made: string[] = []): GrantBrokerDeps {
-  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "" };
+  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "", tools: GRANT_TOOLS };
 }
 
 /** A task the feedback agent reports: with evidence unless `evidence` is false. */

@@ -29,3 +29,13 @@ export interface ToolSpec {
   /** Validates `input` itself. Resolves to a ToolResult; never rejects. */
   run(input: unknown, ctx: ToolContext): Promise<ToolResult>;
 }
+
+/**
+ * The tools a schedule's grants hand out (src/core/schedule-grants.ts), passed in so the grant code builds no tool:
+ * Write and Edit for the notes grant, and the browser grant's one guarded GET (Browse's, src/worker/tools/browse.ts).
+ */
+export interface GrantTools {
+  Write: ToolSpec;
+  Edit: ToolSpec;
+  fetchOwnerUrl(url: URL, opts: { fetch?: ToolContext["fetch"]; signal?: AbortSignal }): Promise<string>;
+}

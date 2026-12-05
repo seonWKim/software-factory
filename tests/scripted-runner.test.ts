@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Grep, Read } from "../src/core/tools/index.js";
+import { Grep, Read } from "../src/worker/tools/index.js";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { AgentRunSpec, AgentRunner } from "../src/interfaces/agent-runner.js";
@@ -12,7 +12,7 @@ import { REGISTRY, createPlugin, withPlugin } from "../src/plugins.js";
 import { ScriptedLLM, type ScriptStep, ScriptedRunner } from "./helpers/scripted-runner.js";
 
 // #90 (part 3 of 3 for #58): a runner with no harness of its own gets the file guards for free by calling
-// the shared tools in src/core/tools. The runner is test-only, selected through withPlugin, never REGISTRY.
+// the shared tools in src/worker/tools. The runner is test-only, selected through withPlugin, never REGISTRY.
 
 const SECRET = "DENIED-CONTENT-c41d9e";
 const RUNNER = "scripted-test";

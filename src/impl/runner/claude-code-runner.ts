@@ -1,7 +1,7 @@
 import { access, constants, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT_STOP_CHECK_MS_DEFAULT, STALL_DEFAULTS, readOnlyOverlaps } from "../../core/config.js";
-import { FORBIDDEN_ENV, guardPolicy } from "../../core/tools/index.js";
+import { FORBIDDEN_ENV, guardPolicy } from "../../shared/tools/policy.js";
 import { toolchainEnvKeyRefusal } from "../../shared/tools/policy.js";
 import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../interfaces/agent-runner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
@@ -93,7 +93,7 @@ const HARNESS_ONLY_DENY: readonly string[] = [
 ];
 
 /**
- * The shared guard's `.env` rule (src/core/tools/guard.ts) as Claude Code permission rules: `.env` and every
+ * The shared guard's `.env` rule (src/worker/tools/guard.ts) as Claude Code permission rules: `.env` and every
  * `.env.*` name except `.env.example`. Deny beats allow in Claude Code, so the exception has to be left out of
  * the deny globs. Claude Code matches them with the `ignore` package (2.1.316, case-insensitive), which has no
  * negated character class (`[!x]` and `[^x]` match `!`/`^` literally) but passes `[a-z]` ranges to the regex:

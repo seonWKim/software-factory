@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
-import { Bash, Edit, Glob, Grep, Read, Write } from "../../src/core/tools/index.js";
+import { Bash, Edit, Glob, Grep, Read, Write } from "../../src/worker/tools/index.js";
 import type { RunId, WorkItemId } from "../../src/shared/types.js";
 import type { OpenAICompatibleConfig } from "../../src/impl/openai/config.js";
 import { OpenAICompatibleRunner } from "../../src/impl/runner/openai-compatible-runner.js";
@@ -15,7 +15,7 @@ import { type FakeOpenAIServer, type ScriptedResponse, completion, startFakeOpen
 
 // Shared setup of the openai-compatible runner tests (issue #194, phase 4 of #163), used by
 // tests/openai-compatible-runner*.test.ts. The runner's tool loop runs against the fake OpenAI server; its tools
-// are the shared ones in src/core/tools, run in a real NoOpSandbox folder.
+// are the shared ones in src/worker/tools, run in a real NoOpSandbox folder.
 
 export const KEY = "sk-runner-test-key-5f2a9c0b7d1e";
 export const ENV_SECRET = "ENV-FILE-CONTENT-71b3";
