@@ -1,8 +1,9 @@
 // GET /api/health and the app's health reads: the same checks as `factory doctor`, from the one implementation
 // (doctorChecks, src/setup.ts), which the composition root passes in as `run`, plus the GitHub sync line
 // (syncChecks), a store read. The report shows each check in plain words with its raw text as `detail` (reportRows).
-// It limits how often the checks run, shares one run between concurrent requests, and egress-scans every message
-// before it leaves (design §9).
+// On the UI server a read never runs them: it answers the last stored run, and only a run request (POST
+// /api/v1/health/run, the Run checks button) starts one (design 09-health, 2026-12-05). One run is shared between
+// concurrent requests, and every message is egress-scanned before it leaves (design §9).
 
 import { syncLeaseName } from "../core/lease.js";
 import { readStoredProject } from "../core/project-labels.js";
@@ -10,7 +11,6 @@ import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { type Check, type CheckAction, type CheckStatus, checkStatus } from "../core/health-check.js";
-import { BackgroundSnapshot } from "./background-refresh.js";
 import { Withholder } from "./withhold.js";
 
 export const HEALTH_MIN_INTERVAL_MS = 60_000;
@@ -69,9 +69,9 @@ export interface HealthReport {
   /** When the reported run finished; null while `pending`. */
   checked_at: string | null;
   checks: HealthRow[];
-  /** No run has finished yet (the server's stored report, design 09-health): no checks, the page keeps its placeholder. */
+  /** No run has finished yet in this process (design 09-health): no checks; the page says the checks have not run. */
   pending: boolean;
-  /** A run is going: a newer report follows. */
+  /** A run is going (someone asked for one): a newer report follows. */
   refreshing: boolean;
 }
 
@@ -117,15 +117,15 @@ export function reportRows(checks: readonly Check[]): HealthRow[] {
 }
 
 /**
- * Runs the checks at most once per `min_interval_ms` per process (measured between run starts), whoever
- * asks: every read of the report counts. A request during a run waits for that run. After `serveStored()` (the UI
- * server) a report never waits: it is the stored one, refreshed in the background (design 09-health, 2026-11-19).
- * In-process state on purpose: it is a per-process rate limit on a read-only probe, not shared state.
+ * Without `serveStored()` (a bare deps object, as in tests), a read runs the checks at most once per `min_interval_ms`
+ * (measured between run starts) and a request during a run waits for that run. After `serveStored()` (the UI server) a
+ * read never runs them: it answers the stored run at once, and only `run()` starts one (design 09-health, 2026-12-05).
+ * In-process state on purpose: it is the last result of a read-only probe for this process's own page, not shared state.
  */
 export class HealthMonitor {
   private last: RawRun | null = null;
   private inflight: Promise<RawRun> | null = null;
-  private stored: BackgroundSnapshot<RawRun> | null = null;
+  private onRequest = false;
 
   constructor(
     private readonly run: () => Promise<Check[]>,
@@ -138,7 +138,12 @@ export class HealthMonitor {
     if (this.inflight) return this.inflight;
     const now = this.clock.now();
     if (this.last && now.getTime() - this.last.started_at.getTime() < this.min_interval_ms) return Promise.resolve(this.last);
-    const p = this.runOnce(now).then((r) => {
+    return this.start(now);
+  }
+
+  /** One run, stored as the last when it ends; requests during it share it. */
+  private start(started_at: Date): Promise<RawRun> {
+    const p = this.runOnce(started_at).then((r) => {
       this.last = r;
       this.inflight = null;
       return r;
@@ -149,15 +154,11 @@ export class HealthMonitor {
 
   private async runOnce(started_at: Date): Promise<RawRun> {
     try {
-      return await this.execute(started_at);
+      const checks = await this.run();
+      return { started_at, checked_at: this.clock.now(), checks };
     } catch (err) {
       return this.failed(started_at, this.clock.now(), err);
     }
-  }
-
-  private async execute(started_at: Date): Promise<RawRun> {
-    const checks = await this.run();
-    return { started_at, checked_at: this.clock.now(), checks };
   }
 
   /** doctor would stop on this error; the report shows it as one FAIL instead (scanned like any message). */
@@ -167,25 +168,25 @@ export class HealthMonitor {
   }
 
   /**
-   * From now on `report` answers from the stored run at once (design 09-health, 2026-11-19): `pending` before the
-   * first run ends, and a read starts a background run only when the stored one is `min_interval_ms` old or
-   * `refreshNow()` marked it stale. No timer. A run that throws keeps the last good one. A second call does nothing.
+   * From now on `report` answers the stored run at once and never starts one (design 09-health, 2026-12-05): `pending`
+   * before any run ended. Only `runNow` runs the checks. No timer. A second call does nothing.
    */
   serveStored(): void {
-    this.stored ??= new BackgroundSnapshot(() => this.execute(this.clock.now()), this.clock, this.min_interval_ms);
+    this.onRequest = true;
   }
 
-  /** After a write: marks the stored run stale and starts no run; the next read starts it. Does nothing before `serveStored()`. */
-  refreshNow(): void {
-    this.stored?.markStale();
+  /**
+   * Runs the checks now (the Run checks button, POST /api/v1/health/run), whatever the last run's age; a request
+   * during a run waits for that run. Answers the report of the run it waited for. A run that throws is stored as one FAIL.
+   */
+  async runNow(scanner: EgressScanner): Promise<HealthReport> {
+    await (this.inflight ?? this.start(this.clock.now()));
+    return this.report(scanner);
   }
 
   private async current(): Promise<{ run: RawRun | null; refreshing: boolean }> {
-    if (!this.stored) return { run: await this.latest(), refreshing: false };
-    const r = this.stored.read();
-    if (r.state === "ready") return { run: r.value, refreshing: r.refreshing };
-    if (r.state === "failed") return { run: this.failed(r.at, r.at, r.error), refreshing: false };
-    return { run: null, refreshing: true };
+    if (!this.onRequest) return { run: await this.latest(), refreshing: false };
+    return { run: this.last, refreshing: this.inflight !== null };
   }
 
   /** The checks for the API as report rows (`reportRows`), every message and detail through the Withholder. */

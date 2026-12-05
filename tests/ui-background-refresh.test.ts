@@ -1,7 +1,7 @@
 // The Health and Plugins reads answer from a stored result (design 09-health and 09-dashboard-settings, 2026-11-19,
-// wi_926cad13): pending before the first refresh ends, the stored result and its as-of time after, a background
-// refresh only when a read finds it older than its interval or a write marked it stale, one at a time, no timer, and
-// the last good result kept on a failure.
+// wi_926cad13): pending before the first refresh ends, the stored result and its as-of time after. Plugins refreshes in
+// the background only when a read finds it older than its interval or a write marked it stale, one at a time, no timer,
+// and keeps the last good result on a failure. Health's read never runs its checks: only a run request does (2026-12-05).
 
 import { describe, expect, it } from "vitest";
 import type { UserId } from "../src/core/types.js";
@@ -142,49 +142,56 @@ describe("BackgroundSnapshot", () => {
   });
 });
 
+// Since 2026-12-05 a served Health read never runs the checks; only runNow (POST /api/v1/health/run) does (design 09-health).
 describe("HealthMonitor serving the stored report", () => {
-  it("a slow check: no result yet answers pending at once; with a stored one, it and its finish time at once", async () => {
+  it("reads never run the checks, however much time passes: pending with no checks until runNow", async () => {
     const clock = new FakeClock("2026-11-19T10:00:00.000Z");
     const g = held<Check[]>((n) => [{ ok: true, msg: `run ${n}` }]);
     const m = new HealthMonitor(g.run, clock);
     m.serveStored();
-    expect(await m.report(scanner)).toEqual({ checked_at: null, checks: [], pending: true, refreshing: true });
-    clock.advance(3_000);
-    g.release();
-    await flush();
-    const first = await m.report(scanner);
-    expect(first).toEqual({ checked_at: "2026-11-19T10:00:03.000Z", checks: [{ status: "ok", msg: "run 1" }], pending: false, refreshing: false });
-    clock.advance(HEALTH_MIN_INTERVAL_MS);
-    expect(await m.report(scanner)).toEqual({ ...first, refreshing: true }); // the held second run is not waited for
-    expect(g.state.runs).toBe(2);
-    g.release();
-    await flush();
-    expect((await m.report(scanner)).checks[0]!.msg).toBe("run 2");
+    expect(await m.report(scanner)).toEqual({ checked_at: null, checks: [], pending: true, refreshing: false });
+    for (let i = 0; i < 5; i++) {
+      clock.advance(10 * HEALTH_MIN_INTERVAL_MS);
+      await m.report(scanner);
+      await flush();
+    }
+    expect(g.state.runs).toBe(0);
   });
 
-  it("a check that throws keeps the last good report; with none it is one FAIL row", async () => {
+  it("runNow runs once and answers its report; a read during it says refreshing; a second runNow shares it", async () => {
+    const clock = new FakeClock("2026-11-19T10:00:00.000Z");
+    const g = held<Check[]>((n) => [{ ok: true, msg: `run ${n}` }]);
+    const m = new HealthMonitor(g.run, clock);
+    m.serveStored();
+    const first = m.runNow(scanner);
+    const second = m.runNow(scanner);
+    await flush();
+    expect(await m.report(scanner)).toMatchObject({ pending: true, refreshing: true });
+    clock.advance(3_000);
+    g.release();
+    const want = { checked_at: "2026-11-19T10:00:03.000Z", checks: [{ status: "ok", msg: "run 1" }], pending: false, refreshing: false };
+    expect(await first).toEqual(want);
+    expect(await second).toEqual(want);
+    expect(g.state.runs).toBe(1);
+    // The stored run stays, read after read; only another runNow replaces it, even right after the last.
+    clock.advance(10 * HEALTH_MIN_INTERVAL_MS);
+    expect(await m.report(scanner)).toEqual(want);
+    const again = m.runNow(scanner);
+    await flush();
+    g.release();
+    expect((await again).checks[0]!.msg).toBe("run 2");
+  });
+
+  it("a run that throws is stored as one FAIL row", async () => {
     const clock = new FakeClock();
     const g = held<Check[]>(() => [{ ok: true, msg: "fine" }]);
     g.state.hold = false;
     g.state.fail = true;
     const m = new HealthMonitor(g.run, clock);
     m.serveStored();
-    await m.report(scanner);
-    await flush();
-    const failed = await m.report(scanner);
+    const failed = await m.runNow(scanner);
     expect(failed.checks).toEqual([{ status: "fail", msg: "health checks could not finish: boom" }]);
     expect(failed.pending).toBe(false);
-    g.state.fail = false;
-    clock.advance(HEALTH_MIN_INTERVAL_MS);
-    await m.report(scanner);
-    await flush();
-    const good = await m.report(scanner);
-    expect(good.checks[0]!.status).toBe("ok");
-    g.state.fail = true;
-    clock.advance(HEALTH_MIN_INTERVAL_MS);
-    await m.report(scanner);
-    await flush();
-    expect(await m.report(scanner)).toEqual(good);
   });
 
   it("not serving stored: reads run the checks on request as before", async () => {
@@ -259,31 +266,37 @@ describe("Plugins stored listing and the UI server", () => {
     expect((await readPlugins(d)).value).toEqual(good.value);
   });
 
-  it("the server: /api/health and /api/v1/health give the same stored report; no check runs without reads", async () => {
+  it("the server: /api/health and /api/v1/health read the stored report and never run the checks; POST /api/v1/health/run does", async () => {
     const clock = new FakeClock();
     const g = held<Check[]>(() => [{ ok: true, msg: "fine" }]);
+    g.state.hold = false;
     const d = await pluginDeps(clock, newListing());
-    const ui = await startUi({ ...d, health: new HealthMonitor(g.run, clock) }, 0);
+    const pauses: UiPauses = { principal: async () => "local:owner" as UserId, authorize: async () => ({ allow: true }), csrfToken: d.settings!.csrfToken, log: silent };
+    const ui = await startUi({ ...d, pauses, health: new HealthMonitor(g.run, clock) }, 0);
     try {
       const base = `http://127.0.0.1:${ui.port}`;
-      expect(await (await fetch(`${base}/api/health`)).json()).toMatchObject({ checked_at: null, pending: true });
-      g.release();
-      await settle();
-      const old = (await (await fetch(`${base}/api/health`)).json()) as Record<string, unknown>;
-      const v1 = (await (await fetch(`${base}/api/v1/health`)).json()) as Record<string, unknown>;
-      expect(old.pending).toBe(false);
-      expect({ ...v1, sleeps: undefined }).toEqual({ ...old, sleeps: undefined });
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 3; i++) {
+        expect(await (await fetch(`${base}/api/health`)).json()).toMatchObject({ checked_at: null, pending: true });
+        expect(await (await fetch(`${base}/api/v1/health`)).json()).toMatchObject({ checked_at: null, pending: true });
         clock.advance(HEALTH_MIN_INTERVAL_MS);
         await settle();
       }
+      expect(g.state.runs).toBe(0);
+      const headers = { "content-type": "application/json", origin: base, "x-csrf-token": d.settings!.csrfToken };
+      const ran = await fetch(`${base}/api/v1/health/run`, { method: "POST", headers, body: "{}" });
+      expect(ran.status).toBe(200);
+      expect(await ran.json()).toMatchObject({ pending: false, checks: [{ status: "ok", msg: "fine" }], sleeps: [] });
+      expect(g.state.runs).toBe(1);
+      const old = (await (await fetch(`${base}/api/health`)).json()) as Record<string, unknown>;
+      const v1 = (await (await fetch(`${base}/api/v1/health`)).json()) as Record<string, unknown>;
+      expect({ ...v1, sleeps: undefined }).toEqual({ ...old, sleeps: undefined });
       expect(g.state.runs).toBe(1);
     } finally {
       await ui.close();
     }
   });
 
-  it("the server: a successful write returns at once, marks Health stale and refreshes Plugins; a refused one does not", async () => {
+  it("the server: a successful write returns at once and refreshes Plugins, never Health; a refused one does nothing", async () => {
     const clock = new FakeClock("2026-11-19T10:00:00.000Z");
     const g = held<Check[]>(() => []);
     g.state.hold = false;
@@ -298,19 +311,22 @@ describe("Plugins stored listing and the UI server", () => {
       await fetch(`${base}/api/v1/health`);
       await settle();
       const before = (await (await fetch(`${base}/api/v1/plugins`)).json()) as { as_of: string };
-      expect([g.state.runs, listing.calls]).toEqual([1, 1]);
+      expect([g.state.runs, listing.calls]).toEqual([0, 1]);
       const settings = (await (await fetch(`${base}/api/v1/settings`)).json()) as { csrf_token: string };
       const headers = { "content-type": "application/json", origin: base, "x-csrf-token": settings.csrf_token };
       const body = JSON.stringify({ action: "set", key: "max_loops", value: "2" });
       const refused = await fetch(`${base}/api/v1/settings`, { method: "POST", headers: { ...headers, "x-csrf-token": "" }, body });
       expect(refused.status).toBe(403);
       await settle();
-      expect([g.state.runs, listing.calls]).toEqual([1, 1]);
+      expect([g.state.runs, listing.calls]).toEqual([0, 1]);
       listing.hold = true;
       clock.advance(1_000);
       expect((await fetch(`${base}/api/v1/settings`, { method: "POST", headers, body })).status).toBe(200);
-      // Plugins refreshed at once; Health only marked stale.
-      expect([g.state.runs, listing.calls]).toEqual([1, 2]);
+      // Plugins refreshed at once; Health not, and its next read runs nothing either.
+      expect([g.state.runs, listing.calls]).toEqual([0, 2]);
+      await fetch(`${base}/api/v1/health`);
+      await settle();
+      expect(g.state.runs).toBe(0);
       // The old list and its as-of time while the refresh is held.
       expect(await (await fetch(`${base}/api/v1/plugins`)).json()).toMatchObject({ as_of: before.as_of, refreshing: true });
       listing.release();

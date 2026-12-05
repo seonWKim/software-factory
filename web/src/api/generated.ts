@@ -248,8 +248,13 @@ export const failuresList = (input: FailuresListInput): Promise<FailuresListOutp
 
 export type HealthReadInput = { [key: string]: never };
 export type HealthReadOutput = { [key: string]: unknown };
-/** The health monitor's report (doctor's checks, rate-limited and egress-scanned) with the host sleeps; a failed read answers an empty list. (GET /api/v1/health, permission read) */
+/** The last health run's report (doctor's checks, egress-scanned) with the host sleeps; a read never runs the checks (health.run does): before any run, pending is true, checked_at null and checks empty. A failed sleeps read answers an empty list. (GET /api/v1/health, permission read) */
 export const healthRead = (input: HealthReadInput): Promise<HealthReadOutput> => getJson<HealthReadOutput>("/api/v1/health" + query(input));
+
+export type HealthRunInput = { [key: string]: never };
+export type HealthRunOutput = { [key: string]: unknown };
+/** Run the health checks now, as `factory doctor` without --llm (GitHub reads included), and answer the new report as health.read does. Takes no field; a request during a run waits for that run. (POST /api/v1/health/run, permission owner) */
+export const healthRun = (token: string, input: HealthRunInput, signal?: AbortSignal) => postJson<HealthRunOutput & { error?: string }>("/api/v1/health/run", token, input, signal);
 
 export type ItemsAttachInput = { "id": string; "kind": string; "url"?: string; "label"?: string; "data"?: string; "name"?: string; "size"?: number };
 export type ItemsAttachOutput = { [key: string]: unknown };

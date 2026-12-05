@@ -1,4 +1,4 @@
-// GET /api/v1/health (the Health tab, with its host sleeps) and GET /api/v1/unreviewed-merges.
+// GET /api/v1/health (the Health tab, with its host sleeps; POST /api/v1/health/run answers the same) and GET /api/v1/unreviewed-merges.
 
 /** One host sleep a worker saw (a wait that ended over 60 s late): ids, a time and a number only. */
 export interface HostSleepRow {
@@ -14,7 +14,8 @@ export interface HostSleepRow {
 }
 
 export interface Health {
-  checked_at: string;
+  /** When the last run ended; null before any run (the checks run only when asked, design 09-health 2026-12-05). */
+  checked_at: string | null;
   /**
    * `msg` in plain words; `detail`, when present, the check's raw text (shown behind Details); `since` / `next`, when
    * the check names a time (a probe pause's start and next probe), its ISO instants, shown in local time.

@@ -3831,12 +3831,65 @@
     "/api/v1/health": {
       "get": {
         "operationId": "health.read",
-        "summary": "The health monitor's report (doctor's checks, rate-limited and egress-scanned) with the host sleeps; a failed read answers an empty list.",
+        "summary": "The last health run's report (doctor's checks, egress-scanned) with the host sleeps; a read never runs the checks (health.run does): before any run, pending is true, checked_at null and checks empty. A failed sleeps read answers an empty list.",
         "tags": [
           "health"
         ],
         "x-permission": "read",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health/run": {
+      "post": {
+        "operationId": "health.run",
+        "summary": "Run the health checks now, as `factory doctor` without --llm (GitHub reads included), and answer the new report as health.read does. Takes no field; a request during a run waits for that run.",
+        "tags": [
+          "health"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",

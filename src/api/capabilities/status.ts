@@ -1,6 +1,6 @@
 // The Status, Work, Workers and Spend pages' read capabilities (design 09-dashboard-system): the overview, the runs of a
 // window, the queue, the workers, the spend, the failures, the health report, the unreviewed merges, the session and the
-// owner's notices. api.ts answers all of them but the notices, so a run calls api.ts's own answer for its path
+// owner's notices; and Health's one write, health.run (Run checks, design 09-health). api.ts answers all of them but the notices, so a run calls api.ts's own answer for its path
 // (src/api/legacy.ts viaApi) with the input as the query; the registry's read entry comes before api.ts, so a request is
 // answered here, with the handler's status and text. Each answer is a JSON object whose strings leave through the Withholder.
 import { type Declared, declare } from "../registry.js";
@@ -49,9 +49,18 @@ export const STATUS: readonly Declared[] = [
   }),
   declare({
     id: "health.read", area: "health", permission: "read", method: "GET", path: "/api/v1/health",
-    description: "The health monitor's report (doctor's checks, rate-limited and egress-scanned) with the host sleeps; a failed read answers an empty list.",
+    description: "The last health run's report (doctor's checks, egress-scanned) with the host sleeps; a read never runs the checks (health.run does): before any run, pending is true, checked_at null and checks empty. A failed sleeps read answers an empty list.",
     input: none, output: OUT,
     run: (c, i) => viaApi(c, "/api/v1/health", i),
+  }),
+  declare({
+    id: "health.run", area: "health", permission: "owner", method: "POST", path: "/api/v1/health/run",
+    description: "Run the health checks now, as `factory doctor` without --llm (GitHub reads included), and answer the new report as health.read does. Takes no field; a request during a run waits for that run.",
+    input: none, output: OUT,
+    run: async (c) => {
+      await c.d.health.runNow(c.d.scanner);
+      return viaApi(c, "/api/v1/health", {});
+    },
   }),
   declare({
     id: "unreviewed-merges.list", area: "unreviewed-merges", permission: "read", method: "GET", path: "/api/v1/unreviewed-merges",
