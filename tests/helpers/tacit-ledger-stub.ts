@@ -12,6 +12,7 @@ import { FakeAuth } from "./fakes/runner.js";
 import { FakeForge } from "./fakes/forge.js";
 import { FakeSource } from "./fakes/source.js";
 import { alice, config, issueRef, silent } from "./fakes/config.js";
+import { claimRequested } from "./bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./store.js";
 
 
@@ -244,8 +245,8 @@ export async function harness(tacit?: TacitLedger) {
   const itemIn = async (ref: SourceRef, patch: WorkItemPatch, summary: string | null = null, kind: "triage" | "review" = "triage"): Promise<WorkItem> => {
     const { item } = await store.createWorkItem({ source: ref, requester_id: WRITER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
     if (summary !== null) {
-      await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `${kind}:${item.id}` });
-      const run = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 }))!;
+      const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `${kind}:${item.id}` });
+      const run = (await claimRequested(store, clock, queued, w1))!;
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary, data: {} });
     }
     const now = (await store.getWorkItem(item.id))!;
