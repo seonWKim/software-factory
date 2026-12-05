@@ -61,7 +61,8 @@
     "tacit": "agents-home",
     "eval_source": "none",
     "schedule_action": "routed",
-    "computer": "macos"
+    "computer": "macos",
+    "activity_source": "chrome"
   },
   "models": { "cheap": "haiku", "standard": "sonnet", "strong": "opus" },
   "model_by": {
