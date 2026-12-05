@@ -274,11 +274,16 @@ describe("no value is sent", () => {
   });
 
   it("content.js sends a step for a click, change, select and submit, and nothing for a password field or off a control", () => {
-    const listeners = new Map<string, (e: { target: unknown }) => void>();
+    const listeners = new Map<string, (e: { target: unknown; isTrusted?: boolean }) => void>();
     const sent: { type: string; step: Item }[] = [];
     const context: Record<string, unknown> = {
       location: { href: "https://docs.example.com/form" },
-      document: { addEventListener: (type: string, fn: (e: { target: unknown }) => void, capture: boolean) => { expect(capture).toBe(true); listeners.set(type, fn); } },
+      document: {
+        addEventListener: (type: string, fn: (e: { target: unknown; isTrusted?: boolean }) => void, capture: boolean) => {
+          expect(capture).toBe(true);
+          listeners.set(type, (e) => fn({ isTrusted: true, ...e }));
+        },
+      },
       chrome: { runtime: { sendMessage: async (m: { type: string; step: Item }) => { sent.push(m); } } },
     };
     loadSteps(context);
@@ -299,6 +304,24 @@ describe("no value is sent", () => {
       ["click", "button", "Send", 0], ["input", "textbox", "Title", 1], ["select", "combobox", "Size", 2], ["submit", "form", "Sign up", 3],
     ]);
     for (const m of sent) expect(Object.keys(m.step).sort()).toEqual(["action", "at", "name", "order", "role", "url"]);
+  });
+
+  it("content.js sends nothing for an event the page or the runner made, only for the owner's own", () => {
+    const listeners = new Map<string, (e: unknown) => void>();
+    const sent: unknown[] = [];
+    const context: Record<string, unknown> = {
+      location: { href: "https://docs.example.com/form" },
+      document: { addEventListener: (type: string, fn: (e: unknown) => void) => { listeners.set(type, fn); } },
+      chrome: { runtime: { sendMessage: async (m: unknown) => { sent.push(m); } } },
+    };
+    loadSteps(context);
+    runInNewContext(readFileSync(join(DIR, "content.js"), "utf8"), context);
+    const button = el("BUTTON", { "aria-label": "Save" });
+    listeners.get("click")!({ target: button, isTrusted: false });
+    listeners.get("click")!({ target: button });
+    expect(sent).toEqual([]);
+    listeners.get("click")!({ target: button, isTrusted: true });
+    expect(sent).toHaveLength(1);
   });
 });
 
@@ -343,5 +366,232 @@ describe("steps are queued and posted like visits", () => {
     expect(stepPosts(f).flatMap((p) => p.body.steps as Item[]).map((s) => s.order)).toEqual([0, 1, 2]);
     expect(queuedSteps(f)).toEqual([]);
     expect(f.store.get("steps_attempts")).toBe(0);
+  });
+});
+
+// The runner (design 09-my-day): polls the claim route every 10 seconds while the worker is awake, runs each claimed run
+// in a new tab of its own, finds each click or submit step's control by getByRole(role, { name }), waits at most 10
+// seconds for a navigation or network idle, posts each result, and stops with a reason when paused, when the host is
+// not granted, or when a control is not found.
+type RunStep = { action: string; role: string; name: string; url: string };
+type Run = { id: string; steps: RunStep[] };
+type RunResult = { status: string; reason: string };
+type Runner = {
+  POLL_MS: number;
+  STEP_LIMIT_MS: number;
+  STEP_FILE: string;
+  poll(d: unknown): Promise<RunResult | null>;
+  startPolling(d: unknown, every: (fn: () => void, ms: number) => unknown): unknown;
+};
+const runner = (await import(pathToFileURL(join(DIR, "run.js")).href)) as Runner;
+type RunSteps = Steps & {
+  getByRole(root: unknown, role: string, o: { name: string }): unknown;
+  run(root: unknown, step: { action: string; role: string; name: string }): { ok: boolean; reason?: string };
+  waitIdle(d: { count: () => number; sleep: (ms: number) => Promise<void>; now: () => number }, quietMs: number, limitMs: number): Promise<boolean>;
+};
+const runSteps = steps as RunSteps;
+
+/** A fake page: its controls, each recording what was done to it. */
+function page(...controls: Item[]) {
+  const done: string[] = [];
+  for (const c of controls) {
+    const label = `${String(c.tagName)}:${String((c.getAttribute as (n: string) => string | null)("aria-label"))}`;
+    c.click = () => { done.push(`click ${label}`); };
+    if (c.tagName === "FORM") c.requestSubmit = () => { done.push(`submit ${label}`); };
+  }
+  return { root: { querySelectorAll: () => controls }, done };
+}
+
+describe("a claimed step runs on its control, found by getByRole(role, { name })", () => {
+  it("finds the control by its role and name, skipping password fields, and null when none matches", () => {
+    const save = el("BUTTON", { "aria-label": "Save" });
+    const other = el("BUTTON", { "aria-label": "Cancel" });
+    const { root } = page(other, el("INPUT", { type: "password", "aria-label": "Save" }), save);
+    expect(runSteps.getByRole(root, "button", { name: "Save" })).toBe(save);
+    expect(runSteps.getByRole(root, "link", { name: "Save" })).toBeNull();
+    expect(runSteps.getByRole(root, "textbox", { name: "Save" })).toBeNull();
+  });
+
+  it("clicks a click step's control and submits a submit step's form, by the form itself or the control's form", () => {
+    const form = el("FORM", { "aria-label": "Sign up" });
+    const send = el("BUTTON", { "aria-label": "Send" });
+    send.form = form;
+    const { root, done } = page(el("A", { href: "/x", "aria-label": "Docs" }), form, send);
+    expect(runSteps.run(root, { action: "click", role: "link", name: "Docs" })).toEqual({ ok: true });
+    expect(runSteps.run(root, { action: "submit", role: "form", name: "Sign up" })).toEqual({ ok: true });
+    expect(runSteps.run(root, { action: "submit", role: "button", name: "Send" })).toEqual({ ok: true });
+    expect(done).toEqual(["click A:Docs", "submit FORM:Sign up", "submit FORM:Sign up"]);
+  });
+
+  it("answers control not found with the role and name, and runs no input or select step (no typed values yet)", () => {
+    const { root, done } = page(el("INPUT", { type: "text", "aria-label": "Title" }));
+    expect(runSteps.run(root, { action: "click", role: "button", name: "Save" })).toEqual({ ok: false, reason: 'control not found: button "Save"' });
+    for (const action of ["input", "select"]) {
+      expect(runSteps.run(root, { action, role: "textbox", name: "Title" })).toMatchObject({ ok: false });
+    }
+    expect(done).toEqual([]);
+  });
+
+  it("waits for the network to go idle, and gives up at the limit while requests keep finishing", async () => {
+    let clock = 0;
+    let requests = 0;
+    const sleep = async (ms: number) => { clock += ms; };
+    expect(await runSteps.waitIdle({ count: () => requests, sleep, now: () => clock }, 500, 10_000)).toBe(true);
+    expect(clock).toBeGreaterThanOrEqual(500);
+    expect(clock).toBeLessThan(10_000);
+    clock = 0;
+    expect(await runSteps.waitIdle({ count: () => ++requests, sleep, now: () => clock }, 500, 10_000)).toBe(false);
+    expect(clock).toBeGreaterThanOrEqual(10_000);
+  });
+});
+
+/**
+ * A paired extension with a fake factory that hands out `runs`, and a fake Chrome whose tabs, scripting and
+ * permissions record every call. `navigate` maps a control name to the url its click loads; `idle` false keeps the
+ * page's network busy, so only the 10-second limit ends the wait.
+ */
+async function runnerFakes(runs: Run[], o: { granted?: string[]; controls?: () => Item[]; navigate?: Record<string, string>; idle?: boolean } = {}) {
+  const f = await paired();
+  const granted = new Set(o.granted ?? ["https://docs.example.com/*"]);
+  const created: Record<string, unknown>[] = [];
+  const sleeps: number[] = [];
+  const listeners = new Set<(id: number, change: { status?: string }) => void>();
+  const tabs = new Map<number, { id: number; url: string; status: string; incognito: boolean }>();
+  const injected: string[][] = [];
+  const results: { url: string; body: Item }[] = [];
+  const chrome = f.deps.chrome as Record<string, unknown>;
+  const controls = o.controls ?? (() => [el("BUTTON", { "aria-label": "Save" }), el("FORM", { "aria-label": "Sign up" })]);
+  let current = page(...controls());
+  chrome.permissions = { contains: async ({ origins }: { origins: string[] }) => origins.every((x) => granted.has(x)) };
+  chrome.tabs = {
+    create: async (p: { url: string; active?: boolean }) => {
+      created.push(p);
+      const t = { id: 50 + created.length, url: p.url, status: "complete", incognito: false };
+      tabs.set(t.id, t);
+      return { ...t };
+    },
+    get: async (id: number) => ({ ...tabs.get(id)! }),
+    onUpdated: { addListener: (fn: never) => listeners.add(fn), removeListener: (fn: never) => listeners.delete(fn) },
+  };
+  chrome.scripting = {
+    executeScript: async (p: { target: { tabId: number }; files?: string[]; func?: (...a: unknown[]) => unknown; args?: unknown[] }) => {
+      if (p.files) { injected.push(p.files); return [{ result: null }]; }
+      const step = p.args?.[0] as { name?: string } | number;
+      if (typeof step === "number") return o.idle === false ? new Promise(() => undefined) : [{ result: true }];
+      const result = runSteps.run(current.root, step as never);
+      const to = o.navigate?.[String(step.name)];
+      if (result.ok && to) {
+        const id = p.target.tabId;
+        for (const fn of [...listeners]) fn(id, { status: "loading" });
+        tabs.get(id)!.url = to;
+        current = page(...controls());
+        for (const fn of [...listeners]) fn(id, { status: "complete" });
+      }
+      return [{ result }];
+    },
+  };
+  const queue = [...runs];
+  const base = f.deps.fetch;
+  const fetch = async (url: string, init: { method: string; body: string }) => {
+    if (!url.includes("/api/v1/automation/pending")) return base(url, init);
+    const body = JSON.parse(init.body) as Item;
+    expect(body.token).toBe("tok");
+    if (url.endsWith("/api/v1/automation/pending")) return { status: 200, json: async () => ({ run: queue.shift() ?? null }) };
+    results.push({ url: url.replace("http://localhost:4310/api/v1/automation/pending/", ""), body });
+    return { status: 200, json: async () => ({ recorded: true }) };
+  };
+  const deps = { ...f.deps, fetch, sleep: async (ms: number) => { sleeps.push(ms); } };
+  return { f, deps, created, sleeps, injected, results, listeners, done: () => current.done };
+}
+
+const RUN: Run = {
+  id: "pr_1",
+  steps: [
+    { action: "click", role: "button", name: "Save", url: "https://docs.example.com/a" },
+    { action: "submit", role: "form", name: "Sign up", url: "https://docs.example.com/a" },
+  ],
+};
+const posted = (r: Awaited<ReturnType<typeof runnerFakes>>) => r.results.map((x) => [x.url, x.body]);
+
+describe("the runner", () => {
+  it("polls the claim route every 10 seconds while the worker is awake, once at start", async () => {
+    const r = await runnerFakes([]);
+    const every: number[] = [];
+    runner.startPolling(r.deps, (_fn, ms) => every.push(ms));
+    expect(runner.POLL_MS).toBe(10_000);
+    expect(every).toEqual([10_000]);
+    expect(await runner.poll(r.deps)).toBeNull();
+    expect(r.created).toEqual([]);
+  });
+
+  it("opens one new background tab on the first step's page, runs each step there, posts each result, then finishes done", async () => {
+    const r = await runnerFakes([RUN]);
+    expect(await runner.poll(r.deps)).toEqual({ status: "done", reason: "all 2 steps ran" });
+    expect(r.created).toEqual([{ url: "https://docs.example.com/a", active: false }]);
+    expect(r.injected.every((files) => files.length === 1 && files[0] === runner.STEP_FILE)).toBe(true);
+    expect(r.done()).toEqual(["click BUTTON:Save", "submit FORM:Sign up"]);
+    expect(posted(r)).toEqual([
+      ["pr_1/step", { token: "tok", step: 1, ok: true, url: "https://docs.example.com/a" }],
+      ["pr_1/step", { token: "tok", step: 2, ok: true, url: "https://docs.example.com/a" }],
+      ["pr_1/finish", { token: "tok", status: "done", reason: "all 2 steps ran" }],
+    ]);
+    expect(r.listeners.size).toBe(0);
+  });
+
+  it("waits for a step's navigation to load and posts the page it ended on", async () => {
+    const r = await runnerFakes([RUN], { navigate: { Save: "https://docs.example.com/b" } });
+    expect(await runner.poll(r.deps)).toMatchObject({ status: "done" });
+    expect(r.results[0]!.body).toMatchObject({ step: 1, ok: true, url: "https://docs.example.com/b" });
+  });
+
+  it("waits at most 10 seconds for a page whose network never goes idle, then posts the result", async () => {
+    const r = await runnerFakes([RUN], { idle: false });
+    expect(await runner.poll(r.deps)).toMatchObject({ status: "done" });
+    expect(runner.STEP_LIMIT_MS).toBe(10_000);
+    expect(r.sleeps.filter((ms) => ms === 10_000).length).toBeGreaterThanOrEqual(RUN.steps.length);
+    expect(r.sleeps.every((ms) => ms <= 10_000)).toBe(true);
+    expect(r.results.filter((x) => x.body.ok === true).map((x) => x.body.step)).toEqual([1, 2]);
+  });
+
+  it("stops with control not found, posting that step's failure and finishing failed", async () => {
+    const r = await runnerFakes([{ ...RUN, steps: [RUN.steps[0]!, { ...RUN.steps[1]!, name: "Gone" }] }]);
+    const reason = 'control not found: form "Gone"';
+    expect(await runner.poll(r.deps)).toEqual({ status: "failed", reason });
+    expect(posted(r).slice(1)).toEqual([
+      ["pr_1/step", { token: "tok", step: 2, ok: false, reason }],
+      ["pr_1/finish", { token: "tok", status: "failed", reason }],
+    ]);
+  });
+
+  it("stops with host not granted, before opening any tab", async () => {
+    const r = await runnerFakes([RUN], { granted: [] });
+    expect(await runner.poll(r.deps)).toEqual({ status: "failed", reason: "host not granted: docs.example.com" });
+    expect(r.created).toEqual([]);
+    expect(r.results.map((x) => x.body.status ?? x.body.reason)).toEqual(["host not granted: docs.example.com", "failed"]);
+  });
+
+  it("stops with paused when the owner pauses during a run, and claims nothing while paused", async () => {
+    const r = await runnerFakes([RUN, RUN]);
+    let first = true;
+    r.f.store.set("paused", false);
+    const exec = ((r.deps.chrome as Record<string, Record<string, unknown>>).scripting!.executeScript as (p: unknown) => Promise<unknown>);
+    (r.deps.chrome as Record<string, Record<string, unknown>>).scripting!.executeScript = async (p: { args?: unknown[] }) => {
+      const out = await exec(p);
+      if (first && typeof p.args?.[0] === "object") { first = false; await sync.setPaused(r.f.deps, true); }
+      return out;
+    };
+    expect(await runner.poll(r.deps)).toEqual({ status: "failed", reason: "paused" });
+    expect(r.results.at(-2)!.body).toMatchObject({ step: 2, ok: false, reason: "paused" });
+    expect(await runner.poll(r.deps)).toBeNull();
+    expect(r.created).toHaveLength(1);
+  });
+
+  it("never reuses, closes or navigates a tab and never asks for incognito: it only creates its own", () => {
+    for (const file of ["run.js", "background.js", "sync.js"]) {
+      const code = readFileSync(join(DIR, file), "utf8");
+      expect(code, file).not.toMatch(/tabs\.(update|remove|query|discard|reload|goBack|goForward|move)\b|windows\.create|incognito:\s*true/);
+    }
+    const manifest = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8")) as { incognito: string };
+    expect(manifest.incognito).toBe("not_allowed");
   });
 });
