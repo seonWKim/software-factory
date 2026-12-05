@@ -112,7 +112,7 @@ export const STOPPED_CODES: readonly string[] = [RATE_LIMITED, AGENT_STALLED, "a
 /** The next session's section after the earlier one reached the context ceiling of `tokens` (design §5 Restarts): the WIP head and the run's commits so far (`<sha> <subject>`, oldest first). */
 export function renderContextContinue(head: string, commits: readonly string[], tokens: number): string {
   const intro = `An earlier session of this run reached the context limit (${tokens} tokens in one model call), so the factory stopped it and continues the run in this new session from the WIP head \`${head.slice(0, 8)}\`. Its uncommitted changes, if there were any, were committed as one WIP commit. The earlier sessions of this run committed:`;
-  const rest = "That work is done: do not redo it. Read the branch's commits and diff against the base, then continue from there and finish the work item. Commit each finished part as you go: a session that reaches the limit again before it makes a commit fails the run.";
+  const rest = "That work is done: do not redo it. Its reading did not carry over: read the branch's commits and diff against the base (`git diff --stat` first, then one file's diff at a time), read only what the next part needs, by range, then continue from there and finish the work item. Commit each finished part as you go: a session that reaches the limit again before it makes a commit fails the run.";
   return ["## Continued in a new session", "", intro, "", ...commits.map((c) => `- ${c}`), "", rest].join("\n");
 }
 

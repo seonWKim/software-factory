@@ -59,7 +59,8 @@ describe("claude-code runner tool flags (snapshot)", () => {
 describe("buildHarnessSettings (snapshot)", () => {
   it("returns the expected object for the given deny_paths and writable_paths", () => {
     expect(buildHarnessSettings({ deny_paths: DENY, writable_paths: WRITABLE })).toEqual({
-      env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_update_notifier: "false" },
+      env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_update_notifier: "false", CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: "6000" },
+      bashOutputMaxChars: 12_000,
       permissions: {
         allow: ["Edit(//home/op/.cache/run/**)"],
         deny: [

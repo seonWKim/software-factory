@@ -14,6 +14,8 @@ Produce:
   function names.
 - problem: the problem in two to five sentences, in your own words, grounded in the code you read.
   File paths and details belong here, not in in_short. It is the second section of the spec.
+  For each existing file the change edits, name the function, type or section to change, so the implementer
+  can grep for it instead of reading a large file whole: an implement session has a fixed context limit.
   When the request states exact values (tables, hex colours, numbers, names, commands, file paths), end the
   problem with a "Given values" section and copy each value into it verbatim: a table stays a table, with every
   row and cell. Never paraphrase, round, rename or drop a value; the implementer builds from the spec. The factory

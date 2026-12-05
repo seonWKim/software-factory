@@ -8,7 +8,7 @@ import type { Sandbox } from "../../shared/sandbox.js";
 import { type SecretStore, secretName } from "../../shared/secret-store.js";
 import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";
 import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
-import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { inputArgs, stdinOf } from "./image-input.js"; import { contextFeed } from "./context-feed.js";
+import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { inputArgs, stdinOf } from "./image-input.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
 import { type BridgeArgs, type GrantedToolDeps, harnessToolName, withRunBridge } from "./tool-bridge.js";
 
 export interface ClaudeCodeRunnerOptions {
@@ -155,7 +155,7 @@ export function buildHarnessSettings(
   const open = [...caches, ...(checkout?.carve_outs ?? []).filter((c) => readOnlyOverlaps([c], policy.deny_paths).length === 0)];
   const readDeny = (p: string) => [`Read(${rulePath(p)})`, `Read(${rulePath(p)}/**)`];
   return {
-    env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_update_notifier: "false" },
+    ...withOutputCaps({ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_update_notifier: "false" }), // design 04-agents, context budget
     permissions: {
       allow: writeRoots.map((r) => `Edit(${rulePath(r)}/**)`),
       deny: [
