@@ -1,5 +1,6 @@
 import { projectSlug } from "./projects.js";
-import { type DueDay, type Recurrence, type TaskEdit, type TaskFields, type TaskPriority, durationError } from "./tasks.js";
+import { durationError } from "./tasks.js";
+import { type DueDay, type Recurrence, type TaskEdit, type TaskFields, type TaskPriority } from "../shared/stores/tasks.js";
 
 /**
  * The quick-add parser (design 02-tasks, issue #606): `factory task add <words>` picks these tokens out of the

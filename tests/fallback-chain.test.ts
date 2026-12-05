@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FallbackLLM } from "../src/core/fallback-llm.js";
 import { FallbackRunner, transcriptSeparator } from "../src/core/fallback-runner.js";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
-import { type AgentRunResult, type AgentRunSpec, type AgentRunner, toolsNotExposedMessage } from "../src/interfaces/agent-runner.js";
+import { type AgentRunResult, type AgentRunSpec, type AgentRunner, toolsNotExposedMessage } from "../src/shared/agent-runner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import type { SandboxHandle } from "../src/shared/sandbox.js";
 import { pipeline } from "./helpers/harness.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
-import { RESTART_DONE, RESTART_REQUESTED, requestRestart } from "../src/core/restart.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { requestRestart } from "../src/core/restart.js"; import { RESTART_DONE, RESTART_REQUESTED } from "../src/shared/restart.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import type { WorkerDeps } from "../src/core/worker-deps.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";

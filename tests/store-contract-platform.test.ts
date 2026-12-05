@@ -4,10 +4,11 @@ import type { HostSleep, RunId, RunKind, Timestamp, UserId, WorkItemId } from ".
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore, ForgeBudget, NewAlert, WorkerProcessReport } from "../src/interfaces/factory-store.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { recordAction } from "../src/outbound/intents.js";
 import { type SqlDriver } from "../src/state/index.js";
-import { type NewTask, ProjectRefused, localDate } from "../src/core/tasks.js";
+import { ProjectRefused, localDate } from "../src/core/tasks.js";
+import { type NewTask } from "../src/shared/stores/tasks.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
 
 const LEASE = 60_000;

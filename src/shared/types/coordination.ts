@@ -159,3 +159,17 @@ export interface ClaimDecision {
   held_since: Timestamp | null;
   at: Timestamp;
 }
+
+/** The kinds a person can write; `reverted` is implicit only. */
+export type ExplicitVerdictKind = Exclude<VerdictKind, "reverted">;
+
+/** A `/verdict` command as parsed (src/core/verdict.ts). */
+export interface ParsedVerdict {
+  verdict: ExplicitVerdictKind;
+  severity: VerdictSeverity;
+  /** The text after the severity, following lines included. Null only for `accept` without one. */
+  reason: string | null;
+}
+
+/** A reaction that means a verdict: 👍 (`+1`) or 👎 (`-1`). */
+export type VerdictReaction = "+1" | "-1";

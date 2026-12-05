@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/core/command-table.js";
+import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
 import { parseQuickEdit } from "../src/core/quick-add.js";
 import type { UserId, WorkItemId } from "../src/shared/types.js";

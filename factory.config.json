@@ -40,7 +40,7 @@
   ],
   "cli_user": "github:69591622",
   "workers": 5,
-  "max_workers": 10,
+  "max_workers": 20,
   "plugins": {
     "secrets": "env-file",
     "egress": "pattern",
@@ -61,7 +61,8 @@
     "tacit": "agents-home",
     "eval_source": "none",
     "schedule_action": "routed",
-    "computer": "macos"
+    "computer": "macos",
+    "activity_source": "chrome"
   },
   "models": { "cheap": "haiku", "standard": "sonnet", "strong": "opus" },
   "model_by": {
@@ -97,8 +98,8 @@
     { "when": "docs/plugins.md", "also": ["docs/plugins/"], "reason": "a plugin page lives in a topic file beside the index" },
     {
       "when": "src/interfaces/factory-store.ts",
-      "also": ["src/impl/store/sql/sql-factory-store.ts", "src/impl/store/sqlite/schema.ts", "tests/store-contract.test.ts"],
-      "reason": "a store interface change needs the SQL store, the schema and the contract test"
+      "also": ["src/impl/store/sql/", "src/impl/store/sqlite/schema.ts", "tests/store-contract.test.ts"],
+      "reason": "a store interface change needs the SQL store (new code in a new file under src/impl/store/sql/), the schema and the contract test"
     },
     { "when": "src/config-keys.ts", "also": ["tests/config-keys.test.ts"], "reason": "a config key change needs its key test" },
     { "when": "docs/design/", "also": ["docs/design.md"], "reason": "a new design topic file needs its index line" },

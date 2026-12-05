@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STOP_HOOK_SLACK_MS, hookLimits, runDeadline } from "../src/impl/runner/gate-hooks.js";
-import { STOP_CHECK_TIMED_OUT, type StopSelection } from "../src/interfaces/agent-runner.js";
+import { STOP_CHECK_TIMED_OUT, type StopSelection } from "../src/shared/agent-runner.js";
 import agentStopCheck from "../src/worker/settings/agent-stop-check-ms.setting.js";
 import { TEST_SLOT_WAIT_CEILING_MS } from "../src/worker/test-slot.js";
 import { GATES, MODES, after, answerer, canListen, drive, hookSettings, setup, stopper } from "./helpers/gate-hooks-fixture.js";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Timestamp, UserId, WorkerId } from "../src/shared/types.js";
 import { ACTIVITY_DEFAULTS, type ActivityConfig, activityConfig } from "../src/activity/config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import setting from "../src/controller/settings/activity-retention-days.setting.js";
 import type { FactoryStore, NewActivityEvent } from "../src/interfaces/factory-store.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";

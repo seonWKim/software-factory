@@ -5,7 +5,7 @@
 // 04-chat-agent) has no window: it stays open until the owner dismisses it. One the owner dismissed (`factory alarm dismiss`, POST
 // /api/v1/alarms/dismiss) is hidden until its pattern alerts again. Store reads only (listAlerts, listRuns).
 
-import { ALERT_DEDUPE_MS, RESTART_WINDOW_MS } from "../core/alarms.js";
+import { RESTART_WINDOW_MS } from "../core/alarms.js"; import { ALERT_DEDUPE_MS } from "../shared/alerts.js";
 import { MODEL_RUN_KINDS } from "../shared/model-choice.js";
 import { AUTO_ACTOR } from "../shared/policy.js";
 import { newestModeChange } from "../controller/units/kernel.js";

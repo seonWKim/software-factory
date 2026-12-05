@@ -13,111 +13,18 @@
 //   already stored is a duplicate: skipped and counted. A snoozed suggestion is pending again after SNOOZE_MS.
 
 import type { FactoryStore, NewWorkItem } from "../interfaces/factory-store.js";
-import { cyrb53 } from "./hash.js";
-import { SYSTEM_ITEM } from "./improver.js";
-import { ROUTINE_TRIGGERS, type RoutineTrigger, type Schedule, type ScheduleRun, type ScheduleStore, overCap } from "./schedule.js";
-import { type Cadence, cadenceProblem, nextDue } from "./schedule-cadence.js";
-import { DAY_MS, spendTotals, utcDay } from "./spend.js";
-import { type Actor, type Run, type SourceRef, type Timestamp, type UserId, type WorkItem, outcomeCost } from "../shared/types.js";
 
-/** How long a snoozed suggestion stays out of the pending list: 14 days. */
-export const SNOOZE_MS = 14 * DAY_MS;
-/** blocked_reason of a routine run held at its daily cap; and the reasons of the `/approve` and `/reject` that answer it. */
-export const ROUTINE_CAP = "routine_cap";
-export const ROUTINE_CAP_APPROVED = "routine_cap_approved";
-export const ROUTINE_CAP_REJECTED = "routine_cap_rejected";
+import { SYSTEM_ITEM } from "./improver.js";
+import { overCap } from "./schedule.js";
+import { ROUTINE_TRIGGERS, type Schedule, type ScheduleRun, type ScheduleStore } from "../shared/stores/schedule.js";
+import { cadenceProblem, nextDue } from "./schedule-cadence.js";
+
+import { spendTotals, utcDay } from "./spend.js"; 
+import { type Actor, type Run, type SourceRef, type Timestamp, type UserId, type WorkItem } from "../shared/types.js";
+import type { Routine, RoutineEdit, RoutineFields, RoutineMarks, RoutinePatch, RoutineStore } from "../shared/stores/routines.js"; import { HOLD, ROUTINE_CAP, carrierSource, lastCost, local, routineRunKey } from "../shared/check-page.js";
+
 /** The actor of the routines' own writes. */
 export const ROUTINES: Actor = { kind: "system", id: "system:routines" };
-
-export interface Routine {
-  id: string;
-  name: string;
-  /** The owner's instruction, given to the run as it is. */
-  instruction: string;
-  /** The one page the run's Browse may GET; null for none. */
-  url: string | null;
-  /** The schedule form: a cadence in `zone`. Null for a trigger routine. */
-  schedule: Cadence | null;
-  zone: string;
-  /** The trigger form. Null for a scheduled routine. */
-  trigger: RoutineTrigger | null;
-  /** The most one run may cost before the routine pauses; null for no cap. */
-  run_cap_usd: number | null;
-  /** The most the routine's runs may cost in one UTC day; null for no cap. */
-  daily_cap_usd: number | null;
-  /** What `/approve` added to the daily cap, on `day`, and the hold item it answered (each hold raises it once). */
-  cap_raise: { usd: number; day: string; hold_key: string } | null;
-  paused: boolean;
-  created_by: UserId;
-  created_at: Timestamp;
-  /** A scheduled routine's next slot; null for a trigger routine or a schedule that never falls due again. */
-  next_due_at: Timestamp | null;
-  /** When it last fired or skipped a slot; null before its first. */
-  last_run_at: Timestamp | null;
-}
-
-export type NewRoutine = Omit<Routine, "cap_raise" | "paused" | "last_run_at">;
-/** What a fire or a skip moves, conditional on the values it read. */
-export interface RoutineMarks { next_due_at: Timestamp | null; last_run_at: Timestamp | null }
-export type RoutinePatch = Partial<RoutineMarks & { paused: boolean }>;
-/** The fields an owner may change on a routine. */
-export type RoutineFields = Partial<Pick<Routine, "name" | "instruction" | "url" | "schedule" | "zone" | "trigger" | "run_cap_usd" | "daily_cap_usd">>;
-/** What an edit writes: the fields changed, and the next slot a changed form moves. */
-export type RoutineEdit = RoutineFields & Partial<Pick<Routine, "next_due_at">>;
-
-export type SuggestionState = "pending" | "accepted" | "dismissed" | "snoozed";
-
-export interface RoutineSuggestion {
-  id: string;
-  routine_id: string;
-  /** The run that first found it. */
-  run_id: string;
-  text: string;
-  fingerprint: string;
-  /** As read now: a snooze that has run out reads as `pending`. */
-  state: SuggestionState;
-  /** How many later findings were this one again, skipped. */
-  duplicates: number;
-  snoozed_until: Timestamp | null;
-  /** The item an accepted suggestion was filed as. */
-  filed_ref: string | null;
-  decided_by: string | null;
-  decided_at: Timestamp | null;
-  created_at: Timestamp;
-}
-
-/** An owner's answer to a pending suggestion: accept (with the filed item's ref), dismiss, or snooze for `snooze_ms`. */
-export type SuggestionDecision =
-  | { to: "accepted"; by: string; filed_ref: string }
-  | { to: "dismissed"; by: string }
-  | { to: "snoozed"; by: string; snooze_ms: number };
-
-/** The routine store, on the Check a page rows of `controller_schedules` and `controller_schedule_suggestions`; times from the store's Clock. */
-export interface RoutineStore {
-  /** Stores `r`; an ID already stored returns the stored routine unchanged. */
-  addRoutine(r: NewRoutine): Promise<Routine>;
-  getRoutine(id: string): Promise<Routine | null>;
-  /** Every routine, oldest first. */
-  listRoutines(): Promise<Routine[]>;
-  /** Applies `patch` only while the routine's marks still equal `read`: false when another write came first. */
-  updateRoutine(id: string, read: RoutineMarks, patch: RoutinePatch): Promise<boolean>;
-  /** Writes only the fields given, only while the routine's marks still equal `read`: false when another write came first, or with no field. */
-  editRoutine(id: string, read: RoutineMarks, fields: RoutineEdit): Promise<boolean>;
-  /** Removes the routine and its suggestions in one transaction; the runs on its carrier item stay. False when it was not stored. */
-  deleteRoutine(id: string): Promise<boolean>;
-  /** Adds `usd` to the routine's cap for `day` (a new day starts from 0), once per `hold_key`: false when already raised for it. */
-  raiseRoutineCap(id: string, r: { hold_key: string; usd: number; day: string }): Promise<boolean>;
-  /**
-   * Stores each finding of `run_id` as a pending suggestion, in one transaction. A fingerprint the routine already
-   * holds is a duplicate: not stored, its suggestion's count raised. A run's second call adds and counts nothing.
-   */
-  addRoutineSuggestions(routine_id: string, run_id: string, findings: readonly { fingerprint: string; text: string }[]): Promise<{ added: number; duplicates: number }>;
-  /** The routine's suggestions, oldest first, each state as of now. */
-  listRoutineSuggestions(routine_id: string): Promise<RoutineSuggestion[]>;
-  getRoutineSuggestion(id: string): Promise<RoutineSuggestion | null>;
-  /** Applies `d` only while the suggestion reads pending: false otherwise. */
-  decideRoutineSuggestion(id: string, d: SuggestionDecision): Promise<boolean>;
-}
 
 /** What a routine is made from. */
 export type RoutineInput = Pick<Routine, "id" | "name" | "instruction" | "url" | "schedule" | "zone" | "trigger" | "run_cap_usd" | "daily_cap_usd" | "created_by">;
@@ -257,12 +164,6 @@ export function afterSlot(r: Routine, now: Date): RoutineMarks {
 /** The known cost of the routine runs among `runs` that finished on the UTC `day`. */
 export const spentOn = (runs: readonly Run[], day: string): number => spendTotals(runs.filter((r) => r.kind === "routine" && r.finished_at?.slice(0, 10) === day)).cost_usd;
 
-/** The cost of the last finished routine run among `runs` (by finish time); 0 with none or with no stored cost. */
-export function lastCost(runs: readonly Run[]): number {
-  const last = runs.filter((r) => r.kind === "routine" && r.finished_at !== null).sort((a, b) => (a.finished_at! < b.finished_at! ? -1 : 1)).at(-1);
-  return last ? (outcomeCost(last.outcome) ?? 0) : 0;
-}
-
 /** The daily cap of `r` on `day`: its cap plus what `/approve` added that day; null for no cap. */
 export function dailyCap(r: Pick<Routine, "daily_cap_usd" | "cap_raise">, day: string): number | null {
   if (r.daily_cap_usd === null) return null;
@@ -272,28 +173,8 @@ export function dailyCap(r: Pick<Routine, "daily_cap_usd" | "cap_raise">, day: s
 /** Whether a run like the last one would take the day's spend past the day's cap. */
 export const overDailyCap = (cap: number | null, spent: number, last: number): boolean => cap !== null && spent + last > cap;
 
-/** Whether a finished run's cost is over its routine's per-run cap. */
-export const overRunCap = (r: Pick<Routine, "run_cap_usd">, cost: number | null): boolean => r.run_cap_usd !== null && cost !== null && cost > r.run_cap_usd;
-
-const local = (id: string): SourceRef => ({ type: "local", id, link: `local:${id}` });
-const CARRIER = "routine:";
-const HOLD = "routine-cap:";
-/** The local system item that carries a routine's runs. */
-export const carrierSource = (routine_id: string): SourceRef => local(`${CARRIER}${routine_id}`);
 /** The local item that holds `routine_id`'s run for `slot` at its daily cap. */
 export const holdSource = (routine_id: string, slot: string): SourceRef => local(`${HOLD}${routine_id}@${slot}`);
-/** The routine a carrier item carries; null for any other item. */
-export const routineOfCarrier = (it: Pick<WorkItem, "source">): string | null => (it.source.type === "local" && it.source.id.startsWith(CARRIER) ? it.source.id.slice(CARRIER.length) : null);
-
-/** The routine and slot a hold item holds; null for any other item. */
-export function routineOfHold(it: Pick<WorkItem, "source">): { routine_id: string; slot: string } | null {
-  if (it.source.type !== "local" || !it.source.id.startsWith(HOLD)) return null;
-  const rest = it.source.id.slice(HOLD.length), at = rest.lastIndexOf("@");
-  return at <= 0 ? null : { routine_id: rest.slice(0, at), slot: rest.slice(at + 1) };
-}
-
-/** The run key of `routine_id`'s run for `slot`: a second fire of one slot queues nothing. */
-export const routineRunKey = (routine_id: string, slot: string): string => `routine:${routine_id}:${slot}`;
 
 /** The carrier item of `r` in `project`, held as a system item so no stage ever moves it (as the improve runs' item). */
 export const carrierItem = (r: Routine, project: string): NewWorkItem => ({
@@ -404,21 +285,3 @@ export async function queueRoutineRun(store: RoutineRunStore, project: string, i
   return store.enqueueRun({ work_item_id: item.id, kind: "routine", idempotency_key: routineRunKey(id, slot), input: { routine: { instruction: r.instruction, url: r.url } } });
 }
 
-/** The slot of routine `routine_id`'s run keyed `key` (routineRunKey); null for another key. */
-export function slotOfRun(routine_id: string, key: string): Timestamp | null {
-  const prefix = routineRunKey(routine_id, "");
-  return key.startsWith(prefix) && key.length > prefix.length ? (key.slice(prefix.length) as Timestamp) : null;
-}
-
-/** A finding's fingerprint: its text lowercased, whitespace collapsed and end punctuation dropped, hashed. */
-export const fingerprint = (text: string): string => cyrb53(text.toLowerCase().replace(/\s+/g, " ").trim().replace(/[.!;:,]+$/, ""));
-
-/**
- * The finding texts of a routine run's stored answer (`data.routine`, src/worker/runs/routine/routine.run.ts): none
- * for `pass` or an answer that does not parse, and no empty text. Read here as well, since the worker imports no core/.
- */
-export function routineFindings(answer: unknown): string[] {
-  const o = typeof answer === "object" && answer !== null ? (answer as { verdict?: unknown; findings?: unknown }) : {};
-  if (o.verdict !== "bug" || !Array.isArray(o.findings)) return [];
-  return (o.findings as { text?: unknown }[]).flatMap((f) => (typeof f?.text === "string" && f.text.trim() !== "" ? [f.text.trim()] : []));
-}

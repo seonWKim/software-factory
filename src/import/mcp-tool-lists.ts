@@ -11,7 +11,7 @@
 import { sha256Hex } from "../shared/hash.js";
 import { tmpdir } from "node:os";
 import { insertOrSkip } from "../bus/index.js";
-import type { PackMcpServer } from "../interfaces/agent-runner.js";
+import type { PackMcpServer } from "../shared/agent-runner.js";
 import { packGrantName } from "../packs/pack-approvals.store.js";
 import { PackEntriesStore, type PackEntryRef, type StoredEntry } from "../packs/pack-entries.store.js";
 import { type PackRefusal, approvedEntry, packMcpServer } from "../packs/pack-grants.js";

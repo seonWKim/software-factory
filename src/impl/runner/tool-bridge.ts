@@ -8,8 +8,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AgentRunSpec } from "../../interfaces/agent-runner.js";
-import { OUTPUT_CAP } from "../../core/tools/index.js";
+import type { AgentRunSpec } from "../../shared/agent-runner.js";
+import { OUTPUT_CAP } from "../../shared/tools/policy.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../../shared/tool-broker.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";

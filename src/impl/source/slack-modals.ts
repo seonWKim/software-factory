@@ -1,7 +1,7 @@
-import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
-import { commandPhase, phaseLabel } from "../../core/commands.js";
+import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
+import { commandPhase, phaseLabel } from "../../shared/commands.js";
 import type { Logger } from "../../core/log.js";
-import { noticeKind, waitReason } from "../../core/notifications.js";
+import { noticeKind, waitReason } from "../../shared/notices.js";
 import type { SourceRef, WorkItem, WorkItemId } from "../../shared/types.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";

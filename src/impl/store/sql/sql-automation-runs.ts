@@ -8,7 +8,7 @@
 // enqueue stores the typed values; a fail (the step browser's wait ran out) moves only a pending run to failed.
 
 import type { Timestamp } from "../../../shared/types.js";
-import type { AutomationStep } from "../../../interfaces/step-browser.js";
+import type { AutomationStep } from "../../../shared/step-browser.js";
 import {
   type NewPendingRun, PENDING_RUN_CLAIM_MS, PENDING_RUN_EXPIRED, type PendingRun, type PendingRunEnd, type PendingRunStatus, type PendingRunStep,
   type PendingRunStepResult,

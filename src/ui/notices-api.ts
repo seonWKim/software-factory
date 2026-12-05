@@ -2,7 +2,7 @@
 // to see, oldest first: each item's notice, and the summary that covers what quiet hours held (a held notice is shown
 // only through it). Read-only: the shell marks a notice delivered in phase 2. IDs and kinds only, no free text.
 
-import { SUMMARY_ITEM } from "../core/notifications.js";
+import { SUMMARY_ITEM } from "../shared/notices.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ApiDeps, ApiResult } from "./api.js";
 

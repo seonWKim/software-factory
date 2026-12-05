@@ -2,9 +2,10 @@
 // (design 2026-11-03), and the learned settings' reads and writes (design 08-settings, issue #497). Each write and its
 // audit row commit in one transaction.
 
-import type { LearnedSetting, LearnedSettingChange, SetLearnedSettingInput } from "../../../core/learned-settings.js";
+import type { LearnedSetting, LearnedSettingChange, SetLearnedSettingInput } from "../../../shared/stores/learned-settings.js";
 import type { RunId, Timestamp } from "../../../shared/types.js";
-import type { ResetSettingInput, SetSettingInput, SettingChange, SettingOverride } from "../../../interfaces/factory-store.js";
+import type { SetSettingInput, SettingChange, SettingOverride } from "../../../interfaces/factory-store.js";
+import type { ResetSettingInput } from "../../../shared/stores/learned-settings.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import type { StoreTime } from "./store-steps.js";
 

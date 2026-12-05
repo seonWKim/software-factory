@@ -11,7 +11,7 @@
 // hashes to the stored description_hash is `not_approved`, so the old hash's approval no longer applies.
 
 import { PACK_GRANT } from "../core/config.js";
-import type { PackMcpServer } from "../interfaces/agent-runner.js";
+import type { PackMcpServer } from "../shared/agent-runner.js";
 import type { SqlDriver } from "../state/index.js";
 import { PackApprovalsStore } from "./pack-approvals.store.js";
 import { PackEntriesStore, type PackEntryKind, type StoredEntry } from "./pack-entries.store.js";
