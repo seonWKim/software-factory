@@ -141,7 +141,7 @@ export class RunFailure extends Error {
     readonly infra = false,
     readonly extra: {
       output_tail?: string; reset_at?: Timestamp | null; wip?: WipRef;
-      /** The implement run's test selection before push (design §4, shadow mode), recorded on the failed outcome. */
+      /** The implement run's test selection before push (design 04-pre-push-gates, test tiers), recorded on the failed outcome. */
       test_selection?: object | undefined;
     } = {},
   ) {

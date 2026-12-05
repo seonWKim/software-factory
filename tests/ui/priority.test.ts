@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STATES } from "../../src/shared/states.js";
-import { LEVELS, NEEDS_YOU, type PriorityInput, WITH_NEED, askReason, holdingNow, levelOf, rank } from "../../src/ui/priority.js";
+import { LEVELS, NEEDS_YOU, type PriorityInput, WITH_NEED, askReason, badgesOf, holdingNow, levelOf, rank } from "../../src/ui/priority.js";
 
 const NOW = new Date("2026-11-01T12:00:00.000Z");
 const LEASE = 60_000;
@@ -49,7 +49,7 @@ const seeds: Seed[] = [
 ];
 
 const expected: [string, string[]][] = [
-  ["merge-new-unblocks", ["ready to merge", "unblocks 2"]], // more dependents beat an older wait
+  ["merge-new-unblocks", ["ready to merge", "2 items wait on this"]], // more dependents beat an older wait
   ["merge-old", ["ready to merge"]],
   ["approval", ["needs approval"]],
   ["human-new-tier3", ["too many loops"]], // same wait: higher tier first
@@ -110,7 +110,7 @@ describe("ui priority", () => {
     const noDeps = seeds.map((s) => ({ ...s, dependents: 0, waiting_on: 0 }));
     const ranked = rank(noDeps, NOW, LEASE);
     expect(ranked.some((r) => r.level === "blocked_by_task")).toBe(false);
-    expect(ranked.some((r) => r.badges.some((b) => b.startsWith("unblocks")))).toBe(false);
+    expect(ranked.some((r) => r.badges.some((b) => b.endsWith("wait on this") || b.endsWith("waits on this")))).toBe(false);
   });
 
   it("a running run within its lease is running, past it is stuck", () => {
@@ -265,6 +265,16 @@ describe("ui priority: rank reason and held asks (design 09-status-page)", () =>
     expect(reason(ask, false)).toEqual({ rank_reason: "Waiting for you", held: false });
     // A level that asks nothing of a person has no rank reason.
     expect(reason(item("running", { run: running("implement", 0) }), true)).toBeNull();
+  });
+
+  it("a blocker an agent asked about, with dependents, is in Needs you with 'N items wait on this' and 'Blocks another item'", () => {
+    const blocker = item("blocker", { blocked_on: "human", blocked_reason: "agent_needs_human", asked_by: "implement", dependents: 3 });
+    const level = levelOf(blocker, NOW, LEASE);
+    expect(level).toBe("needs_you");
+    expect(NEEDS_YOU).toContain(level);
+    expect(badgesOf(blocker, level, NOW, LEASE)).toEqual(["needs you", "3 items wait on this"]);
+    expect(badgesOf({ ...blocker, dependents: 1 }, level, NOW, LEASE)).toEqual(["needs you", "1 item waits on this"]);
+    expect(askReason(blocker, level, "09:00", true)).toEqual({ rank_reason: "Blocks another item", held: false });
   });
 
   it("10 open asks: each one carries one of the fixed rank reason words", () => {
