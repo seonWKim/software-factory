@@ -17,6 +17,16 @@ export function placeholders(n: number): string {
   return Array.from({ length: n }, () => "?").join(", ");
 }
 
+/** Ids one `IN (...)` list holds, below every dialect's bound-parameter limit. */
+export const IN_CHUNK = 500;
+
+/** The rows of `read` over `ids` in chunks of IN_CHUNK, in chunk order; no read for no ids. */
+export async function inChunks<T>(ids: readonly string[], read: (part: readonly string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) out.push(...(await read(ids.slice(i, i + IN_CHUNK))));
+  return out;
+}
+
 /** The newest push_base action of an item stays at any age: getBasePush reads it, and its batch's tries. */
 const NOT_LATEST_BASE_PUSH =
   "(action <> 'push_base' OR EXISTS (SELECT 1 FROM outbound_actions n WHERE n.work_item_id = outbound_actions.work_item_id AND n.action = 'push_base' AND n.seq > outbound_actions.seq))";

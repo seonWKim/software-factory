@@ -1,9 +1,10 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { API, type SpendDay, type SpendItem, type SpendTotals, type SpendTurnTotals, type SpendView, useApi } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { type Column, DataTable } from "../components/ui/data-table.js";
 import { BANNER_LINK_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
 import { Tooltip } from "../components/ui/menu.js";
+import { Pagination } from "../components/ui/pagination.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { STAT_NOTE, StatTile } from "../components/ui/stat-tile.js";
 import { locale, t } from "../i18n/index.js";
@@ -16,7 +17,8 @@ import { Card, CardSection } from "../components/ui/card.js";
 // The Spend page (design 06-spend): what the agent runs cost today, this week and over the last 30 days, one bar
 // per UTC day, and the tasks by cost. Every figure is the sum of the runs' stored costs (GET /api/v1/spend); a run
 // with no stored cost is counted apart and never shown as $0. One chart, Buttons and plain elements on token colours
-// (the design system has no chart tokens): a bar's tooltip names its day's top items, a click filters the tasks.
+// (the design system has no chart tokens): a bar's tooltip names its day's top items, a click filters the tasks. The
+// tasks come one page at a time (the server's page, 20 by default) under the shared Pagination.
 
 /** A dollar amount in the active locale ("$12.50"). */
 const usd = (n: number): string => new Intl.NumberFormat(locale(), { style: "currency", currency: "USD" }).format(n);
@@ -131,11 +133,23 @@ const columns = (): readonly Column<SpendItem>[] => [
   { key: "unknown", header: t("spend.noCost"), numeric: true, render: (r) => r.unknown || null },
 ];
 
-/** The tasks by cost: all of the range, or of the picked day only (its own one-day read), with a control to show all. */
+/** The tasks by cost, one page at a time: all of the range, or of the picked day only (its own one-day read), with a control to show all. */
 function Tasks({ view, day, onClear }: { view: SpendView; day: string | null; onClear(): void }) {
-  // With no day picked this is the page's own read, so no second request.
-  const q = useApi<SpendView>(day === null ? API.spend : API.spendDay(day));
-  const v = day === null ? view : q.data;
+  const [page, setPage] = useState(1);
+  // A new day starts again at its first page.
+  const [pageDay, setPageDay] = useState(day);
+  if (pageDay !== day) {
+    setPageDay(day);
+    setPage(1);
+  }
+  // The first page with no day picked is the page's own read, so no second request.
+  const own = day === null && page === 1;
+  const q = useApi<SpendView>(own ? API.spend : API.spendItems(day, (page - 1) * view.limit));
+  // While another page loads, the last one stays in view, so the pager keeps its place.
+  const shown = useRef<SpendView | undefined>(undefined);
+  const current = own ? view : q.data;
+  if (current) shown.current = current;
+  const v = current ?? shown.current;
   return (
     <CardSection title={t("spend.tasks")} count={v?.items_total}>
       {day !== null && (
@@ -144,16 +158,16 @@ function Tasks({ view, day, onClear }: { view: SpendView; day: string | null; on
           <Button size="sm" onClick={onClear}>{t("spend.showAll")}</Button>
         </div>
       )}
-      {q.isError && day !== null ? (
+      {q.isError && !own ? (
         <ErrorNote error={q.error} />
       ) : !v ? (
         <Loading rows={3} label="loading.spendTasks" onRetry={() => void q.refetch()} />
       ) : (
         <>
-          {v.items.length < v.items_total && (
-            <p className="mb-3 text-sm text-pretty">{t("spend.tasksCapped", { shown: v.items.length, total: v.items_total })}</p>
-          )}
           <DataTable columns={columns()} rows={v.items} rowKey={(r) => r.work_item_id} label={t("spend.tasks")} empty={day === null ? t("spend.tasksEmpty") : t("spend.dayEmpty", { day: utcDayShort(day) })} />
+          <div className="mt-3">
+            <Pagination page={page} pages={Math.ceil(v.items_total / v.limit)} onChange={setPage} />
+          </div>
         </>
       )}
     </CardSection>

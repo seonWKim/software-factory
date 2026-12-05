@@ -402,7 +402,7 @@ export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore
    * merged, rejected → rejected, failed → failed), in the same transaction.
    */
   transition(input: TransitionInput): Promise<TransitionResult>;
-  listStateChanges(id: WorkItemId): Promise<StateChange[]>;
+  listStateChanges(id: WorkItemId): Promise<StateChange[]>; listStateChangesOfItems(ids: readonly WorkItemId[]): Promise<StateChange[]>; // OfItems: every item in `ids`, by item, then version; one read per 500 items
   /**
    * Stores a verdict: bumps the version and writes a state_changes row (reason `human_verdict`, or `implicit_verdict`
    * when `implicit`; `actor` as actor, `changes` = {}) and a linked verdicts row (`replace`: or updates the comment's
@@ -563,7 +563,7 @@ export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore
   updateSession(runId: RunId, token: number, update: SessionUpdate): Promise<LeaseResult>;
   /** Runs of `kind` in one of `statuses`, any item, oldest first. Read-only. */
   listRunsByKind(kind: RunKind, statuses: readonly RunStatus[]): Promise<Run[]>;
-  listRuns(id: WorkItemId): Promise<Run[]>;
+  listRuns(id: WorkItemId): Promise<Run[]>; listRunsOfItems(ids: readonly WorkItemId[]): Promise<Run[]>; // OfItems: every item in `ids`, by item, then as listRuns; one read per 500 items
   /** Every attempt record (one per claim, design §6) of the item's runs: runs in listRuns order, each run's attempts in attempt order. Read-only. */
   listRunAttempts(id: WorkItemId): Promise<RunAttempt[]>;
   /** Runs (any item) in one of `statuses`, oldest first by created_at. Read-only. */

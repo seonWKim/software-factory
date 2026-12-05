@@ -246,6 +246,11 @@ export type DaySourcesOutput = { "sources": Array<{ "source": string; "enabled":
 /** The paired activity sources (name, whether enabled, when paired, when one last posted), and the skip and allow host lists their events go through. An empty list while plugins.activity_source is left out. (GET /api/v1/activity/sources, permission read) */
 export const daySources = (input: DaySourcesInput): Promise<DaySourcesOutput> => getJson<DaySourcesOutput>("/api/v1/activity/sources" + query(input));
 
+export type EfficiencyReadInput = { "range"?: string; "from"?: string; "to"?: string };
+export type EfficiencyReadOutput = { [key: string]: unknown };
+/** How many items finished per hour, day and week, and per finished item the median and 90th percentile of tokens and of total, agent and waiting time over a period, compared with the period of the same length just before it; with the period's slowest and costliest items, what they took from the owner, and the per-tier merge record. The period is range (a duration such as 24h or 30d) or from and to (ISO times; to defaults to now and is never later than now); at most 365 days, 7d by default; 400 for a bad or too long period. (GET /api/v1/efficiency, permission read) */
+export const efficiencyRead = (input: EfficiencyReadInput): Promise<EfficiencyReadOutput> => getJson<EfficiencyReadOutput>("/api/v1/efficiency" + query(input));
+
 export type EvalsListInput = { [key: string]: never };
 export type EvalsListOutput = { [key: string]: unknown };
 /** The skills that have an eval suite, sorted, the skill versions held for the owner and why starter drafts are off (null: on). (GET /api/v1/evals, permission read) */
@@ -556,9 +561,9 @@ export type SettingsWriteOutput = { "ok": boolean; "lines": Array<string>; "item
 /** Set or reset a settable key (globally or for a project), file an edit of a file-only key, or store the project's label. (POST /api/v1/settings, permission owner) */
 export const settingsWrite = (token: string, input: SettingsWriteInput, signal?: AbortSignal) => postJson<SettingsWriteOutput & { error?: string }>("/api/v1/settings", token, input, signal);
 
-export type SpendReadInput = { "from"?: string; "to"?: string };
+export type SpendReadInput = { "from"?: string; "to"?: string; "limit"?: string; "offset"?: string };
 export type SpendReadOutput = { [key: string]: unknown };
-/** The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets; 400 for a bad day. (GET /api/v1/spend, permission read) */
+/** The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets, and one page of the items by cost: limit items (1 to 200, 20 by default) from offset (0 by default), with items_total and next_offset (null on the last page); 400 for a bad day, limit or offset. (GET /api/v1/spend, permission read) */
 export const spendRead = (input: SpendReadInput): Promise<SpendReadOutput> => getJson<SpendReadOutput>("/api/v1/spend" + query(input));
 
 export type StandingReadInput = { [key: string]: never };
