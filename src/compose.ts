@@ -24,6 +24,7 @@ import { StoredLearnedSettings } from "./core/learned-settings.js";
 import type { UserId } from "./shared/types.js";
 import { gitHost, hostId } from "./runtime/host-id.js";
 import { ControllerRole } from "./runtime/roles/controller-role.js";
+import type { OutboundRole } from "./runtime/roles/outbound-role.js";
 import { SqlHookAudit, loadHooks, validateCase } from "./runtime/index.js";
 import { skillFolderPath } from "./runtime/capabilities/capabilities.js";
 import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-eval-starter.js";
@@ -183,6 +184,8 @@ export interface Built {
   /** The configured repo, from the store, or from GitHub on a first start (startupProject). */
   project: ProjectRef;
   controller: ControllerRole;
+  /** Outbound's own role (the controller role builds it from the same deps), run beside the controller on one signal. */
+  outbound: OutboundRole;
   /** `config.max_workers` worker slots, `workers` of them claiming; `run(signal)` runs them all. */
   worker: WorkerPool;
   close(): Promise<void>;
@@ -349,7 +352,7 @@ export async function build(
     list_mcp_tools: () => listRequestedMcpTools({ db: storeSql(store), now: () => clock.now().toISOString(), by: id_prefix, start: startPackMcpServer }),
   });
 
-  return { loaded, clock, store, secrets, project, controller, worker, close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
+  return { loaded, clock, store, secrets, project, controller, outbound: controller.outbound, worker, close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
 }
 
 /**

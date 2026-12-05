@@ -115,6 +115,22 @@ describe("dev child: drain over IPC", () => {
     expect(log.lines.filter((l) => l.msg.startsWith("controller stopped on drain"))).toHaveLength(1);
   });
 
+  it("a drain stops the outbound loop with the controller", async () => {
+    const { worker, release, started } = await setup();
+    const stopped: string[] = [];
+    const loop = (name: string) => ({
+      run: (signal: AbortSignal) => new Promise<void>((r) => signal.addEventListener("abort", () => (stopped.push(name), r()), { once: true })),
+    });
+    const c = channel();
+    const child = runDevChild({ controller: loop("controller"), outbound: loop("outbound"), worker }, c.ch, new AbortController().signal);
+    await waitFor(() => started() === 1, "run in flight");
+    c.drain();
+    await waitFor(() => stopped.length === 2, "both loops stopped");
+    expect(stopped).toEqual(expect.arrayContaining(["controller", "outbound"]));
+    release();
+    expect(await child).toBe("drained");
+  });
+
   it("the hard stop (SIGTERM) stops both loops and sends no drain acknowledgement", async () => {
     const { worker } = await setup();
     const signals: AbortSignal[] = [];
