@@ -1,5 +1,5 @@
 import { DONE_CHECKS_SCHEMA, parseDoneChecks } from "./done-checks.js";
-import { isCovered } from "./policy.js";
+import { isCovered } from "../shared/policy.js";
 import { MAX_PHASES, MIN_PHASES, type SplitLimits, parseGoalLines, splitError } from "./split.js";
 import { DEPENDENCY_OPTIONS, proposedDependency } from "./task-build.js";
 import type { CloseReason, DoneCheck, Tier } from "../shared/types.js";

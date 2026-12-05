@@ -15,7 +15,7 @@ import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import { autoResolveKey } from "../src/core/policy.js";
+import { autoResolveKey } from "../src/shared/policy.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";

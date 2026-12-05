@@ -5,7 +5,7 @@
 
 import { ALERT_DEDUPE_MS } from "../../../core/alarms.js";
 import { modeOf } from "../../../core/settings.js";
-import { AUTO_ACTOR, autoMergeRefusal, branchFor } from "../../../core/policy.js";
+import { AUTO_ACTOR, autoMergeRefusal, branchFor } from "../../../shared/policy.js";
 import {
   LOCAL_SOURCE, MERGE_COMMAND, RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase, droppedBack, reconcileOf,
   reconcileSourceId, restartRefusal, restartReply, restartRunKey, runHint, tierRule,

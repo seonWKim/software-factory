@@ -54,16 +54,15 @@ interface Allowed {
 
 const ALLOWED: readonly Allowed[] = [
   { token: /\bgithub_issue\b/g, files: ["interfaces/forge.ts"], reason: "stored source type of GitHub items and its `intake:github_issue` cursor name" },
-  { token: /\bgithub_rate_limit(?:ed)?\b/g, files: ["core/policy.ts", "interfaces/factory-store.ts"], reason: "stored run error code `github_rate_limited` and claim pause name `github_rate_limit`" },
-  { token: /\bGITHUB_RATE_LIMIT(?:ED)?\b/g, files: ["core/policy.ts"], reason: "exported constant names of that error code and claim pause" },
-  { token: /\bgithubRateLimit(?:Message|Reset)\b/g, files: ["core/policy.ts"], reason: "exported function names the GitHub broker calls" },
+  { token: /\bgithub_rate_limit(?:ed)?\b/g, files: ["interfaces/factory-store.ts"], reason: "stored run error code `github_rate_limited` and claim pause name `github_rate_limit`" },
+  { token: /\bgithubRateLimit(?:Message|Reset)\b/g, files: ["core/forge-rate-limit.ts", "core/policy.ts"], reason: "exported function names the GitHub broker calls" },
   { token: /["`]github["`]/g, files: ["core/command-inbox.ts", "interfaces/auth-provider.ts"], reason: "stored provider name of identities and project keys" },
   { token: /\bgithub:/g, files: ["core/command-inbox.ts"], reason: "prefix of stored values: project keys, comment inbox keys and actors, the `github:budget` cursor" },
   { token: /\b(?:githubCommentKey|githubCommand|GITHUB_KEY|GITHUB_ACTOR)\b/g, files: ["core/command-inbox.ts"], reason: "exported function names and the code names of their key patterns" },
   { token: /\bGitHubBudgetStatus\b/g, files: ["core/controller-deps.ts"], reason: "exported type name of the GitHub call budget" },
   { token: /\b(?:GitHubCredentials|GitHubApi|GitHubAccess)\b/g, files: ["interfaces/github-credentials.ts"], reason: "exported interface names: the credentials, the forge client every plugin shares, and the credential plugin's build of both" },
   { token: /\bGitHubBudgetStatus\b/g, files: ["interfaces/github-credentials.ts"], reason: "the client's budget type, exported by core/controller-deps.ts, as GitHubApi.status returns it" },
-  { token: /"GitHub rate limit, calls resume at "/g, files: ["core/policy.ts"], reason: "marker stored in run outcome details; githubRateLimitReset parses it back from runs stored before this change" },
+  { token: /"GitHub rate limit, calls resume at "/g, files: ["core/forge-rate-limit.ts"], reason: "marker stored in run outcome details; githubRateLimitReset parses it back from runs stored before this change" },
   { token: /"src\/impl\/github\/(?:github-tool-broker|broker\.plugin)\.ts"/g, files: ["core/standing.ts"], reason: "gate paths of the default ToolBroker's files (a guard, runtime review H3)" },
 ];
 

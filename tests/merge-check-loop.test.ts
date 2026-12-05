@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
-import { runKey } from "../src/core/policy.js";
+import { runKey } from "../src/shared/policy.js";
 import { helpReply } from "../src/core/commands.js";
 import type { Run, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";

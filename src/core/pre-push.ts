@@ -1,5 +1,5 @@
 import { type DiffStat, type FloorHit, GENERATED_ATTR, diffStat, floorHits, generatedFromCheckAttr, overSizeLimit, sizeDetail } from "./diff-gate.js";
-import { scopeViolations } from "./policy.js";
+import { scopeViolations } from "../shared/policy.js";
 import type { ProjectSettings } from "./settings.js";
 import type { Tier } from "../shared/types.js";
 

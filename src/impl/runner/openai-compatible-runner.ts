@@ -1,4 +1,4 @@
-import { NETWORK_UNAVAILABLE, networkDetail, unreachableHost } from "../../core/policy.js";
+import { NETWORK_UNAVAILABLE, networkDetail, unreachableHost } from "../../shared/policy.js";
 import { type ToolContext, type ToolResult, type ToolSpec, guardPolicy } from "../../core/tools/index.js";
 import {
   type AgentRunResult, type AgentRunSpec, type AgentRunner, PROVIDER_SETUP, toolsNotExposedMessage,

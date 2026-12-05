@@ -3,8 +3,8 @@
 // which allowed paths a rule never approves. The controller does the reads, writes and posts.
 
 import { changesNoFile, latestSpec } from "./commands.js";
-import { floorTier } from "./policy.js";
-import type { Floor, SettingsLayers } from "./settings.js";
+import { type Floor, floorTier } from "../shared/policy.js";
+import type { SettingsLayers } from "./settings.js";
 import { droppedAnswers, droppedValues } from "./spec-comment.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type {
@@ -208,7 +208,7 @@ function runStart(events: readonly GateEvent[], gate: StandingGate, tier: Tier):
  */
 export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
   gates: [
-    "src/controller/", "src/core/policy.ts", "src/core/diff-gate.ts", "src/core/pre-push.ts", "src/core/checks.ts",
+    "src/controller/", "src/shared/policy.ts", "src/core/diff-gate.ts", "src/core/pre-push.ts", "src/core/checks.ts",
     "src/core/merge-check.ts", "src/core/standing.ts", "src/runtime/hooks/",
     // The G1 toolchain check and the PassportToolBroker around every broker; G5 and the passport before a delivery.
     "src/compose.ts", "src/outbound/outbound.ts",

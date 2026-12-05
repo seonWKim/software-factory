@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   AUTO_RESOLVE_LIMIT, autoResolveAttempts, autoResolveKey, nextAutoResolveAttempt, parseAutoResolveKey, runKey, scopeViolations,
-} from "../src/core/policy.js";
+} from "../src/shared/policy.js";
 import { MERGE_CONFLICT_PENDING, conflictCounts, conflictCountsLine, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../src/core/resolve.js";
 import type { Run, StateChange, WorkItem } from "../src/shared/types.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";

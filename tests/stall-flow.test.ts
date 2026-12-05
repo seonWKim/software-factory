@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stallConfig } from "../src/config-values.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { AGENT_STALLED, failureClass, retryClears, retryDelayMs, retryKey } from "../src/core/policy.js";
+import { AGENT_STALLED, failureClass, retryClears, retryDelayMs, retryKey } from "../src/shared/policy.js";
 import { RECURRING_FAILURE, type RunKind, type RunOutcome, type Timestamp } from "../src/shared/types.js";
 import type { LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { localWithOffset, modelStallChecks, modelStallLine } from "../src/ui/factory-status.js";

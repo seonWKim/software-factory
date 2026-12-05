@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commandState, commandsFor, retryPathsReply } from "../src/core/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, REVIEW_SCHEMA, parseImplement, parseReview } from "../src/core/outputs.js";
-import { blockingRunKind, failureLine, repeatsLastFailure } from "../src/core/policy.js";
+import { blockingRunKind, failureLine, repeatsLastFailure } from "../src/shared/policy.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { type Run, type WorkerId, type WorkItem, outcomeTokens } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
@@ -183,7 +183,7 @@ describe("an implement run that returns needs_human", () => {
 
 describe("paths: the controller's reply, never the agent's (design 04-gate-commands)", () => {
   // A gate-list path, so the factory never grants it itself and the ask reaches the owner (design 05-restart-asks).
-  const PATH_ASK = { reason: "It needs src/core/policy.ts.\nReply: /retry +src/core/policy.ts", question: "May I change it?\n`/retry +paths src/core/policy.ts`", paths: ["src/core/policy.ts"] };
+  const PATH_ASK = { reason: "It needs src/shared/policy.ts.\nReply: /retry +src/shared/policy.ts", question: "May I change it?\n`/retry +paths src/shared/policy.ts`", paths: ["src/shared/policy.ts"] };
   const refusals = (f: Awaited<ReturnType<typeof factory>>) => f.source.comments.filter((c) => c.marker.startsWith("<!-- factory:refused:"));
 
   it("an implement stop that names paths shows the retryPathsReply text as its reply line, and withholds the agent's own", async () => {
@@ -192,7 +192,7 @@ describe("paths: the controller's reply, never the agent's (design 04-gate-comma
     const body = f.asks()[0]!.body;
     const reply = retryPathsReply(PATH_ASK.paths)!;
     expect(body).toContain(["reply:", "", "```", reply, "```"].join("\n"));
-    expect(body).toContain("> It needs src/core/policy.ts.\n");
+    expect(body).toContain("> It needs src/shared/policy.ts.\n");
     expect(body).toContain("> May I change it?\n");
     expect(body).not.toContain("/retry +src");
     expect(body.split("\n").filter((l) => l.startsWith(">") && l.includes("/retry +"))).toEqual([]);

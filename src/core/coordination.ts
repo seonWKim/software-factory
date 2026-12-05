@@ -1,4 +1,4 @@
-import { isUnder, pathsOverlap } from "./policy.js";
+import { isUnder, pathsOverlap } from "../shared/policy.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { DependencyKind, DependencyState, SharedPath, SourceRef, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 

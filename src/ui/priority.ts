@@ -59,7 +59,7 @@ export interface PriorityInput {
   deadlock?: boolean;
   /** The item's queued run is held by an unapproved `held` claim decision (why.ts `heldBy`): a coordination hold. */
   held?: boolean;
-  /** The kind of the run behind an `agent_needs_human` block (core/policy.ts `blockingRunKind`), else null. */
+  /** The kind of the run behind an `agent_needs_human` block (shared/policy.ts `blockingRunKind`), else null. */
   asked_by?: RunKind | null;
   /** The owner's dashboard command stored and not carried out by the controller yet (list.ts pendingOf), else null. */
   pending?: Pending | null;

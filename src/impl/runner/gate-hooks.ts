@@ -14,7 +14,7 @@ import type { Socket } from "node:net";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { commandText, ranEntry, runChecks, selectedChecks } from "../../core/checks.js";
 import { diffGates } from "../../core/pre-push.js";
-import { isCovered } from "../../core/policy.js";
+import { isCovered } from "../../shared/policy.js";
 import { NO_COMMITS_DETAIL, TRUSTED_GIT_ENV, fenced, runCommits } from "../../worker/index.js";
 import type { GateEntry } from "../../core/config.js";
 import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT } from "../../interfaces/agent-runner.js";

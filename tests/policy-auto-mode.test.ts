@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoApproveRefusal, autoMergeRefusal } from "../src/core/policy.js";
+import { autoApproveRefusal, autoMergeRefusal } from "../src/shared/policy.js";
 import { GATE_PATHS, gatePathTouched } from "../src/core/improver.js";
 import { PROTECTED_PATHS, protectedCategory } from "../src/core/standing.js";
 import { DROP_BACK_BAD, DROP_BACK_SAMPLE, TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE } from "../src/core/stats.js";
@@ -25,7 +25,7 @@ describe("auto mode rules (design 03-risk)", () => {
     expect(autoMergeRefusal(ok)).toBeNull();
     expect(autoMergeRefusal({ ...ok, local: false })).toContain("local");
     expect(autoMergeRefusal({ ...ok, tier: 4, max_tier: 9 })).toContain("tier 4");
-    expect(autoMergeRefusal({ ...ok, gate_path: "src/core/policy.ts" })).toContain("gate list");
+    expect(autoMergeRefusal({ ...ok, gate_path: "src/shared/policy.ts" })).toContain("gate list");
     expect(autoMergeRefusal({ ...ok, incomplete: true })).toContain("incomplete");
     expect(autoMergeRefusal({ ...ok, max_tier: 1 })).toContain("auto_merge_max_tier (1)");
     expect(autoMergeRefusal({ ...ok, max_tier: 0 })).toContain("auto_merge_max_tier (0)");
@@ -66,7 +66,7 @@ describe("auto mode rules (design 03-risk)", () => {
   });
 
   it("an allowed path or changed file touches the gate list when it is on it, under it, or a folder holding it", () => {
-    expect(gatePathTouched(["docs/x.md", "src/core/policy.ts"])).toBe("src/core/policy.ts");
+    expect(gatePathTouched(["docs/x.md", "src/shared/policy.ts"])).toBe("src/shared/policy.ts");
     expect(gatePathTouched(["src/impl/auth/link-code.ts"])).toBe("src/impl/auth/link-code.ts");
     expect(gatePathTouched(["src/core/tools/"])).toBe("src/core/tools/");
     expect(gatePathTouched(["src/"])).toBe("src/");

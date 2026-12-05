@@ -18,7 +18,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
-import { AGENT_STALLED } from "../src/core/policy.js";
+import { AGENT_STALLED } from "../src/shared/policy.js";
 import { HOTSPOT } from "../src/core/hotspots.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

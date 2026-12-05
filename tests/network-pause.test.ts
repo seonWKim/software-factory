@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { networkProbeDelayMs } from "../src/core/policy.js";
+import { networkProbeDelayMs } from "../src/shared/policy.js";
 import type { RunKind, Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { HttpNetworkProbe, probeTargets } from "../src/impl/network-probe/http-network-probe.js";

@@ -5,6 +5,7 @@ import type { MergeEvaluation } from "./merge-evaluation.js";
 import { DAY_MS } from "./spend.js";
 import type { SourceRef, Stage, Tier, VerdictSeverity, WorkItemId, WorkItemOrigin } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
+import type { TierRuleResult } from "../shared/policy.js";
 
 // Per-tier human-correction numbers and the per-tier merge record for `factory stats` (design §6 Measurement).
 // Read-only: nothing here writes, and no dial or merge reads these numbers or the rule.
@@ -171,8 +172,6 @@ export const TIER_RULE_MAX_BAD = 1;
 /** Tiers that never qualify, whatever their record. */
 export const NEVER_QUALIFY: readonly Tier[] = [4, 5];
 
-/** The rule's result: met, not met, too few merges (under the sample), or never (tiers 4 and 5). */
-export type TierRuleResult = "met" | "not_met" | "too_few" | "never";
 
 /** The merge figures the rule reads. */
 export type RuleMerge = Pick<MergeEvaluation, "reverted" | "fixed_forward" | "critical">;

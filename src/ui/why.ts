@@ -11,7 +11,7 @@
 
 import { DEPENDENCY_CLOSED, DEPENDENCY_CYCLE, FAILED_PHASES, type ItemPhase, PERSON_PHASES, isClosedPhase, phaseOf } from "../core/phase.js";
 import { isModelRunKind } from "../shared/model-choice.js";
-import { AGENT_STALLED, failureClass, IMPLEMENT_KINDS, REPEATED_FAILURE, retryClears } from "../core/policy.js";
+import { AGENT_STALLED, failureClass, IMPLEMENT_KINDS, REPEATED_FAILURE, retryClears } from "../shared/policy.js";
 import type { BlockedOn, ClaimDecision, CloseReason, RunKind, RunOutcome, Stage } from "../shared/types.js";
 import { FAILURE_DESCRIPTIONS } from "./failures.js";
 

@@ -1,4 +1,5 @@
-import type { Floor, ProjectSettings } from "./settings.js";
+import type { Floor } from "../shared/policy.js";
+import type { ProjectSettings } from "./settings.js";
 import type { Tier } from "../shared/types.js";
 
 // Pre-push diff gates (design §4): size limit and floor check on the files a branch really changes.

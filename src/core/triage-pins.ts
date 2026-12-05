@@ -1,4 +1,4 @@
-import { isCovered } from "./policy.js";
+import { isCovered } from "../shared/policy.js";
 import { isRecord } from "../shared/is-record.js";
 
 // Tests that pin a change (design 04-triage): the base test files holding a string the spec quotes (2026-11-25), and the

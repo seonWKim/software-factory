@@ -18,7 +18,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import type { UiDeps } from "../src/ui/deps.js";
 import { api } from "../src/ui/api.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import { autoResolveKey } from "../src/core/policy.js";
+import { autoResolveKey } from "../src/shared/policy.js";
 import { requestTransition } from "../src/core/request-transition.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";

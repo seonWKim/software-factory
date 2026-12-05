@@ -6,7 +6,7 @@
 // (`<type>:notify`, design 12-notification-channels) go out as one call per batch, at most one batch per 60 s.
 
 import { DEAD_LETTERED, type EventBus } from "../bus/index.js";
-import { retryDelayMs } from "../core/policy.js";
+import { retryDelayMs } from "../shared/policy.js";
 import { errorText, type Logger } from "../core/log.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, SyncFence } from "../interfaces/factory-store.js";

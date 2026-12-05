@@ -6,7 +6,7 @@
 import { checkCommands, commandText } from "./checks.js";
 import type { FactoryConfig } from "./config.js";
 import { STAMP_PLACEHOLDER } from "../shared/migration-stamps.js";
-import { isCovered } from "./policy.js";
+import { isCovered } from "../shared/policy.js";
 import { isRecord } from "../shared/is-record.js";
 import type { DoneCheck } from "../shared/types.js";
 

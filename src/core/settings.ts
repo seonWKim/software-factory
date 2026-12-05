@@ -12,6 +12,7 @@ import type { SettingOverride } from "../interfaces/factory-store.js";
 import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode, { PERMISSION_MODES, type PermissionMode } from "../controller/settings/permission-mode.setting.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
 import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { type ContextSetting, parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { type StepsScope, parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js";
+import type { Floor } from "../shared/policy.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
 // gate checks run once at config load; settingsFor resolves one project's effective values on each read.
@@ -23,12 +24,6 @@ import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled
 /** The only keys a project may set. Everything else in a project block is an unknown key. */
 export const PROJECT_SETTING_KEYS = ["max_attempts", "max_diff_lines", "max_diff_files", "budgets", "floors"] as const;
 export type ProjectSettingKey = (typeof PROJECT_SETTING_KEYS)[number];
-
-/** A human floor (design §3): touching a path under `prefix` raises the tier to at least `tier`. */
-export interface Floor {
-  prefix: string;
-  tier: Tier;
-}
 
 export interface ProjectSettings {
   /** Task failures of one step before it blocks on a human. */

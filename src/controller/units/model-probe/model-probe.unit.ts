@@ -2,7 +2,7 @@
 // Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
 import { STALL_DEFAULTS } from "../../../core/config.js";
-import { AGENT_STALLED, MODEL_STALL, NETWORK, NETWORK_SINCE, type ProbePause, networkProbeDelayMs, stallIsGlobal } from "../../../core/policy.js";
+import { AGENT_STALLED, MODEL_STALL, NETWORK, NETWORK_SINCE, type ProbePause, networkProbeDelayMs, stallIsGlobal } from "../../../shared/policy.js";
 import type { Run, Timestamp } from "../../../shared/types.js";
 import type { LLMProvider } from "../../../shared/llm-provider.js";
 import { type Decision, iso } from "../support.js";

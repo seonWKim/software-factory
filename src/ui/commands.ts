@@ -37,7 +37,7 @@ import { MERGE_COMMAND } from "../core/local-merge.js";
 import { RESTART_COMMAND, mergedIntoBase } from "../core/restart.js";
 import { parseNeedsHuman } from "../core/outputs.js";
 import { phaseOf } from "../core/phase.js";
-import { isCovered } from "../core/policy.js";
+import { isCovered } from "../shared/policy.js";
 import { type OverCapSizes, storedProjectCaps } from "../core/size-cap.js";
 import { type SplitLimits, overCap } from "../core/split.js";
 import type { Run, StateChange, UserId, WorkItem, WorkItemId } from "../shared/types.js";

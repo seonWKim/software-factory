@@ -64,7 +64,7 @@ describe("freeMigrationStamps", () => {
   });
 
   it("leaves a spec whose migration timestamps are all free unchanged", () => {
-    const draft = answer([mig("20261123T0900"), test("20261123T0900"), "src/core/policy.ts"]);
+    const draft = answer([mig("20261123T0900"), test("20261123T0900"), "src/shared/policy.ts"]);
     const { answer: out, renames } = freeMigrationStamps(draft, base);
     expect(out).toBe(draft);
     expect(renames.size).toBe(0);

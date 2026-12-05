@@ -355,7 +355,7 @@ describe("the trigger after a review", () => {
     const cases: [string, Parameters<typeof harness>[0], WorkItemPatch, "pass" | "bug", unknown[]][] = [
       ["bug", {}, {}, "bug", [{ kind: "code", text: "x" }]],
       ["spec finding", {}, {}, "pass", [{ kind: "spec", text: "needs a file" }]],
-      ["outside", {}, { pr_files: ["src/core/policy.ts", "docs/design.md"] }, "pass", []],
+      ["outside", {}, { pr_files: ["src/shared/policy.ts", "docs/design.md"] }, "pass", []],
       ["no pr_files", {}, { pr_files: null }, "pass", []],
       ["no ui_check", { ui_check: null }, {}, "pass", []],
     ];

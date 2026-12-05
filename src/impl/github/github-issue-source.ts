@@ -3,7 +3,7 @@ import { type CommandPr, githubCommand, githubCommentKey, syncedCommand } from "
 import { parseComment } from "../../core/commands.js";
 import { type DependencyLink, type DependencySource, parseDependsOn } from "../../core/coordination.js";
 import { MERGE_COMMAND } from "../../core/local-merge.js";
-import { workItemIdFromBranch } from "../../core/policy.js";
+import { workItemIdFromBranch } from "../../shared/policy.js";
 import { type ListedReaction, REACTION_WINDOW_MS, changeComments, newReactionEvents } from "../../core/reaction-verdict.js";
 import type { WorkStatus } from "../../core/status-label.js";
 import type { Logger } from "../../core/log.js";

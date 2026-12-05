@@ -70,29 +70,18 @@ force.
   commands by file order (alphabetical).
 - **Plugins are found anywhere under `src/`** (since 2026-11-08): `src/plugins.ts` walks the whole code root for
   `*.plugin.ts` and `*.grant.ts`, so a component keeps its plugins in its own `plugins/` folder.
-- **Legacy code moves out leaf first, now** (decision changed 2026-12-05, owner goal "finish RFC 0015 as fast as
-  possible"; replaces "legacy code moves into its component when it is rewritten", see History). A legacy module
-  (`src/core/`, `src/impl/`, `src/interfaces/`, `src/ui/`, `src/api/`, root files) whose imports are all `node:`,
-  `src/shared/` or already-moved modules moves, one theme per commit, with `git mv` and every importer re-pointed in
-  the same commit: to `src/shared/` when it is a pure type or helper several components use, else into the one
-  component that uses it (behind its `index.ts` when another component needs it). `src/core/` and
-  `src/interfaces/` may import `src/shared/` (`tests/boundaries.test.ts`), since the kernel is below every layer.
-  Moved code keeps the tier-3 floor `src/core/` gave it: `src/shared/` has its own tier-3 floor, and a core file
-  moved into a component gets a file floor in `factory.config.json`. Plugin contracts in `src/interfaces/` that
-  core and impl still import, and that import only `shared/`, move to `src/shared/` (both are the kernel kind,
-  RFC 0023); their final home is a component's `index.ts` once no legacy code imports them.
-  The `component-imports-legacy` budget falls with each slice (burn-down log below). An old path keeps a one-line
-  re-export shim only while an open factory branch imports it; the shims are listed below and go in RFC 0015 M11.
-  - Burn-down log (`component-imports-legacy`, total before → after):
-    - 2026-12-05: `core/types.ts` and `core/types/` → `shared/types.ts`, `shared/types/` (`DoneCheck` moved
-      with them from `core/done-checks.ts`): 299 → 267.
-    - 2026-12-05: pure core helpers `is-record`, `change-ref`, `output-summary`, `pr-body`, `model-choice` →
-      `shared/`; `core/mechanical.ts` (worker only) → `worker/mechanical.ts`: 267 → 243.
-    - 2026-12-05: plugin contracts `sandbox`, `tool-broker`, `egress-scanner`, `keep-awake`, `llm-provider`,
-      `secret-store` → `shared/`: 243 → 227.
-    - 2026-12-05: pure leaves `core/budget`, `core/config-text`, `core/migration-stamps` and the `Updater`
-      contract → `shared/`: 227 → 223.
-  - Shims (remove after in-flight branches merge): `src/core/types.ts`, `src/interfaces/sandbox.ts`.
+- **Legacy code moves out leaf first, now** (decision changed 2026-12-05, owner goal; replaces "legacy code moves
+  into its component when it is rewritten", see History). A legacy module whose imports are all `node:`, `shared/`
+  or moved modules moves with `git mv`, importers re-pointed in the same commit: to `src/shared/` when several
+  components use it, else into its one component. `core/` and `interfaces/` may import `shared/`. `src/shared/` has
+  a tier-3 floor, so moved core code keeps it. Plugin contracts core still imports go to `shared/` until no legacy
+  code imports them. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
+  bus replaces them): the worker's claim path and its FactoryStore methods.
+  - Log (`component-imports-legacy`), 2026-12-05: `core/types` 299 → 267; `is-record`, `change-ref`,
+    `output-summary`, `pr-body`, `model-choice`, `mechanical` 267 → 243; contracts `sandbox`, `tool-broker`,
+    `egress-scanner`, `keep-awake`, `llm-provider`, `secret-store` 243 → 227; `budget`, `config-text`,
+    `migration-stamps`, `updater` 227 → 223; `policy` (forge marker kept in `core/forge-rate-limit.ts`) 223 → 205.
+  - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
   and each run kind is one discovered folder `src/worker/runs/<kind>/<kind>.run.ts` (`defineRunKind`: its named

@@ -7,7 +7,7 @@
 
 import { ALERT_DEDUPE_MS, RESTART_WINDOW_MS } from "../core/alarms.js";
 import { MODEL_RUN_KINDS } from "../shared/model-choice.js";
-import { AUTO_ACTOR } from "../core/policy.js";
+import { AUTO_ACTOR } from "../shared/policy.js";
 import { newestModeChange } from "../controller/units/kernel.js";
 import { type Run, type WorkItem, runTokenCount } from "../shared/types.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";

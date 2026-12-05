@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { COMPANION_RULES, applyCompanions, refusedCompanion } from "../src/core/companions.js";
 import { GATE_PATHS } from "../src/core/improver.js";
 import { parseTriage } from "../src/core/outputs.js";
-import type { Floor } from "../src/core/settings.js";
+import type { Floor } from "../src/shared/policy.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { PROTECTED_PATHS } from "../src/core/standing.js";
 import { REPO_ROOT, allowedAfter, answer } from "./helpers/classifier.js";
@@ -43,7 +43,7 @@ describe("built-in companion rules", () => {
       { prefix: "tests/hotspots.test.ts", tier: 4 },
       { prefix: "web/src/i18n/", tier: 3 },
     ];
-    const { paths, added } = allowedAfter(["docs/design/04-triage.md", "src/core/hotspots.ts", "web/src/views/tasks.tsx", "src/core/policy.ts"], floors);
+    const { paths, added } = allowedAfter(["docs/design/04-triage.md", "src/core/hotspots.ts", "web/src/views/tasks.tsx", "src/shared/policy.ts"], floors);
     for (const p of ["docs/design/history/04-triage.md", "tests/hotspots.test.ts", "web/src/i18n/en/tasks.ts", "web/src/i18n/en.ts"]) {
       expect(paths).not.toContain(p);
     }

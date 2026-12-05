@@ -73,7 +73,7 @@ describe("merge check run: the UI check (fake sandbox)", () => {
   });
 
   it("a merged result touching neither web/ nor src/ui/ does not run the UI check", async () => {
-    const r = await mergeCheckRun({ ui_check, changed: ["src/core/policy.ts", "webby.md", "docs/web/x.md"] });
+    const r = await mergeCheckRun({ ui_check, changed: ["src/shared/policy.ts", "webby.md", "docs/web/x.md"] });
     expect(r.commands).toEqual(["npm ci", "npm run typecheck", "npm test"]);
     expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
   });

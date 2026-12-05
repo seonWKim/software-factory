@@ -7,7 +7,7 @@ import { localProject } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
-import { AUTO_ACTOR } from "../src/core/policy.js";
+import { AUTO_ACTOR } from "../src/shared/policy.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";

@@ -1,7 +1,7 @@
 import { type GateEntry, commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; export type { GateEntry } from "./checks.js";
 import type { PathCompanion } from "./companions.js"; import { type ContextEntry, enabledContexts } from "./contexts.js";
 import { type CoordinationSettings, DEFAULT_COORDINATION, type HotspotMode, HOTSPOT_MODES, parseHoldPolicy } from "./coordination.js";
-import type { ProjectRef } from "./project.js";
+import type { ProjectRef } from "./project.js"; import type { Dials } from "../shared/policy.js";
 import type { SettingsLayers } from "./settings.js";
 import { isUnder, normalize } from "./tools/paths.js";
 import type { RunKind, Tier, UserId, VerdictSeverity } from "../shared/types.js";
@@ -229,7 +229,7 @@ export interface LoadedConfig {
   status_label_prefix: string;
   /** Factory PR branches are `${branch_prefix}${work_item_id}`. The broker pushes nowhere else. */
   branch_prefix: string;
-  dials: { spec_gate_min_tier: Tier; auto_merge_max_tier: 0 };
+  dials: Dials;
   /**
    * The per-project gate settings in layers: max_attempts, max_diff_lines, max_diff_files, budgets, floors
    * (design 2026-11-01). Read only through settingsFor / settingValues (src/core/settings.ts), never directly.

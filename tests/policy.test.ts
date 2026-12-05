@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   IMPLEMENT_KINDS, TAKEOVER_OUTCOME, effectiveTier, failureClass, floorTier, retryDelayMs, retryKey, runKey,
   sameStep, takenOver, workItemIdFromBranch, SETUP_MISSING, retryClears,
-} from "../src/core/policy.js";
+} from "../src/shared/policy.js";
 import { harnessCredential } from "../src/impl/runner/claude-code-runner.js";
 import { thrownFailure } from "../src/worker/support.js";
 import { MemorySecretStore } from "./helpers/fakes/secrets.js";

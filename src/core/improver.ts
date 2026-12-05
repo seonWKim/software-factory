@@ -12,7 +12,7 @@ import { cyrb53 } from "./hash.js";
 import { PUSHBACK, flakyTests, groupFailures, pushbacksIn, reviewable } from "./failure-groups.js";
 import { type MergeGit, hotspotBody, hotspotSince, hotspotsIn, isHotspot, ofProject } from "./hotspots.js";
 import { readAskRows } from "./owner-asks.js";
-import { AGENT_STALLED } from "./policy.js";
+import { AGENT_STALLED } from "../shared/policy.js";
 import { parseJson } from "./scorer.js";
 import { PROTECTED_PATHS } from "./standing.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
@@ -184,7 +184,7 @@ export async function triggerImprove(
  */
 export const GATE_PATHS: readonly string[] = [...new Set([
   "prompts/", "src/impl/broker/", "src/impl/egress/", "src/impl/secrets/", "src/impl/sandbox/", "src/impl/auth/",
-  "src/core/checks.ts", "src/core/policy.ts", ".claude/", "factory.config.json",
+  "src/core/checks.ts", "src/shared/policy.ts", ".claude/", "factory.config.json",
   ...Object.values(PROTECTED_PATHS).flat(),
 ])];
 
@@ -199,7 +199,7 @@ export function isGatePath(path: string): boolean {
 
 /**
  * The first allowed path or changed file that touches the gate list, or null: one on it or under it, or a folder
- * (ending in `/`) that holds a gate path (`src/` holds `src/core/policy.ts`). What auto mode refuses (design 03-risk).
+ * (ending in `/`) that holds a gate path (`src/` holds `src/shared/policy.ts`). What auto mode refuses (design 03-risk).
  */
 export function gatePathTouched(paths: readonly string[]): string | null {
   for (const raw of paths) {

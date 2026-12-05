@@ -111,11 +111,11 @@ describe("review confirm runs", () => {
   });
 
   it("an unconfirmed spec finding starts no spec revision", async () => {
-    const f = await factory({ reviews: [bug([spec("criterion 2 needs src/core/policy.ts")])], confirms: [no] });
+    const f = await factory({ reviews: [bug([spec("criterion 2 needs src/shared/policy.ts")])], confirms: [no] });
     const it0 = await f.start();
     expect(it0).toMatchObject({ stage: "REVIEW", blocked_reason: "merge_pending", revision_count: 0, spec_feedback: null });
     expect(await f.runs("triage")).toHaveLength(1);
-    expect((await f.stored()).unconfirmed).toEqual([{ kind: "spec", text: "criterion 2 needs src/core/policy.ts" }]);
+    expect((await f.stored()).unconfirmed).toEqual([{ kind: "spec", text: "criterion 2 needs src/shared/policy.ts" }]);
   });
 
   it("a confirmed finding still sends the item back, as before", async () => {

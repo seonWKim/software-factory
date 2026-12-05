@@ -3,7 +3,7 @@
 
 import { prNumber } from "../../../shared/change-ref.js";
 import { errorText } from "../../../core/log.js";
-import { SKIP_LABEL, floorTier, workItemIdFromBranch } from "../../../core/policy.js";
+import { SKIP_LABEL, floorTier, workItemIdFromBranch } from "../../../shared/policy.js";
 import { type Actor, type SourceRef, type StateChangeDetail, type UnreviewedMergeId, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ForgeEvent } from "../../../interfaces/forge.js";
 import { prMergeOutcome, type ActionRow } from "../../../outbound/index.js";

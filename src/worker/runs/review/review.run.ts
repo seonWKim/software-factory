@@ -7,7 +7,7 @@ import {
   BUILT_DIFFERENTLY_FINDING, REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, type ReviewFinding, type ReviewOutput, builtDifferentlyOf, findingLine, parseReview,
   parseReviewConfirm, unverifiedOf,
 } from "../../../core/outputs.js";
-import { branchFor } from "../../../core/policy.js";
+import { branchFor } from "../../../shared/policy.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
 import type { SandboxHandle } from "../../../shared/sandbox.js";
 import { PREFLIGHT, type ToolCallContext } from "../../../shared/tool-broker.js";

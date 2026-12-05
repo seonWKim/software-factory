@@ -9,7 +9,7 @@ import type { AuthProvider } from "../src/interfaces/auth-provider.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { overCapNoteRequired, sizeCaps } from "../src/core/size-cap.js";
 import { sizeDetail } from "../src/core/diff-gate.js";
-import { runKey } from "../src/core/policy.js";
+import { runKey } from "../src/shared/policy.js";
 import { retry } from "../src/controller/units/support.js";
 import { runKindLabel } from "../src/controller/units/run-results/run-kind-label.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

@@ -1,7 +1,7 @@
 import type { WorkStatus } from "../../core/status-label.js";
 import type { PrCheckResult, SourceRef } from "../../shared/types.js";
 import type { ExternalIdentity } from "../../interfaces/auth-provider.js";
-import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, githubRateLimitMessage, networkDetail, unreachableHost } from "../../core/policy.js";
+import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, networkDetail, unreachableHost } from "../../shared/policy.js"; import { githubRateLimitMessage } from "../../core/forge-rate-limit.js";
 import { fixReferences, isRevertSubject, revertedShas, subjectOf, unique } from "../../core/links.js";
 import type { BaseChecks, BasePushInput, BranchPushInput, ChangeLinks, ClosePrInput, Forge, OpenPrInput, ForgeEvent, ForgePollResult, PrChecks, PrLineComment, PrMergeMethod, PrMergeResult } from "../../interfaces/forge.js";
 import type { GitHubApi, GitHubCredentials } from "../../interfaces/github-credentials.js";

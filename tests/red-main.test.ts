@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_ACTOR } from "../src/core/policy.js";
+import { AUTO_ACTOR } from "../src/shared/policy.js";
 import type { Timestamp, WorkItemId } from "../src/shared/types.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";

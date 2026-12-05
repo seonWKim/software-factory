@@ -310,7 +310,7 @@ describe("the resolve run's warm step", () => {
   });
 
   it("a conflict in a compiled TypeScript file: the scripted agent removes the markers, the checks pass, the run pushes with no person", async () => {
-    const path = "src/core/policy.ts";
+    const path = "src/shared/policy.ts";
     const { f, item } = await conflicted(path, ["npm", "run", "typecheck"], { toolchain });
     f.runner.script.resolve = resolving(f, path);
     await f.w1.tick();

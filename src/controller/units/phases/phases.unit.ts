@@ -2,7 +2,7 @@
 // finished split. Moved out of the legacy controller (RFC 0015 M5); its store I/O is still inline (unit-purity ratchet).
 
 import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../core/outputs.js";
-import { failureClass, runKey, sameStep, takenOver } from "../../../core/policy.js";
+import { failureClass, runKey, sameStep, takenOver } from "../../../shared/policy.js";
 import { specDecisionDetail } from "../../../core/standing.js";
 import { PHASE_HOLD, PHASES_OPEN, SPLIT_APPROVED, SPLIT_FILING, atSizeCheckpoint, goalLinesText, itemSizeCaps, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle, withParentDependsOn } from "../../../core/split.js";
 import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";

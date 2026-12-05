@@ -18,7 +18,7 @@
 // moves nothing: every such move names the run.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import { runKey } from "../../../core/policy.js";
+import { runKey } from "../../../shared/policy.js";
 import type { EntryFields, MergeQueue, MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
 import { MergeQueueStore } from "../../actors/merge-queue/merge-queue.store.js";
 import { LIVE_ENTRY_STATES } from "../../actors/merge-queue-entry/merge-queue-entry.actor.js";

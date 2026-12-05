@@ -2,7 +2,7 @@
 // run, and /resolve starts one on request. Real setup is in helpers/merge-record.ts.
 
 import { describe, expect, it } from "vitest";
-import { autoResolveKey } from "../src/core/policy.js";
+import { autoResolveKey } from "../src/shared/policy.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { config } from "./helpers/fakes/config.js";

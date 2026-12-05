@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, failureClass, githubRateLimitMessage, githubRateLimitReset, retryNotBefore,
-} from "../src/core/policy.js";
+  GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, failureClass, retryNotBefore,
+} from "../src/shared/policy.js";
+import { githubRateLimitMessage, githubRateLimitReset } from "../src/core/forge-rate-limit.js";
 import type { Run, RunOutcome, Timestamp, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";

@@ -1,7 +1,7 @@
 import type { FactoryConfig } from "./config.js";
 import { StoreLease, listenerLeaseOps } from "./lease.js";
 import { errorText, type LogFields, type Logger } from "./log.js";
-import { retryDelayMs } from "./policy.js";
+import { retryDelayMs } from "../shared/policy.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { PushedEvent, StreamSource } from "../interfaces/source-adapter.js";

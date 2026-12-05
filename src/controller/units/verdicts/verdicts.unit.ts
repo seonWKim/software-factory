@@ -3,7 +3,7 @@
 
 import { prNumber } from "../../../shared/change-ref.js";
 import { LOCAL_SOURCE } from "../../../core/local-merge.js";
-import { workItemIdFromBranch } from "../../../core/policy.js";
+import { workItemIdFromBranch } from "../../../shared/policy.js";
 import { type Actor, type StateChangeDetail, type VerdictKind, type VerdictSeverity, type VerdictTarget, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import { type ParsedVerdict, parseVerdict, verdictRefusal } from "../../../core/verdict.js";
 import type { Principal } from "../../../interfaces/auth-provider.js";

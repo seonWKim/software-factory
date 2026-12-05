@@ -12,7 +12,7 @@ import type { LoadedConfig, Prompts } from "./core/config.js";
 import { DEFAULT_MODEL_TABLE, type ModelTable, isModelRunKind, modelClassFor } from "./shared/model-choice.js";
 import type { ProjectRef } from "./core/project.js";
 import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parseJudge, parseReview, parseReviewConfirm, parseTriage } from "./core/outputs.js";
-import { isCovered } from "./core/policy.js";
+import { isCovered } from "./shared/policy.js";
 import type { RunKind, StateChange, WorkItem, WorkItemId } from "./shared/types.js";
 import { ROLES_DIR, goldenCasesByRole, loadRoles, replayInSandbox } from "./runtime/index.js";
 import { implementReplayRunner } from "./controller/golden-gate/implement-replay.js";

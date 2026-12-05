@@ -5,8 +5,8 @@
 
 import { isGatePath } from "./improver.js";
 import { MAX_APPLIED_DEFAULTS } from "./outputs.js";
-import { floorTier, isCovered } from "./policy.js";
-import type { Floor } from "./settings.js";
+import { floorTier, isCovered } from "../shared/policy.js";
+import type { Floor } from "../shared/policy.js";
 import { isRecord } from "../shared/is-record.js";
 
 /**

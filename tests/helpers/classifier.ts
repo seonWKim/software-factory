@@ -33,7 +33,7 @@ import type { LLMProvider, LLMRequest, LLMResponse } from "../../src/shared/llm-
 import { localProject } from "../../src/load-config.js";
 import { type CliAction, runLocalCli } from "../../src/core/local-cli.js";
 import { IMPROVER } from "../../src/core/improver.js";
-import { AUTO_ACTOR } from "../../src/core/policy.js";
+import { AUTO_ACTOR } from "../../src/shared/policy.js";
 import type { ChildRestart } from "../../src/shared/updater.js";
 import { OwnerAuth } from "../../src/core/authorize.js";
 import { LocalToolBroker } from "../../src/impl/broker/local-tool-broker.js";
@@ -44,7 +44,7 @@ import { parseModeArgs, runSettings } from "../../src/settings-cmd.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
 import { type PathCompanion, applyCompanions, companionNote } from "../../src/core/companions.js";
-import type { Floor } from "../../src/core/settings.js";
+import type { Floor } from "../../src/shared/policy.js";
 
 // Fake LLMs written for the interpreter answer the classifier in front of it (design 04-gate-commands) with this,
 // so their scripted interpreter answers stay as they were.

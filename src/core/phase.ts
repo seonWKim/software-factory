@@ -1,4 +1,4 @@
-import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "./policy.js";
+import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "../shared/policy.js";
 import { PHASE_HOLD, PHASES_OPEN } from "./split.js";
 import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "../shared/types.js";
 

@@ -29,7 +29,7 @@
 
 import type { ChatTurnResult } from "../../core/chat-agent.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
-import { SETUP_MISSING, isSetupMissing } from "../../core/policy.js";
+import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";

@@ -62,7 +62,7 @@ describe("the controller's triage branch", () => {
   it("passes the project's floors, so a rule's path under a floor is refused", async () => {
     const f = await setup({ settings: { ...config.settings, defaults: { ...config.settings.defaults, floors: [{ prefix: "tests/hotspots", tier: 4 }] } } });
     const it0 = await f.intake(4);
-    await f.triage(answer({ tier: 3, allowed_paths: ["src/core/hotspots.ts", "src/core/policy.ts"], files_to_change: ["src/core/hotspots.ts", "src/core/policy.ts"] }));
+    await f.triage(answer({ tier: 3, allowed_paths: ["src/core/hotspots.ts", "src/shared/policy.ts"], files_to_change: ["src/core/hotspots.ts", "src/shared/policy.ts"] }));
     const it1 = await f.get(it0);
     expect(it1.allowed_paths).not.toContain("tests/hotspots.test.ts");
     expect(it1.allowed_paths).toContain("tests/policy.test.ts");

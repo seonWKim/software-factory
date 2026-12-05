@@ -7,7 +7,7 @@ import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { type AgentRunResult, PROVIDER_SETUP } from "../src/interfaces/agent-runner.js";
-import { SETUP_MISSING } from "../src/core/policy.js";
+import { SETUP_MISSING } from "../src/shared/policy.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

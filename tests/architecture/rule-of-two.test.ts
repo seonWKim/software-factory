@@ -7,7 +7,7 @@ import { READ_TOOLS, WRITE_TOOLS } from "../../src/worker/index.js";
 import { ROUTINE_TOOLS } from "../../src/worker/support.js";
 import { ROLES_DIR, type RoleCatalog, loadRoles, rolesShortOfGolden } from "../../src/runtime/index.js";
 import { type RoleDescriptor, approvalRefusal, defineRole, roleProblems, ruleOfTwoRefusal } from "../../src/shared/role.js";
-import { AUTO_ACTOR } from "../../src/core/policy.js";
+import { AUTO_ACTOR } from "../../src/shared/policy.js";
 import type { UserId } from "../../src/shared/types.js";
 import { personApproved } from "../../src/controller/units/transitions/transitions.unit.js";
 import { REPO, ratchet } from "./lib.js";

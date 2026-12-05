@@ -109,7 +109,7 @@ describe("path_companions load check", () => {
     });
 
     it("naming neither adds no generated file", async () => {
-      const paths = await allowedFor("src/core/policy.ts");
+      const paths = await allowedFor("src/shared/policy.ts");
       expect(paths).not.toContain("schema/sqlite/");
       expect(paths).not.toContain("docs/settings.md");
       expect(paths.filter((p) => p.startsWith("docs/settings/"))).toEqual([]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoResolveKey } from "../../src/core/policy.js";
+import { autoResolveKey } from "../../src/shared/policy.js";
 import type { WorkItem } from "../../src/shared/types.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
