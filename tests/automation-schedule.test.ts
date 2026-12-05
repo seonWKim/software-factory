@@ -83,6 +83,8 @@ async function harness(o: { refuseSchedule?: boolean } = {}) {
       fileItem: async () => { throw new Error("files no item"); },
       ask: async () => { throw new Error("asks no agent"); },
       record: async (r) => void recorded.push(r.output),
+      knownItems: async () => [],
+      addNote: async () => { throw new Error("adds no note"); },
     };
     await automationAction((x) => holdOccurrenceAutomation({ store, scanner: cleanScanner, log }, to, x))({ id: s.id, title: s.title, settings: s.action!.settings }, at, ports);
     return (await store.listHeldWrites(100)).find((h) => h.key === `automation:${ports.occurrence_id}`);
