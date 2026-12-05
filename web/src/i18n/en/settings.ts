@@ -336,6 +336,8 @@ export const settings = {
   "key.contexts_enabled.help": "Which of your context folders the chat reads, by name; a folder not listed keeps its config setting.",
   "key.activity.steps_hosts.label": "My day: sites where steps are recorded",
   "key.activity.steps_hosts.help": "Sites whose clicks, inputs, submits and selects are stored, never the text you type; none set means none.",
+  "key.activity.steps_scope.label": "My day: where steps are recorded",
+  "key.activity.steps_scope.help": "listed: only the sites listed above; all: every site except the skipped ones (mail and bank by default).",
   "key.stall_ms.label": "Stall limit",
   "key.stall_ms.help": "How long a run may show no progress before it counts as stalled.",
   "key.probe_interval_ms.label": "Health probe interval",
