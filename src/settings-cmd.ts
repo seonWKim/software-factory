@@ -5,25 +5,7 @@
 import { COMMAND_TABLE, cliUsageOf, topWords } from "./core/command-table.js";
 import { type ProjectRef, rekeyProjectSettings } from "./shared/project.js";
 import { readProjectLabel } from "./core/project-labels.js";
-import {
-  APPROVE_MERGE_KEYS,
-  GATE_SETTABLE_KEYS,
-  type GateSettableKey,
-  MODES,
-  OWNER_KEYS,
-  PROJECT_SETTABLE_KEYS,
-  SETTABLE_KEYS,
-  type SettableKey,
-  type SettingsBase,
-  effectiveSetting,
-  isProjectSettableKey,
-  keyRefusal,
-  loosening,
-  parseSettable,
-  resolveSettings,
-  settingsFor,
-  workersCap,
-} from "./core/settings.js";
+import { APPROVE_MERGE_KEYS, GATE_SETTABLE_KEYS, type GateSettableKey, MODES, OWNER_KEYS, PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, type SettableKey, type SettingsBase, effectiveSetting, isProjectSettableKey, keyRefusal, parseSettable, resolveSettings, settingsFor, workersCap } from "./core/settings.js"; import { loosening } from "./shared/project-settings.js";
 import { SANDBOX_OFF } from "./core/health-check.js";
 import { learnedFromRows } from "./core/learned-settings.js";
 import type { ConfigEditRequest, ConfigEditResult } from "./core/config-writer.js";

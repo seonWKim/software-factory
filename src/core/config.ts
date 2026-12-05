@@ -1,12 +1,12 @@
-import { commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; import type { GateEntry } from "../shared/checks.js";
+import { gateEntryConfig, nonEmptyStrings } from "./checks.js"; import { commandText } from "../shared/checks.js"; import type { GateEntry } from "../shared/checks.js";
 import type { PathCompanion } from "./companions.js"; import { type ContextEntry, enabledContexts } from "./contexts.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type CoordinationSettings, type HotspotMode, HOTSPOT_MODES } from "../shared/stores/coordination.js";
 import type { ProjectRef } from "../shared/project.js"; import type { Dials } from "../shared/policy.js";
 import type { SettingsLayers } from "./settings.js";
 import { isUnder, normalize } from "../shared/tools/paths.js";
-import type { RunKind, Tier, UserId, VerdictSeverity } from "../shared/types.js";
+import type { RunKind, VerdictSeverity } from "../shared/types.js";
 import type { ToolBroker } from "../shared/tool-broker.js";
-import agentStopCheck from "../worker/settings/agent-stop-check-ms.setting.js"; import stallMs from "../worker/settings/stall-ms.setting.js";
+import agentStopCheck from "../worker/settings/agent-stop-check-ms.setting.js"; import stallMs from "../worker/settings/stall-ms.setting.js"; import { type UiCheck } from "../shared/ui-check.js";
 
 /**
  * The `stats` key of factory.config.json (design §6 Measurement). Read only by `factory stats`; it changes
@@ -145,12 +145,6 @@ export function goldenConfig(raw: unknown): { replays: number; regression_margin
   return g === undefined ? null : { replays: replays as number, regression_margin };
 }
 
-/** `repo.ui_check`: a gate entry and the path prefixes whose change makes the merge check run it. */
-export interface UiCheck {
-  command: GateEntry;
-  paths: string[];
-}
-
 /** The paths a `repo.ui_check` without `paths` watches: the dashboard's sources. */
 export const UI_CHECK_DEFAULT_PATHS: readonly string[] = ["web/", "src/ui/"];
 
@@ -180,16 +174,6 @@ export function uiCheckSentence(ui: UiCheck | undefined): string {
   return ui
     ? ` The project's UI check, \`${commandText(ui.command)}\`, runs at merge, on the merged commit, where a browser can start, never in this sandbox. Not running it here is not work to report as missing or as unverified.`
     : "";
-}
-
-/**
- * The implementer's `missing` list without the entries that name the UI check (design §4): it runs at merge on the
- * merged commit, where Chrome can start, so not running it in the sandbox is no missing work. An entry names the check
- * when it holds the command's last argument (e.g. `check:responsive`), in any case. No `repo.ui_check`: all kept.
- */
-export function withoutUiCheck(missing: readonly string[], ui: UiCheck | undefined): string[] {
-  const name = ui ? gateArgv(ui.command).at(-1)?.toLowerCase() : undefined;
-  return name ? missing.filter((m) => !m.toLowerCase().includes(name)) : [...missing];
 }
 
 /**
@@ -491,8 +475,6 @@ export function retentionConfig(raw: unknown, inbox_retention_days?: unknown, wa
 
 /** The alarm keys when factory.config.json gives none (design 05-alarms). */
 export const ALARM_DEFAULTS = { alarm_repeat_count: 3, alarm_window_minutes: 60, alarm_restart_count: 5 } as const;
-/** `agent_stop_checks` when factory.config.json gives none (design §4 Pre-push gates). */
-export const AGENT_STOP_CHECKS_DEFAULT = 3;
 /** The gate Stop check's limit when a run spec gives no `stop_check_ms` (design §4): the setting file's default. */
 export const AGENT_STOP_CHECK_MS_DEFAULT = agentStopCheck.default!;
 
@@ -564,21 +546,6 @@ export function coordinationConfig(raw: unknown): CoordinationSettings {
     hotspot_mode: (r.hotspot_mode as HotspotMode | undefined) ?? DEFAULT_COORDINATION.hotspot_mode,
     conflict_window_days: (r.conflict_window_days as number | undefined) ?? DEFAULT_COORDINATION.conflict_window_days,
   };
-}
-
-/**
- * `cli_user` from the top level of factory.config.json (issue #200): the factory user ID the local CLI
- * commands (`factory task …`, `factory approve …`) act as, e.g. `local:<name>`. Never a display name. Absent:
- * null, and every such command fails with an error. A value that is not `<provider>:<id>` throws.
- */
-export function cliUserConfig(raw: unknown): UserId | null {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const v = (raw as Record<string, unknown>).cli_user;
-  if (v === undefined || v === null) return null;
-  if (typeof v !== "string" || !/^[a-z]+:\S+$/.test(v)) {
-    throw new Error(`cli_user must be a factory user ID (<provider>:<id>, e.g. local:<name>), got ${JSON.stringify(v) ?? String(v)}`);
-  }
-  return v as UserId;
 }
 
 export interface Prompts {

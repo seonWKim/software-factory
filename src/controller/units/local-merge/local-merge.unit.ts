@@ -3,13 +3,13 @@
 // Moved out of the legacy controller (RFC 0015 M5); the merge and the base push are outbound deliveries (M8), the
 // conflict probe and the red-main check are still inline (unit-purity ratchet).
 
-import { ALERT_DEDUPE_MS } from "../../../core/alarms.js";
+import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js";
 import { modeOf } from "../../../core/settings.js";
 import { AUTO_ACTOR, autoMergeRefusal, branchFor } from "../../../shared/policy.js";
 import {
-  LOCAL_SOURCE, MERGE_COMMAND, RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase, droppedBack, reconcileOf,
+  RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase, droppedBack, reconcileOf,
   reconcileSourceId, restartRefusal, restartReply, restartRunKey, runHint, tierRule,
-} from "../../../core/local-merge.js";
+} from "../../../core/local-merge.js"; import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
 import { mergeGatePaths } from "../../../core/merge-gate.js";
 import { lastPrNotes } from "../../../shared/pr-body.js";
 import { sha256Hex } from "../../../shared/hash.js";

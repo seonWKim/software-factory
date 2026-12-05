@@ -13,7 +13,7 @@ import { DEAD_LETTERED, SYSTEM_ALERTS, SqlEventBus } from "../src/bus/index.js";
 import type { Envelope } from "../src/shared/envelope.js";
 import { defineTopic } from "../src/shared/topic.js";
 import { RETENTION } from "../src/controller/units/retention/retention.unit.js";
-import { NOT_OWNER, OwnerAuth } from "../src/core/authorize.js";
+import { OwnerAuth } from "../src/core/authorize.js"; import { NOT_OWNER } from "../src/shared/owner-refusal.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";

@@ -14,7 +14,7 @@ import { cliName, parseSentence, runSentence } from "./core/local-cli.js";
 import { compareSkillEvalRuns, skillEvalGrid } from "./core/skill-eval-compare.js";
 import { runStats } from "./core/skill-eval-stats.js";
 import { skillEvalAuthoring, skillEvalRun, skillEvalTry } from "./skill-evals.js";
-import { SUPERVISED_ENV } from "./supervisor.js";
+import { SUPERVISED_ENV } from "./shared/updater.js";
 
 const HEADER = `factory [--config <path>] <command>
 

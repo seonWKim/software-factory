@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import { ConfigKeyError, checkConfigKeys } from "../src/config-keys.js";
+import { checkConfigKeys } from "../src/config-keys.js"; import { ConfigKeyError } from "../src/shared/config-errors.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import { coordinationConfig } from "../src/core/config.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";

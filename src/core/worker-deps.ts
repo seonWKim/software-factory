@@ -3,7 +3,7 @@
 // its tick generators wait on, run timestamps), which src/worker/ may not import (no-clock). They move into the
 // worker as those waits move onto its ticks and the session's pushes and PR writes go to outbound (RFC 0015 M6/M7).
 
-import { LOCAL_SOURCE, threadDelivery } from "./local-merge.js";
+import { threadDelivery } from "./local-merge.js"; import { LOCAL_SOURCE } from "../shared/local-commands.js";
 import { MODEL_CREDENTIAL, MODEL_CREDENTIAL_UNTIL, SETUP_MISSING } from "../shared/policy.js";
 import { isModelRunKind } from "../shared/model-choice.js";
 

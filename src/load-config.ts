@@ -13,7 +13,7 @@ import { activityConfig } from "./activity/config.js";
 import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./shared/project.js";
 import { pathCompanionsConfig } from "./core/companions.js";
 import { improverConfig } from "./core/proposals.js";
-import { checkCommands, commandText } from "./core/checks.js";
+import { checkCommands } from "./core/checks.js"; import { commandText } from "./shared/checks.js";
 import { type SplitLimits, splitThresholds } from "./shared/split-rule.js";
 import type { Tier } from "./shared/types.js";
 import { budgetConfig } from "./shared/budget.js";

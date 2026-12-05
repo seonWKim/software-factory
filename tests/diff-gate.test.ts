@@ -11,7 +11,7 @@ function diffLimits(raw: Record<string, unknown>) {
   const s = settingValues("o/n", settingsLayers(raw, "o/n"));
   return { max_diff_lines: s.max_diff_lines, max_diff_files: s.max_diff_files };
 }
-import { DIFF_LIMIT_DEFAULTS, diffStat, floorHits, generatedFromCheckAttr, overSizeLimit, requiredTier, sizeDetail } from "../src/core/diff-gate.js";
+import { DIFF_LIMIT_DEFAULTS, floorHits, generatedFromCheckAttr } from "../src/shared/diff-gate.js"; import { diffStat, overSizeLimit, requiredTier, sizeDetail } from "../src/shared/diff-gate.js";
 import { diffGates } from "../src/core/pre-push.js";
 
 const limits = { max_diff_lines: 1500, max_diff_files: 40 };
@@ -111,7 +111,7 @@ describe("the repo's generated marks", () => {
   it("marks docs/api/openapi.json and web/src/api/generated.ts linguist-generated in .gitattributes", () => {
     const root = new URL("..", import.meta.url).pathname;
     expect(readFileSync(`${root}.gitattributes`, "utf8")).toMatch(/^docs\/api\/openapi\.json .*linguist-generated/m);
-    const out = execFileSync("git", ["check-attr", "-z", "linguist-generated", "--", "docs/api/openapi.json", "web/src/api/generated.ts", "src/core/diff-gate.ts"], {
+    const out = execFileSync("git", ["check-attr", "-z", "linguist-generated", "--", "docs/api/openapi.json", "web/src/api/generated.ts", "src/shared/diff-gate.ts"], {
       cwd: root, encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
     });
     expect([...generatedFromCheckAttr(out)]).toEqual(["docs/api/openapi.json", "web/src/api/generated.ts"]);

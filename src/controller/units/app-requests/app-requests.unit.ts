@@ -3,7 +3,7 @@
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
 import { APP_REQUEST, COMMANDS, MERGE_REQUESTED, mergeEntered, mergeQueued, refusalText } from "../../../core/commands.js";
-import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../core/local-merge.js";
+import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
 import { type Actor, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { AppCommandRequest } from "../../../interfaces/factory-store.js";
 import { AUTO, type CommandEvent, COMMAND, QUOTABLE_COMMAND } from "../support.js";

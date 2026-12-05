@@ -2,7 +2,7 @@
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
 import { prNumber } from "../../../shared/change-ref.js";
-import { LOCAL_SOURCE } from "../../../core/local-merge.js";
+import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
 import { workItemIdFromBranch } from "../../../shared/policy.js";
 import { type Actor, type StateChangeDetail, type VerdictKind, type VerdictSeverity, type VerdictTarget, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import { parseVerdict, verdictRefusal } from "../../../core/verdict.js";

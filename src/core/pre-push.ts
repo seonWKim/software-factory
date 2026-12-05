@@ -1,6 +1,6 @@
-import { type DiffStat, type FloorHit, GENERATED_ATTR, diffStat, floorHits, generatedFromCheckAttr, overSizeLimit, sizeDetail } from "./diff-gate.js";
+import { GENERATED_ATTR, floorHits, generatedFromCheckAttr } from "../shared/diff-gate.js"; import { type DiffStat, type FloorHit, diffStat, overSizeLimit, sizeDetail } from "../shared/diff-gate.js";
 import { scopeViolations } from "../shared/policy.js";
-import type { ProjectSettings } from "./settings.js";
+import type { ProjectSettings } from "../shared/project-settings.js";
 import type { Tier } from "../shared/types.js";
 
 // The pre-push diff gates (design §4), one implementation for the worker's implement run and `session finish` (design

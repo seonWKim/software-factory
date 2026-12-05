@@ -53,3 +53,18 @@ export interface AttachmentStore {
   /** One stored chat image with its bytes, or null (unknown, or an item's attachment). Chat images are written with their turn (`appendChatMessages`). */
   getChatImage(id: string): Promise<ChatImage | null>;
 }
+
+/** The `at` detail of added context: a `revise_queued` state change on a New or in-triage item (design 02-attachments). */
+export const AT_TRIAGE = "triage";
+
+/** Every context the owner added to the item while it was New or in triage, oldest first, from its state changes. */
+export function addedContext(changes: readonly { reason: string; detail: Readonly<Record<string, unknown>> | null }[]): string[] {
+  return changes.flatMap((c) => (c.reason === "revise_queued" && c.detail?.at === AT_TRIAGE && typeof c.detail.feedback === "string" ? [c.detail.feedback] : []));
+}
+
+/** One line naming a stored attachment, as the CLI and the dashboard say it. */
+export function attachmentLine(a: Attachment): string {
+  return a.kind === "image"
+    ? `${a.id}: image ${a.name ?? ""} (${a.media_type}, ${Math.ceil((a.size_bytes ?? 0) / 1024)} KB)`
+    : `${a.id}: link ${a.url}${a.label ? ` (${a.label})` : ""}`;
+}

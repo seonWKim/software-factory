@@ -1,14 +1,14 @@
 import { COMMAND_TABLE, type CommandWho, cliHelpLine } from "./command-table.js";
-import { LOCAL_SOURCE } from "./local-merge.js";
+import { LOCAL_SOURCE } from "../shared/local-commands.js";
 import { type TriageOutput, parseTriage } from "../shared/outputs.js";
 import { type ItemPhase, isClosedPhase, phaseOf } from "./phase.js";
-import { CLI_KEY_PREFIX } from "./local-cli-identity.js";
+import { CLI_KEY_PREFIX } from "../shared/cli-identity.js";
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED, blockingRunKind } from "../shared/policy.js";
 import { SCHEDULE_CHECKPOINT } from "./schedule.js";
 import { APPROVAL_SOURCE, type ApprovalSource, type Run, type RunKind, type StateChange, type StateChangeDetail, type WorkItem } from "../shared/types.js";
 import { BY_NAME, COMMANDS, COMMAND_PHASES, OPEN_PHASES, VERDICT_PHASES, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js";
 import { type CommandName } from "../shared/stores/command-specs.js";
-import { MERGE_CHECK_HELP_LINE, awaitingSpec } from "./request-transition.js";
+import { MERGE_CHECK_HELP_LINE, awaitingSpec } from "./request-transition.js"; import { MAX_COMMAND_PATHS, commandPathProblem, retryPathsReply } from "../shared/command-paths.js";
 export * from "./commands-reexports.js"; // the re-export hub for the controller units
 export { COMMANDS, COMMAND_PHASES, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js";
 export { type CommandName } from "../shared/stores/command-specs.js"; // the command table
@@ -223,19 +223,7 @@ export function parseComment(body: string): ParsedComment {
   return { kind: "command", name: name as CommandName, text: [same, ...rest].join("\n").trim() };
 }
 
-/** The most paths one `+paths` names (design §4, issue #280). */
-export const MAX_COMMAND_PATHS = 10;
-
 const PATHS_FLAG = /^\+paths(?=$|\s)/;
-
-/** Why a `+paths` path is refused, or null when it is a repo-relative path with no `..` and no glob. */
-export function commandPathProblem(p: string): string | null {
-  if (p === "") return "an empty path";
-  if (/^[/\\~]/.test(p) || /^[A-Za-z]:/.test(p)) return "an absolute path";
-  if (p.split(/[/\\]/).includes("..")) return "a path with `..`";
-  if (/[*?[\]{}!]/.test(p)) return "a glob";
-  return null;
-}
 
 /**
  * Splits `+paths <path>...` off the text after `command` (`/approve`, `/retry` or `/resolve`; issue #280): the flag starts the first
@@ -261,14 +249,6 @@ export function parseCommandPaths(text: string, command = "/retry"): { paths: st
     if (problem) return { refuse: `\`+paths\` takes repo-relative paths only, and ${t === "" ? "one" : `\`${t}\``} is ${problem}` };
   }
   return { paths: [...new Set(tokens)], note: rest.join("\n").trim() };
-}
-
-/** The exact `<command> +paths ...` reply that allows `paths`, or null: none, over MAX_COMMAND_PATHS, or a path the parser would refuse or split. */
-export function retryPathsReply(paths: readonly string[], command = "/retry"): string | null {
-  const unique = [...new Set(paths)];
-  if (unique.length === 0 || unique.length > MAX_COMMAND_PATHS) return null;
-  if (unique.some((p) => commandPathProblem(p) !== null || /[\s`]/.test(p) || p.startsWith("./"))) return null;
-  return `${command} +paths ${unique.join(" ")}`;
 }
 
 /** An agent's text without its own `/retry +`, `/approve +`, `/resolve +` or `/paths +` lines: only the controller's reply is shown. */

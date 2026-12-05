@@ -1,10 +1,10 @@
-import type { Timestamp, UserId } from "../shared/types.js";
+import type { UserId } from "../shared/types.js";
 import { COMMAND_TABLE } from "./command-table.js";
 import permissionMode from "../controller/settings/permission-mode.setting.js";
 import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { AuthAction, AuthDecision, AuthProvider, AuthResource, ExternalIdentity, Principal } from "../shared/auth-provider.js";
-import type { FactoryStore } from "../interfaces/factory-store.js";
+import type { FactoryStore } from "../interfaces/factory-store.js"; import { NOT_OWNER } from "../shared/owner-refusal.js";
 
 /**
  * The one owner check (design 08-permissions, One owner; phase A of issue #575). Every command path (the controller
@@ -16,10 +16,6 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
  * their passport checks and never reach it.
  */
 
-/** The owner check's refusal reason. */
-export const NOT_OWNER = "not_owner";
-/** The reply a command refused by the owner check gets. */
-export const NOT_OWNER_REPLY = "only the owner may send this command";
 /** The identity the environment gives when it names no one: never the owner. */
 export const ANONYMOUS_USER = "local:anonymous" as UserId;
 
@@ -30,11 +26,6 @@ export const ANONYMOUS_USER = "local:anonymous" as UserId;
 const OPEN_ACTIONS: readonly AuthAction[] = ["submit_work"];
 /** A chat account no link maps to a factory user: a chat source has no intake label, so it may not file work either. */
 const UNLINKED_CHAT = /^(slack|oidc):/;
-
-/** The reply for a refused decision: the owner check's text, with the reason when it is not `not_owner`. */
-export function refusalReply(reason: string): string {
-  return reason === NOT_OWNER ? NOT_OWNER_REPLY : `${NOT_OWNER_REPLY} (\`${reason}\`)`;
-}
 
 export type OwnerStore = Pick<FactoryStore, "resolveLink" | "getOwner" | "claimOwner" | "recordOwnerDecision">;
 

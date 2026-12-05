@@ -2,7 +2,7 @@
 // and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 
-import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, missingToolchain, runChecks, runKey } from "../../../core/local-merge.js";
+import { canReadChangedFiles, canRevertLocal, checkCommands, missingToolchain, runChecks, runKey } from "../../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
 import { touchesUi } from "../../../shared/screenshots.js";
 import { failingTestNames } from "../../../worker/index.js";
 import { AUTO, SYSTEM } from "../support.js";

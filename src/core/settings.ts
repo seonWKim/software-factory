@@ -1,7 +1,7 @@
 import type { Budgets } from "../shared/budget.js";
 import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS, type ToolGrants, coordinationProblems, toolGrantsShape } from "./config.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type HoldPolicy } from "../shared/stores/coordination.js";
-import { DIFF_LIMIT_DEFAULTS } from "./diff-gate.js"; import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
+import { DIFF_LIMIT_DEFAULTS } from "../shared/diff-gate.js"; import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
 import { errorText, type Logger } from "./log.js";
 import { parseMessageStyle, withMessageStyle } from "./message-style.js";
 import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS, type NoticeKind } from "../shared/stores/notifications.js";
@@ -12,7 +12,7 @@ import type { SettingOverride } from "../interfaces/factory-store.js";
 import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
 import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { type ContextSetting, parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { type StepsScope, parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js";
-import type { Floor } from "../shared/policy.js";
+import type { Floor } from "../shared/policy.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings, loosening } from "../shared/project-settings.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
 // gate checks run once at config load; settingsFor resolves one project's effective values on each read.
@@ -20,23 +20,6 @@ import type { Floor } from "../shared/policy.js";
 // Order, first hit wins: learned value → project override → `defaults` (or the same key at top level) →
 // built-in default. Every per-project key is a gate: a project override may only tighten it against the global
 // value (`defaults`, else built-in), and a learned value against the project override, else the global value.
-
-/** The only keys a project may set. Everything else in a project block is an unknown key. */
-export const PROJECT_SETTING_KEYS = ["max_attempts", "max_diff_lines", "max_diff_files", "budgets", "floors"] as const;
-export type ProjectSettingKey = (typeof PROJECT_SETTING_KEYS)[number];
-
-export interface ProjectSettings {
-  /** Task failures of one step before it blocks on a human. */
-  max_attempts: number;
-  /** Pre-push size gate: added plus deleted lines over the whole branch diff. */
-  max_diff_lines: number;
-  /** Pre-push size gate: changed files over the whole branch diff. */
-  max_diff_files: number;
-  /** Token budget per tier (design §6). A tier with no entry has no limit. */
-  budgets: Budgets;
-  /** Human floor directories (design §3). */
-  floors: Floor[];
-}
 
 /** Where an effective value came from, highest priority first. */
 export const SETTING_LAYERS = ["learned", "project", "defaults", "built-in"] as const;
@@ -122,36 +105,6 @@ function formatValue(key: ProjectSettingKey, value: unknown): string {
     return entries.length === 0 ? "no limits" : entries.map(([t, n]) => `tier ${t}: ${n}`).join(", ");
   }
   return String(value);
-}
-
-/**
- * Why `value` would loosen the gate `key` past `global`, or null when it is equal or tighter. Numbers: not
- * above. Budgets: every global tier kept, none above. Floors: every global prefix kept, none at a lower tier.
- */
-export function loosening<K extends ProjectSettingKey>(key: K, value: ProjectSettings[K], global: ProjectSettings[K]): string | null {
-  if (key === "budgets") {
-    const v = value as Budgets;
-    const g = global as Budgets;
-    for (const [t, limit] of Object.entries(g) as [string, number][]) {
-      const own = v[Number(t) as Tier];
-      if (own === undefined) return `removes the global budget for tier ${t} (${limit})`;
-      if (own > limit) return `raises the budget for tier ${t} to ${own}, above the global value ${limit}`;
-    }
-    return null;
-  }
-  if (key === "floors") {
-    const v = value as Floor[];
-    for (const f of global as Floor[]) {
-      const tiers = v.filter((o) => o.prefix === f.prefix).map((o) => o.tier);
-      if (tiers.length === 0) return `removes the global floor "${f.prefix}" (tier ${f.tier})`;
-      const top = Math.max(...tiers);
-      if (top < f.tier) return `lowers the floor "${f.prefix}" to tier ${top}, below the global tier ${f.tier}`;
-    }
-    return null;
-  }
-  const v = value as number;
-  const g = global as number;
-  return v > g ? `is ${v}, above the global value ${g}` : null;
 }
 
 // Load-time parsing and checks. Each throws an Error naming the config path.

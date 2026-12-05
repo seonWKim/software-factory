@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTriage } from "../src/shared/outputs.js";
-import { PHASE_MARKER, parseSizeDetail, phaseIssueBody, phaseMarker, phaseTitle, suggestSplit } from "../src/core/split.js"; import { MAX_PHASES, MIN_PHASES, SPLIT_PERCENT, needsSplit, splitThresholds } from "../src/shared/split-rule.js";
+import { phaseIssueBody, phaseMarker, phaseTitle } from "../src/core/split.js"; import { PHASE_MARKER, parseSizeDetail, suggestSplit } from "../src/shared/split-rule.js"; import { MAX_PHASES, MIN_PHASES, SPLIT_PERCENT, needsSplit, splitThresholds } from "../src/shared/split-rule.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { gates, issueRef, triageSpec } from "./helpers/fakes/config.js";
 

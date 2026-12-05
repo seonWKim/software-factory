@@ -1,5 +1,5 @@
 import type { WorkItemId } from "../shared/types.js";
-import { MERGE_COMMAND } from "./local-merge.js";
+import { MERGE_COMMAND } from "../shared/local-commands.js";
 import { COMMAND_TABLE, cliUsageOf, commandLine } from "./command-table.js";
 import { VERDICT_USAGE, parseVerdict } from "./verdict.js";
 import { isProposalId } from "./interpret.js";
@@ -41,8 +41,6 @@ export type CliAction =
   | { action: "confirm_held"; held: string }
   | { action: "schedule"; command: ScheduleWords };
 
-/** The command a held write's `confirm <id>` stores in the command inbox: args `held`, the held write's ID. */
-export const HELD_CONFIRM_COMMAND = "held_write_confirm";
 /** A held write's ID as the store writes it (`hw_` and 32 hex characters). */
 export const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
 

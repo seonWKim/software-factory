@@ -3,7 +3,7 @@
 // runs `repo.restart_command` in the repo's base checkout, and the controller posts the result in the item's thread.
 // No item field changes. Without the command, the local merge reply says how to run the result (runHint).
 
-import { commandText, exitText } from "./checks.js";
+import { exitText } from "./checks.js"; import { commandText } from "../shared/checks.js";
 import { refusalText } from "./commands.js";
 import { fence } from "../shared/resolve.js";
 import type { Run, UserId, WorkItem, WorkItemId } from "../shared/types.js";

@@ -10,12 +10,12 @@ import { CHAT_EVAL_KEYS, chatEvalProblems } from "./core/chat-eval.js";
 import { pathCompanionProblems } from "./core/companions.js";
 import { DISTILL_KEYS, IMPROVER_KEYS, improverProblems } from "./core/proposals.js";
 import { packsProblems } from "./packs/packs.js";
-import { PROJECT_SETTING_KEYS } from "./core/settings.js";
+import { PROJECT_SETTING_KEYS } from "./shared/project-settings.js";
 import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { OPENAI_COMPATIBLE_KEYS, OPENAI_COMPATIBLE_MODELS_KEYS, openaiCompatibleProblems } from "./impl/openai/config.js";
 import { SLACK_KEYS, slackConfigProblems } from "./impl/source/slack-config.js";
 import { isRecord } from "./shared/is-record.js";
-import { COMPUTER_KEYS, computerProblems } from "./computer/computer-run.js";
+import { COMPUTER_KEYS, computerProblems } from "./computer/computer-run.js"; import { ConfigKeyError } from "./shared/config-errors.js";
 
 /**
  * Top-level keys the core config reads that FileConfig (src/compose.ts) does not list. The coordination keys (FactoryConfig.coordination, design §5,
@@ -199,14 +199,6 @@ export function suggestion(key: string, valid: readonly string[]): string {
   return best === undefined ? "" : `; did you mean ${JSON.stringify(best)}?`;
 }
 
-/** Every unknown config key, one message per key. `message` is the messages joined by newlines. */
-export class ConfigKeyError extends Error {
-  constructor(readonly problems: readonly string[]) {
-    super(problems.join("\n"));
-    this.name = "ConfigKeyError";
-  }
-}
-
 /**
  * Every unknown key at every level of a parsed factory.config.json, as messages. Values that are not
  * objects where an object belongs are skipped: shape errors are reported by the later checks. `plugins`
@@ -320,9 +312,3 @@ function goldenProblems(raw: unknown): string[] {
   }
 }
 
-/** What `factory doctor` prints when the config does not load: one FAIL line per problem, no stack. */
-export function configFailLines(err: unknown): string[] {
-  const problems =
-    err instanceof ConfigKeyError ? err.problems : [err instanceof Error ? err.message : String(err)];
-  return problems.map((p) => `FAIL  ${p}`);
-}

@@ -20,17 +20,12 @@ import { groupFailures, normalizeDetail, patternKey, sleptRuns } from "./improve
 import type { Logger } from "./log.js";
 import { AGENT_STALLED, INTERACTIVE, MODEL_STALL, SESSION_ABANDONED } from "../shared/policy.js";
 import { COORDINATOR_LIMIT_KEY, DAY_MS, coordinatorLimitKey, dayStart, spendTotals, usd, utcDay, weekStart } from "./spend.js";
-import {
-  type FailureGroup, type FiledPattern, RECURRING_FAILURE, type Run, type RunId, type RunKind, type RunOutcome, type SourceRef, type StateChange, type Timestamp, type UserId, type WorkItem, type WorkItemId,
-  runTokenCount,
-} from "../shared/types.js";
+import { type FailureGroup, type FiledPattern, RECURRING_FAILURE, type Run, type RunId, type RunKind, type RunOutcome, type SourceRef, type StateChange, type Timestamp, type WorkItem, type WorkItemId, runTokenCount } from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { Alert, AlertPattern, FactoryStore, NewAlert } from "../interfaces/factory-store.js";
-import type { ChildRestart } from "../shared/updater.js";
+import type { ChildRestart } from "../shared/updater.js"; import { ALERT_DEDUPE_MS } from "../shared/alerts.js";
 
-/** One pattern alerts at most once per this long (the store's dedupe window). */
-export const ALERT_DEDUPE_MS = 6 * 3_600_000;
 /** Child restarts are counted over this long. */
 export const RESTART_WINDOW_MS = 30 * 60_000;
 /** A recurring pattern counts its new failures over this long, and re-raises at most once per this long. */

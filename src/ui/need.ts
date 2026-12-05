@@ -3,7 +3,7 @@
 // only, no forge call: the PR link is the item's stored change_url. A reason with nothing to add to the item's
 // why (why.ts) is `from_why`: the app shows the why's en.ts text instead, so Tasks and Work say the same words.
 
-import { LOCAL_SOURCE } from "../core/local-merge.js";
+import { LOCAL_SOURCE } from "../shared/local-commands.js";
 import { parseNeedsHuman } from "../shared/outputs.js";
 import { FAILED_PHASES, phaseOf } from "../core/phase.js";
 import type { Run, WorkItem } from "../shared/types.js";

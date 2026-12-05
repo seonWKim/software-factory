@@ -4,16 +4,16 @@
 // (conflict resolve) and notices.ts (needs-human, floor, empty diff, pauses, spec revision, unchanged head).
 
 import { prNumber } from "../../../shared/change-ref.js";
-import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, retryPathsReply, withholdReplyLines } from "../../../core/commands.js";
+import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, withholdReplyLines } from "../../../core/commands.js"; import { retryPathsReply } from "../../../shared/command-paths.js";
 import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../shared/outputs.js"; import { doneCheckCommands } from "../../../core/checks.js";
 import { AGENT_NEEDS_HUMAN, AUTO_ACTOR, AUTO_RESOLVE_LIMIT, autoApproveRefusal, REPEATED_FAILURE, type FailureClass, failureLine, repeatsFastInfraFailure, repeatsLastFailure, preflightCheck, PREFLIGHT_ACCESS, autoResolveAttempts, autoResolveKey, effectiveTier, failureClass, floorTier, isCovered, needsSpecApproval, nextAutoResolveAttempt, parseAutoResolveKey, retryDelayMs, retryKey, retryNotBefore, GITHUB_RATE_LIMITED, runKey, sameStep, STALL_STREAK_HOLD, stallStreak, takenOver, FORGE_AUTH, NO_AUTO_RETRY, CHECKS_ENV, CHECKS_ENV_LIMIT, SESSION_RELEASED, freeMigrationStamps, takenStamps } from "../../../shared/policy.js";
 import { FIX_SPEC_APPROVED, gatePathTouched } from "../../../core/improver.js"; import { autoApprovalDetail, defaultAnswers, ownerAnswersFor } from "../../../shared/command-notes.js";
 import { isScreenshotStep, queueScreenshots, screenshotStep } from "./screenshots.js";
 import { conflictCounts, conflictCountsLine } from "../../../shared/resolve.js";
 import { autoApprovedFooter, closingAnswer, closingNote, droppedAnswers, droppedValues, heldNote, renderSpec } from "../../../core/spec-comment.js";
-import { STANDING_APPROVED, ruleId, specKind, standingActor } from "../../../core/standing.js";
+import { STANDING_APPROVED, ruleId, specKind, standingActor } from "../../../shared/standing-rules.js";
 import { applyCompanions } from "../../../core/companions.js";
-import { atSizeCheckpoint, itemSizeCaps, sizeCheckpointNote, suggestedSplit } from "../../../core/split.js";
+import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint, sizeCheckpointNote, suggestedSplit } from "../../../shared/split-rule.js";
 import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
 import { failingTests, firstErrorLine, stripAnsi } from "../../../shared/output-summary.js"; import { doneChecksDetail } from "../../../shared/checks.js";
 import { PROVIDER_SETUP } from "../../../shared/agent-runner.js";

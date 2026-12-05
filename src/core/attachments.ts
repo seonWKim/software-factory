@@ -9,16 +9,8 @@ import type { AuthProvider } from "../shared/auth-provider.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { commandPhase, phaseLabel } from "./commands.js";
 import { cliName, resolveItem } from "./local-cli.js";
-import type { Timestamp, UserId, WorkItem, WorkItemId } from "../shared/types.js";
-import type { Attachment, AttachmentStore, ChatImage, ImageType, NewAttachment } from "../shared/stores/attachments.js";
-
-/** The `at` detail of added context: a `revise_queued` state change on a New or in-triage item (design 02-attachments). */
-export const AT_TRIAGE = "triage";
-
-/** Every context the owner added to the item while it was New or in triage, oldest first, from its state changes. */
-export function addedContext(changes: readonly { reason: string; detail: Readonly<Record<string, unknown>> | null }[]): string[] {
-  return changes.flatMap((c) => (c.reason === "revise_queued" && c.detail?.at === AT_TRIAGE && typeof c.detail.feedback === "string" ? [c.detail.feedback] : []));
-}
+import type { UserId, WorkItem } from "../shared/types.js";
+import type { Attachment, AttachmentStore, ChatImage, ImageType, NewAttachment } from "../shared/stores/attachments.js"; import { attachmentLine } from "../shared/stores/attachments.js";
 
 /** The largest image taken: 5 MB. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -149,13 +141,6 @@ export async function attach(d: AttachDeps, item: WorkItem, input: AttachInput, 
   }
   const stored = await d.store.addAttachment(row);
   return stored ? { attachment: stored } : { refuse: "nothing was attached: the item left triage before it was stored" };
-}
-
-/** One line naming a stored attachment, as the CLI and the dashboard say it. */
-export function attachmentLine(a: Attachment): string {
-  return a.kind === "image"
-    ? `${a.id}: image ${a.name ?? ""} (${a.media_type}, ${Math.ceil((a.size_bytes ?? 0) / 1024)} KB)`
-    : `${a.id}: link ${a.url}${a.label ? ` (${a.label})` : ""}`;
 }
 
 /** `factory attach`'s usage line. */

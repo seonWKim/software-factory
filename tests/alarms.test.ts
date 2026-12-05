@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALERT_DEDUPE_MS, GRANT_REFUSED_PREFIX, RERAISE_WINDOW_MS, RESTART_WINDOW_MS, alarmStep, chatEvalFailedAlert, coordinatorLimitAlert, detectAlarms, uncountedCycles } from "../src/core/alarms.js";
+import { GRANT_REFUSED_PREFIX, RERAISE_WINDOW_MS, RESTART_WINDOW_MS, alarmStep, chatEvalFailedAlert, coordinatorLimitAlert, detectAlarms, uncountedCycles } from "../src/core/alarms.js"; import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { usd } from "../src/core/spend.js";
 import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS } from "../src/core/config.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";

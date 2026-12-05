@@ -54,3 +54,27 @@ export function doneChecksDetail(fields: object | null | undefined): StateChange
   const done = (fields as { done_checks?: unknown } | null | undefined)?.done_checks;
   return Array.isArray(done) ? { done_checks: JSON.stringify(done) } : undefined;
 }
+
+/** A gate entry's argv (design 04-gate-commands). */
+export const gateArgv = (e: GateEntry): readonly string[] => ("argv" in e ? e.argv : e);
+
+/** A gate entry's folder inside the run folder; undefined: the run folder itself. */
+export const gateDir = (e: GateEntry): string | undefined => ("dir" in e ? e.dir : undefined);
+
+/** The entry a check result ran: its argv, in its folder when it had one. */
+export const ranEntry = (r: Pick<CheckResult, "command" | "dir">): GateEntry => (r.dir === undefined ? r.command : { dir: r.dir, argv: r.command });
+
+/** A command as it is shown in prompts, comments and the PR body; a folder entry adds `(in <dir>/)`. */
+export function commandText(cmd: GateEntry): string {
+  const dir = gateDir(cmd);
+  return `${gateArgv(cmd).join(" ")}${dir === undefined ? "" : ` (in ${dir}/)`}`;
+}
+
+/**
+ * The PR body's lines (design §4): one "Checked before push" line per command with its result.
+ */
+export function checkedLines(results: readonly CheckResult[], o: { fixed: boolean }): string[] {
+  return results.map(
+    (r) => `Checked before push: \`${commandText(ranEntry(r))}\` ${r.how}${o.fixed ? " (after one fix step)" : ""}`,
+  );
+}

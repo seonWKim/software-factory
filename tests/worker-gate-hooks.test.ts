@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_STOP_CHECKS_DEFAULT } from "../src/core/config.js";
+import { AGENT_STOP_CHECKS_DEFAULT } from "../src/shared/ui-check.js";
 import { MODE_KEY, SELECTION_ACTOR, cleanCursor } from "../src/core/test-selection.js";
 import { type AgentRunResult, type AgentRunSpec, type GateBlock, STOP_CHECK_TIMED_OUT } from "../src/shared/agent-runner.js";
 import type { Run, Timestamp, WorkerId } from "../src/shared/types.js";

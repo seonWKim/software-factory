@@ -60,9 +60,9 @@ const ALLOWED: readonly Allowed[] = [
   { token: /["`]github["`]/g, files: ["core/command-inbox.ts"], reason: "stored provider name of identities and project keys" },
   { token: /\bgithub:/g, files: ["core/command-inbox.ts"], reason: "prefix of stored values: project keys, comment inbox keys and actors, the `github:budget` cursor" },
   { token: /\b(?:githubCommentKey|githubCommand|GITHUB_KEY|GITHUB_ACTOR)\b/g, files: ["core/command-inbox.ts"], reason: "exported function names and the code names of their key patterns" },
-  { token: /\bGitHubBudgetStatus\b/g, files: ["core/controller-deps.ts"], reason: "exported type name of the GitHub call budget" },
+  { token: /\bGitHubBudgetStatus\b/g, files: ["shared/forge-budget.ts"], reason: "exported type name of the GitHub call budget" },
   { token: /\b(?:GitHubCredentials|GitHubApi|GitHubAccess)\b/g, files: ["interfaces/github-credentials.ts"], reason: "exported interface names: the credentials, the forge client every plugin shares, and the credential plugin's build of both" },
-  { token: /\bGitHubBudgetStatus\b/g, files: ["interfaces/github-credentials.ts"], reason: "the client's budget type, exported by core/controller-deps.ts, as GitHubApi.status returns it" },
+  { token: /\bGitHubBudgetStatus\b/g, files: ["interfaces/github-credentials.ts"], reason: "the client's budget type, exported by shared/forge-budget.ts, as GitHubApi.status returns it" },
   { token: /"GitHub rate limit, calls resume at "/g, files: ["core/forge-rate-limit.ts"], reason: "marker stored in run outcome details; githubRateLimitReset parses it back from runs stored before this change" },
   { token: /"src\/impl\/github\/(?:github-tool-broker|broker\.plugin)\.ts"/g, files: ["core/standing.ts"], reason: "gate paths of the default ToolBroker's files (a guard, runtime review H3)" },
 ];

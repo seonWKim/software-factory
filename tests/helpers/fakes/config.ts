@@ -1,7 +1,7 @@
 // Test config, prompts, settings, identities, refs and small test utilities (RFC 0023 R4): no port fake here.
 import { type FactoryConfig, type Prompts, RETENTION_DEFAULTS } from "../../../src/core/config.js";
 import type { ProjectRef } from "../../../src/shared/project.js";
-import { type ProjectSettings, type SettingsLayers, settingValues } from "../../../src/core/settings.js";
+import { type SettingsLayers, settingValues } from "../../../src/core/settings.js"; import { type ProjectSettings } from "../../../src/shared/project-settings.js";
 import type { LogFields, Logger } from "../../../src/core/log.js";
 import type { SourceRef, WorkItemId } from "../../../src/shared/types.js";
 import { PatternEgressScanner } from "../../../src/impl/egress/pattern-egress-scanner.js";

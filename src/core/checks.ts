@@ -11,7 +11,7 @@ import { closestTestFile } from "../shared/done-checks.js";
 import type { DoneCheck, RunId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../shared/sandbox.js";
-import type { CheckResult, CheckRound, GateEntry } from "../shared/checks.js";
+import type { CheckResult, CheckRound, GateEntry } from "../shared/checks.js"; import { commandText, gateArgv, gateDir, ranEntry } from "../shared/checks.js";
 
 // The merge-check run gets it through the runner's check tools, as the other check helpers (worker/runner.ts).
 export { mergeMiss } from "./test-selection.js";
@@ -87,13 +87,6 @@ export function toolchainMissing(text: string): string | null {
 /** Characters of a failed check's output kept for the fix step's prompt and the outcome. */
 export const CHECK_TAIL_CHARS = 2000;
 
-
-/** A gate entry's argv (design 04-gate-commands). */
-export const gateArgv = (e: GateEntry): readonly string[] => ("argv" in e ? e.argv : e);
-
-/** A gate entry's folder inside the run folder; undefined: the run folder itself. */
-export const gateDir = (e: GateEntry): string | undefined => ("dir" in e ? e.dir : undefined);
-
 /** `e`'s folder with `argv`: a plain argv when `e` has no folder. */
 function withArgv(e: GateEntry, argv: string[]): GateEntry {
   const dir = gateDir(e);
@@ -107,9 +100,6 @@ export function ranFields(e: GateEntry): Pick<CheckResult, "command" | "dir"> {
   const dir = gateDir(e);
   return { command: [...gateArgv(e)], ...(dir === undefined ? {} : { dir }) };
 }
-
-/** The entry a check result ran: its argv, in its folder when it had one. */
-export const ranEntry = (r: Pick<CheckResult, "command" | "dir">): GateEntry => (r.dir === undefined ? r.command : { dir: r.dir, argv: r.command });
 
 export const nonEmptyStrings = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" && x !== "");
 
@@ -210,12 +200,6 @@ function gradleTestFilters(files: readonly string[]): string[] {
 /** The command texts a `command` check may name (owner answer, WP3): the repo's check commands, else its test command. */
 export const doneCheckCommands = (repo: FactoryConfig["repo"]): string[] => checkCommands(repo).map(commandText);
 
-/** A command as it is shown in prompts, comments and the PR body; a folder entry adds `(in <dir>/)`. */
-export function commandText(cmd: GateEntry): string {
-  const dir = gateDir(cmd);
-  return `${gateArgv(cmd).join(" ")}${dir === undefined ? "" : ` (in ${dir}/)`}`;
-}
-
 /** The outcome of a test file check whose file does not exist (design 04-pre-push-gates), in place of its exit code. */
 const missingTestFileText = (file: string): string => `the check names ${file}, which does not exist`;
 
@@ -282,15 +266,6 @@ function cutTail(text: string, values: readonly string[]): string {
     }
   }
   return tail;
-}
-
-/**
- * The PR body's lines (design §4): one "Checked before push" line per command with its result.
- */
-export function checkedLines(results: readonly CheckResult[], o: { fixed: boolean }): string[] {
-  return results.map(
-    (r) => `Checked before push: \`${commandText(ranEntry(r))}\` ${r.how}${o.fixed ? " (after one fix step)" : ""}`,
-  );
 }
 
 /**

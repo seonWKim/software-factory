@@ -78,19 +78,17 @@ force.
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
   `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log (`component-imports-legacy`), 2026-12-05: `core/types` 299 → 267; `is-record`, `change-ref`,
-    `output-summary`, `pr-body`, `model-choice`, `mechanical` 267 → 243; contracts `sandbox`, `tool-broker`,
-    `egress-scanner`, `keep-awake`, `llm-provider`, `secret-store` 243 → 227; `budget`, `config-text`,
-    `migration-stamps`, `updater` 227 → 223; `policy` (forge marker kept in `core/forge-rate-limit.ts`) 223 → 204; `resolve` 204 → 200; `WorkStatus` and the verdict types split out, contracts `auth-provider`, `forge`,
-    `source-adapter` and `core/project` 200 → 181. The pure tool parts (`paths`, `policy`, `types`, `glob`) → `shared/tools/`, no
-    count change. `core/schedule-grants.ts` takes Write, Edit and the browse GET as `GrantBrokerDeps.tools` (compose
-    binds `GRANT_TOOLS`), and the tool bodies moved to `src/worker/tools/` (`browse-steps`, `ENV_EXAMPLE` → `shared/tools/`;
-    the owner-only path follows them) 181 → 179.
-    FactoryStore's sub-store contracts left their core feature files for `shared/stores/` (`step-browser` merged into
-    `shared/`), so `factory-store.ts` imports only `shared/`; core cycle 57 → 39 files, no count change.
-    Contract `agent-runner` → `shared/` with the check and test-selection shapes and `redact` (`shared/checks.ts`);
-    `runFailureDetail` → `worker/run-failure.ts` 179 → 174.
-    The role output parsers (`outputs`, `done-checks`, the split rule, the dependency proposal) → `shared/` 174 → 166.
+  - Log (`component-imports-legacy`), 2026-12-05: `core/types` 299 → 267; small pure helpers and the `sandbox`,
+    `tool-broker`, `egress-scanner`, `keep-awake`, `llm-provider`, `secret-store` contracts 267 → 227; `budget`,
+    `config-text`, `migration-stamps`, `updater`, `policy` (forge marker kept in `core/forge-rate-limit.ts`), `resolve`
+    227 → 200; `WorkStatus`, verdict types, `auth-provider`, `forge`, `source-adapter`, `core/project` 200 → 181. Tool
+    bodies → `src/worker/tools/` (pure parts in `shared/tools/`; `schedule-grants` gets Write, Edit and the browse GET
+    as `GrantBrokerDeps.tools`; the owner-only path follows) 181 → 179. FactoryStore's sub-store contracts →
+    `shared/stores/`, so `factory-store.ts` imports only `shared/` (core cycle 57 → 39 files). `agent-runner` →
+    `shared/`, `runFailureDetail` → `worker/` 179 → 174. Role output parsers → `shared/` 174 → 166. Pure parts the
+    components import from `commands`, `settings`, `config`, `checks`, `split`, `standing` and others → `shared/`
+    (`diff-gate` whole), `triage-pins` → `worker/` 166 → 141. `checks` stays: `core/local-merge.ts` and
+    `core/session.ts` run it.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,

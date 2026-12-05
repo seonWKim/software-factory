@@ -5,7 +5,7 @@
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { type FactoryConfig, cliUserConfig, toolGrantsConfig } from "./core/config.js";
+import { type FactoryConfig, toolGrantsConfig } from "./core/config.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
 import type { ProjectRef } from "./shared/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
@@ -18,7 +18,7 @@ import { improveAction } from "./controller/units/schedule/plugins/improve/impro
 import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
 import { errorText, type Logger } from "./core/log.js";
-import type { CliEnvironment, CliIdentity } from "./core/local-cli.js";
+import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
 import { canMergeLocal, forgeRoles } from "./core/local-merge.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";
 import type { UserId } from "./shared/types.js";

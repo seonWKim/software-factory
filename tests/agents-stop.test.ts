@@ -12,7 +12,7 @@ import { loadCommands } from "../src/cli/index.js";
 import type { Loaded } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/core/config.js";
 import type { LogFields, Logger } from "../src/core/log.js";
-import type { CliEnvironment } from "../src/core/local-cli.js";
+import type { CliEnvironment } from "../src/shared/cli-identity.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig, parseSettable } from "../src/core/settings.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";

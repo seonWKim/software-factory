@@ -1,9 +1,9 @@
 import { prNumber } from "../../shared/change-ref.js";
 import { type CommandPr, githubCommand, githubCommentKey, syncedCommand } from "../../core/command-inbox.js";
 import { parseComment } from "../../core/commands.js";
-import { type DependencySource, parseDependsOn } from "../../core/coordination.js";
+import { parseDependsOn } from "../../core/coordination.js"; import { type DependencySource } from "../../shared/stores/coordination.js";
 import { type DependencyLink } from "../../shared/stores/coordination.js";
-import { MERGE_COMMAND } from "../../core/local-merge.js";
+import { MERGE_COMMAND } from "../../shared/local-commands.js";
 import { workItemIdFromBranch } from "../../shared/policy.js";
 import { type ListedReaction, REACTION_WINDOW_MS, changeComments, newReactionEvents } from "../../core/reaction-verdict.js";
 import type { WorkStatus } from "../../shared/work-status.js";

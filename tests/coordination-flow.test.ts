@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { DependencySource } from "../src/core/coordination.js";
+import type { DependencySource } from "../src/shared/stores/coordination.js";
 import type { DependencyLink } from "../src/shared/stores/coordination.js";
 import { DEPENDENCY_STATE_TTL_MS } from "../src/controller/units/coordination/coordination.unit.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
