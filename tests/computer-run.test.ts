@@ -98,6 +98,18 @@ describe("the skip list", () => {
     expect(computer!.actions()).toEqual([]);
   });
 
+  it("a computer that refuses listApps stops the run with that refusal as its reason, and acts on nothing", async () => {
+    class Refusing extends FakeComputer {
+      override async listApps(): Promise<never> { throw new Error("this host cannot list apps"); }
+    }
+    const computer = new Refusing();
+    const { d, store } = await setup({ computer });
+    const r = done(await runComputer(d, [{ kind: "click", x: 1, y: 1 }], true));
+    expect(r).toMatchObject({ status: "stopped", observations: [], reason: "Step 1: this host cannot list apps." });
+    expect(computer.actions()).toEqual([]);
+    expect(await store.claimComputerRun({ run_id: "cr_next", lease_ms: 1000 })).toBe(true);
+  });
+
   it("checks before each action, so an app brought to the front mid-run stops the next step", async () => {
     const { d, computer } = await setup({ computer: new FakeComputer({ apps: [{ name: "Notes", front: true, window_title: "" }, { name: "Mail", front: false, window_title: "Inbox" }] }) });
     const r = done(await runComputer(d, [{ kind: "click", x: 1, y: 1 }, { kind: "focus_app", app: "Mail" }, { kind: "click", x: 2, y: 2 }], true));

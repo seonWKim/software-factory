@@ -160,7 +160,10 @@ export async function runComputer(d: ComputerRunDeps, actions: readonly Computer
   try {
     for (const [i, a] of actions.entries()) {
       const step = i + 1;
-      const skipped = skipReason(await d.computer.listApps(), d.banks ?? []);
+      // A computer that refuses listApps (the macos plugin off macOS) stops the run with its reason, not a rejection.
+      const apps = await d.computer.listApps().catch((err: Error) => err);
+      if (apps instanceof Error) return stop(step, apps.message);
+      const skipped = skipReason(apps, d.banks ?? []);
       if (skipped) return stop(step, skipped);
       try {
         const why = await act(d, d.computer, a, step, observations);
