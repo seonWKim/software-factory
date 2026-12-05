@@ -26,7 +26,7 @@ import { WEBKIT_VIEWPORTS, webkitPass } from "./responsive/webkit.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SHOTS = join(ROOT, ".playwright-mcp", "responsive");
 
-export const VIEWPORTS = [
+const VIEWPORTS = [
   { width: 1280, height: 800 },
   // The item page's wireframe size: item-primary-top checks the primary Button's top here (design 09-dashboard-item).
   { width: 1440, height: 900 },

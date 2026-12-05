@@ -10,7 +10,7 @@ export const CHANNEL = "C0LISTED";
 export const OTHER_CHANNEL = "C0UNLISTED";
 
 /** One message the fake Slack holds, in a thread. */
-export interface FakeMessage extends SlackMessage {
+interface FakeMessage extends SlackMessage {
   channel: string;
   thread_ts: string;
   blocks?: readonly unknown[];
