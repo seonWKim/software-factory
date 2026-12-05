@@ -74,6 +74,8 @@ export const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   computer: {},
   // Optional with no default (design 08-schedules-actions): leaving plugins.step_browser out selects none; no plugin is registered yet.
   step_browser: {},
+  // Optional with no default (docs/plugins/path-chooser.md): leaving plugins.path_chooser out selects none.
+  path_chooser: {},
 };
 
 /** Every descriptor file under src/impl with what it exports, loaded the way the registry loads them. */

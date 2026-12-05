@@ -596,6 +596,11 @@ export type SupervisorWriteOutput = { [key: string]: unknown };
 /** File a request for the supervisor's next poll: action start or restart, with confirm: true. 202 with the action; 400 for another action or no confirm, 403 for anyone but the owner, 409 when it is not offered. (POST /api/v1/supervisor, permission owner) */
 export const supervisorWrite = (token: string, input: SupervisorWriteInput, signal?: AbortSignal) => postJson<SupervisorWriteOutput & { error?: string }>("/api/v1/supervisor", token, input, signal);
 
+export type SystemChoosePathInput = { "kind": "folder" | "file"; "start"?: string };
+export type SystemChoosePathOutput = { [key: string]: unknown };
+/** Open the owner's OS chooser for a folder or a file (kind), starting in the absolute folder start if given, and answer { path } with the picked absolute path, { cancelled: true } when the owner cancels, or { unsupported: true } when this host has no chooser (off macOS, or plugins.path_chooser left out). 400 for another kind or a start that is not an absolute path, 403 for anyone but the owner, 409 busy while a chooser dialog is already open. (POST /api/v1/system/choose-path, permission owner) */
+export const systemChoosePath = (token: string, input: SystemChoosePathInput, signal?: AbortSignal) => postJson<SystemChoosePathOutput & { error?: string }>("/api/v1/system/choose-path", token, input, signal);
+
 export type TasksBodyInput = { "id": string; "body": string };
 export type TasksBodyOutput = { "task": { [key: string]: unknown } };
 /** Set a task's description, trimmed; an empty one clears it. A built task's work item keeps the text it was built with. 400 for a description over the limit; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/body, permission owner) */

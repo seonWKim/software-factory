@@ -12,6 +12,7 @@ import type { AgentRunner } from "./shared/agent-runner.js";
 import type { AutomationChat, StepBrowser } from "./shared/step-browser.js";
 import type { CalendarSource } from "./interfaces/calendar-source.js";
 import type { Computer } from "./interfaces/computer.js";
+import type { PathChooser } from "./path-chooser/path-chooser.js";
 import type { Capability, CapabilitySearch } from "./interfaces/capability-search.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
@@ -77,6 +78,8 @@ export interface Instances {
   computer: Computer;
   /** Plays back an accepted suggestion's checked steps in the owner's own Chrome (docs/plugins/step-browser.md, design 08-schedules-actions); optional, no default. */
   step_browser: StepBrowser;
+  /** Opens the owner's OS folder or file chooser for system.choose_path (docs/plugins/path-chooser.md); optional, no default. */
+  path_chooser: PathChooser;
 }
 
 export type PluginKind = keyof Instances;
@@ -85,7 +88,7 @@ export type PluginKind = keyof Instances;
  * Kinds config may leave unselected (issue #172): no plugin is their default, and an absent value or "none"
  * selects nothing. Never a guard. `calendar` is selected as a list (`calendars` in the Selection), never one name.
  */
-export type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser";
+export type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser" | "path_chooser";
 
 /** Everything a plugin may read: the loaded config, plus the extra values a canary run adds to the scan. */
 export interface BaseContext {
@@ -153,6 +156,8 @@ export interface Contexts {
    * result of a run nothing claimed (compose passes NO_AUTOMATION_CHAT until the owner's chat exists).
    */
   step_browser: BaseContext & { store: FactoryStore; clock: Clock; chat: AutomationChat };
+  /** Only the config: the chooser opens a dialog on this host and holds nothing. */
+  path_chooser: BaseContext;
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */
