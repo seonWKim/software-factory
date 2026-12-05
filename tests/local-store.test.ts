@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { MIGRATIONS } from "../src/impl/store/sqlite/schema.js";

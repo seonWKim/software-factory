@@ -6,10 +6,10 @@ import { Plugins } from "../src/plugin-set.js";
 import { loadConfig } from "../src/load-config.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { EgressChannel, EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import { OpenAICompatibleLLMProvider } from "../src/impl/llm/openai-compatible-llm-provider.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
-import type { SecretStore } from "../src/interfaces/secret-store.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
+import type { SecretStore } from "../src/shared/secret-store.js";
 import {
   OUTPUT_SCHEMA,
   PLAIN_PROMPT,

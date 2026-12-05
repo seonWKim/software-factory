@@ -4,37 +4,40 @@
 // accepts its kind. The units (src/controller/units/, discovered) decide; their steps run on the controller's tick.
 // Inbound and the bus move on their own TickGenerators.
 //
-// The sync lease is made here and shared: inbound polls under it, the sync unit fences deliveries with it. Tests
-// drive the same path one step at a time through the tick* methods, which drain the bus.
+// Outbound is its own role (outbound-role.ts), built here from the same deps so a test that builds only a controller
+// still delivers; `runRoles` (supervisor.ts) runs it as its own loop, restarted on a crash. The sync lease is made here and shared: inbound polls under it, the
+// sync unit reads it, the outbound role fences synced writes with it. Tests drive the same path one step at a time
+// through the tick* methods, which drain the bus, outbound's drain step included.
 
 import {
-  BUS_PERIODS, SqlBus, scheduleBus, scheduleComponent, type BusPlugin, type SqlBusOptions, type EventBus, type Inbox, type Relay, type RetryScheduler,
+  BUS_PERIODS, SqlBus, scheduleBus, scheduleComponent, type BusPlugin, type SqlBusOptions, type RetryScheduler,
 } from "../../bus/index.js";
 import {
   CONTROLLER, CONTROLLER_EVENTS, CONTROLLER_EVENT_KINDS, type ControllerContext, type ControllerEvent, type ControllerReader, type ControllerWrite, type Decisions, type ControllerUnits, Kernel, Router, type UnitName, type UnitOperations,
 } from "../../controller/index.js";
-import type { ControllerDeps, GitHubBudgetStatus } from "../../core/controller-deps.js";
-import type { FactoryConfig } from "../../core/config.js";
-import { TickLease, syncLeaseName, syncLeaseOps } from "../../core/lease.js";
+import type { ControllerDeps } from "../../core/controller-deps.js"; import type { GitHubBudgetStatus } from "../../shared/forge-budget.js";
+import type { FactoryConfig } from "../../shared/config-types.js";
+import { SyncFences, TickLease, syncLeaseName, syncLeaseOps } from "../../core/lease.js";
 import { Listener } from "../../core/listener.js";
-import { errorText } from "../../core/log.js";
-import { GITHUB_RATE_LIMIT } from "../../core/policy.js";
+import { errorText } from "../../shared/log.js";
+import { GITHUB_RATE_LIMIT } from "../../shared/policy.js";
 import { LiveSettings } from "../../core/settings.js";
-import type { Run, SourceType, WorkItemId } from "../../core/types.js";
+import type { Run, RunId, WorkItemId } from "../../shared/types.js";
 import { INBOUND, Inbound, type InboundContext } from "../../inbound/index.js";
-import {
-  GIT_TARGET, LOCAL_GIT_HOST, OUTBOUND, TACIT_TARGET, OUTBOUND_FLUSH_MS, Outbound, type OutboundContext, actionByKey, actionsOf, announce, buildTargets, localGit, policyFor, recordAction,
-} from "../../outbound/index.js";
+import { actionByKey, actionsOf, announce, recordAction } from "../../outbound/index.js";
 import { envelope, newMessageId, type Envelope } from "../../shared/envelope.js";
 import { TimeBasedTicks } from "../../shared/ticks/plugins/time-based/time-based-tick-generator.js";
 import { tickAt, type Tick, type TickGenerator, type TickSource } from "../../shared/ticks/tick-generator.js";
-import { CODE_ROOT, type SqlDriver, forgetOnFailure } from "../../state/index.js";
+import { CODE_ROOT, forgetOnFailure } from "../../state/index.js";
 import { ComponentConsumer } from "../consumer.js";
 import { loadHooks, runHooks } from "../hooks/run-hooks.js";
 import { SqlHookAudit } from "../hooks/sql-hook-audit.js";
 import type { HookDescriptor, HookPoint } from "../../shared/hook.js";
-import { loadDescriptors, loadRegistry, type Registry } from "../registry/registry.js";
+import { loadDescriptors } from "../registry/registry.js";
 import { ensureDiscoveredTopicTables } from "../registry/topic-tables.js";
+import { type ComponentBus, OutboundRole, SOLO_CONSUMER, SYNCED, driverOf, roleRegistry } from "./outbound-role.js";
+
+export { checkDispatch } from "./outbound-role.js";
 
 export interface ControllerRoleDeps extends ControllerDeps {
   /**
@@ -57,34 +60,15 @@ export interface ControllerRoleDeps extends ControllerDeps {
 /** The cleanup the `cleanup` unit's step takes (src/cleanup's Cleaner). */
 type CleanupPort = Parameters<UnitOperations["cleanup"]["cleanupStep"]>[1];
 
-type ComponentBus = EventBus & Inbox & Relay;
-
-/** The sync lease's owner with no replica_id (tests, a solo process): such roles in one process act as one replica. */
-const SYNC_OWNER = "controller";
-/** The forge's source type: the one synced type (design 05-coordination). */
-const SYNCED: SourceType = "github_issue";
 /** Rounds of relay and consume one manual step runs at most before it leaves the rest to the next. */
 const MAX_DRAIN_ROUNDS = 50;
 /** The key TTL a controller inbox row gets when its message carries none (design 08-retention, decision 4). */
 export const CONTROLLER_INBOX_TTL_MS = 14 * 86_400_000;
 
-let discovered: Promise<Registry> | null = null;
 let discoveredUnits: Promise<ControllerUnits> | null = null;
 
-/** The components whose handlers this role consumes (its ComponentConsumers in `build`). */
-const CONSUMED = [INBOUND, CONTROLLER, OUTBOUND];
-
-/** The discovered handlers and topics, loaded once per process; startup refuses a broken dispatch. */
-async function registry(): Promise<Registry> {
-  return checkDispatch(await (discovered ??= forgetOnFailure(loadRegistry(CODE_ROOT), () => (discovered = null))));
-}
-
-/** `r`, or a throw naming every dispatch problem, a handler outside the components this role consumes included. */
-export function checkDispatch(r: Registry): Registry {
-  const problems = r.problems(CONSUMED);
-  if (problems.length > 0) throw new Error(`message dispatch is broken: ${problems.join("; ")}`);
-  return r;
-}
+/** The components whose handlers this role consumes (its ComponentConsumers in `build`); outbound is the outbound role's. */
+const CONSUMED = [INBOUND, CONTROLLER];
 
 /** The discovered controller units, loaded once per process (a failed load is tried again). */
 function units(): Promise<ControllerUnits> {
@@ -92,30 +76,26 @@ function units(): Promise<ControllerUnits> {
   return (discoveredUnits ??= forgetOnFailure(load(), () => (discoveredUnits = null)));
 }
 
-/** The SQL driver under the store: the bus and inbound write in its transactions. */
-function driverOf(store: ControllerDeps["store"]): SqlDriver {
-  const db = (store as { db?: SqlDriver }).db;
-  if (!db) throw new Error("the controller role needs a SQL store (SQLite)");
-  return db;
-}
-
 /** lease_ms and heartbeat_ms as getters over the live settings, so a change applies at the next renew. */
 function leaseTimings(live: LiveSettings): Pick<FactoryConfig, "lease_ms" | "heartbeat_ms"> {
   return { get lease_ms() { return live.config().lease_ms; }, get heartbeat_ms() { return live.config().heartbeat_ms; } };
 }
 
-type Prepared = ControllerRoleDeps & { settings: LiveSettings; sync: TickLease | null };
+type Prepared = ControllerRoleDeps & { settings: LiveSettings; sync: TickLease | null; fences: SyncFences };
 
-/** The live settings and the sync lease, made once and shared by inbound and the controller units. */
+/**
+ * The live settings, the sync lease and its fence rules, made once and shared by inbound, the controller units and
+ * the outbound role.
+ */
 function prepare(deps: ControllerRoleDeps): Prepared {
   const settings = deps.settings ?? LiveSettings.fixed(deps.config);
   const sources = deps.sources ?? (deps.source ? [deps.source] : []);
   const synced = sources.some((s) => s.type === SYNCED) || deps.forge?.ref_type === SYNCED;
   const name = syncLeaseName(SYNCED, settings.config().project.key);
   const sync = synced
-    ? new TickLease(name, syncLeaseOps(deps.store, name), deps.clock, leaseTimings(settings), deps.replica_id ?? SYNC_OWNER, deps.log, SYNCED)
+    ? new TickLease(name, syncLeaseOps(deps.store, name), deps.clock, leaseTimings(settings), deps.replica_id ?? SOLO_CONSUMER, deps.log, SYNCED)
     : null;
-  return { ...deps, settings, sync };
+  return { ...deps, settings, sync, fences: new SyncFences(sync, deps.store, SYNCED) };
 }
 
 interface Wiring {
@@ -125,9 +105,6 @@ interface Wiring {
   readonly scheduler: RetryScheduler;
   readonly normalizers: ComponentConsumer<InboundContext>;
   readonly decisions: ComponentConsumer<ControllerContext>;
-  readonly outboundBus: ComponentBus;
-  readonly outbound: Outbound;
-  readonly aggregator: ComponentConsumer<OutboundContext>;
 }
 
 /** The local merge's `who`: the CLI's local identity or the app request's factory user ID. */
@@ -139,11 +116,14 @@ export class ControllerRole implements Decisions {
   private readonly role: Prepared;
   /** What every unit shares: the deps, the configured sources, the live settings. */
   readonly kernel: Kernel;
+  /** Outbound's own role, built from the same deps: compose runs it beside this one; the outbox step drains it. */
+  readonly outbound: OutboundRole;
   private wiring: Promise<Wiring> | undefined;
   private routed: Promise<ControllerRouter> | undefined;
 
   constructor(deps: ControllerRoleDeps) {
     this.role = prepare(deps);
+    this.outbound = new OutboundRole(this.role);
     const db = () => driverOf(this.role.store);
     this.kernel = new Kernel(this.role, {
       record: (a, now) => recordAction(db(), a, now),
@@ -181,9 +161,14 @@ export class ControllerRole implements Decisions {
     await (await this.router()).unit("outbox").delivered(intent_ids);
   }
 
+  /** A run ended (runs.results): the run-results unit applies it now, as its sweep would. */
+  async runFinished(run_id: string): Promise<void> {
+    await (await this.router()).unit("run-results").runFinished(run_id as RunId);
+  }
+
   /**
-   * The outbox step, then outbound at once (tests and the manual ticks): the intents announced, batched, sent, and
-   * their results recorded, as outbound's ticks do over time.
+   * The outbox step, then the outbound role's drain at once (tests and the manual ticks): the intents announced,
+   * batched, sent, and their results recorded, as the two roles' ticks do over time.
    */
   private async outboxStep(): Promise<void> {
     await (await this.router()).unit("outbox").outboxStep();
@@ -192,7 +177,8 @@ export class ControllerRole implements Decisions {
 
   /**
    * The decision loop: each tick_ms the units' `tick` steps, and their `poll` steps once a poll interval passed.
-   * Inbound polls the sources and the forge, and the bus delivers their records and the command rows.
+   * Inbound polls the sources and the forge, and the bus delivers their records and the command rows. Outbound is
+   * not run here: `outbound.run` runs it on its own signal.
    */
   async run(signal: AbortSignal): Promise<void> {
     const w = await this.wire();
@@ -210,10 +196,6 @@ export class ControllerRole implements Decisions {
     scheduleComponent(controller, w.controllerBus);
     const bus = ticks.create(onError);
     scheduleBus(bus, w.scheduler);
-    const outbound = ticks.create(onError);
-    outbound.schedule("consume", BUS_PERIODS.consume, async () => void (await w.aggregator.consume()));
-    outbound.schedule("outbound-flush", OUTBOUND_FLUSH_MS, async (t) => void (await w.outbound.flush(t)));
-    scheduleComponent(outbound, w.outboundBus);
     // The units' steps tick on the injected clock, so tests move them by hand.
     const units = ticks.create(onError, this.role.clock);
     this.decide(units, r);
@@ -224,7 +206,7 @@ export class ControllerRole implements Decisions {
     // The label, never the key: log lines and comments name a project by its readable path.
     this.role.log.info("controller started", { project: this.kernel.cfg.project.label });
     await Promise.all([
-      units.run(signal), w.inbound.run(signal), inbound.run(signal), controller.run(signal), bus.run(signal), outbound.run(signal),
+      units.run(signal), w.inbound.run(signal), inbound.run(signal), controller.run(signal), bus.run(signal),
     ]);
     // Shutting down: hand the sync lease over now instead of after lease_ms.
     await this.role.sync?.release();
@@ -438,9 +420,7 @@ export class ControllerRole implements Decisions {
       moved += await w.inboundBus.relay(t);
       moved += await w.decisions.consume();
       moved += await w.controllerBus.relay(t);
-      moved += await w.aggregator.consume();
-      moved += await w.outbound.flush(t);
-      moved += await w.outboundBus.relay(t);
+      moved += await this.outbound.drain(t);
       if (moved === 0) return;
     }
   }
@@ -454,48 +434,15 @@ export class ControllerRole implements Decisions {
     const d = this.role;
     const db = driverOf(d.store);
     const dialect = db.dialect.name;
-    const r = await registry();
+    const r = await roleRegistry(CONSUMED);
     const topics = r.topics.map((t) => t.descriptor);
     await ensureDiscoveredTopicTables(dialect, db, CODE_ROOT);
-    const consumerId = d.replica_id ?? SYNC_OWNER;
+    const consumerId = d.replica_id ?? SOLO_CONSUMER;
     const bus = d.bus ?? new SqlBus();
     const inboundBus = bus.component({ db, component: INBOUND, topics, consumerId });
     // A controller message with no key TTL (but a dead letter) is deduped for 14 days, so its inbox row expires (design 08-retention).
     const controllerOptions: SqlBusOptions = { db, component: CONTROLLER, topics, consumerId, inboxTtlMs: CONTROLLER_INBOX_TTL_MS };
     const controllerBus = bus.component(controllerOptions);
-    const outboundBus = bus.component({ db, component: OUTBOUND, topics, consumerId });
-    const sync = (await this.router()).unit("sync");
-    // Only the sync lease's holder writes the synced type (design 05-coordination), whatever the budget.
-    const canSend = (type: string) => type !== SYNCED || !sync.syncedElsewhere();
-    // A run's push, a merge queue landing and its base push leave from the factory repo of the host that recorded
-    // them (RFC 0015 M7, M8; design 10-event-driven, Git destinations). Solo (one machine) flushes every host's, so
-    // an older host id orphans nothing; a replica on a shared store flushes its own host id's, and the `local` host's
-    // (rows recorded with no host id: the base pushes carried at upgrade), which any replica pushed before.
-    const git = localGit(this.kernel.d.sandbox, this.kernel.forge, () => {
-      const c = this.kernel.cfg;
-      return { repo: c.repo.path, identity: c.agent_git_identity, timeout_ms: c.run_timeout_ms };
-    });
-    const own = d.git_host && !d.git_host.flush_all ? [`${GIT_TARGET}:${d.git_host.id}`, `${GIT_TARGET}:${LOCAL_GIT_HOST}`] : [GIT_TARGET];
-    const pushes = this.kernel.forge?.pushBranch || git ? own : [];
-    // The owner's ledger (issue #570): its captures are flushed by the process that holds the plugin.
-    const ledger = d.tacit?.enabled ? [TACIT_TARGET] : [];
-    const outbound = new Outbound({
-      db,
-      bus: outboundBus,
-      store: d.store,
-      targets: buildTargets({ byType: this.kernel.byType, forge: this.kernel.forge, repo: this.kernel.cfg.repo.path, git, tacit: d.tacit ?? null }),
-      ...(d.outbound_auth ? { authorize: d.outbound_auth } : {}),
-      scanner: d.scanner,
-      log: d.log,
-      config: () => {
-        const c = d.settings.config();
-        return { lease_ms: c.lease_ms, retry_base_ms: c.retry_base_ms, retry_max_ms: c.retry_max_ms, project_key: c.project.key };
-      },
-      canSend,
-      kinds: () => [...[...new Set([...this.kernel.byType.keys(), ...(this.kernel.forge ? [SYNCED] : [])])].filter(canSend), ...pushes, ...ledger],
-      fenceFor: (type) => sync.fenceFor(type),
-      fenceRefused: (fence) => sync.fenceRefused(fence),
-    });
     const owner = d.replica_id ?? `controller:${Math.random().toString(36).slice(2, 12)}`;
     const inbound = new Inbound({
       db,
@@ -536,22 +483,10 @@ export class ControllerRole implements Decisions {
           },
         }),
       }),
-      outboundBus,
-      outbound,
-      aggregator: new ComponentConsumer<OutboundContext>({
-        db, bus: outboundBus, registry: r, component: OUTBOUND, transactional: true,
-        context: (tx, emit) => ({
-          tx: tx!, emit,
-          policy: (destination) => policyFor(d.settings.config().outbound_batching, destination),
-          budget: (destination) => {
-            const b = destination.startsWith(`${SYNCED}:`) ? d.github_budget?.() : null;
-            return b ? { remaining: b.remaining, limit: b.limit } : null;
-          },
-        }),
-      }),
     };
     // Before anything relays: a handler new to a topic starts after what the topic holds now (design 10).
-    for (const c of [w.normalizers, w.decisions, w.aggregator]) await c.subscribe();
+    for (const c of [w.normalizers, w.decisions]) await c.subscribe();
+    await this.outbound.ready();
     return w;
   }
 }

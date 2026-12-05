@@ -5,11 +5,11 @@
 
 import { describe, expect, it } from "vitest";
 import { runDueSchedules } from "../src/core/schedule.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { type UiRequest, respond } from "../src/ui/server.js";

@@ -6,7 +6,8 @@
 // (src/ui/activity-ingest.ts sends its path here without the Origin and CSRF checks). The intake, day.pair and
 // day.set-source answer 404 while plugins.activity_source is left out. activity.steps is where a paired source posts
 // page steps (design 08-activity): only the step fields are taken, and a step is stored only on a host the owner opted
-// in (activity.steps_hosts, settings.steps-hosts) and not on the skip list; typed text is never one of its fields.
+// in (activity.steps_hosts, settings.steps-hosts), or on any host when activity.steps_scope is all, and never on the
+// skip list or off a non-empty allow list; typed text is never one of its fields.
 // activity.pending-run (phase 1 of 2 of local-task-tk_a3f9780f) is where a paired source polls for the next confirmed
 // automation run: permission source, the same pairing-token check as activity.steps, after server.ts's localhost Host
 // check; it claims the oldest pending run for the token's source, only one queued within the last 30 seconds (an older
@@ -14,7 +15,7 @@
 // the claiming source reports one step's outcome and finishes the run once, with the same token check; the run must be
 // the token's source's claimed run. Nothing enqueues a run until phase 2.
 
-import type { Timestamp } from "../../core/types.js";
+import type { Timestamp } from "../../shared/types.js";
 import type { PendingRun } from "../../interfaces/factory-store.js";
 import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
 import { array, boolean, integer, nullable, number, object, oneOf, optional, string } from "../schema.js";
@@ -83,10 +84,11 @@ async function hostLists(c: CapabilityCtx): Promise<{ skip_hosts: string[]; allo
   return { skip_hosts: [...(a?.skip_hosts ?? ACTIVITY_DEFAULTS.skip_hosts)], allow_hosts: [...(a?.allow_hosts ?? ACTIVITY_DEFAULTS.allow_hosts)] };
 }
 
-/** The hosts the owner opted in for steps (activity.steps_hosts), empty by default. */
-async function stepsHosts(c: CapabilityCtx): Promise<readonly string[]> {
+/** The hosts the owner opted in for steps (activity.steps_hosts, empty by default) and where steps are stored (activity.steps_scope, listed by default). */
+async function stepsSettings(c: CapabilityCtx): Promise<{ steps_hosts: string[]; steps_scope: "all" | "listed" }> {
   const { effectiveGlobal } = await import("../../ui/settings-api.js");
-  return (await effectiveGlobal(c.d, "activity.steps_hosts")).value;
+  const [hosts, scope] = await Promise.all([effectiveGlobal(c.d, "activity.steps_hosts"), effectiveGlobal(c.d, "activity.steps_scope")]);
+  return { steps_hosts: [...hosts.value], steps_scope: scope.value };
 }
 
 const ACTOR = object({
@@ -152,9 +154,9 @@ export const ACTIVITY: readonly Declared[] = [
   }),
   declare({
     id: "activity.ingest", area: "activity",
-    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, the skip and allow host lists, and the hosts opted in for steps (activity.steps_hosts), so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    description: "Where a paired activity source posts what it saw: its pairing token and its events (host, at, and url, title, kind (visit, focus or close) and duration_ms (milliseconds, 0 or more) when it has them); any other field is 400. Each event on the skip list, or off a non-empty allow list, is dropped; the rest are stored once each. Answers how many it stored and skipped, the skip and allow host lists, the hosts opted in for steps (activity.steps_hosts) and where steps are stored (steps_scope: all or listed, activity.steps_scope), so a source can fetch them by posting no events. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
     permission: "source", method: "POST", path: "/api/v1/activity/ingest", input: object({ token: optional(string()), events: array(POSTED) }),
-    output: object({ stored: number(), skipped: number(), skip_hosts: array(string()), allow_hosts: array(string()), steps_hosts: array(string()) }),
+    output: object({ stored: number(), skipped: number(), skip_hosts: array(string()), allow_hosts: array(string()), steps_hosts: array(string()), steps_scope: oneOf(["all", "listed"] as const) }),
     run: async (c, i) => {
       if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
       const negative = i.events.findIndex((e) => e.duration_ms !== undefined && e.duration_ms < 0);
@@ -165,12 +167,12 @@ export const ACTIVITY: readonly Declared[] = [
       const lists = await hostLists(c);
       const result = await activityPost(c.d.store, source, lists)(i.events);
       await c.d.store.markActivitySourceEvent(source);
-      return { ...result, ...lists, steps_hosts: [...(await stepsHosts(c))] };
+      return { ...result, ...lists, ...(await stepsSettings(c)) };
     },
   }),
   declare({
     id: "activity.steps", area: "activity",
-    description: "Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default) and not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    description: "Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default), or on any host when activity.steps_scope is all, and in either case not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
     permission: "source", method: "POST", path: "/api/v1/activity/steps", input: object({ token: optional(string()), steps: array(STEP) }),
     output: object({ stored: number(), skipped: number() }),
     run: async (c, i) => {
@@ -180,12 +182,12 @@ export const ACTIVITY: readonly Declared[] = [
       const source = await pairedSource(c, i.token);
       if (typeof source !== "string") return source;
       const { hostAllowed } = await import("../../activity/record.js");
-      const optedIn = await stepsHosts(c);
+      const { steps_hosts: optedIn, steps_scope: scope } = await stepsSettings(c);
       const lists = await hostLists(c);
       const keep = i.steps.flatMap((s) => {
         const host = hostOf(s.url), ms = Date.parse(s.at);
-        if (host === null || Number.isNaN(ms) || optedIn.length === 0) return [];
-        if (!hostAllowed(host, { skip_hosts: [], allow_hosts: optedIn }) || !hostAllowed(host, lists)) return [];
+        if (host === null || Number.isNaN(ms) || (scope === "listed" && optedIn.length === 0)) return [];
+        if ((scope === "listed" && !hostAllowed(host, { skip_hosts: [], allow_hosts: optedIn })) || !hostAllowed(host, lists)) return [];
         return [{ source, url: s.url, at: new Date(ms).toISOString() as Timestamp, action: s.action, role: s.role, name: [...s.name].slice(0, NAME_MAX).join(""), order: s.order }];
       });
       return { stored: await c.d.store.addFlowSteps(keep), skipped: i.steps.length - keep.length };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { WRITE_TOOLS, Worker } from "../src/worker/index.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import type { WorkerDeps } from "../src/core/worker-deps.js";
 import type { Logger } from "../src/core/log.js";
 import { Bm25CapabilitySearch } from "../src/impl/capability/bm25-capability-search.js";
@@ -15,7 +15,7 @@ import { ListAllCapabilitySearch } from "../src/impl/capability/list-all-capabil
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { buildClaudeArgs, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { Capability, CapabilitySearch } from "../src/interfaces/capability-search.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

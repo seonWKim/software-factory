@@ -99,7 +99,7 @@ graph TB
   subgraph COMP["Components (src/)"]
     direction LR
     INB["inbound<br/>intake (polls, stream relay, command relay),<br/>normalize-source handler"]
-    CTL["controller<br/>router, 23 units, Kernel (reader, commit),<br/>actors (WorkItem, MergeQueue), handlers"]
+    CTL["controller<br/>router, units, Kernel (reader, commit),<br/>actors (WorkItem, MergeQueue), handlers"]
     WRK["worker<br/>pool, runner, run kinds, roles,<br/>engine (step journal), run passports"]
     OUT["outbound<br/>intents, aggregator (batching),<br/>flush, delivery targets"]
     BUS["bus<br/>EventBus, inbox/outbox, relay,<br/>retry scheduler, dead letters"]
@@ -191,7 +191,7 @@ graph TB
 | Component | Folder | Role | Talks to others by |
 |---|---|---|---|
 | inbound | `src/inbound/` | The only caller of a source's or the forge's poll. Stores each record (`inbound_raw_records`) or relays each command row (`inbound_commands`) with an `InboundReceived` in the transaction that moves its cursor; the `normalize-source` handler turns it into the controller's message. Prunes old records | publish `inbound.records`, `controller.commands`; sync lease; stream listeners under the listener lease |
-| controller | `src/controller/` | Decides. The router (`router/`) hands each event kind to the one unit that accepts it and runs the units' tick steps in order; 23 units under `units/<unit>/<unit>.unit.ts`; state tables for `WorkItem` and `MergeQueue` (`actors/`); handlers `legacy-controller`, `delivery-results`, `unit-messages`, `dead-letter-alarm` | consume `controller.commands`, `controller.events`, `deliveries.results`, `system.alerts`; Kernel commit; intents; publish `controller.events`, `deliveries.requests` (the outbox step) |
+| controller | `src/controller/` | Decides. The router (`router/`) hands each event kind to the one unit that accepts it and runs the units' tick steps in order; the units (listed below) under `units/<unit>/<unit>.unit.ts`; state tables for `WorkItem` and `MergeQueue` (`actors/`); handlers `legacy-controller`, `delivery-results`, `unit-messages`, `dead-letter-alarm` | consume `controller.commands`, `controller.events`, `deliveries.results`, `system.alerts`; Kernel commit; intents; publish `controller.events`, `deliveries.requests` (the outbox step) |
 | worker | `src/worker/` | Runs. Claims a run, adopts it into the engine (lease fencing, heartbeat, named timeouts, `code_version`), drives its kind (`runs/<kind>/<kind>.run.ts`: triage, implement, review, update, resolve, improve, merge-check), each agent step's prompt and tools from its role (`roles/<kind>.role.ts`) | store (claim, journal `worker_run_steps`, outcome, thread entries, intents); calls to the plugins |
 | outbound | `src/outbound/` | Writes to the outside world. `announce` turns unannounced intents into one `DeliveryRequested` per destination; the `aggregate` handler batches per destination (`outbound.batching`); the `outbound-flush` tick sends each destination's oldest due batch, scanned (G5), under `service:outbound`, through a target: `github-push`, `github-change`, `github-issue`, `github-comment`, `github-labels`, `slack-thread`, `local`, `tacit`, `source` | consume `deliveries.requests`; publish `deliveries.results`; deliver through the forge, the source adapters, the factory repo and the owner's tacit ledger |
 | bus | `src/bus/` | `EventBus`, `Inbox`, `Relay`, `RetryScheduler`; the `sql` plugin (`plugins/sql/`): per-topic tables made from each topic descriptor, partition cursors under leases, retries, delayed messages, dead letters (announced on `system.alerts`) | store (bus tables) in the publisher's or consumer's transaction |
@@ -199,6 +199,50 @@ graph TB
 | runtime | `src/runtime/` | Discovery (`registry/`), the controller role (`roles/`), the settings catalog and levels (`settings/`), hooks (`hooks/`, fail closed, audited), run roles loader (`run-roles/`), the component consumer | call |
 | state | `src/state/` | `SqlDriver`, timestamped migrations after the frozen baseline, backup and verify, rename by copy, rehearse, contract migrations, schema snapshots | call |
 | shared | `src/shared/` | The kernel every component may import: envelope, `defineTopic`, `defineHandler`, `defineSetting`, `defineRole`, `defineHook`, ticks, time; no I/O | call |
+
+The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
+
+<!-- generated:units -->
+35 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+
+| Unit | Event kinds | Bus messages | Steps (tick) |
+|---|---|---|---|
+| `alarms` | none | none | `alarms` (poll) |
+| `app-requests` | none | none | none |
+| `auth` | none | none | none |
+| `calendar` | none | none | `calendar` (poll) |
+| `chat-eval` | none | none | `chat eval` (poll) |
+| `checks-gate` | none | none | `checks` (poll) |
+| `cleanup` | none | none | none |
+| `closes` | `source_closed` | none | `after poll` (poll) |
+| `commands` | `budget_continue`, `help_requested`, `paths_requested`, `plain_comment`, `pr_changes_requested`, `resolve_requested`, `retry_requested`, `revise_requested`, `spec_approved`, `spec_rejected`, `unknown_command` | none | none |
+| `coordination` | none | none | `coordination` (poll) |
+| `coordinator` | none | none | `coordinator` (tick) |
+| `improve` | none | none | `improve` (tick) |
+| `intake` | `item_requested` | none | none |
+| `local-merge` | none | none | `full suite` (poll), `red main fixed` (poll) |
+| `merge-check` | none | none | `merge check` (poll) |
+| `merge-queue` | none | `MergeCheckTimedOut` | `merge queue` (tick) |
+| `mirror` | none | none | `cli mirror` (tick) |
+| `model-probe` | none | none | `model probe` (tick) |
+| `notifications` | none | none | `notifications` (poll) |
+| `outbox` | none | none | `outbox` (tick), `status catch-up` (tick) |
+| `phases` | none | none | none |
+| `pr-events` | `change_closed`, `change_merged`, `change_open`, `change_unmergeable` | none | `merge titles` (poll) |
+| `reaper` | none | none | `reaper` (tick) |
+| `retention` | none | none | none |
+| `routines` | none | none | none |
+| `run-results` | none | none | `runs` (poll) |
+| `run-scheduler` | none | none | `run scheduler` (tick) |
+| `schedule` | none | none | `schedules` (tick) |
+| `signals` | none | none | `signal ledger` (poll) |
+| `standing` | `standing_requested` | none | none |
+| `stranded` | none | none | `stranded items` (tick) |
+| `sync` | none | none | `sync` (tick) |
+| `task-reminders` | none | none | `task reminders` (poll) |
+| `transitions` | none | none | none |
+| `verdicts` | `base_commit`, `verdict_submitted` | none | none |
+<!-- /generated:units -->
 
 | Plugin interface | Role | Talks to the outside by |
 |---|---|---|
@@ -224,9 +268,57 @@ graph TB
 | `Clock` | Time, injected for tests; components get time from ticks | none |
 | `TacitLedger` | The owner's tacit-knowledge ledger: a `/revise`, `/reject` or `changes` verdict is captured as a `tacit_capture` intent (destination `tacit:ledger`, keyed by the comment ID) that outbound's `tacit` target delivers, scanned (G5). Built in the controller only; default `none` | exec: `<agents home>/bin/tacit capture` with the record as JSON on stdin, 30 s timeout (`agents-home`) |
 
+<!-- generated:plugins -->
+39 built-in plugins for 26 interfaces, one `*.plugin.ts` each (packs add more at load).
+
+| Interface | Config key | Count | Plugins |
+|---|---|---|---|
+| `ActivitySource` | `plugins.activity_source` | 1 | `chrome` |
+| `AgentRunner` | `plugins.runner` | 2 | `claude-code`, `openai-compatible` |
+| `CalendarSource` | `calendar` | 1 | `google-calendar` |
+| `CapabilitySearch` | `plugins.capability` | 2 | `bm25`, `list-all` |
+| `Clock` | `plugins.clock` | 1 | `system` |
+| `Computer` | `plugins.computer` | 1 | `macos` |
+| `EgressScanner` | `plugins.egress` | 1 | `pattern` |
+| `EventBus` | `plugins.bus` | 1 | `sql` |
+| `ExecutionEngine` | `plugins.engine` | 1 | `journal` |
+| `FactoryStore` | `store.type` | 1 | `sqlite` |
+| `Forge` | `plugins.forge` | 2 | `github`, `local` |
+| `GitHubCredentials` | `plugins.github_auth` | 2 | `app`, `token` |
+| `KeepAwake` | `plugins.awake` | 2 | `caffeinate`, `none` |
+| `LLMProvider` | `plugins.llm` | 2 | `claude-cli`, `openai-compatible` |
+| `NetworkProbe` | `plugins.network_probe` | 1 | `http` |
+| `Sandbox` | `plugins.sandbox` | 1 | `noop` |
+| `ScheduleAction` | `plugins.schedule_action` | 1 | `routed` |
+| `SecretStore` | `plugins.secrets` | 1 | `env-file` |
+| `SharedStorage` | `plugins.storage` | 1 | `fs` |
+| `SkillEvalSource` | `plugins.eval_source` | 2 | `agents-home`, `none` |
+| `SourceAdapter` | `plugins.source` | 3 | `github-issues`, `local`, `slack` |
+| `StepBrowser` | `plugins.step_browser` | 1 | `chrome_extension` |
+| `TacitLedger` | `plugins.tacit` | 2 | `agents-home`, `none` |
+| `TickGenerator` | `plugins.ticks` | 2 | `manual`, `time-based` |
+| `ToolBroker` | `plugins.broker` | 2 | `github`, `local` |
+| `Updater` | `plugins.updater` | 2 | `git-worktree`, `none` |
+<!-- /generated:plugins -->
+
 ## 3. Message flows (the bus topics)
 
 Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who consumes each:
+
+<!-- generated:topics -->
+8 topics, one `src/<owner>/topics/<name>.topic.ts` each.
+
+| Topic | Owner | Messages | Handlers | Consumption, retention |
+|---|---|---|---|---|
+| `controller.commands` | controller | `CommandReceived` (command), `SourceEventReceived` (command) | `legacy-controller` | partitioned, 16 partitions, 30 days |
+| `controller.events` | controller | `MergeCheckTimedOut` (event) | `unit-messages` | partitioned, 16 partitions, 30 days |
+| `deliveries.requests` | outbound | `DeliveryRequested` (command) | `aggregate` | partitioned, 16 partitions, 7 days |
+| `deliveries.results` | outbound | `DeliveryCompleted` (event) | `delivery-results` | partitioned, 16 partitions, 7 days |
+| `inbound.records` | inbound | `InboundReceived` (event) | `normalize-source` | partitioned, 16 partitions, 7 days |
+| `runs.requests` | worker | `RunRequested` (event) | none | competing, 16 partitions, 7 days |
+| `runs.results` | worker | `RunCompleted` (event), `RunFailed` (event) | `run-results` | partitioned, 16 partitions, 7 days |
+| `system.alerts` | bus | `DeadLettered` (event) | `dead-letter-alarm` | fanout, 16 partitions, 90 days |
+<!-- /generated:topics -->
 
 ```mermaid
 graph LR

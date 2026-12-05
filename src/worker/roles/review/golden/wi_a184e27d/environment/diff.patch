@@ -1,0 +1,490 @@
+diff --git a/docs/design/04-pre-push-gates.md b/docs/design/04-pre-push-gates.md
+index 0998cf15..664b514c 100644
+--- a/docs/design/04-pre-push-gates.md
++++ b/docs/design/04-pre-push-gates.md
+@@ -66,13 +66,15 @@
+ 
+ **Pre-push checks.** The implement run runs the repo's checks before every push, with one fix step.
+ 
++- **The factory lowers shrunk ratchet counts (decision changed 2026-11-18; before: see History).** The implement run's checks set `SF_RATCHET_SHRINK=1`: the ratchet lowers fallen known-violations entries, never raises or adds; growth fails. Committed alone, then gated.
++
+ - **One check list.** `repo.check_commands` in `factory.config.json`: a list of argv (no shell), run in order, stopping at the first failure. Absent: `[repo.test_command]` (`checkCommands` in `src/core/checks.ts`). A value that is not a non-empty list of non-empty argv fails at startup. This repo lists `npm run typecheck`, then `npm test`, the `run:` steps of `.github/workflows/test.yml` minus `npm ci`; `tests/check-commands.test.ts` fails when a workflow step has no entry or an entry has no step. The same list runs everywhere a check ran before: the implement run's merge-conflict step (sync, below), the update run in place of `test_command`, and the resolve run after `install_command`. So checks can run twice in one implement run (conflict step, then before push).
+ - **Where.** After sync and the pre-push gates (scope, size, floor), before any handoff row or push. A floor block pushes nothing, so it runs no checks. The working tree is first made the committed branch (`reset --hard`, `clean -fd`, ignored files stay) when anything is uncommitted, so the checks see what is pushed.
+ - **One fix step.** A failing check gets one agent step in the same run: the implement prompt, write tools and the run's writable git dir (as the merge step), with the failing command, how it failed and the output tail (the last 2000 characters). The tail goes through the egress scan first; a finding drops it from the prompt. The agent commits the fix; handoff rows and the commit count include it. Then the whole list runs again, then the scope, size and floor gates again on the final diff (a fix outside `allowed_paths` fails with `scope_violation` and pushes nothing). Transcript: `<run>.fix.json`.
+ - **Second failure.** Unless the base rerun (next) reads it as the environment's, the run fails with `checks_failed`, a task failure (not infra) that the controller retries with backoff up to `max_attempts` (§5 Restarts). One comment on the issue, keyed on the run (`<!-- factory:checks:<run id> -->`), names the failing command; nothing goes to the PR branch and no handoff row is written. The commits are kept on the run's wip branch (§5 Restarts), so the retry starts from them: it runs no implement agent, and its checks get their own fix step. The run code `checks_failed` is not the controller's `checks_failed` blocked reason (a failed PR check, §5 CI gate); the two never meet in one table.
+ - **Base rerun (decision changed 2026-11-07).** On a second failure, the worker reruns only the test files the failing check's output names (vitest's `FAIL  <file> > <name>` lines, `failingTestFiles` in `src/core/checks.ts`), with the same command (the files appended, after `--` for `npm`: `withTestFiles`) and the same env and timeout, in the same sandbox. It runs on a temporary detached worktree of the synced base commit, `.factory-base` inside the run folder (`git worktree add --detach`, hooks off), never the live checkout; it is removed afterwards (`git worktree remove --force`, then `prune`), whatever the result. Lying inside the run folder, it finds the same dependencies the run folder does and writes none of them: the run folder's `node_modules` is shared and read-only (vitest's cache goes to `.vite-cache` in the checkout, `vitest.config.ts`). When every one of those files also fails there (each is named in the base run's `FAIL` lines), the run fails with `checks_env` (§5 Restarts) and one comment, keyed on the run (`<!-- factory:checks:<run id> -->`, the same key, so one comment per run), names the files; a failed post is logged and the run fails the same way. Otherwise it stays `checks_failed` as above: a file that passes or is missing on the base, a check whose output names no test file (lint, typecheck: no base run at all), and a base rerun that cannot start (the worktree cannot be made, the command cannot run or its tools are missing; logged). No `--maxWorkers` flag is added: the test processes' CPU share comes from `SF_TEST_WORKERS` (§5 Coordination).
+ - **PR body.** A successful run's PR body has one "Checked before push: `<command>` passed" line per command (`(after one fix step)` when one ran), and no other line, under its `## Tests` heading; the body's full layout is in `04-agents.md` (PR body and incomplete PRs).
+-- **Checks run with no database (decision changed 2026-11-13, issue #579, phase 3 of 4 of #567; replaces "Test database"; before: see History).** Check commands get the worker's tool env and its slot env (`SF_WORKER_INDEX`, `SF_TEST_WORKERS`) only, in the implement, resolve and update runs alike. The worker makes no per-run database, redacts no database value from check output and adds no skip line to the PR body. The `TestDatabase` interface, its `none` plugin, the `plugins.test_database` config key (a config that still sets it fails at startup as an unknown plugins key), and the `test_database_failed` run code are removed. Why: no check needs a database. `runChecks` keeps its generic `redact` option (the worker passes none); removing it is a follow-up.
++- **Checks run with no database (decision changed 2026-11-13, issue #579; before: see History).** Check commands get the worker's tool env and its slot env (`SF_WORKER_INDEX`, `SF_TEST_WORKERS`) only (and `SF_RATCHET_SHRINK`, above), in every run. The worker makes no per-run database, redacts no database value from check output and adds no skip line to the PR body. Why: no check needs a database. `runChecks` keeps its generic `redact` option (the worker passes none); removing it is a follow-up.
+ - **Not in this decision:** the post-PR CI gate (§5) and `.github/workflows/test.yml` are unchanged; the update run still runs no install.
+ 
+ - Replaced decisions of this topic: [history/04-pre-push-gates.md](history/04-pre-push-gates.md).
+diff --git a/docs/design/history/04-pre-push-gates.md b/docs/design/history/04-pre-push-gates.md
+index 7d1ed190..ab021337 100644
+--- a/docs/design/history/04-pre-push-gates.md
++++ b/docs/design/history/04-pre-push-gates.md
+@@ -1,11 +1,13 @@
+ ## History
+ 
++- **The factory lowers shrunk ratchet counts** (decision changed 2026-11-18). Before: the pre-push checks ran with no ratchet env, so an item that made a ratcheted file smaller failed with `fell_but_list_not_lowered` until its agent lowered the exact count in `tests/architecture/known-violations/*.json` itself; the review prompt did not name that exception, so reviewers flagged the edit as outside the allowed paths or an off-by-one count, which cost extra implement rounds.
++
+ - **A UI failure checks the base alone** (decision changed 2026-11-18). Before: a failing UI check was a red merge-check result with `why: checks` whatever the base did, so the queue removed the entry and sent the item back to implement (or to a human at `max_loops`) even when the base failed the same check alone; a failure with no output kept an empty tail, and the queue's `merge_check_failed` state change kept no tail.
+ 
+ - **The implementer runs the type check and its related tests** (decision changed 2026-11-18). Before: `prompts/implement.md` read "Run the project's checks before finishing, in this order: {{check_commands}}.", so the implementer ran the full check list and the worker ran it again before every push (78 full `npm test` runs in 51 implement runs since 2026-11-17, median 4.5 min, about 31% of implement time). Now the prompt asks for the type check and the test files related to the change (the agent picks them), through the project's scripts; the worker's full run before push (`{{check_commands}}`, in order) and its fix step stay the gate. Target after merge, over 48 h: median implement run time down by at least 4 min, `checks_failed` rate at or below 5%; if the rate is higher, tune the related-test wording.
+ 
+ - **Sync before push, both steps failing** (decision changed 2026-11-18). Before: both conflict steps failing always failed the run with `merge_conflict`, failing checks included, and the resolve-step retry's prompt named only the first step's failure in one sentence.
+-- **Test database** (decision changed 2026-11-13, issue #579). Before, the bullet read: "**Test database (new interface `TestDatabase`, docs/plugins.md).** `none` is the only plugin: it sets nothing, so the MySQL tests skip themselves and the PR body says so." The worker made one lease per run, put its env in each check command's environment, redacted its values from check output and added its skip line to the PR body.
++- **Test database** (decision changed 2026-11-13, issue #579, phase 3 of 4 of #567; the decision replaced "Test database"). Before, the bullet read: "**Test database (new interface `TestDatabase`, docs/plugins.md).** `none` is the only plugin: it sets nothing, so the MySQL tests skip themselves and the PR body says so." The worker made one lease per run, put its env in each check command's environment, redacted its values from check output and added its skip line to the PR body. The 2026-11-13 decision removed the `TestDatabase` interface, its `none` plugin, the `plugins.test_database` config key (a config that still sets it fails at startup as an unknown plugins key), and the `test_database_failed` run code (moved here from the topic file 2026-11-18).
+ - **UI check at merge, not in the sandbox** (decision changed 2026-11-12). Before: the UI check (`npm run check:responsive` on this repo) ran only in the PR CI `responsive` job and by hand; the merge-check run ran the install command and the checks only, and an implementer that could not start Chrome in the sandbox reported the check as missing, which marked the item incomplete and stalled it in auto mode.
+ - **Test database: `mysql-local` removed** (decision changed 2026-11-12, issue #599, PR #655). Before, the "Test database" bullet read: "**Test database (new interface `TestDatabase`, docs/plugins.md).** One database per run, made the first time a check runs and dropped in a `finally` at the end of the run, also when a check failed. `mysql-local` creates `sf_test_<run id>` on a local test-only MySQL server (admin URL `TEST_MYSQL_URL` in the secret file, SET_UP.md) and sets `SF_TEST_MYSQL_URL` in each check command's environment; it refuses any name not starting with `sf_test_`. `none` (the default) sets nothing, so the MySQL tests skip themselves and the PR body says so. The URL is in no agent run's environment, prompt, outcome, comment or log: check output is redacted (the URL and its password) before it is kept. Security: a check runs code the agent wrote with the URL in its environment, so that code can read the test user's password during the checks; the test user may only create, use and drop `sf_test_*` databases on a server with no factory data. That is why this change is tier 4." And the "Not in this decision" bullet read: "**Not in this decision:** the post-PR CI gate (§5) and `.github/workflows/test.yml` are unchanged; the update run still runs no install; no hosted MySQL; `sf_test_*` databases a crashed run leaves behind are not swept (needs a decision). The checked-in config selects `test_database: none` until `TEST_MYSQL_URL` is added to `.env.example` (outside this change's allowed paths) and the local test user exists; then it switches to `mysql-local`."
+ - **Pack checks in the implement run** (decision changed 2026-11-11, issue #494). Before: the engine ran checks only at `before_run` and `before_merge`, both for the owner's `*.hook.ts`; the gate hooks' PreToolUse and Stop enforced only the worker's own rules (allowed_paths, commits, size, the check list), and no check from a pack ran during an implement run.
+diff --git a/prompts/review.md b/prompts/review.md
+index 10e4bf37..aa3586e3 100644
+--- a/prompts/review.md
++++ b/prompts/review.md
+@@ -8,6 +8,7 @@ Do:
+ 3. Run tests only to confirm a specific finding (one test file), not the whole suite and no acceptance tests of your own. The project's checks are {{check_commands}}.{{toolchain}} Run them, and any single test, through the project's own scripts, never the test runner directly; dependencies are already installed and the sandbox has no network, so do not install or download packages. A test that cannot run in the sandbox (no database, `listen EPERM`) goes under `unverified`, never in findings.{{ui_check}}
+ 4. Look for bugs, missed edge cases, changes outside the allowed paths, and anything that touches secrets,
+    permissions, gates or prompts.
++   The architecture ratchet lists (`tests/architecture/known-violations/*.json`) are the exception: known-violations lists are always editable to shrink (never to grow), so a shrink of a known-violations list is never a finding (neither outside the allowed paths nor for its exact value); a raised value or an added entry is.
+    A test path added by an automatic grant (a note says it was granted automatically because the ask named test
+    paths only) must only follow the change: it updates what the change renamed, moved or removed. A deleted or
+    weakened assertion that hides a real bug is a finding.
+diff --git a/src/worker/runner.ts b/src/worker/runner.ts
+index 92e59b7a..a32d560d 100644
+--- a/src/worker/runner.ts
++++ b/src/worker/runner.ts
+@@ -648,12 +648,12 @@ export class Worker {
+ 
+   /**
+    * The check list in the run folder (or `o.cwd` inside it) with the check env: the tool env and the slot env
+-   * (worker index, test workers). That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks.
++   * (worker index, test workers), plus `o.env`. That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks.
+    */
+-  async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: string[][]; cwd?: string } = {}): Promise<CheckRound> {
++  async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: string[][]; cwd?: string; env?: Record<string, string> } = {}): Promise<CheckRound> {
+     const round = await runChecks({
+       sandbox: this.d.sandbox, handle, commands: o.commands ?? checkCommands(this.cfg.repo), ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
+-      env: { ...this.d.toolEnv, ...this.slotEnv() }, timeout_ms: this.cfg.run_timeout_ms, signal, redact: [],
++      env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal, redact: [],
+     });
+     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);
+     return round;
+diff --git a/src/worker/runs/implement/implement.run.ts b/src/worker/runs/implement/implement.run.ts
+index bb6f633c..6603203f 100644
+--- a/src/worker/runs/implement/implement.run.ts
++++ b/src/worker/runs/implement/implement.run.ts
+@@ -195,7 +195,9 @@ async function implement(
+     const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
+     throw await keepAt(err, head, conflicts);
+   }
+-  if (checked.fixed || packFixed) {
++  // The lists the checks' shrink mode lowered (design §4) are committed alone; like a fix, they go through every gate again.
++  const lowered = await commitWorktree(w, handle, "Lower the shrunk known-violations counts", [RATCHET_LISTS]);
++  if (checked.fixed || packFixed || lowered) {
+     await countFixCommits();
+     // The fix commit goes through every gate again, on the final diff.
+     const postFixPrePush = await prePushGates(w, run, item, handle, sync.baseSha, conflicts);
+@@ -321,14 +323,7 @@ async function overBudget(
+   const commits = (await w.git(handle, ["rev-list", `${start}..HEAD`])).split("\n").filter(Boolean).length;
+   if (commits === 0) return failure;
+   return keepWip(w, run, item, ctx, handle, failure, {
+-    branch: wipBranchFor(item, w.cfg.branch_prefix, run.id),
+-    head,
+-    commits,
+-    summary: "",
+-    next_steps: BUDGET_NEXT_STEPS,
+-    conflicts: [],
+-    missing: [],
+-    deviations: [],
++    branch: wipBranchFor(item, w.cfg.branch_prefix, run.id), head, commits, summary: "", next_steps: BUDGET_NEXT_STEPS, conflicts: [], missing: [], deviations: [],
+   }, false);
+ }
+ 
+@@ -371,13 +366,13 @@ async function keepStopped(
+ }
+ 
+ /**
+- * Commits the worktree's changes (tracked and untracked, not ignored) as one WIP commit, with trusted git calls after the agent stopped. True when there were any.
++ * Commits the worktree's changes under `paths` (all when none; tracked and untracked, not ignored) as one commit, with trusted git calls after the agent stopped. True when there were any.
+  */
+-async function commitWorktree(w: Worker, handle: SandboxHandle, message: string): Promise<boolean> {
+-  const dirty = (await w.git(handle, ["status", "--porcelain", "-z", "--untracked-files=all"])) !== "";
+-  if (!dirty) return false;
+-  await w.git(handle, [...NO_HOOKS, "add", "-A"]);
+-  await w.gitWith(handle, [...NO_HOOKS, "commit", "--quiet", "--no-verify", "-m", message], gitIdentity(w.cfg.agent_git_identity));
++async function commitWorktree(w: Worker, handle: SandboxHandle, message: string, paths: string[] = []): Promise<boolean> {
++  const only = paths.length ? ["--", ...paths] : [];
++  if ((await w.git(handle, ["status", "--porcelain", "-z", "--untracked-files=all", ...only])) === "") return false;
++  await w.git(handle, [...NO_HOOKS, "add", "-A", ...only]);
++  await w.gitWith(handle, [...NO_HOOKS, "commit", "--quiet", "--no-verify", "-m", message, ...only], gitIdentity(w.cfg.agent_git_identity));
+   return true;
+ }
+ 
+@@ -766,8 +761,8 @@ async function mergeConflict(
+  * implement prompt with the failing command and its output tail; the agent commits the fix), then the whole
+  * list runs again. On a second failure the failing test files run again on the base commit (failsOnBase):
+  * when they fail there too, the run fails with `checks_env`; otherwise one comment names the command and the
+- * run fails with `checks_failed`. Returns the passing round's results and whether a fix step ran; the caller then runs the
+- * scope, size and floor gates again on the final diff.
++ * run fails with `checks_failed`. Both rounds run in ratchet shrink mode (SHRINK_ENV). Returns the passing round's results and whether a
++ * fix step ran; the caller commits the lowered lists, then runs the scope, size and floor gates again on the final diff.
+  */
+ async function checksBeforePush(
+   w: Worker,
+@@ -778,7 +773,7 @@ async function checksBeforePush(
+   s: FixContext,
+ ): Promise<{ results: CheckResult[]; fixed: boolean }> {
+   await cleanTree(w, handle);
+-  const first = await w.runCheckList(run, handle, signal);
++  const first = await w.runCheckList(run, handle, signal, SHRINK_ENV);
+   if (!first.failed) return { results: first.results, fixed: false };
+   // A missing install is the host's, not the branch's: no fix step, and an infra failure (issue #229).
+   const missing = toolchainMissing(first.failed.tail);
+@@ -789,7 +784,7 @@ async function checksBeforePush(
+   }
+   await fixStep(w, run, item, handle, signal, s, first.failed);
+   await cleanTree(w, handle);
+-  const second = await w.runCheckList(run, handle, signal);
++  const second = await w.runCheckList(run, handle, signal, SHRINK_ENV);
+   if (!second.failed) return { results: second.results, fixed: true };
+   const onBase = await failsOnBase(w, run, handle, signal, s.baseSha, second.failed);
+   if (onBase) return checksEnv(w, run, item, second.failed, onBase);
+@@ -871,6 +866,10 @@ async function fixStep(
+   await w.distrustAgentGit(handle, s.dirs);
+ }
+ 
++/** The architecture ratchet lists, and the env under which the pre-push checks lower (never raise) them (design §4). */
++const RATCHET_LISTS = "tests/architecture/known-violations/";
++const SHRINK_ENV = { env: { SF_RATCHET_SHRINK: "1" } };
++
+ /** `checks_failed` (a task failure): one comment naming the command, keyed on the run; nothing is pushed. */
+ async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckResult, second: CheckResult): Promise<never> {
+   const cmd = commandText(second.command);
+diff --git a/tests/architecture/known-violations/file-budget.json b/tests/architecture/known-violations/file-budget.json
+index 8d58d744..18a89199 100644
+--- a/tests/architecture/known-violations/file-budget.json
++++ b/tests/architecture/known-violations/file-budget.json
+@@ -13,5 +13,5 @@
+   "interfaces/factory-store.ts": 1349,
+   "ui/api.ts": 634,
+   "worker/runner.ts": 1056,
+-  "worker/runs/implement/implement.run.ts": 1115
++  "worker/runs/implement/implement.run.ts": 1114
+ }
+diff --git a/tests/architecture/lib.ts b/tests/architecture/lib.ts
+index 0261fb92..33857ff4 100644
+--- a/tests/architecture/lib.ts
++++ b/tests/architecture/lib.ts
+@@ -5,7 +5,9 @@
+ // is gone, so the lists only shrink. Two forms: a list of named violations (`ratchet`), or a count budget per key
+ // (`ratchetCounts`), which a new violation exceeds whatever the JSON names. A rule with no violations left is a
+ // hard rule: its test expects none and reads no list. `SF_RATCHET_UPDATE=1 npm test -- tests/architecture`
+-// rewrites the lists: use it only to shrink them, and say so in the commit.
++// rewrites the lists: use it only to shrink them, and say so in the commit. `SF_RATCHET_SHRINK=1` (the implement
++// run's pre-push checks, design 04-pre-push-gates) only lowers them: a fallen count is set to the real count (its key
++// removed at 0), a name no longer found is removed. It never raises a value or adds a key, so growth still fails.
+ 
+ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+ import { join, relative } from "node:path";
+@@ -14,7 +16,22 @@ import { expect } from "vitest";
+ export const REPO = join(import.meta.dirname, "..", "..");
+ export const SRC = join(REPO, "src");
+ const KNOWN = join(import.meta.dirname, "known-violations");
+-const UPDATE = process.env.SF_RATCHET_UPDATE === "1";
++
++/** Where the lists live and the env that picks the mode; tests pass their own. */
++export interface RatchetOptions { dir?: string; env?: Readonly<Record<string, string | undefined>> }
++
++function listFile(test: string, o: RatchetOptions): { file: string; update: boolean; shrink: boolean } {
++  const env = o.env ?? process.env;
++  return { file: join(o.dir ?? KNOWN, `${test}.json`), update: env.SF_RATCHET_UPDATE === "1", shrink: env.SF_RATCHET_SHRINK === "1" };
++}
++
++function readList<T>(file: string, empty: T): T {
++  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : empty;
++}
++
++function writeList(file: string, value: unknown): void {
++  writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
++}
+ 
+ /**
+  * The components of the target layout (RFC 0015 §6.1) that exist so far. Folders under src/ not listed here
+@@ -70,37 +87,40 @@ export function codeOnly(text: string): string {
+     .replace(/\/\/[^\n]*/g, (m) => " ".repeat(m.length));
+ }
+ 
+-/** Fails on violations not in the known list, and on listed ones that are fixed. */
+-export function ratchet(test: string, found: readonly string[]): void {
+-  const file = join(KNOWN, `${test}.json`);
++/** Fails on violations not in the known list, and on listed ones that are fixed (shrink mode: removes those). */
++export function ratchet(test: string, found: readonly string[], o: RatchetOptions = {}): void {
++  const { file, update, shrink } = listFile(test, o);
+   const current = [...new Set(found)].sort();
+-  if (UPDATE) {
+-    writeFileSync(file, JSON.stringify(current, null, 2) + "\n");
+-    return;
+-  }
+-  const known: string[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
++  if (update) return writeList(file, current);
++  let known: string[] = readList(file, []);
++  if (shrink && known.some((v) => !current.includes(v))) writeList(file, (known = known.filter((v) => current.includes(v))));
+   const added = current.filter((v) => !known.includes(v));
+   const fixed = known.filter((v) => !current.includes(v));
+   expect({ new_violations: added, fixed_but_still_listed: fixed }).toEqual({ new_violations: [], fixed_but_still_listed: [] });
+ }
+ 
+-/** Budget form: a count per key may only fall. A fall must be written back (the list shrinks with the code). */
+-export function ratchetCounts(test: string, found: Readonly<Record<string, number>>): void {
++/**
++ * Budget form: a count per key may only fall. A fall must be written back (the list shrinks with the code); shrink
++ * mode writes it back itself, lowering only the keys that fell (removed at 0), so a growth still fails.
++ */
++export function ratchetCounts(test: string, found: Readonly<Record<string, number>>, o: RatchetOptions = {}): void {
++  const { file, update, shrink } = listFile(test, o);
+   const current = positiveCounts(found);
+-  if (UPDATE) {
+-    writeFileSync(join(KNOWN, `${test}.json`), JSON.stringify(current, null, 2) + "\n");
+-    return;
++  if (update) return writeList(file, current);
++  if (shrink) {
++    const known: Record<string, number> = readList(file, {});
++    const lowered = Object.fromEntries(Object.entries(known).map(([k, n]) => [k, Math.min(n, current[k] ?? 0)] as const).filter(([, n]) => n > 0));
++    if (JSON.stringify(lowered) !== JSON.stringify(known)) writeList(file, lowered);
+   }
+-  expect(countDrift(test, current)).toEqual({ grew: [], fell_but_list_not_lowered: [] });
++  expect(countDrift(test, current, o)).toEqual({ grew: [], fell_but_list_not_lowered: [] });
+ }
+ 
+ /**
+  * How `found` differs from the budgets in known-violations/<test>.json: keys over their budget (a key with no
+  * budget has 0), and budgets the count fell below. Both must be empty for the ratchet to pass.
+  */
+-export function countDrift(test: string, found: Readonly<Record<string, number>>): { grew: string[]; fell_but_list_not_lowered: string[] } {
+-  const file = join(KNOWN, `${test}.json`);
+-  const known: Record<string, number> = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
++export function countDrift(test: string, found: Readonly<Record<string, number>>, o: RatchetOptions = {}): { grew: string[]; fell_but_list_not_lowered: string[] } {
++  const known: Record<string, number> = readList(listFile(test, o).file, {});
+   const current = positiveCounts(found);
+   const grew = Object.entries(current).filter(([k, n]) => n > (known[k] ?? 0)).map(([k, n]) => `${k}: ${known[k] ?? 0} → ${n}`);
+   const fell = Object.entries(known).filter(([k, n]) => (current[k] ?? 0) < n).map(([k, n]) => `${k}: ${n} → ${current[k] ?? 0}`);
+diff --git a/tests/architecture/ratchet-shrink.test.ts b/tests/architecture/ratchet-shrink.test.ts
+new file mode 100644
+index 00000000..4de5fae5
+--- /dev/null
++++ b/tests/architecture/ratchet-shrink.test.ts
+@@ -0,0 +1,78 @@
++import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { describe, expect, it } from "vitest";
++import { ratchet, ratchetCounts } from "./lib.js";
++
++// Shrink mode (design 04-pre-push-gates, pre-push checks): SF_RATCHET_SHRINK=1 lowers a known-violations list to what
++// the code really has, and only lowers it. Each test works on its own list in a temporary folder.
++
++const SHRINK = { SF_RATCHET_SHRINK: "1" };
++
++function list(value: unknown): { dir: string; read: () => unknown; text: () => string } {
++  const dir = mkdtempSync(join(tmpdir(), "ratchet-shrink-"));
++  const file = join(dir, "rule.json");
++  writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
++  return { dir, read: () => JSON.parse(readFileSync(file, "utf8")), text: () => readFileSync(file, "utf8") };
++}
++
++/** What the failing ratchet compared: its assertion's actual value. Fails the test when the ratchet passed. */
++function drift(check: () => void): unknown {
++  try {
++    check();
++  } catch (err) {
++    return (err as { actual?: unknown }).actual;
++  }
++  throw new Error("the ratchet passed");
++}
++
++describe("ratchetCounts in shrink mode", () => {
++  it("lowers a fallen count to the real count, removes one that fell to 0, and passes", () => {
++    const l = list({ "a.ts": 10, "b.ts": 4, "c.ts": 2 });
++    ratchetCounts("rule", { "a.ts": 7, "b.ts": 4 }, { dir: l.dir, env: SHRINK });
++    expect(l.read()).toEqual({ "a.ts": 7, "b.ts": 4 });
++    expect(Object.keys(l.read() as object)).toEqual(["a.ts", "b.ts"]);
++  });
++
++  it("never raises a value and never adds a key: a grown count still fails as grew", () => {
++    const l = list({ "a.ts": 10, "b.ts": 4 });
++    expect(drift(() => ratchetCounts("rule", { "a.ts": 11, "b.ts": 3, "new.ts": 1 }, { dir: l.dir, env: SHRINK }))).toEqual({
++      grew: ["a.ts: 10 → 11", "new.ts: 0 → 1"], fell_but_list_not_lowered: [],
++    });
++    // b.ts fell and is lowered; a.ts is not raised and new.ts is not added.
++    expect(l.read()).toEqual({ "a.ts": 10, "b.ts": 3 });
++  });
++
++  it("leaves the file as it is when nothing fell", () => {
++    const l = list({ "a.ts": 10 });
++    const before = l.text();
++    ratchetCounts("rule", { "a.ts": 10 }, { dir: l.dir, env: SHRINK });
++    expect(l.text()).toBe(before);
++  });
++
++  it("without SF_RATCHET_SHRINK=1 a fall still fails with fell_but_list_not_lowered and the list stays", () => {
++    const l = list({ "a.ts": 10 });
++    expect(drift(() => ratchetCounts("rule", { "a.ts": 7 }, { dir: l.dir, env: {} }))).toEqual({ grew: [], fell_but_list_not_lowered: ["a.ts: 10 → 7"] });
++    expect(l.read()).toEqual({ "a.ts": 10 });
++  });
++});
++
++describe("ratchet (name list) in shrink mode", () => {
++  it("removes a name no longer found and changes nothing else in the list", () => {
++    const l = list(["x -> y", "a -> b", "m -> n"]);
++    ratchet("rule", ["x -> y", "m -> n"], { dir: l.dir, env: SHRINK });
++    expect(l.read()).toEqual(["x -> y", "m -> n"]);
++  });
++
++  it("never adds a name: a new violation still fails and is not listed", () => {
++    const l = list(["a -> b", "c -> d"]);
++    expect(drift(() => ratchet("rule", ["c -> d", "new -> one"], { dir: l.dir, env: SHRINK }))).toEqual({ new_violations: ["new -> one"], fixed_but_still_listed: [] });
++    expect(l.read()).toEqual(["c -> d"]);
++  });
++
++  it("without SF_RATCHET_SHRINK=1 a fixed name still fails as fixed_but_still_listed", () => {
++    const l = list(["a -> b", "c -> d"]);
++    expect(drift(() => ratchet("rule", ["c -> d"], { dir: l.dir, env: {} }))).toEqual({ new_violations: [], fixed_but_still_listed: ["a -> b"] });
++    expect(l.read()).toEqual(["a -> b", "c -> d"]);
++  });
++});
+diff --git a/tests/pre-push-checks.test.ts b/tests/pre-push-checks.test.ts
+index 250fee94..a791baba 100644
+--- a/tests/pre-push-checks.test.ts
++++ b/tests/pre-push-checks.test.ts
+@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { describe, expect, it } from "vitest";
+ import type { FactoryConfig } from "../src/core/config.js";
++import type { Floor } from "../src/core/settings.js";
+ import { failingTestFiles, withTestFiles } from "../src/core/checks.js";
+ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
+ import type { WorkItem, WorkerId } from "../src/core/types.js";
+@@ -125,17 +126,22 @@ async function setup(opts: {
+   fix?: AgentStep;
+   scanner?: PatternEgressScanner;
+   max_attempts?: number;
++  /** Files committed to the base branch before the item starts. */
++  base?: Record<string, string>;
++  floors?: Floor[];
+ } = {}) {
+   const clock = new FakeClock();
+   const { store } = await newStore(clock);
+   const root = repos.copy();
+   const origin = join(root, "origin.git");
+   const repo = join(root, "repo");
++  for (const [path, content] of Object.entries(opts.base ?? {})) commitFile(repo, path, content, `base: ${path}`);
++  if (opts.base) git(repo, "push", "--quiet", "origin", "HEAD:main");
+ 
+   const cfg: FactoryConfig = {
+     ...config,
+     repo: { ...config.repo, path: repo, check_commands: opts.checks ?? CHECKS },
+-    settings: { ...config.settings, defaults: { ...config.settings.defaults, max_attempts: opts.max_attempts ?? 3 } },
++    settings: { ...config.settings, defaults: { ...config.settings.defaults, max_attempts: opts.max_attempts ?? 3, ...(opts.floors ? { floors: opts.floors } : {}) } },
+   };
+   let implementCount = 0;
+   const fixSteps: AgentRunSpec[] = [];
+@@ -471,7 +477,7 @@ describe("check commands get the tool env and the slot env only", { timeout: 60_
+     const item = await f.approveAndImplement();
+     expect(item).toMatchObject({ stage: "REVIEW", change_ref: "42" });
+     expect(f.checkExecs().length).toBeGreaterThan(CHECKS.length);
+-    const allowed = new Set(["PATH", "HOME", "GIT_CONFIG_GLOBAL", "SF_WORKER_INDEX", "SF_TEST_WORKERS"]);
++    const allowed = new Set(["PATH", "HOME", "GIT_CONFIG_GLOBAL", "SF_WORKER_INDEX", "SF_TEST_WORKERS", "SF_RATCHET_SHRINK"]);
+     const database = /MYSQL|DATABASE|_DB_|DB_URL/;
+     for (const e of f.checkExecs()) {
+       for (const k of Object.keys(e.env)) expect(allowed.has(k), `${e.cmd}: ${k}`).toBe(true);
+@@ -484,3 +490,69 @@ describe("check commands get the tool env and the slot env only", { timeout: 60_
+     expect(body).not.toMatch(/skipped/i);
+   });
+ });
++
++// Ratchet shrink mode before push (design 04-pre-push-gates, pre-push checks): the checks run with SF_RATCHET_SHRINK=1,
++// and the known-violations lists they lowered are committed alone, then the gates run again before any push.
++describe("implement run: the factory lowers shrunk ratchet counts before push", { timeout: 60_000 }, () => {
++  const LIST = "tests/architecture/known-violations/rule.json";
++  // Stands in for tests/architecture/lib.ts's ratchetCounts: the budget of src/a.txt is its line count.
++  const RATCHET = ["node", "-e", `
++    const fs = require("fs"); const f = ${JSON.stringify(LIST)};
++    const known = JSON.parse(fs.readFileSync(f, "utf8")); const n = fs.readFileSync("src/a.txt", "utf8").split("\\n").length - 1;
++    if (n > known["src/a.txt"]) { console.log("grew: src/a.txt"); process.exit(1); }
++    if (n < known["src/a.txt"]) {
++      if (process.env.SF_RATCHET_SHRINK !== "1") { console.log("fell_but_list_not_lowered: src/a.txt"); process.exit(1); }
++      fs.writeFileSync(f, JSON.stringify({ ...known, "src/a.txt": n }, null, 2) + "\\n");
++    }`, "ratchet"];
++  const listed = (n: number) => JSON.stringify({ "src/a.txt": n }, null, 2) + "\n";
++  const LOWER = "Lower the shrunk known-violations counts";
++
++  it("a shrunk count is lowered to the real count and committed alone before push, with no agent edit", async () => {
++    const f = await setup({ checks: [RATCHET], base: { [LIST]: listed(3) } });
++    const item = await f.approveAndImplement();
++    expect(item).toMatchObject({ stage: "REVIEW", change_ref: "42" });
++    const branch = `refs/heads/factory/${item.id}`;
++    expect(git(f.origin, "show", `${branch}:${LIST}`) + "\n").toBe(listed(1));
++    expect(git(f.origin, "log", "-1", "--format=%s", branch)).toBe(LOWER);
++    expect(git(f.origin, "show", "--name-only", "--format=", branch).trim()).toBe(LIST);
++    // The agent never touched the list: only the lowering commit did.
++    expect(git(f.origin, "log", "--format=%s", `main..${branch}`, "--", LIST)).toBe(LOWER);
++    expect(f.fixSteps).toHaveLength(0);
++    expect(f.sandbox.execs.find((e) => e.cmd.startsWith("node -e"))!.env.SF_RATCHET_SHRINK).toBe("1");
++    expect((await f.store.listHandoffs(item.id)).map((h) => h.worked_on)).toEqual(["implementer edits a (1)", LOWER]);
++    expect((await f.implementRuns(item.id))[0]!.outcome).toMatchObject({ status: "succeeded", data: { commits: 2 } });
++  });
++
++  it("a count that grew still fails: grew, the list is not raised, checks_failed and nothing pushed", async () => {
++    const f = await setup({
++      checks: [RATCHET], base: { [LIST]: listed(1) },
++      implement: (wd) => commitFile(wd, "src/a.txt", "1\n2\n3\n", "a grows"),
++    });
++    const item = await f.approveAndImplement();
++    const run = (await f.implementRuns(item.id))[0]!;
++    expect(run.outcome).toMatchObject({ status: "failed", error_code: "checks_failed" });
++    expect(f.fixSteps[0]!.prompt).toContain("grew: src/a.txt");
++    expect(f.remoteHas(`refs/heads/factory/${item.id}`)).toBe(false);
++    expect(f.broker.pushes()).not.toContain(`factory/${item.id}`);
++    const wip = `refs/heads/factory/wip/${item.id}/${run.id}`;
++    expect(git(f.origin, "show", `${wip}:${LIST}`) + "\n").toBe(listed(1));
++    expect(git(f.origin, "log", "--format=%s", wip)).not.toContain(LOWER);
++  });
++
++  it("the lowering commit goes through the gates again: a floor on the lists blocks the push", async () => {
++    const f = await setup({ checks: [RATCHET], base: { [LIST]: listed(3) }, floors: [{ prefix: "tests/architecture/known-violations/", tier: 4 }] });
++    const item = await f.approveAndImplement();
++    const run = (await f.implementRuns(item.id))[0]!;
++    expect(run.outcome).toMatchObject({ status: "succeeded", data: { floor_block: true, required_tier: 4, floor_paths: [{ path: LIST }] } });
++    expect(f.remoteHas(`refs/heads/factory/${item.id}`)).toBe(false);
++    expect(f.broker.pushes()).toEqual([]);
++  });
++
++  it("no commit when the checks lowered nothing", async () => {
++    const f = await setup({ checks: [RATCHET], base: { [LIST]: listed(1) } });
++    const item = await f.approveAndImplement();
++    expect(item).toMatchObject({ stage: "REVIEW", change_ref: "42" });
++    const branch = `refs/heads/factory/${item.id}`;
++    expect(git(f.origin, "log", "--format=%s", `main..${branch}`)).toBe("implementer edits a (1)");
++  });
++});
+diff --git a/tests/prompts.test.ts b/tests/prompts.test.ts
+index 1c585a32..e4041905 100644
+--- a/tests/prompts.test.ts
++++ b/tests/prompts.test.ts
+@@ -210,6 +210,15 @@ describe("prompts/implement.md: the ratchet lists (design 05-restarts, 2026-11-1
+   });
+ });
+ 
++describe("prompts/review.md: the ratchet lists (design 04-pre-push-gates, 2026-11-18)", () => {
++  it("names the known-violations exception as prompts/implement.md does and says a shrink is never a finding", () => {
++    const exception = "The architecture ratchet lists (`tests/architecture/known-violations/*.json`) are the exception: known-violations lists are always editable to shrink (never to grow)";
++    expect(prompt("implement")).toContain(exception);
++    const line = prompt("review").split("\n").find((l) => l.includes(exception)) ?? "";
++    expect(line).toContain("a shrink of a known-violations list is never a finding");
++  });
++});
++
+ describe("prompts/implement.md: checks before finishing (design 04-pre-push-gates, 2026-11-18)", () => {
+   const lines = prompt("implement").split("\n");
+   const rule = lines.find((l) => l.includes(CHECK_COMMANDS_PLACEHOLDER)) ?? "";

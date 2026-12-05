@@ -12,14 +12,14 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Logger } from "../core/log.js";
-import type { ProjectRef } from "../core/project.js";
+import type { ProjectRef } from "../shared/project.js";
 import type { GitHubApi } from "../interfaces/github-credentials.js";
-import type { SupervisorStatus } from "../interfaces/updater.js";
+import type { SupervisorStatus } from "../shared/updater.js";
 import { ConsoleLogger } from "../impl/log/console-logger.js";
 import { type ResolveRepo, runProjectKeyStep } from "../impl/store/project-keys.js";
 import { type SqliteMigrateSteps, migrateSqlite, sqlitePendingSteps } from "../impl/store/sqlite/rehearse.js";
 import type { SqliteDriver } from "../impl/store/sqlite/sqlite-driver.js";
-import { DRAIN_MARGIN_MS } from "../impl/updater/git-worktree.js";
+import { DRAIN_MARGIN_MS } from "../shared/updater.js";
 import { type DrainDeps, fileSupervisorRequest, isLiveSupervisor, processAlive, readSupervisorStatus, withDrain } from "../migrate-drain.js";
 import { ensureDiscoveredTopicTables } from "../runtime/index.js";
 import type { ApiResult } from "./api.js";

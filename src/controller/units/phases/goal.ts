@@ -19,10 +19,6 @@ export const JUDGE_VERDICT = "judge_verdict";
 export const JUDGE_SKIPPED = "judge_skipped";
 /** State change reason on the parent when its judge run reached a retry limit: the goal stops as a goal question. */
 export const JUDGE_FAILED = "judge_failed";
-/** blocked_reason (with `blocked_on: human`) of a goal split whose judge answered ask, or next on its last phase, or failed. */
-export const GOAL_QUESTION = "goal_question";
-/** blocked_reason (with `blocked_on: human`) of a goal split whose judge proposed a fix with the fix cap reached. */
-export const GOAL_LIMIT = "goal_limit";
 /** State change reason on the parent recording a fix phase: detail the judged `phase`, the verdict, `added_phase`, `sub_issue`. */
 export const GOAL_PHASE_ADDED = "goal_phase_added";
 /** Fix phases a goal files before the owner decides on the next one (design 04-split-specs, decision 3). */

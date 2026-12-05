@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FallbackRunner } from "../src/core/fallback-runner.js";
 import { AGENT_FAILED, MAX_TOOL_ROUNDS } from "../src/impl/runner/openai-compatible-runner.js";
-import { PROVIDER_SETUP } from "../src/interfaces/agent-runner.js";
+import { PROVIDER_SETUP } from "../src/shared/agent-runner.js";
 import { waitFor } from "./helpers/fakes/config.js";
 import { final, runner, serve, spec, toolCall, useFakeServers, useWorkdir } from "./helpers/openai-compatible-runner-fixtures.js";
 

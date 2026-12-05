@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ClaudeCliLLMProvider, replySoFar, textPieces } from "../src/impl/llm/claude-cli-llm-provider.js";
-import type { LLMRequest } from "../src/interfaces/llm-provider.js";
-import type { SecretStore } from "../src/interfaces/secret-store.js";
+import type { LLMRequest } from "../src/shared/llm-provider.js";
+import type { SecretStore } from "../src/shared/secret-store.js";
 
 /** One credential: the provider puts it in the CLI's environment; the fake CLI ignores it. */
 const secrets = {

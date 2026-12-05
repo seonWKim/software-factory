@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
-import { RESTART_DONE, RESTART_REQUESTED, requestRestart } from "../src/core/restart.js";
-import type { SourceRef, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/core/types.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { requestRestart } from "../src/core/restart.js"; import { RESTART_DONE, RESTART_REQUESTED } from "../src/shared/restart.js";
+import type { SourceRef, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import type { WorkerDeps } from "../src/core/worker-deps.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";

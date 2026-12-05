@@ -18,7 +18,7 @@
 // moves nothing: every such move names the run.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import { runKey } from "../../../core/policy.js";
+import { runKey } from "../../../shared/policy.js";
 import type { EntryFields, MergeQueue, MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
 import { MergeQueueStore } from "../../actors/merge-queue/merge-queue.store.js";
 import { LIVE_ENTRY_STATES } from "../../actors/merge-queue-entry/merge-queue-entry.actor.js";
@@ -113,7 +113,7 @@ export class MergeQueueUnit {
     const last = (await this.c.k.reader.listRuns(id))
       .filter((r) => r.kind === "review" && r.outcome?.status === "succeeded" && r.outcome.data.review != null)
       .at(-1);
-    // Read the stored verdict's field directly (core/outputs.ts parses it the same way: true or absent).
+    // Read the stored verdict's field directly (shared/outputs.ts parses it the same way: true or absent).
     return last?.outcome?.status === "succeeded" && (last.outcome.data.review as { ui_unverified?: unknown }).ui_unverified === true;
   }
 
@@ -311,7 +311,7 @@ export class MergeQueueUnit {
     if (r.merged) {
       const landed = await this.c.unit("local-merge").merged(e.work_item_id as WorkItemId, e.entered_by, e.merge_key, r, e.detail);
       if (landed === "landed") await this.landed(e, r.sha);
-      else if (await this.leave(e, landed, true)) await this.release(e, false);
+      else if (await this.leave(e, landed, true)) await this.release(e);
       return;
     }
     // The base or the branch moved between the check and the landing (a merge outside the queue, a commit on the
@@ -319,9 +319,9 @@ export class MergeQueueUnit {
     if ("moved" in r) {
       if (!(await this.store().move(e.entry_id, "merging", "queued", { run_key: null, base_sha: null }))) return;
       await this.rebuild(e);
-      return this.release(e, false);
+      return this.release(e);
     }
-    if (await this.leave(e, r.refused, true)) await this.release(e, false);
+    if (await this.leave(e, r.refused, true)) await this.release(e);
   }
 
   /** The entry landed as `merge_sha`: each entry behind it checked with it ahead learns that base. */
@@ -330,21 +330,16 @@ export class MergeQueueUnit {
     if (!(await s.move(e.entry_id, "merging", "merged"))) return true;
     // Checking or passed: a result that comes back meanwhile keeps this base (it writes none of its own).
     for (const behind of await this.behind(e)) await s.move(behind.entry_id, ["checking", "passed"], behind.state, { base_sha: merge_sha });
-    await this.release(e, e.entered_by === AUTO.id);
+    await this.release(e);
     return true;
   }
 
   /**
-   * The landing is over: the queue is given back and moves on. Red main (design 03-risk) after an automatic merge,
-   * once the queue is given back: the checks run again on the new base tip, and a failure stops auto mode before
-   * the next automatic landing.
+   * The landing is over: the queue is given back and moves on. The landed merge is noted for the batched full suite
+   * on main (design 03-risk) where the local merge closes its item, not here.
    */
-  private async release(e: MergeQueueEntry, auto: boolean): Promise<void> {
+  private async release(e: MergeQueueEntry): Promise<void> {
     await this.store().setQueue(e.queue_id, "merging", "idle");
-    if (auto) {
-      const item = await this.c.unit("local-merge").item(e.work_item_id as WorkItemId);
-      if (item) await this.c.k.guard("red main", () => this.c.unit("local-merge").redMainCheck(item));
-    }
     await this.advance();
   }
 

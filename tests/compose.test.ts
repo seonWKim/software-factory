@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildUiParts } from "../src/compose.js";
-import type { CliIdentity } from "../src/core/local-cli.js";
+import type { CliIdentity } from "../src/shared/cli-identity.js";
 import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft } from "../src/core/skill-improve.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 
 const REAL = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;

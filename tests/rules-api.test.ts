@@ -1,7 +1,7 @@
 // GET /api/v1/rules: the excerpt of each waiting proposal (design 09-dashboard-rules): the first changed lines of its
 // current and proposed text, at most 3 lines and 200 characters a side, read through TacitLedger.show and the Withholder.
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { baseFromConfig } from "../src/core/settings.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -12,7 +12,7 @@ import { RULE_WRITES, SKILL_VERDICT_PATH, readRuleEntry, readRules, writeSkillVe
 import { readProposals } from "../src/ui/improve-api.js";
 import { SKILL_IMPROVE_DEFAULTS } from "../src/core/skill-improve-config.js";
 import { type SkillImproveWiring, holdSkillDraft, promoteSkillDraft, rejectSkillDraft } from "../src/core/skill-improve.js";
-import type { SkillDraftState } from "../src/interfaces/skill-draft-store.js";
+import type { SkillDraftState } from "../src/shared/stores/skill-drafts.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { enqueueImprove, manualWindow } from "../src/core/improver.js";
 import { ASK_PROPOSAL, type AskRow, OWNER_ASK, type ProposalRow, proposalText } from "../src/core/owner-asks.js";

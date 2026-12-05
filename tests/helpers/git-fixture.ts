@@ -8,7 +8,7 @@ import { type Loaded, loadConfig } from "../../src/load-config.js";
 import { Plugins } from "../../src/plugin-set.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import type { GitHubCredentials } from "../../src/interfaces/github-credentials.js";
-import { type Secret, secretName } from "../../src/interfaces/secret-store.js";
+import { type Secret, secretName } from "../../src/shared/secret-store.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../../src/impl/store/sqlite/sqlite-driver.js";

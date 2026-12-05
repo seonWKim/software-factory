@@ -2,23 +2,23 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WORKER_INDEX_BASE_ENV } from "../src/interfaces/updater.js";
+import { WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";
 import { build } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
 import { maxWorkers, workerCount } from "../src/core/settings.js";
 import { workerIndexBase } from "../src/config-values.js";
-import { CODE_VERSION_ENV } from "../src/interfaces/updater.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import { CODE_VERSION_ENV } from "../src/shared/updater.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { Logger } from "../src/core/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { type RunKind, type Timestamp, type WorkerId, usageTokens } from "../src/core/types.js";
+import { type RunKind, type Timestamp, type WorkerId, usageTokens } from "../src/shared/types.js";
 import { CountedKeepAwake, WorkerPool } from "../src/worker/index.js";
 import { testWorkerShare } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { KeepAwake } from "../src/interfaces/keep-awake.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import type { KeepAwake } from "../src/shared/keep-awake.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { runDevChild } from "../src/supervisor.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -318,6 +318,30 @@ describe("worker pool", () => {
     expect(s.events.at(-1)).toBe("ack");
     expect(s.events.filter((e) => e === "ack")).toHaveLength(1);
     expect(await s.store.listRunsByStatus(["queued"], 10)).toHaveLength(2);
+  });
+
+  it("drain hands the running implement run over at once and still waits for the triage run (design 05-restart-pauses, 2026-12-05)", async () => {
+    const s = await setup({ workers: 2, queued: 1 });
+    const { item } = await s.store.createWorkItem(issue(9), system, { enqueue: { kind: "implement", idempotency_key: "i9" } });
+    let implementStarted = false;
+    s.runner.script.implement = (spec) => {
+      implementStarted = true;
+      return new Promise((resolve) => spec.signal.addEventListener("abort", () => resolve({ status: "aborted" }), { once: true }));
+    };
+    let onDrain: () => void = () => {};
+    const channel = { onDrain: (cb: () => void) => void (onDrain = cb), acknowledge: async () => void s.events.push("ack") };
+    const controller = { run: async (signal: AbortSignal) => new Promise<void>((r) => signal.addEventListener("abort", () => r())), tickRuns: async () => {} };
+    const child = runDevChild({ controller, worker: s.pool }, channel, new AbortController().signal);
+    await waitFor(() => s.started() === 1 && implementStarted, "a triage and an implement run in flight");
+
+    onDrain();
+    await waitFor(async () => (await s.store.listRuns(item.id))[0]!.status === "queued", "the implement run handed over");
+    expect((await s.store.listRuns(item.id))[0]).toMatchObject({ paused_by: "system:drain", outcome: null });
+    expect(s.events).not.toContain("ack");
+    s.gates[0]!();
+    expect(await child).toBe("drained");
+    expect(s.completeRun).toHaveBeenCalledTimes(1);
+    expect(s.events.at(-1)).toBe("ack");
   });
 
   it("run start and run done log lines include the worker id", async () => {

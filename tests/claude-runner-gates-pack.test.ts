@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GATE_HOOKS_DIR, HOOK_SCRIPT, HOOK_SPEC, PATH_REFUSAL, hookScript, specFile } from "../src/impl/runner/gate-hooks.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { PackCheckRunner } from "../src/runtime/hooks/pack-checks.js";
 import { GATES, MODES, TOKEN, drive, runHook, setup } from "./helpers/gate-hooks-fixture.js";
 
@@ -84,8 +84,9 @@ for (const mode of MODES) describe(`gate hooks: on_tool_call pack checks (${mode
   });
 
   it("fails closed: a check that crashes or runs past its timeout refuses the edit", async () => {
-    for (const [m, why] of [["crash", "pack_check_error: killed by SIGKILL"], ["hang", "pack_check_timeout: over its 300 ms timeout"]] as const) {
-      const f = packSetup(m, "src/", 300);
+    // The crash keeps the default timeout: a cold node start can take over 300 ms, which would time out before it crashes.
+    for (const [m, why, timeout] of [["crash", "pack_check_error: killed by SIGKILL", 5000], ["hang", "pack_check_timeout: over its 300 ms timeout", 300]] as const) {
+      const f = packSetup(m, "src/", timeout);
       let refusal: string | null = null;
       f.sandbox.agent = async (a) => {
         refusal = await a.write("Edit", join(a.workdir, "src", "a.ts"));

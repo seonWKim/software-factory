@@ -1,5 +1,5 @@
 import { definePlugin } from "../../plugin-api.js";
-import { secretName } from "../../interfaces/secret-store.js";
+import { secretName } from "../../shared/secret-store.js";
 
 /** Named here, not in the implementation, so discovering this descriptor loads no implementation. */
 export const GITHUB_APP_ID = secretName("GITHUB_APP_ID");

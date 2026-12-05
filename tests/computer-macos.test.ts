@@ -338,10 +338,20 @@ describe("macOS computer: a missing permission never stops startup; each action 
     expect(mac.inputs()).toEqual([]);
   });
 
-  it("refuses to build off macOS before running anything", async () => {
+  it("off macOS it still builds, logs why once, and every action refuses with that reason, running nothing", async () => {
     const mac = new FakeMac();
-    await expect(buildMacosComputer({ platform: "linux", exec: mac.exec })).rejects.toThrow(/runs only on macOS \(this host is linux\)/);
+    const opened: string[] = [];
+    const log = warnings();
+    const c = await buildMacosComputer({ platform: "linux", exec: mac.exec, open: async (u) => void opened.push(u), log });
+    const why = 'the "macos" computer plugin runs only on macOS (this host is linux); computer.run refuses here';
+    expect(log.lines).toEqual([why]);
+    const actions: Array<() => Promise<unknown>> = [
+      () => c.screenshot(), () => c.click({ x: 1, y: 2 }), () => c.type("hi"), () => c.key("cmd+c"),
+      () => c.scroll({ x: 1, y: 2 }, 0, 3), () => c.move({ x: 1, y: 2 }), () => c.listApps(), () => c.focusApp("Notes"),
+    ];
+    for (const run of actions) await expect(run()).rejects.toThrow(why);
     expect(mac.calls).toEqual([]);
+    expect(opened).toEqual([]);
   });
 
   it("is the computer kind's macos plugin, with no default and no secrets", () => {
@@ -398,6 +408,26 @@ describe("macOS computer: startup and computer.run with Accessibility missing", 
     expect(reason).toMatch(/System Settings was opened at Accessibility\./);
     expect(mac.calls.filter((c) => c.file === "open")).toEqual([{ file: "open", args: [ACCESSIBILITY.url], env: undefined }]);
     expect(mac.inputs()).toEqual([]);
+    await store.close();
+  });
+});
+
+describe("macOS computer: startup and computer.run on a host that is not macOS", () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  afterEach(() => {
+    Object.defineProperty(process, "platform", platform);
+    vi.restoreAllMocks();
+  });
+
+  it("createPlugin resolves on linux (the factory starts), and computer.run stops at step 1 with the refusal", async () => {
+    Object.defineProperty(process, "platform", { ...platform, value: "linux" });
+    const stderr: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => (stderr.push(String(chunk)), true));
+    const computer = (await createPlugin(REGISTRY, "computer", "macos", {} as never)) as Computer;
+    expect(stderr.join("")).toContain("runs only on macOS (this host is linux)");
+    const { store } = await newStore(new FakeClock("2026-12-05T10:00:00.000Z"));
+    const r = await runComputer({ computer, store, scanner: new PatternEgressScanner(async () => []) }, [{ kind: "screenshot" }], true);
+    expect(r).toMatchObject({ status: "stopped", observations: [], reason: 'Step 1: the "macos" computer plugin runs only on macOS (this host is linux); computer.run refuses here.' });
     await store.close();
   });
 });

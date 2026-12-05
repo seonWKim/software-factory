@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { UserId, WorkerId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkerId, WorkItem } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

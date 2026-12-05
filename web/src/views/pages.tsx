@@ -1,8 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView,
   type RulesView, type SystemAction, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
+import { healthRun } from "../api/generated.js";
+import type { Session } from "../api/overview.js";
 import { Button } from "../components/ui/button.js";
 import { CopyText } from "../components/ui/copy.js";
 import { DataTable } from "../components/ui/data-table.js";
@@ -669,6 +672,54 @@ function checksTitle(total: number, attention: number, ago: string): string {
 }
 
 /**
+ * The Checks card (design 09-health, 2026-12-05): the last stored run's checks and when it ran, or "Checks haven't run
+ * yet". Opening the page runs nothing; Run checks posts health.run, which runs them, and puts its report in the page's
+ * Health read. Warn and fail rows stay in view; ok rows fold behind their count ("22 ok"), or behind "Show the checks"
+ * when the title already counts them.
+ */
+function ChecksCard({ report, checks, now }: { report: Health & StoredFlags; checks: HealthCheck[]; now: number }) {
+  const client = useQueryClient();
+  const token = useApi<Session>(API.session, false).data?.csrf_token ?? null;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const running = busy || report.refreshing === true;
+  const open = checks.filter((c) => c.status !== "ok");
+  const fine = checks.filter((c) => c.status === "ok");
+  const run = async () => {
+    if (token === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await healthRun(token, {});
+      if (r.ok) client.setQueryData([API.health], r.value);
+      else setError(r.value.error ?? t("api.http", { status: r.status }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const never = report.checked_at === null;
+  const action = (
+    <Button variant="secondary" disabled={running || token === null} onClick={() => void run()}>
+      {t(running ? "health.runningChecks" : "health.runChecks")}
+    </Button>
+  );
+  return (
+    <Card title={never ? t("health.notRun") : checksTitle(checks.length, open.length, relativeTime(report.checked_at, now))} action={action}>
+      {error && <p role="alert" className="mb-2 text-xs text-pretty break-words text-pill-bad-fg">{error}</p>}
+      {never && <p className="text-sm text-text-2">{t("health.notRunHelp")}</p>}
+      <CheckList checks={open} />
+      {fine.length > 0 && (
+        <Disclosure data-testid="ok-checks" className={open.length > 0 ? "mt-2" : undefined} summary={open.length > 0 ? t("health.okCount", { count: fine.length }) : t("health.showChecks")}>
+          <CheckList checks={fine} />
+        </Disclosure>
+      )}
+    </Card>
+  );
+}
+
+/**
  * When the URL named a section (`?tab=sleeps`), scroll to it once it is drawn; the first section drawn in its tab needs
  * no scroll. The sections above it read their own data and grow when it arrives, so the scroll waits until none of
  * them shows its placeholder (`aria-busy`), at most 3 s. Looks after each render until the section is there, since the
@@ -703,10 +754,10 @@ function useScrollToSection(section: HealthSection | null) {
 
 export function HealthPage() {
   const now = useNow();
-  // Each read runs the checks: every 30 s, not every 3 s.
+  // A read never runs the checks (only Run checks does, design 09-health, 2026-12-05): every 30 s, and each second
+  // while a run someone asked for is going, so its report shows when it ends.
   const health = useApi<Health & StoredFlags>(API.health, 30_000);
-  // Pending: the server's first run has not ended (design 09-health, 2026-11-19); read again each second meanwhile.
-  useRefetchWhile(health.data?.pending === true, health.refetch);
+  useRefetchWhile(health.data?.refreshing === true, health.refetch);
   const merges = useApi<UnreviewedMerges>(API.unreviewedMerges, 30_000);
   const pauses = useApi<PausesView>(API.pauses);
   const overview = useApi<Overview>(API.overview);
@@ -724,12 +775,10 @@ export function HealthPage() {
   const [workersWindow, setWorkersWindow] = useState<WorkerWindow>("6h");
   const [highlight, setHighlight] = useState<string | null>(null);
   if (health.isError) return <><PageHeader title={t("page.health")} /><ErrorNote error={health.error} /></>;
-  if (!health.data || health.data.pending) return <><PageHeader title={t("page.health")} /><Loading rows={6} label="loading.health" onRetry={() => void health.refetch()} /></>;
+  if (!health.data) return <><PageHeader title={t("page.health")} /><Loading rows={6} label="loading.health" onRetry={() => void health.refetch()} /></>;
   const order = ["fail", "warn", "ok"];
   const checks = [...health.data.checks].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-  // Warn and fail rows stay in view; ok rows fold behind their count ("22 ok"), or behind "Show the checks" when the title already counts them.
   const open = checks.filter((c) => c.status !== "ok");
-  const fine = checks.filter((c) => c.status === "ok");
   const failing = checks.some((c) => c.status === "fail");
   const mergeList = merges.data?.merges;
   const budget = overview.data?.github_budget ?? null;
@@ -755,16 +804,7 @@ export function HealthPage() {
       </Card>
     ),
     chatcheck: () => chatAlarm && <ChatCheckCard alarm={chatAlarm} />,
-    checks: () => (
-      <Card title={checksTitle(checks.length, open.length, relativeTime(health.data!.checked_at, now))}>
-        <CheckList checks={open} />
-        {fine.length > 0 && (
-          <Disclosure data-testid="ok-checks" className={open.length > 0 ? "mt-2" : undefined} summary={open.length > 0 ? t("health.okCount", { count: fine.length }) : t("health.showChecks")}>
-            <CheckList checks={fine} />
-          </Disclosure>
-        )}
-      </Card>
-    ),
+    checks: () => <ChecksCard report={health.data!} checks={checks} now={now} />,
     runners: () => <RunnersTab />,
     timeline: () => <WorkersTimelineCard win={workersWindow} onWindow={setWorkersWindow} highlight={highlight} />,
     graph: () => <WorkersGraphCard win={workersWindow} highlight={highlight} onHighlight={setHighlight} />,

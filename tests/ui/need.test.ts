@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECURRING_FAILURE, type Run, type RunOutcome, type WorkItem } from "../../src/core/types.js";
+import { RECURRING_FAILURE, type Run, type RunOutcome, type WorkItem } from "../../src/shared/types.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import { heldFailureOf, needOf } from "../../src/ui/need.js";
 import { whyWaiting } from "../../src/ui/why.js";

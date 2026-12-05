@@ -9,7 +9,8 @@
     "check_tz": "UTC",
     "test_selection": {
       "hubs": ["src/compose.ts", "src/config-keys.ts", "src/core/config.ts", "src/ui/api.ts", "src/plugins.ts", "src/plugin-api.ts", "src/interfaces/factory-store.ts"],
-      "always": ["tests/architecture/", "tests/boundaries.test.ts", "tests/plugins.test.ts", "tests/check-commands.test.ts", "tests/docs-index.test.ts", "tests/docs-size.test.ts", "tests/worker/run-kind-problems.test.ts", "tests/plugin-discovery.test.ts"]
+      "always": ["tests/architecture/", "tests/boundaries.test.ts", "tests/store-contract", "tests/state/contract", "tests/docs-size.test.ts", "tests/change-ref-forms.test.ts", "tests/web-i18n-text.test.ts"],
+      "full": ["package.json", "package-lock.json", "tsconfig*.json", "vitest.config.*", "tests/setup/", "scripts/", "factory.config.json", "web/tsconfig*.json", "web/vite.config.*"]
     }
   },
   "toolchain": {
@@ -22,6 +23,8 @@
     { "prefix": "prompts/", "tier": 3 },
     { "prefix": "factory.config.json", "tier": 3 },
     { "prefix": "src/core/", "tier": 3 },
+    { "prefix": "src/shared/", "tier": 3 },
+    { "prefix": "src/worker/mechanical.ts", "tier": 3 },
     { "prefix": "src/impl/runner/", "tier": 4 },
     { "prefix": "src/impl/broker/", "tier": 4 },
     { "prefix": "src/impl/github/github-tool-broker.ts", "tier": 4 },
@@ -38,7 +41,7 @@
   ],
   "cli_user": "github:69591622",
   "workers": 5,
-  "max_workers": 10,
+  "max_workers": 20,
   "plugins": {
     "secrets": "env-file",
     "egress": "pattern",
@@ -59,7 +62,8 @@
     "tacit": "agents-home",
     "eval_source": "none",
     "schedule_action": "routed",
-    "computer": "macos"
+    "computer": "macos",
+    "activity_source": "chrome"
   },
   "models": { "cheap": "haiku", "standard": "sonnet", "strong": "opus" },
   "model_by": {
@@ -95,8 +99,8 @@
     { "when": "docs/plugins.md", "also": ["docs/plugins/"], "reason": "a plugin page lives in a topic file beside the index" },
     {
       "when": "src/interfaces/factory-store.ts",
-      "also": ["src/impl/store/sql/sql-factory-store.ts", "src/impl/store/sqlite/schema.ts", "tests/store-contract.test.ts"],
-      "reason": "a store interface change needs the SQL store, the schema and the contract test"
+      "also": ["src/impl/store/sql/", "src/impl/store/sqlite/schema.ts", "tests/store-contract.test.ts"],
+      "reason": "a store interface change needs the SQL store (new code in a new file under src/impl/store/sql/), the schema and the contract test"
     },
     { "when": "src/config-keys.ts", "also": ["tests/config-keys.test.ts"], "reason": "a config key change needs its key test" },
     { "when": "docs/design/", "also": ["docs/design.md"], "reason": "a new design topic file needs its index line" },
@@ -118,7 +122,7 @@
       "reason": "the SQL store is at its line budget (tests/architecture), so new store code goes in a new file under src/impl/store/sql/"
     },
     {
-      "when": "src/core/types.ts",
+      "when": "src/shared/types.ts",
       "with": ["src/worker/runs/"],
       "also": ["src/core/settings.ts", "src/worker/settings/worker-kinds.setting.ts", "docs/settings/worker.md", "tests/settings-catalog.test.ts", "tests/worker-kinds.test.ts", "tests/architecture/rule-of-two.test.ts"],
       "reason": "a new run kind must be in WORKER_KINDS (src/core/settings.ts) or the pool refuses to start; it also joins the worker_kinds setting, its catalog page (npm run settings:catalog) and the catalog test; tests/worker-kinds.test.ts and tests/architecture/rule-of-two.test.ts pin the exact kind and role lists, so a new kind or role is added on purpose and reviewed (the rule-of-two test is a gate path)"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { caseTally, lineDiff, skillVersionRows } from "../src/core/skill-eval-compare.js";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 
 describe("the pure reads", () => {
   it("caseTally counts only cases with a pass or fail in both versions and gives pairedVerdict's verdict", () => {

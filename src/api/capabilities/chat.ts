@@ -29,7 +29,7 @@
 
 import type { ChatTurnResult } from "../../core/chat-agent.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
-import { SETUP_MISSING, isSetupMissing } from "../../core/policy.js";
+import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
@@ -109,7 +109,8 @@ export const CHAT: readonly Declared[] = [
       + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
-      + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none).",
+      + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
+      + "An answered turn that held writes for the owner's Confirm answers held: each held write's id and the chat tool that held it (absent when it held none); chat.held answers each.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
@@ -117,7 +118,7 @@ export const CHAT: readonly Declared[] = [
     }),
     output: object({
       turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
-      images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS),
+      images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), held: optional(array(object({ id: string(), tool: string() }))),
     }),
     run: async (c, i) => {
       const llm = c.d.settings?.ask?.llm ?? null;
@@ -172,9 +173,10 @@ export const CHAT: readonly Declared[] = [
         await store.finishChatTurn(turn_id, outcome, reason);
         const withheld = result?.images_withheld;
         const rows = result?.ok ? read.rows() : [];
+        const held = result?.ok ? result.held : undefined;
         return {
           turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
-          ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }),
+          ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(held !== undefined && { held }),
         };
       };
       return i.stream === true ? streamed(turn) : turn();
@@ -248,6 +250,28 @@ export const CHAT: readonly Declared[] = [
       const v = r.value as { error?: string; seq: number; command: string; outcome?: string; refusal?: string | null; state?: Record<string, unknown> };
       if (r.status !== 202) return refuse(r.status, v.error ?? "The command was not sent.");
       return { seq: v.seq, command: v.command, ...(v.outcome !== undefined && { outcome: v.outcome }), ...("refusal" in v && { refusal: v.refusal ?? null }), ...(v.state && { state: v.state }) };
+    },
+  }),
+  declare({
+    id: "chat.held", area: "chat",
+    description: "Answer a write the chat held for the owner's Confirm (id: chat.send's held id). confirm stores the held write's confirm as the owner's typed command, "
+      + "as `factory confirm <id>` does: the controller runs it on its next poll (a desktop goal starts its run then). cancel marks it refused: nothing runs. "
+      + "404 for an unknown id, 409 when it was already answered, 503 with no acting user.",
+    permission: "owner", method: "POST", path: "/api/v1/chat/held",
+    input: object({ id: string(), answer: oneOf(["confirm", "cancel"] as const) }), output: object({ state: oneOf(["confirmed", "cancelled"] as const) }),
+    run: async (c, i) => {
+      const actor = c.d.commands?.actor;
+      if (actor === undefined || actor === null) return refuse(503, "No acting user: the answer was not stored.");
+      const held = await c.d.store.getHeldWrite(i.id);
+      if (held === null) return refuse(404, "This held write is not stored.");
+      if (held.status !== "pending") return refuse(409, `This was already ${held.status === "refused" ? "cancelled or refused" : "confirmed"}.`);
+      if (i.answer === "cancel") {
+        return (await c.d.store.answerHeldWrite({ id: held.id, from: "pending", to: "refused" })) ? { state: "cancelled" as const } : refuse(409, "This was already answered.");
+      }
+      // The controller's confirm path (confirmHeldWrite) claims it pending → confirmed and runs it once; the key makes a second press store nothing.
+      const { HELD_CONFIRM_COMMAND } = await import("../../shared/local-commands.js");
+      await c.d.store.appendCliCommand({ key: `chat-held:${held.id}`, actor, command: HELD_CONFIRM_COMMAND, args: { held: held.id }, write_origin: "human_command" });
+      return { state: "confirmed" as const };
     },
   }),
   declare({

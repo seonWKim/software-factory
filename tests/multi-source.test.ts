@@ -5,10 +5,10 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { Logger } from "../src/core/log.js";
-import type { SourceRef, WorkItem } from "../src/core/types.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
-import type { LLMProvider, LLMResponse } from "../src/interfaces/llm-provider.js";
-import type { SourceAdapter, SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceRef, WorkItem } from "../src/shared/types.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
+import type { LLMProvider, LLMResponse } from "../src/shared/llm-provider.js";
+import type { SourceAdapter, SourceEvent } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
@@ -16,7 +16,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSlackPollSource, FakeSource, FakeStreamSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, mallory, recordingLog, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
 import { newStore, w1, PROJECT_KEY } from "./helpers/store.js";
-import { COMMAND_TABLE } from "../src/core/command-table.js";
+import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import { edgeRefusal } from "../src/impl/source/slack-commands.js";
 
 /** Slack identities: FakeAuth allows subject "1" only, whatever the provider. */

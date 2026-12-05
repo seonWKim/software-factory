@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { UserId, WorkItem, WorkerId } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkerId } from "../src/shared/types.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { pipeline } from "./helpers/harness.js";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { skillStarter } from "../src/core/skill-eval-starter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { LLMProvider, LLMRequest } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
 import { addSkillEvalCase, addSkillEvalSuite, validateCase } from "../src/runtime/skill-evals/authoring.js";
 import { EVALS_WRITE_PATH, type UiEvals } from "../src/ui/evals-api.js";
 import { HealthMonitor } from "../src/ui/health.js";

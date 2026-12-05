@@ -2,7 +2,7 @@ import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { describe, expect, it, vi } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { runDevChild } from "../src/supervisor.js";
@@ -197,9 +197,9 @@ describe("dev child: two children through a swap", () => {
     expect(oldSteps()).toEqual(atDrain);
     expect((await store.getWorkItem(item.id))!.stage).toBe(before);
 
-    // The new child's next pass applies the outcome.
+    // The new child's next poll pass applies the outcome: the unacknowledged-runs sweep runs each poll interval.
     const passes = newSteps().runsStep;
-    clock.advance(config.tick_ms);
+    clock.advance(config.poll_interval_ms);
     await waitFor(() => newSteps().runsStep > passes, "new controller's next pass");
     await waitFor(async () => (await store.getWorkItem(item.id))!.stage !== before, "outcome applied");
     expect(oldSteps()).toEqual(atDrain);

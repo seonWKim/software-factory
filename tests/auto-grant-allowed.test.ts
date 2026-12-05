@@ -35,13 +35,13 @@ describe("an implement run that asks only for paths already allowed", () => {
   });
 
   it("an ask that also names an uncovered gate-list path goes to the owner, whose reply names only that path", async () => {
-    const f = await factory(() => askFor([RATCHET, "src/core/policy.ts"]));
+    const f = await factory(() => askFor([RATCHET, "src/shared/policy.ts"]));
     await f.approve();
     await f.step();
     expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human" });
     expect(await f.grants()).toEqual([]);
     const [ask] = f.comments("needs-human");
-    expect(ask!.body).toContain("```\n/retry +paths src/core/policy.ts\n```");
+    expect(ask!.body).toContain("```\n/retry +paths src/shared/policy.ts\n```");
   });
 
   it("a second covered-only ask on the same item holds on agent_needs_human", async () => {

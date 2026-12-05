@@ -5,7 +5,7 @@
 // (caseResults, through caseTally) by the same verdict rule as compare (pairedVerdict). Nothing here reads or writes the store. Main.ts passes them to the CLI
 // through the command call (CommandCall.skillEvalReads); the routes import them.
 
-import type { SkillEvalRun, SkillVersionGateState } from "../interfaces/skill-eval-store.js";
+import type { SkillEvalRun, SkillVersionGateState } from "../shared/stores/skill-evals.js";
 import { caseRates, pairedInterval, signTestP, type StatVerdict } from "./skill-eval-stats.js";
 
 /** One run as the grid and compare show it: which run, on what, and its figures (null where none was recorded). */

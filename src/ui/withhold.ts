@@ -2,7 +2,7 @@
 // leaves the server. EgressScanner reports rules, not spans, so a field with any finding is withheld whole:
 // it is replaced by `[withheld: <rule>, ...]` and its text never leaves this module (design §9).
 
-import type { EgressChannel, EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner } from "../shared/egress-scanner.js";
 
 export class Withholder {
   constructor(private readonly scanner: EgressScanner) {}

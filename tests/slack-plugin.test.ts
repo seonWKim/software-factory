@@ -4,9 +4,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ConfigKeyError, checkConfigKeys } from "../src/config-keys.js";
-import { commandFooter } from "../src/core/commands.js";
-import type { Secret, SecretName, SecretStore } from "../src/interfaces/secret-store.js";
+import { checkConfigKeys } from "../src/config-keys.js"; import { ConfigKeyError } from "../src/shared/config-errors.js";
+import { commandFooter } from "../src/shared/commands.js";
+import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
 import { HttpSlackApi, SlackApiError, type FetchFn } from "../src/impl/source/slack-api.js";
 import { slackConfig, slackConfigProblems } from "../src/impl/source/slack-config.js";
 import { footerCommands, proposalButtons, renderComment, toMrkdwn } from "../src/impl/source/slack-format.js";

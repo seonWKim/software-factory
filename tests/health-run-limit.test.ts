@@ -1,4 +1,5 @@
-// GET /api/health: a 60-second limit with one shared in-flight run, and a write only marks the stored report stale.
+// GET /api/health on a bare deps object (no serveStored, as tests build it): a 60-second limit with one shared
+// in-flight run. The UI server's read never runs the checks: tests/ui-background-refresh.test.ts.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -77,42 +78,5 @@ describe("health: at most one run per 60 seconds per UI process", () => {
     expect(report.checks).toEqual([{ status: "fail", msg: "health checks could not finish: GitHub GET /labels → 500" }]);
     await get(port, "/api/health");
     expect(n).toBe(1);
-  });
-});
-
-describe("health: a write only marks the stored report stale (design 09-health)", () => {
-  function served() {
-    const clock = new FakeClock();
-    let n = 0;
-    const monitor = new HealthMonitor(async () => [{ ok: true, msg: `run ${++n}` }], clock);
-    monitor.serveStored();
-    return { monitor, clock, runs: () => n };
-  }
-  const settle = () => new Promise((r) => setTimeout(r, 20));
-  const scanner = new PatternEgressScanner(async () => []);
-
-  it("a write starts no run; the next read starts one and answers the stored report with refreshing: true", async () => {
-    const { monitor, runs } = served();
-    await monitor.report(scanner);
-    await settle();
-    expect(runs()).toBe(1);
-    monitor.refreshNow();
-    await settle();
-    expect(runs()).toBe(1);
-    const read = await monitor.report(scanner);
-    expect(read).toMatchObject({ refreshing: true, pending: false });
-    expect(read.checks).toEqual([{ status: "ok", msg: "run 1" }]);
-    await settle();
-    expect(runs()).toBe(2);
-  });
-
-  it("with no read after a write, time passing starts no run: no timer", async () => {
-    const { monitor, clock, runs } = served();
-    await monitor.report(scanner);
-    await settle();
-    monitor.refreshNow();
-    clock.advance(10 * HEALTH_MIN_INTERVAL_MS);
-    await settle();
-    expect(runs()).toBe(1);
   });
 });

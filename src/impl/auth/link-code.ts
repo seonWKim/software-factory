@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { UserId } from "../../core/types.js";
+import type { UserId } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 
 // One-time link codes (design 2026-11-01, issue #107). `factory link-code <user_id>` prints one; the other

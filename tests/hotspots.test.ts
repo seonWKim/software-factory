@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { HOTSPOT, type MergeGit, halvingCuts, hotspotBody, hotspotGroups } from "../src/core/hotspots.js";
-import type { ClaimDecision, Run, RunOutcome, Timestamp } from "../src/core/types.js";
+import type { ClaimDecision, Run, RunOutcome, Timestamp } from "../src/shared/types.js";
 
 const FILE = "src/worker/runner.ts";
 const OTHER = "docs/design/09-dashboard-app.md";

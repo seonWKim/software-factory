@@ -3,8 +3,8 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, SENTENCE_FORM, type TableCommand, chatCliArgv, chatCommandListMarkdown, cliUsageOf, parseChatCommand } from "../src/core/command-table.js";
-import { THREAD_BARE_COMMANDS, chatHelpReply, commandState, parseComment, withSlash } from "../src/core/commands.js";
+import { COMMAND_TABLE, SENTENCE_FORM, type TableCommand, chatCliArgv, chatCommandListMarkdown, cliUsageOf, parseChatCommand } from "../src/shared/command-table.js";
+import { THREAD_BARE_COMMANDS, chatHelpReply, commandState, parseComment, withSlash } from "../src/shared/commands.js";
 import { CLI_TOP_WORDS, parseLocalCliArgs, parseSentence } from "../src/core/local-cli.js";
 import { SETTINGS_TOP_WORDS, parseModeArgs, parseSettingsArgs } from "../src/settings-cmd.js";
 import { APP_COMMANDS } from "../src/ui/commands.js";

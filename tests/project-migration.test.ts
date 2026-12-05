@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectRef } from "../src/core/project.js";
-import { projectLabelCursor } from "../src/core/project.js";
+import type { ProjectRef } from "../src/shared/project.js";
+import { projectLabelCursor } from "../src/shared/project.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import {
   PROJECT_TABLES, type ProjectKeyDb, type ResolveRepo, applyProjectKeys, countLegacyProjectRows, planProjectKeys, runProjectKeyStep,

@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseQuickAdd } from "../src/core/quick-add.js";
 import { buildTask } from "../src/core/task-build.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";

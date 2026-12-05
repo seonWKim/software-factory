@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { DECLARATION_DIR, buildRegistry, clientText, declare, indexGaps, openApi, refuse, registryMaxBody, streamed } from "../src/api/registry.js";
 import { boolean, integer, jsonObject, object, oneOf, optional, string } from "../src/api/schema.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";

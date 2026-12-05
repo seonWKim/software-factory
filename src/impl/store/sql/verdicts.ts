@@ -1,4 +1,4 @@
-import type { Timestamp, Verdict } from "../../../core/types.js";
+import type { Timestamp, Verdict } from "../../../shared/types.js";
 import type { RecordVerdictInput } from "../../../interfaces/factory-store.js";
 import type { SqlExecutor } from "../../../state/index.js";
 

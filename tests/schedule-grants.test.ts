@@ -15,13 +15,14 @@ import {
 import { improveAction } from "../src/controller/units/schedule/plugins/improve/improve-action.js";
 import { dailyImproveKey, enqueueImprove } from "../src/core/improver.js";
 import { addSchedule, runScheduleCommand } from "../src/core/schedule.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { readSchedules } from "../src/ui/schedules-api.js";
-import type { ToolBroker } from "../src/interfaces/tool-broker.js";
-import { type ToolContext, guardPolicy } from "../src/core/tools/index.js";
-import { READ_TOOLS } from "../src/worker/index.js";
+import type { ToolBroker } from "../src/shared/tool-broker.js";
+import { type ToolContext } from "../src/shared/tools/types.js";
+import { guardPolicy } from "../src/shared/tools/policy.js";
+import { GRANT_TOOLS, READ_TOOLS } from "../src/worker/index.js";
 import { PassportService, REVOCATIONS_TICK, secretKeyring } from "../src/identity/index.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
@@ -37,6 +38,7 @@ function deps(over: Partial<GrantBrokerDeps> = {}) {
     exists: () => true,
     mkdir: async (p) => void made.push(p),
     exec: async (file, args) => (ran.push({ file, args }), "1|ok\n"),
+    tools: GRANT_TOOLS,
     ...over,
   };
   return { d, made, ran };
@@ -279,7 +281,7 @@ describe.skipIf(!sqlite3OnPath())("the shell grant on the real sqlite3 binary", 
       const db = join(dir, "app.db");
       execFileSync("sqlite3", [db, "create table t (a); insert into t values (7);"]);
       const exec: GrantBrokerDeps["exec"] = async (file, args) => (await promisify(execFile)(file, [...args])).stdout;
-      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec });
+      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec, tools: GRANT_TOOLS });
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select a from t" })).toEqual({ ok: true, content: "7\n" });
       const out = join(dir, "out.db");
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select name, data from fsdir('/etc/hosts')" })).toMatchObject({ ok: false });

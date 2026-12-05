@@ -3,13 +3,10 @@
 // current state, so applying one twice changes nothing more. No task row is ever written here. linkTaskProjects runs
 // inside the task store's add and edit transactions (phase 2), so a refused `+slug` rolls the task write back.
 
-import {
-  type AddTaskToProjectResult, type ArchiveProjectResult, type CreateProjectResult, type DeleteProjectResult, type MoveTaskToProjectResult, type NewProject,
-  type Project,
-  type ProjectStore, type RenameProjectResult, type SetProjectFolderResult, projectName,
-} from "../../../core/projects.js";
+import { projectName } from "../../../core/projects.js";
+import { type AddTaskToProjectResult, type ArchiveProjectResult, type CreateProjectResult, type DeleteProjectResult, type MoveTaskToProjectResult, type NewProject, type Project, type ProjectStore, type RenameProjectResult, type SetProjectFolderResult } from "../../../shared/stores/projects.js";
 import { ProjectRefused } from "../../../core/tasks.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import { SqlDesignLearningStore } from "./design-learnings.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 

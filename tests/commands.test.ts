@@ -1,10 +1,11 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type CommandName, commandTableMarkdown, helpReply, parseCommandPaths, parseComment, retryPathsReply, withholdReplyLines } from "../src/core/commands.js";
+import { commandTableMarkdown, helpReply, parseCommandPaths, parseComment, withholdReplyLines } from "../src/shared/commands.js"; import { retryPathsReply } from "../src/shared/command-paths.js";
+import { type CommandName } from "../src/shared/stores/command-specs.js";
 import { itemCommands, resolveScopePaths } from "../src/ui/commands.js";
 import { resolveScopeDetail } from "../src/worker/support.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 
 describe("parseComment", () => {
   const cmd = (name: CommandName, text = "") => ({ kind: "command", name, text });

@@ -3,7 +3,7 @@
 // (the unique key on source, at, step_order); the retention pass deletes old ones with the activity events, in
 // bounded batches keyed by `at`.
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { FlowAction, FlowStep, NewFlowStep } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { placeholders, prune } from "./retention.js";

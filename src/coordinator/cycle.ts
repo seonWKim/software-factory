@@ -13,7 +13,7 @@ import { errorText, type Logger } from "../core/log.js";
 import type { CoordinatorPorts } from "../core/controller-deps.js";
 import type { StoreLease } from "../core/lease.js";
 import { COORDINATOR_LIMIT_KEY, usd, utcDay } from "../core/spend.js";
-import type { WorkItem, WorkItemId } from "../core/types.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 import { type ActionOutcome, type CoordinatorAction, type CoordinatorStore, type DaySpend } from "./store.js";
 
 /** How often a cycle is due (owner answer 3). */

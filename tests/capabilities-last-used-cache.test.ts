@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SettingsBase } from "../src/core/settings.js";
-import type { WorkerId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { harnessToolName } from "../src/impl/runner/tool-bridge.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { SharedStorage } from "../src/interfaces/shared-storage.js";
 import { type UiCapabilitySources, capabilityRows } from "../src/ui/capabilities-api.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const dirs: string[] = [];
@@ -58,11 +58,11 @@ async function skillFolder(names: readonly string[]): Promise<string> {
 }
 
 /** A finished implement run of a new item; its transcript stored unless null. */
-async function finishedRun(store: FactoryStore, storage: CountingStorage, n: number, transcript: string | null) {
+async function finishedRun(store: FactoryStore, clock: FakeClock, storage: CountingStorage, n: number, transcript: string | null) {
   const it = (await store.createWorkItem({ ...issue(n), title: `Item ${n}` }, system)).item;
   const r0 = await store.transition({ id: it.id, expected_version: it.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: `k${n}` } });
   if (!r0.ok) throw new Error(r0.reason);
-  const run = (await store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const run = (await claimRequested(store, clock, r0.enqueued!, "w1"))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "checks_failed", detail: "x", infra: false });
   if (transcript !== null) await storage.put(`transcripts/${it.id}/${run.id}.json`, new TextEncoder().encode(transcript));
   return { item: it.id, run: run.id };
@@ -86,10 +86,10 @@ describe("last used reads each finished run's transcript once", () => {
   it("reads no transcript on a second, unchanged request, and gives the same last-used times", async () => {
     const { clock, store, storage, d } = await setup();
     const sources: UiCapabilitySources = { skill_folders: [await skillFolder(["deploy", "never"])], tools: TOOLS, providers: [] };
-    await finishedRun(store, storage, 1, `${skillCall("deploy")}{"name":"${harnessToolName("forge.preflight")}"}\n`);
+    await finishedRun(store, clock, storage, 1, `${skillCall("deploy")}{"name":"${harnessToolName("forge.preflight")}"}\n`);
     const at = clock.now().toISOString();
     clock.advance(60_000);
-    await finishedRun(store, storage, 2, `{"type":"result"}\n`);
+    await finishedRun(store, clock, storage, 2, `{"type":"result"}\n`);
 
     const first = await capabilityRows(d, BASE, sources);
     expect(lastUsedOf(first, "skill:deploy")).toBe(at);
@@ -106,10 +106,10 @@ describe("last used reads each finished run's transcript once", () => {
   });
 
   it("reads again only for a new marker, and asks again for a run whose transcript was not stored yet", async () => {
-    const { store, storage, d } = await setup();
+    const { clock, store, storage, d } = await setup();
     const folder = await skillFolder(["deploy"]);
-    await finishedRun(store, storage, 1, skillCall("deploy") + skillCall("later"));
-    const pending = await finishedRun(store, storage, 2, null);
+    await finishedRun(store, clock, storage, 1, skillCall("deploy") + skillCall("later"));
+    const pending = await finishedRun(store, clock, storage, 2, null);
     await capabilityRows(d, BASE, { skill_folders: [folder], tools: [], providers: [] });
     expect(storage.reads).toBe(1);
 
@@ -130,7 +130,7 @@ describe("last used reads the shortest run window that holds the newest runs", (
 
   it("widens to 30 days when the last day has too few runs, and still finds an older run's skill", async () => {
     const { clock, store, storage, d } = await setup();
-    await finishedRun(store, storage, 1, skillCall("deploy"));
+    await finishedRun(store, clock, storage, 1, skillCall("deploy"));
     const at = clock.now().toISOString();
     clock.advance(3 * DAY);
     const windows: number[] = [];

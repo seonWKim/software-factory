@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserId, WorkerId } from "../src/core/types.js";
+import type { UserId, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { WORKERS_USAGE, parseWorkersArgs, runWorkersCommand } from "../src/worker/index.js";
 import { issue, newStore, system } from "./helpers/store.js";

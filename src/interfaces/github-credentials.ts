@@ -1,6 +1,6 @@
-import type { GitHubBudgetStatus } from "../core/controller-deps.js";
+import type { GitHubBudgetStatus } from "../shared/forge-budget.js";
 import type { FactoryStore } from "./factory-store.js";
-import type { Secret } from "./secret-store.js";
+import type { Secret } from "../shared/secret-store.js";
 
 /**
  * Where the factory's forge token comes from (docs/plugins.md, GitHubCredentials). Only forge tool

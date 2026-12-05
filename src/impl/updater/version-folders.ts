@@ -2,9 +2,9 @@ import { sha256Hex } from "../../shared/hash.js";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import type { Logger } from "../../core/log.js";
-import type { ExecResult } from "../../interfaces/sandbox.js";
-import type { CommandRunner } from "../../interfaces/updater.js";
+import type { Logger } from "../../shared/log.js";
+import type { ExecResult } from "../../shared/sandbox.js";
+import type { CommandRunner } from "../../shared/updater.js";
 
 /** Written into dist/ after a successful build: the revision that dist/ was built from. */
 export const BUILT_MARKER = ".factory-built-rev";

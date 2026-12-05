@@ -11,7 +11,7 @@ import { buildStatsStore } from "../src/compose.js";
 import { settingsBase } from "../src/core/settings-base.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import { resolveSettings } from "../src/core/settings.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";

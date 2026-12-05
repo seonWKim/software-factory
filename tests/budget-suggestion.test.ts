@@ -10,9 +10,9 @@ import {
   parseBudgetAmount,
   suggestBudget,
   tierBudget,
-} from "../src/core/budget.js";
+} from "../src/shared/budget.js";
 import { loadConfig } from "../src/load-config.js";
-import { settingValues, settingsLayers } from "../src/core/settings.js";
+import { settingsLayers } from "../src/core/settings.js"; import { settingValues } from "../src/shared/settings-values.js";
 
 /** The global budgets a config with these top-level keys gives (settingsLayers checks them). */
 function budgetsOf(raw: Record<string, unknown>) {

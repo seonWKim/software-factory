@@ -7,7 +7,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Listener } from "../src/core/listener.js";
-import type { UserId, WorkerId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkerId, WorkItem } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONFIRM_COMMAND } from "../src/core/interpret.js";
 import { type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";

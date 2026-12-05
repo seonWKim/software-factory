@@ -1,10 +1,10 @@
 // The JSON API under /api/v1: item commands on POST and GET, the In short and decisions, the merge field and the unreviewed merges.
 
 import { describe, expect, it, vi } from "vitest";
-import { commandState, commandsFor } from "../src/core/commands.js";
+import { commandState, commandsFor } from "../src/shared/commands.js";
 import { APP_COMMANDS, type PageAction } from "../src/ui/commands.js";
-import type { AuthDecision } from "../src/interfaces/auth-provider.js";
-import type { UserId, WorkItemId } from "../src/core/types.js";
+import type { AuthDecision } from "../src/shared/auth-provider.js";
+import type { UserId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
 import { type UiDeps, type UiResponse, respond } from "../src/ui/server.js";

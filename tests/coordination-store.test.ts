@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { type CoordinationSettings, DEFAULT_COORDINATION, pathWeight } from "../src/core/coordination.js";
-import type { RunKind, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import { DEFAULT_COORDINATION, pathWeight } from "../src/core/coordination.js";
+import { type CoordinationSettings } from "../src/shared/stores/coordination.js";
+import type { RunKind, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 // One contract for the FactoryStore (SQLite only; see helpers/store.ts).
@@ -26,6 +27,7 @@ describe.each(BACKENDS)("coordination in the store: $name", ({ make }) => {
     clock.advance(1_000); // created_at orders the items as written
     return item.id;
   }
+  // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
   const claim = (store: FactoryStore, worker_id = w1) => store.claimRun({ worker_id, kinds: ALL, lease_ms: LEASE });
   const runOf = async (store: FactoryStore, id: WorkItemId, kind: RunKind = "implement") =>
     (await store.listRuns(id)).find((r) => r.kind === kind)!;
@@ -106,6 +108,7 @@ describe.each(BACKENDS)("coordination in the store: $name", ({ make }) => {
       await item(store, clock, 1, { files_to_change: ["lib/a.ts", "lib/b.ts"] });
       const b = await item(store, clock, 2, { files_to_change: ["lib/a.ts", "lib/b.ts"] });
       const coordination = { ...DEFAULT_COORDINATION, max_cost: 2 };
+      // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
       expect(await store.claimRun({ worker_id: w1, kinds: ALL, lease_ms: LEASE, coordination })).not.toBeNull();
       expect(await store.claimRun({ worker_id: w2, kinds: ALL, lease_ms: LEASE, coordination })).toBeNull();
       expect((await store.listClaimDecisions(b))[0]).toMatchObject({ cost: 2, threshold: 2 });
@@ -124,6 +127,7 @@ describe.each(BACKENDS)("coordination in the store: $name", ({ make }) => {
       await item(other.store, other.clock, 1, { files_to_change: ["SET_UP.md"] });
       await item(other.store, other.clock, 2, { files_to_change: ["SET_UP.md"] });
       const coordination = { ...DEFAULT_COORDINATION, hotspot_weight: 2 };
+      // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
       expect(await other.store.claimRun({ worker_id: w1, kinds: ALL, lease_ms: LEASE, coordination })).not.toBeNull();
       expect(await other.store.claimRun({ worker_id: w2, kinds: ALL, lease_ms: LEASE, coordination })).not.toBeNull();
     });
@@ -210,6 +214,7 @@ describe.each(BACKENDS)("coordination in the store: $name", ({ make }) => {
       expect((await store.listClaimDecisions(b))[0]).toMatchObject({ cost: 3, shared: [{ path: "lib/x.ts", weight: 2, conflicts: 2 }, { path: "lib/y.ts", weight: 1 }] });
       // A one-day window no longer counts them (a day and the item set-up time have passed): 2.0 runs.
       const coordination = { ...DEFAULT_COORDINATION, conflict_window_days: 1 };
+      // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
       expect(await store.claimRun({ worker_id: w2, kinds: ALL, lease_ms: LEASE, coordination })).toMatchObject({ work_item_id: b });
     });
 
@@ -375,6 +380,7 @@ describe.each(BACKENDS)("coordination in the store: $name", ({ make }) => {
   describe("hold_policy (issue #314)", () => {
     const MIN = 60_000;
     const policy = (p: Partial<CoordinationSettings>) => ({ ...DEFAULT_COORDINATION, ...p });
+    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
     const claimWith = (store: FactoryStore, coordination: CoordinationSettings, worker_id = w2) =>
       store.claimRun({ worker_id, kinds: ALL, lease_ms: LEASE, coordination });
     /** Item 1 running, item 2 queued and sharing `file` with it. */

@@ -2,7 +2,7 @@
 // whose default export is defineCleanupHandler(...). The sweep finds them by pattern and never names a resource kind:
 // each handler lists its own resources, says which it accepts, why one must stay, and removes one.
 
-import type { CommandRunner } from "../interfaces/updater.js";
+import type { CommandRunner } from "../shared/updater.js";
 
 export const HANDLER_FILE = /\.cleanup\.(?:ts|js)$/;
 

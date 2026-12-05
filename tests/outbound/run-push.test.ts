@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GitHubForge } from "../../src/impl/github/github-forge.js";
-import type { Secret } from "../../src/interfaces/secret-store.js";
+import type { Secret } from "../../src/shared/secret-store.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import { FakeAuth } from "../helpers/fakes/runner.js";
 import { cleanScanner, silent } from "../helpers/fakes/config.js";

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
-import type { UserId, WorkerId } from "../src/core/types.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import type { UserId, WorkerId } from "../src/shared/types.js";
 import type { WorkerDeps } from "../src/core/worker-deps.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { Worker } from "../src/worker/index.js";
 import { WORKER_KINDS } from "../src/core/settings.js";

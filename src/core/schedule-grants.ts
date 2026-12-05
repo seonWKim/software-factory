@@ -9,13 +9,11 @@
 // runner's tool bridge on any runner by scheduleGrantTools, which calls the run's schedule's broker, inside the G2 guard: each call
 // is checked against the schedule run's passport (withSchedulePassports) and audited like every broker tool.
 
-import type { AgentRunner } from "../interfaces/agent-runner.js";
-import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerResult } from "../interfaces/tool-broker.js";
-import { Edit, Write } from "./tools/index.js";
-import { fetchOwnerUrl } from "./tools/browse.js";
-import { isAbsolute, isUnder, normalize, resolvePath } from "./tools/paths.js";
-import type { ScheduleActionSpec, ScheduleStore } from "./schedule.js";
-import type { ToolSpec } from "./tools/types.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
+import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerResult } from "../shared/tool-broker.js";
+import { isAbsolute, isUnder, normalize, resolvePath } from "../shared/tools/paths.js";
+import type { ScheduleActionSpec, ScheduleStore } from "../shared/stores/schedule.js";
+import type { GrantTools, ToolSpec } from "../shared/tools/types.js";
 
 /** The factory's state folder, relative to the factory repo. */
 export const STATE_DIR = ".factory";
@@ -188,6 +186,8 @@ export interface GrantBrokerDeps {
   exec(file: string, args: readonly string[], signal?: AbortSignal): Promise<string>;
   /** The browser grant's HTTP client; absent: the global fetch. Tests pass a fake, so no test reaches the network. */
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  /** The notes grant's Write and Edit and the browser grant's GET, from src/worker/tools (compose binds them). */
+  tools: GrantTools;
 }
 
 /** The one statement the read-only shell runs: a SELECT, WITH, EXPLAIN or PRAGMA table_info, with at most a trailing `;`. */
@@ -261,7 +261,7 @@ export class ScheduleGrantBroker implements ToolBroker {
     const granted = new URL(url);
     if (asked !== undefined && asked !== url && asked !== granted.href) return { ok: false, error_code: "refused", message: `${BROWSE_TOOL} fetches only ${url}` };
     try {
-      const text = await fetchOwnerUrl(granted, this.deps.fetch ? { fetch: this.deps.fetch } : {});
+      const text = await this.deps.tools.fetchOwnerUrl(granted, this.deps.fetch ? { fetch: this.deps.fetch } : {});
       return { ok: true, content: text.slice(0, BROWSE_CHARS) };
     } catch (e) {
       return { ok: false, error_code: "failed", message: e instanceof Error ? e.message : String(e) };
@@ -285,7 +285,7 @@ export class ScheduleGrantBroker implements ToolBroker {
         if (folder === root || !isUnder(folder, root)) throw new Error(`schedule ${this.schedule_id}: the notes folder ${folder} is outside ${STATE_DIR}/notes/`);
         await this.deps.mkdir(folder);
         run.writable_paths.push(folder);
-        run.tools.push(insideOnly(Write, folder), insideOnly(Edit, folder));
+        run.tools.push(insideOnly(this.deps.tools.Write, folder), insideOnly(this.deps.tools.Edit, folder));
       } else if (g.kind === "repo") {
         const path = normalize(g.path);
         if (isUnder(path, resolvePath(base.repo, STATE_DIR))) throw new Error(`schedule ${this.schedule_id}: a repo grant's repo is outside the factory's state folder`);

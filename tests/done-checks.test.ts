@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkFileRefusal, checkTestFiles, closestTestFile, doneCheckCommands } from "../src/core/done-checks.js";
-import { TRIAGE_SCHEMA, parseTriage } from "../src/core/outputs.js";
-import { renderSpec } from "../src/core/spec-comment.js";
+import { checkFileRefusal, checkTestFiles, closestTestFile } from "../src/shared/done-checks.js"; import { doneCheckCommands } from "../src/shared/checks.js";
+import { TRIAGE_SCHEMA, parseTriage } from "../src/shared/outputs.js";
+import { renderSpec } from "../src/shared/spec-comment.js";
 import { unsupportedKeyword } from "../src/impl/runner/output-schema.js";
 import { config, triageSpec } from "./helpers/fakes/config.js";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONFIRM_COMMAND, interpretReply, isProposalId, parseProposalMarker, proposalMarker } from "../src/core/interpret.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FakeSource } from "./helpers/fakes/source.js";

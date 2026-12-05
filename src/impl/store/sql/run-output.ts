@@ -2,8 +2,8 @@
 // that holds the run's lease, read by the controller's stall step. SqlFactoryStore extends this class, so these
 // methods add no line to that file's budget.
 
-import type { RunOutputStore } from "../../../core/stall.js";
-import type { RunId, Timestamp } from "../../../core/types.js";
+import type { RunOutputStore } from "../../../shared/stores/run-outputs.js";
+import type { RunId, Timestamp } from "../../../shared/types.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { SqlReservationStore } from "./reservations.js";
 import { SQL_DRIVER } from "./store-sql.js";

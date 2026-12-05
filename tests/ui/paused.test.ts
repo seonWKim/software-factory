@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkerId } from "../../src/core/types.js";
+import type { WorkerId } from "../../src/shared/types.js";
 import { api } from "../../src/ui/api.js";
 import { readApi } from "../../src/ui/read-routes.js";
 import { HealthMonitor } from "../../src/ui/health.js";

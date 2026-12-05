@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { enqueueImprove } from "../src/core/improver.js";
 import { LEARN_MIN_FAILURES, StoredLearnedSettings, learnFromReport, tighterLimit } from "../src/core/learned-settings.js";
-import { diffGates } from "../src/core/pre-push.js";
-import { LiveSettings, type SettingsLayers, baseFromConfig, settingValues, settingsFor } from "../src/core/settings.js";
-import type { FactoryConfig } from "../src/core/config.js";
-import type { RunId, Timestamp, WorkerId } from "../src/core/types.js";
+import { diffGates } from "../src/shared/pre-push.js";
+import { LiveSettings, baseFromConfig } from "../src/core/settings.js"; import { type SettingsLayers, settingValues, settingsFor } from "../src/shared/settings-values.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import type { RunId, Timestamp, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { type SettingsDeps, parseSettingsArgs, runSettings } from "../src/settings-cmd.js";
 import { Worker } from "../src/worker/index.js";

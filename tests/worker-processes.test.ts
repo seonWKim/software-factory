@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
-import type { Timestamp } from "../src/core/types.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { WorkerPool } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

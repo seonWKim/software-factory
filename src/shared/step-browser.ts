@@ -1,8 +1,10 @@
 // The recorded steps an accepted suggestion runs (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15), as
 // the controller holds them: the routines unit reads them from a suggestion's text, stores them and posts the confirm card, the
 // held-writes command saves them as a task, and the automation capability (src/api/capabilities/
-// automation.ts) hands them to the run (src/core/automation-run.ts). shared/ imports nothing, so the step and chat
-// shapes are declared here and in src/interfaces/step-browser.ts, which core reads; the two are the same shape.
+// automation.ts) hands them to the run (src/core/automation-run.ts). Also the browser that plays them back
+// (`StepBrowser`, docs/plugins/step-browser.md): optional, no default; with none selected, Confirm stops with the reason
+// and runs nothing. Core launches no browser: Confirm checks every step first, queues the run as one pending run, then
+// hands the plugin that run's ID, the checked steps and their values; the steps run in the owner's own Chrome.
 // A step never holds typed text: an input or select needs a value the owner gives when asked.
 
 /** A recorded step's action, as the store's FlowAction (src/interfaces/factory-store.ts) names it. */
@@ -14,6 +16,14 @@ export interface AutomationStep {
   role: string;
   name: string;
   url: string;
+}
+
+export interface StepBrowser {
+  /**
+   * Hands pending run `run_id` (already queued, see PendingRunStore) to the browser with its checked `steps`, in
+   * order, and `values`, the owner's values by step number (from 1): `claimed` true when a source claimed the run.
+   */
+  run(r: { run_id: string; steps: readonly AutomationStep[]; values: readonly { step: number; value: string }[]; signal?: AbortSignal }): Promise<{ claimed: boolean }>;
 }
 
 /** The held write's command an accepted suggestion's steps are stored under, one JSON step per argument. */

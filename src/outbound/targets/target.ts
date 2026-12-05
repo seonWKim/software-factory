@@ -2,9 +2,9 @@
 // through the source adapter or the forge that holds its credentials (G2). Outbound is the only caller of their
 // write calls (tests/architecture/forge-writes.test.ts).
 
-import type { SourceRef, UserId } from "../../core/types.js";
-import type { Forge, PrMergeResult } from "../../interfaces/forge.js";
-import type { SourceAdapter, SourceNotice } from "../../interfaces/source-adapter.js";
+import type { SourceRef, UserId } from "../../shared/types.js";
+import type { Forge, PrMergeResult } from "../../shared/forge.js";
+import type { SourceAdapter, SourceNotice } from "../../shared/source-adapter.js";
 import type { ActionRow } from "../intents.js";
 import type { LocalGit } from "./local-git.js";
 

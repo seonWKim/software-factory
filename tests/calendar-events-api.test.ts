@@ -14,7 +14,7 @@ import type { UiDeps } from "../src/ui/deps.js";
 import type { HealthMonitor } from "../src/ui/health.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
 import { FakeCalendarSource, calendarEvent } from "./calendar/fakes.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
 
 // The Calendar page over the real read of GET /api/v1/calendar/events (src/ui/calendar-events-api.ts readCalendarEvents)

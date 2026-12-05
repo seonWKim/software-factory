@@ -3,28 +3,30 @@
 // normalized words (code `pushback`); each group of 2+ gets one plain model call (no tools) for a draft; one report is stored for the learner (learnFromReport); the controller files its groups (fileReport).
 // The flaky tests merge checks named in the window are listed with the patterns (code `flaky_test`), never drafted or filed.
 // So are the files that conflicted or held items back often in 7 days (code `hotspot`, src/core/hotspots.ts), filed, never drafted.
-export { learnFromReport } from "./learned-settings.js"; export { type DesignLearningSource, LEARNINGS_HEAD, LEARNINGS_PATH, captureDesignLearning, captureKey, isDesignFinding, learnDesign, renderLine } from "./design-learnings.js";
+export { learnFromReport } from "./learned-settings.js"; export { LEARNINGS_HEAD, LEARNINGS_PATH, captureDesignLearning, captureKey, isDesignFinding, learnDesign, renderLine } from "./design-learnings.js";
+export { type DesignLearningSource } from "../shared/stores/design-learnings.js";
 export { FLAKY_TEST, PUSHBACK, type Pushback, groupFailures, normalizeDetail } from "./failure-groups.js";
 export { NO_SCORER, type Grade, type GradeSubject, type Scorer, improvePrompts, scoreRun, scorerFor } from "./scorer.js";
 export { type SkillImproveResult, improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
-export { IMPROVER_DEFAULTS, type GoldenEvidence, type Proposal, dailyTriggerOn, fileProposals, parseProposalVerdict, proposeChanges, proposesIn } from "./proposals.js"; // entity proposals
-import { cyrb53 } from "./hash.js";
+export { IMPROVER_DEFAULTS, dailyTriggerOn, fileProposals, parseProposalVerdict, proposeChanges, proposesIn } from "./proposals.js";
+export { type GoldenEvidence, type Proposal } from "../shared/stores/proposals.js"; // entity proposals
+import { cyrb53 } from "../shared/hash.js";
 import { PUSHBACK, flakyTests, groupFailures, pushbacksIn, reviewable } from "./failure-groups.js";
 import { type MergeGit, hotspotBody, hotspotSince, hotspotsIn, isHotspot, ofProject } from "./hotspots.js";
 import { readAskRows } from "./owner-asks.js";
-import { AGENT_STALLED } from "./policy.js";
+import { AGENT_STALLED } from "../shared/policy.js";
 import { parseJson } from "./scorer.js";
 import { PROTECTED_PATHS } from "./standing.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../interfaces/llm-provider.js";
-import type { IssueInput } from "../interfaces/source-adapter.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../shared/llm-provider.js";
+import type { IssueInput } from "../shared/source-adapter.js";
 import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
 import type {
   Actor, FailureGroup, FiledPattern, ImproveDraft, ImproveFiling, ImproveReport, ImproveTail, ImproveWindow, Run, RunId, SourceRef,
   Timestamp, UserId, WorkItem, WorkItemId,
-} from "./types.js";
+} from "../shared/types.js";
 
 /** Who queues improve runs and owns the system work items. */
 export const IMPROVER: Actor = { kind: "system", id: "system:improver" };
@@ -179,12 +181,12 @@ export async function triggerImprove(
 /**
  * The owner-only paths (design §7 and 03-risk): a change to any of them needs a human merge, and auto mode never
  * approves or merges one. One list, the merge check's and auto mode's: these paths, widened with every standing-rule
- * protected path (`PROTECTED_PATHS`, which holds `src/identity/` and `src/core/tools/`). A path ending in `/`
+ * protected path (`PROTECTED_PATHS`, which holds `src/identity/`, `src/worker/tools/` and `src/shared/tools/`). A path ending in `/`
  * covers everything under it; any other names one file.
  */
 export const GATE_PATHS: readonly string[] = [...new Set([
   "prompts/", "src/impl/broker/", "src/impl/egress/", "src/impl/secrets/", "src/impl/sandbox/", "src/impl/auth/",
-  "src/core/checks.ts", "src/core/policy.ts", ".claude/", "factory.config.json",
+  "src/core/checks.ts", "src/shared/policy.ts", ".claude/", "factory.config.json",
   ...Object.values(PROTECTED_PATHS).flat(),
 ])];
 
@@ -199,7 +201,7 @@ export function isGatePath(path: string): boolean {
 
 /**
  * The first allowed path or changed file that touches the gate list, or null: one on it or under it, or a folder
- * (ending in `/`) that holds a gate path (`src/` holds `src/core/policy.ts`). What auto mode refuses (design 03-risk).
+ * (ending in `/`) that holds a gate path (`src/` holds `src/shared/policy.ts`). What auto mode refuses (design 03-risk).
  */
 export function gatePathTouched(paths: readonly string[]): string | null {
   for (const raw of paths) {

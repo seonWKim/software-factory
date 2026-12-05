@@ -6,10 +6,10 @@
 
 import { relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ModelClass } from "../core/model-choice.js";
-import type { Run, RunKind, WorkItem } from "../core/types.js";
-import type { SandboxHandle } from "../interfaces/sandbox.js";
-import type { ToolCallContext } from "../interfaces/tool-broker.js";
+import type { ModelClass } from "../shared/model-choice.js";
+import type { Run, RunKind, WorkItem } from "../shared/types.js";
+import type { SandboxHandle } from "../shared/sandbox.js";
+import type { ToolCallContext } from "../shared/tool-broker.js";
 import { findDescriptorFiles } from "../state/index.js";
 import type { RunTimeouts, StepContext, StepId } from "./engine/index.js";
 import type { Worker } from "./runner.js";

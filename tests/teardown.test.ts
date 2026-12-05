@@ -10,7 +10,7 @@ import { type GuidedState, SETUP_STEPS, runSetup } from "../src/cli/handlers/set
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { runProcess } from "../src/impl/process/run-process.js";
-import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/interfaces/updater.js";
+import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/shared/updater.js";
 import { hostId } from "../src/runtime/host-id.js";
 import type { SetupIo } from "../src/setup.js";
 import { STATE_PATHS, statePath } from "../src/setup-paths.js";

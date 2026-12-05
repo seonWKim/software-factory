@@ -12,7 +12,8 @@ import { AddModelCredential } from "./model-credential-dialog.js";
 import { ChatDecision, ModeBadge } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
-import { ChatReply, CopyConversation, EXAMPLES, Elapsed } from "./chat-parts.js";
+import { ChatHeld } from "./chat-held.js";
+import { ChatReply, EXAMPLES, Elapsed } from "./chat-parts.js";
 import { ChatSuggestionsCard } from "./chat-suggestions-card.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
@@ -42,7 +43,7 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate } = useChatConversation({
+  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
     token,
     itemId,
     onSend: () => {
@@ -193,10 +194,7 @@ export function ChatPage() {
       {/* The mode Badge sits at the start of the row, above the conversation (decision 2); New chat stays at the end. */}
       <div data-chat-actions className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
         <ModeBadge />
-        <div className="flex items-center gap-2">
-          {!empty && <CopyConversation said={chat.said} />}
-          <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>
-        </div>
+        <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
       {itemId === null ? null : <ChatDecision item={itemId} token={token} />}
@@ -268,6 +266,8 @@ export function ChatPage() {
                   />
                   {/* The suggestions the turn read, under its reply: answered from their own rows, never by a chat turn. */}
                   {m.suggestions && <ChatSuggestionsCard rows={m.suggestions} token={token ?? null} />}
+                  {/* The writes the turn held: Cancel and Confirm under the reply, never the held write's id. */}
+                  {m.held && <ChatHeld held={m.held} token={token} onAnswered={(id, state) => answerHeld(m.id, id, state)} />}
                 </li>
                 {m.partial && !(chat.said[at + 1] as { partial?: true } | undefined)?.partial && keptSend(at) !== undefined && errorRow(keptSend(at)!)}
               </Fragment>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import type { Secret } from "../src/interfaces/secret-store.js";
+import type { Secret } from "../src/shared/secret-store.js";
 
 const credentials: GitHubCredentials = { token: async () => ({ reveal: () => "tkn" }) as Secret };
 const LOG = "2026-11-18T08:00:00Z  FAIL  tests/a.test.ts > b\nAssertionError: expected 1 to be 2\n";

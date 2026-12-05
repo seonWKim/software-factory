@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { DependencyLink, DependencySource } from "../src/core/coordination.js";
+import type { DependencySource } from "../src/shared/stores/coordination.js";
+import type { DependencyLink } from "../src/shared/stores/coordination.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { DependencyState, SourceRef } from "../src/core/types.js";
+import type { DependencyState, SourceRef } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, recordingLog, silent } from "./helpers/fakes/config.js";

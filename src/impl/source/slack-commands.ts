@@ -1,14 +1,14 @@
-import { type ChatCommand, type CommandWho, type TableCommand, chatCliArgv, cliUsageOf } from "../../core/command-table.js";
-import { chatForm, chatHelpReply, commandSpec, commandState } from "../../core/commands.js";
+import { type ChatCommand, type CommandWho, type TableCommand, chatCliArgv, cliUsageOf } from "../../shared/command-table.js";
+import { commandSpec } from "../../core/commands.js"; import { chatForm, chatHelpReply, commandState } from "../../shared/commands.js";
 import { CONFIRM_COMMAND, isProposalId } from "../../core/interpret.js";
 import { type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../../core/local-cli.js";
-import type { UserId, WorkItem } from "../../core/types.js";
+import type { UserId, WorkItem } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../../shared/command-notes.js";
 import { ACTION_PROPOSAL, ACTION_PROPOSAL_ALL, ACTION_PROPOSAL_CANCEL } from "./slack-format.js";
 
 // Factory commands typed in Slack (issue #498; docs/plugins/source-adapter.md, `slack`): the command table's chat
-// forms (src/core/command-table.ts) run as the factory user the Slack account is linked to. Reads print what the CLI
+// forms (src/shared/command-table.ts) run as the factory user the Slack account is linked to. Reads print what the CLI
 // prints; item commands and `merge` store the CLI's command row through the CLI's own code (runLocalCli), with the
 // linked user as actor, and the controller applies it and answers in the thread. No Slack call happens here: the
 // caller posts the answer after this returns, so a command is stored before any Slack call.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { config, triageSpec } from "./helpers/fakes/config.js";
 import { autoTriage } from "./helpers/classifier.js";
 
@@ -11,7 +11,7 @@ describe("the triage branch and taken migration timestamps", () => {
   const base = {
     listLocalFiles: async (s: { ref: string; path: string }) => {
       listed.push({ ref: s.ref, path: s.path });
-      return [mig("20261122T1200", "controller", "schedules"), mig("20261122T1201", "worker", "cancel-closed-item-runs"), "src/core/policy.ts"];
+      return [mig("20261122T1200", "controller", "schedules"), mig("20261122T1201", "worker", "cancel-closed-item-runs"), "src/shared/policy.ts"];
     },
   } as unknown as Sandbox;
   const draft = (stamp: string) => ({

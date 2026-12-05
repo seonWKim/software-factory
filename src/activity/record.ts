@@ -2,7 +2,7 @@
 // outside a non-empty allow list, is dropped before the store sees it; the rest are stored in activity_events through
 // the FactoryStore, each (source, at, host, url) once, with its kind and duration_ms when the source sent them.
 
-import type { Timestamp } from "../core/types.js";
+import type { Timestamp } from "../shared/types.js";
 import type { ActivityConfig } from "./config.js";
 import type { ActivityEventStore, NewActivityEvent } from "../interfaces/factory-store.js";
 import type { ActivityPost, PostedActivityEvent } from "./activity-source.js";

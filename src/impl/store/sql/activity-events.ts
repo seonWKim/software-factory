@@ -4,7 +4,7 @@
 // bounded batches, keyed by `at`. Paired sources: one controller_activity_sources row per source, keeping only the
 // hash of its pairing token. An event's kind and duration_ms are stored when the source sent them, else null.
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { ActivityEvent, ActivityKind, NewActivityEvent, PairedActivitySource } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { placeholders } from "./retention.js";
