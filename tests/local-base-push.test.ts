@@ -24,6 +24,7 @@ import carry from "../src/outbound/migrations/20261109T1200-outbound-carry-base-
 import { actionOf } from "../src/outbound/intents.js";
 import type { MigrationDb, SqlDriver } from "../src/state/index.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
@@ -126,7 +127,7 @@ async function basePush(f: Awaited<ReturnType<typeof setup>>) {
  */
 async function merge(f: Awaited<ReturnType<typeof setup>>): Promise<void> {
   expect(await f.controller.mergeLocal(f.id, WHO, "k")).toBeNull();
-  const run = await f.store.claimRun({ worker_id: w1, kinds: ["merge-check"], lease_ms: 60_000 });
+  const run = await claimNext(f.store, f.clock, w1, ["merge-check"]);
   expect(run?.kind).toBe("merge-check");
   await f.store.completeRun(run!.id, run!.lease!.token, { status: "succeeded", summary: "s", data: { result: "green", base_sha: SHA("0") } });
   const done = (await f.store.listRuns(f.id)).find((r) => r.id === run!.id)!;
