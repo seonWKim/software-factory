@@ -8,7 +8,8 @@ import { buildAction } from "../src/controller/units/schedule/plugins/build/buil
 import { FEEDBACK_MAX_TASKS, feedbackActionWith } from "../src/controller/units/schedule/plugins/feedback/feedback-action.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
 import { BROWSE_TOOL, type GrantBrokerDeps, SCHEDULE_SHELL_COMMAND, SQLITE_TOOL, feedbackGrantHandOut } from "../src/core/schedule-grants.js";
-import { type AddScheduleInput, type ScheduleActionSpec, addSchedule } from "../src/core/schedule.js";
+import { type AddScheduleInput, addSchedule } from "../src/core/schedule.js";
+import { type ScheduleActionSpec } from "../src/shared/stores/schedule.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

@@ -7,75 +7,19 @@ import type {
   WorkItem, WorkItemId, WorkItemPatch, ClaimPauseName, RunResume, WorkerId, WorkerPause,
 } from "../../../shared/types.js";
 import { RECURRING_FAILURE, outcomeTokens } from "../../../shared/types.js";
-import {
-  type CoordinationSettings, type DependencyLink, type Holder,
-  DEFAULT_COORDINATION,
-  aheadOf,
-  claimDecision,
-  conflictWindowStart,
-  holdOutcome,
-  holdsOn,
-  sessionHold, shortRef,
-} from "../../../core/coordination.js";
+import { type Holder, DEFAULT_COORDINATION, aheadOf, claimDecision, conflictWindowStart, holdOutcome, holdsOn, sessionHold, shortRef } from "../../../core/coordination.js";
+import { type CoordinationSettings, type DependencyLink } from "../../../shared/stores/coordination.js";
 import {
   GITHUB_RATE_LIMIT, IMPLEMENT_KINDS, INTERACTIVE, MODEL_ANSWERED, MODEL_STALL, NETWORK, NETWORK_ANSWERED, PROBE_PAUSES, type ProbePause,
   SESSION_LOST, TAKEOVER_OUTCOME, failureClass, probePauseOf,
 } from "../../../shared/policy.js";
 import { assertProjectKey } from "../../../shared/project.js";
-import type { StatsRecord } from "../../../core/stats.js";
+import type { StatsRecord } from "../../../shared/stores/stats.js";
 import type { LinkedAccount } from "../../../shared/auth-provider.js";
 import type { Clock } from "../../../interfaces/clock.js";
-import type {
-  AbandonedAttempt,
-  AnswerBudgetCheckpointInput,
-  ApproveClaimHoldInput,
-  RunIntent,
-  BudgetCheckpointResult,
-  ClaimInput,
-  FactoryStore,
-  LeaseResult,
-  ListenerLease,
-  ForgeBudget,
-  SyncFence,
-  SyncLease,
-  SyncLeaseResult,
-  LabelTarget,
-  NewMergeCheck,
-  NewPostedComment,
-  PostedComment,
-  ListenerLeaseResult,
-  NewAppCommandRequest,
-  NewCliCommand,
-  NewAlert,
-  NewFiledPattern,
-  NewImproveReport,
-  NewInboxEvent,
-  NewItemMessage,
-  NewRun,
-  NewSignal,
-  NewStandingProposal,
-  NewStandingRule,
-  NewUnreviewedMerge,
-  NewWorkItem,
-  OpenBudgetCheckpointInput,
-  RecordConflictsInput,
-  RecordPrHeadInput,
-  RecordVerdictInput,
-  RecordVerdictResult,
-  OwnerDecision,
-  ResetSettingInput,
-  SchemaVersion,
-  SessionUpdate,
-  SetSettingInput,
-  StartSessionInput,
-  StartSessionResult,
-  TablePageInput,
-  TransitionInput,
-  TransitionResult,
-  NewActivityEvent, NewFlowStep, NewPendingRun, PendingRunEnd, PendingRunStep,
-  WorkItemFilter,
-  WorkerProcessReport,
-} from "../../../interfaces/factory-store.js";
+import type { AbandonedAttempt, AnswerBudgetCheckpointInput, ApproveClaimHoldInput, RunIntent, BudgetCheckpointResult, ClaimInput, FactoryStore, LeaseResult, ListenerLease, ForgeBudget, SyncFence, SyncLease, SyncLeaseResult, LabelTarget, NewMergeCheck, NewPostedComment, ListenerLeaseResult, NewAppCommandRequest, NewCliCommand, NewAlert, NewFiledPattern, NewImproveReport, NewInboxEvent, NewItemMessage, NewRun, NewSignal, NewStandingProposal, NewStandingRule, NewUnreviewedMerge, NewWorkItem, OpenBudgetCheckpointInput, RecordConflictsInput, RecordPrHeadInput, RecordVerdictInput, RecordVerdictResult, OwnerDecision, SchemaVersion, SessionUpdate, SetSettingInput, StartSessionInput, StartSessionResult, TablePageInput, TransitionInput, TransitionResult, NewActivityEvent, NewFlowStep, NewPendingRun, PendingRunEnd, PendingRunStep, WorkItemFilter, WorkerProcessReport } from "../../../interfaces/factory-store.js";
+import type { PostedComment } from "../../../shared/stores/posted-comments.js";
+import type { ResetSettingInput } from "../../../shared/stores/learned-settings.js";
 import { EXTRA_SLOT_KINDS } from "../../../interfaces/factory-store.js";
 import { type ChildRestart, migrationPendingError } from "../../../shared/updater.js";
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";

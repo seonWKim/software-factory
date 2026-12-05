@@ -6,7 +6,7 @@
 // default) and compare it with the period of the same length just before it. Pure, apart from readEfficiency's store
 // reads; no table of its own.
 
-import type { MergeEvaluation } from "./merge-evaluation.js";
+import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
 import { ownerAsks } from "./owner-asks.js";
 import { DAY_MS, SPEND_KINDS, dayStart, weekStart } from "./spend.js";
 import { type TimeRange, previousRange } from "./time-range.js";

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OwnerAuth } from "../src/core/authorize.js";
-import { type DependencyLink, type DependencySource, parseDependsOn } from "../src/core/coordination.js";
+import { type DependencySource, parseDependsOn } from "../src/core/coordination.js";
+import { type DependencyLink } from "../src/shared/stores/coordination.js";
 import { commandFooter, itemCommandState } from "../src/core/commands.js";
 import { buildTask, createLocalItem, dependencyQuestion } from "../src/core/task-build.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";

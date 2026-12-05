@@ -21,8 +21,8 @@ import type { UserId } from "../shared/types.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { LLMProvider, LLMResponse } from "../shared/llm-provider.js";
-import type { SkillDraft, SkillDraftState } from "../interfaces/skill-draft-store.js";
-import type { SkillEvalReplay, SkillEvalRun, SkillEvalSplit } from "../interfaces/skill-eval-store.js";
+import type { SkillDraft, SkillDraftState } from "../shared/stores/skill-drafts.js";
+import type { SkillEvalReplay, SkillEvalRun, SkillEvalSplit } from "../shared/stores/skill-evals.js";
 import type { TacitChangeProposal, TacitHandOff, TacitLedger, TacitVerdictRecord } from "../interfaces/tacit-ledger.js";
 
 /** Who starts the scratch runs. */

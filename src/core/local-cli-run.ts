@@ -6,7 +6,8 @@ import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, 
 import type { NoteAnswers } from "./request-transition.js";
 import { verdictRefusal } from "./verdict.js";
 import { CONFIRM_COMMAND } from "./interpret.js";
-import { needsDueDate } from "./quick-add.js"; import { type Project, projectSlug } from "./projects.js";
+import { needsDueDate } from "./quick-add.js"; import { projectSlug } from "./projects.js";
+import { type Project } from "../shared/stores/projects.js";
 export { storedProjectCaps } from "./size-cap.js"; // the project's size caps for `approve` (LocalCliDeps.caps), for the CLI handler
 import { ProjectRefused, projectRefusal, taskLine } from "./tasks.js";
 import { NO_PROJECT_KEY, buildTask, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn, withDependsOn } from "./task-build.js";

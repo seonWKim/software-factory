@@ -7,7 +7,7 @@
 // (src/import/import-plugins.ts) records one each time an imported skill's folder hash changes, with its gate row
 // (`controller_skill_version_gates`, design 07-self-improvement) in the same transaction.
 
-import type { Timestamp, UserId } from "../shared/types.js";
+import type { Timestamp, UserId } from "../types.js";
 
 export interface SkillEvalSuite {
   id: string;

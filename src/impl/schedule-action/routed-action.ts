@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import type { Contexts } from "../../plugin-api.js";
 import type { ActionPorts, AgentAnswer } from "../../controller/units/schedule/plugins/ports.js";
-import type { Schedule } from "../../core/schedule.js";
+import type { Schedule } from "../../shared/stores/schedule.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { GrantBrokerDeps } from "../../core/schedule-grants.js";
 import type { ToolSpec } from "../../shared/tools/types.js";

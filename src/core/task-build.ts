@@ -1,7 +1,8 @@
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { dependsOnLines } from "./coordination.js";
 export { LOCAL_ID, dependsOnId, localItemOf } from "./coordination.js";
-import { ProjectRefused, type Task, projectRefusal, taskBody } from "./tasks.js";
+import { ProjectRefused, projectRefusal, taskBody } from "./tasks.js";
+import { type Task } from "../shared/stores/tasks.js";
 import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 
 /**

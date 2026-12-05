@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { CALIBRATION_THRESHOLD, judgeAgreement, judgeCalibrated } from "../src/core/skill-eval-calibration.js";
-import type { SkillEvalLabelVerdict } from "../src/interfaces/skill-eval-store.js";
+import type { SkillEvalLabelVerdict } from "../src/shared/stores/skill-evals.js";
 
 const labels = (right: number, wrong: number) =>
   [...Array<SkillEvalLabelVerdict>(right).fill("right"), ...Array<SkillEvalLabelVerdict>(wrong).fill("wrong")].map((verdict) => ({ verdict }));

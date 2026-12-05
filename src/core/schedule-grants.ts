@@ -14,7 +14,7 @@ import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerR
 import { Edit, Write } from "./tools/index.js";
 import { fetchOwnerUrl } from "./tools/browse.js";
 import { isAbsolute, isUnder, normalize, resolvePath } from "../shared/tools/paths.js";
-import type { ScheduleActionSpec, ScheduleStore } from "./schedule.js";
+import type { ScheduleActionSpec, ScheduleStore } from "../shared/stores/schedule.js";
 import type { ToolSpec } from "../shared/tools/types.js";
 
 /** The factory's state folder, relative to the factory repo. */

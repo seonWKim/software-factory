@@ -8,10 +8,8 @@ import { describe, expect, it } from "vitest";
 import { applies, approveRefusal, commandSpec, commandState } from "../src/core/commands.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
 import { approveCheck } from "../src/core/request-transition.js";
-import {
-  SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED, SCHEDULE_TOKEN_CAP, type ScheduleActionSpec, type TokenPeriod, addSchedule, checkpointSourceId, raisedCap,
-  runDueSchedules,
-} from "../src/core/schedule.js";
+import { SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED, SCHEDULE_TOKEN_CAP, addSchedule, checkpointSourceId, raisedCap, runDueSchedules } from "../src/core/schedule.js";
+import { type ScheduleActionSpec, type TokenPeriod } from "../src/shared/stores/schedule.js";
 import type { Timestamp, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

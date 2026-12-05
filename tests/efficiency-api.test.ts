@@ -4,7 +4,8 @@
 // numbers, adopted and unfinished items left out, titles through the Withholder, and a 405 for a POST (read-only).
 
 import { describe, expect, it } from "vitest";
-import { type MergeEvaluation, type MergeWindow, noVerdicts } from "../src/core/merge-evaluation.js";
+import { noVerdicts } from "../src/core/merge-evaluation.js";
+import { type MergeEvaluation, type MergeWindow } from "../src/shared/stores/merge-evaluation.js";
 import type { Run, RunOutcome, StateChange, StateChangeId, Tier, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

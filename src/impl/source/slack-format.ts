@@ -1,4 +1,5 @@
-import { COMMANDS, type CommandName, commandPhase, commandSpec, phaseLabel } from "../../core/commands.js";
+import { COMMANDS, commandPhase, commandSpec, phaseLabel } from "../../core/commands.js";
+import { type CommandName } from "../../shared/stores/command-specs.js";
 import { parseProposalMarker, parseTaskOfferMarker } from "../../core/interpret.js";
 import { utcMinute } from "../../core/spec-comment.js";
 import type { WorkStatus } from "../../shared/work-status.js";

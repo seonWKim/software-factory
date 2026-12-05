@@ -27,7 +27,7 @@
 import type { SettingsBase } from "../core/settings.js";
 import type * as Compare from "../core/skill-eval-compare.js";
 import type * as Stats from "../core/skill-eval-stats.js";
-import type { SkillEvalStore, SkillVersion } from "../interfaces/skill-eval-store.js";
+import type { SkillEvalStore, SkillVersion } from "../shared/stores/skill-evals.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
 import { McpToolListsStore, approvedImportedServers, requestMcpToolLists } from "../import/mcp-tool-lists.js";

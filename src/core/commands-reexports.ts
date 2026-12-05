@@ -4,7 +4,8 @@
 
 export * from "./request-transition.js"; // the gates' shared checks (design 04-gate-commands)
 export { settleHeldSkillVersion } from "./skill-eval-gate.js"; // the gates' shared checks (design 04-gate-commands)
-export { AT_TRIAGE, type Attachment, addedContext, attachmentLine } from "./attachments.js"; // added context and attachments, for triage (02-attachments)
+export { AT_TRIAGE, addedContext, attachmentLine } from "./attachments.js";
+export { type Attachment } from "../shared/stores/attachments.js"; // added context and attachments, for triage (02-attachments)
 /** blocked_reason prefix (with `blocked_on: human`) of an item whose dependency closed without a merge (design §5). */
 export { DEPENDENCY_CLOSED } from "./phase.js";
 export { LOCAL_SOURCE, MERGE_COMMAND, RESTART_COMMAND } from "./local-merge.js"; // for the commands unit

@@ -49,7 +49,7 @@ import { PassportToolBroker } from "./impl/broker/passport-broker.js";
 import { packToolBrokers } from "./impl/broker/pack-tools.js";
 import { RunPassports } from "./worker/passports/run-passports.js";
 import { storeProjectResolver } from "./ui/settings-api.js";
-import type { SkillEvalRun, SkillEvalRunFigures, SkillEvalSplit, SkillEvalStore } from "./interfaces/skill-eval-store.js";
+import type { SkillEvalRun, SkillEvalRunFigures, SkillEvalSplit, SkillEvalStore } from "./shared/stores/skill-evals.js";
 import { frontMatterTools, skillFolderPath, skillVersion } from "./runtime/capabilities/capabilities.js";
 import { skillVersionsOf } from "./ui/plugins-api.js";
 import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";

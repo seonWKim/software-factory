@@ -13,7 +13,7 @@
 
 import type { AutomationAnswer } from "../../core/automation-run.js";
 import type { UserId } from "../../shared/types.js";
-import type { AutomationChat, StepBrowser } from "../../interfaces/step-browser.js";
+import type { AutomationChat, StepBrowser } from "../../shared/step-browser.js";
 import type { Loaded } from "../../load-config.js";
 import type { Contexts } from "../../plugin-api.js";
 import { type Declared, declare, refuse } from "../registry.js";

@@ -1,12 +1,12 @@
 // BrowseSteps (design 08-schedules-actions): the checks every recorded step of an accepted suggestion passes before
-// Confirm hands any of them to the step browser (src/interfaces/step-browser.ts): the browse guards Browse holds
+// Confirm hands any of them to the step browser (src/shared/step-browser.ts): the browse guards Browse holds
 // (src/core/tools/browse.ts: an http or https URL, with no credentials in it), the secret rule (a step that types into
 // a password, token, code or card field is never typed, whatever value it was given), a value for every input or
 // select, and the egress scanner on the step and its value, which leave the machine to the page. One refused step
 // refuses the whole run: nothing is handed over (src/core/automation-run.ts).
 
 import type { EgressScanner } from "../../shared/egress-scanner.js";
-import type { AutomationStep } from "../../interfaces/step-browser.js";
+import type { AutomationStep } from "../../shared/step-browser.js";
 
 /** The words a secret field's role or name holds: such a step is never typed. */
 const SECRET_FIELD = /pass(word|code|phrase)?|secret|token|api[ _-]?key|\botp\b|one[ -]?time|\bpin\b|\bcvc\b|\bcvv\b|card ?number|security code|2fa|mfa/i;

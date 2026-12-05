@@ -20,7 +20,8 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Loaded } from "../load-config.js";
 import { checkConfigKeys, configFailLines } from "../config-keys.js";
-import { type LearnedSetting, learnedFromRows } from "../core/learned-settings.js";
+import { learnedFromRows } from "../core/learned-settings.js";
+import { type LearnedSetting } from "../shared/stores/learned-settings.js";
 import { type ProjectRef, rekeyProjectSettings } from "../shared/project.js";
 import { readProjectLabel, readStoredProject, saveProjectLabel } from "../core/project-labels.js";
 import {

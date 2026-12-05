@@ -16,7 +16,7 @@ import type { UserId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
-import type { SkillEvalRun } from "../src/interfaces/skill-eval-store.js";
+import type { SkillEvalRun } from "../src/shared/stores/skill-evals.js";
 import type { TacitHandOff } from "../src/interfaces/tacit-ledger.js";
 import { systemSource } from "../src/core/improver.js";
 import type { WorkerId } from "../src/shared/types.js";

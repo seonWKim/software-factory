@@ -11,7 +11,7 @@ import { CHAT_SYSTEM, type ChatDeps, HELD_FOR_CONFIRM, chatTurn } from "../src/c
 import { ChatToolBroker, chatCallContext, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { COMMAND_TABLE } from "../src/core/command-table.js";
 import type { UserId } from "../src/shared/types.js";
-import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
+import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";

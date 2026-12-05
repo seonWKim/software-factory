@@ -2,10 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dailyImproveKey, patternKey, systemSource } from "../src/core/improver.js";
-import {
-  IMPROVER_DEFAULTS, PROPOSAL_CAP, PROPOSAL_FILE, type GoldenEvidence, type ProposeDeps, applyEdits, fileProposals, improverConfig, proposalMarker,
-  proposeChanges, proposesIn,
-} from "../src/core/proposals.js";
+import { IMPROVER_DEFAULTS, PROPOSAL_CAP, PROPOSAL_FILE, type ProposeDeps, applyEdits, fileProposals, improverConfig, proposalMarker, proposeChanges, proposesIn } from "../src/core/proposals.js";
+import { type GoldenEvidence } from "../src/shared/stores/proposals.js";
 import type { FailureGroup, ImproveReport, RunId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { checkConfigKeys } from "../src/config-keys.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";

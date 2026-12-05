@@ -1,6 +1,7 @@
 import { sha256Hex } from "../../shared/hash.js";
 import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
-import { type CommandName, commandFooter, commandState, parseComment, parseLink } from "../../core/commands.js";
+import { commandFooter, commandState, parseComment, parseLink } from "../../core/commands.js";
+import { type CommandName } from "../../shared/stores/command-specs.js";
 import type { Logger } from "../../core/log.js";
 import { inReactionWindow, reactionEvent, verdictReaction } from "../../core/reaction-verdict.js";
 import type { WorkStatus } from "../../shared/work-status.js";

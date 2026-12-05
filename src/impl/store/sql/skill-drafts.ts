@@ -4,7 +4,7 @@
 // "already there": the stored row is returned.
 
 import type { Timestamp } from "../../../shared/types.js";
-import { SKILL_DRAFT_STATES, type SkillDraft, type SkillDraftState, type SkillDraftStore } from "../../../interfaces/skill-draft-store.js";
+import { SKILL_DRAFT_STATES, type SkillDraft, type SkillDraftState, type SkillDraftStore } from "../../../shared/stores/skill-drafts.js";
 import type { Row, SqlDriver } from "../../../state/index.js";
 import { SqlSkillEvalStore } from "./skill-evals.js";
 

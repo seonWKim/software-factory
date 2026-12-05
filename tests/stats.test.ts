@@ -6,10 +6,10 @@ import { STATS_MIN_SAMPLE_DEFAULT, statsConfig } from "../src/config-values.js";
 import { buildStatsStore } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
 import type { StatsConfig } from "../src/core/config.js";
-import { type MergeEvaluation, noVerdicts } from "../src/core/merge-evaluation.js";
-import {
-  type StatsRecord, aggregateAutonomy, aggregateStats, aggregateTierMerges, collectAutonomy, collectStats, collectTierMerges, droppedBack, formatStatsText, tierRule,
-} from "../src/core/stats.js";
+import { noVerdicts } from "../src/core/merge-evaluation.js";
+import { type MergeEvaluation } from "../src/shared/stores/merge-evaluation.js";
+import { aggregateAutonomy, aggregateStats, aggregateTierMerges, collectAutonomy, collectStats, collectTierMerges, droppedBack, formatStatsText, tierRule } from "../src/core/stats.js";
+import { type StatsRecord } from "../src/shared/stores/stats.js";
 import type { Tier, Timestamp, UserId, VerdictSeverity, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

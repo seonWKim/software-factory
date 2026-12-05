@@ -7,10 +7,8 @@ import { Router, type ControllerUnits } from "../src/controller/index.js";
 import { Kernel } from "../src/controller/units/kernel.js";
 import notificationsUnit from "../src/controller/units/notifications/notifications.unit.js";
 import type { ControllerDeps } from "../src/core/controller-deps.js";
-import {
-  FINISHED_CUTOVER, NOTICE_KINDS, type Notice, type NoticeSettings, SUMMARY_ITEM, WAIT_KINDS, type WaitKind, type WaitingItem, decideNotices, noticeKind,
-  parseNoticeKinds, parseQuietHours, quietUntil,
-} from "../src/core/notifications.js";
+import { FINISHED_CUTOVER, type NoticeSettings, SUMMARY_ITEM, type WaitKind, type WaitingItem, decideNotices, noticeKind, parseNoticeKinds, parseQuietHours, quietUntil } from "../src/core/notifications.js";
+import { NOTICE_KINDS, type Notice, WAIT_KINDS } from "../src/shared/stores/notifications.js";
 import { SETTABLE_DEFAULTS, parseSettable, resolveSettings } from "../src/core/settings.js";
 import type { Stage, StateChange, StateChangeId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

@@ -11,7 +11,7 @@ export { threadDelivery };
 import type { FactoryConfig, Prompts } from "./config.js";
 import { type LearnedSettingsSource, LiveSettings } from "./settings.js";
 import type { ModelNames, ModelTable } from "../shared/model-choice.js";
-import type { GoldenEvidence } from "./proposals.js";
+import type { GoldenEvidence } from "../shared/stores/proposals.js";
 import type { SkillImproveWiring } from "./skill-improve.js";
 import type { LogFields, Logger } from "./log.js";
 import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/types.js";

@@ -1,6 +1,7 @@
 import type { Timestamp, UserId } from "../shared/types.js";
 import { COMMAND_TABLE } from "./command-table.js";
-import permissionMode, { PERMISSION_MODES, type PermissionMode } from "../controller/settings/permission-mode.setting.js";
+import permissionMode from "../controller/settings/permission-mode.setting.js";
+import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { AuthAction, AuthDecision, AuthProvider, AuthResource, ExternalIdentity, Principal } from "../shared/auth-provider.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
@@ -156,22 +157,6 @@ export async function readPermissionMode(store: Pick<FactoryStore, "listSettingO
     value = json === undefined ? null : JSON.parse(json);
   } catch { /* a bad stored value reads as the default */ }
   return PERMISSION_MODES.find((m) => m === value) ?? (permissionMode.default as PermissionMode);
-}
-
-/** An agent write the gate held (controller_held_writes, pending until the owner confirms `id`) or ran (a handled inbound_commands row); `mode` is the mode it ran under. */
-export interface NewHeldWrite { key: string; command: string; args: readonly string[]; actor: UserId; mode: PermissionMode }
-/** `write_origin` is `agent` on every held write; null on a row held before it was stored. */
-export interface HeldWrite extends Omit<NewHeldWrite, "args"> { id: string; args: string[]; write_origin: "agent" | null; status: string; created_at: Timestamp }
-/**
- * The gate's rows (part of FactoryStore): a hold of a key already pending writes nothing and gives the pending row (`created` false);
- * a list reads the newest first. `recordAgentWrite` stores a run agent write once per key as a handled command row the inbox skips;
- * `refuseCommand` marks a pending command row handled with its refusal (false when it was handled already).
- */
-export interface HeldWriteStore {
-  holdWrite(w: NewHeldWrite): Promise<{ created: boolean; write: HeldWrite }>;
-  listHeldWrites(limit: number): Promise<HeldWrite[]>;
-  recordAgentWrite(w: NewHeldWrite): Promise<{ created: boolean }>;
-  refuseCommand(id: string, refusal: string): Promise<boolean>;
 }
 
 /** One write to authorize: the command table's name (`merge`), its arguments, who wrote it, and the key that makes it the same write again. */

@@ -1,20 +1,22 @@
 import type { TierHistory } from "../shared/budget.js";
-import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../core/coordination.js";
+import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../shared/stores/coordination.js";
 import type {
   Actor, BlockedOn, BudgetAnswer, BudgetCheckpoint, BudgetCheckpointId, ClaimDecision, ClaimPauseName, DependencyEdge, DependencyState, Tier, Handoff,
   FiledPattern, FiledPatternId, HostSleep, ImproveReport, ImproveReportId, ImproveWindow, Run, RunAttempt, RunId, RunInput, RunKind, RunOutcome, RunResume,
   RunStatus, SessionFinish, SourceRef, SourceType, StandingGate, StandingProposal, StandingRule, StateChange, StateChangeDetail, Stage, Timestamp,
   UnreviewedMerge, UnreviewedMergeId, UserId, Verdict, VerdictKind, VerdictSeverity, VerdictTarget, WorkItem, WorkItemId, WorkItemPatch, WorkerId, WorkerPause } from "../shared/types.js";
 import type { AuthAction, AuthResource, LinkedAccount } from "../shared/auth-provider.js"; import type { SourceEvent } from "../shared/source-adapter.js";
-import type { StatsRecord } from "../core/stats.js"; import type { MergeEvaluation, MergeWindow } from "../core/merge-evaluation.js";
-import type { LearnedSettingsStore } from "../core/learned-settings.js"; import type { CommandProposalStore } from "../core/interpret.js";
-import type { TaskStore } from "../core/tasks.js"; import type { NoticeStore } from "../core/notifications.js";
-import type { DesignLearningStore } from "../core/design-learnings.js"; import type { PostedCommentReads } from "../core/reaction-verdict.js";
-import type { RunOutputStore } from "../core/stall.js"; import type { SessionReservation, SessionReservationStore } from "../core/session.js";
-import type { ProposalStore } from "../core/proposals.js"; import type { StandingChangeStore } from "../core/standing.js";
-import type { ScheduleStore } from "../core/schedule.js"; import type { AttachmentStore, ChatImage } from "../core/attachments.js"; import type { RoutineStore } from "../core/check-page.js";
-import type { SkillEvalStore } from "./skill-eval-store.js"; import type { SkillDraftStore } from "./skill-draft-store.js";
-import type { AlertDismissalStore } from "../core/alarms.js"; import type { HeldWrite, HeldWriteStore } from "../core/authorize.js"; import type { LLMMessage } from "../shared/llm-provider.js"; import type { AutomationStep } from "./step-browser.js";
+import type { StatsRecord } from "../shared/stores/stats.js"; import type { MergeEvaluation, MergeWindow } from "../shared/stores/merge-evaluation.js";
+import type { LearnedSettingsStore } from "../shared/stores/learned-settings.js"; import type { CommandProposalStore } from "../shared/stores/command-proposals.js";
+import type { TaskStore } from "../shared/stores/tasks.js"; import type { NoticeStore } from "../shared/stores/notifications.js";
+import type { DesignLearningStore } from "../shared/stores/design-learnings.js"; import type { PostedCommentReads } from "../shared/stores/posted-comments.js";
+import type { RunOutputStore } from "../shared/stores/run-outputs.js"; import type { SessionReservation, SessionReservationStore } from "../shared/stores/sessions.js";
+import type { ProposalStore } from "../shared/stores/proposals.js"; import type { StandingChangeStore } from "../shared/stores/standing.js";
+import type { ScheduleStore } from "../shared/stores/schedule.js"; import type { AttachmentStore, ChatImage } from "../shared/stores/attachments.js"; import type { RoutineStore } from "../shared/stores/routines.js";
+import type { SkillEvalStore } from "../shared/stores/skill-evals.js"; import type { SkillDraftStore } from "../shared/stores/skill-drafts.js";
+import type { AlertDismissalStore } from "../shared/stores/alert-dismissals.js"; import type { HeldWrite, HeldWriteStore } from "../shared/stores/held-writes.js"; import type { LLMMessage } from "../shared/llm-provider.js"; import type { AutomationStep } from "../shared/step-browser.js";
+import type { ResetSettingInput } from "../shared/stores/learned-settings.js";
+import type { PostedComment } from "../shared/stores/posted-comments.js";
 
 // Contract for every implementation (SQLite now, Postgres later):
 // - Each method is one transaction. A method either fully applies or changes nothing.
@@ -1061,19 +1063,6 @@ export interface NewPostedComment {
   body: string;
 }
 
-export interface PostedComment {
-  source_id: string;
-  marker: string;
-  /** Null on a row that only counts failed posts. */
-  comment_id: string | null;
-  url: string | null;
-  body_hash: string | null;
-  /** Failed posts since the last one that went through. */
-  attempts: number;
-  /** When the next post may be tried; null with no failures. */
-  next_attempt_at: Timestamp | null;
-}
-
 export interface NewItemMessage {
   work_item_id: WorkItemId;
   /** Unique within the item; a repeat with the same marker stores nothing. */
@@ -1242,8 +1231,6 @@ export interface SetSettingInput {
   value: string;
   actor: string;
 }
-
-export interface ResetSettingInput { key: string; project: string; actor: string }
 
 /** How long a link code works (design 2026-11-01). */
 export const LINK_CODE_TTL_MS = 10 * 60 * 1000;

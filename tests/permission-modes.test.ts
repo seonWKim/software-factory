@@ -26,7 +26,7 @@ import { envelope, type Draft } from "../src/shared/envelope.js";
 import { type ChatDeps, runProposalPress } from "../src/impl/source/slack-commands.js";
 import { ChatToolBroker, chatCallContext } from "../src/core/chat-agent-tools.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
-import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
+import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { LiveSettings, OWNER_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase, baseFromConfig, parseSettable } from "../src/core/settings.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

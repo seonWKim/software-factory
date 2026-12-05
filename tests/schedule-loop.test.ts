@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261122T1000-controller-schedules.migration.js";
-import { type AddScheduleInput, type ScheduleStore, addSchedule, runDueSchedules } from "../src/core/schedule.js";
+import { type AddScheduleInput, addSchedule, runDueSchedules } from "../src/core/schedule.js";
+import { type ScheduleStore } from "../src/shared/stores/schedule.js";
 import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

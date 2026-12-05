@@ -7,7 +7,8 @@ import { askDetail } from "../../core/owner-asks.js";
 import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
 import type { Forge } from "../../shared/forge.js";
 import { type ControllerDeps, rateLimitWait } from "../../core/controller-deps.js";
-import { type Routine, type SuggestionDecision, carrierSource, fingerprint, lastCost, overRunCap, routineFindings, routineOfCarrier, routineOfHold, slotOfRun } from "../../core/check-page.js";
+import { carrierSource, fingerprint, lastCost, overRunCap, routineFindings, routineOfCarrier, routineOfHold, slotOfRun } from "../../core/check-page.js";
+import { type Routine, type SuggestionDecision } from "../../shared/stores/routines.js";
 import type { ActionRow, NewAction } from "../../outbound/index.js";
 import type { Draft } from "../../shared/envelope.js";
 import { CODE_ROOT, type SqlDriver, forgetOnFailure } from "../../state/index.js";
@@ -18,7 +19,7 @@ import { type SignalDescriptor, uniqueSignals } from "../signals/signal.js";
 type SourceAdapter = NonNullable<ControllerDeps["source"]>;
 /** The routines unit's constants and types (src/core/check-page.ts), through the kernel, which reads and writes for it. */
 export { ROUTINE_CAP, ROUTINE_CAP_APPROVED, ROUTINE_CAP_REJECTED, SNOOZE_MS } from "../../core/check-page.js";
-export type { RoutineSuggestion } from "../../core/check-page.js";
+export type { RoutineSuggestion } from "../../shared/stores/routines.js";
 /** The core types the improve unit uses, through the kernel, so the unit adds no legacy import. */
 export type { FiledPattern, Run, SourceRef, Timestamp, WorkItem } from "../../shared/types.js";
 

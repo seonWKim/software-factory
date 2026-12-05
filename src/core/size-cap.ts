@@ -1,6 +1,6 @@
 import type { OverCap, SplitLimits } from "./split.js";
 import type { Actor, StateChange, StateChangeDetail, WorkItemId, WorkItemPatch } from "../shared/types.js";
-import type { LearnedSettingsStore } from "./learned-settings.js";
+import type { LearnedSettingsStore } from "../shared/stores/learned-settings.js";
 import type { OverrideSource, SettingsBase } from "./settings.js";
 
 // An item's size caps (design 04-split-specs): the one place a size reader of one item gets `max_diff_lines` and

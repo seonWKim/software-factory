@@ -6,10 +6,12 @@ import { CLI_KEY_PREFIX } from "./local-cli-identity.js";
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED, blockingRunKind } from "../shared/policy.js";
 import { SCHEDULE_CHECKPOINT } from "./schedule.js";
 import { APPROVAL_SOURCE, type ApprovalSource, type Run, type RunKind, type StateChange, type StateChangeDetail, type WorkItem } from "../shared/types.js";
-import { BY_NAME, COMMANDS, COMMAND_PHASES, OPEN_PHASES, VERDICT_PHASES, type CommandName, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js";
+import { BY_NAME, COMMANDS, COMMAND_PHASES, OPEN_PHASES, VERDICT_PHASES, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js";
+import { type CommandName } from "../shared/stores/command-specs.js";
 import { MERGE_CHECK_HELP_LINE, awaitingSpec } from "./request-transition.js";
 export * from "./commands-reexports.js"; // the re-export hub for the controller units
-export { COMMANDS, COMMAND_PHASES, type CommandName, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js"; // the command table
+export { COMMANDS, COMMAND_PHASES, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "./command-specs.js";
+export { type CommandName } from "../shared/stores/command-specs.js"; // the command table
 
 /**
  * The human commands on a work item (design §4): one table of names, usage, descriptions and the states

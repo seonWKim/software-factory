@@ -7,10 +7,8 @@
 // its suggestions in one transaction, and keeps its runs; a suggestion's answer is conditional on it reading pending.
 // A snooze that has run out reads as pending, by the store's injected Clock, with no write.
 
-import type {
-  NewRoutine, Routine, RoutineEdit, RoutineMarks, RoutinePatch, RoutineStore, RoutineSuggestion, SuggestionDecision, SuggestionState,
-} from "../../../core/check-page.js";
-import type { RoutineTrigger } from "../../../core/schedule.js";
+import type { NewRoutine, Routine, RoutineEdit, RoutineMarks, RoutinePatch, RoutineStore, RoutineSuggestion, SuggestionDecision, SuggestionState } from "../../../shared/stores/routines.js";
+import type { RoutineTrigger } from "../../../shared/stores/schedule.js";
 import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
 import { SqlAttachmentStore } from "./attachments.js";
