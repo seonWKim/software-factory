@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { FEATURE_MAP_PREFIX, readFeatureMap } from "../src/api/feature-map.js";
-import { callWrite, openApi } from "../src/api/registry.js";
+import { callCapability, callWrite, openApi } from "../src/api/registry.js";
 import {
   ACTION_KINDS, type ComputerAction, type ComputerGoal, type ComputerGoalAnswer, type ComputerGoalDeps, type ComputerRunAnswer, type ComputerRunDeps, GOAL_COMMAND, GOAL_STEP_CAP, GOAL_TIME_CAP_MIN,
-  GOAL_TOOL, NO_COMPUTER, SKIP_APPS, computerBanks, goalOfWords, runComputer, runComputerGoal,
+  GOAL_TOOL, NO_COMPUTER, SKIP_APPS, computerBanks, goalOfWords, runComputer, runComputerGoal, stepWords,
 } from "../src/computer/computer-run.js";
 import { GOAL_DEFAULT_CAPS } from "../src/core/chat-agent-tools.js";
 import type { UserId } from "../src/shared/types.js";
@@ -15,6 +15,8 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import type { EgressChannel, EgressScanner } from "../src/shared/egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import type { ServerDeps } from "../src/ui/server.js";
+import { Withholder } from "../src/ui/withhold.js";
+import { NOT_RUN } from "../src/computer/computer-progress.js";
 import { FAKE_PNG, FakeComputer } from "./helpers/fake-computer.js";
 import { newStore } from "./helpers/store.js";
 
@@ -436,5 +438,86 @@ describe("computer.goal in the API registry", () => {
     const other = await store.holdWrite({ key: "tk_t1", command: "task add", args: ["milk"], actor: "service:chat" as UserId, mode: "ask_all" });
     await store.answerHeldWrite({ id: other.write.id, from: "pending", to: "confirmed" });
     expect(await callWrite(REGISTRY, d, "computer.goal", { held_id: other.write.id }, OWNER)).toMatchObject({ status: 400 });
+  });
+});
+
+// The run's progress (owner feedback 2026-12-05: "what the computer use is doing should be printed out in the chat"):
+// each step stored as it runs, in plain words with its screenshot, and read back through computer.progress and
+// computer.screenshot by the held write's id.
+describe("computer.progress and computer.screenshot", () => {
+  const scanner = new PatternEgressScanner(async () => []);
+  async function held(picks: ConstructorParameters<typeof ScriptedModel>[0], onCall?: () => void) {
+    const { store, computer, clock } = await setup();
+    const llm = new ScriptedModel(picks, onCall);
+    const d = { store, scanner, clock, settings: { computer, ask: { llm } } } as unknown as ServerDeps;
+    const { write } = await store.holdWrite({ key: "cg_t9", command: GOAL_COMMAND, args: ["load the extension"], actor: "service:chat" as UserId, mode: "full" });
+    const read = async (id: string, input: Record<string, unknown>) => callCapability(REGISTRY, d, id, { held_id: write.id, ...input }, new Withholder(scanner));
+    return { store, d, llm, clock, id: write.id, progress: () => read("computer.progress", {}), shot: (step?: number) => read("computer.screenshot", step === undefined ? {} : { step }) };
+  }
+
+  it("are declared owner GETs that take the held write's id", () => {
+    for (const id of ["computer.progress", "computer.screenshot"]) {
+      expect(REGISTRY.capabilities.find((c) => c.id === id)).toMatchObject({ area: "computer", method: "GET", permission: "owner" });
+    }
+    expect(readFileSync(join(ROOT, "web/src/api/generated.ts"), "utf8")).toContain("export const computerProgress");
+  });
+
+  it("answer the steps in order, in plain words with when each ran and its screenshot, then the end state", async () => {
+    const h = await held([
+      { kind: "click", x: 10, y: 20, target: "the Load unpacked button" },
+      { kind: "type", text: "chrome://extensions", target: "the address bar" },
+      { kind: "key", keys: "return" },
+      { kind: "done", note: "The extension is loaded." },
+    ], () => undefined);
+    expect(await h.progress()).toMatchObject({ status: 200, value: { status: "waiting", steps: [], result: null } });
+    await h.store.answerHeldWrite({ id: h.id, from: "pending", to: "confirmed" });
+    expect(await callWrite(REGISTRY, h.d, "computer.goal", { held_id: h.id }, OWNER)).toMatchObject({ status: 200 });
+    const p = await h.progress();
+    expect(p).toMatchObject({ status: 200, value: { status: "done", result: "The extension is loaded.", end_screenshot: true } });
+    const steps = (p.value as { steps: { step: number; at: string; words: string; screenshot: boolean }[] }).steps;
+    expect(steps.map((s) => [s.step, s.words, s.screenshot, s.at])).toEqual([
+      [1, "Clicked the Load unpacked button", true, T0],
+      [2, 'Typed "chrome://extensions" into the address bar', true, T0],
+      [3, "Pressed return", true, T0],
+    ]);
+    expect(await h.shot(2)).toMatchObject({ status: 200, value: { image: FAKE_PNG, width: 1440, height: 900 } });
+    expect(await h.shot()).toMatchObject({ status: 200, value: { image: FAKE_PNG } });
+    expect(await h.shot(9)).toMatchObject({ status: 404 });
+  });
+
+  it("is running while the run holds the slot, and a stopped run ends failed with its reason", async () => {
+    let seen: unknown;
+    const h = await held([{ kind: "click", x: 1, y: 1 }], () => undefined);
+    await h.store.answerHeldWrite({ id: h.id, from: "pending", to: "confirmed" });
+    const llm = h.llm as unknown as { complete: (r: LLMRequest) => Promise<LLMResponse> };
+    const complete = llm.complete.bind(llm);
+    llm.complete = async (r) => {
+      seen ??= (await h.progress()).value;
+      return complete(r);
+    };
+    await runComputerGoal({ computer: new FakeComputer(), store: h.store, scanner, llm: h.llm, clock: h.clock }, { ...GOAL, run_id: `cg_${h.id}`, step_cap: 2 });
+    expect(seen).toMatchObject({ status: "running", steps: [] });
+    expect((await h.progress()).value).toMatchObject({ status: "failed", result: "Step 3: the step cap of 2 steps was reached.", steps: [{ step: 1, words: "Clicked at (1, 1)" }, { step: 2 }] });
+  });
+
+  it("never shows typed text the model marks sensitive, nor stores it", async () => {
+    const PASSWORD = "correct horse battery staple";
+    const h = await held([{ kind: "type", text: PASSWORD, sensitive: true, target: "the password field" }, { kind: "done" }], () => undefined);
+    await h.store.answerHeldWrite({ id: h.id, from: "pending", to: "confirmed" });
+    await callWrite(REGISTRY, h.d, "computer.goal", { held_id: h.id }, OWNER);
+    const p = await h.progress();
+    expect((p.value as { steps: { words: string }[] }).steps.map((s) => s.words)).toEqual(["Typed hidden text into the password field"]);
+    expect(JSON.stringify(p.value)).not.toContain(PASSWORD);
+    expect(JSON.stringify(await h.store.listComputerGoalSteps(`cg_${h.id}`))).not.toContain(PASSWORD);
+    expect(stepWords({ kind: "type", text: PASSWORD }, { sensitive: true })).toBe("Typed hidden text");
+  });
+
+  it("a cancelled held write reads cancelled; an unknown or other held write is refused", async () => {
+    const h = await held([{ kind: "done" }]);
+    await h.store.answerHeldWrite({ id: h.id, from: "pending", to: "refused" });
+    expect((await h.progress()).value).toEqual({ status: "cancelled", steps: [], result: NOT_RUN, end_screenshot: false });
+    const other = await h.store.holdWrite({ key: "tk_t9", command: "task add", args: ["milk"], actor: "service:chat" as UserId, mode: "ask_all" });
+    expect(await callCapability(REGISTRY, h.d, "computer.progress", { held_id: other.write.id }, new Withholder(scanner))).toMatchObject({ status: 400 });
+    expect(await callCapability(REGISTRY, h.d, "computer.progress", { held_id: "hw_none" }, new Withholder(scanner))).toMatchObject({ status: 404 });
   });
 });

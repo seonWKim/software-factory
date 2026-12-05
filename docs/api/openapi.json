@@ -2577,6 +2577,115 @@
         }
       }
     },
+    "/api/v1/computer/progress": {
+      "get": {
+        "operationId": "computer.progress",
+        "summary": "What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "parameters": [
+          {
+            "name": "held_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting",
+                        "running",
+                        "done",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "integer"
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "words": {
+                            "type": "string"
+                          },
+                          "screenshot": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "at",
+                          "words",
+                          "screenshot"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "end_screenshot": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "steps",
+                    "result",
+                    "end_screenshot"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/computer/run": {
       "post": {
         "operationId": "computer.run",
@@ -2767,6 +2876,82 @@
                     "plan",
                     "observations",
                     "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/computer/screenshot": {
+      "get": {
+        "operationId": "computer.screenshot",
+        "summary": "One screenshot a desktop goal run saved (held_id of its `computer run` write): the one the model saw at step, or without step the last one the run ended with, as a base64 PNG with its size; every saved screenshot passed the egress scan. 404 when the held write is unknown or that screenshot was not saved, 400 for a held write that is not a goal.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "parameters": [
+          {
+            "name": "held_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image": {
+                      "type": "string",
+                      "contentEncoding": "base64"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "image",
+                    "width",
+                    "height"
                   ],
                   "additionalProperties": false
                 }
