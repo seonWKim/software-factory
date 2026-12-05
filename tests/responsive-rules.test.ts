@@ -70,6 +70,40 @@ describe("check:responsive page-scroll", () => {
   });
 });
 
+describe("check:responsive window-scroll", () => {
+  const windowScroll = (scrollHeight: number, elements: unknown[] = [], pathname = "/app/health") => {
+    pageWith({ scrollWidth: 334, clientWidth: 334 }, elements);
+    vi.stubGlobal("window", { innerHeight: 844, location: { pathname } });
+    (document.documentElement as unknown as { scrollHeight: number }).scrollHeight = scrollHeight;
+    return checkLayout(LIMITS).failures.filter((x) => x.rule === "window-scroll");
+  };
+
+  it("fails when the document is taller than the window (Health > Cost, issue #960)", () => {
+    const f = windowScroll(1853);
+    expect(f).toHaveLength(1);
+    expect(f[0]!.detail).toContain("1853");
+    expect(f[0]!.detail).toContain("844");
+  });
+
+  it("names the element that ends lowest, so the run shows what makes the window scroll", () => {
+    const low = element("span", { width: 1, height: 1853 });
+    const f = windowScroll(1853, [element("p", { width: 100, height: 400 }), low]);
+    expect(f[0]!.detail).toContain("lowest element span ends at 1853px");
+  });
+
+  it("passes when the document is the window's height", () => {
+    expect(windowScroll(844)).toEqual([]);
+  });
+
+  it("skips the exempt pages, Evals, Chat and Calendar, until their follow-up wi_6a7fdd548c3b422e99a03a63fc62fc02 lands", () => {
+    for (const pathname of ["/app/evals/skills%2Fdemo", "/app/chat", "/app/calendar"]) expect(windowScroll(1853, [], pathname)).toEqual([]);
+  });
+
+  it("exempts no other page, nor a path that only starts with an exempt one's name", () => {
+    for (const pathname of ["/app/health", "/app/data", "/app/chatter"]) expect(windowScroll(1853, [], pathname)).toHaveLength(1);
+  });
+});
+
 describe("check:responsive small-target", () => {
   const fits = { scrollWidth: 334, clientWidth: 334 };
   const small = (elements: unknown[]) => {
