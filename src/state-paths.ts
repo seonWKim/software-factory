@@ -4,7 +4,7 @@
 
 import { resolve } from "node:path";
 import { ConfigKeyError } from "./config-keys.js";
-import { isUnder } from "./core/tools/paths.js";
+import { isUnder } from "./shared/tools/paths.js";
 
 /**
  * Throws one line per setting whose resolved folder is a denied path or inside one. One direction

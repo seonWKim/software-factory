@@ -16,7 +16,7 @@ import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src
 import { frontMatterTools } from "../src/runtime/capabilities/capabilities.js";
 import { type SkillJudgeFn, runSkillEval, skillEvalReplay } from "../src/runtime/index.js";
 import type { SkillReplayOptions } from "../src/runtime/skill-evals/engine.js";
-import type { ToolSpec } from "../src/core/tools/types.js";
+import type { ToolSpec } from "../src/shared/tools/types.js";
 import { FakeRunner } from "./helpers/fakes/runner.js";
 import { newStore } from "./helpers/store.js";
 

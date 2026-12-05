@@ -3,7 +3,7 @@ import type { PathCompanion } from "./companions.js"; import { type ContextEntry
 import { type CoordinationSettings, DEFAULT_COORDINATION, type HotspotMode, HOTSPOT_MODES, parseHoldPolicy } from "./coordination.js";
 import type { ProjectRef } from "../shared/project.js"; import type { Dials } from "../shared/policy.js";
 import type { SettingsLayers } from "./settings.js";
-import { isUnder, normalize } from "./tools/paths.js";
+import { isUnder, normalize } from "../shared/tools/paths.js";
 import type { RunKind, Tier, UserId, VerdictSeverity } from "../shared/types.js";
 import type { ToolBroker } from "../shared/tool-broker.js";
 import agentStopCheck from "../worker/settings/agent-stop-check-ms.setting.js"; import stallMs from "../worker/settings/stall-ms.setting.js";

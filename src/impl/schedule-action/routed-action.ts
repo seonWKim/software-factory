@@ -16,7 +16,7 @@ import type { ActionPorts, AgentAnswer } from "../../controller/units/schedule/p
 import type { Schedule } from "../../core/schedule.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { GrantBrokerDeps } from "../../core/schedule-grants.js";
-import type { ToolSpec } from "../../core/tools/types.js";
+import type { ToolSpec } from "../../shared/tools/types.js";
 import { type RunId, type Timestamp, type WorkItemId, usageTokens } from "../../shared/types.js";
 import type { ScheduleAction } from "../../interfaces/schedule-action.js";
 

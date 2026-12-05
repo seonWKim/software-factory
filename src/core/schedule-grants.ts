@@ -13,9 +13,9 @@ import type { AgentRunner } from "../interfaces/agent-runner.js";
 import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerResult } from "../shared/tool-broker.js";
 import { Edit, Write } from "./tools/index.js";
 import { fetchOwnerUrl } from "./tools/browse.js";
-import { isAbsolute, isUnder, normalize, resolvePath } from "./tools/paths.js";
+import { isAbsolute, isUnder, normalize, resolvePath } from "../shared/tools/paths.js";
 import type { ScheduleActionSpec, ScheduleStore } from "./schedule.js";
-import type { ToolSpec } from "./tools/types.js";
+import type { ToolSpec } from "../shared/tools/types.js";
 
 /** The factory's state folder, relative to the factory repo. */
 export const STATE_DIR = ".factory";

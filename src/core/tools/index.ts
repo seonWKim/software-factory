@@ -11,14 +11,14 @@ import { Bash } from "./bash.js";
 import { Browse } from "./browse.js";
 import { Edit, Read, Write } from "./file-tools.js";
 import { Glob, Grep } from "./search-tools.js";
-import type { ToolSpec } from "./types.js";
+import type { ToolSpec } from "../../shared/tools/types.js";
 
 export { Bash } from "./bash.js";
 export { Browse } from "./browse.js";
 export { Edit, Read, Write } from "./file-tools.js";
-export { FORBIDDEN_ENV, OUTPUT_CAP, type GuardPolicy, type GuardPolicyInput, guardPolicy } from "./policy.js";
+export { FORBIDDEN_ENV, OUTPUT_CAP, type GuardPolicy, type GuardPolicyInput, guardPolicy } from "../../shared/tools/policy.js";
 export { Glob, Grep } from "./search-tools.js";
-export type { ToolCapability, ToolContext, ToolResult, ToolSpec } from "./types.js";
+export type { ToolCapability, ToolContext, ToolResult, ToolSpec } from "../../shared/tools/types.js";
 
 /** The shared tools, in a fixed order. */
 export const TOOLS: readonly ToolSpec[] = [Read, Glob, Grep, Write, Edit, Bash, Browse];

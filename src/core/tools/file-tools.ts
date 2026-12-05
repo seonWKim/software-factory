@@ -1,5 +1,5 @@
 import { Refusal, capped, checkPath, defineTool, helper, int, str } from "./guard.js";
-import type { ToolContext } from "./types.js";
+import type { ToolContext } from "../../shared/tools/types.js";
 
 async function readFile(ctx: ToolContext, path: string): Promise<string> {
   const r = await helper(ctx, ["cat", "--", path]);

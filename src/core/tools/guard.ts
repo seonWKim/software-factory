@@ -1,7 +1,7 @@
 import type { ExecResult } from "../../shared/sandbox.js";
-import { basename, isUnder, resolvePath } from "./paths.js";
-import { DEFAULT_PATH } from "./policy.js";
-import type { ToolContext, ToolResult, ToolSpec } from "./types.js";
+import { basename, isUnder, resolvePath } from "../../shared/tools/paths.js";
+import { DEFAULT_PATH } from "../../shared/tools/policy.js";
+import type { ToolContext, ToolResult, ToolSpec } from "../../shared/tools/types.js";
 
 /** Env for the tools' own helper commands (realpath, cat, find, grep): no allowlist, no credential. */
 export const HELPER_ENV: Readonly<Record<string, string>> = { PATH: DEFAULT_PATH };

@@ -1,5 +1,5 @@
 import { Refusal, capped, defineTool, str } from "./guard.js";
-import type { ToolContext } from "./types.js";
+import type { ToolContext } from "../../shared/tools/types.js";
 
 /** How long one Browse fetch may take before it is cut off. */
 const BROWSE_TIMEOUT_MS = 30_000;

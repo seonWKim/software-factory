@@ -27,7 +27,7 @@ import type { SecretName, SecretStore } from "./shared/secret-store.js";
 export { secretName } from "./shared/secret-store.js";
 import type { ScheduleAction } from "./interfaces/schedule-action.js";
 import type { ScheduleActionRoutes } from "./controller/units/schedule/plugins/ports.js";
-import type { ToolSpec } from "./core/tools/types.js";
+import type { ToolSpec } from "./shared/tools/types.js";
 import type { SharedStorage } from "./interfaces/shared-storage.js";
 import type { SkillEvalSource } from "./interfaces/skill-eval-source.js";
 import type { SourceAdapter } from "./shared/source-adapter.js";
