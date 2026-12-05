@@ -12,7 +12,8 @@ export default defineCommand({
   async run(_args, ctx) {
     const loaded = await ctx.load();
     if (process.env[SUPERVISED_ENV] === "1" && process.send) {
-      // Child of the supervisor: a drain (IPC) stops the controller and claiming; SIGTERM stays the hard stop.
+      // Child of the supervisor: a drain (IPC) stops the controller and claiming, then outbound flushes; SIGTERM stays
+      // the hard stop. Outbound's state goes back over IPC for the status file.
       const channel = processChannel();
       const stop = new AbortController();
       for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => stop.abort());
@@ -22,6 +23,6 @@ export default defineCommand({
       await app.close();
       return 0;
     }
-    return runDev(loaded, (signal) => runLoops(loaded, signal));
+    return runDev(loaded, (signal, roles) => runLoops(loaded, signal, roles));
   },
 });
