@@ -1,4 +1,4 @@
-// `npm run eval:chat` (design 04-chat-agent): runs the chat's eval suite once against this checkout. It reads
+// `npm run eval:chat` (design 04-chat-agent): runs the chat's eval suite against this checkout. It reads
 // tests/chat-eval/owner-questions.json, sends each question through chatTurn in a new session on a throwaway store,
 // with the four feature-map tools and the Ask model (settings.ask.llm: the configured Model plugin, as chat.send
 // uses), and has the judge (the same LLMProvider, model_class "standard") grade each reply against its
@@ -6,8 +6,8 @@
 // passes when more than half its replays pass. It prints one line per question (passes over replays, tokens) and the
 // passed count with the total tokens, and exits 1 below CHAT_EVAL_PASS_BAR, 0 at it or more. `--json <file>` saves
 // the report; `--compare <base.json>` prints each question's base and head pass rate and exits 1 when one fell by more
-// than `--margin` (default 0.05). A bad flag prints the usage line and exits 1 before any model call. Model calls go only through the LLMProvider plugin; this file holds no
-// credential. Kept out of `npm test` (heavy tests run on a schedule): the controller's chat-eval unit runs it daily.
+// than `--margin` (default 0.05). A bad flag prints the usage line and exits 1 before any model call. Model calls go
+// only through the LLMProvider plugin; this file holds no credential. Kept out of `npm test` (heavy tests run on a schedule): the controller's chat-eval unit runs it daily.
 // Started by scripts/chat-eval.mjs, which lets Node load the TypeScript sources.
 
 import { randomUUID } from "node:crypto";
