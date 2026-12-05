@@ -43,7 +43,7 @@ export function needsSpecApproval(tier: Tier, dials: Dials): boolean {
  * alone: the tier's merge record is read only at the merge itself (autoMergeStep), so this assumes it holds.
  */
 export function canAutoMerge(tier: Tier, dials: Dials, incomplete = false): boolean {
-  return autoMergeRefusal({ tier, max_tier: dials.auto_merge_max_tier, incomplete, gate_path: null, local: true, rule: "met", dropped_back: false }) === null;
+  return autoMergeRefusal({ tier, max_tier: dials.auto_merge_max_tier, incomplete, gate_paths: [], local: true, rule: "met", dropped_back: false }) === null;
 }
 
 export { AUTO_ACTOR } from "./types/coordination.js";
@@ -83,11 +83,11 @@ const RULE_REFUSAL: Record<Exclude<TierRuleResult, "met">, string> = {
  * reverted or fixed forward) and a `rule` (tierRule over its last 50) other than met refuse it. The setting is never written.
  */
 export function autoMergeRefusal(o: {
-  tier: Tier; max_tier: number; incomplete: boolean; gate_path: string | null; local: boolean; rule: TierRuleResult; dropped_back: boolean;
+  tier: Tier; max_tier: number; incomplete: boolean; gate_paths: readonly string[]; local: boolean; rule: TierRuleResult; dropped_back: boolean;
 }): string | null {
   if (!o.local) return "only a local item merges automatically; its PR waits for a person";
   if (o.tier >= AUTO_NEVER_TIER) return `a tier ${o.tier} change never merges automatically`;
-  if (o.gate_path !== null) return `it touches the gate list (\`${o.gate_path}\`)`;
+  if (o.gate_paths.length > 0) return `it touches the gate list (${o.gate_paths.map((p) => `\`${p}\``).join(", ")})`;
   if (o.incomplete) return "it is incomplete";
   if (o.tier > o.max_tier) return `its tier ${o.tier} is above auto_merge_max_tier (${o.max_tier})`;
   if (o.dropped_back) {

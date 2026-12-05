@@ -4,7 +4,7 @@ import { type Loaded, Plugins, resolveProject } from "../../../compose.js";
 import { type ResolveRepo, runProjectKeyStep } from "../../../impl/store/project-keys.js";
 import { migrateSqlite, rehearseSqlite, sqlitePendingSteps } from "../../../impl/store/sqlite/rehearse.js";
 import { SqliteDriver } from "../../../impl/store/sqlite/sqlite-driver.js";
-import { DRAIN_MARGIN_MS } from "../../../impl/updater/git-worktree.js";
+import { DRAIN_MARGIN_MS } from "../../../shared/updater.js";
 import { withDrain } from "../../../migrate-drain.js";
 import { ensureDiscoveredTopicTables } from "../../../runtime/index.js";
 import { applyMigrations } from "../../../state/index.js";

@@ -1,53 +1,13 @@
-import type { OverCap, SplitLimits } from "./split.js";
-import type { Actor, StateChange, StateChangeDetail, WorkItemId, WorkItemPatch } from "../shared/types.js";
-import type { LearnedSettingsStore } from "./learned-settings.js";
-import type { OverrideSource, SettingsBase } from "./settings.js";
+import type { OverCap } from "./split.js"; import type { SplitLimits } from "../shared/split-rule.js";
+import type { Actor, StateChangeDetail, WorkItemPatch } from "../shared/types.js";
+import type { LearnedSettingsStore } from "../shared/stores/learned-settings.js";
+import type { OverrideSource, SettingsBase } from "./settings.js"; import { SIZE_CAP_APPROVED, type SizeCapApproval, sizeCaps } from "../shared/size-caps.js"; import { settingValues } from "../shared/settings-values.js";
 
 // An item's size caps (design 04-split-specs): the one place a size reader of one item gets `max_diff_lines` and
 // `max_diff_files`. An item may carry a one-time cap that replaces the project settings for it alone; without one,
 // the project settings apply. Only an over-cap `/approve` sets it (2026-11-24): its `size_cap_approved` record, in the
 // detail of the approving transition, holds the cap, and the item's latest record is the one in force (no column).
 // Pure but for `itemSizeCaps` (what the size readers call) and `storedProjectCaps`, which read the store: the caller passes the settings it read.
-
-/** What a size reader needs of an item's history: its state changes, in order (the store's `listStateChanges`). */
-export type SizeCapChanges = readonly Pick<StateChange, "detail">[];
-
-/** The item's one-time cap: the `one_time_cap` of its latest `size_cap_approved` record, or null for none (or one unreadable). */
-export function oneTimeCap(changes: SizeCapChanges): SplitLimits | null {
-  const raw = changes.filter((c) => typeof c.detail?.[SIZE_CAP_APPROVED] === "string").at(-1)?.detail?.[SIZE_CAP_APPROVED];
-  if (typeof raw !== "string") return null;
-  try {
-    const cap = (JSON.parse(raw) as Partial<SizeCapApproval>).one_time_cap;
-    return cap && Number.isFinite(cap.max_diff_lines) && Number.isFinite(cap.max_diff_files) ? cap : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The item's size caps: the one-time cap of its latest `size_cap_approved` record when it has one, else the project settings' caps. */
-export function sizeCaps(changes: SizeCapChanges, settings: SplitLimits): SplitLimits {
-  const caps = oneTimeCap(changes) ?? settings;
-  return { max_diff_lines: caps.max_diff_lines, max_diff_files: caps.max_diff_files };
-}
-
-/** `sizeCaps` for an item read from the store: its state changes, then its caps over `settings` (its project's). */
-export async function itemSizeCaps(
-  store: { listStateChanges(id: WorkItemId): Promise<readonly StateChange[]> }, id: WorkItemId, settings: SplitLimits,
-): Promise<SplitLimits> {
-  return sizeCaps(await store.listStateChanges(id), settings);
-}
-
-/** The detail key, on the transition that applies an over-cap `/approve`, that holds its record (JSON, `SizeCapApproval`). */
-export const SIZE_CAP_APPROVED = "size_cap_approved";
-
-/** What an over-cap `/approve` stores: who approved it, the size it approved, the project's caps, the one-time cap and the note saying why. */
-export interface SizeCapApproval {
-  actor: string;
-  sizes: { lines: number; files: number };
-  project_cap: SplitLimits;
-  one_time_cap: SplitLimits;
-  note: string;
-}
 
 /** The caps an over-cap approval's refusal names: the size, the caps in force and the proposed one-time cap. */
 export interface OverCapSizes {
@@ -100,7 +60,7 @@ export function overCapApproval<D extends { refuse: string } | { patch: WorkItem
 export async function storedProjectCaps(
   store: OverrideSource & Pick<LearnedSettingsStore, "listLearnedSettings">, base: SettingsBase, ownerName: string, key: string | null, project: string,
 ): Promise<SplitLimits> {
-  const [{ resolveSettings, settingValues }, { learnedFromRows }, { rekeyProjectSettings }] = await Promise.all([import("./settings.js"), import("./learned-settings.js"), import("../shared/project.js")]);
+  const [{ resolveSettings }, { learnedFromRows }, { rekeyProjectSettings }] = await Promise.all([import("./settings.js"), import("./learned-settings.js"), import("../shared/project.js")]);
   const layers = key ? { ...base.layers, projects: rekeyProjectSettings(base.layers.projects, ownerName, key) } : base.layers;
   const r = resolveSettings({ ...base, layers }, await store.listSettingOverrides());
   return sizeCaps([], settingValues(project, r.layers, learnedFromRows(await store.listLearnedSettings())));

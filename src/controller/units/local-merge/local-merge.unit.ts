@@ -3,15 +3,13 @@
 // Moved out of the legacy controller (RFC 0015 M5); the merge and the base push are outbound deliveries (M8), the
 // conflict probe and the red-main check are still inline (unit-purity ratchet).
 
-import { ALERT_DEDUPE_MS } from "../../../core/alarms.js";
-import { modeOf } from "../../../core/settings.js";
+import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js";
+import { modeOf } from "../../../shared/settings-keys.js";
 import { AUTO_ACTOR, autoMergeRefusal, branchFor } from "../../../shared/policy.js";
-import {
-  LOCAL_SOURCE, MERGE_COMMAND, RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase, droppedBack, reconcileOf,
-  reconcileSourceId, restartRefusal, restartReply, restartRunKey, runHint, tierRule,
-} from "../../../core/local-merge.js";
-import { gatePathTouched } from "../../../core/improver.js";
+import { RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, restartRefusal, restartReply, restartRunKey, runHint } from "../../../shared/restart.js"; import { droppedBack, tierRule } from "../../../shared/merge-stats.js"; import { reconcileOf, reconcileSourceId } from "../../../shared/sandbox.js"; import { canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
+import { mergeGatePaths } from "../../../core/merge-gate.js";
 import { lastPrNotes } from "../../../shared/pr-body.js";
+import { sha256Hex } from "../../../shared/hash.js";
 import { type Actor, RECURRING_FAILURE, type Run, type SourceRef, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ExternalIdentity } from "../../../shared/auth-provider.js";
 import { LOCAL_GIT_HOST, basePushOutcome, basePushTarget, gitTarget, type ActionRow } from "../../../outbound/index.js";
@@ -19,7 +17,7 @@ import { AUTO, CONFLICT_PENDING, SYSTEM, awaitingMerge } from "../support.js";
 import { type ControllerReader, type ControllerWrite, newestModeChange } from "../kernel.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { type RedMainOutput, redMainCheck, redMainFixedStep, redMainPassed } from "./red-main.js";
+import { type RedMainOutput, redMainFixedStep } from "./red-main.js"; import { fullSuiteChecked, fullSuiteStep, noteMerge } from "./full-suite.js";
 
 /** The reason of the state change that sends a branch fixed by hand to its fresh review. */
 const HAND_FIXED = "conflict_fixed_by_hand";
@@ -45,6 +43,7 @@ interface AppActor {
 }
 /** Items waiting for a merge looked at per auto-merge step. */
 const AUTO_MERGE_BATCH = 20;
+/** Auto mode's held post's marker prefix; the review key and the refusal's hash follow. */ const AUTO_MERGE_HELD = "<!-- factory:auto-merge-held:";
 /** Why auto mode went back to manual: the alert's error code (design 03-risk, stop conditions). */
 type AutoStop = "red_main" | "failure_alert" | "budget_checkpoint";
 
@@ -227,8 +226,8 @@ export class LocalMergeUnit {
       throw new Error(`the close of ${item.id} after its local merge did not apply; applied again`);
     }
     await this.c.unit("pr-events").closeLinkedTasks(item.id);
-    // Its merge check passed on the tree now at `r.sha`: a red main on a tip it descends from is green again (design 03-risk).
-    await this.c.k.guard("red main", () => redMainPassed(this.c, r.sha, `the merge check of ${item.id}`));
+    // The merge check ran only the tests the change reaches: the full suite runs on main in batches (design 03-risk).
+    await this.c.k.guard("full suite", () => this.noteMerge(item, r.sha));
     this.c.k.d.log.info("local merge", { work_item_id: item.id, merge_sha: r.sha, user_id: by, base_push: push });
     const how = auto ? " in auto mode" : "";
     const body = [
@@ -451,7 +450,8 @@ export class LocalMergeUnit {
    * Auto mode's merge (design 03-risk): each local item waiting for a merge, in a project in auto mode, merges
    * through mergeLocal (actor `system:auto`, the mode change on its state change) when autoMergeRefusal allows it:
    * the change enters the merge queue, so a failing check or a conflict on its merged result moves nothing. One try per
-   * passed review: a refusal is posted once under a key of that review run, and the item stays in merge_pending for a person.
+   * passed review (the queue's reply under its key). A held change is checked again each step, so it enters the queue once
+   * its refusal goes away (auto_merge_max_tier raised, owner 2026-12-05); each refusal is posted once (hashed in the marker).
    * A sync source's item waits as in manual mode, with no post (no forge merge to call). Merge records: one store read per step.
    */
   async autoMergeStep(): Promise<void> {
@@ -466,23 +466,26 @@ export class LocalMergeUnit {
       // Keyed by the review that passed, not the item version: the merge queue's own state changes bump the version.
       const review = await this.c.unit("run-results").latestReview(it.id);
       const key = `auto-merge:${it.id}:${review?.id ?? `v${it.version}`}`;
-      if ((await this.c.k.reader.listItemMessages(it.id)).some((m) => m.marker.endsWith(`:${key} -->`))) continue;
+      const markers = (await this.c.k.reader.listItemMessages(it.id)).map((m) => m.marker);
+      // A held post is not a try: only the queue's own replies under this key end the step's work on the item.
+      if (markers.some((m) => m.endsWith(`:${key} -->`) && !m.startsWith(AUTO_MERGE_HELD))) continue;
       const missing = lastPrNotes(await this.c.k.reader.listRuns(it.id))?.missing ?? [];
       const tier = it.tier ?? 5;
       const record = (merges ??= await this.c.k.reader.listMergeEvaluations(null)).filter((m) => m.tier === tier);
       const refusal = autoMergeRefusal({
         tier, max_tier: this.c.k.live.values().auto_merge_max_tier, incomplete: missing.length > 0,
-        gate_path: gatePathTouched([...it.allowed_paths, ...(it.pr_files ?? [])]), local: true,
+        gate_paths: mergeGatePaths(it), local: true,
         rule: tierRule(tier, record), dropped_back: droppedBack(record),
       });
       if (refusal === null) {
         await this.c.k.guard("auto merge", async () => void (await this.mergeLocal(it.id, AUTO_MERGE, key, { mode_change: auto.seq })));
         continue;
       }
+      const held = `${AUTO_MERGE_HELD}${key}:${sha256Hex(refusal, 12)} -->`;
+      if (markers.includes(held)) continue;
       this.c.k.d.log.info("auto merge held", { work_item_id: it.id, reason: refusal });
       await this.c.unit("outbox").post(it, it.source,
-        `Auto mode does not merge this change: ${refusal}. A person merges it: \`factory merge ${it.id}\` (approver role).`,
-        `<!-- factory:auto-merge-held:${key} -->`);
+        `Auto mode does not merge this change: ${refusal}. A person merges it: \`factory merge ${it.id}\` (approver role).`, held);
     }
   }
 
@@ -498,10 +501,14 @@ export class LocalMergeUnit {
     return (await newestModeChange(this.c.k.reader, level))?.seq ?? null;
   }
 
-  /** Red main after an automatic merge (design 03-risk): the checks on the new base tip, and the revert (red-main.ts). */
-  redMainCheck(it: WorkItem): Promise<void> {
-    return redMainCheck(this.c, it);
-  }
+  /** The batched full suite on the base tip when due (design 03-risk, full-suite.ts): a poll step that queues its run. */
+  fullSuiteStep(): Promise<void> { return fullSuiteStep(this.c); }
+
+  /** A finished full-suite run (full-suite.ts): its result applied once, then acknowledged. */
+  fullSuiteChecked(run: Run): Promise<void> { return fullSuiteChecked(this.c, run); }
+
+  /** A merge landed at `sha` (full-suite.ts): it joins the untested merges. */
+  noteMerge(it: Pick<WorkItem, "id" | "project">, sha: string): Promise<void> { return noteMerge(this.c, it, sha); }
 
   /** A red main whose fix item closed as already done resolves (design 03-risk, red-main.ts): a poll step. */
   redMainFixedStep(): Promise<void> {
@@ -588,5 +595,5 @@ declare module "../../router/unit.js" {
 export default controllerUnit({
   name: "local-merge",
   create: (c: Ctx) => new LocalMergeUnit(c),
-  steps: [{ name: "red main fixed", every: "poll", order: 72, run: (u) => u.redMainFixedStep() }],
+  steps: [{ name: "red main fixed", every: "poll", order: 72, run: (u) => u.redMainFixedStep() }, { name: "full suite", every: "poll", order: 73, run: (u) => u.fullSuiteStep() }],
 });

@@ -7,7 +7,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { IMPROVER, MAX_NEW_ITEMS, PUSHBACK, SYSTEM_ITEM, enqueueImprove, fileReport, issueMarker, manualWindow, patternKey, systemSource } from "../src/core/improver.js";
 import { Worker } from "../src/worker/index.js";
 import type { FailureGroup, ImproveDraft, ImproveReport, ImproveWindow, RunId, SourceRef, Timestamp, UserId, WorkItem, WorkerId, WorkItemId } from "../src/shared/types.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { AuthProvider } from "../src/shared/auth-provider.js";
 import type { EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

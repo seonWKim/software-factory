@@ -1,4 +1,4 @@
-import type { FactoryConfig } from "./config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import { StoreLease, listenerLeaseOps } from "./lease.js";
 import { errorText, type LogFields, type Logger } from "./log.js";
 import { retryDelayMs } from "../shared/policy.js";

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { topicTables } from "../src/bus/index.js";
-import { NOT_OWNER, NOT_OWNER_REPLY, OwnerAuth, authorizeOwner } from "../src/core/authorize.js";
+import { OwnerAuth, authorizeOwner } from "../src/core/authorize.js"; import { NOT_OWNER, NOT_OWNER_REPLY } from "../src/shared/owner-refusal.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import type { UserId, WorkItem } from "../src/shared/types.js";
 import { startIdentity } from "../src/identity/index.js";

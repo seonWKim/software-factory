@@ -1,5 +1,6 @@
 import { sha256Hex } from "../../shared/hash.js";
-import { type DependencyLink, type DependencySource, dependsOnLines, localItemOf } from "../../core/coordination.js";
+import { localItemOf } from "../../core/coordination.js"; import { dependsOnLines } from "../../shared/stores/coordination.js"; import { type DependencySource } from "../../shared/stores/coordination.js";
+import { type DependencyLink } from "../../shared/stores/coordination.js";
 import type { WorkStatus } from "../../shared/work-status.js";
 import type { DependencyState, SourceRef } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";

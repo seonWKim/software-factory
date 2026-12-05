@@ -94,6 +94,7 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "controller_automation_pending_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_goal_screenshots")).toBe(true);
+    expect(await tableExists(d, "controller_computer_goal_steps")).toBe(true);
   });
 
   it("--waive-wait runs a contract 10 days after the migrations it follows and prints each waived wait; without it the same run refuses", async () => {

@@ -16,7 +16,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSlackPollSource, FakeSource, FakeStreamSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, mallory, recordingLog, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
 import { newStore, w1, PROJECT_KEY } from "./helpers/store.js";
-import { COMMAND_TABLE } from "../src/core/command-table.js";
+import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import { edgeRefusal } from "../src/impl/source/slack-commands.js";
 
 /** Slack identities: FakeAuth allows subject "1" only, whatever the provider. */

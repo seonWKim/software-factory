@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandFooter, phaseLabel } from "../src/core/commands.js";
+import { commandFooter, phaseLabel } from "../src/shared/commands.js";
 import { interpret, interpretReply, openItems } from "../src/core/interpret.js";
 import { type SourceEvent, parseTaskOfferMarker, taskOfferMarker } from "../src/shared/source-adapter.js";
 import { withMessageStyle } from "../src/core/message-style.js";

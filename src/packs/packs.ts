@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import type { Prompts } from "../core/config.js";
+import type { Prompts } from "../shared/config-types.js";
 import type { Capability } from "../interfaces/capability-search.js";
 import { skillCapability } from "../impl/capability/bm25-capability-search.js";
 import { findDescriptorFiles } from "../state/index.js";

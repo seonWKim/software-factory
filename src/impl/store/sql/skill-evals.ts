@@ -6,7 +6,7 @@
 import type {
   SkillEvalCase, SkillEvalLabel, SkillEvalLabelVerdict, SkillEvalSplit, SkillEvalReplay, SkillEvalRun, SkillEvalRunFigures, SkillEvalRunStart, SkillEvalRunStatus, SkillEvalStore, SkillEvalSuite, SkillVersion,
   SkillVersionGate, SkillVersionGateFinish, SkillVersionGateState, SkillVersionGateTake,
-} from "../../../interfaces/skill-eval-store.js";
+} from "../../../shared/stores/skill-evals.js";
 import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { SqlScheduleStore } from "./schedules.js";

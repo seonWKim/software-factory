@@ -49,7 +49,7 @@ import type { SkillStarter } from "../core/skill-eval-starter.js";
 import type { UserId } from "../shared/types.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { SkillEvalLabel, SkillEvalReplay, SkillVersionGate } from "../interfaces/skill-eval-store.js";
+import type { SkillEvalLabel, SkillEvalReplay, SkillVersionGate } from "../shared/stores/skill-evals.js";
 import type { EvalSourceSwitch, liveEvalSource } from "../runtime/live-eval-source.js";
 import type { Authored, SkillEvalAuthoring, TriedCase } from "../runtime/skill-evals/authoring.js";
 import { type ApiResult, apiError } from "./api.js";

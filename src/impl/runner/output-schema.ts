@@ -1,5 +1,5 @@
 // The check of a final answer against a run's output_schema, for runners that get the answer as plain text
-// (openai-compatible). It knows the keywords the factory's own schemas use (src/core/outputs.ts, the canary):
+// (openai-compatible). It knows the keywords the factory's own schemas use (src/shared/outputs.ts, the canary):
 // type, properties, required, additionalProperties, items, enum, const, minItems, maxItems, minLength,
 // maxLength, minimum, maximum and pattern; title, description, default and examples are annotations. Any other
 // keyword makes the schema unsupported: unsupportedKeyword names it before the run starts, so a schema never

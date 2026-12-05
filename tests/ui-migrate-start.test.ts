@@ -11,7 +11,7 @@ import { type Loaded, loadConfig } from "../src/load-config.js";
 import { buildUiParts } from "../src/compose.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { LogFields, Logger } from "../src/core/log.js";
-import type { CliIdentity } from "../src/core/local-cli.js";
+import type { CliIdentity } from "../src/shared/cli-identity.js";
 import type { ProjectRef } from "../src/shared/project.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

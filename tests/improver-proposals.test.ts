@@ -2,17 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dailyImproveKey, patternKey, systemSource } from "../src/core/improver.js";
-import {
-  IMPROVER_DEFAULTS, PROPOSAL_CAP, PROPOSAL_FILE, type GoldenEvidence, type ProposeDeps, applyEdits, fileProposals, improverConfig, proposalMarker,
-  proposeChanges, proposesIn,
-} from "../src/core/proposals.js";
+import { IMPROVER_DEFAULTS, PROPOSAL_CAP, PROPOSAL_FILE, type ProposeDeps, applyEdits, fileProposals, improverConfig, proposalMarker, proposeChanges, proposesIn } from "../src/core/proposals.js";
+import { type GoldenEvidence } from "../src/shared/stores/proposals.js";
 import type { FailureGroup, ImproveReport, RunId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { checkConfigKeys } from "../src/config-keys.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { IssueInput } from "../src/shared/source-adapter.js";

@@ -2,8 +2,8 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, parseChatCommand } from "../src/core/command-table.js";
-import { type CommandPhase, THREAD_BARE_COMMANDS, chatForm, chatHelpReply, commandState, parseComment, parseLink, withSlash } from "../src/core/commands.js";
+import { COMMAND_TABLE, parseChatCommand } from "../src/shared/command-table.js";
+import { type CommandPhase } from "../src/core/commands.js"; import { THREAD_BARE_COMMANDS, chatForm, chatHelpReply, commandState, parseComment, parseLink, withSlash } from "../src/shared/commands.js";
 
 describe("parseChatCommand", () => {
   it("reads a form's words in any case, with an optional `/` unless the form shows one", () => {

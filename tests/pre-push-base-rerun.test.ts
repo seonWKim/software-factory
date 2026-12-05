@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failingTestFiles, withTestFiles } from "../src/core/checks.js";
+import { failingTestFiles, withTestFiles } from "../src/shared/checks.js";
 
 describe("the base rerun's command", () => {
   it("takes the failing test files from vitest's FAIL lines, each once, in order", () => {

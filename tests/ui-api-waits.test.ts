@@ -7,7 +7,7 @@ import type { Timestamp, UserId, WorkItem, WorkItemId } from "../src/shared/type
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { ALERT_DEDUPE_MS } from "../src/core/alarms.js";
+import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { UNKNOWN_FAILURE } from "../src/ui/why.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiDeps } from "../src/ui/server.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { CONTEXT_QUEUED_PATH, REVISE_APPLIED, REVISE_QUEUED, pendingRevises } from "../src/controller/units/commands/queued-revise.js";
-import { AT_TRIAGE, addedContext } from "../src/core/attachments.js";
+import { AT_TRIAGE, addedContext } from "../src/shared/stores/attachments.js";
 import { Worker } from "../src/worker/index.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

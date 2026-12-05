@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import { parseTriage } from "../src/core/outputs.js";
-import { renderSpec } from "../src/core/spec-comment.js";
-import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinStrings, pinTests, quotedStrings, removedPins } from "../src/core/triage-pins.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import { parseTriage } from "../src/shared/outputs.js";
+import { renderSpec } from "../src/shared/spec-comment.js";
+import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinStrings, pinTests, quotedStrings, removedPins } from "../src/worker/triage-pins.js";
 import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";

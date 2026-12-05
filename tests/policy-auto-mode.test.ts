@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { autoApproveRefusal, autoMergeRefusal } from "../src/shared/policy.js";
 import { GATE_PATHS, gatePathTouched } from "../src/core/improver.js";
 import { PROTECTED_PATHS, protectedCategory } from "../src/core/standing.js";
-import { DROP_BACK_BAD, DROP_BACK_SAMPLE, TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE } from "../src/core/stats.js";
+import { DROP_BACK_BAD, DROP_BACK_SAMPLE, TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE } from "../src/shared/merge-stats.js";
 
 describe("auto mode rules (design 03-risk)", () => {
   const free = { default: "yes", owner_only: false };
@@ -21,18 +21,18 @@ describe("auto mode rules (design 03-risk)", () => {
   });
 
   it("merges only a complete local change below tier 4, off the gate list, at or under the setting's tier", () => {
-    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_path: null, local: true, rule: "met" as const, dropped_back: false };
+    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_paths: [] as string[], local: true, rule: "met" as const, dropped_back: false };
     expect(autoMergeRefusal(ok)).toBeNull();
     expect(autoMergeRefusal({ ...ok, local: false })).toContain("local");
     expect(autoMergeRefusal({ ...ok, tier: 4, max_tier: 9 })).toContain("tier 4");
-    expect(autoMergeRefusal({ ...ok, gate_path: "src/shared/policy.ts" })).toContain("gate list");
+    expect(autoMergeRefusal({ ...ok, gate_paths: ["src/shared/policy.ts", "prompts/x.md"] })).toBe("it touches the gate list (`src/shared/policy.ts`, `prompts/x.md`)");
     expect(autoMergeRefusal({ ...ok, incomplete: true })).toContain("incomplete");
     expect(autoMergeRefusal({ ...ok, max_tier: 1 })).toContain("auto_merge_max_tier (1)");
     expect(autoMergeRefusal({ ...ok, max_tier: 0 })).toContain("auto_merge_max_tier (0)");
   });
 
   it("under the setting, refuses a tier whose rule fails or that dropped back, naming the tier and the rule", () => {
-    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_path: null, local: true, rule: "met" as const, dropped_back: false };
+    const ok = { tier: 2 as const, max_tier: 3, incomplete: false, gate_paths: [] as string[], local: true, rule: "met" as const, dropped_back: false };
     expect(autoMergeRefusal({ ...ok, rule: "not_met" })).toBe(
       "tier 2 does not meet the auto-merge rule: it has more than 1 reverted or fixed-forward merge, or a critical verdict, in its last 50",
     );
@@ -47,7 +47,7 @@ describe("auto mode rules (design 03-risk)", () => {
   });
 
   it("the gate list is one list: the merge check's paths, every standing-rule protected path, the identity and tool folders", () => {
-    expect(GATE_PATHS).toEqual(expect.arrayContaining([...Object.values(PROTECTED_PATHS).flat(), "src/identity/", "src/core/tools/"]));
+    expect(GATE_PATHS).toEqual(expect.arrayContaining([...Object.values(PROTECTED_PATHS).flat(), "src/identity/", "src/worker/tools/", "src/shared/tools/"]));
     expect(new Set(GATE_PATHS).size).toBe(GATE_PATHS.length);
   });
 
@@ -68,7 +68,7 @@ describe("auto mode rules (design 03-risk)", () => {
   it("an allowed path or changed file touches the gate list when it is on it, under it, or a folder holding it", () => {
     expect(gatePathTouched(["docs/x.md", "src/shared/policy.ts"])).toBe("src/shared/policy.ts");
     expect(gatePathTouched(["src/impl/auth/link-code.ts"])).toBe("src/impl/auth/link-code.ts");
-    expect(gatePathTouched(["src/core/tools/"])).toBe("src/core/tools/");
+    expect(gatePathTouched(["src/worker/tools/"])).toBe("src/worker/tools/");
     expect(gatePathTouched(["src/"])).toBe("src/");
     expect(gatePathTouched(["./prompts/triage.md"])).toBe("./prompts/triage.md");
     expect(gatePathTouched(["tests/architecture/known-violations/unit-purity.json"])).toBe("tests/architecture/known-violations/unit-purity.json");

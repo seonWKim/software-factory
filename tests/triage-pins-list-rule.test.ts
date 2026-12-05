@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinTests } from "../src/core/triage-pins.js";
+import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinTests } from "../src/worker/triage-pins.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 import { baseCheckout, gitIn, pinned } from "./helpers/triage-pins-fixture.js";
 

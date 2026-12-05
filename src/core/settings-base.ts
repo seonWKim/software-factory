@@ -1,7 +1,7 @@
 // settingsBase: what the config file says about each settable key. Kernel code (RFC 0023 §3), so the settings
 // command and Slack's settings reads get it without importing the composition root.
 
-import { type GlobalSettableKey, SETTABLE_KEYS, type SettingsBase, isProjectSettableKey } from "./settings.js";
+import { type GlobalSettableKey, type SettingsBase, isProjectSettableKey } from "./settings.js"; import { SETTABLE_KEYS } from "../shared/settings-keys.js";
 
 /**
  * What factory.config.json says about each settable key, before any override (design 2026-11-03): the global keys

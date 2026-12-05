@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CALENDAR_SYNC_MS, syncCalendars } from "../../src/calendar/index.js";
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_HTTP_TIMEOUT_MS, GOOGLE_REFRESH_TOKEN, timedFetch } from "../../src/calendar/plugins/google-calendar/google-calendar.plugin.js";
 import { GoogleCalendarSource } from "../../src/calendar/plugins/google-calendar/google-calendar-source.js";
-import type { NewTask } from "../../src/core/tasks.js";
+import type { NewTask } from "../../src/shared/stores/tasks.js";
 import type { UserId } from "../../src/shared/types.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import { FakeAuth } from "../helpers/fakes/runner.js";

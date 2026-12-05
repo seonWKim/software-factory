@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingToolchain, toolchainMissing } from "../src/core/checks.js";
+import { missingToolchain, toolchainMissing } from "../src/shared/checks.js";
 
 // The tool a missing-toolchain line is about comes from the pattern that matched it (design 03-risk), never from a
 // word elsewhere on the line.

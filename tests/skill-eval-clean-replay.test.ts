@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { UserId } from "../src/shared/types.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src/shared/sandbox.js";
 import { frontMatterTools } from "../src/runtime/capabilities/capabilities.js";
 import { type SkillJudgeFn, runSkillEval, skillEvalReplay } from "../src/runtime/index.js";

@@ -4,11 +4,13 @@ import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
+import { DesktopRunProgress } from "./chat-computer-run.js";
 import { OutcomeText } from "./command-box.js";
 
 // The writes a chat turn held for the owner's Confirm (design 09-dashboard-chat): chat.send's held, drawn under the
 // reply as Cancel and Confirm. Each answers through chat.held: Confirm stores the held write's confirm (the controller
-// runs it on its next poll), Cancel marks it refused and nothing runs. The held write's id is never shown.
+// runs it on its next poll), Cancel marks it refused and nothing runs. The held write's id is never shown. A confirmed
+// desktop goal (computer_goal) then shows its run's progress live under the box (chat-computer-run.tsx).
 
 /** A held write under a reply: its id (data only), the chat tool that held it and, once answered, how. */
 export interface HeldWrite { id: string; tool: string; state?: "confirmed" | "cancelled" | "answered" }
@@ -58,7 +60,10 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
     <li className="min-w-0 space-y-2 rounded-control border border-border-strong p-3">
       <p className="text-sm text-text-1 text-pretty">{t(WHAT[h.tool] ?? "chat.held.write")}</p>
       {h.state ? (
-        <OutcomeText outcome={{ tone: "status", text: t(DONE[h.state]) }} />
+        <>
+          <OutcomeText outcome={{ tone: "status", text: t(DONE[h.state]) }} />
+          {h.tool === "computer_goal" && h.state !== "cancelled" && <DesktopRunProgress held_id={h.id} />}
+        </>
       ) : (
         <>
           <ButtonRow>

@@ -11,7 +11,7 @@ import { COORDINATOR_LEASE, CYCLE_MS, Coordinator, type CoordinatorAgent, mergeR
 import { CoordinatorStore } from "../src/coordinator/store.js";
 import { StoreLease, syncLeaseOps } from "../src/core/lease.js";
 import { SETTABLE_DEFAULTS } from "../src/core/settings.js";
-import { awaitingMerge } from "../src/core/request-transition.js";
+import { awaitingMerge } from "../src/shared/phase.js";
 import type { Tier, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
