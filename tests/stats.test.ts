@@ -382,6 +382,16 @@ describe("factory stats: per-tier merge record and rule (design 06-measurement)"
     return r.item;
   }
 
+  it("counts a merge with a reverted row or a fixed_forward row in reverted_or_fixed", async () => {
+    const { store } = await newStore(new FakeClock("2026-10-01T00:00:00.000Z"));
+    const reverted = await merge(store, 300, 2);
+    const fixed = await merge(store, 301, 2);
+    await merge(store, 302, 2);
+    await store.transition({ id: reverted.id, expected_version: reverted.version, patch: {}, actor: system, reason: "reverted", detail: { reverting_commit: "r1" } });
+    await store.transition({ id: fixed.id, expected_version: fixed.version, patch: {}, actor: system, reason: "fixed_forward", detail: { fix_work_item_id: "wi_f1" } });
+    expect((await collectTierMerges(store)).find((r) => r.tier === 2)).toMatchObject({ merged: 3, reverted_or_fixed: 2 });
+  });
+
   it("factory stats shows the record in text and --json, from the store, counting only the last 30 days as merged", async () => {
     const clock = new FakeClock("2026-10-01T00:00:00.000Z");
     const { store } = await newStore(clock);
