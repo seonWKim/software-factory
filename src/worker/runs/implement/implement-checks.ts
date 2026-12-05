@@ -70,14 +70,17 @@ export async function alreadyDoneChecks(w: Worker, run: Run, item: WorkItem, han
   } as RunFailure["extra"]);
 }
 
+/** The base rerun's result: a file missing on the base fails the round without being named, so only `passed` reads as passing. */
+type BaseRerun = { files: string[]; passed: boolean; failing: ReadonlySet<string> };
+
 /**
  * The base rerun (design §4, decided 2026-11-07): the test files `failed` names run again with the same
  * command and env, on a temporary detached worktree of `baseSha` inside the run folder (BASE_CHECKOUT_DIR),
- * removed afterwards. Returns the files it ran and those of them the base output names as failing (none when the
- * base round passes); null when the output names no test file (no base run) or when the base run cannot start
- * (logged): those stay `checks_failed`.
+ * removed afterwards. Returns the files it ran, whether the base round passed, and the files the base output names as
+ * failing; null when the output names no test file (no base run) or when the base run cannot start (logged): those stay
+ * `checks_failed`.
  */
-async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: AbortSignal, baseSha: string, failed: CheckResult): Promise<{ files: string[]; failing: ReadonlySet<string> } | null> {
+async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: AbortSignal, baseSha: string, failed: CheckResult): Promise<BaseRerun | null> {
   const files = failingTestFiles(failed.tail);
   if (files.length === 0) return null;
   const cannotStart = (why: string) => {
@@ -93,10 +96,10 @@ async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: A
   }
   try {
     const round = await w.runCheckList(run, handle, signal, { commands: [withTestFiles(w.checkTools.ranEntry(failed), files)], cwd: BASE_CHECKOUT_DIR });
-    if (!round.failed) return { files, failing: new Set() };
+    if (!round.failed) return { files, passed: true, failing: new Set() };
     const missing = round.failed.how.startsWith("could not run") ? round.failed.how : toolchainMissing(round.failed.tail);
     if (missing) return cannotStart(missing);
-    return { files, failing: new Set(failingTestFiles(round.failed.tail)) };
+    return { files, passed: false, failing: new Set(failingTestFiles(round.failed.tail)) };
   } finally {
     await removeBaseCheckout(w, handle);
   }
@@ -204,14 +207,14 @@ const GRANT_ACTOR = { kind: "system", id: "system:auto-grant" } as const;
 
 /**
  * The in-run grant (design 04-pre-push-gates, 2026-12-05): when auto_grant_test_paths is on for the project, every
- * failing test file outside allowed_paths (`outside`) ran on the base and passed there (`base`), they are all test
+ * failing test file outside allowed_paths (`outside`) ran on the base and the base round passed (`base`; a file missing there fails it), they are all test
  * paths (test_globs, off the gate list), the fix step asked for nothing else (a source file still asks the owner) and
  * the item had no automatic grant yet (MAX_AUTO_GRANTS, shared with the controller's needs-human grant), the item's
  * allowed_paths widen in the store: one `paths_auto_granted` state change with `auto_grant`, the run id and the added
  * paths, and one comment naming each file. Returns the item as stored after it; null: no grant, the run asks as before.
  */
-async function inRunGrant(w: Worker, run: Run, item: WorkItem, outside: readonly string[], asked: readonly string[], base: { files: readonly string[]; failing: ReadonlySet<string> }): Promise<WorkItem | null> {
-  if (outside.length === 0 || !outside.every((f) => base.files.includes(f) && !base.failing.has(f))) return null;
+async function inRunGrant(w: Worker, run: Run, item: WorkItem, outside: readonly string[], asked: readonly string[], base: BaseRerun): Promise<WorkItem | null> {
+  if (outside.length === 0 || !base.passed || !outside.every((f) => base.files.includes(f))) return null;
   if (asked.some((p) => !isCovered(p.trim(), item.allowed_paths) && !outside.includes(p.trim()))) return null;
   const r = w.live.resolved();
   if ((r.projects[item.project]?.auto_grant_test_paths ?? r.global.auto_grant_test_paths).value !== true || !w.live.testPathsOnly(outside)) return null;
