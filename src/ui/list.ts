@@ -1,7 +1,7 @@
 // The ranked item list (design §9): every listed item with its level and what the filters read, for the JSON
 // API (src/ui/api.ts): the items list and its facet counts read the same rows in the same order. Reads only.
 
-import { type ConflictCounts, conflictCounts } from "../core/resolve.js";
+import { type ConflictCounts, conflictCounts } from "../shared/resolve.js";
 import { prNumber } from "../shared/change-ref.js";
 import { UNKNOWN_PROJECT_LABEL } from "../core/project.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";

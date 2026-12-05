@@ -15,7 +15,7 @@
 import { phaseOf } from "../core/phase.js";
 import type { SplitLimits } from "../core/split.js";
 import { readProjectLabel } from "../core/project-labels.js";
-import { conflictCounts } from "../core/resolve.js";
+import { conflictCounts } from "../shared/resolve.js";
 import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import { itemAlarms, openAlarms } from "./alarms.js";
 import { actorGrant, itemCommands, itemProposals, itemReplies, mergeReadiness, needsYouCommands, projectCaps, readSession, waitingSpec } from "./commands.js";

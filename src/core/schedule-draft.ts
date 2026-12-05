@@ -7,7 +7,7 @@
 
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
-import { fence } from "./resolve.js";
+import { fence } from "../shared/resolve.js";
 import { notesFolder } from "./schedule-grants.js";
 import { CADENCE_KINDS, type CadenceKind, cadenceProblem } from "./schedule-cadence.js";
 import {

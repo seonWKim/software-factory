@@ -1,4 +1,4 @@
-import { fence } from "./resolve.js";
+import { fence } from "../shared/resolve.js";
 import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 
 /**

@@ -17,7 +17,7 @@ import {
 } from "./commands.js";
 import { LOCAL_SOURCE } from "./local-merge.js";
 import { effectiveTier, isCovered, runKey } from "../shared/policy.js";
-import { MERGE_CONFLICT_PENDING } from "./resolve.js";
+import { MERGE_CONFLICT_PENDING } from "../shared/resolve.js";
 import { SCHEDULE_CHECKPOINT, SCHEDULE_CHECKPOINT_APPROVED } from "./schedule.js";
 import { PHASES_OPEN, SPLIT_FILING } from "./split.js";
 import { SPEC_DECISIONS, specChanged, specDecisionDetail, specKind } from "./standing.js";

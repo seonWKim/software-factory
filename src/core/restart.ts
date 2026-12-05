@@ -5,7 +5,7 @@
 
 import { commandText, exitText } from "./checks.js";
 import { refusalText } from "./commands.js";
-import { fence } from "./resolve.js";
+import { fence } from "../shared/resolve.js";
 import type { Run, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 

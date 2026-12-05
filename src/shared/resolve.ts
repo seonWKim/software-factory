@@ -1,5 +1,5 @@
-import { parseAutoResolveKey, scopeViolations } from "../shared/policy.js";
-import type { Run, StateChange, WorkItem } from "../shared/types.js";
+import { parseAutoResolveKey, scopeViolations } from "./policy.js";
+import type { Run, StateChange, WorkItem } from "./types.js";
 
 // Pure parts of the resolve run (design §5 Merge conflict): conflict hunks, the prompt, the scope gate.
 

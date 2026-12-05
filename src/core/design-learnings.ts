@@ -7,7 +7,7 @@
 // waits for the entity proposals mechanism. The file is append-only: a line is never edited; a later `supersedes`
 // line takes one out of the agents' read (recentActive).
 
-import { fence } from "./resolve.js";
+import { fence } from "../shared/resolve.js";
 import type { ReviewFinding } from "./outputs.js";
 import type { Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";

@@ -10,7 +10,7 @@ export { BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckR
 export { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, SPEC_CONFLICT, findingLine, parseImplement, parseReview, removedPins, sizeCaps } from "../../../core/outputs.js";
 export { CHECKS_ENV, CHECKS_ENV_LIMIT, PREFLIGHT_FAILED, branchFor, isCovered, wipBranchFor } from "../../../shared/policy.js";
 export { mergeAppendedConflicts } from "../../mechanical.js";
-export { type ConflictFile, renderResolvePrompt } from "../../../core/resolve.js";
+export { type ConflictFile, renderResolvePrompt } from "../../../shared/resolve.js";
 export { errorText } from "../../../core/log.js";
 export type { Run, RunResume, WipRef, WorkItem } from "../../../shared/types.js";
 export type { AgentRunSpec, GateHooks, PackRefusal, StopSelection } from "../../../interfaces/agent-runner.js";

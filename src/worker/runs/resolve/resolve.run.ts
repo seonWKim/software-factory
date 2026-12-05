@@ -3,7 +3,7 @@ import { type CheckResult, checkCommands, checkedLines, commandText, failingTest
 import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, parseImplement } from "../../../core/outputs.js";
 import { branchFor, isCovered, parseAutoResolveKey } from "../../../shared/policy.js";
 import { mergeAppendedConflicts } from "../../mechanical.js";
-import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../../../core/resolve.js";
+import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../../../shared/resolve.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
 import { type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
 import type { ToolCallContext } from "../../../shared/tool-broker.js";

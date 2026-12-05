@@ -80,7 +80,7 @@ force.
   - Log (`component-imports-legacy`), 2026-12-05: `core/types` 299 → 267; `is-record`, `change-ref`,
     `output-summary`, `pr-body`, `model-choice`, `mechanical` 267 → 243; contracts `sandbox`, `tool-broker`,
     `egress-scanner`, `keep-awake`, `llm-provider`, `secret-store` 243 → 227; `budget`, `config-text`,
-    `migration-stamps`, `updater` 227 → 223; `policy` (forge marker kept in `core/forge-rate-limit.ts`) 223 → 205.
+    `migration-stamps`, `updater` 227 → 223; `policy` (forge marker kept in `core/forge-rate-limit.ts`) 223 → 204; `resolve` 204 → 200.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
