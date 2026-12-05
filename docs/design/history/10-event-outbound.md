@@ -1,5 +1,8 @@
 ## History
 
+- **Where outbound runs** (changed 2026-12-05, owner goal "runs on the bus"). Before: the controller role built
+  outbound's bus, `Outbound`, its aggregator consumer and its ticks (`consume`, `outbound-flush`, relay), so outbound
+  stopped and started with the decisions.
 - **Outbound wait time and Slack refusals** (decision changed 2026-11-10, issue #483). Before: a failed batch always
   retried on its backoff and ignored the error's `wait_until`; a Slack error had only a method and a code, so a 429
   was `rate_limited` with its `Retry-After` unread, and `channel_not_found` and `not_in_channel` had no status and
