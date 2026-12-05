@@ -39,8 +39,8 @@ export function probeInEffect(probeAt: string | undefined, answeredAt: string | 
  * The claim pauses at `now`, from the CLAIM_PAUSES rows (name → resume_at): null while a usage or rate limit, a model
  * stall or a dead network pauses every claim, for every item, on every replica (a probe pause holds until a probe
  * passes, not until a time). Else which kinds may start: no implement-type kind while the forge refuses the
- * credentials or a push_access or pr_api preflight check failed; no implement-type or review kind during a GitHub
- * rate limit (they call GitHub on their way); triage and resolve still claim.
+ * credentials or a push_access or pr_api preflight check failed; no implement-type or review kind during a forge
+ * rate limit (they call the forge on their way); triage and resolve still claim.
  */
 export function pauseAllows(pauses: ReadonlyMap<string, string>, now: Timestamp): ((kind: RunKind) => boolean) | null {
   const active = (name: ClaimPauseName) => (pauses.get(name) ?? "") > now;
