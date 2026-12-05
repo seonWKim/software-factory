@@ -1,4 +1,4 @@
-import type { WorkItem, WorkItemId } from "./types.js";
+import type { Run, WorkItem, WorkItemId } from "./types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "./local-merge.js";
 import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, settleHeldSkillVersion, helpReply, itemCommandState, latestSpec, overCap, overCapApproval, refusalText } from "./commands.js";
@@ -73,6 +73,16 @@ export async function resolveItem(store: Pick<FactoryStore, "findWorkItemIds" | 
   const ids = /[0-9a-f]/.test(rest) ? await store.findWorkItemIds(`wi_${rest}`) : [];
   const item = ids.length === 1 ? await store.getWorkItem(ids[0]!) : null;
   return item ?? { code: 1, lines: ids.length > 1 ? [`${token} names ${ids.length} work items; give more of its ID:`, ...ids.map((id) => `  ${id}\t${shortItemId(id)}`)] : [`no work item ${token}`] };
+}
+
+/**
+ * What a note stored now reaches (`task note` and a source comment's `/note`): a running implement or review run read
+ * its "Notes from the approver" when it started, so the sentence names it and says the note reaches the next run;
+ * null when no such run is running.
+ */
+export function noteNextRunLine(runs: readonly Pick<Run, "id" | "kind" | "status">[]): string | null {
+  const run = runs.find((r) => r.status === "running" && (r.kind === "implement" || r.kind === "review"));
+  return run ? `noted; the running ${run.kind} run (${run.id}) will not see it, it reaches the next run. To act on it now, use \`/revise <feedback>\`.` : null;
 }
 
 /** The most items, and the most open tasks, `task list` reads. */ export const TASK_LIST_LIMIT = 200;
@@ -213,7 +223,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       if ("lines" in item) return item;
       const name = a.command === MERGE_COMMAND ? `${cli} merge` : `/${a.command}`;
       // The controller's phase check, before any write: the same refusal it would post (issues #528, #523).
-      const runs = a.command === "approve" ? await d.store.listRuns(item.id) : [], capped = a.command === "approve" && d.caps ? overCapApproval(overCap(item, runs, await d.store.listStateChanges(item.id), latestSpec(runs), await d.caps(item.project)), { kind: "user", id: user }, a.text, null) : null; // over the caps: the controller's own refusal (design 04-split-specs)
+      const runs = a.command === "approve" || a.command === "note" ? await d.store.listRuns(item.id) : [], capped = a.command === "approve" && d.caps ? overCapApproval(overCap(item, runs, await d.store.listStateChanges(item.id), latestSpec(runs), await d.caps(item.project)), { kind: "user", id: user }, a.text, null) : null; // over the caps: the controller's own refusal (design 04-split-specs)
       const refused = a.command === "approve" ? approveRefusal(item) ?? capped?.refuse ?? null : a.command === "verdict" ? verdictRefusal(item) : a.command === "note" && item.stage === "CLOSED" ? CLOSED_REFUSAL : null;
       // A late `/approve` names the approval that came first (who, when, from which source), not a bare refusal.
       if (refused !== null) return fail(refusalText(name, a.command === "approve" ? approvedRefusal(refused, await d.store.listStateChanges(item.id)) : refused));
@@ -228,7 +238,8 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       const mirror = a.command !== "verdict" && a.command !== MERGE_COMMAND && item.source.type !== "local" && item.source.type !== d.origin;
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: a.command, args, ...(mirror ? { mirror } : {}), write_origin: "human_command" });
       const decisions = "answers" in d.answers.detail(ans.answers) ? ans.answers.map((x, i) => `${i + 1}. ${x.question} → ${x.answer === null ? "(no answer and no default)" : `${x.answer} (${x.accepted_default ? "default taken" : "your answer"})`}`) : [];
-      return { code: 0, lines: [`stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``, ...decisions] };
+      const nextRun = a.command === "note" ? noteNextRunLine(runs) : null;
+      return { code: 0, lines: [`stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``, ...(nextRun === null ? [] : [nextRun]), ...decisions] };
     }
     case "confirm": {
       const rows = await d.store.listCommandProposals(a.proposal);

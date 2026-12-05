@@ -6,7 +6,7 @@ import { helpReply, parseComment } from "../src/core/commands.js";
 import { OWNER_NOTE } from "../src/controller/units/commands/note.js";
 import { parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
 import { parseReview } from "../src/core/outputs.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkerId } from "../src/core/types.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
 import { threadRows } from "../src/ui/thread.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
@@ -195,5 +195,47 @@ describe("/note on an item", () => {
     // Read again (a restart), it stores nothing more.
     await h.controller.tickCommands();
     expect(await h.notes(it)).toHaveLength(1);
+  });
+});
+
+describe("a note while a run is running says it reaches the next run", () => {
+  const nextRun = (kind: string, id: string) => `noted; the running ${kind} run (${id}) will not see it, it reaches the next run. To act on it now, use \`/revise <feedback>\`.`;
+  /** An approved item whose implement run a worker has claimed, so it is running. */
+  async function running() {
+    const h = await harness();
+    const it = await h.approved();
+    const run = (await h.store.claimRun({ worker_id: "w-note" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    expect(run).toMatchObject({ work_item_id: it.id, kind: "implement", status: "running" });
+    return { h, it, run };
+  }
+
+  it("`task note` names the running implement run after the stored line", async () => {
+    const { h, it, run } = await running();
+    const typed = await runLocalCli(h.cli, { action: "command", command: "note", id: it.id, text: REASON });
+    expect(typed.code).toBe(0);
+    expect(typed.lines[0]).toContain("stored `/note`");
+    expect(typed.lines[1]).toBe(nextRun("implement", run.id));
+  });
+
+  it("`task note` with no running run prints only the stored line", async () => {
+    const h = await harness();
+    const it = await h.approved();
+    expect((await h.runs(it, "implement")).some((r) => r.status === "running")).toBe(false);
+    const typed = await runLocalCli(h.cli, { action: "command", command: "note", id: it.id, text: REASON });
+    expect(typed).toEqual({ code: 0, lines: [expect.stringMatching(/^stored `\/note` for .* the controller applies it on its next poll, see `factory task show /)] });
+  });
+
+  it("a source comment's `/note` posts the same line once, and none with no running run", async () => {
+    const quiet = await harness();
+    const idle = await quiet.approved();
+    await quiet.comment(idle, `/note ${REASON}`);
+    expect((await quiet.store.listItemMessages(idle.id)).some((m) => m.body.includes("will not see it"))).toBe(false);
+
+    const { h, it, run } = await running();
+    await h.comment(it, `/note ${REASON}`);
+    expect(await h.notes(it)).toHaveLength(1);
+    await h.controller.tickCommands(); // read again: nothing more
+    const replies = (await h.store.listItemMessages(it.id)).filter((m) => m.body.includes("will not see it"));
+    expect(replies.map((m) => m.body)).toEqual([nextRun("implement", run.id)]);
   });
 });
