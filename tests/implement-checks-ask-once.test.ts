@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/core/config.js";
 import type { WorkItem, WorkerId } from "../src/shared/types.js";
-import { AUTO_GRANT } from "../src/controller/units/run-results/auto-grant.js";
+import { autoGrants } from "../src/controller/units/run-results/auto-grant.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
@@ -73,7 +73,7 @@ const repos = gitTemplate((root) => {
 /** A fix step that changes nothing and stops, asking for `paths`. */
 const asks = (paths: string[]): Partial<AgentRunResult> => ({ output: { needs_human: { reason: `${paths.join(", ")} fails and is outside the allowed paths`, question: "allow it?", paths } } });
 
-/** An item whose implementer changes the label (removing OLD), or on run 2 also updates both tests; the fix step answers `fix`. */
+/** An item whose implementer changes the label (removing OLD); the fix step answers `fix`, and after an in-run grant updates both tests. */
 async function setup(opts: { fix?: () => Partial<AgentRunResult>; max_attempts?: number; grant?: boolean }) {
   const clock = new FakeClock();
   const { store } = await newStore(clock);
@@ -96,12 +96,14 @@ async function setup(opts: { fix?: () => Partial<AgentRunResult>; max_attempts?:
     implement: (s: AgentRunSpec) => {
       if (s.prompt.includes("## Checks failed before push")) {
         fixPrompts.push(s.prompt);
-        return opts.fix?.() ?? done;
+        if (!s.prompt.includes(GRANTED_NOTE)) return opts.fix?.() ?? done;
+        // After the in-run grant (design 04-pre-push-gates, 2026-12-05) the fix step updates both tests.
+        for (const t of [LABEL_TEST, VIEW_TEST]) commitFile(s.sandbox.workdir, t, `expect(label()).toBe("New label (1)");\n`, `follow the label in ${t}`);
+        return done;
       }
       n++;
       const wd = s.sandbox.workdir;
       commitFile(wd, "src/label.txt", `title: New label (${n})\n`, `change the label (${n})`);
-      if (n === 2) for (const t of [LABEL_TEST, VIEW_TEST]) commitFile(wd, t, `expect(label()).toBe("New label (2)");\n`, `follow the label in ${t}`);
       return done;
     },
     review: () => ({ output: { verdict: "pass", tier: 2, findings: [], summary: "s" } }),
@@ -110,13 +112,14 @@ async function setup(opts: { fix?: () => Partial<AgentRunResult>; max_attempts?:
   const broker = new GitPushBroker();
   const log = recordingLog();
   const toolEnv = { PATH: process.env.PATH ?? "", HOME: dirname(repo), GIT_CONFIG_GLOBAL: "/dev/null" };
+  const settings = () => new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: store });
   const controller = new ControllerRole({
     store, source, forge: new FakeForge(null, broker.calls), auth: new FakeAuth(), clock, config: cfg, log, scanner: cleanScanner,
-    settings: new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: store }), repeated_failure_rule: false,
+    settings: settings(), repeated_failure_rule: false,
   });
   const worker = new Worker({
     id: "w1" as WorkerId, store, sandbox: new NoOpSandbox(join(repo, ".worktrees")), runner, broker, storage: new MemoryStorage(), clock, config: cfg,
-    prompts: { triage: "T", implement: "I", review: "R", resolve: "S" }, log, scanner: cleanScanner, toolEnv, awake: new NoKeepAwake(),
+    prompts: { triage: "T", implement: "I", review: "R", resolve: "S" }, log, scanner: cleanScanner, toolEnv, awake: new NoKeepAwake(), settings: settings(),
   });
   await store.setSettingOverride({ key: "auto_grant_test_paths", project: "", value: String(opts.grant ?? false), actor: "local:owner" });
   const step = async () => {
@@ -135,10 +138,11 @@ async function setup(opts: { fix?: () => Partial<AgentRunResult>; max_attempts?:
   };
   const implementRuns = async () => (await store.listRuns((await item()).id)).filter((r) => r.kind === "implement");
   const comments = async (key: string) => (await runComments(store, (await item()).id)).filter((c) => c.marker.includes(`factory:${key}:`));
-  const grants = async () => (await store.listStateChanges((await item()).id)).filter((c) => c.reason === "retry_requested" && c.detail?.[AUTO_GRANT] === true);
+  const grants = async () => autoGrants(await store.listStateChanges((await item()).id));
   return { run, item, implementRuns, comments, grants, fixPrompts };
 }
 
+const GRANTED_NOTE = "The factory added these failing test files to the allowed paths";
 const retryLines = (body: string) => body.split("\n").filter((l) => l.startsWith("/retry +paths"));
 
 // Real git clone/push work per test, so 60 s.
@@ -171,13 +175,13 @@ describe("an implement run with two failing test files outside allowed_paths", {
     expect(note).toContain("answer needs_human once with all of them");
   });
 
-  it("a fix step that asks for both gets both in one automatic grant, and the next run passes", async () => {
+  it("a fix step that asks for both gets both in one in-run grant, and the same run passes", async () => {
     const f = await setup({ fix: () => asks([LABEL_TEST, VIEW_TEST]), grant: true });
     await f.run();
     const grants = await f.grants();
     expect(grants.map((g) => JSON.parse(String(g.detail?.added_paths)))).toEqual([[LABEL_TEST, VIEW_TEST]]);
     expect((await f.item()).allowed_paths).toEqual(["src/", LABEL_TEST, VIEW_TEST]);
     const runs = await f.implementRuns();
-    expect(runs.map((r) => (r.outcome?.status === "failed" ? r.outcome.error_code : r.status))).toEqual(["checks_failed", "succeeded"]);
+    expect(runs.map((r) => (r.outcome?.status === "failed" ? r.outcome.error_code : r.status))).toEqual(["succeeded"]);
   });
 });
