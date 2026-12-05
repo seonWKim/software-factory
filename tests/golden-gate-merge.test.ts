@@ -103,22 +103,26 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
     const loaded = { root: tmp, stateDir: join(tmp, "state"), config: config as unknown as LoadedConfig, prompts: prompts as Prompts, plugins: { forge: "local" } as unknown as Selection, file };
     const read = async (ref: string, path: string) => (await readable.readLocalFile({ repo: config.repo.path, ref, path })).text;
     const on = goldenConfig(file);
-    const gate = on === null ? undefined : goldenMergeGate({ golden: on, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath, read, replay: goldenReplay(plugins, loaded as Parameters<typeof goldenReplay>[1]) });
+    const warnings: string[] = [];
+    const replay = goldenReplay(plugins, loaded as Parameters<typeof goldenReplay>[1]);
+    const gate = on === null ? undefined : goldenMergeGate({ golden: on, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath, read, replay, now: () => clock.now().getTime(), warn: (m) => void warnings.push(m) });
     const comments: string[] = [];
     const comment = async (_it: WorkItem, _key: string, body: string) => void comments.push(body);
-    return { gate, store, runner, reads, comments, comment };
+    return { gate, store, runner, reads, comments, comment, warnings };
   }
 
   it("a change to prompts/review.md replays the review cases and stores a verdict row; the unchanged prompt passes", async () => {
     const w = await world(() => prompts.review);
     const it0 = await changedItem(w.store, 1, ["prompts/review.md"]);
-    const checked = await w.gate!.replay(it0, "factory/wi_1", w.comment);
+    expect(await w.gate!.status(it0, "factory/wi_1")).toEqual({ state: "pending", entities: ["prompt:review.md"] });
+    expect(w.runner.specs).toEqual([]);
+    await w.gate!.start(it0, "factory/wi_1", w.comment);
 
-    expect(checked).toEqual([{ id: "prompt:review.md", fingerprint: fingerprint(prompts.review) }]);
-    expect(w.reads).toEqual(["factory/wi_1:prompts/review.md"]);
+    expect(new Set(w.reads)).toEqual(new Set(["factory/wi_1:prompts/review.md"]));
     expect(new Set(w.runner.specs.map((s) => s.role))).toEqual(new Set(["review"]));
     expect(new Set(w.runner.specs.map((s) => s.work_item_id))).toEqual(new Set([...reviewCases.values()].map((c) => c.work_item_id)));
     expect(await w.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ fingerprint: fingerprint(prompts.review), verdict: "pass", pass_rate: 1, failing_cases: [] });
+    expect(await w.gate!.status(it0, "factory/wi_1")).toEqual({ state: "clear" });
     expect(await goldenRefusal(w.gate!, it0, "factory/wi_1", w.comment)).toBeNull();
     expect((await w.store.getWorkItem(it0.id))!.blocked_reason).toBe("merge_pending");
   });
@@ -126,9 +130,10 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
   it("a reviewer that answers pass to every case blocks the item with eval_regression and names the failing cases", async () => {
     let text = prompts.review;
     const w = await world(() => text);
-    await w.gate!.replay(await changedItem(w.store, 1, ["prompts/review.md"]), "factory/wi_1", w.comment);
+    await w.gate!.start(await changedItem(w.store, 1, ["prompts/review.md"]), "factory/wi_1", w.comment);
     text = BROKEN_PROMPT;
     const it2 = await changedItem(w.store, 2, ["prompts/review.md"]);
+    await w.gate!.start(it2, "factory/wi_2", w.comment);
     const refusal = await goldenRefusal(w.gate!, it2, "factory/wi_2", w.comment);
 
     const failing = [...reviewCases].filter(([, c]) => c.expect === "should_flag").map(([id]) => `review/${id}`);
@@ -138,16 +143,32 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
     expect(await w.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ fingerprint: fingerprint(BROKEN_PROMPT), verdict: "regression" });
     expect((await w.store.getGoldenFingerprint("prompt:review.md"))!.failing_cases.sort()).toEqual(failing.sort());
     expect(await w.store.getWorkItem(it2.id)).toMatchObject({ blocked_on: "human", blocked_reason: EVAL_REGRESSION });
+    expect(refusal).toContain(EVAL_REGRESSION);
     for (const c of failing) {
       expect(refusal).toContain(`\`${c}\``);
       expect(w.comments.join("\n")).toContain(`\`${c}\``);
     }
   });
 
+  it("the action claims its replay in the store: a second start on the same content replays nothing", async () => {
+    let text = prompts.review;
+    const w = await world(() => text);
+    await w.gate!.start(await changedItem(w.store, 1, ["prompts/review.md"]), "factory/wi_1", w.comment);
+    text = BROKEN_PROMPT;
+    const it2 = await changedItem(w.store, 2, ["prompts/review.md"]);
+    const before = w.runner.specs.length;
+    await Promise.all([w.gate!.start(it2, "factory/wi_2", w.comment), w.gate!.start(it2, "factory/wi_2", w.comment)]);
+    const once = w.runner.specs.length - before;
+    expect(once).toBe(reviewCases.size);
+    await w.gate!.start(it2, "factory/wi_2", w.comment);
+    expect(w.runner.specs.length - before).toBe(once);
+  });
+
   it("a change that touches no prompt, role or gate path reads and replays nothing", async () => {
     const w = await world(() => "x");
     const it0 = await changedItem(w.store, 1, ["src/ui/server.ts", "tests/ui-api.test.ts"]);
-    expect(await w.gate!.replay(it0, "factory/wi_1", w.comment)).toEqual([]);
+    expect(await w.gate!.status(it0, "factory/wi_1")).toEqual({ state: "clear" });
+    await w.gate!.start(it0, "factory/wi_1", w.comment);
     expect(await goldenRefusal(w.gate!, it0, "factory/wi_1", w.comment)).toBeNull();
     expect(w.reads).toEqual([]);
     expect(w.runner.specs).toEqual([]);
@@ -159,7 +180,7 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
   });
 });
 
-describe("the local merge waits on the gate and reads the stored verdict", () => {
+describe("the local merge reads the stored verdict; the replay runs as its own action", () => {
   /** OWNER holds every action. */
   class Owner implements AuthProvider {
     async resolve(): Promise<Principal | null> {
@@ -179,64 +200,101 @@ describe("the local merge waits on the gate and reads the stored verdict", () =>
     }
   }
 
-  /** The merge's gate over a scripted replay (`passes`: whether each replayed case passes); records each replay's entities and what ran. */
+  /** The merge's gate over a scripted replay (`passes`: whether each replayed case passes) that waits for `release()`; records what the merge hands the gate. */
   async function harness(passes: boolean) {
     const { store, clock } = await newStore();
     await cp(REVIEW_CASES, join(tmp, "src", "worker", "roles", "review", "golden"), { recursive: true });
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
     const replays: { role: string; ids: readonly string[] }[] = [];
     const inner = goldenMergeGate({
       golden: { replays: 1, regression_margin: 0.05 }, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath,
+      now: () => clock.now().getTime(), warn: () => {},
       read: async (_branch, path) => `text of ${path}`,
-      replay: async (role, ids) => (replays.push({ role, ids }), { cases: ids.map((id): ReplayResult => ({ id, expect: "should_flag", verdict: passes ? "bug" : "pass" })) }),
+      replay: async (role, ids) => (await held, replays.push({ role, ids }), { cases: ids.map((id): ReplayResult => ({ id, expect: "should_flag", verdict: passes ? "bug" : "pass" })) }),
     });
-    const calls: { branch: string; entities: string[]; queued: number }[] = [];
-    // Records what the merge hands the gate, and whether the change was already in the merge queue when it did.
+    const calls: { branch: string; state: string; queued: number }[] = [];
+    const started: Promise<void>[] = [];
     const golden: GoldenMergeGate = {
-      replay: async (it, branch, comment) => {
-        const queued = await queue(it.id);
-        const r = await inner.replay(it, branch, comment);
-        calls.push({ branch, entities: r.map((e) => e.id), queued });
-        return r;
+      status: async (it, branch) => {
+        const s = await inner.status(it, branch);
+        calls.push({ branch, state: s.state, queued: await queue(it.id) });
+        return s;
       },
-      verdict: inner.verdict,
+      start: (it, branch, comment) => {
+        const p = inner.start(it, branch, comment);
+        started.push(p);
+        return p;
+      },
     };
     const controller = new ControllerRole({ store, sources: [new LocalSource(store)], sandbox: new MergingSandbox(), auth: new Owner(), clock, config, log: silent, scanner: cleanScanner, golden });
     async function queue(id: WorkItem["id"]) {
       return (await (await controller.unit("merge-queue")).entries(id)).length;
     }
-    const merge = async (it: WorkItem) => (await controller.unit("local-merge")).mergeLocal(it.id, { user_id: OWNER }, `merge-${it.id}`);
-    return { store, calls, replays, merge, queue };
+    const merge = async (it: WorkItem) => (await controller.unit("local-merge")).mergeLocal(it.id, { user_id: OWNER }, `merge-${it.id}-${calls.length}`);
+    const ended = async () => (release(), await Promise.all(started));
+    return { store, calls, replays, started, merge, queue, ended };
   }
 
-  it("calls the gate with prompt:<file> and role:<name> before the merge; a passing change enters the merge queue", async () => {
+  it("reads the gate of prompt:<file> and role:<name> before the merge; the merge does not wait inside the unit for the replay", async () => {
     const h = await harness(true);
     const it0 = await changedItem(h.store, 1, ["prompts/review.md", "src/worker/roles/review.role.ts", "src/ui/server.ts"]);
-    expect(await h.merge(it0)).toBeNull();
+    const refusal = await h.merge(it0);
 
-    expect(h.calls).toEqual([{ branch: `factory/${it0.id}`, entities: ["prompt:review.md", "role:review"], queued: 0 }]);
+    // The merge returned while the replay was still held: it ran outside the merge unit.
+    expect(refusal).toContain("`prompt:review.md`");
+    expect(refusal).toContain("`role:review`");
+    expect(refusal).toContain(`factory merge ${it0.id}`);
+    expect(h.calls).toEqual([{ branch: `factory/${it0.id}`, state: "pending", queued: 0 }]);
+    expect(h.started).toHaveLength(1);
+    expect(h.replays).toEqual([]);
+    expect(await h.store.getGoldenFingerprint("prompt:review.md")).toBeNull();
+    expect(await h.queue(it0.id)).toBe(0);
+
+    await h.ended();
     expect(h.replays.map((r) => r.role)).toEqual(["review"]);
+    expect(await h.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ verdict: "pass" });
+    expect(await h.store.getGoldenFingerprint("role:review")).toMatchObject({ verdict: "pass" });
+
+    // Merged again, the stored pass lets it into the merge queue, and nothing replays again.
+    expect(await h.merge(it0)).toBeNull();
+    expect(h.calls.at(-1)).toEqual({ branch: `factory/${it0.id}`, state: "clear", queued: 0 });
+    expect(h.started).toHaveLength(1);
     expect(await h.queue(it0.id)).toBe(1);
   });
 
-  it("a regressed item does not merge: the stored regression refuses it and blocks it on eval_regression", async () => {
+  it("a regressed item does not merge: the stored regression refuses it, with no replay in the merge", async () => {
     const h = await harness(false);
-    // A passing base for the prompt, at its old content.
-    await h.store.recordGoldenVerdict({ entity_id: "prompt:review.md", fingerprint: fingerprint("old"), verdict: "pass", pass_rate: 1, failing_cases: [] });
+    await h.store.recordGoldenVerdict({ entity_id: "prompt:review.md", fingerprint: fingerprint("text of prompts/review.md"), verdict: "regression", pass_rate: 0, failing_cases: ["review/a-case"] });
     const it0 = await changedItem(h.store, 1, ["prompts/review.md"]);
     const refusal = await h.merge(it0);
 
     expect(refusal).toContain(EVAL_REGRESSION);
-    expect(refusal).toContain("`review/");
+    expect(refusal).toContain("`review/a-case`");
+    expect(h.started).toEqual([]);
     expect(await h.queue(it0.id)).toBe(0);
+  });
+
+  it("a replay that regresses blocks the item on eval_regression and keeps it out of the merge queue", async () => {
+    const h = await harness(false);
+    // A passing base for the prompt, at its old content.
+    await h.store.recordGoldenVerdict({ entity_id: "prompt:review.md", fingerprint: fingerprint("old"), verdict: "pass", pass_rate: 1, failing_cases: [] });
+    const it0 = await changedItem(h.store, 1, ["prompts/review.md"]);
+    expect(await h.merge(it0)).toContain("replaying");
+    await h.ended();
+
     expect(await h.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ verdict: "regression", fingerprint: fingerprint("text of prompts/review.md") });
     expect(await h.store.getWorkItem(it0.id)).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: EVAL_REGRESSION });
+    expect(await h.merge(it0)).not.toBeNull();
+    expect(await h.queue(it0.id)).toBe(0);
   });
 
   it("a change that touches no prompt, role or gate path replays nothing and merges", async () => {
     const h = await harness(false);
     const it0 = await changedItem(h.store, 1, ["src/ui/server.ts"]);
     expect(await h.merge(it0)).toBeNull();
-    expect(h.calls).toEqual([{ branch: `factory/${it0.id}`, entities: [], queued: 0 }]);
+    expect(h.calls).toEqual([{ branch: `factory/${it0.id}`, state: "clear", queued: 0 }]);
+    expect(h.started).toEqual([]);
     expect(h.replays).toEqual([]);
     expect(await h.queue(it0.id)).toBe(1);
   });

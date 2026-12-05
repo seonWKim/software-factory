@@ -1,19 +1,32 @@
-// The golden gate's caller on a merge (design 06-measurement, eval on change). Before the local merge (the local-merge
-// unit's mergeLocal) lands a change, it waits on this action: the change's changed prompt files (`prompt:<file>`), role
-// descriptors (`role:<name>`) and other gate files (`gate:<path>`) become entities, each file's text on the item's
-// branch its content, and checkChange replays their cases, stores each verdict in the store (so every replica sees it)
-// and blocks a regressed item on a human (`eval_regression`). The merge unit then reads the stored verdicts: the replay
-// runs here, never in the unit.
+// The golden gate's caller on a merge (design 06-measurement, eval on change). The local merge (the local-merge unit's
+// mergeLocal) reads `status`: the change's changed prompt files (`prompt:<file>`), role descriptors (`role:<name>`) and
+// other gate files (`gate:<path>`) become entities, each file's text on the item's branch its content, and their stored
+// verdicts decide. While a replay is still to run, the merge starts the replay action (`start`, not awaited) and refuses
+// until it ends: the action claims the change's replay in the store (a cursor, so one replica runs it), and
+// checkChange replays the cases, stores each verdict (every replica sees it) and blocks a regressed item on a human
+// (`eval_regression`). The replay never runs inside the merge unit.
 
 import { loadRoles } from "../../runtime/index.js";
-import type { GoldenFingerprint, WorkItem } from "../units/support.js";
-import { EVAL_REGRESSION, type GoldenEntity, type GoldenGateDeps, type ReplayResult, checkChange, fingerprint } from "./golden-gate.js";
+import type { FactoryStore, WorkItem } from "../units/support.js";
+import { EVAL_REGRESSION, type GoldenEntity, type GoldenGateDeps, type ReplayResult, checkChange, fingerprint, gateState } from "./golden-gate.js";
 
 /** Posts on the item (the outbox unit's `comment`), keyed. */
 type Comment = (it: WorkItem, key: string, body: string) => Promise<unknown>;
 
+/** A change's gate as stored: nothing to check or all passed, a replay still to run, or a regression (core's GoldenStatus). */
+type GoldenStatus = { state: "clear" } | { state: "pending"; entities: string[] } | { state: "regression"; entities: string[]; failing_cases: string[] };
+/** The gate the merge reads (core's GoldenMergeGate): `status` replays nothing; `start` is the replay action. */
+interface GoldenMergeGate { status(it: WorkItem, branch: string): Promise<GoldenStatus>; start(it: WorkItem, branch: string, comment: Comment): Promise<void> }
 
-export interface MergeGateParts extends Pick<GoldenGateDeps, "golden" | "rolesDir" | "store"> {
+/** A claim older than this is a replay that died: the next merge claims it again. */
+const STALE_MS = 60 * 60_000;
+
+export interface MergeGateParts extends Pick<GoldenGateDeps, "golden" | "rolesDir"> {
+  store: GoldenGateDeps["store"] & Pick<FactoryStore, "getCursor" | "advanceCursor">;
+  /** The time, in ms (the controller's clock). */
+  now(): number;
+  /** Logs a replay that failed (it is claimed again once stale). */
+  warn(msg: string, fields: Record<string, string>): void;
   /** Whether a repo-relative path is on the gate list (core/improver's isGatePath). */
   isGatePath(path: string): boolean;
   /** A file's text on `branch`, or null when there is none (deleted, a folder, no way to read it). */
@@ -38,42 +51,65 @@ export function entityOf(path: string, isGatePath: (p: string) => boolean): stri
 const changedFiles = (it: Pick<WorkItem, "pr_files" | "allowed_paths">): readonly string[] => (it.pr_files !== null && it.pr_files.length > 0 ? it.pr_files : it.allowed_paths);
 
 /** The merge's golden gate from its parts (core's GoldenMergeGate). A change that touches no prompt, role or gate file reads nothing and replays nothing. */
-export function goldenMergeGate(parts: MergeGateParts) {
+export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
+  const entitiesOf = async (it: WorkItem, branch: string) => {
+    const entities: GoldenEntity[] = [];
+    for (const path of new Set(changedFiles(it))) {
+      const id = entityOf(path, parts.isGatePath);
+      const content = id === null ? null : await parts.read(branch, path);
+      if (id !== null && content !== null) entities.push({ id, content });
+    }
+    return entities;
+  };
+  const rolePrompt = async () => {
+    const roles = (await (parts.roles ?? loadRoles)()).all();
+    return (role: string) => roles.find((r) => r.name === role)?.prompt ?? null;
+  };
   return {
-    async replay(it: WorkItem, branch: string, comment: Comment): Promise<readonly { id: string; fingerprint: string }[]> {
-      const entities: GoldenEntity[] = [];
-      const prompts: Record<string, string> = {};
-      for (const path of new Set(changedFiles(it))) {
-        const id = entityOf(path, parts.isGatePath);
-        const content = id === null ? null : await parts.read(branch, path);
-        if (id === null || content === null) continue;
-        entities.push({ id, content });
-        if (id.startsWith("prompt:")) prompts[id.slice("prompt:".length)] = content;
-      }
-      if (entities.length === 0) return [];
-      const roles = (await (parts.roles ?? loadRoles)()).all();
-      await checkChange({
-        golden: parts.golden, rolesDir: parts.rolesDir, store: parts.store, comment,
-        rolePrompt: (role) => roles.find((r) => r.name === role)?.prompt ?? null,
-        replay: (role, ids, n) => parts.replay(role, ids, n, prompts),
-      }, it, entities);
-      return entities.map((e) => ({ id: e.id, fingerprint: fingerprint(e.content) }));
+    async status(it, branch): Promise<GoldenStatus> {
+      const entities = await entitiesOf(it, branch);
+      if (entities.length === 0) return { state: "clear" };
+      const s = await gateState({ rolesDir: parts.rolesDir, rolePrompt: await rolePrompt(), store: parts.store }, entities);
+      const regressed = s.verdicts.filter((v) => v.verdict === "regression");
+      if (regressed.length > 0) return { state: "regression", entities: regressed.map((v) => v.entity_id), failing_cases: [...new Set(regressed.flatMap((v) => v.failing_cases))] };
+      return s.pending.length > 0 ? { state: "pending", entities: s.pending } : { state: "clear" };
     },
-    verdict: (entity_id: string): Promise<GoldenFingerprint | null> => parts.store.getGoldenFingerprint(entity_id),
+    async start(it, branch, comment) {
+      const cursor = `golden_replay:${it.id}`;
+      let claim: string | null = null;
+      try {
+        const entities = await entitiesOf(it, branch);
+        if (entities.length === 0) return;
+        const key = fingerprint(entities.map((e) => `${e.id}@${fingerprint(e.content)}`).sort().join("\n"));
+        const raw = await parts.store.getCursor(cursor);
+        const held = raw === null ? null : (JSON.parse(raw) as { key?: string; at?: number });
+        if (held?.key === key && parts.now() - (held.at ?? 0) < STALE_MS) return;
+        claim = JSON.stringify({ key, at: parts.now() });
+        if (!(await parts.store.advanceCursor(cursor, raw, claim))) return;
+        const prompts = Object.fromEntries(entities.filter((e) => e.id.startsWith("prompt:")).map((e) => [e.id.slice("prompt:".length), e.content]));
+        const r = await checkChange({
+          golden: parts.golden, rolesDir: parts.rolesDir, store: parts.store, comment, rolePrompt: await rolePrompt(),
+          replay: (role, ids, n) => parts.replay(role, ids, n, prompts),
+        }, it, entities);
+        if (r.outcome === "pass" && r.ran.length > 0) await comment(it, `golden-pass:${key.slice(0, 16)}`, `The golden cases of ${r.verdicts.map((v) => `\`${v.entity_id}\``).join(", ")} pass. Run \`factory merge ${it.id}\` to merge.`);
+      } catch (err) {
+        parts.warn("golden replay failed", { work_item_id: it.id, error: err instanceof Error ? err.message : String(err) });
+        // Released, so the next merge claims it again at once.
+        if (claim !== null) await parts.store.advanceCursor(cursor, claim, JSON.stringify({ key: "", at: 0 })).catch(() => false);
+      }
+    },
   };
 }
 
 /**
- * The merge's golden check: waits on the gate's replay of `it` on `branch`, then reads each checked entity's stored
- * verdict. The refusal names the failing cases when any entity's verdict at its current content is a regression; null otherwise.
+ * The merge's golden check, a read of the stored verdicts: null when the change may merge; otherwise the refusal. A
+ * regression names its failing cases; a replay still to run is started (the action, not awaited) and refuses until it ends.
  */
-export async function goldenRefusal(gate: ReturnType<typeof goldenMergeGate>, it: WorkItem, branch: string, comment: Comment): Promise<string | null> {
-  const regressed: GoldenFingerprint[] = [];
-  for (const e of await gate.replay(it, branch, comment)) {
-    const v = await gate.verdict(e.id);
-    if (v?.verdict === "regression" && v.fingerprint === e.fingerprint) regressed.push(v);
-  }
-  if (regressed.length === 0) return null;
-  const failing = [...new Set(regressed.flatMap((v) => v.failing_cases))];
-  return `the change regressed its golden cases (\`${EVAL_REGRESSION}\`): ${regressed.map((v) => `\`${v.entity_id}\``).join(", ")}; failing: ${failing.map((c) => `\`${c}\``).join(", ")}`;
+export async function goldenRefusal(gate: GoldenMergeGate, it: WorkItem, branch: string, comment: Comment): Promise<string | null> {
+  const s = await gate.status(it, branch);
+  if (s.state === "clear") return null;
+  const names = s.entities.map((e) => `\`${e}\``).join(", ");
+  if (s.state === "regression") return `the change regressed its golden cases (\`${EVAL_REGRESSION}\`): ${names}; failing: ${s.failing_cases.map((c) => `\`${c}\``).join(", ")}`;
+  void gate.start(it, branch, comment);
+  return `the golden cases of ${names} are replaying (eval on change); run \`factory merge ${it.id}\` again once they end`;
 }

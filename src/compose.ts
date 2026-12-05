@@ -207,7 +207,7 @@ export async function build(
   // The one forge client of this build: every plugin that calls the forge gets it; only the broker and the forge (its
   // writes are outbound's, RFC 0015 M7) get credentials.
   const { credentials, api: github } = await p.githubAccess({ secrets, clock });
-  const sandbox = await p.sandbox(), goldenOn = goldenConfig(loaded.file), golden = goldenOn === null ? undefined : goldenMergeGate({ golden: goldenOn, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, replay: goldenReplay(p, loaded), read: async (ref, path) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref, path }))?.text ?? null }); // the golden gate the local merge waits on (design 06-measurement); off with no `golden` block
+  const sandbox = await p.sandbox(), goldenOn = goldenConfig(loaded.file), golden = goldenOn === null ? undefined : goldenMergeGate({ golden: goldenOn, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, now: () => clock.now().getTime(), warn: (m, f) => new ConsoleLogger(clock, "golden").warn(m, f), replay: goldenReplay(p, loaded), read: async (ref, path) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref, path }))?.text ?? null }); // the golden gate the local merge waits on (design 06-measurement); off with no `golden` block
 
   // One adapter per listed source; the controller routes each item to the one of its source type.
   const sources = [];

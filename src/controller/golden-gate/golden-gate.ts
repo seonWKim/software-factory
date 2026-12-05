@@ -64,6 +64,33 @@ const key = (c: CaseRef) => `${c.role}/${c.id}`;
 const casesOf = (entity: string, cases: readonly CaseRef[], rolePrompt: GoldenGateDeps["rolePrompt"]) =>
   cases.filter((c) => entity === `role:${c.role}` || entity === `prompt:${rolePrompt?.(c.role) ?? ""}` || c.uses.includes(entity));
 
+type GateReads = Pick<GoldenGateDeps, "rolesDir" | "rolePrompt"> & { store: Pick<FactoryStore, "getGoldenFingerprint"> };
+
+/** Each entity's place: skipped (its content is its base's), due (it has cases: its fingerprint, stored row and cases), or neither (no case). */
+async function classify(deps: GateReads, entities: readonly GoldenEntity[]) {
+  const all = listCases(deps.rolesDir);
+  const due: { id: string; fingerprint: string; stored: GoldenFingerprint | null; base: number | null; cases: CaseRef[] }[] = [];
+  const skipped: string[] = [];
+  for (const e of entities) {
+    const fp = fingerprint(e.content);
+    const stored = await deps.store.getGoldenFingerprint(e.id);
+    const cases = casesOf(e.id, all, deps.rolePrompt);
+    if (stored?.base_fingerprint === fp) skipped.push(e.id);
+    else if (cases.length > 0) due.push({ id: e.id, fingerprint: fp, stored, base: stored?.base_rate ?? null, cases });
+  }
+  return { due, skipped };
+}
+
+/**
+ * A change's gate as stored, read without a replay: the entities with cases and no verdict at their content yet
+ * (`pending`: their replay is still to run), and the stored verdicts at their content.
+ */
+export async function gateState(deps: GateReads, entities: readonly GoldenEntity[]): Promise<{ pending: string[]; verdicts: GoldenFingerprint[] }> {
+  const { due } = await classify(deps, entities);
+  const at = due.flatMap((d) => (d.stored !== null && d.stored.fingerprint === d.fingerprint ? [d.stored] : []));
+  return { pending: due.filter((d) => !at.some((v) => v.entity_id === d.id)).map((d) => d.id), verdicts: at };
+}
+
 /**
  * The gate for one change of `it` that touches `entities`. An entity with no case, or whose fingerprint is its base's,
  * runs nothing. Each due case is replayed once per change; an entity's pass rate is its cases' passing replays over all
@@ -74,16 +101,7 @@ const casesOf = (entity: string, cases: readonly CaseRef[], rolePrompt: GoldenGa
 export async function checkChange(deps: GoldenGateDeps, it: WorkItem, entities: readonly GoldenEntity[]): Promise<GoldenGateResult> {
   const golden = deps.golden;
   if (!golden) return { outcome: "off", ran: [], skipped: [], verdicts: [] };
-  const all = listCases(deps.rolesDir);
-  const due: { id: string; fingerprint: string; base: number | null; cases: CaseRef[] }[] = [];
-  const skipped: string[] = [];
-  for (const e of entities) {
-    const fp = fingerprint(e.content);
-    const stored = await deps.store.getGoldenFingerprint(e.id);
-    const cases = casesOf(e.id, all, deps.rolePrompt);
-    if (stored?.base_fingerprint === fp) skipped.push(e.id);
-    else if (cases.length > 0) due.push({ id: e.id, fingerprint: fp, base: stored?.base_rate ?? null, cases });
-  }
+  const { due, skipped } = await classify(deps, entities);
 
   const run = [...new Map(due.flatMap((d) => d.cases).map((c) => [key(c), c])).values()];
   const replays = new Map<string, boolean[]>();
