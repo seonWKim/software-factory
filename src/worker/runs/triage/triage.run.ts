@@ -3,6 +3,7 @@ import type { Run, WorkItem } from "../../../shared/types.js";
 import type { SandboxHandle } from "../../../shared/sandbox.js";
 import { ownerAnswersFor } from "../../../shared/command-notes.js";
 import { RunFailure, addedContext, renderAttachments, renderOwnerAnswers, renderRevision, renderWorkItem, tail } from "../../support.js";
+import { isRecord } from "../../../shared/is-record.js";
 import type { Worker } from "../../runner.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 
@@ -79,7 +80,10 @@ async function triage(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle
       const checked = tests ? checkTestFiles(pinned, tests) : { answer: pinned, refusal: null };
       const spec = parseTriage(checked.answer);
       if (!spec.ok) return { ...spec, retry: retryFor(spec.error) };
-      return checked.refusal ? { ok: false as const, error: checked.refusal, retry: RETRY.check_files } : spec;
+      if (checked.refusal) return { ok: false as const, error: checked.refusal, retry: RETRY.check_files };
+      // The tests left out by the total pin cap (MAX_PIN_TESTS_TOTAL), kept on the answer so the spec states how many.
+      const skipped = isRecord(pinned) && typeof pinned.pinned_skipped === "number" ? { pinned_skipped: pinned.pinned_skipped } : {};
+      return { ...spec, value: { ...spec.value, ...skipped } };
     };
     let result = await ask(prompt);
     let spec = await parse(result.output);

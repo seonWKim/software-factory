@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PIN_TESTS } from "../src/core/triage-pins.js";
-import { pinned } from "./helpers/triage-pins-fixture.js";
+import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinTests } from "../src/core/triage-pins.js";
+import { triageSpec } from "./helpers/fakes/config.js";
+import { baseCheckout, gitIn, pinned } from "./helpers/triage-pins-fixture.js";
 
-// The exported-list, index-module and hub-module pin rules (design 04-triage, 2026-11-30).
+// The exported-list, index-module and hub-module pin rules (design 04-triage, 2026-11-30), and the total cap (2026-12-05).
 
 describe("the import and list pin rules", () => {
   it("pins a test that names an exported list or count of a changed module, though it imports it from elsewhere", async () => {
@@ -54,5 +55,28 @@ describe("the import and list pin rules", () => {
     files["tests/kinds-list.test.ts"] = 'import { WORKER_KINDS } from "../src/core/settings.js";\nconst EXPECTED: readonly string[] = [\n  "triage",\n];\nexpect(WORKER_KINDS).toEqual(EXPECTED);\n';
     const out = await pinned(files, ["src/core/kinds.ts"]);
     expect(out).toEqual(["tests/kinds-list.test.ts"]);
+  });
+});
+
+describe("the total cap on pinned tests (design 04-triage, 2026-12-05)", () => {
+  it("a module with 11 exported lists, each named by MAX_PIN_TESTS tests, pins at most MAX_PIN_TESTS_TOTAL, the first lists' tests first, and counts the rest as skipped", async () => {
+    const names = "ABCDEFGHIJK".split("").map((c) => `LIST_${c}`);
+    const files: Record<string, string> = { "src/core/settings.ts": names.map((n) => `export const ${n} = [\n  "x",\n];\n`).join("") };
+    const byList = names.map((n) => Array.from({ length: MAX_PIN_TESTS }, (_, i) => `tests/${n.toLowerCase()}-${i}.test.ts`));
+    names.forEach((n, k) => { for (const f of byList[k]!) files[f] = `import { ${n} } from "../src/core/settings.js";\nconst n = ${n}.length;\n`; });
+    const out = (await pinTests({ ...triageSpec, files_to_change: ["src/core/settings.ts"] }, gitIn(baseCheckout(files)))) as Record<string, unknown>;
+    const pinnedTests = out.pinned_tests as string[];
+    expect(pinnedTests.length).toBeLessThanOrEqual(MAX_PIN_TESTS_TOTAL);
+    // The fixed order: the tests of the module's lists in the order it declares them, so the first lists' tests stay.
+    expect(pinnedTests).toEqual(byList.flat().slice(0, pinnedTests.length));
+    expect(out.pinned_skipped).toBe(byList.flat().length - pinnedTests.length);
+    expect(out.files_to_change).not.toContain(byList.flat().at(-1));
+    expect(out.allowed_paths).not.toContain(byList.flat().at(-1));
+  });
+
+  it("an answer under the cap has no pinned_skipped", async () => {
+    const out = (await pinTests({ ...triageSpec, problem: `Rename "Fails on scope".` }, gitIn(baseCheckout({ "tests/a.test.ts": `"Fails on scope"` })))) as Record<string, unknown>;
+    expect(out.pinned_tests).toEqual(["tests/a.test.ts"]);
+    expect(out).not.toHaveProperty("pinned_skipped");
   });
 });
