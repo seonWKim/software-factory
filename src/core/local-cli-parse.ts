@@ -1,7 +1,7 @@
 import type { WorkItemId } from "../shared/types.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
 import { COMMAND_TABLE, cliUsageOf, commandLine } from "../shared/command-table.js";
-import { VERDICT_USAGE, parseVerdict } from "./verdict.js";
+import { VERDICT_USAGE, parseVerdict } from "../shared/verdict.js";
 import { isProposalId } from "./interpret.js";
 import { parseQuickAdd, parseQuickEdit } from "./quick-add.js"; import { projectSlug } from "./projects.js";
 import type { TaskEdit, TaskFields } from "../shared/stores/tasks.js";

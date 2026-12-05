@@ -2,7 +2,7 @@
 // transition, and what happened after it, read from the store only (state changes and verdicts). Pure.
 
 import type { Tier, Timestamp, VerdictKind, WorkItemId } from "../shared/types.js";
-import { VERDICT_KINDS } from "./verdict.js";
+import { VERDICT_KINDS } from "../shared/verdict.js";
 import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
 
 /** Every verdict kind: the ones a person writes, and `reverted` (implicit only). */

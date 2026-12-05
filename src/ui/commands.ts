@@ -32,7 +32,7 @@ import { refusalReply } from "../shared/owner-refusal.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";
 import { CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND } from "../core/local-cli.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
-import { RESTART_COMMAND, mergedIntoBase } from "../core/restart.js";
+import { RESTART_COMMAND } from "../core/restart.js"; import { mergedIntoBase } from "../shared/restart.js";
 import { parseNeedsHuman } from "../shared/outputs.js";
 import { phaseOf } from "../shared/phase.js";
 import { isCovered } from "../shared/policy.js";

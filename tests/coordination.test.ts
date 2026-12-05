@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { commandPhase, phaseLabel } from "../src/shared/commands.js";
 import { DEFAULT_COORDINATION, DEFAULT_HOTSPOTS, DEFAULT_MECHANICAL, type Holder, aheadOf, claimDecision, coordinationCost, holdsOn, learnedWeight, parseDependsOn, pathWeight, UNCLAIMED_INDEXES } from "../src/core/coordination.js"; import { dependencyReason, dependencyVerdict, findCycle, holdReason } from "../src/shared/stores/coordination.js";
 import { pathsOverlap } from "../src/shared/policy.js";
-import { statusOf } from "../src/core/status-label.js";
+import { statusOf } from "../src/shared/status-label.js";
 
 const S = DEFAULT_COORDINATION;
 const none = new Map<string, number>();

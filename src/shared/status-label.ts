@@ -1,8 +1,10 @@
-import { type ItemPhase, type PhaseInput, phaseOf } from "../shared/phase.js";
-import type { WorkStatus } from "../shared/work-status.js";
+// An item's status label (design 03-status-labels). Pure.
+
+import { phaseOf, type ItemPhase, type PhaseInput } from "./phase.js";
+import type { WorkStatus } from "./work-status.js";
 
 /** Each phase's status. A wait on another item (a dependency, a split's phases) or on outbound shows its stage. */
-const STATUS: Record<ItemPhase, WorkStatus> = {
+export const STATUS: Record<ItemPhase, WorkStatus> = {
   done: "done",
   closed: "rejected",
   spec_pending: "needs_approval",

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { type BaseSyncResult, type BaseSyncSpec, type LocalMergeResult, type LocalMergeSpec, reconcileOf, reconcileSourceId } from "../src/core/local-merge.js";
+import { reconcileOf, reconcileSourceId } from "../src/shared/sandbox.js"; import { type BaseSyncResult, type BaseSyncSpec, type LocalMergeResult, type LocalMergeSpec } from "../src/shared/local-merge-sandbox.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import type { UserId, WorkItem, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";

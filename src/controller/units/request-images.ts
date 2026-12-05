@@ -3,7 +3,7 @@
 // the unit reaches core/attachments through its engine (RFC 0023 R1: a feature imports only kernel and its engine).
 
 import { createHash } from "node:crypto";
-import { MAX_IMAGE_BYTES, attach, imageRefusal } from "../../core/attachments.js";
+import { MAX_IMAGE_BYTES, attach, imageRefusal } from "../../shared/attachments.js";
 import { IMAGE_TYPES } from "../../shared/stores/attachments.js";
 import type { ControllerEvent, Ctx } from "./context.js";
 

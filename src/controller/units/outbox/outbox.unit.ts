@@ -7,7 +7,7 @@
 import { prNumber } from "../../../shared/change-ref.js";
 import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
 import { isCliCommandKey } from "../../../shared/cli-identity.js";
-import { statusOf } from "../../../core/status-label.js";
+import { statusOf } from "../../../shared/status-label.js";
 import { type WorkStatus } from "../../../shared/work-status.js";
 import { type SourceRef, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ThreadLinkField } from "../../../interfaces/factory-store.js";

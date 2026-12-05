@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaimDecision, Timestamp, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
-import { reconcileSourceId } from "../src/core/local-merge.js";
+import { reconcileSourceId } from "../src/shared/sandbox.js";
 import type { FactoryStore, SchemaVersion } from "../src/interfaces/factory-store.js";
 import { chatEvalFailedAlert } from "../src/core/alarms.js"; import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

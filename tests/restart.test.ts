@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_RESTART_COMMAND, RESTART_COMMAND, requestRestart, restartRefusal, restartReply, runHint } from "../src/core/restart.js";
+import { RESTART_COMMAND, requestRestart } from "../src/core/restart.js"; import { NO_RESTART_COMMAND, restartRefusal, restartReply, runHint } from "../src/shared/restart.js";
 import type { Run, UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { type UiCommands, itemCommands, parseCommand } from "../src/ui/commands.js";
 import type { UiDeps } from "../src/ui/deps.js";

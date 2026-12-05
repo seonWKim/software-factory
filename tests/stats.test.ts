@@ -8,7 +8,7 @@ import { loadConfig } from "../src/load-config.js";
 import type { StatsConfig } from "../src/shared/config-types.js";
 import { noVerdicts } from "../src/core/merge-evaluation.js";
 import { type MergeEvaluation } from "../src/shared/stores/merge-evaluation.js";
-import { aggregateAutonomy, aggregateStats, aggregateTierMerges, collectAutonomy, collectStats, collectTierMerges, droppedBack, formatStatsText, tierRule } from "../src/core/stats.js";
+import { aggregateAutonomy, aggregateStats, aggregateTierMerges, collectAutonomy, collectStats, collectTierMerges, formatStatsText } from "../src/core/stats.js"; import { droppedBack, tierRule } from "../src/shared/merge-stats.js";
 import { type StatsRecord } from "../src/shared/stores/stats.js";
 import type { Tier, Timestamp, UserId, VerdictSeverity, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

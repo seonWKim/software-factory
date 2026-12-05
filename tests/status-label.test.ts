@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statusOf } from "../src/core/status-label.js";
+import { statusOf } from "../src/shared/status-label.js";
 import { WORK_STATUSES, type WorkStatus } from "../src/shared/work-status.js";
 import type { BlockedOn, CloseReason, Stage } from "../src/shared/types.js";
 

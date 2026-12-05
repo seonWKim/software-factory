@@ -6,10 +6,7 @@
 import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js";
 import { modeOf } from "../../../core/settings.js";
 import { AUTO_ACTOR, autoMergeRefusal, branchFor } from "../../../shared/policy.js";
-import {
-  RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase, droppedBack, reconcileOf,
-  reconcileSourceId, restartRefusal, restartReply, restartRunKey, runHint, tierRule,
-} from "../../../core/local-merge.js"; import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
+import { RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, restartRefusal, restartReply, restartRunKey, runHint } from "../../../shared/restart.js"; import { droppedBack, tierRule } from "../../../shared/merge-stats.js"; import { reconcileOf, reconcileSourceId } from "../../../shared/sandbox.js"; import { canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
 import { mergeGatePaths } from "../../../core/merge-gate.js";
 import { lastPrNotes } from "../../../shared/pr-body.js";
 import { sha256Hex } from "../../../shared/hash.js";

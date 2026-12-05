@@ -6,7 +6,7 @@ import {
 import { parseLocalCliArgs as parseArgs } from "../src/core/local-cli-parse.js";
 import type { WorkItemId } from "../src/shared/types.js";
 import { COMMAND_TABLE, SENTENCE_FORM, cliUsageOf } from "../src/shared/command-table.js";
-import { VERDICT_USAGE } from "../src/core/verdict.js";
+import { VERDICT_USAGE } from "../src/shared/verdict.js";
 import { PROJECT_KEY, issue, system, w1 } from "./helpers/store.js";
 import { USER, at, setup, snapshot } from "./helpers/local-cli.js";
 

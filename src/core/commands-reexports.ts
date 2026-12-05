@@ -8,7 +8,7 @@ export { AT_TRIAGE, addedContext, attachmentLine } from "../shared/stores/attach
 export { type Attachment } from "../shared/stores/attachments.js"; // added context and attachments, for triage (02-attachments)
 /** blocked_reason prefix (with `blocked_on: human`) of an item whose dependency closed without a merge (design §5). */
 export { DEPENDENCY_CLOSED } from "../shared/phase.js";
-export { RESTART_COMMAND } from "./local-merge.js"; export { LOCAL_SOURCE, MERGE_COMMAND } from "../shared/local-commands.js"; // for the commands unit
+export { RESTART_COMMAND } from "./restart.js"; export { LOCAL_SOURCE, MERGE_COMMAND } from "../shared/local-commands.js"; // for the commands unit
 export { type WriteRequest, authorizeWrite } from "./authorize.js"; // the commands unit's agent writes (design 08-permissions)
 export { COORDINATOR_LIMIT_KEY, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer } from "./spend.js"; // the coordinator limit answer (design 06-spend)
 export { LOCAL_ID, dependsOnId, dependsOnIds, localItemOf, wantedDependsOn, withDependsOn } from "./task-build.js"; // for `/hold` and the coordination unit

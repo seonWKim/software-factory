@@ -4,7 +4,7 @@ import { MERGE_COMMAND } from "../shared/local-commands.js";
 import { settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, refusalText } from "../shared/commands.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
-import { verdictRefusal } from "./verdict.js";
+import { verdictRefusal } from "../shared/verdict.js";
 import { CONFIRM_COMMAND } from "./interpret.js";
 import { needsDueDate } from "./quick-add.js"; import { projectSlug } from "./projects.js";
 import { type Project } from "../shared/stores/projects.js";

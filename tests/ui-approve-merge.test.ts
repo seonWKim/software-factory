@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { refusalText, specNotWaiting } from "../src/shared/commands.js";
 import { refusalReply } from "../src/shared/owner-refusal.js";
-import type { LocalMergeResult, LocalMergeSpec } from "../src/core/local-merge.js";
+import type { LocalMergeResult, LocalMergeSpec } from "../src/shared/local-merge-sandbox.js";
 import { APPROVED_RUN_QUEUED, MERGE_QUEUED, MERGE_REQUESTED, MERGE_RETURNED } from "../src/core/request-transition.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { LocalSource } from "../src/impl/source/local-source.js";

@@ -11,7 +11,7 @@ import { pathCompanionProblems } from "./core/companions.js";
 import { DISTILL_KEYS, IMPROVER_KEYS, improverProblems } from "./core/proposals.js";
 import { packsProblems } from "./packs/packs.js";
 import { PROJECT_SETTING_KEYS } from "./shared/project-settings.js";
-import { VERDICT_SEVERITIES } from "./core/verdict.js";
+import { VERDICT_SEVERITIES } from "./shared/verdict.js";
 import { OPENAI_COMPATIBLE_KEYS, OPENAI_COMPATIBLE_MODELS_KEYS, openaiCompatibleProblems } from "./impl/openai/config.js";
 import { SLACK_KEYS, slackConfigProblems } from "./impl/source/slack-config.js";
 import { isRecord } from "./shared/is-record.js";
