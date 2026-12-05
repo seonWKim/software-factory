@@ -1,5 +1,7 @@
-// The project's JDK major for the merge check: read from the merged commit (`.java-version`, else the Gradle toolchain
-// `JavaLanguageVersion.of(N)` in the root build.gradle or build.gradle.kts) and compared with the worker's own JDK
+// The project's JDK major for the merge check: read from the merged commit (the root `.java-version`, else the Gradle
+// toolchain, `JavaLanguageVersion.of(N)` or `jvmToolchain(N)`, in the build.gradle and build.gradle.kts files of the
+// commit's tree, listed with `git ls-tree`, shallowest first, a root one before any subfolder's; build files naming
+// different majors fail the run with checks_env naming both) and compared with the worker's own JDK
 // (`$JAVA_HOME/bin/java` when JAVA_HOME is set, else `java` on PATH), probed inside the run folder's sandbox as the
 // Node probe is (node-version.ts). A different major, or no JDK at all, fails the run with checks_env naming both, so
 // a wrong JDK is an environment failure, not a failing check. No JDK is looked up or installed; a project naming no
@@ -13,11 +15,13 @@ type SandboxHandle = NonNullable<RunCall["handle"]>;
 /** core/policy.ts CHECKS_ENV, spelled out so this component adds no import from a legacy folder. */
 const CHECKS_ENV = "checks_env";
 
-/** Where the project's JDK major came from. */
+/** Where the project's JDK major came from: `.java-version` or a build file's path, such as `backend/build.gradle.kts`. */
 export interface JdkWant {
   major: string;
-  from: ".java-version" | "build.gradle" | "build.gradle.kts";
+  from: string;
 }
+
+const BUILD_FILES = ["build.gradle", "build.gradle.kts"];
 
 /** The JDK major of `17`, `17.0.2`, `temurin-21.0.1`, `1.8` or `1.8.0_292` (old `1.N` spelling: N); null when none. */
 export function jdkMajor(text: string): string | null {
@@ -32,10 +36,23 @@ export function javaVersionMajor(line: string): string | null {
   return m ? jdkMajor(m[1]!) : null;
 }
 
-/** The Gradle toolchain's major in a build file (`JavaLanguageVersion.of(17)`); null when none. */
+/** The Gradle toolchain's major in a build file (`JavaLanguageVersion.of(17)` or `jvmToolchain(17)`); null when none. */
 export function gradleToolchainMajor(text: string): string | null {
-  const m = /JavaLanguageVersion\s*\.\s*of\s*\(\s*["']?(\d+)["']?\s*\)/.exec(text);
+  const m = /(?:JavaLanguageVersion\s*\.\s*of|\bjvmToolchain)\s*\(\s*["']?(\d+)["']?\s*\)/.exec(text);
   return m ? String(Number(m[1])) : null;
+}
+
+/**
+ * The Gradle build files among a tree's paths, shallowest first; at one depth, by folder, then build.gradle before
+ * build.gradle.kts.
+ */
+export function buildFilesByDepth(paths: readonly string[]): string[] {
+  const depth = (p: string) => p.split("/").length;
+  const dir = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
+  const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+  return paths
+    .filter((p) => BUILD_FILES.includes(base(p)))
+    .sort((a, b) => depth(a) - depth(b) || (dir(a) < dir(b) ? -1 : dir(a) > dir(b) ? 1 : 0) || BUILD_FILES.indexOf(base(a)) - BUILD_FILES.indexOf(base(b)));
 }
 
 /** A file of the merged commit, or null when it is not there. */
@@ -44,17 +61,31 @@ async function readAt(w: Worker, handle: SandboxHandle, sha: string, path: strin
   return r.exit_code === 0 ? r.stdout : null;
 }
 
-/** The project's JDK major: `.java-version` first, then the root Gradle toolchain; null when none names one. */
+/**
+ * The project's JDK major: the root `.java-version` first, then the first build file of the tree (buildFilesByDepth)
+ * naming a Gradle toolchain; null when none names one. Two build files naming different majors: a checks_env failure
+ * naming both files and both majors.
+ */
 export async function projectJdk(w: Worker, handle: SandboxHandle, sha: string): Promise<JdkWant | null> {
   const file = await readAt(w, handle, sha, ".java-version");
   const fromFile = file === null ? null : jdkMajor(file);
   if (fromFile) return { major: fromFile, from: ".java-version" };
-  for (const from of ["build.gradle", "build.gradle.kts"] as const) {
+  const tree = await w.gitRaw(handle, ["ls-tree", "-r", "-z", "--name-only", sha]);
+  if (tree.exit_code !== 0) return null;
+  let want: JdkWant | null = null;
+  for (const from of buildFilesByDepth(tree.stdout.split("\0").filter(Boolean))) {
     const text = await readAt(w, handle, sha, from);
     const major = text === null ? null : gradleToolchainMajor(text);
-    if (major) return { major, from };
+    if (!major) continue;
+    if (!want) want = { major, from };
+    else if (major !== want.major) {
+      throw new RunFailure(
+        CHECKS_ENV,
+        `the builds name different JDKs: JDK ${want.major} (from ${want.from}) and JDK ${major} (from ${from}). Name one JDK in every build file, or one in .java-version.`,
+      );
+    }
   }
-  return null;
+  return want;
 }
 
 /**

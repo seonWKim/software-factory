@@ -12,7 +12,7 @@ import { issue, system } from "./helpers/store.js";
 // worker's own Node. The runtime lookup is the fake sandbox's reply to the probe command: no Node is installed and no
 // network is used. A Node that is not there fails the run with checks_env naming it; it never passes on another one.
 describe("merge check run: the project's Node version (fake sandbox, fake runtime)", () => {
-  type Files = { ".nvmrc"?: string; "package.json"?: string; ".java-version"?: string; "build.gradle"?: string; "build.gradle.kts"?: string };
+  type Files = Record<string, string>;
 
   /**
    * `files`: the merged commit's files; `probe`: what the runtime lookup prints; `exits`: replies by command;
@@ -27,9 +27,10 @@ describe("merge check run: the project's Node version (fake sandbox, fake runtim
     const jdkProbes: string[][] = [];
     f.sandbox.exec = async (h, cmd, eo) => {
       const r = await exec(h, cmd, eo);
+      if (cmd[0] === "git" && cmd[1] === "ls-tree") return { ...r, stdout: Object.keys(files).map((p) => `${p}\0`).join("") };
       const read = cmd[0] === "git" && cmd[1] === "cat-file" ? /:(.+)$/.exec(cmd.at(-1)!)?.[1] : undefined;
       if (read !== undefined) {
-        const text = files[read as keyof Files];
+        const text = files[read];
         return text === undefined ? { ...r, exit_code: 128, stderr: `fatal: path '${read}' does not exist` } : { ...r, stdout: text };
       }
       if (cmd[0] === "sh" && cmd[2] === NODE_PROBE) {
@@ -127,7 +128,7 @@ describe("merge check run: the project's Node version (fake sandbox, fake runtim
     expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "red", why: "checks", command: "npm test", node: "Node v22 (.nvmrc)" } });
   });
 
-  // The JDK pin: the wanted major from .java-version, else the root Gradle toolchain; the found one from the worker's
+  // The JDK pin: the wanted major from .java-version, else the shallowest Gradle toolchain; the found one from the worker's
   // java. Another major, or none, is checks_env naming both, before install runs; a project naming no JDK reads none.
   const JDK17 = 'current=openjdk version "17.0.2" 2022-01-18';
   const JDK21 = 'current=openjdk version "21.0.1" 2023-10-17';
@@ -168,6 +169,37 @@ describe("merge check run: the project's Node version (fake sandbox, fake runtim
     expect(kts.outcome?.status === "failed" ? kts.outcome.detail : "").toContain("JDK 21 (from build.gradle.kts)");
     const first = await nodeRun({ ".java-version": "21", "build.gradle": "JavaLanguageVersion.of(17)" }, "", {}, `${JDK21}\n`);
     expect(first.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
+  });
+
+  it("a Gradle build only in a subfolder is read: backend/build.gradle.kts naming JDK 21 on a JDK 17 worker is checks_env", async () => {
+    const r = await nodeRun({ "package.json": "{}", "backend/build.gradle.kts": "kotlin { jvmToolchain(21) }" }, "", {}, `${JDK17}\n`);
+    expect(r.argvs).toEqual([]);
+    expect(r.outcome).toMatchObject({ status: "failed", error_code: "checks_env" });
+    const detail = r.outcome?.status === "failed" ? r.outcome.detail : "";
+    expect(detail).toContain("JDK 21 (from backend/build.gradle.kts)");
+    expect(detail).toContain("found JDK 17");
+  });
+
+  it("a root build file is read before a subfolder's, and .java-version before both", async () => {
+    const root = await nodeRun({ "backend/build.gradle": "plugins { id 'java' }", "build.gradle": "JavaLanguageVersion.of(17)" }, "", {}, `${JDK21}\n`);
+    expect(root.outcome?.status === "failed" ? root.outcome.detail : "").toContain("JDK 17 (from build.gradle)");
+    const pinned = await nodeRun({ ".java-version": "21", "backend/build.gradle.kts": "jvmToolchain(17)" }, "", {}, `${JDK21}\n`);
+    expect(pinned.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
+  });
+
+  it("two build files naming different JDKs fail with checks_env naming both files and both majors", async () => {
+    const r = await nodeRun({ "backend/build.gradle.kts": "jvmToolchain(21)", "tools/build.gradle": "JavaLanguageVersion.of(17)" }, "", {}, `${JDK21}\n`);
+    expect(r.argvs).toEqual([]);
+    expect(r.outcome).toMatchObject({ status: "failed", error_code: "checks_env" });
+    const detail = r.outcome?.status === "failed" ? r.outcome.detail : "";
+    expect(detail).toContain("JDK 21 (from backend/build.gradle.kts)");
+    expect(detail).toContain("JDK 17 (from tools/build.gradle)");
+  });
+
+  it("a project with no build file and no .java-version reads no JDK and runs its checks", async () => {
+    const r = await nodeRun({ "package.json": "{}" }, "", {}, "current=\n");
+    expect(r.jdkProbes).toEqual([]);
+    expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
   });
 
   it("a wanted JDK on a worker with no JDK fails with checks_env saying no JDK was found", async () => {
