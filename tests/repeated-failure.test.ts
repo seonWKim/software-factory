@@ -5,7 +5,7 @@ import { repeatsFastInfraFailure } from "../src/core/policy.js";
 import type { Run, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { badgesOf, levelOf } from "../src/ui/priority.js";

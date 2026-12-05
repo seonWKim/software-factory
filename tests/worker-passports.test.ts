@@ -5,7 +5,7 @@ import type { WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { RunPassportIssuer, RunPassportRequest } from "../src/interfaces/tool-broker.js";
+import type { RunPassportIssuer, RunPassportRequest } from "../src/shared/tool-broker.js";
 import { newStore } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

@@ -28,7 +28,7 @@ import { storeSql } from "../impl/store/sql/store-sql.js";
 import { skillVersion } from "../runtime/capabilities/capabilities.js";
 import { gatedImport } from "../skill-evals.js";
 import type { Timestamp } from "../shared/types.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import { PackEntriesStore, canonicalJson, descriptionHash } from "../packs/pack-entries.store.js";
 import { scanDescriptor } from "../packs/pack-scans.js";
 import type { SqlDriver } from "../state/index.js";

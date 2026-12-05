@@ -19,7 +19,7 @@ import { SANDBOX_LINES, type SandboxEnforcement, probeOsSandbox } from "./impl/r
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
 import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";
-import type { SecretName, SecretStore } from "./interfaces/secret-store.js";
+import type { SecretName, SecretStore } from "./shared/secret-store.js";
 import { type ConnectContext, selectedRunners } from "./plugin-api.js";
 import { REGISTRY, type SecretDeclaration, connectHooks, createPlugin, declaredSecrets, selectedSetups } from "./plugins.js";
 import type { Ask } from "./cli/handlers/setup/ask.js";

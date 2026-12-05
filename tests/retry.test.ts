@@ -8,7 +8,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { type AgentRunResult, PROVIDER_SETUP } from "../src/interfaces/agent-runner.js";
 import { SETUP_MISSING } from "../src/core/policy.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";

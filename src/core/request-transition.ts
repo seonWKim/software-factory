@@ -6,7 +6,7 @@
 // "Merging…" with nothing written, or its refusal. The controller enters the merge queue (merge_queued) on its next
 // pass; the merge conflict check, the merge queue and the forge's merge stay in the controller.
 
-import type { EgressScanner, ScanResult } from "../interfaces/egress-scanner.js";
+import type { EgressScanner, ScanResult } from "../shared/egress-scanner.js";
 import type { AppCommandRequest, FactoryStore, NewRun, TransitionInput } from "../interfaces/factory-store.js";
 import type { AuthDecision } from "../interfaces/auth-provider.js";
 import { refusalReply } from "./authorize.js";

@@ -1,6 +1,6 @@
 import { TRIAGE_SCHEMA, checkTestFiles, parseTriage, pinTests } from "../../../core/outputs.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
-import type { SandboxHandle } from "../../../interfaces/sandbox.js";
+import type { SandboxHandle } from "../../../shared/sandbox.js";
 import { ownerAnswersFor } from "../../../shared/command-notes.js";
 import { RunFailure, addedContext, renderAttachments, renderOwnerAnswers, renderRevision, renderWorkItem, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";

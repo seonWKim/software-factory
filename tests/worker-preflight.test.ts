@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkItemId, WorkerId } from "../src/shared/types.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { GitHubError, type GitHubClient } from "../src/impl/github/github-client.js";
-import type { ToolCallContext } from "../src/interfaces/tool-broker.js";
+import type { ToolCallContext } from "../src/shared/tool-broker.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system } from "./helpers/store.js";

@@ -19,7 +19,8 @@ const FLOORS = (JSON.parse(readFileSync(join(ROOT, "factory.config.json"), "utf8
  * that floors the other secret readers; remove each one when its floor lands.
  */
 const EXEMPT: Record<string, string> = {
-  "src/interfaces/secret-store.ts": "defines the SecretStore type and secretName(); holds and reads no value",
+  "src/shared/secret-store.ts": "defines the SecretStore type and secretName(); holds and reads no value",
+  "src/interfaces/github-credentials.ts": "types only: the GitHub credential interfaces name the Secret type; holds and reads no value",
   "src/plugin-api.ts": "types only: passes the SecretStore into plugin contexts and declares secret names",
   "src/compose.ts": "wiring only: builds the SecretStore plugin and hands it to other plugins; reads no value",
   "src/plugin-set.ts": "wiring only: builds the configured plugins (moved out of compose.ts) and hands the SecretStore to them; reads no value",
@@ -46,7 +47,7 @@ function srcFiles(dir: string): SourceFile[] {
 
 /** Imports the SecretStore interface module, or names a secret with secretName(). */
 function readsCredentials(text: string): boolean {
-  return /from\s+["'][^"']*interfaces\/secret-store(?:\.js)?["']/.test(text) || /\bsecretName\(/.test(text);
+  return /from\s+["'][^"']*(?:interfaces|shared)\/secret-store(?:\.js)?["']/.test(text) || /\bsecretName\(/.test(text);
 }
 
 /** Same rule as the diff gate: a floor is a path prefix. */

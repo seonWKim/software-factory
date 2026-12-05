@@ -5,7 +5,7 @@ import * as childProcess from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import packCommand from "../src/cli/handlers/pack/pack.command.js";
 import { Plugins } from "../src/plugin-set.js";
-import type { EgressChannel, EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import { PackEntriesStore, addLine, addPack, canonicalJson, descriptionHash, moduleHash } from "../src/packs/pack-entries.store.js";
 import { discoverMigrations } from "../src/state/index.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

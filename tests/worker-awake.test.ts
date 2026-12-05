@@ -5,7 +5,7 @@ import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { KeepAwake } from "../src/interfaces/keep-awake.js";
+import type { KeepAwake } from "../src/shared/keep-awake.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";

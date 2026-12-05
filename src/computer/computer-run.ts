@@ -14,8 +14,8 @@
 
 import { randomUUID } from "node:crypto";
 import type { Computer, ComputerApp, MouseButton, Screenshot } from "../interfaces/computer.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMResponse } from "../interfaces/llm-provider.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMResponse } from "../shared/llm-provider.js";
 import type { ComputerRunStore } from "../interfaces/factory-store.js";
 
 /** The apps computer use never acts on while they are in front (owner answer 3, 2026-12-05). */

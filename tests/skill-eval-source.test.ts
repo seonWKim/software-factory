@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { UserId } from "../src/shared/types.js";
 import { AgentsHomeEvalSource, evalSourceHome, skillTag } from "../src/impl/eval-source/agents-home-eval-source.js";
-import type { ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Loaded } from "../src/load-config.js";
 import { REGISTRY, createPlugin, selectPlugins } from "../src/plugins.js";

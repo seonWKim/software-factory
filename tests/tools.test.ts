@@ -12,7 +12,7 @@ import {
   guardPolicy,
 } from "../src/core/tools/index.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { ExecResult, Sandbox, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 import { ROUTINE_TOOLS } from "../src/worker/support.js";
 
 // Part 1 of 3 for #58: the shared file and shell tools and their guards, run against the real NoOpSandbox.

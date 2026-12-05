@@ -5,7 +5,7 @@
 // select, and the egress scanner on the step and its value, which leave the machine to the page. One refused step
 // refuses the whole run: nothing is handed over (src/core/automation-run.ts).
 
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { AutomationStep } from "../../interfaces/step-browser.js";
 
 /** The words a secret field's role or name holds: such a step is never typed. */

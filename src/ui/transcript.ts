@@ -16,7 +16,7 @@
 // never a cut-off part of it. Errors are fixed texts; storage text or messages never reach the response.
 
 import type { Run, RunAttempt, WorkItemId } from "../shared/types.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
 

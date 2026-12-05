@@ -12,7 +12,7 @@ import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { UserId } from "../src/shared/types.js";
 import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src/interfaces/sandbox.js";
+import type { ExecOptions, ExecResult, SandboxHandle, SandboxSpec } from "../src/shared/sandbox.js";
 import { frontMatterTools } from "../src/runtime/capabilities/capabilities.js";
 import { type SkillJudgeFn, runSkillEval, skillEvalReplay } from "../src/runtime/index.js";
 import type { SkillReplayOptions } from "../src/runtime/skill-evals/engine.js";

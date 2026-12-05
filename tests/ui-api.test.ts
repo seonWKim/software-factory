@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { QUEUED_RUN } from "../src/core/commands.js";
 import type { AuthDecision } from "../src/interfaces/auth-provider.js";
 import type { Timestamp, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";

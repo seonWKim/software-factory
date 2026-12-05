@@ -21,9 +21,9 @@ import { OpenAICompatibleLLMProvider } from "../src/impl/llm/openai-compatible-l
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { NewChatMessage } from "../src/interfaces/factory-store.js";
-import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool } from "../src/interfaces/llm-provider.js";
-import type { Secret, SecretName, SecretStore } from "../src/interfaces/secret-store.js";
-import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../src/interfaces/tool-broker.js";
+import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool } from "../src/shared/llm-provider.js";
+import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
+import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../src/shared/tool-broker.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -12,7 +12,7 @@ import {
 } from "../src/core/design-learnings.js";
 import type { Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { appendNew, localGit } from "../src/outbound/targets/local-git.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 

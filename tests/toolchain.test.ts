@@ -13,7 +13,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { ClaudeCodeRunner, TOOLCHAIN_HOMES, buildAgentEnv, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ExecOptions, ExecResult, Sandbox } from "../src/interfaces/sandbox.js";
+import type { ExecOptions, ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import { doctorChecks, toolchainChecks } from "../src/setup.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";

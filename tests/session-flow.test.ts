@@ -12,7 +12,7 @@ import { MODE_KEY, SELECTION_ACTOR, cleanCursor } from "../src/core/test-selecti
 import type { Run, RunKind, Tier, UserId, WorkItem, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { FileSessionFiles, githubIssues, parseSessionArgs, runSession } from "../src/session-cmd.js";
 import { FakeAuth, FakeIssues, FakeSandbox, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

@@ -1,4 +1,4 @@
-import type { Sandbox, SandboxHandle } from "../../interfaces/sandbox.js";
+import type { Sandbox, SandboxHandle } from "../../shared/sandbox.js";
 import type { GuardPolicy } from "./policy.js";
 
 /** What a tool may do. Read, Glob, Grep, Browse: read. Write, Edit: write. Bash: exec. */

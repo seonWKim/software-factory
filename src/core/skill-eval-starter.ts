@@ -6,8 +6,8 @@
 // refused whole. Drafting stores nothing: the owner's accept (POST /api/v1/evals/write, op starter.accept) runs `check`
 // again and writes the set. The composition root builds the model, the prompt and the SKILL.md reader (src/compose.ts).
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMResponse } from "../interfaces/llm-provider.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMResponse } from "../shared/llm-provider.js";
 
 export const STARTER_PROMPT = "prompts/skill-starter.md";
 export const STARTER_MIN = 5;

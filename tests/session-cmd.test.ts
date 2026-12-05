@@ -10,7 +10,7 @@ import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { KeepAwake } from "../src/interfaces/keep-awake.js";
+import type { KeepAwake } from "../src/shared/keep-awake.js";
 import { REGISTRY, withPlugin } from "../src/plugins.js";
 import { SESSION_USAGE, type SessionWho, runSession, sessionAwake, sessionDeps } from "../src/session-cmd.js";
 import { FakeAuth, FakeSandbox } from "./helpers/fakes/runner.js";

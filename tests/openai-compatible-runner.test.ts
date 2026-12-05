@@ -8,7 +8,7 @@ import { WRITE_TOOLS } from "../src/worker/index.js";
 import { INVALID_OUTPUT, OpenAICompatibleRunner } from "../src/impl/runner/openai-compatible-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { toolsNotExposedMessage } from "../src/interfaces/agent-runner.js";
-import type { SecretName } from "../src/interfaces/secret-store.js";
+import type { SecretName } from "../src/shared/secret-store.js";
 import { REGISTRY } from "../src/plugins.js";
 import { ANSWER_SCHEMA, body, configRoot, final, runner, serve, spec, useFakeServers, useWorkdir } from "./helpers/openai-compatible-runner-fixtures.js";
 

@@ -9,7 +9,7 @@ import { type Loaded, loadConfig } from "../src/load-config.js";
 import { buildUiParts } from "../src/compose.js";
 import type { CliIdentity } from "../src/core/local-cli.js";
 import type { UserId, WorkItem } from "../src/shared/types.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { withPlugin } from "../src/plugins.js";
 import { mergeReadiness } from "../src/ui/commands.js";
 import type { UiDeps } from "../src/ui/deps.js";

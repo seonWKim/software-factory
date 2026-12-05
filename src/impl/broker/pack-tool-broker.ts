@@ -7,8 +7,8 @@
 // SecretStore and the tool's call function reached. A refusal never reaches it. Any other tool name goes to `inner`.
 
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import { type Secret, type SecretStore, secretName } from "../../interfaces/secret-store.js";
-import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../../interfaces/tool-broker.js";
+import { type Secret, type SecretStore, secretName } from "../../shared/secret-store.js";
+import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../../shared/tool-broker.js";
 import { packGrantName } from "../../packs/pack-approvals.store.js";
 import { readModuleHash } from "../../packs/pack-entries.store.js";
 import { approvedEntry } from "../../packs/pack-grants.js";

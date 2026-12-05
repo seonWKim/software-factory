@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RUN_DEPS_KEEP, cachedInstall, cloneArgv, isInstallCommand, prune } from "../src/worker/install-cache.js";
-import type { ExecResult, Sandbox, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 import type { Logger } from "../src/core/log.js";
 import type { ToolchainConfig } from "../src/core/config.js";
 import { config } from "./helpers/fakes/config.js";

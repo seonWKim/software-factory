@@ -8,7 +8,7 @@
 import { syncLeaseName } from "../core/lease.js";
 import { readStoredProject } from "../core/project-labels.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { type Check, type CheckAction, type CheckStatus, checkStatus } from "../core/health-check.js";
 import { Withholder } from "./withhold.js";

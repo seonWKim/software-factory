@@ -5,8 +5,8 @@
 // owner's words and the schedule's text are egress-scanned before the model call and the model's text before it is
 // returned; a finding names its rule only. The words are untrusted data in the prompt, and never choose the ID.
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 import { fence } from "./resolve.js";
 import { notesFolder } from "./schedule-grants.js";
 import { CADENCE_KINDS, type CadenceKind, cadenceProblem } from "./schedule-cadence.js";

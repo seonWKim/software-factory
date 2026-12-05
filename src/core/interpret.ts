@@ -5,7 +5,7 @@ import { type CommandName, type CommandState, applies, commandSpec, commandState
 import { withMessageStyle } from "./message-style.js";
 import type { SourceRef, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ExternalIdentity } from "../interfaces/auth-provider.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 import { type SourceEvent, taskOfferMarker } from "../interfaces/source-adapter.js";
 
 /**

@@ -8,7 +8,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubClient } from "../src/impl/github/github-client.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { GitHubAccess } from "../src/interfaces/github-credentials.js";
 import { PLUGIN_ROOT, defaultPlugins, findPluginFiles, PLUGIN_KINDS, PLUGINS_KEYS, type PluginKind, REGISTRY, createPlugin } from "../src/plugins.js";

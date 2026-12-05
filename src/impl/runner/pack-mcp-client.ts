@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { PackMcpServer } from "../../interfaces/agent-runner.js";
-import type { ToolResult } from "../../interfaces/tool-broker.js";
+import type { ToolResult } from "../../shared/tool-broker.js";
 import type { HostTool } from "./tool-bridge-mcp.js";
 
 /** How long the server may take to answer `initialize`, `tools/list` or one call. */

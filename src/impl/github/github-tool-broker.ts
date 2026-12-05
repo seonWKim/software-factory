@@ -1,7 +1,7 @@
 import type { Clock } from "../../interfaces/clock.js";
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../interfaces/tool-broker.js";
+import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../shared/tool-broker.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, PREFLIGHT_ACCESS, githubRateLimitMessage, networkDetail, unreachableHost } from "../../core/policy.js";
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
 import { GitHubError, GitHubRateLimitError, type RepoRef } from "./github-client.js";

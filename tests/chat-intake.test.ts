@@ -11,7 +11,7 @@ import { Listener } from "../src/core/listener.js";
 import { TOP_LEVEL_FACT } from "../src/core/interpret.js";
 import { taskOfferMarker } from "../src/interfaces/source-adapter.js";
 import type { UserId } from "../src/shared/types.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ACTION_MAKE_TASK, SLACK_VALUE_MAX, renderComment } from "../src/impl/source/slack-format.js";

@@ -1,6 +1,6 @@
 // SecretStore fake (RFC 0023 R4): values in memory instead of a file. Passes the same contract as EnvFileSecretStore
 // (tests/contracts/secret-store.contract.ts).
-import type { Secret, SecretName, SecretStore } from "../../../src/interfaces/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../../../src/shared/secret-store.js";
 
 class MemorySecret implements Secret {
   readonly #value: string;

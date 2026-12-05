@@ -1,4 +1,4 @@
-import type { RunId, WorkItemId } from "../shared/types.js";
+import type { RunId, WorkItemId } from "./types.js";
 
 // G2: credentialed actions run here, in the worker process, outside the sandbox.
 // The agent sends a tool name + args and gets a result back, never the credential.

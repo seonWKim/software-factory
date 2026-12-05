@@ -1,4 +1,4 @@
-import { type SecretName, secretName } from "../../../interfaces/secret-store.js";
+import { type SecretName, secretName } from "../../../shared/secret-store.js";
 import { defineCommand } from "../../command.js";
 import { CONNECT_COMMANDS, connectSetup, guidedSetup } from "./guided.js";
 

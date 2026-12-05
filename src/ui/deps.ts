@@ -3,7 +3,7 @@
 import type { SkillImproveWiring, holdSkillDraft, promoteSkillDraft, rejectSkillDraft } from "../core/skill-improve.js";
 import { type Run, outcomeTokens } from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { SharedStorage } from "../interfaces/shared-storage.js";
 import type { UiChanges } from "./changes.js";

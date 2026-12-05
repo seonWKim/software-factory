@@ -14,5 +14,5 @@ export { type ConflictFile, renderResolvePrompt } from "../../../core/resolve.js
 export { errorText } from "../../../core/log.js";
 export type { Run, RunResume, WipRef, WorkItem } from "../../../shared/types.js";
 export type { AgentRunSpec, GateHooks, PackRefusal, StopSelection } from "../../../interfaces/agent-runner.js";
-export type { SandboxHandle } from "../../../interfaces/sandbox.js";
-export { PREFLIGHT, type ToolCallContext } from "../../../interfaces/tool-broker.js";
+export type { SandboxHandle } from "../../../shared/sandbox.js";
+export { PREFLIGHT, type ToolCallContext } from "../../../shared/tool-broker.js";

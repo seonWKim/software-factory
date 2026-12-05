@@ -8,7 +8,7 @@ import { failingTestsAndSuites, stripAnsi } from "../shared/output-summary.js";
 import { Bash, Browse, Edit, Glob, Grep, Read, TOOLS, type ToolSpec, Write } from "../core/tools/index.js";
 import type { Run, RunId, RunKind, RunResume, RunUsage, Timestamp, WipRef, WorkItem } from "../shared/types.js";
 import type { AgentRunResult } from "../interfaces/agent-runner.js";
-import type { SandboxHandle } from "../interfaces/sandbox.js";
+import type { SandboxHandle } from "../shared/sandbox.js";
 import { type DecisionAnswer, answerLines } from "../shared/command-notes.js";
 
 export { type LocalRoute, type PrText, TRUSTED_GIT_ENV, type WorkerDeps, baseRefspec, claimableKinds, hasTool, prTitle, requeueForCredential, routeFor, runPushIntents, threadDelivery };

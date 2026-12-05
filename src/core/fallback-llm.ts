@@ -1,4 +1,4 @@
-import type { LLMProvider, LLMRequest, LLMResponse } from "../interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../shared/llm-provider.js";
 import type { ChainMember } from "./fallback-runner.js";
 
 // The LLMProvider fallback chain (design 2026-11-07): `plugins.llm` lists several providers, tried in order.

@@ -17,8 +17,8 @@ import { parseJson } from "./scorer.js";
 import { PROTECTED_PATHS } from "./standing.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../interfaces/llm-provider.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../shared/llm-provider.js";
 import type { IssueInput } from "../interfaces/source-adapter.js";
 import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
 import type {

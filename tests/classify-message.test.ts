@@ -5,7 +5,7 @@ import { type SentenceDeps, parseSentence, runSentence } from "../src/core/local
 import { proposalId } from "../src/controller/units/commands/proposals.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import type { SourceEvent } from "../src/interfaces/source-adapter.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";

@@ -18,8 +18,8 @@ import { isCovered } from "../../core/policy.js";
 import { NO_COMMITS_DETAIL, TRUSTED_GIT_ENV, fenced, runCommits } from "../../worker/index.js";
 import type { GateEntry } from "../../core/config.js";
 import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT } from "../../interfaces/agent-runner.js";
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
-import type { Sandbox } from "../../interfaces/sandbox.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
+import type { Sandbox } from "../../shared/sandbox.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";
 
 /** The folder under the harness config dir that holds one sub-folder per run with hooks. */

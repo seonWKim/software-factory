@@ -11,7 +11,7 @@ import { newLinkCode } from "../src/impl/auth/link-code.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ACTION_MAKE_TASK } from "../src/impl/source/slack-format.js";
 import { SlackSource } from "../src/impl/source/slack-source.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
 import type { ForgeEvent, PrLineComment } from "../src/interfaces/forge.js";
 import type { SourceEvent } from "../src/interfaces/source-adapter.js";

@@ -14,7 +14,7 @@ import { SETTABLE_DEFAULTS } from "../src/core/settings.js";
 import { awaitingMerge } from "../src/core/request-transition.js";
 import type { Tier, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { READ_TOOLS } from "../src/worker/index.js";

@@ -9,7 +9,7 @@ import { loadConfig } from "../src/load-config.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { envExampleValueLines } from "../src/impl/egress/pattern-egress-scanner.js";
 import { EnvFileSecretStore } from "../src/impl/secrets/env-file-secret-store.js";
-import { type Secret, type SecretName, type SecretStore, secretName } from "../src/interfaces/secret-store.js";
+import { type Secret, type SecretName, type SecretStore, secretName } from "../src/shared/secret-store.js";
 import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
 import {
   PLUGIN_KINDS,

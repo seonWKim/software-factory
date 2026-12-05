@@ -3,8 +3,8 @@ import { type ToolContext, type ToolResult, type ToolSpec, guardPolicy } from ".
 import {
   type AgentRunResult, type AgentRunSpec, type AgentRunner, PROVIDER_SETUP, toolsNotExposedMessage,
 } from "../../interfaces/agent-runner.js";
-import type { Sandbox } from "../../interfaces/sandbox.js";
-import type { SecretStore } from "../../interfaces/secret-store.js";
+import type { Sandbox } from "../../shared/sandbox.js";
+import type { SecretStore } from "../../shared/secret-store.js";
 import { OPENAI_COMPATIBLE_API_KEY } from "../llm/openai-compatible-llm-provider.js";
 import { type ChatMessage, type ChatRequest, type ChatToolCall, chatCompletion } from "../openai/chat-client.js";
 import type { OpenAICompatibleConfig } from "../openai/config.js";

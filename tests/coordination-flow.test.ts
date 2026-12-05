@@ -11,7 +11,7 @@ import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
 import type { ForgeEvent } from "../src/interfaces/forge.js";
 import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
 import { FakeAuth, type FakeSandbox } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, silent, triageSpec } from "./helpers/fakes/config.js";

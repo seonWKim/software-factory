@@ -6,7 +6,7 @@ import { Grep, Read } from "../src/core/tools/index.js";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { AgentRunSpec, AgentRunner } from "../src/interfaces/agent-runner.js";
-import type { SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { SandboxHandle } from "../src/shared/sandbox.js";
 import type { Contexts } from "../src/plugin-api.js";
 import { REGISTRY, createPlugin, withPlugin } from "../src/plugins.js";
 import { ScriptedLLM, type ScriptStep, ScriptedRunner } from "./helpers/scripted-runner.js";

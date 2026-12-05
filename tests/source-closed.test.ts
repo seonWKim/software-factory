@@ -10,7 +10,7 @@ import type { AuthProvider, ExternalIdentity, Principal } from "../src/interface
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { ForgeEvent } from "../src/interfaces/forge.js";
 import type { SourceCloseReason, SourceEvent } from "../src/interfaces/source-adapter.js";
-import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../src/interfaces/tool-broker.js";
+import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../src/shared/tool-broker.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

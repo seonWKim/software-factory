@@ -4,8 +4,8 @@ import { AGENT_STOP_CHECK_MS_DEFAULT, STALL_DEFAULTS, readOnlyOverlaps } from ".
 import { FORBIDDEN_ENV, guardPolicy } from "../../core/tools/index.js";
 import { toolchainEnvKeyRefusal } from "../../core/tools/policy.js";
 import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../interfaces/agent-runner.js";
-import type { Sandbox } from "../../interfaces/sandbox.js";
-import { type SecretStore, secretName } from "../../interfaces/secret-store.js";
+import type { Sandbox } from "../../shared/sandbox.js";
+import { type SecretStore, secretName } from "../../shared/secret-store.js";
 import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";
 import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
 import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { inputArgs, stdinOf } from "./image-input.js"; import { contextFeed } from "./context-feed.js";

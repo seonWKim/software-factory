@@ -25,7 +25,7 @@ import {
   runTokenCount,
 } from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { Alert, AlertPattern, FactoryStore, NewAlert } from "../interfaces/factory-store.js";
 import type { ChildRestart } from "../interfaces/updater.js";
 

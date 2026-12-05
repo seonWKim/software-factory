@@ -21,7 +21,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import { projectKeyChecks } from "../src/ui/factory-status.js";
 import { readApi } from "../src/ui/read-routes.js";
 import type { UiDeps } from "../src/ui/deps.js";
-import type { Secret } from "../src/interfaces/secret-store.js";
+import type { Secret } from "../src/shared/secret-store.js";
 import { REGISTRY, withPlugin } from "../src/plugins.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

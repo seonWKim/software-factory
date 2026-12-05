@@ -14,7 +14,7 @@ import { type GitWorktreeOptions, GitWorktreeUpdater, isCodePath } from "../src/
 import { PID_FILE, removeWorktree } from "../src/impl/updater/version-folders.js";
 import { NoneUpdater } from "../src/impl/updater/none.js";
 import { CODE_UPDATE_INTERVAL_MS, autoMigrate, codeUpdateIntervalMs } from "../src/impl/updater/config.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
 import { CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, WORKER_INDEX_BASE_ENV } from "../src/interfaces/updater.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { SUPERVISED_ENV, createUpdater, supervise } from "../src/supervisor.js";

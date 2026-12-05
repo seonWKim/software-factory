@@ -9,7 +9,7 @@ import { NO_MODEL, draftSchedule, improveSchedule, machineZone } from "../src/co
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { newStore } from "./helpers/store.js";
 
 const OWNER = "local:owner@example.com" as UserId;

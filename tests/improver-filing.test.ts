@@ -9,7 +9,7 @@ import { Worker } from "../src/worker/index.js";
 import type { FailureGroup, ImproveDraft, ImproveReport, ImproveWindow, RunId, SourceRef, Timestamp, UserId, WorkItem, WorkerId, WorkItemId } from "../src/shared/types.js";
 import type { AgentRunner } from "../src/interfaces/agent-runner.js";
 import type { AuthProvider } from "../src/interfaces/auth-provider.js";
-import type { EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

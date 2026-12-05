@@ -1,4 +1,4 @@
-import type { ExecResult } from "../../interfaces/sandbox.js";
+import type { ExecResult } from "../../shared/sandbox.js";
 import { basename, isUnder, resolvePath } from "./paths.js";
 import { DEFAULT_PATH } from "./policy.js";
 import type { ToolContext, ToolResult, ToolSpec } from "./types.js";

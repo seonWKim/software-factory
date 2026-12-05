@@ -10,7 +10,7 @@
 import type { Timestamp } from "../../../shared/types.js";
 import type { ChatSpend } from "../../../core/spend.js";
 import { CHAT_TURN_PHASES, type ChatMessageRecord, type ChatSpendKind, type ChatTurnPhase, type ChatTurnRecord, type ChatTurnStatus, type NewChatMessage } from "../../../interfaces/factory-store.js";
-import type { LLMToolCall } from "../../../interfaces/llm-provider.js";
+import type { LLMToolCall } from "../../../shared/llm-provider.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { insertChatImages, listChatImages } from "./attachments.js";
 import { insertOnce } from "./store-steps.js";

@@ -12,7 +12,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { USER, answers, at, setup, snapshot } from "./helpers/local-cli.js";
 
 describe("hold", () => {

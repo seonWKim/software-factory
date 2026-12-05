@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NoTacitLedger } from "../src/impl/tacit/no-tacit-ledger.js";
 import type { UserId } from "../src/shared/types.js";
 import { type TacitChangeProposal, type TacitHandOff, type TacitLedger, type TacitVerdictRecord } from "../src/interfaces/tacit-ledger.js";
-import type { LLMProvider } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider } from "../src/shared/llm-provider.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import { type SkillImproveWiring, type SkillLedger, holdSkillDraft, improveSkills, promoteSkillDraft, rejectSkillDraft, skillDraftId, withHandOff } from "../src/core/skill-improve.js";
 import { SKILL_IMPROVE_DEFAULTS } from "../src/core/skill-improve-config.js";

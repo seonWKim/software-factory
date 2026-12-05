@@ -14,7 +14,7 @@ import type { UserId } from "../src/shared/types.js";
 import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { newStore } from "./helpers/store.js";
 
 type Mode = (typeof PERMISSION_MODES)[number];

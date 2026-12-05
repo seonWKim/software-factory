@@ -5,8 +5,8 @@ import { branchFor, isCovered, parseAutoResolveKey } from "../../../core/policy.
 import { mergeAppendedConflicts } from "../../mechanical.js";
 import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../../../core/resolve.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
-import { type Sandbox, type SandboxHandle, reconcileOf } from "../../../interfaces/sandbox.js";
-import type { ToolCallContext } from "../../../interfaces/tool-broker.js";
+import { type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
+import type { ToolCallContext } from "../../../shared/tool-broker.js";
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
 import { conflictAsk } from "../implement/conflict-ask.js";
 import type { Worker } from "../../runner.js";

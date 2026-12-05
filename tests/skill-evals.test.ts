@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LlmJudge, judgeCompletion, parseCheckAnswers, skillJudge } from "../src/core/scorer.js";
 import type { UserId } from "../src/shared/types.js";
 import { type GoldenRunDeps, runCases } from "../src/golden.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { skillVersion } from "../src/runtime/capabilities/capabilities.js";
 import { RoleCatalog, type SkillEvalEngineDeps, type SkillJudgeFn, type SkillReplay, runSkillEval, skillEvalReplay } from "../src/runtime/index.js";

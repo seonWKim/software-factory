@@ -7,7 +7,7 @@ import type { WorkStatus } from "../../core/status-label.js";
 import type { SourceRef, WorkItem } from "../../shared/types.js";
 import { buttonVerdictKey } from "../../core/verdict.js";
 import type { AuthProvider, ExternalIdentity } from "../../interfaces/auth-provider.js";
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import type { PushedEvent, SourceCloseReason, SourceEvent, SourceFile, SourceNotice, StreamSource } from "../../interfaces/source-adapter.js";
 import type { RepoRef } from "../github/github-client.js";

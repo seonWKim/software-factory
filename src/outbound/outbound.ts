@@ -8,7 +8,7 @@
 import { DEAD_LETTERED, type EventBus } from "../bus/index.js";
 import { retryDelayMs } from "../core/policy.js";
 import { errorText, type Logger } from "../core/log.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, SyncFence } from "../interfaces/factory-store.js";
 import { envelope, type Envelope } from "../shared/envelope.js";
 import type { Tick } from "../shared/ticks/tick-generator.js";

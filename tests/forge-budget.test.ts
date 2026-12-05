@@ -13,7 +13,7 @@ import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 import { syncChecks } from "../src/ui/health.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, recordingLog } from "./helpers/fakes/config.js";

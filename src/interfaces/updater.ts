@@ -2,7 +2,7 @@
 // `dev` drives it; `none` runs in place, `git-worktree` runs each built version of origin/<base_branch> from its
 // own folder, starting the new version before the old one drains (start-then-drain).
 
-import type { ExecResult } from "./sandbox.js";
+import type { ExecResult } from "../shared/sandbox.js";
 
 /**
  * Set by the supervisor for its child: the runtime copy that holds the code, factory.config.json and

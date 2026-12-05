@@ -18,14 +18,14 @@ import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/type
 import type { AgentRunner } from "../interfaces/agent-runner.js";
 import type { CapabilitySearch } from "../interfaces/capability-search.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, RunIntent } from "../interfaces/factory-store.js";
-import type { KeepAwake } from "../interfaces/keep-awake.js";
-import type { LLMProvider } from "../interfaces/llm-provider.js";
-import type { ExecResult, Sandbox } from "../interfaces/sandbox.js";
+import type { KeepAwake } from "../shared/keep-awake.js";
+import type { LLMProvider } from "../shared/llm-provider.js";
+import type { ExecResult, Sandbox } from "../shared/sandbox.js";
 import type { SharedStorage } from "../interfaces/shared-storage.js";
 import type { TacitHandOff } from "../interfaces/tacit-ledger.js";
-import type { RunPassportIssuer, ToolBroker } from "../interfaces/tool-broker.js";
+import type { RunPassportIssuer, ToolBroker } from "../shared/tool-broker.js";
 
 /** Where a local item's runs go: the local broker (no remote, no PR) and a sandbox on the local base branch. */
 export interface LocalRoute {

@@ -15,7 +15,7 @@ import { SKILL_IMPROVE_DEFAULTS, type SkillImproveConfig } from "../src/core/ski
 import type { UserId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import type { SkillEvalRun } from "../src/interfaces/skill-eval-store.js";
 import type { TacitHandOff } from "../src/interfaces/tacit-ledger.js";
 import { systemSource } from "../src/core/improver.js";

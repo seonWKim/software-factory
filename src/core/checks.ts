@@ -9,7 +9,7 @@ import type { TrustedGit } from "./pre-push.js";
 import { closestTestFile } from "./done-checks.js";
 import type { DoneCheck, RunId, StateChangeDetail } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { ExecResult, Sandbox, SandboxHandle } from "../interfaces/sandbox.js";
+import type { ExecResult, Sandbox, SandboxHandle } from "../shared/sandbox.js";
 
 // The merge-check run gets it through the runner's check tools, as the other check helpers (worker/runner.ts).
 export { mergeMiss } from "./test-selection.js";

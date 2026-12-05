@@ -4,7 +4,7 @@ import { loadConfig } from "../../src/load-config.js";
 import { build } from "../../src/compose.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { GitHubIssueSource } from "../../src/impl/github/github-issue-source.js";
-import type { SecretName } from "../../src/interfaces/secret-store.js";
+import type { SecretName } from "../../src/shared/secret-store.js";
 import { REGISTRY, type Registry, declaredSecrets, selectPlugins, selectedSources, withPlugin } from "../../src/plugins.js";
 import { FakeSlackPollSource } from ".././helpers/fakes/source.js";
 import { fakeSlackPollRegistry } from ".././helpers/harness.js";

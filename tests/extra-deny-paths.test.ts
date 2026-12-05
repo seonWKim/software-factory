@@ -25,7 +25,7 @@ import { buildGoldenRunDeps } from "../src/golden.js";
 import { runCanary } from "../src/canary.js";
 import { skillEvalRun } from "../src/skill-evals.js";
 import { withPlugin } from "../src/plugins.js";
-import type { LLMProvider } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider } from "../src/shared/llm-provider.js";
 import type { UserId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
 

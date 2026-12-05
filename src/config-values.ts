@@ -11,7 +11,7 @@ import type { CliIdentity } from "./core/local-cli.js";
 import type { Tier, UserId, VerdictSeverity } from "./shared/types.js";
 import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { positiveInteger } from "./core/settings.js";
-import type { EgressScanner } from "./interfaces/egress-scanner.js";
+import type { EgressScanner } from "./shared/egress-scanner.js";
 import { type ChildRestart, type SupervisorStatus } from "./interfaces/updater.js";
 import type { UiCommands } from "./ui/commands.js";
 import type { FileConfig } from "./load-config.js";

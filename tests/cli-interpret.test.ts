@@ -6,7 +6,7 @@ import { type SentenceDeps, parseSentence, runSentence } from "../src/core/local
 import { isProposalId } from "../src/core/interpret.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";

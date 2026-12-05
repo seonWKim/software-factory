@@ -5,7 +5,7 @@
 // ports (src/controller/units/schedule/plugins/summary/) to the store, the egress scanner and the live settings.
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import { commandState, commandsFor, failedRunKind } from "./commands.js";
 import { FAILED_PHASES, phaseOf } from "./phase.js";
 import type { ScheduleStore } from "./schedule.js";

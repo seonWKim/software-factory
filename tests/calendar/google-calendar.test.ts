@@ -19,7 +19,7 @@ import {
 import { build } from "../../src/compose.js";
 import { loadConfig } from "../../src/load-config.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
-import type { Secret, SecretName, SecretStore } from "../../src/interfaces/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../../src/shared/secret-store.js";
 import { REGISTRY } from "../../src/plugins.js";
 import type { SqlDriver } from "../../src/state/index.js";
 import { toolchainEnvKeyRefusal } from "../../src/core/tools/policy.js";

@@ -9,8 +9,8 @@ import type { OpenAICompatibleConfig } from "../../src/impl/openai/config.js";
 import { OpenAICompatibleRunner } from "../../src/impl/runner/openai-compatible-runner.js";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";
 import type { AgentRunSpec } from "../../src/interfaces/agent-runner.js";
-import type { ExecOptions, ExecResult, Sandbox, SandboxHandle } from "../../src/interfaces/sandbox.js";
-import type { Secret, SecretName, SecretStore } from "../../src/interfaces/secret-store.js";
+import type { ExecOptions, ExecResult, Sandbox, SandboxHandle } from "../../src/shared/sandbox.js";
+import type { Secret, SecretName, SecretStore } from "../../src/shared/secret-store.js";
 import { type FakeOpenAIServer, type ScriptedResponse, completion, startFakeOpenAIServer } from "./fake-openai-server.js";
 
 // Shared setup of the openai-compatible runner tests (issue #194, phase 4 of #163), used by

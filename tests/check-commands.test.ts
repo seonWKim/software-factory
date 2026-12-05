@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { checkCommands, redact } from "../src/core/checks.js";
 import type { WorkItem } from "../src/shared/types.js";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { config, runComments } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";

@@ -6,7 +6,7 @@
 import type { SourceRef, SourceType, WorkItem } from "../shared/types.js";
 import type { NewThreadDelivery, ThreadLinkField } from "../interfaces/factory-store.js";
 import type { Forge } from "../interfaces/forge.js";
-import type { Sandbox } from "../interfaces/sandbox.js";
+import type { Sandbox } from "../shared/sandbox.js";
 
 // What follows a merge: the restart command and the merge reply's run hint (design 04-gate-commands, restart).
 export * from "./restart.js";
@@ -119,7 +119,7 @@ export type BaseSyncResult =
   | { synced: false; conflicts: string[]; remote: string };
 
 // The base reconcile's item key (design 05-sources, Base reconcile), kept beside the sandbox port its run uses.
-export { reconcileOf, reconcileSourceId } from "../interfaces/sandbox.js";
+export { reconcileOf, reconcileSourceId } from "../shared/sandbox.js";
 
 /**
  * A sandbox that can bring the remote base into the local one: fetches only the remote base branch, and when it

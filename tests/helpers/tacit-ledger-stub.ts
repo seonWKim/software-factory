@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { it } from "vitest";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../../src/shared/types.js";
-import type { EgressScanner } from "../../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../src/shared/egress-scanner.js";
 import type { SourceEvent } from "../../src/interfaces/source-adapter.js";
 import { type TacitLedger, type TacitPromotion } from "../../src/interfaces/tacit-ledger.js";
 import type { SqlDriver } from "../../src/state/index.js";

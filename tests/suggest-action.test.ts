@@ -12,7 +12,7 @@ import { suggestDeps } from "../src/controller/units/schedule/plugins/suggest/su
 import { SETTABLE_DEFAULTS, parseSettable } from "../src/core/settings.js";
 import { scheduleActionOf } from "../src/core/schedule.js";
 import type { Timestamp, UserId } from "../src/shared/types.js";
-import type { LLMProvider, LLMRequest } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

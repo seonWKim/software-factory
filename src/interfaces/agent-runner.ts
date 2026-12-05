@@ -4,8 +4,8 @@ import type { SelectionMode, TestSelectionConfig } from "../core/test-selection.
 import type { ToolSpec } from "../core/tools/types.js";
 import type { Run, RunId, RunKind, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "./factory-store.js";
-import type { LLMImage } from "./llm-provider.js";
-import type { SandboxHandle } from "./sandbox.js";
+import type { LLMImage } from "../shared/llm-provider.js";
+import type { SandboxHandle } from "../shared/sandbox.js";
 
 // The tool-using loop. First impl: ClaudeCodeRunner (`claude -p` in the sandbox workdir).
 

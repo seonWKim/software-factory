@@ -12,7 +12,7 @@ import { OWNER_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase, parseS
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
 import { loadConfig } from "../src/load-config.js";
 import { type SettingsDeps, runSettings } from "../src/settings-cmd.js";
 import { HealthMonitor } from "../src/ui/health.js";

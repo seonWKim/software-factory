@@ -19,7 +19,7 @@ import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { readSchedules } from "../src/ui/schedules-api.js";
-import type { ToolBroker } from "../src/interfaces/tool-broker.js";
+import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { type ToolContext, guardPolicy } from "../src/core/tools/index.js";
 import { READ_TOOLS } from "../src/worker/index.js";
 import { PassportService, REVOCATIONS_TICK, secretKeyring } from "../src/identity/index.js";

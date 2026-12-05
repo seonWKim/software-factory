@@ -1,7 +1,7 @@
 import { Grep, Read, type ToolResult, type ToolSpec, guardPolicy } from "../../src/core/tools/index.js";
 import { type AgentRunResult, type AgentRunSpec, type AgentRunner, toolsNotExposedMessage } from "../../src/interfaces/agent-runner.js";
-import type { Sandbox } from "../../src/interfaces/sandbox.js";
-import type { ToolResult as BrokerResult } from "../../src/interfaces/tool-broker.js";
+import type { Sandbox } from "../../src/shared/sandbox.js";
+import type { ToolResult as BrokerResult } from "../../src/shared/tool-broker.js";
 import { type GrantedToolDeps, ToolGate } from "../../src/impl/runner/tool-bridge.js";
 
 // A test-only AgentRunner with no harness of its own (#90, part 3 of 3 for #58). A scripted fake LLM drives

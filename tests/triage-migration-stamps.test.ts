@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { config, triageSpec } from "./helpers/fakes/config.js";
 import { autoTriage } from "./helpers/classifier.js";
 

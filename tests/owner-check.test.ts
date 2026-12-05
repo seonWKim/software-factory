@@ -11,7 +11,7 @@ import { startIdentity } from "../src/identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "../src/impl/auth/audited-auth.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
 import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
-import type { ToolBroker } from "../src/interfaces/tool-broker.js";
+import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { PackApprovalsStore, changeApproval } from "../src/packs/pack-approvals.store.js";
 import { PackEntriesStore } from "../src/packs/pack-entries.store.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";

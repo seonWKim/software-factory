@@ -5,7 +5,7 @@ import type { ChildRestart } from "../src/interfaces/updater.js";
 import { RECURRING_FAILURE, type WorkerId } from "../src/shared/types.js";
 import { AUTO_ACTOR } from "../src/core/policy.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { config } from "./helpers/fakes/config.js";
 import { ME, UI_CHANGE, autoFactory, git, stopped, uiAfterMerge } from "./helpers/classifier.js";
 

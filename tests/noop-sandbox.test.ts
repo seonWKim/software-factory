@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { WRITE_TOOLS } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
 import { EMPTY_HOOKS_DIR, NoOpSandbox, type ProcessRunner } from "../src/impl/sandbox/noop-sandbox.js";
 
 function git(cwd: string, ...args: string[]) {

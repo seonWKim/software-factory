@@ -47,7 +47,7 @@ import type { judgeAgreement, judgeCalibrated } from "../core/skill-eval-calibra
 import type { compareSkillEvalRuns, skillEvalGrid } from "../core/skill-eval-compare.js";
 import type { SkillStarter } from "../core/skill-eval-starter.js";
 import type { UserId } from "../shared/types.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { SkillEvalLabel, SkillEvalReplay, SkillVersionGate } from "../interfaces/skill-eval-store.js";
 import type { EvalSourceSwitch, liveEvalSource } from "../runtime/live-eval-source.js";

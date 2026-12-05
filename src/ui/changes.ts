@@ -8,7 +8,7 @@
 import { phaseOf } from "../core/phase.js";
 import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { MergeCheck } from "../interfaces/factory-store.js";
-import type { ChangesRead, ChangesSpec } from "../interfaces/sandbox.js";
+import type { ChangesRead, ChangesSpec } from "../shared/sandbox.js";
 import type { UiDeps } from "./deps.js";
 import { Withholder } from "./withhold.js";
 

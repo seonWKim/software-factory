@@ -27,7 +27,7 @@ import {
 import { SANDBOX_OFF } from "./core/health-check.js";
 import { learnedFromRows } from "./core/learned-settings.js";
 import type { ConfigEditRequest, ConfigEditResult } from "./core/config-writer.js";
-import type { EgressScanner } from "./interfaces/egress-scanner.js";
+import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore, SettingOverride } from "./interfaces/factory-store.js";
 import { loadSettingCatalog } from "./runtime/index.js";
 import { loosens } from "./shared/setting.js";

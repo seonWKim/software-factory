@@ -14,7 +14,7 @@ import type { RunOutputStore } from "../core/stall.js"; import type { SessionRes
 import type { ProposalStore } from "../core/proposals.js"; import type { StandingChangeStore } from "../core/standing.js";
 import type { ScheduleStore } from "../core/schedule.js"; import type { AttachmentStore, ChatImage } from "../core/attachments.js"; import type { RoutineStore } from "../core/check-page.js";
 import type { SkillEvalStore } from "./skill-eval-store.js"; import type { SkillDraftStore } from "./skill-draft-store.js";
-import type { AlertDismissalStore } from "../core/alarms.js"; import type { HeldWrite, HeldWriteStore } from "../core/authorize.js"; import type { LLMMessage } from "./llm-provider.js"; import type { AutomationStep } from "./step-browser.js";
+import type { AlertDismissalStore } from "../core/alarms.js"; import type { HeldWrite, HeldWriteStore } from "../core/authorize.js"; import type { LLMMessage } from "../shared/llm-provider.js"; import type { AutomationStep } from "./step-browser.js";
 
 // Contract for every implementation (SQLite now, Postgres later):
 // - Each method is one transaction. A method either fully applies or changes nothing.

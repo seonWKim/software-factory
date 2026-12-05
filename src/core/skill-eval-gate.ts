@@ -16,7 +16,7 @@ import { MODEL_CLASSES, type ModelClass } from "../shared/model-choice.js";
 import { compareSkillEvalRuns } from "./skill-eval-compare.js";
 import { caseRates } from "./skill-eval-stats.js";
 import type { Timestamp, UserId } from "../shared/types.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { SkillEvalRun, SkillEvalStore, SkillVersionGate, SkillVersionGateFinish } from "../interfaces/skill-eval-store.js";
 

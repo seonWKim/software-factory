@@ -32,7 +32,7 @@ import type { RunId, Timestamp, UserId, WorkItemId } from "../shared/types.js";
 import { ConfigFileChangesSql } from "../impl/store/sql/config-file-changes.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { Sandbox } from "../interfaces/sandbox.js";
+import type { Sandbox } from "../shared/sandbox.js";
 import { loadSettingCatalog } from "../runtime/index.js";
 import { type ConfigEditRequest, type ConfigEditResult, FILE_ONLY_KEYS, editConfigFile } from "../core/config-writer.js";
 import { type SettingsAction, type SettingsDeps, runSettings } from "../settings-cmd.js";

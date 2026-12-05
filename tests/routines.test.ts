@@ -7,7 +7,7 @@ import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { scheduledAction } from "../src/core/controller-deps.js";

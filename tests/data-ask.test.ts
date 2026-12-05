@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { LogFields, Logger } from "../src/core/log.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

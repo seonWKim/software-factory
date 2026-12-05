@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Clock } from "../../interfaces/clock.js";
 import { CodeOrigin, type CodeOriginOptions } from "./code-origin.js";
-import type { ExecResult } from "../../interfaces/sandbox.js";
+import type { ExecResult } from "../../shared/sandbox.js";
 import {
   CODE_ROOT_ENV, CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, MIGRATION_PENDING,
   type ChildLauncher, type CommandRunner, SUPERVISED_ENV, type SupervisorStatus, type Updater, WORKER_INDEX_BASE_ENV,

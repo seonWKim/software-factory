@@ -4,7 +4,7 @@ import { RESTART_DONE, RESTART_REQUESTED, requestRestart } from "../src/core/res
 import type { SourceRef, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import type { WorkerDeps } from "../src/core/worker-deps.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";

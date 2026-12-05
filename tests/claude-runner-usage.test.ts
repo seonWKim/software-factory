@@ -3,7 +3,7 @@ import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { Bash, Edit, Read } from "../src/core/tools/index.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ExecResult, Sandbox } from "../src/interfaces/sandbox.js";
+import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 
 // Design §5 Restarts, stopped runs keep their work: a run the runner killed (timeout, stall) never prints the CLI's
 // result event, so its usage comes from the per-message usage in the stream, counted once per message id, with a

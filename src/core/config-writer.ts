@@ -7,7 +7,7 @@
 // sandbox reads the base and writes the commit and the branch, never the owner's checkout. `factory settings
 // edit-file` and the Settings write route both run editConfigFile. A refusal writes no file, branch, row or item.
 
-import type { Sandbox } from "../interfaces/sandbox.js";
+import type { Sandbox } from "../shared/sandbox.js";
 import { type Json, isJsonObject, setConfigKey } from "./config-text.js";
 import type { Timestamp, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 

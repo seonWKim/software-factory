@@ -18,7 +18,7 @@ import { harnessToolName } from "../src/impl/runner/tool-bridge.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { SkillRefsStore } from "../src/import/import-plugins.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SecretStore } from "../src/interfaces/secret-store.js";
+import type { SecretStore } from "../src/shared/secret-store.js";
 import type { SharedStorage } from "../src/interfaces/shared-storage.js";
 import { REGISTRY } from "../src/plugins.js";
 import { readSkills, skillFolderPath, skillVersion } from "../src/runtime/capabilities/capabilities.js";

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
-import type { Sandbox } from "../../src/interfaces/sandbox.js";
+import type { Sandbox } from "../../src/shared/sandbox.js";
 import { FakeAuth, FakeSandbox } from "./fakes/runner.js";
 import { FakeForge } from "./fakes/forge.js";
 import { FakeSource } from "./fakes/source.js";

@@ -8,7 +8,7 @@ import { GATE_HOOKS_DIR, STOP_HOOK_SLACK_MS, gateAnswerer, hookLimits, runDeadli
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { readTestSlots, recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
 import type { AgentRunSpec, GateHooks } from "../src/interfaces/agent-runner.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { testSlotCap } from "../src/worker/settings/test-slots.setting.js";
 import { TEST_SLOT_POLL_MS, TEST_SLOT_WAIT_CEILING_MS, TestSlot, isFullTestRun } from "../src/worker/test-slot.js";
 import { config } from "./helpers/fakes/config.js";

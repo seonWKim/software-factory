@@ -10,7 +10,7 @@
 // is checked against the schedule run's passport (withSchedulePassports) and audited like every broker tool.
 
 import type { AgentRunner } from "../interfaces/agent-runner.js";
-import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerResult } from "../interfaces/tool-broker.js";
+import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerResult } from "../shared/tool-broker.js";
 import { Edit, Write } from "./tools/index.js";
 import { fetchOwnerUrl } from "./tools/browse.js";
 import { isAbsolute, isUnder, normalize, resolvePath } from "./tools/paths.js";

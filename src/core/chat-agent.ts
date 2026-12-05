@@ -27,10 +27,10 @@
 // aborted before its reply ends returns reason `stopped` as a result, never a thrown error: the loop makes no further
 // model call, nothing is stored in the session, and its spend row still records the calls it made.
 
-import type { EgressChannel, EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner } from "../shared/egress-scanner.js";
 import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
-import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../interfaces/llm-provider.js";
-import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../interfaces/tool-broker.js";
+import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../shared/llm-provider.js";
+import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../shared/tool-broker.js";
 import { type ChatImage, imageText } from "./attachments.js";
 import {
   type ChatWriteTool, type PluginImport, type SuggestionAnswerer, addTaskTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool, suggestionAnswerTool,

@@ -22,10 +22,10 @@ import { ROLE_NAME, type RoleDescriptor } from "./shared/role.js";
 import { toolsNamed } from "./worker/index.js"; import { JUDGE_SCHEMA } from "./worker/runs/judge/judge.run.js"; import { ROUTINE_SCHEMA, parseRoutine } from "./worker/runs/routine/routine.run.js";
 import type { AgentRunner } from "./interfaces/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
 import type { Clock } from "./interfaces/clock.js";
-import type { EgressChannel, EgressScanner } from "./interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
-import type { Sandbox } from "./interfaces/sandbox.js";
-import type { SecretStore } from "./interfaces/secret-store.js";
+import type { Sandbox } from "./shared/sandbox.js";
+import type { SecretStore } from "./shared/secret-store.js";
 
 export const EXPECTS = ["should_flag", "should_pass"] as const;
 export type Expect = (typeof EXPECTS)[number];

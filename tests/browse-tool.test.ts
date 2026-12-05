@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Browse, OUTPUT_CAP, TOOLS, type ToolContext, type ToolResult, guardPolicy } from "../src/core/tools/index.js";
-import type { Sandbox, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 
 // The routine role's Browse tool: GET of the one owner-set URL (`browse_url` in the guard policy), no sandbox.
 

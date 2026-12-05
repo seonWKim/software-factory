@@ -17,7 +17,7 @@ import type { UserId } from "../src/shared/types.js";
 import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore, NewSuggestion } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import type { ServerDeps } from "../src/ui/server.js";

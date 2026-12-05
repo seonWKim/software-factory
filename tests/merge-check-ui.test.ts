@@ -1,7 +1,7 @@
 // The merge-check run's UI check and its failing-check output (fake sandbox).
 
 import { describe, expect, it } from "vitest";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";

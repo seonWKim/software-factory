@@ -6,8 +6,8 @@
 // skillRubricJudge scores rubric criteria 1 to 5 by their anchors (reason before score), both with prompts/skill-judge.md;
 // skillPairwiseJudge answers whether one answer beats another, with prompts/skill-judge-pairwise.md.
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 import type { ModelClass } from "../shared/model-choice.js";
 import type { RunKind } from "../shared/types.js";
 

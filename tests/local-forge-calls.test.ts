@@ -4,7 +4,7 @@ import type { SourceRef, WorkItem, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { alice, cleanScanner, issueRef, prompts, runComments } from "./helpers/fakes/config.js";

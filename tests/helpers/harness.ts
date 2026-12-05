@@ -3,7 +3,7 @@
 import type { FactoryConfig } from "../../src/core/config.js";
 import type { Run, WorkItem, WorkerId } from "../../src/shared/types.js";
 import type { AgentRunResult, AgentRunSpec } from "../../src/interfaces/agent-runner.js";
-import type { EgressScanner } from "../../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../src/shared/egress-scanner.js";
 import type { NetworkProbe } from "../../src/interfaces/network-probe.js";
 import { REGISTRY, type Registry, withPlugin } from "../../src/plugins.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";

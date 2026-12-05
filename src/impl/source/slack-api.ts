@@ -1,4 +1,4 @@
-import { secretName, type SecretName, type SecretStore } from "../../interfaces/secret-store.js";
+import { secretName, type SecretName, type SecretStore } from "../../shared/secret-store.js";
 import type { SourceFile } from "../../interfaces/source-adapter.js";
 import { retryAfterResetAt } from "../../shared/retry-after.js";
 

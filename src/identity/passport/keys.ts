@@ -4,7 +4,7 @@
 import { createHmac } from "node:crypto";
 import type { PassportKeyring, SigningKey } from "./token.js";
 
-/** What Identity needs from the SecretStore (src/interfaces/secret-store.ts satisfies it). */
+/** What Identity needs from the SecretStore (src/shared/secret-store.ts satisfies it). */
 export interface SecretProvider {
   get(name: string): Promise<{ reveal(): string } | null>;
 }

@@ -8,7 +8,7 @@ import type { Run, WorkItem, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT } from "./helpers/fakes/config.js";

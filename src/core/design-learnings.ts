@@ -10,8 +10,8 @@
 import { fence } from "./resolve.js";
 import type { ReviewFinding } from "./outputs.js";
 import type { Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 
 /** The file the lines are appended to, relative to the repo root. */
 export const LEARNINGS_PATH = "design-system/learnings.md";

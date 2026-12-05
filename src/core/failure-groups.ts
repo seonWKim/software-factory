@@ -3,7 +3,7 @@
 // checks named (a failing test that passed its one rerun).
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FailureGroup, ImproveWindow, Run, RunId, Timestamp, WorkItemId } from "../shared/types.js";
 
 /** Characters of a normalized detail kept as a group's key. */

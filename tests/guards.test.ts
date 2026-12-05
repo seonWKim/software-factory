@@ -17,13 +17,13 @@ import type { GitHubClient } from "../src/impl/github/github-client.js";
 import { buildAgentEnv, buildClaudeArgs, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { EnvFileSecretStore, parseEnvFile } from "../src/impl/secrets/env-file-secret-store.js";
 import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, issueRef, prompts, silent, cleanScanner } from "./helpers/fakes/config.js";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 
 const cred = { name: "CLAUDE_CODE_OAUTH_TOKEN" as const, value: "oauth-value-123456" };
 const paths = { home: "/tmp/h", claudeConfigDir: "/tmp/c", path: "/usr/bin" };

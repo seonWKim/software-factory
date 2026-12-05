@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import type { Logger } from "../../core/log.js";
-import type { ExecResult } from "../../interfaces/sandbox.js";
+import type { ExecResult } from "../../shared/sandbox.js";
 import type { CommandRunner } from "../../interfaces/updater.js";
 
 /** Written into dist/ after a successful build: the revision that dist/ was built from. */

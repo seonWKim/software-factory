@@ -9,7 +9,7 @@
 // ID, the checked steps and their values; core launches no browser. The steps run in the owner's own Chrome (the
 // owner's answer, 2026-12-04); the result comes back through the pending-run routes, not here.
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { HeldWriteAnswers, PendingRunStore } from "../interfaces/factory-store.js";
 import type { AutomationChat, AutomationStep, StepBrowser } from "../interfaces/step-browser.js";
 import { asksSecret, needsValue, stepsRefusal } from "./tools/browse-steps.js";

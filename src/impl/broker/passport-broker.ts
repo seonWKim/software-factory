@@ -1,5 +1,5 @@
 import type { PassportChecker, ResourceRef } from "../../identity/index.js";
-import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../../interfaces/tool-broker.js";
+import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../../shared/tool-broker.js";
 
 /** The audience a run passport names (src/worker/passports/run-passports.ts): only the broker accepts it. */
 const AUDIENCE = "tool-broker";

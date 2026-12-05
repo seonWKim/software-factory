@@ -16,7 +16,7 @@ import { NO_ACTIVITY_SOURCE, NO_STEP_BROWSER, NOT_CLAIMED } from "../src/core/au
 import { asksSecret, stepRefusal, urlRefusal } from "../src/core/tools/browse-steps.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import type { AutomationPost, AutomationStep, StepBrowser } from "../src/interfaces/step-browser.js";
 import { AUTOMATION_CAPABILITY, AUTOMATION_COMMAND, automationTask, confirmCard, stepLine, stepsOfArgs, stepsOfText } from "../src/shared/step-browser.js";
 import { cleanScanner } from "./helpers/fakes/config.js";

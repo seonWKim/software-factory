@@ -7,7 +7,7 @@ import type { WorkerDeps } from "./support.js";
 import type { ExecutionEngines } from "./engine/index.js";
 import type { TickSource } from "../shared/ticks/tick-generator.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { KeepAwake } from "../interfaces/keep-awake.js";
+import type { KeepAwake } from "../shared/keep-awake.js";
 
 export interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "active" | "hostRuns"> {
   /**

@@ -8,7 +8,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { addSkillEvalCase, addSkillEvalSuite, caseFromRun, deleteSkillEvalSuite, editSkillEvalCase, renameSkillEvalSuite } from "../src/runtime/index.js";
 import { type ImportSource, importSkillEvalCases } from "../src/runtime/skill-evals/import.js";
 import { EVALS_WRITE_PATH, type UiEvals } from "../src/ui/evals-api.js";

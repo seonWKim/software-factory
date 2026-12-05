@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 import { newStore } from "./helpers/store.js";
 import { WORK_STATUSES } from "../src/core/status-label.js";
 import type { UserId } from "../src/shared/types.js";

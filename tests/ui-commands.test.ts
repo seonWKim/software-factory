@@ -9,7 +9,7 @@ import { parseVerdict } from "../src/core/verdict.js";
 // @ts-expect-error -- see above
 import { oneTapNote, pendingFeedback, verdictNote } from "../web/src/views/item-commands.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { parseProposalMarker } from "../src/core/interpret.js";
 import { type PageAction, stopCount } from "../src/ui/commands.js";
 import { HealthMonitor } from "../src/ui/health.js";
