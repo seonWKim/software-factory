@@ -1,39 +1,45 @@
 import type { MessageKey } from "../../i18n/en.js";
 
 /**
- * The Advanced tab's groups, in the order the page shows them, most important first (owner feedback 2026-11-20: the
- * number of workers on top); "developers" is the collapsed one (design 09-dashboard-settings).
+ * The Advanced tab's groups, by what the owner wants to change, in the order the page shows them (owner request
+ * 2026-12-05, "I don't know what they even mean and how to configure them"): each is a Card with a one-line intro;
+ * "internals" is the collapsed one (design 09-dashboard-settings).
  */
 export const ADVANCED_GROUPS = [
-  { id: "limits", title: "settings.groupLimits" },
-  { id: "models", title: "settings.groupModels" },
-  { id: "retries", title: "settings.groupRetries" },
-  { id: "notices", title: "settings.notices" },
-  { id: "developers", title: "settings.groupDevelopers" },
-] as const satisfies readonly { id: string; title: MessageKey }[];
+  { id: "speed", title: "settings.groupSpeed", intro: "settings.groupSpeedIntro" },
+  { id: "cost", title: "settings.groupCost", intro: "settings.groupCostIntro" },
+  { id: "safety", title: "settings.groupSafety", intro: "settings.groupSafetyIntro" },
+  { id: "recovery", title: "settings.groupRecovery", intro: "settings.groupRecoveryIntro" },
+  { id: "notices", title: "settings.groupNotices", intro: "settings.groupNoticesIntro" },
+  { id: "context", title: "settings.groupContext", intro: "settings.groupContextIntro" },
+  { id: "internals", title: "settings.groupInternals", intro: "settings.groupInternalsIntro" },
+] as const satisfies readonly { id: string; title: MessageKey; intro: MessageKey }[];
 
 export type AdvancedGroupId = (typeof ADVANCED_GROUPS)[number]["id"];
 
 /**
- * Each settable key's group, listed in the order the page shows them: most important first (owner feedback
- * 2026-11-20). A key not named here falls to the end of Limits, so a new key still shows; the group test in
- * tests/ui-settings-page.test.tsx fails until the key is listed once, in the group it belongs to.
+ * Each settable key's group, listed in the order the page shows them, most used first. A key not named here falls to
+ * the end of Safety and approvals, so a new key still shows; the group test in tests/ui-settings-page.test.tsx fails
+ * until the key is listed once, in the group it belongs to.
  */
 export const GROUP_KEYS: Readonly<Record<AdvancedGroupId, readonly string[]>> = {
-  limits: [
-    // How much runs at once, and how far auto mode goes on its own.
-    "workers", "worker_kinds", "test_slots", "mode", "auto_merge_max_tier", "permission_mode", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "hold_policy",
-    "phases_auto_approve", "coordinator", "standing_approvals.threshold",
-    // The size and time limits of one run.
-    "max_diff_lines", "max_diff_files", "run_timeout_ms", "agent_stop_check_ms", "stall_ms", "first_output_ms", "probe_interval_ms",
-    // What a run may touch, then alarms and intake.
-    "auto_grant_test_paths", "test_globs", "tool_grants", "conflict_hotspot_threshold",
-    "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count", "intake_label",
+  speed: ["workers", "test_slots", "worker_kinds"],
+  cost: ["spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "models", "model_by"],
+  safety: [
+    // How far the factory goes on its own.
+    "mode", "auto_merge_max_tier", "permission_mode", "hold_policy", "phases_auto_approve", "coordinator", "standing_approvals.threshold",
+    // How big a change may be and what a run may touch; which issues it takes.
+    "max_diff_lines", "max_diff_files", "auto_grant_test_paths", "test_globs", "tool_grants", "intake_label",
   ],
-  retries: ["max_attempts", "max_loops", "max_restart", "auth_pause_ms", "retry_base_ms", "retry_max_ms"],
-  models: ["models", "model_by", "message_style"],
-  notices: ["notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "suggestions_max_per_run", "suggestions_window_days", "notify_channels", "integrations", "calendar", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope"],
-  developers: ["lease_ms", "heartbeat_ms", "hotspot_weight", "mechanical_weight", "max_coordination_cost", "tick_ms", "poll_interval_ms"],
+  recovery: [
+    // Tries and waits, then the time limits of one run, then alarms.
+    "max_attempts", "max_loops", "max_restart", "retry_base_ms", "retry_max_ms", "auth_pause_ms",
+    "run_timeout_ms", "first_output_ms", "stall_ms", "agent_stop_check_ms",
+    "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count", "conflict_hotspot_threshold",
+  ],
+  notices: ["notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "notify_channels", "message_style", "suggestions_max_per_run", "suggestions_window_days"],
+  context: ["contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope", "integrations", "calendar"],
+  internals: ["lease_ms", "heartbeat_ms", "tick_ms", "poll_interval_ms", "probe_interval_ms", "max_coordination_cost", "hotspot_weight", "mechanical_weight"],
 };
 
 /** A key's place in its group (its index in GROUP_KEYS); a key not listed sorts last. */
@@ -44,7 +50,7 @@ export function keyRank(key: string): number {
 
 /** The group a key sits in. */
 export function groupOf(key: string): AdvancedGroupId {
-  return ADVANCED_GROUPS.find((g) => GROUP_KEYS[g.id].includes(key))?.id ?? "limits";
+  return ADVANCED_GROUPS.find((g) => GROUP_KEYS[g.id].includes(key))?.id ?? "safety";
 }
 
 /** A catalog `applies` text as one of the owner's three phrases (design 09-dashboard-settings); the catalog's own text is not shown. */

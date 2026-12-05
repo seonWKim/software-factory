@@ -290,7 +290,7 @@ export async function gateAnswerer(o: GateHooksOptions, signal: AbortSignal): Pr
     }
     // The test command narrowed as the check before push narrows it (design §4); its log line goes back on the result.
     const commands = g.selection
-      ? (await selectedChecks(g.selection, g.check_commands, (args) => git(args, sig), g.base_sha, (l) => selections.push(l), g.selection.mode)).commands
+      ? (await selectedChecks(g.selection, g.check_commands, (args) => git(args, sig), g.base_sha, (l) => selections.push(l))).commands
       : g.check_commands;
     at(commandText(commands[0] ?? []));
     // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.

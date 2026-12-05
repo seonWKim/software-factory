@@ -2,7 +2,7 @@ import { sha256Hex } from "../../shared/hash.js";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import type { ExecResult } from "../../shared/sandbox.js";
 import type { CommandRunner } from "../../shared/updater.js";
 

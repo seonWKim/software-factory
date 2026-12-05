@@ -57,7 +57,7 @@ const uiCheck = (out: string) => ({
 /** A change to a `repo.ui_check` path, so the red-main check after its merge runs the UI check. */
 const UI_CHANGE = { allowed_paths: ["web/"], files_to_change: ["web/app.css"] };
 
-async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_check"]>; controllerSandbox?: (s: NoOpSandbox) => Sandbox; beforeSecond?: () => void }) {
+async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_check"]>; workerSandbox?: (s: NoOpSandbox) => Sandbox; beforeSecond?: () => void }) {
   const root = mkdtempSync(join(tmpdir(), "sf-redenv-"));
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
@@ -65,7 +65,7 @@ async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_chec
   git(repo, "checkout", "--quiet", "-b", "work");
   const project = localProject({ owner: "o", name: "r" });
   const file = UI_CHANGE.files_to_change[0]!;
-  const cfg: FactoryConfig = { ...config, project, local_only: true, repo: { ...config.repo, path: repo, install_command: OK, test_command: OK, ui_check: o.ui_check } };
+  const cfg: FactoryConfig = { ...config, project, local_only: true, repo: { ...config.repo, path: repo, install_command: OK, test_command: OK, ui_check: o.ui_check, full_suite_every_merges: 1 } };
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   await seedMergeRecord(store, clock, { tier: 2 });
@@ -74,7 +74,7 @@ async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_chec
   const settings = new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: store });
   const controller = new ControllerRole({
     store, sources: [new LocalSource(store)], auth, clock, config: cfg, log: silent, scanner: cleanScanner,
-    sandbox: o.controllerSandbox ? o.controllerSandbox(sandbox) : sandbox, repeated_failure_rule: false, settings,
+    sandbox, repeated_failure_rule: false, settings,
     check_env: { PATH: process.env.PATH ?? "" }, links: new LocalForge(cfg.branch_prefix, null),
   });
   let n = 0;
@@ -88,11 +88,15 @@ async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_chec
   });
   const broker = new LocalToolBroker({ store, scanner: cleanScanner, branchPrefix: cfg.branch_prefix, repoPath: repo });
   const worker = new Worker({
-    id: "w1" as WorkerId, store, sandbox, runner, broker, storage: new MemoryStorage(), clock, config: cfg, prompts, log: silent,
+    id: "w1" as WorkerId, store, sandbox: o.workerSandbox ? o.workerSandbox(sandbox) : sandbox, runner, broker, storage: new MemoryStorage(), clock, config: cfg, prompts, log: silent,
     scanner: cleanScanner, toolEnv: { PATH: process.env.PATH ?? "", HOME: root, GIT_CONFIG_GLOBAL: "/dev/null" }, awake: new NoKeepAwake(),
   });
   const step = async () => {
     await controller.tickIntake();
+    while (await worker.tick()) await controller.tickRuns();
+    await controller.tickRuns();
+    // The batched full suite (design 03-risk) after every merge here: its poll step queues the run, the worker runs it.
+    await (await controller.unit("local-merge")).fullSuiteStep();
     while (await worker.tick()) await controller.tickRuns();
     await controller.tickRuns();
   };
@@ -178,16 +182,18 @@ describe("red main after an automatic merge: a missing toolchain or a command th
   it("a command that could not run (a sandbox exec error) reverts nothing, reopens nothing, and the alert names the command", async () => {
     const check = uiCheck("never printed");
     let late = false;
+    // The full suite's run checks the base tip itself, not a merge check's merged commit ("(merge check)" subject).
+    const onTip = (dir: string) => !git(dir, "log", "-1", "--format=%s").endsWith("(merge check)");
     const throwing = (s: NoOpSandbox): Sandbox => new Proxy(s, {
       get: (t, k) => (k === "exec"
         ? async (...a: Parameters<NoOpSandbox["exec"]>) => {
-          if (late && a[1].join(" ") === check.command.join(" ")) throw new Error("spawn sh ENOENT");
+          if (late && a[1].join(" ") === check.command.join(" ") && onTip(a[0].workdir)) throw new Error("spawn sh ENOENT");
           return t.exec(...a);
         }
         : Reflect.get(t, k, t)),
     });
-    // Only the check after the second item's merge fails to start: the first stores the green base.
-    const f = await factory({ ui_check: check, controllerSandbox: throwing, beforeSecond: () => { late = true; } });
+    // Only the full suite after the second item's merge fails to start the check: the first stores the green base.
+    const f = await factory({ ui_check: check, workerSandbox: throwing, beforeSecond: () => { late = true; } });
     const alert = await kept(f);
     expect(alert.detail).toContain(`\`${check.command.join(" ")}\``);
     expect(alert.detail).toContain("could not run");
