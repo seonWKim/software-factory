@@ -74,10 +74,12 @@ force.
   Writes are fenced by `worker_runs.lease_token`.
   - Steps today: triage `run-agent`; review `run-agent`, `post-review`; implement `run-agent` (an interrupted agent
     step starts a new session, since its retry has a new folder without the old session's commits; result: the work and a G5-scanned git bundle of its
-    commits in shared storage), `record-handoffs`, `push-branch`, `open-pr`. A run taken over after its agent step
-    restores the commits from the bundle and runs no agent (`tests/worker-crash-resume.test.ts`);
+    commits in shared storage), `post-agent` (the sync, gates and checks; result: what the push needs and, when the
+    step committed a merge or a fix, a bundle of those commits), `record-handoffs`, `push-branch`, `open-pr`. A run
+    taken over after its agent step restores the commits from the bundle and runs no agent; one taken over after
+    `post-agent` restores that step's commits too (`tests/worker-crash-resume.test.ts`);
     with no bundle (the commits did not scan clean) it fails `resume_lost` (infra) and is retried afresh. The local
-    phases between steps (folder, preflight, sync, gates, checks) run again on a resume; they are safe to repeat.
+    phases between steps (folder, preflight) run again on a resume; they are safe to repeat.
     Resolve: one `resolve` step (merge, agent, scope and marker gates, the merge commit, install and checks; three
     hours) whose result carries a G5-scanned bundle of the merge commit (`src/worker/bundle.ts`, shared with
     implement): a run taken over before its push restores that exact commit and pushes it, with no agent and no
@@ -99,9 +101,11 @@ force.
     stamps the revision its supervisor built it from (`SF_CODE_VERSION`, 08-self-update), or `dev` unsupervised.
   - Named timeouts per run kind (`timeouts` in the kind file): `start_to_close` one hour per step by default; the
     implement kind's `run-agent` step gets two hours (7,200,000 ms), above twice `run_timeout_ms`, since it holds
-    the toolchain warm-up and the agent, each with its own `run_timeout_ms`, then the pack checks and the bundle
-    save; the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see
-    History). `heartbeat` the default `lease_ms`, `schedule_to_close` a week from
+    the toolchain warm-up and the agent, each with its own `run_timeout_ms`, then the answer and the bundle save;
+    its `post-agent` step, which holds the base sync, the before_finish pack checks, the pre-push gates, the
+    pre-push checks and their fix turns, gets two hours too, so a hung check fails the run `start_to_close` on time
+    and its commits stay on the wip branch for the retry (decision changed 2026-12-05, wi_c49f8bfa; see History);
+    the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see History). `heartbeat` the default `lease_ms`, `schedule_to_close` a week from
     the run's creation (runs wait in claim pauses and coordination holds). A step over its timeout fails
     `start_to_close` (infra); a run past its deadline fails `schedule_to_close`. Either one stops the step's work:
     the step's abort also aborts the signal the runner hands the run kind, and a failed step settles only after its
