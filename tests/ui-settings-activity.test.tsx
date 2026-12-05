@@ -113,13 +113,14 @@ describe("Settings → Activity", () => {
     await waitFor(() => expect(sourceReads()).toBeGreaterThan(before));
   });
 
-  it("no paired source: one line says to set the config key, then Pair", async () => {
+  it("no paired source: one line says to turn one on in the config file, then Pair", async () => {
     sources = { sources: [], skip_hosts: [], allow_hosts: [] };
     const s = await show();
     expect(within(s).queryAllByRole("switch")).toEqual([]);
-    expect(s.textContent).toContain("plugins.activity_source");
-    expect(s.textContent).toMatch(/then Pair/);
-    expect([...s.querySelectorAll("code")].map((c) => c.textContent)).toContain("plugins.activity_source");
+    expect(s.textContent).toContain("No source is paired yet. Turn one on in the config file, then press Pair.");
+    const raw = s.querySelector("[data-raw]")!;
+    expect(raw.textContent).toContain("plugins.activity_source");
+    expect([...raw.querySelectorAll("code")].map((c) => c.textContent)).toContain("plugins.activity_source");
   });
 
   it("has a Pair button (secondary, not primary) whose Dialog calls day.pair and shows the token once", async () => {
