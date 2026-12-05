@@ -55,7 +55,7 @@ describe("the computer plugin kind", () => {
   it("selects no plugin when plugins.computer is left out, or set to none", () => {
     for (const platform of ["darwin", "linux"]) {
       expect(selectPlugins(REGISTRY, { store: { type: "sqlite" } }, { platform }).computer).toBeUndefined();
-      expect(selectPlugins(REGISTRY, { store: { type: "sqlite" }, plugins: REAL.plugins }, { platform }).computer).toBeUndefined();
+      expect(selectPlugins(REGISTRY, { store: { type: "sqlite" }, plugins: { ...REAL.plugins, computer: undefined } }, { platform }).computer).toBeUndefined();
       expect(selectPlugins(REGISTRY, { store: { type: "sqlite" }, plugins: { ...REAL.plugins, computer: "none" } }, { platform }).computer).toBeUndefined();
     }
   });
