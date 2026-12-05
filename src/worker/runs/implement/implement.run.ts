@@ -212,7 +212,7 @@ async function implementSteps(
   // Data, not a failure: the controller blocks the item on a human for the higher tier (design §4).
   if (floor) return floorBlock(floor);
   // The pre-push checks (design §4, decided 2026-11-03): after sync and the gates, before any handoff row or push.
-  let checked: { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined };
+  let checked: { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem };
   const beforeChecks = beforeFix ?? (await w.git(handle, ["rev-parse", "HEAD"])).trim();
   // The fix steps' commits (the pack checks' and the checks') count like the implementer's (handoff rows include them too).
   const countFixCommits = async () => void (work.commits += Number((await w.git(handle, ["rev-list", "--count", `${beforeChecks}..HEAD`])).trim()) || 0);
@@ -231,8 +231,8 @@ async function implementSteps(
   const lowered = await commitWorktree(w, handle, "Lower the shrunk known-violations counts", [RATCHET_LISTS]);
   if (checked.fixed || packFixed || lowered) {
     await countFixCommits();
-    // The fix commit goes through every gate again, on the final diff.
-    const postFixPrePush = await prePushGates(w, run, item, handle, sync.baseSha, conflicts);
+    // The fix commit goes through every gate again, on the final diff, with the allowed paths an in-run grant widened.
+    const postFixPrePush = await prePushGates(w, run, checked.item, handle, sync.baseSha, conflicts);
     floor = postFixPrePush.floor;
     if (floor) return floorBlock(floor);
   }
