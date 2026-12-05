@@ -18,6 +18,12 @@ force.
   it no longer produces; `tests/architecture/schema-snapshot.test.ts` fails when one is stale, missing or extra.
   Reason: the one file was a path companion of every migration, so items for different owners held each other on
   it (5 held items in a week, no conflict runs). One file per table (about 104) would pass the file cap.
+- **ARCHITECTURE.md's unit, plugin and topic tables are generated** (since 2026-12-05, owner goal "keep the
+  codebase cheap for agents to change"). Only the text between `<!-- generated:<units|plugins|topics> -->` and
+  its closing marker is generated, from the discovered `*.unit.ts`, `*.plugin.ts` and `*.topic.ts` descriptors,
+  sorted, with their counts; the rest stays hand-written and names no count. `npm run gen:architecture` rewrites
+  the blocks; `tests/architecture/architecture-doc.test.ts` fails while one is stale. Reason: the hand-written
+  "23 units" had drifted to 34, and agents read this file first.
 - **Schema changes are timestamped migrations** (since 2026-11-08): `<yyyymmddThhmm>-<component>-<slug>.migration.ts`
   in the owning component's `migrations/` folder, found by discovery, recorded in `runtime_schema_migrations`.
   They run after the frozen numbered baseline (the list in `src/impl/store/sqlite/schema.ts`), which gets no
