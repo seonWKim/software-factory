@@ -12,3 +12,4 @@ export {
   type LocalRoute, type WorkerDeps,
 } from "./support.js"; export { GRANT_TOOLS } from "./tools/index.js";
 export { requiresOf } from "./capabilities.js"; export { RUN_REQUESTED } from "./topics/runs-requests.topic.js";
+export { RUN_COMPLETED, RUN_FAILED } from "./topics/runs-results.topic.js";
