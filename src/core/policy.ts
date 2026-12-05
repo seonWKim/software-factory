@@ -1,7 +1,7 @@
 import type { FactoryConfig } from "./config.js";
 import type { Floor } from "./settings.js";
-import { sameSlugMigrationOf, tableListFollowing } from "./migration-stamps.js";
-export { freeMigrationStamps, takenStamps } from "./migration-stamps.js"; // the triage branch's step, beside the scope rule
+import { sameSlugMigrationOf, tableListFollowing } from "../shared/migration-stamps.js";
+export { freeMigrationStamps, takenStamps } from "../shared/migration-stamps.js"; // the triage branch's step, beside the scope rule
 // Type only: a value import of stats.ts would close an import cycle back to this file (phase.ts reads its constants).
 import type { TierRuleResult } from "./stats.js";
 import { type Run, type RunKind, type RunOutcome, type Tier, type Timestamp, type WorkItem } from "../shared/types.js";

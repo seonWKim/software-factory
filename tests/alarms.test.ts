@@ -10,7 +10,7 @@ import { AGENT_STALLED, INTERACTIVE, SESSION_ABANDONED } from "../src/core/polic
 import { RECURRING_FAILURE, type Run, type RunKind, type RunOutcome, type Timestamp, type UserId, type WorkerId } from "../src/shared/types.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { ChildRestart } from "../src/interfaces/updater.js";
+import type { ChildRestart } from "../src/shared/updater.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { alarmCommand, alarmDetail, alarmFullText, chatCheckResult, alarmText, alarmUntil, alarmsFor, openAlarms } from "../src/ui/alarms.js";
 import { UNKNOWN_FAILURE } from "../src/ui/why.js";

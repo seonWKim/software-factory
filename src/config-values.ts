@@ -12,7 +12,7 @@ import type { Tier, UserId, VerdictSeverity } from "./shared/types.js";
 import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { positiveInteger } from "./core/settings.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
-import { type ChildRestart, type SupervisorStatus } from "./interfaces/updater.js";
+import { type ChildRestart, type SupervisorStatus } from "./shared/updater.js";
 import type { UiCommands } from "./ui/commands.js";
 import type { FileConfig } from "./load-config.js";
 import maxRestart from "./controller/settings/max-restart.setting.js"; import retryBase from "./controller/settings/retry-base-ms.setting.js"; import retryMax from "./controller/settings/retry-max-ms.setting.js";

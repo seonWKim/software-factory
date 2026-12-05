@@ -11,7 +11,7 @@
 // decisions over a ScheduleStore; the caller's tick supplies the time, and `fired` says which occurrences are to run.
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import { overBudget } from "./budget.js";
+import { overBudget } from "../shared/budget.js";
 import { type Cadence, type CadenceKind, cadenceProblem, nextDue } from "./schedule-cadence.js";
 import { type GrantFields, grantsLine, withGrantWords } from "./schedule-grants.js";
 import type { Actor, Timestamp, UserId, WorkItem } from "../shared/types.js";

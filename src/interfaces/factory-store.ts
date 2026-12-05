@@ -1,5 +1,5 @@
-import type { TierHistory } from "../core/budget.js";
-import type { ChildRestart } from "./updater.js"; import type { CoordinationSettings, DependencyLink } from "../core/coordination.js";
+import type { TierHistory } from "../shared/budget.js";
+import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../core/coordination.js";
 import type {
   Actor, BlockedOn, BudgetAnswer, BudgetCheckpoint, BudgetCheckpointId, ClaimDecision, ClaimPauseName, DependencyEdge, DependencyState, Tier, Handoff,
   FiledPattern, FiledPatternId, HostSleep, ImproveReport, ImproveReportId, ImproveWindow, Run, RunAttempt, RunId, RunInput, RunKind, RunOutcome, RunResume,

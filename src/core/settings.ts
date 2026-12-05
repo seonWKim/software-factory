@@ -1,4 +1,4 @@
-import type { Budgets } from "./budget.js";
+import type { Budgets } from "../shared/budget.js";
 import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS, type ToolGrants, coordinationProblems, toolGrantsShape } from "./config.js";
 import { DEFAULT_COORDINATION, type HoldPolicy, parseHoldPolicy } from "./coordination.js";
 import { DIFF_LIMIT_DEFAULTS } from "./diff-gate.js"; import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";

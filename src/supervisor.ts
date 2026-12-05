@@ -18,14 +18,14 @@ import {
   DRAIN_MESSAGE,
   CHILD_ERROR_MESSAGE,
   type Updater,
-} from "./interfaces/updater.js";
+} from "./shared/updater.js";
 import { ConsoleLogger } from "./impl/log/console-logger.js";
 import { runProcess } from "./impl/process/run-process.js";
 import { GitWorktreeUpdater } from "./impl/updater/git-worktree.js";
 import { createPlugin } from "./plugins.js";
 import { modelCredentialCheck } from "./compose.js";
 
-export { SUPERVISED_ENV } from "./interfaces/updater.js";
+export { SUPERVISED_ENV } from "./shared/updater.js";
 
 export interface SignalSource {
   once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;

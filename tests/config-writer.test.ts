@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Loaded, loadConfig, localProject } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/core/config.js";
-import { setConfigKey } from "../src/core/config-text.js";
+import { setConfigKey } from "../src/shared/config-text.js";
 import { type ConfigWriterDeps, FILE_ONLY_KEYS, editConfigFile } from "../src/core/config-writer.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import type { Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";

@@ -43,7 +43,7 @@ import type { Sandbox } from "./shared/sandbox.js";
 import type { AuthAction, AuthDecision, AuthProvider } from "./interfaces/auth-provider.js";
 import type { ToolBroker } from "./shared/tool-broker.js";
 import type { SecretStore } from "./shared/secret-store.js";
-import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from "./interfaces/updater.js";
+import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 import { ProfileStore, startIdentity, type IdentityRuntime } from "./identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "./impl/auth/audited-auth.js";
 import { OwnerAuth } from "./core/authorize.js";
@@ -74,7 +74,7 @@ import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesse
 import { RUN_FOLDER } from "./setup-paths.js";
 import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js"; import { selectStepBrowser } from "./api/capabilities/automation.js";
 
-export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./interfaces/updater.js";
+export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 
 /** The GitHub project key's resolution, for the CLI commands that resolve the key outside startup. */
 export { resolveProject };

@@ -79,7 +79,7 @@ export interface Sandbox {
   /**
    * Trusted, from objects only (no checkout, no fetch): every file path under the folder `path` (ending in `/`) in
    * the factory repo's local branch `ref`, repo-relative; null when the branch is missing. Absent: triage's
-   * migration timestamp check is off (triage, src/core/migration-stamps.ts).
+   * migration timestamp check is off (triage, src/shared/migration-stamps.ts).
    */
   listLocalFiles?(spec: { repo: string; ref: string; path: string }): Promise<string[] | null>;
   /**

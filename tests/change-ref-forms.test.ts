@@ -14,7 +14,7 @@ const DIRS = ["core", "ui", "interfaces", "shared"];
 const HASH_NUMBER = /#(?:\d|\(\\d|\\d|\$\{)/;
 
 const ALLOWED: Readonly<Record<string, string>> = {
-  "core/budget.ts": "the budget report names an item's PR as `PR #N`",
+  "shared/budget.ts": "the budget report names an item's PR as `PR #N`",
   "shared/change-ref.ts": "issueNumber reads the forge issue number from an `owner/repo#N` source id",
   "core/command-table.ts": "a command's help names the issue that will allow it in chat",
   "core/coordination.ts": "dependency refs `#N` and `owner/repo#N` in an item's text",

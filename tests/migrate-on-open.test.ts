@@ -7,7 +7,7 @@ import { migrateSqlite, sqlitePendingSteps } from "../src/impl/store/sqlite/rehe
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import sqlitePlugin from "../src/impl/store/sqlite/sqlite.plugin.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import { MIGRATION_PENDING, SUPERVISOR_STATUS_FILE } from "../src/interfaces/updater.js";
+import { MIGRATION_PENDING, SUPERVISOR_STATUS_FILE } from "../src/shared/updater.js";
 import { MIGRATIONS_TABLE, discoverMigrations } from "../src/state/index.js";
 
 // A breaking migration pending after an update (design 08-self-update): the store's open applies it once no factory

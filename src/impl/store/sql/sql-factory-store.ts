@@ -1,4 +1,4 @@
-import type { TierHistory } from "../../../core/budget.js";
+import type { TierHistory } from "../../../shared/budget.js";
 import type {
   Actor, BudgetCheckpoint, BudgetCheckpointId, BudgetOutcome, ClaimDecision, CloseReason, DependencyState, FiledPattern,
   FiledPatternId, Handoff, HostSleep, ImproveReport, ImproveReportId, Run, RunAttempt, RunAttemptStatus, RunId, RunKind, RunOutcome,
@@ -77,7 +77,7 @@ import type {
   WorkerProcessReport,
 } from "../../../interfaces/factory-store.js";
 import { EXTRA_SLOT_KINDS } from "../../../interfaces/factory-store.js";
-import { type ChildRestart, migrationPendingError } from "../../../interfaces/updater.js";
+import { type ChildRestart, migrationPendingError } from "../../../shared/updater.js";
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { countLegacyProjectRows, legacyRowsMessage } from "../project-keys.js";
 import { changeAssignments, changeFields } from "./change-fields.js";

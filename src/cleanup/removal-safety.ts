@@ -2,7 +2,7 @@
 // cleanup's handlers and by `factory teardown`. A folder is safe to drop when it has no uncommitted changes and (a
 // clone) no commit the repository lacks; a branch when it is merged into the base branch (local or origin's).
 
-import type { CommandRunner } from "../interfaces/updater.js";
+import type { CommandRunner } from "../shared/updater.js";
 import { baseEnv } from "../impl/process/run-process.js";
 import { PID_FILE } from "../impl/updater/version-folders.js";
 

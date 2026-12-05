@@ -8,7 +8,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { ChildRestart } from "../src/interfaces/updater.js";
+import type { ChildRestart } from "../src/shared/updater.js";
 import dropRecordedAt from "../src/runtime/migrations/20261109T1401-runtime-drop-restart-recorded-at.migration.js";
 import { tableColumns, type MigrationDb } from "../src/state/index.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";

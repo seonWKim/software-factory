@@ -1,6 +1,6 @@
 import type { Logger } from "../../core/log.js";
 import type { Clock } from "../../interfaces/clock.js";
-import type { CommandRunner, SupervisorStatus, Updater } from "../../interfaces/updater.js";
+import type { CommandRunner, SupervisorStatus, Updater } from "../../shared/updater.js";
 import { tryWriteSupervisorStatus } from "../../supervisor-status.js";
 
 export interface NoneUpdaterOptions {

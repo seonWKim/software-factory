@@ -16,7 +16,7 @@ import { improverConfig } from "./core/proposals.js";
 import { checkCommands, commandText } from "./core/checks.js";
 import { type SplitLimits, splitThresholds } from "./core/split.js";
 import type { Tier } from "./shared/types.js";
-import { budgetConfig } from "./core/budget.js";
+import { budgetConfig } from "./shared/budget.js";
 import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./shared/model-choice.js";
 import {
   BUILT_IN_SETTINGS, HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingValues, settingsLayers, workerCount,
@@ -24,7 +24,7 @@ import {
 import { checkConfigKeys, removedKeysWarning } from "./config-keys.js";
 import { checkStatePaths } from "./state-paths.js";
 import { DEFAULT_STATUS_LABEL_PREFIX } from "./interfaces/forge.js";
-import { CONFIG_ENV } from "./interfaces/updater.js";
+import { CONFIG_ENV } from "./shared/updater.js";
 import { updaterConfig } from "./impl/updater/config.js";
 import { LOCAL_KEY_FILE } from "./identity/index.js";
 import { type PackTool, withPackTools } from "./impl/broker/pack-tools.js";

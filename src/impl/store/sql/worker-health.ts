@@ -5,7 +5,7 @@
 import { sha256Hex } from "../../../shared/hash.js";
 import type { HostSleep, Timestamp, WorkerId, WorkItemId } from "../../../shared/types.js";
 import type { WorkerProcess, WorkerProcessReport } from "../../../interfaces/factory-store.js";
-import type { ChildRestart } from "../../../interfaces/updater.js";
+import type { ChildRestart } from "../../../shared/updater.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
 import { activityOf, insertActivity, logRef } from "./activity.js";
 import { rowToHostSleep } from "./rows.js";

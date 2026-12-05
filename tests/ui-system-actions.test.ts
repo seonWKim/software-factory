@@ -13,7 +13,7 @@ import type { FactoryStore, SchemaVersion } from "../src/interfaces/factory-stor
 import { ALERT_DEDUPE_MS, chatEvalFailedAlert } from "../src/core/alarms.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { migrationPendingError } from "../src/interfaces/updater.js";
+import { migrationPendingError } from "../src/shared/updater.js";
 import type { Check } from "../src/setup.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { FactoryStatus } from "../src/ui/factory-status.js";

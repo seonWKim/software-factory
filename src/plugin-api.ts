@@ -33,7 +33,7 @@ import type { SkillEvalSource } from "./interfaces/skill-eval-source.js";
 import type { SourceAdapter } from "./interfaces/source-adapter.js";
 import type { TacitLedger } from "./interfaces/tacit-ledger.js";
 import type { ToolBroker } from "./shared/tool-broker.js";
-import type { ChildLauncher, CommandRunner, Updater } from "./interfaces/updater.js";
+import type { ChildLauncher, CommandRunner, Updater } from "./shared/updater.js";
 import type { GitHubAccess, GitHubApi, GitHubCredentials } from "./interfaces/github-credentials.js";
 import type { BusPlugin } from "./bus/index.js";
 import type { TickSource } from "./shared/ticks/tick-generator.js";

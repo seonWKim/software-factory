@@ -90,6 +90,8 @@ force.
       `shared/`; `core/mechanical.ts` (worker only) → `worker/mechanical.ts`: 267 → 243.
     - 2026-12-05: plugin contracts `sandbox`, `tool-broker`, `egress-scanner`, `keep-awake`, `llm-provider`,
       `secret-store` → `shared/`: 243 → 227.
+    - 2026-12-05: pure leaves `core/budget`, `core/config-text`, `core/migration-stamps` and the `Updater`
+      contract → `shared/`: 227 → 223.
   - Shims (remove after in-flight branches merge): `src/core/types.ts`, `src/interfaces/sandbox.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,

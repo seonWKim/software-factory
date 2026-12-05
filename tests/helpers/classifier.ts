@@ -34,7 +34,7 @@ import { localProject } from "../../src/load-config.js";
 import { type CliAction, runLocalCli } from "../../src/core/local-cli.js";
 import { IMPROVER } from "../../src/core/improver.js";
 import { AUTO_ACTOR } from "../../src/core/policy.js";
-import type { ChildRestart } from "../../src/interfaces/updater.js";
+import type { ChildRestart } from "../../src/shared/updater.js";
 import { OwnerAuth } from "../../src/core/authorize.js";
 import { LocalToolBroker } from "../../src/impl/broker/local-tool-broker.js";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";

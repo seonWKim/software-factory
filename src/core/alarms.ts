@@ -27,7 +27,7 @@ import {
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { Alert, AlertPattern, FactoryStore, NewAlert } from "../interfaces/factory-store.js";
-import type { ChildRestart } from "../interfaces/updater.js";
+import type { ChildRestart } from "../shared/updater.js";
 
 /** One pattern alerts at most once per this long (the store's dedupe window). */
 export const ALERT_DEDUPE_MS = 6 * 3_600_000;

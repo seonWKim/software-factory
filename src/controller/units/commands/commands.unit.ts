@@ -5,7 +5,7 @@
 // The store-only checks of Approve, a command's note and Merge live in src/core/request-transition.ts (design
 // 04-gate-commands, 2026-11-15); the dashboard's request path runs them too, and `afterRequestApprove` does its rest.
 
-import { BUDGET_CHECKPOINT, parseBudgetAmount } from "../../../core/budget.js";
+import { BUDGET_CHECKPOINT, parseBudgetAmount } from "../../../shared/budget.js";
 import { latestSpec, overCap, overCapApproval, approvalSourceFor, approvedRefusal,
   APPROVED_RUN_QUEUED, APP_REQUEST, CHECKPOINT_REFUSAL, CLOSED_REFUSAL, HOLD_PATHS, RECHECK_PATHS_REFUSAL, appliesLocally, noFilesRefusal, appliesOnPr, approveCheck, approvesHold, awaitingSpec, commandFooter, commandNote, commandPhase, commandSpec,
   commandState, failedRunKind, floorCommand, floorTierNeeded, floorWip, helpReply, parseLink, phaseLabel, refusalText, ruleOfTwoCommand, scanNote, specDecision,

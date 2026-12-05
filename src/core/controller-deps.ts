@@ -22,7 +22,7 @@ import type { ScheduleAction } from "../interfaces/schedule-action.js";
 import type { Sandbox } from "../shared/sandbox.js";
 import type { SourceAdapter } from "../interfaces/source-adapter.js";
 import type { TacitLedger } from "../interfaces/tacit-ledger.js";
-import type { ChildRestart } from "../interfaces/updater.js";
+import type { ChildRestart } from "../shared/updater.js";
 
 /**
  * The forge's core rate limit as one process sees it (design §5 Sources, call budget): the forge's limit,

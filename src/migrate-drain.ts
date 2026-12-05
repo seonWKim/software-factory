@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Clock } from "./interfaces/clock.js";
-import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE, type SupervisorRequest, type SupervisorStatus } from "./interfaces/updater.js";
+import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE, type SupervisorRequest, type SupervisorStatus } from "./shared/updater.js";
 
 /** How often `migrate` re-reads supervisor.json while it waits, and how often it says it still waits. */
 const READ_MS = 1000;

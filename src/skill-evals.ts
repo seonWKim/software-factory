@@ -40,7 +40,7 @@ import type { AgentRunner, PackMcpServer } from "./interfaces/agent-runner.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { LLMProvider } from "./shared/llm-provider.js";
-import { CODE_VERSION_ENV } from "./interfaces/updater.js";
+import { CODE_VERSION_ENV } from "./shared/updater.js";
 import type { Sandbox } from "./shared/sandbox.js";
 import type { SecretStore } from "./shared/secret-store.js";
 import type { ToolBroker } from "./shared/tool-broker.js";

@@ -7,7 +7,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { DRAIN_MARGIN_MS, GitWorktreeUpdater } from "../src/impl/updater/git-worktree.js";
 import { NoneUpdater } from "../src/impl/updater/none.js";
 import type { ExecResult } from "../src/shared/sandbox.js";
-import { type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, WORKER_INDEX_BASE_ENV } from "../src/interfaces/updater.js";
+import { type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";
 import { supervise, warnMissingCredential } from "../src/supervisor.js";
 import { modelCredentialCheck } from "../src/compose.js";
 import { EnvFileSecretStore } from "../src/impl/secrets/env-file-secret-store.js";

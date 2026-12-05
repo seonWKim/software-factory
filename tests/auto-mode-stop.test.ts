@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lastAutoStop, openAlarms } from "../src/ui/alarms.js";
 import { systemActions } from "../src/ui/system-actions.js";
-import type { ChildRestart } from "../src/interfaces/updater.js";
+import type { ChildRestart } from "../src/shared/updater.js";
 import { RECURRING_FAILURE, type WorkerId } from "../src/shared/types.js";
 import { AUTO_ACTOR } from "../src/core/policy.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";

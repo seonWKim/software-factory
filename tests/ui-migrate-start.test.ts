@@ -20,7 +20,7 @@ import { PROJECT_TABLES, type ResolveRepo } from "../src/impl/store/project-keys
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { Clock } from "../src/interfaces/clock.js";
-import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/interfaces/updater.js";
+import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/shared/updater.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { MIGRATE_PATH, SUPERVISOR_PATH, supervisorOffers, type UiMigrate } from "../src/ui/migrate-api.js";
 import type { UiPauses } from "../src/ui/pause-api.js";

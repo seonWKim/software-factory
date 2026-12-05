@@ -5,7 +5,7 @@
 import { progressFile } from "./cli/handlers/setup/progress.js";
 import { LOCAL_KEY_FILE } from "./identity/index.js";
 import { EMPTY_HOOKS_DIR } from "./impl/sandbox/noop-sandbox.js";
-import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "./interfaces/updater.js";
+import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "./shared/updater.js";
 import { HOST_ID_FILE } from "./runtime/host-id.js";
 
 /** One top-level entry of the state folder: its name relative to the folder, and what it holds. */

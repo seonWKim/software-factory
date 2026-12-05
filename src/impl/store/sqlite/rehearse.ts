@@ -10,7 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Timestamp } from "../../../shared/types.js";
-import { breakingStep } from "../../../interfaces/updater.js";
+import { breakingStep } from "../../../shared/updater.js";
 import { type Migration, type MigrationDb, type SqlExecutor, fingerprintTables, lostRows, pendingMigrations } from "../../../state/index.js";
 import { type ProjectKeyMode, countLegacyProjectRows } from "../project-keys.js";
 import { migrateWithActivity } from "../sql/activity.js";
