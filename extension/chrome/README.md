@@ -61,6 +61,16 @@ Remove a site from the opt-in list and it loses the content script at the next l
 stops being recorded at once and loses the script when it reloads). To take back the site access itself, use the
 extension's **Site access** in `chrome://extensions`.
 
+## Runs
+
+When you confirm an automation run in the factory, the extension plays it in your own Chrome. While its service worker
+is awake it asks the factory for a confirmed run every 10 seconds (`POST /api/v1/automation/pending`), and opens each
+run in a new background tab of its own: it never uses, closes or navigates one of your tabs, and never runs in
+incognito. Each click or submit step finds its control by role and name, waits at most 10 seconds for the page to load
+or go quiet, and reports how it went. A run stops, with the reason, when you pause the extension, when the extension has
+no access to the site (press **Allow** under Steps first), or when a control is not on the page. Steps that type or pick
+a value are not run yet. The run's tab stays open when it ends.
+
 ## Pause
 
 Press **Pause** in the popup. While paused nothing is recorded or sent, pages or steps, and the icon's badge shows `paused`. Press
