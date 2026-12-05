@@ -77,7 +77,7 @@ const kindRule = (when: RegExp, fixed: readonly string[], reason: string): Compa
  * (`npm run i18n:catalog`) is added only when `files_to_change` names it, as triage does for a new area file (decided
  * 2026-11-20); a source file under `src/` adds the test named after it; a migration directly under
  * `src/<owner>/migrations/` adds that owner's `src/<owner>/table-docs.ts`. The kind rules (decided 2026-11-26): a
- * migration adds the schema snapshot, a capability under `src/api/capabilities/` adds the API registry files, and
+ * migration adds the schema snapshot and (2026-12-05) the store interface and the SQL store folder, a capability under `src/api/capabilities/` adds the API registry files, and
  * `src/core/settings.ts` or a declaration `src/<owner>/settings/<name>.setting.ts` adds the Settings page's label and
  * group files. A declaration (or its `src/<owner>/settings/` folder) also adds its owner's generated catalog page
  * `docs/settings/<owner>.md` (`npm run settings:catalog`; decided 2026-11-27, wi_b228bcc9): a setting's file sits in
@@ -119,6 +119,7 @@ export const COMPANION_RULES: readonly CompanionRule[] = [
     },
   },
   kindRule(MIGRATION, ["schema/sqlite/controller.sql"], "a new migration changes the schema snapshot (npm run schema:snapshot)"),
+  kindRule(MIGRATION, ["src/interfaces/factory-store.ts", "src/impl/store/sql/"], "a new table or column is read and written through the store interface and the SQL store"),
   kindRule(
     /^src\/api\/capabilities\/(?:[^/]+\.ts)?$/,
     ["src/api/index.ts", "web/src/api/generated.ts", "docs/api/openapi.json"],
