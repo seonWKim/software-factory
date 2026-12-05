@@ -5,7 +5,7 @@
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { type FactoryConfig, toolGrantsConfig } from "./core/config.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
+import { toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
 import type { ProjectRef } from "./shared/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";

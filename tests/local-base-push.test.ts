@@ -4,7 +4,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { gitHost } from "../src/runtime/host-id.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { BasePullResult, BaseSyncResult, BaseSyncSpec, LocalMergeResult, LocalMergeSpec } from "../src/core/local-merge.js";

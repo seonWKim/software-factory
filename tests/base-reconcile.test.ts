@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type BaseSyncResult, type BaseSyncSpec, type LocalMergeResult, type LocalMergeSpec, reconcileOf, reconcileSourceId } from "../src/core/local-merge.js";
 import { runLocalCli } from "../src/core/local-cli.js";

@@ -2,7 +2,7 @@
 // stopping at the first failure. One list everywhere: the implement run before push and in its merge-conflict
 // step, the update run on the merged branch, the resolve run after install.
 
-import type { FactoryConfig } from "./config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import { failingTests, stripAnsi } from "../shared/output-summary.js";
 import { type SelectionRecord, type TestSelection, noteSelection, selectTests, selectionMode, uncovered } from "./test-selection.js";
 import { REDACTED, type SelectionMode, redact } from "../shared/checks.js";

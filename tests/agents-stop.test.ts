@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { Loaded } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import type { CliEnvironment } from "../src/shared/cli-identity.js";
 import { OwnerAuth } from "../src/core/authorize.js";

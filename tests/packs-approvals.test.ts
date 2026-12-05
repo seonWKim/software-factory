@@ -16,7 +16,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config as fakeConfig, prompts as fakePrompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import type { AuthAction, AuthDecision, AuthProvider, AuthResource, Principal } from "../src/shared/auth-provider.js";
-import { type FactoryConfig, toolGrantsConfig } from "../src/core/config.js";
+import { toolGrantsConfig } from "../src/core/config.js"; import { type FactoryConfig } from "../src/shared/config-types.js";
 import { PR_ONLY_KEYS } from "../src/core/settings.js";
 import { ROLE_ACTIONS as IDENTITY_ROLE_ACTIONS } from "../src/identity/index.js";
 import { type ApprovalRequest, PackApprovalsStore, approvalLine, changeApproval } from "../src/packs/pack-approvals.store.js";

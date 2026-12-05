@@ -5,10 +5,7 @@ import { sha256Hex } from "./shared/hash.js";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import {
-  type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig, uiCheckConfig, uiCheckSentence, coordinationConfig,
-  mergeQueuePushBase, readOnlyInputsConfig, retentionConfig,
-} from "./core/config.js";
+import { uiCheckConfig, uiCheckSentence, coordinationConfig, mergeQueuePushBase, readOnlyInputsConfig, retentionConfig } from "./core/config.js"; import { type FactoryConfig, type LoadedConfig, type Prompts, type StatsConfig, type ToolchainConfig } from "./shared/config-types.js";
 import { activityConfig } from "./activity/config.js";
 import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } from "./shared/project.js";
 import { pathCompanionsConfig } from "./core/companions.js";
@@ -39,7 +36,7 @@ import {
 } from "./config-values.js";
 import { testSelectionConfig } from "./core/test-selection.js";
 import { extraDenyPaths, osSandboxRunner } from "./core/extra-deny-paths.js";
-import { type ContextEntry, contextsConfig } from "./core/contexts.js";
+import { contextsConfig } from "./core/contexts.js"; import { type ContextEntry } from "./shared/config-types.js";
 import type { AgentRunner } from "./shared/agent-runner.js";
 import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import { isRecord } from "./shared/is-record.js";

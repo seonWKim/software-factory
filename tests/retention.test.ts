@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { migrateSqlite } from "../src/impl/store/sqlite/rehearse.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import { type FactoryConfig, RETENTION_DEFAULTS, type RetentionDays, retentionConfig } from "../src/core/config.js";
+import { RETENTION_DEFAULTS, retentionConfig } from "../src/core/config.js"; import { type FactoryConfig, type RetentionDays } from "../src/shared/config-types.js";
 import type { Timestamp, UserId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

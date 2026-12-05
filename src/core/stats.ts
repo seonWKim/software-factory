@@ -1,9 +1,9 @@
-import type { StatsConfig } from "./config.js";
+import type { StatsConfig } from "../shared/config-types.js";
 import { type OwnerFigures, ownerFigures } from "./efficiency.js";
 import { isHotspot } from "./hotspots.js";
 import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
 import { DAY_MS } from "./spend.js";
-import type { SourceRef, Stage, Tier, VerdictSeverity, WorkItemId, WorkItemOrigin } from "../shared/types.js";
+import type { SourceRef, Tier, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { TierRuleResult } from "../shared/policy.js";
 import type { StatsRecord } from "../shared/stores/stats.js";

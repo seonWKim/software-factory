@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
-import { type FactoryConfig, GRANT_RUN_KINDS, toolGrantsConfig } from "../src/core/config.js";
+import { toolGrantsConfig } from "../src/core/config.js"; import { type FactoryConfig, GRANT_RUN_KINDS } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { LiveSettings } from "../src/core/settings.js";
 import type { WorkerId, WorkItemId } from "../src/shared/types.js";

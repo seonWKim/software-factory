@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
 import { runKey } from "../src/shared/policy.js";
 import { helpReply } from "../src/core/commands.js";

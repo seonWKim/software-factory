@@ -1,5 +1,5 @@
 import type { Budgets } from "../shared/budget.js";
-import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS, type ToolGrants, coordinationProblems, toolGrantsShape } from "./config.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS, coordinationProblems, toolGrantsShape } from "./config.js"; import { type FactoryConfig, type ToolGrants } from "../shared/config-types.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type HoldPolicy } from "../shared/stores/coordination.js";
 import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
 import { errorText, type Logger } from "./log.js";

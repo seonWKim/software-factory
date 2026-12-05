@@ -3,7 +3,7 @@ import { enqueueImprove } from "../src/core/improver.js";
 import { LEARN_MIN_FAILURES, StoredLearnedSettings, learnFromReport, tighterLimit } from "../src/core/learned-settings.js";
 import { diffGates } from "../src/shared/pre-push.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js"; import { type SettingsLayers, settingValues, settingsFor } from "../src/shared/settings-values.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { RunId, Timestamp, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

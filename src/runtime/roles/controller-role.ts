@@ -14,7 +14,7 @@ import {
   CONTROLLER, CONTROLLER_EVENTS, CONTROLLER_EVENT_KINDS, type ControllerContext, type ControllerEvent, type ControllerReader, type ControllerWrite, type Decisions, type ControllerUnits, Kernel, Router, type UnitName, type UnitOperations,
 } from "../../controller/index.js";
 import type { ControllerDeps } from "../../core/controller-deps.js"; import type { GitHubBudgetStatus } from "../../shared/forge-budget.js";
-import type { FactoryConfig } from "../../core/config.js";
+import type { FactoryConfig } from "../../shared/config-types.js";
 import { TickLease, syncLeaseName, syncLeaseOps } from "../../core/lease.js";
 import { Listener } from "../../core/listener.js";
 import { errorText } from "../../core/log.js";

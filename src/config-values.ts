@@ -2,7 +2,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ALARM_DEFAULTS, STALL_DEFAULTS, type StatsConfig, type ToolchainConfig, readOnlyFolders } from "./core/config.js"; import { AGENT_STOP_CHECKS_DEFAULT } from "./shared/ui-check.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS, readOnlyFolders } from "./core/config.js"; import { type StatsConfig, type ToolchainConfig } from "./shared/config-types.js"; import { AGENT_STOP_CHECKS_DEFAULT } from "./shared/ui-check.js";
 import { type GateEntry } from "./shared/checks.js";
 import { gateListConfig } from "./core/checks.js";
 import { toolchainEnvKeyRefusal } from "./shared/tools/policy.js";

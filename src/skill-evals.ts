@@ -27,7 +27,7 @@ import { sha256Hex } from "./shared/hash.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { codeVersion } from "./config-values.js";
-import { type ToolGrants, capabilitiesConfig, skillImproveConfig, toolGrantsConfig } from "./core/config.js";
+import { capabilitiesConfig, skillImproveConfig, toolGrantsConfig } from "./core/config.js"; import { type ToolGrants } from "./shared/config-types.js";
 import { type SkillImproveWiring, baselineVersion } from "./core/skill-improve.js";
 import { type SkillGateWiring, runSkillVersionGates } from "./core/skill-eval-gate.js";
 import type { UserId } from "./shared/types.js";

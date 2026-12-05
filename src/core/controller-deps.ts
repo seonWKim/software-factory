@@ -3,7 +3,7 @@
 // interfaces (M11).
 
 import type { CoordinatorLimitAlert } from "./alarms.js";
-import type { FactoryConfig } from "./config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import type { TickLease } from "./lease.js";
 import { type Logger, errorText } from "./log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";

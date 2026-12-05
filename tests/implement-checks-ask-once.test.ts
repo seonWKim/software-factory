@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { WorkItem, WorkerId } from "../src/shared/types.js";
 import { AUTO_GRANT } from "../src/controller/units/run-results/auto-grant.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";

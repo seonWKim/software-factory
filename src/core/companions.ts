@@ -7,22 +7,7 @@ import { isGatePath } from "./improver.js";
 import { MAX_APPLIED_DEFAULTS } from "../shared/outputs.js";
 import { floorTier, isCovered } from "../shared/policy.js";
 import type { Floor } from "../shared/policy.js";
-import { isRecord } from "../shared/is-record.js";
-
-/**
- * One `path_companions` entry of factory.config.json: when `files_to_change` names `when` (and each `with` path),
- * also allow `also`; `reason` says why in the spec's applied defaults.
- */
-export interface PathCompanion {
-  /** A repo-relative path; one ending in `/` names a folder. */
-  when: string;
-  /** Repo-relative paths added to `allowed_paths`, at least one; a path ending in `/` names a folder. */
-  also: string[];
-  /** More paths `files_to_change` must also name for the entry to apply, matched like `when`. Absent: `when` alone. */
-  with?: string[];
-  /** Why the change needs `also`; the spec notes "Added by companion rule: <reason>" under its applied defaults. */
-  reason?: string;
-}
+import { isRecord } from "../shared/is-record.js"; import { type PathCompanion } from "../shared/config-types.js";
 
 /** A path the companion step added to `allowed_paths`, and the path that caused it. */
 export interface AddedPath {

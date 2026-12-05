@@ -2,7 +2,7 @@ import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { type CoordinationSettings } from "../src/shared/stores/coordination.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";

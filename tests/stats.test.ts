@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { STATS_MIN_SAMPLE_DEFAULT, statsConfig } from "../src/config-values.js";
 import { buildStatsStore } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
-import type { StatsConfig } from "../src/core/config.js";
+import type { StatsConfig } from "../src/shared/config-types.js";
 import { noVerdicts } from "../src/core/merge-evaluation.js";
 import { type MergeEvaluation } from "../src/shared/stores/merge-evaluation.js";
 import { aggregateAutonomy, aggregateStats, aggregateTierMerges, collectAutonomy, collectStats, collectTierMerges, droppedBack, formatStatsText, tierRule } from "../src/core/stats.js";

@@ -12,7 +12,7 @@ import { interpretRequest, openItems } from "../src/core/interpret.js";
 import { MESSAGE_STYLE_LABEL, withMessageStyle } from "../src/core/message-style.js";
 import { improvePrompts } from "../src/core/scorer.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import type { Prompts } from "../src/core/config.js";
+import type { Prompts } from "../src/shared/config-types.js";
 import type { RunId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

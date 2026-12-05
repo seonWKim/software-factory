@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOOLCHAIN_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
 import { checkToolchainEnv, toolchainConfig } from "../src/config-values.js";
-import type { FactoryConfig, ToolchainConfig } from "../src/core/config.js";
+import type { FactoryConfig, ToolchainConfig } from "../src/shared/config-types.js";
 import { keyRefusal, PR_ONLY_KEYS } from "../src/core/settings.js";
 import { Edit, Read, Write } from "../src/worker/tools/index.js";
 import { type ToolContext } from "../src/shared/tools/types.js";
