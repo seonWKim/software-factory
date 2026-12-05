@@ -1,7 +1,6 @@
 // Verdicts: a person's verdict, implicit verdicts (merges, pushes, reverts) and fix-forward links.
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
-import { fixWorkItemIds, isWorkItemIdText } from "../../../core/links.js";
 import { prNumber } from "../../../shared/change-ref.js";
 import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
 import { workItemIdFromBranch } from "../../../shared/policy.js";
@@ -286,6 +285,23 @@ function noVerdictReason(it: WorkItem): string | null {
   const closed = verdictRefusal(it);
   if (closed !== null) return closed;
   return it.change_ref === null && it.source.type !== LOCAL_SOURCE ? "the work item has no PR yet" : null;
+}
+
+/** One work item ID in text: `wi_` and 8 to 32 lowercase hex characters (a short ID or the full one). */
+const WORK_ITEM_ID = /(wi_[0-9a-f]{8,32})(?![\w-])/;
+
+/** Whether `s` is a whole work item ID in that form, such as the part of a `factory/wi_<id>` branch after its prefix. */
+function isWorkItemIdText(s: string): boolean {
+  return new RegExp(`^${WORK_ITEM_ID.source}$`).test(s);
+}
+
+/**
+ * The work item IDs a new item names as the cause (design §6): `since wi_<id>`, `Fixes wi_<id>` or `regression from
+ * wi_<id>`, keywords case-insensitive, in order of first mention. No forge: the item ID is the factory's own.
+ */
+export function fixWorkItemIds(text: string): string[] {
+  const re = new RegExp(`(?<![\\w-])(?:since|fixes|regression from)\\s+${WORK_ITEM_ID.source}`, "gi");
+  return [...new Set([...text.matchAll(re)].map((m) => m[1]!).filter(isWorkItemIdText))];
 }
 
 /** A change ref in a state-change detail: a numbered change as its number (as before change refs), else the ref. */

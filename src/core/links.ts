@@ -1,7 +1,6 @@
 // The generic shape of revert and fix-forward links (design §6), shared by every forge's `parseLinks`. A forge says
 // what one of its change refs looks like; these helpers find the git revert body, the `Revert` subject and the
-// `Fixes` / `Follow-up to` keywords around it, and the work item IDs a new item names as a cause. No store: the
-// controller looks the shas, refs and IDs up.
+// `Fixes` / `Follow-up to` keywords around it. No store: the controller looks the shas and refs up.
 
 /** Shas from `This reverts commit <sha>` anywhere in the message (what `git revert` writes), lowercased, in order. */
 export function revertedShas(message: string): string[] {
@@ -25,23 +24,6 @@ export function isRevertSubject(subject: string): boolean {
 export function fixReferences(text: string, ref: RegExp): string[] {
   const re = new RegExp(`(?<![\\w-])(?:fixes|follow[- ]up to)\\s+${ref.source}`, "gi");
   return unique([...text.matchAll(re)].map((m) => m[1]!));
-}
-
-/** One work item ID in text: `wi_` and 8 to 32 lowercase hex characters (a short ID or the full one). */
-const WORK_ITEM_ID = /(wi_[0-9a-f]{8,32})(?![\w-])/;
-
-/** Whether `s` is a whole work item ID in that form, such as the part of a `factory/wi_<id>` branch after its prefix. */
-export function isWorkItemIdText(s: string): boolean {
-  return new RegExp(`^${WORK_ITEM_ID.source}$`).test(s);
-}
-
-/**
- * The work item IDs named as the cause by `since wi_<id>`, `Fixes wi_<id>` or `regression from wi_<id>`,
- * case-insensitive keywords, in order of first mention. Works with no forge: the item ID is the factory's own.
- */
-export function fixWorkItemIds(text: string): string[] {
-  const re = new RegExp(`(?<![\\w-])(?:since|fixes|regression from)\\s+${WORK_ITEM_ID.source}`, "gi");
-  return unique([...text.matchAll(re)].map((m) => m[1]!).filter(isWorkItemIdText));
 }
 
 export function unique<T>(xs: T[]): T[] {

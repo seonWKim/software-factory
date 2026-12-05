@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { parseFixReferences, parseRevert } from "../src/impl/github/github-forge.js";
 import { LocalForge } from "../src/impl/forge/local-forge.js";
-import { fixWorkItemIds } from "../src/core/links.js";
+import { fixWorkItemIds } from "../src/controller/units/verdicts/verdicts.unit.js";
 import type { WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { newStore, issue, system } from "./helpers/store.js";
