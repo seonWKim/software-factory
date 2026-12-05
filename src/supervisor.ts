@@ -18,14 +18,14 @@ import {
   DRAIN_MESSAGE,
   CHILD_ERROR_MESSAGE,
   type Updater,
-} from "./interfaces/updater.js";
+} from "./shared/updater.js";
 import { ConsoleLogger } from "./impl/log/console-logger.js";
 import { runProcess } from "./impl/process/run-process.js";
 import { GitWorktreeUpdater } from "./impl/updater/git-worktree.js";
 import { createPlugin } from "./plugins.js";
 import { modelCredentialCheck } from "./compose.js";
 
-export { SUPERVISED_ENV } from "./interfaces/updater.js";
+export { SUPERVISED_ENV } from "./shared/updater.js";
 
 export interface SignalSource {
   once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
@@ -128,7 +128,7 @@ export interface DrainChannel {
 
 interface Loops {
   controller: { run(signal: AbortSignal): Promise<void> };
-  worker: { run(signal: AbortSignal): Promise<void> };
+  worker: { run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> };
 }
 
 const quiet: Logger = { info() {}, warn() {}, error() {} };
@@ -136,15 +136,17 @@ const quiet: Logger = { info() {}, warn() {}, error() {} };
 /**
  * The supervised `dev` child. A drain stops the controller loop (and its stream listeners) at once, so it
  * starts no new pass beside the new child's controller; a pass already running finishes. The worker stops
- * claiming and its in-flight run finishes (it runs on its own lease signal); the new child's controller
- * applies that run's outcome on its next pass. Then the drain is acknowledged. `stop` (SIGINT/SIGTERM) is the
+ * claiming and hands its running implement and review runs over through the pause path (design
+ * 05-restart-pauses, 2026-12-05): back in the queue with their WIP and session, for the new child to resume.
+ * Other in-flight runs finish (they run on their own lease signal); the new child's controller applies their
+ * outcomes on its next pass. Then the drain is acknowledged. `stop` (SIGINT/SIGTERM) is the
  * hard stop of both loops.
  */
 export async function runDevChild(app: Loops, channel: DrainChannel, stop: AbortSignal, log: Logger = quiet): Promise<"drained" | "stopped"> {
   const drain = new AbortController();
   channel.onDrain(() => drain.abort());
   const signal = AbortSignal.any([drain.signal, stop]);
-  const worker = app.worker.run(signal);
+  const worker = app.worker.run(signal, drain.signal);
   const controller = app.controller.run(signal).then(() => {
     if (drain.signal.aborted && !stop.aborted) log.info("controller stopped on drain: the new child handles outcomes");
   });

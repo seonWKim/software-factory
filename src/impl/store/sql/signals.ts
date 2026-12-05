@@ -1,7 +1,7 @@
 // The signal ledger's store reads and its one write (design 11-signal-ledger), kept out of sql-factory-store.ts so
 // that file stays within its line budget. Each read is across items, oldest first, from `since` (null: every row).
 
-import type { Run, RunKind, RunStatus, StateChange, Timestamp, Verdict, WorkItemId } from "../../../core/types.js";
+import type { Run, RunKind, RunStatus, StateChange, Timestamp, Verdict, WorkItemId } from "../../../shared/types.js";
 import type { NewSignal } from "../../../interfaces/factory-store.js";
 import type { SqlDriver, SqlValue } from "../../../state/index.js";
 import { newId, rowToRun, rowToStateChange, rowToVerdict } from "./rows.js";

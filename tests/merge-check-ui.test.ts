@@ -1,7 +1,7 @@
 // The merge-check run's UI check and its failing-check output (fake sandbox).
 
 import { describe, expect, it } from "vitest";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
@@ -73,7 +73,7 @@ describe("merge check run: the UI check (fake sandbox)", () => {
   });
 
   it("a merged result touching neither web/ nor src/ui/ does not run the UI check", async () => {
-    const r = await mergeCheckRun({ ui_check, changed: ["src/core/policy.ts", "webby.md", "docs/web/x.md"] });
+    const r = await mergeCheckRun({ ui_check, changed: ["src/shared/policy.ts", "webby.md", "docs/web/x.md"] });
     expect(r.commands).toEqual(["npm ci", "npm run typecheck", "npm test"]);
     expect(r.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
   });

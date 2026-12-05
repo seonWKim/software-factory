@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_STOP_CHECKS_DEFAULT } from "../src/core/config.js";
-import { MODE_KEY, SELECTION_ACTOR, cleanCursor } from "../src/core/test-selection.js";
-import { type AgentRunResult, type AgentRunSpec, type GateBlock, STOP_CHECK_TIMED_OUT } from "../src/interfaces/agent-runner.js";
-import type { Run, Timestamp, WorkerId } from "../src/core/types.js";
+import { AGENT_STOP_CHECKS_DEFAULT } from "../src/shared/ui-check.js";
+import { type AgentRunResult, type AgentRunSpec, type GateBlock, STOP_CHECK_TIMED_OUT } from "../src/shared/agent-runner.js";
+import type { Run, Timestamp, WorkerId } from "../src/shared/types.js";
 import { LiveSettings, SETTABLE_DEFAULTS, baseFromConfig } from "../src/core/settings.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
@@ -108,29 +107,19 @@ describe("worker: gate hooks in the run spec", () => {
   });
 });
 
-// The Stop check's test selection (design §4): the stored mode per step, with repo.test_command and repo.test_selection.
+// The Stop check's test selection (design 04-pre-push-gates, test tiers): repo.test_command and repo.test_selection.
 describe("worker: test selection in the gate hooks", () => {
-  const test_selection = { hubs: ["src/hub.ts"], always: ["tests/always.test.ts"] };
+  const test_selection = { hubs: ["src/hub.ts"], always: ["tests/always.test.ts"], full: ["package.json"] };
   const selecting = () => pipeline({ config: { repo: { ...config.repo, check_commands: CHECKS, test_selection } } });
 
-  it("with no stored mode the main and fix steps get the selection in shadow mode", async () => {
+  it("the main and fix steps get the selection", async () => {
     const f = await selecting();
-    f.sandbox.exits["npm test"] = 1;
+    f.sandbox.exits["npm run typecheck"] = 1;
     await f.submit();
     await f.step();
     const [main, fix] = implementSpecs(f);
     expect(fix!.prompt).toContain("## Checks failed before push");
-    for (const s of [main, fix]) expect(s!.gate_hooks!.selection).toEqual({ mode: "shadow", test_command: ["npm", "test"], test_selection });
-  });
-
-  it("the stored enforce mode reaches the gate hooks", async () => {
-    const f = await selecting();
-    await f.store.setLearnedSetting({
-      project: PROJECT.key, key: MODE_KEY, expected: null, value: '"enforce"', evidence_run_ids: [], window_end: f.clock.now().toISOString() as never, actor: SELECTION_ACTOR,
-    });
-    await f.submit();
-    await f.step();
-    expect(implementSpecs(f)[0]!.gate_hooks!.selection?.mode).toBe("enforce");
+    for (const s of [main, fix]) expect(s!.gate_hooks!.selection).toEqual({ test_command: ["npm", "test"], test_selection });
   });
 
   it("without repo.test_selection the gate hooks carry no selection", async () => {
@@ -140,8 +129,8 @@ describe("worker: test selection in the gate hooks", () => {
     expect("selection" in implementSpecs(f)[0]!.gate_hooks!).toBe(false);
   });
 
-  it("logs each Stop check's selection line with the run ID and step, and counts none toward the mode switch", async () => {
-    const lines = ["test selection (shadow): full: hub file src/hub.ts changed", "test selection (shadow): 2 files, 1 reaching the 1 changed source and test files, plus 1 always-run: tests/a.test.ts tests/always.test.ts"];
+  it("logs each Stop check's selection line with the run ID and step", async () => {
+    const lines = ["test selection: full: hub file src/hub.ts changed", "test selection: 2 files, 1 reaching the 1 changed files, plus 1 always-run: tests/a.test.ts tests/always.test.ts"];
     let calls = 0;
     const f = await selecting();
     f.runner.script.implement = () => (calls++ === 0 ? { ...DONE, stop_selections: lines } : DONE);
@@ -150,8 +139,6 @@ describe("worker: test selection in the gate hooks", () => {
     const [run] = await f.runs(item, "implement");
     const logged = f.log.lines.filter((l) => lines.includes(l.msg));
     expect(logged.map((l) => [l.msg, l.fields])).toEqual(lines.map((l) => [l, { run_id: run!.id, step: "" }]));
-    // Only the check before push counts: one clean run, not one per Stop check.
-    expect(await f.store.getCursor(cleanCursor(item.project))).toBe("1");
   });
 });
 

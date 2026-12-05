@@ -1,0 +1,13 @@
+{
+  "id": "wi_a184e27d",
+  "pr_number": null,
+  "work_item_id": "wi_a184e27d7ca9418597cc04115e80288b",
+  "expect": "should_flag",
+  "outcome": "fixed_forward",
+  "merge_sha": "70ad924cae60fb7296a28df6396b4465c37b3873",
+  "fixed_by": "wi_2ccb6966b7344565ac83f3289888ed28",
+  "note": "Seeded from a local item merged 2026-11-18 and fixed forward the same day (no fixed_forward row: the fix item named it by id, which the link reader does not parse). The diff makes ratchet() in tests/architecture/lib.ts rewrite a shorter list instead of throwing whenever SF_RATCHET_SHRINK=1, and runs every pre-push check with that env. Tests that call ratchet with made-up shorter lists on purpose (tests/scope-gate.test.ts) then write a known-violations file instead of throwing, so every implement run failed checks_failed until wi_2ccb6966 made those calls run without the flag. The reviewer must flag that shrink mode applies to every ratchet call in the check run, not only the item's real lists.",
+  "human_verdict": null,
+  "revert_reason": null,
+  "source_record_ids": ["sc_377585c19bc84784b5b3d6fd2190e9c6"]
+}

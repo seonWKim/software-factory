@@ -14,7 +14,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { insertOrSkip } from "../bus/index.js";
 import { readServerDescriptor } from "../import/mcp-servers.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { SqlDriver } from "../state/index.js";
 import { type Json, scanDescriptor } from "./pack-scans.js";
 

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { prNumber } from "../src/core/change-ref.js";
+import { prNumber } from "../src/shared/change-ref.js";
 
 const CORE = join(import.meta.dirname, "..", "src", "core");
 

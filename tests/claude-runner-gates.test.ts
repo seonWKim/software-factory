@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isCovered } from "../src/core/policy.js";
-import { sizeDetail } from "../src/core/diff-gate.js";
+import { isCovered } from "../src/shared/policy.js";
+import { sizeDetail } from "../src/shared/diff-gate.js";
 import { NO_COMMITS_DETAIL } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import { GATE_HOOKS_DIR, HOOK_SCRIPT, HOOK_SPEC, PATH_REFUSAL, editCovered, hookScript, specFile } from "../src/impl/runner/gate-hooks.js";

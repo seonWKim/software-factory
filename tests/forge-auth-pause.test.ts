@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { forgeAuthRefused } from "../src/impl/github/pull-requests.js";
 import { GitHubError, type GitHubClient } from "../src/impl/github/github-client.js";
-import type { ToolResult } from "../src/interfaces/tool-broker.js";
+import type { ToolResult } from "../src/shared/tool-broker.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 

@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { IMPROVER_DEFAULTS, proposeChanges } from "../src/core/proposals.js";
-import type { ImproveReport, RunId, UserId, WorkItemId } from "../src/core/types.js";
+import type { ImproveReport, RunId, UserId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

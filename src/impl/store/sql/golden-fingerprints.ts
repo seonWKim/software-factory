@@ -2,7 +2,7 @@
 // GoldenFingerprintStore and the SQLite migration that creates their table. SQLite only: no MySQL store exists.
 // SqlProjectStore extends SqlGoldenStore, so these methods add no line to sql-factory-store.ts's budget.
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { GoldenFingerprint, GoldenFingerprintStore } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver } from "../../../state/index.js";
 

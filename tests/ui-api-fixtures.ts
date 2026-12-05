@@ -1,7 +1,7 @@
 // Shared setup for the ui-api test files (tests/ui-api*.test.ts): one seeded store and the helpers that read it.
 
 import { expect } from "vitest";
-import type { WorkItem, WorkerId } from "../src/core/types.js";
+import type { WorkItem, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

@@ -1,6 +1,6 @@
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../interfaces/tool-broker.js";
+import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../shared/tool-broker.js";
 import { grantedTools, leaseLost } from "./tool-broker-shared.js";
 import { branchAllowed, storeBranch } from "./trusted-git.js";
 

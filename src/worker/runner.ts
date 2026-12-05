@@ -9,25 +9,26 @@ import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import { TestSlots } from "./test-slot.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
-import { type FactoryConfig, type GateEntry, type Prompts, STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js";
+import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
-import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../core/model-choice.js";
+import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../core/log.js";
-import { type CheckRound, checkCommands, commandText, failingTestFiles, installStep, mergeMiss, ranEntry, runChecks, withTestFiles } from "../core/checks.js";
-import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, githubRateLimitReset, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../core/policy.js";
-import { incompleteLabel, lastPrNotes, prBody } from "../core/pr-body.js";
-import type { MergeIO } from "../core/mechanical.js";
-import { Read, type ToolSpec } from "../core/tools/index.js";
-import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../core/types.js";
-import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, runFailureDetail, toolsNotExposedMessage } from "../interfaces/agent-runner.js";
-import type { Sandbox, SandboxHandle } from "../interfaces/sandbox.js";
-import { STORE_BRANCH, type ToolCallContext, type ToolResult } from "../interfaces/tool-broker.js";
+import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
+import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js";
+import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
+import type { MergeIO } from "./mechanical.js";
+import type { ToolSpec } from "../shared/tools/types.js";
+import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
+import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js";
+import type { SandboxHandle } from "../shared/sandbox.js";
+import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
 import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
+import { storePause, watchPause } from "./pause-watch.js";
 import { cachedInstall, isInstallCommand } from "./install-cache.js";
-import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, gitIdentity, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
+import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
 
 /** Agent plane host: claims runs, executes them in a Sandbox, reports outcomes. Never decides a transition; the controller does that from the outcome. Holds nothing between runs. */
 export class Worker {
@@ -40,7 +41,7 @@ export class Worker {
   readonly live: LiveSettings;
 
   /** The check helpers the merge-check and screenshot runs use, injected so those runs import no legacy core module. */
-  readonly checkTools: MergeCheckTools = { checkCommands, commandText, failingTestFiles, installStep, withTestFiles, ranEntry, mergeMiss };
+  readonly checkTools: MergeCheckTools = { checkCommands, commandText, failingTestFiles, installStep, withTestFiles, ranEntry, selectedChecks };
 
   /** The settings of the run being executed, read once at its claim. Scratch for one run, like `meters`. */
   cfg: FactoryConfig;
@@ -89,8 +90,11 @@ export class Worker {
     return this.d.host ?? this.d.id.split(":")[0]!;
   }
 
+  /** The drain of run(): running implement and review runs are handed over on it (pause-watch.ts; design 05-restart-pauses, 2026-12-05). */ handOver: AbortSignal | null = null;
+
   /** The claim loop: each tick claims and executes runs until none is left, then waits the live tick_ms. A tick after a wait checks for a host sleep first. */
-  async run(signal: AbortSignal): Promise<void> {
+  async run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> {
+    this.handOver = handOver ?? null;
     await this.every("claim", () => this.live.config().tick_ms, signal, async (t) => {
       if (t.due) await this.checkWake(Date.parse(t.due), Date.parse(t.now), null);
       while (!signal.aborted) {
@@ -240,7 +244,7 @@ export class Worker {
     const scratch: RunScratch = { pause: new AbortController(), paused_by: null, sessions: new Set(run.session_id ? [run.session_id] : []) };
     this.scratch.set(run, scratch);
     const stopWatch = new AbortController();
-    const watch = PAUSABLE_KINDS.includes(run.kind) ? this.watchPause(run, scratch, stopWatch.signal) : Promise.resolve();
+    const watch = PAUSABLE_KINDS.includes(run.kind) ? watchPause(this, run, scratch, stopWatch.signal) : Promise.resolve();
 
     // Every outcome carries what the run's agent calls used, failed or not (design §6 Measurement).
     // A resumed pause starts from what the run used before it (design §5 Pause), so token_cost misses nothing.
@@ -305,7 +309,7 @@ export class Worker {
       await watch;
     }
     if (paused?.resume) paused.resume.usage = { ...usage };
-    if (paused && (await this.storePause(run, token, paused, log))) return;
+    if (paused && (await storePause(this, run, token, paused, log))) return;
     // The run ended, whatever the outcome: its sessions go with its folder (design §5 Pause).
     await this.dropSessions(scratch);
     if (outcome === null) {
@@ -401,43 +405,6 @@ export class Worker {
   }
 
   /**
-   * Every tick_ms while an implement or review run executes: is this worker paused (its own row or the all-flag)?
-   * Then the run's agent is stopped through the pause signal. Only an agent step listens to it; the steps after
-   * the agent (sync, gates, push) finish as usual and the worker stops claiming afterwards. A failed read is retried on the next tick.
-   */
-  async watchPause(run: Run, s: RunScratch, stop: AbortSignal): Promise<void> {
-    const done = new AbortController();
-    await this.every("pause-watch", this.cfg.tick_ms, AbortSignal.any([stop, done.signal]), async (t) => {
-      // The first tick is the run's start: the first look comes one tick_ms later.
-      if (!t.due) return;
-      await this.checkWake(Date.parse(t.due), Date.parse(t.now), run);
-      const p = await this.d.store.workerPause(this.d.id).catch(() => null);
-      if (p) {
-        s.paused_by = p.paused_by;
-        s.pause.abort(new Error("paused"));
-        done.abort();
-      }
-    });
-  }
-
-  /**
-   * Back to `queued` with paused_at (design §5 Pause): no outcome, nothing for the controller, the folder and
-   * sessions kept for the resume. False when the store refused (lease lost): the folder is removed then, and the caller drops the sessions as for any ended run.
-   */
-  async storePause(run: Run, token: number, p: RunPaused, log: Record<string, unknown>): Promise<boolean> {
-    const resume = p.resume;
-    const r = resume
-      ? await this.d.store.pauseRun(run.id, token, { paused_by: p.by, session_id: p.session_id, resume })
-      : { ok: false as const, reason: "lease_lost" as const };
-    if (r.ok) {
-      this.d.log.info("run paused", { ...log, paused_by: p.by, session: p.session_id !== null, wip: resume?.head ?? null });
-      return true;
-    }
-    if (p.handle) await this.d.sandbox.destroy(p.handle).catch(() => undefined);
-    return false;
-  }
-
-  /**
    * Removes every agent session the run started or resumed, except the one a stopped run keeps for its retry. Best effort: a failure is only logged.
    */
   async dropSessions(s: RunScratch): Promise<void> {
@@ -481,7 +448,7 @@ export class Worker {
   }
 
   /**
-   * The model class of this run kind for this item (src/core/model-choice.ts). A triage run also reads whether the item's latest finished triage attempt failed with `agent_failed`.
+   * The model class of this run kind for this item (src/shared/model-choice.ts). A triage run also reads whether the item's latest finished triage attempt failed with `agent_failed`.
    */
   async modelFor(run: Run, kind: ModelRunKind, item: WorkItem): Promise<ModelClass> {
     const table = this.runModels?.table ?? DEFAULT_MODEL_TABLE;

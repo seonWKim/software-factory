@@ -7,12 +7,12 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type ChatDeps, CHAT_SYSTEM, chatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker } from "../src/core/chat-agent-tools.js";
-import { CONTEXT_READ_MAX_CHARS, CONTEXT_SEARCH_MAX_HITS, type ContextEntry, type ContextReader, contextTools } from "../src/core/contexts.js";
+import { CONTEXT_READ_MAX_CHARS, CONTEXT_SEARCH_MAX_HITS, type ContextReader, contextTools } from "../src/core/contexts.js"; import { type ContextEntry } from "../src/shared/config-types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 
 const SECRET = `ghp_${"Ab3".repeat(12)}`;
 

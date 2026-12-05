@@ -2,8 +2,8 @@
 // runner and the stored-schedule readers.
 
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../../src/core/local-cli.js";
-import type { ScheduleStore } from "../../src/core/schedule.js";
-import type { Timestamp, UserId } from "../../src/core/types.js";
+import type { ScheduleStore } from "../../src/shared/stores/schedule.js";
+import type { Timestamp, UserId } from "../../src/shared/types.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { answers } from "./local-cli.js";
 import { PROJECT_KEY, newStore } from "./store.js";

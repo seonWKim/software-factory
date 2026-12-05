@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GATE_LEASE_MS, GATE_REPLAYS, type SkillGateWiring, runSkillVersionGates } from "../src/core/skill-eval-gate.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { importItem, skillRefId } from "../src/import/import-plugins.js";

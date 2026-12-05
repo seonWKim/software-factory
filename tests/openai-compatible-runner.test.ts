@@ -3,12 +3,13 @@ import { Plugins } from "../src/plugin-set.js";
 import { loadConfig } from "../src/load-config.js";
 import { FallbackLLM } from "../src/core/fallback-llm.js";
 import { FallbackRunner } from "../src/core/fallback-runner.js";
-import { Glob, Grep, Read, type ToolSpec } from "../src/core/tools/index.js";
+import { Glob, Grep, Read } from "../src/worker/tools/index.js";
+import { type ToolSpec } from "../src/shared/tools/types.js";
 import { WRITE_TOOLS } from "../src/worker/index.js";
 import { INVALID_OUTPUT, OpenAICompatibleRunner } from "../src/impl/runner/openai-compatible-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import { toolsNotExposedMessage } from "../src/interfaces/agent-runner.js";
-import type { SecretName } from "../src/interfaces/secret-store.js";
+import { toolsNotExposedMessage } from "../src/shared/agent-runner.js";
+import type { SecretName } from "../src/shared/secret-store.js";
 import { REGISTRY } from "../src/plugins.js";
 import { ANSWER_SCHEMA, body, configRoot, final, runner, serve, spec, useFakeServers, useWorkdir } from "./helpers/openai-compatible-runner-fixtures.js";
 

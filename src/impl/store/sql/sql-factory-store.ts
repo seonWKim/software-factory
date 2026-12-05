@@ -1,83 +1,27 @@
-import type { TierHistory } from "../../../core/budget.js";
+import type { TierHistory } from "../../../shared/budget.js";
 import type {
   Actor, BudgetCheckpoint, BudgetCheckpointId, BudgetOutcome, ClaimDecision, CloseReason, DependencyState, FiledPattern,
   FiledPatternId, Handoff, HostSleep, ImproveReport, ImproveReportId, Run, RunAttempt, RunAttemptStatus, RunId, RunKind, RunOutcome,
   RunInput, RunStatus, SessionRecord, SourceRef, SourceType, Stage, StandingGate, StandingProposal, StandingProposalId, StandingRule, StateChange,
   StateChangeDetail, StateChangeId, Tier, Timestamp, UnreviewedMergeId, UserId, Verdict, VerdictId, VerdictSeverity,
   WorkItem, WorkItemId, WorkItemPatch, ClaimPauseName, RunResume, WorkerId, WorkerPause,
-} from "../../../core/types.js";
-import { RECURRING_FAILURE, outcomeTokens } from "../../../core/types.js";
-import {
-  type CoordinationSettings, type DependencyLink, type Holder,
-  DEFAULT_COORDINATION,
-  aheadOf,
-  claimDecision,
-  conflictWindowStart,
-  holdOutcome,
-  holdsOn,
-  sessionHold, shortRef,
-} from "../../../core/coordination.js";
+} from "../../../shared/types.js";
+import { RECURRING_FAILURE, outcomeTokens } from "../../../shared/types.js";
+import { type Holder, DEFAULT_COORDINATION, aheadOf, claimDecision, conflictWindowStart, holdOutcome, holdsOn, sessionHold } from "../../../core/coordination.js"; import { shortRef } from "../../../shared/stores/coordination.js";
+import { type CoordinationSettings, type DependencyLink } from "../../../shared/stores/coordination.js";
 import {
   GITHUB_RATE_LIMIT, IMPLEMENT_KINDS, INTERACTIVE, MODEL_ANSWERED, MODEL_STALL, NETWORK, NETWORK_ANSWERED, PROBE_PAUSES, type ProbePause,
   SESSION_LOST, TAKEOVER_OUTCOME, failureClass, probePauseOf,
-} from "../../../core/policy.js";
-import { assertProjectKey } from "../../../core/project.js";
-import type { StatsRecord } from "../../../core/stats.js";
-import type { LinkedAccount } from "../../../interfaces/auth-provider.js";
+} from "../../../shared/policy.js";
+import { assertProjectKey } from "../../../shared/project.js";
+import type { StatsRecord } from "../../../shared/stores/stats.js";
+import type { LinkedAccount } from "../../../shared/auth-provider.js";
 import type { Clock } from "../../../interfaces/clock.js";
-import type {
-  AbandonedAttempt,
-  AnswerBudgetCheckpointInput,
-  ApproveClaimHoldInput,
-  RunIntent,
-  BudgetCheckpointResult,
-  ClaimInput,
-  FactoryStore,
-  LeaseResult,
-  ListenerLease,
-  ForgeBudget,
-  SyncFence,
-  SyncLease,
-  SyncLeaseResult,
-  LabelTarget,
-  NewMergeCheck,
-  NewPostedComment,
-  PostedComment,
-  ListenerLeaseResult,
-  NewAppCommandRequest,
-  NewCliCommand,
-  NewAlert,
-  NewFiledPattern,
-  NewImproveReport,
-  NewInboxEvent,
-  NewItemMessage,
-  NewRun,
-  NewSignal,
-  NewStandingProposal,
-  NewStandingRule,
-  NewUnreviewedMerge,
-  NewWorkItem,
-  OpenBudgetCheckpointInput,
-  RecordConflictsInput,
-  RecordPrHeadInput,
-  RecordVerdictInput,
-  RecordVerdictResult,
-  OwnerDecision,
-  ResetSettingInput,
-  SchemaVersion,
-  SessionUpdate,
-  SetSettingInput,
-  StartSessionInput,
-  StartSessionResult,
-  TablePageInput,
-  TransitionInput,
-  TransitionResult,
-  NewActivityEvent, NewFlowStep, NewPendingRun, PendingRunEnd, PendingRunStep,
-  WorkItemFilter,
-  WorkerProcessReport,
-} from "../../../interfaces/factory-store.js";
+import type { AbandonedAttempt, AnswerBudgetCheckpointInput, ApproveClaimHoldInput, RunIntent, BudgetCheckpointResult, ClaimInput, FactoryStore, LeaseResult, ListenerLease, ForgeBudget, SyncFence, SyncLease, SyncLeaseResult, LabelTarget, NewMergeCheck, NewPostedComment, ListenerLeaseResult, NewAppCommandRequest, NewCliCommand, NewAlert, NewFiledPattern, NewImproveReport, NewInboxEvent, NewItemMessage, NewRun, NewSignal, NewStandingProposal, NewStandingRule, NewUnreviewedMerge, NewWorkItem, OpenBudgetCheckpointInput, RecordConflictsInput, RecordPrHeadInput, RecordVerdictInput, RecordVerdictResult, OwnerDecision, SchemaVersion, SessionUpdate, SetSettingInput, StartSessionInput, StartSessionResult, TablePageInput, TransitionInput, TransitionResult, NewActivityEvent, NewFlowStep, NewPendingRun, PendingRunEnd, PendingRunStep, WorkItemFilter, WorkerProcessReport } from "../../../interfaces/factory-store.js";
+import type { PostedComment } from "../../../shared/stores/posted-comments.js";
+import type { ResetSettingInput } from "../../../shared/stores/learned-settings.js";
 import { EXTRA_SLOT_KINDS } from "../../../interfaces/factory-store.js";
-import { type ChildRestart, migrationPendingError } from "../../../interfaces/updater.js";
+import { type ChildRestart, migrationPendingError } from "../../../shared/updater.js";
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { countLegacyProjectRows, legacyRowsMessage } from "../project-keys.js";
 import { changeAssignments, changeFields } from "./change-fields.js";
@@ -112,7 +56,7 @@ import * as events_ from "./activity-events.js"; import * as flowSteps from "./f
 import * as sync from "./github-sync.js";
 import * as health from "./worker-health.js";
 import * as local from "./local-items.js";
-import * as tables from "./tables.js"; import * as suggestions from "./suggestions.js";
+import * as tables from "./tables.js"; import * as suggestions from "./suggestions.js"; import * as batch from "./item-batch-reads.js";
 
 /**
  * FactoryStore over a SqlDriver (SQLite; `db` is public for components owning tables). Every write is one driver transaction. Correctness
@@ -377,12 +321,12 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   listStateChangesSince(q: Parameters<FactoryStore["listStateChangesSince"]>[0]): Promise<StateChange[]> { return signals.listStateChangesSince(this.db, q); }
   listVerdictsSince(since: Timestamp | null): Promise<Verdict[]> { return signals.listVerdictsSince(this.db, since); }
   listRunsFinishedSince(q: Parameters<FactoryStore["listRunsFinishedSince"]>[0]): Promise<Run[]> { return signals.listRunsFinishedSince(this.db, q); }
-  listMergeEvaluations(since: Parameters<FactoryStore["listMergeEvaluations"]>[0]) { return evaluations.listMergeEvaluations(this.db, since !== null && typeof since === "object" ? this.after(-since.within_ms) : since); }
+  listRunsOfItems(ids: readonly WorkItemId[]) { return batch.listRunsOfItems(this.db, ids); } listStateChangesOfItems(ids: readonly WorkItemId[]) { return batch.listStateChangesOfItems(this.db, ids); } listMergeEvaluations(since: Parameters<FactoryStore["listMergeEvaluations"]>[0]) { return evaluations.listMergeEvaluations(this.db, since !== null && typeof since === "object" ? this.after(-since.within_ms) : since); }
   // Command proposals (design 04-gate-commands, issue #584): command-proposals.ts
   recordCommandProposals(rows: Parameters<FactoryStore["recordCommandProposals"]>[0]) { return proposals.recordCommandProposals(this.db, rows, this.now()); }
   listCommandProposals(proposal_id: string) { return proposals.listCommandProposals(this.db, proposal_id); }
   answerCommandProposal(a: Parameters<FactoryStore["answerCommandProposal"]>[0]) { return proposals.answerCommandProposal(this.db, a, this.now()); }
-  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId) { return slots.releaseTestSlot(this.db, holder); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, computer-runs.ts
+  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId) { return slots.releaseTestSlot(this.db, holder); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } activeComputerRun() { return computerRuns.activeComputerRun(this.db, this.time); } appendComputerGoalStep(s: Parameters<FactoryStore["appendComputerGoalStep"]>[0]) { return computerRuns.appendComputerGoalStep(this.db, this.time, s); } listComputerGoalSteps(run_id: string) { return computerRuns.listComputerGoalSteps(this.db, run_id); } getComputerGoalStepScreenshot(run_id: string, step: number) { return computerRuns.getComputerGoalStepScreenshot(this.db, run_id, step); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, computer-runs.ts
   // Plain tasks (design 02-tasks, issue #606): tasks.ts
   addTask(t: Parameters<FactoryStore["addTask"]>[0]) { return tasks.addTask(this.db, t, this.clock.now()); }
   listTasks(limit: number) { return tasks.listTasks(this.db, limit); } listDoneTasks(w: Parameters<FactoryStore["listDoneTasks"]>[0]) { return tasks.listDoneTasks(this.db, w); }

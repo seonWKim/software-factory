@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { ACTIVITY } from "../src/api/capabilities/activity.js";
 import { REGISTRY } from "../src/api/index.js";
 import { callWrite, registryWrites } from "../src/api/registry.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AutomationStep } from "../src/interfaces/step-browser.js";
+import type { AutomationStep } from "../src/shared/step-browser.js";
 import { PENDING_RUN_PATH, isSourcePath } from "../src/ui/activity-ingest.js";
 import { type ServerDeps, respond } from "../src/ui/server.js";
 import { cleanScanner } from "./helpers/fakes/config.js";

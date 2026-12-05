@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { Plugins, buildUiParts, uiPort } from "../../../compose.js";
 import { FORGE_BUDGET_PLUGIN } from "../../../impl/github/github-client.js";
-import { SUPERVISOR_STATUS_FILE } from "../../../interfaces/updater.js";
+import { SUPERVISOR_STATUS_FILE } from "../../../shared/updater.js";
 import { createPlugin, selectedSources } from "../../../plugins.js";
 import { doctorChecks } from "../../../setup.js";
-import { SUPERVISED_ENV } from "../../../supervisor.js";
+import { SUPERVISED_ENV } from "../../../shared/updater.js";
 import { modelStallChecks, projectKeyChecks, readFactoryStatus } from "../../../ui/factory-status.js";
 import { HealthMonitor, syncChecks } from "../../../ui/health.js";
 import { startUi } from "../../../ui/server.js";

@@ -16,7 +16,7 @@ import { type FunctionComponent, createElement } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/environments";
 import { settleAndTeardownDom } from "./helpers/jsdom.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
 

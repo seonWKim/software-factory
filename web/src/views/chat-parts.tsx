@@ -2,32 +2,13 @@ import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
-import { CopyIcon, useCopy } from "../components/ui/copy.js";
+import { CopyIcon } from "../components/ui/copy.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { ReplyTable, replyParts } from "./chat-card.js";
-import { type Said } from "./chat-conversation.js";
 
 // The Chat page's presentational parts (design 09-dashboard-chat): no conversation state, no client calls.
-
-/** The conversation as Markdown: your messages after a bold You label, replies as their text, a blank line between. No images, no failed send, no pending answer. */
-const conversationMarkdown = (said: readonly Said[]): string =>
-  said
-    .filter((m) => m.text !== "" && !(m.who === "you" && m.error !== undefined))
-    .map((m) => (m.who === "you" ? `**${t("chat.you")}:** ${m.text}` : m.text))
-    .join("\n\n");
-
-/** Copy conversation: a ghost Button that copies the cached messages; "Copied" shows beside it for 1.5 s, as the Copy icon does. */
-export function CopyConversation({ said }: { said: readonly Said[] }) {
-  const { done, copy } = useCopy(conversationMarkdown(said));
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Button type="button" variant="ghost" onClick={copy}>{t("chat.copyConversation")}</Button>
-      <span aria-live="polite" className="text-xs text-text-2">{done ? t("copy.done") : ""}</span>
-    </span>
-  );
-}
 
 /** The example questions of the empty page; one click puts the question in the composer. */
 export const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost"];

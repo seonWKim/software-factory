@@ -1,5 +1,5 @@
-import { fence } from "./resolve.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
+import { fence } from "../shared/resolve.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 
 /**
  * The thin reader in front of the interpreter (design 04-gate-commands, 2026-11-13): one cheap model call labels a

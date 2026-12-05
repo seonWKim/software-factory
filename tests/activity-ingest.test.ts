@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { ACTIVITY } from "../src/api/capabilities/activity.js";
 import { callCapability, callWrite, registryWrites } from "../src/api/registry.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { tokenHash } from "../src/identity/passport/token.js";
 import { INGEST_PATH, STEPS_PATH } from "../src/ui/activity-ingest.js";

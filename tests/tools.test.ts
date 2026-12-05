@@ -3,16 +3,11 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSyn
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  OUTPUT_CAP,
-  TOOLS,
-  type GuardPolicyInput,
-  type ToolContext,
-  type ToolResult,
-  guardPolicy,
-} from "../src/core/tools/index.js";
+import { TOOLS } from "../src/worker/tools/index.js";
+import { type ToolContext, type ToolResult } from "../src/shared/tools/types.js";
+import { OUTPUT_CAP, type GuardPolicyInput, guardPolicy } from "../src/shared/tools/policy.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { ExecResult, Sandbox, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 import { ROUTINE_TOOLS } from "../src/worker/support.js";
 
 // Part 1 of 3 for #58: the shared file and shell tools and their guards, run against the real NoOpSandbox.

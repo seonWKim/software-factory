@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { stallConfig } from "../src/config-values.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { AGENT_STALLED, failureClass, retryClears, retryDelayMs, retryKey } from "../src/core/policy.js";
-import { RECURRING_FAILURE, type RunKind, type RunOutcome, type Timestamp } from "../src/core/types.js";
-import type { LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import { AGENT_STALLED, failureClass, retryClears, retryDelayMs, retryKey } from "../src/shared/policy.js";
+import { RECURRING_FAILURE, type RunKind, type RunOutcome, type Timestamp } from "../src/shared/types.js";
+import type { LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { localWithOffset, modelStallChecks, modelStallLine } from "../src/ui/factory-status.js";
 import { HealthMonitor } from "../src/ui/health.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { TAIL_CHARS } from "../src/worker/support.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { cleanScanner } from "./helpers/fakes/config.js";

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Clock } from "../src/interfaces/clock.js";
-import { type SecretStore, secretName } from "../src/interfaces/secret-store.js";
+import { type SecretStore, secretName } from "../src/shared/secret-store.js";
 import { AppCredentials } from "../src/impl/github/app-credentials.js";
 import { GitHubClient } from "../src/impl/github/github-client.js";
 import { REGISTRY } from "../src/plugins.js";

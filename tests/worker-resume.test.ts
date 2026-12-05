@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Run, RunOutcome } from "../src/core/types.js";
-import { STORE_BRANCH, type ToolResult } from "../src/interfaces/tool-broker.js";
+import type { Run, RunOutcome } from "../src/shared/types.js";
+import { STORE_BRANCH, type ToolResult } from "../src/shared/tool-broker.js";
 import { pipeline } from "./helpers/harness.js";
 import { runComments } from "./helpers/fakes/config.js";
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NewFlowStep } from "../src/interfaces/factory-store.js";
 import migration from "../src/state/migrations/20261204T1900-state-flow-steps.migration.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Run, WorkItem, WorkerId } from "../src/core/types.js";
+import type { Run, WorkItem, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
-import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -10,7 +10,10 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, recordingLog, runComments, triageSpec, waitFor } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
-import { issue, newStore, system } from "./helpers/store.js";
+import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
+import { runDevChild } from "../src/supervisor.js";
+import { alarmStep } from "../src/core/alarms.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js";
 
 // Design §5 Pause: `workers pause <n>`, `workers pause --all` and `workers resume`, on a fake clock. A pause puts the
 // run back in queued with paused_at, commits its WIP, writes a `paused:` handoff and pushes nothing. A resume on the
@@ -466,4 +469,123 @@ describe("a run's session and folder go when it ends, whatever the outcome", () 
       expect(w.hosts.hostA.destroyedIds).toEqual(["sbx1"]);
     });
   }
+});
+
+// Design 05-restart-pauses, 2026-12-05: a drained child hands its running implement and review runs over through
+// the pause path instead of finishing them; other kinds finish in place.
+describe("drain hands pausable runs over", () => {
+  function drainChannel() {
+    let onDrain: () => void = () => {};
+    const acks: number[] = [];
+    return { acks, drain: () => onDrain(), ch: { onDrain: (cb: () => void) => void (onDrain = cb), acknowledge: async () => void acks.push(1) } };
+  }
+  const idleController = { run: (s: AbortSignal) => new Promise<void>((r) => s.addEventListener("abort", () => r(), { once: true })) };
+  const handedOver = (log: ReturnType<typeof recordingLog>) => log.lines.filter((l) => l.msg.startsWith("run handed over on drain"));
+
+  /** The old child holds an implement run mid-agent (two steps done, WIP in the folder) and is drained. */
+  async function drainMidRun() {
+    const w = await world();
+    const item = await implementItem(w.store, 1);
+    w.hosts.hostA.status = " M src/core/worker.ts\0";
+    w.hosts.hostA.commitHead = "wip1";
+    w.runner.holdAt = 2;
+    const c = drainChannel();
+    const child = runDevChild({ controller: idleController, worker: w.worker("hostA:1:0", w.hosts.hostA) }, c.ch, new AbortController().signal);
+    await waitFor(() => w.runner.held, "the agent to reach the hold");
+    c.drain();
+    // No clock moves and the agent is never released: the drain ends only if the run was handed over.
+    expect(await child).toBe("drained");
+    return { w, item, acks: c.acks };
+  }
+
+  it("a running implement run goes back to the queue with its WIP and session; the drain completes without waiting for it", async () => {
+    const { w, item, acks } = await drainMidRun();
+    expect(acks).toHaveLength(1);
+    const run = await onlyRun(w.store, item);
+    expect(run).toMatchObject({ status: "queued", paused_by: "system:drain", attempt: 1, outcome: null });
+    expect(run.resume).toMatchObject({ host: "hostA", folder: "sbx1", head: "wip1" });
+    expect(run.session_id).toBe(w.runner.calls[0]!.spec.session!.id);
+    expect(w.runner.calls[0]!.status).toBe("aborted");
+    expect([...w.hosts.hostA.live]).toEqual(["sbx1"]);
+    expect(forgeWrites(w.broker)).toEqual([]);
+    expect(handedOver(w.log)).toHaveLength(1);
+    expect(handedOver(w.log)[0]!.fields).toMatchObject({ run_id: run.id, paused_by: "system:drain", wip: "wip1" });
+  });
+
+  it("the new child resumes the handed-over run from its WIP: same folder, --resume, no step redone, attempt unchanged", async () => {
+    const { w, item } = await drainMidRun();
+    const session = (await onlyRun(w.store, item)).session_id!;
+    expect(await w.worker("hostA:2:0", w.hosts.hostA).tick()).toBe(true);
+    const resumed = w.runner.calls.at(-1)!;
+    expect(flag(resumed.args, "--resume")).toBe(session);
+    expect(resumed.transcript.split("\n")).toEqual(["step: edit the store", "step: run the tests", "step: commit the work"]);
+    expect(w.hosts.hostA.created).toHaveLength(1);
+    const done = await onlyRun(w.store, item);
+    expect(done).toMatchObject({ status: "succeeded", attempt: 1 });
+    expect((done.outcome as unknown as { data: { tokens: number } }).data.tokens).toBe(STEPS.length * TOKENS_PER_STEP);
+    expect((await w.store.getWorkItem(item.id))!.restart_count).toBe(0);
+  });
+
+  it("a merge check in flight finishes in place: the drain waits for it and nothing is handed over", async () => {
+    const f = await pipeline({ config: { repo: { ...config.repo, check_commands: [["npm", "test"]] } } });
+    let release = () => {};
+    let blocked = false;
+    const exec = f.sandbox.exec.bind(f.sandbox);
+    f.sandbox.exec = async (h, cmd, eo) => {
+      if (cmd.join(" ") === "npm test") {
+        blocked = true;
+        await new Promise<void>((r) => (release = r));
+      }
+      return exec(h, cmd, eo);
+    };
+    const { item } = await f.store.createWorkItem(issue(7), system);
+    const moved = await f.store.transition({
+      id: item.id, expected_version: item.version, actor: system, reason: "test_setup", patch: {},
+      enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
+    });
+    if (!moved.ok) throw new Error("setup");
+    const c = drainChannel();
+    const child = runDevChild({ controller: idleController, worker: f.w1 }, c.ch, new AbortController().signal);
+    await waitFor(() => blocked, "the merge check's tests to start");
+    c.drain();
+    for (let i = 0; i < 3; i++) {
+      f.clock.advance(tick_ms);
+      for (let j = 0; j < 20; j++) await new Promise((r) => setImmediate(r));
+    }
+    expect(c.acks).toEqual([]);
+    expect((await f.runs(moved.item, "merge-check"))[0]).toMatchObject({ status: "running" });
+    release();
+    expect(await child).toBe("drained");
+    expect((await f.runs(moved.item, "merge-check"))[0]).toMatchObject({ status: "succeeded", paused_at: null });
+    expect(handedOver(f.log)).toEqual([]);
+  });
+
+  it("hand-overs are not failures: no repeated-error or zero-token alarm and no model_stall pause", async () => {
+    const clock = new FakeClock();
+    const { store } = await newStore(clock);
+    const log = recordingLog();
+    // Each agent waits until it is stopped and uses no tokens: three hand-overs that, stored as failures, would meet both alarms.
+    const runner: AgentRunner = {
+      run: (spec) => new Promise((resolve) => spec.signal.addEventListener("abort", () =>
+        resolve({ status: "aborted", output: null, transcript: "", usage: { input_tokens: 0, output_tokens: 0, cost_usd: null } }), { once: true })),
+    };
+    const items = [await implementItem(store, 1), await implementItem(store, 2), await implementItem(store, 3)];
+    const workers = [0, 1, 2].map((i) => new Worker({
+      id: `hostA:1:${i}` as WorkerId, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(), clock,
+      config: { ...config, workers: 3 }, prompts, log, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
+    }));
+    const stop = new AbortController();
+    const handOver = new AbortController();
+    const loops = workers.map((wk) => wk.run(stop.signal, handOver.signal));
+    await waitFor(async () => (await Promise.all(items.map((it) => onlyRun(store, it)))).every((r) => r.status === "running"), "three runs in flight");
+    stop.abort();
+    handOver.abort();
+    await Promise.all(loops);
+    for (const it of items) expect(await onlyRun(store, it)).toMatchObject({ status: "queued", paused_by: "system:drain", outcome: null });
+    expect(handedOver(log)).toHaveLength(3);
+    const settings = { ...ALARM_DEFAULTS, probe_interval_ms: STALL_DEFAULTS.probe_interval_ms };
+    expect(await alarmStep({ store, scanner: cleanScanner, clock, log, project: PROJECT_KEY }, settings)).toEqual([]);
+    expect(await store.listAlerts({ limit: 10 })).toEqual([]);
+    expect(await store.getClaimPause("model_stall")).toBeNull();
+  });
 });

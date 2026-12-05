@@ -6,7 +6,7 @@ import { loadCommands } from "../src/cli/index.js";
 import type { SkillEvalRunFn as RunFn } from "../src/cli/command.js";
 import { compareSkillEvalRuns, skillEvalGrid } from "../src/core/skill-eval-compare.js";
 import { runStats } from "../src/core/skill-eval-stats.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Loaded } from "../src/load-config.js";
 import { skillEvalAuthoring } from "../src/skill-evals.js";

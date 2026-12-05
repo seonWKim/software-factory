@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import { ConfigKeyError, STORE_KEYS, TOP_LEVEL_KEYS, closestKey, configFailLines, editDistance } from "../src/config-keys.js";
+import { STORE_KEYS, TOP_LEVEL_KEYS, closestKey, editDistance } from "../src/config-keys.js"; import { ConfigKeyError, configFailLines } from "../src/shared/config-errors.js";
 import { REAL, SQLITE, loadError, root } from "./helpers/config-keys-fixture.js";
 
 afterEach(() => {

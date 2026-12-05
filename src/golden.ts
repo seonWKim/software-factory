@@ -6,26 +6,26 @@
 // only (design §6, owner decision 2026-11-07: no model credential in GitHub Actions).
 
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { LoadedConfig, Prompts } from "./core/config.js";
-import { DEFAULT_MODEL_TABLE, type ModelTable, isModelRunKind, modelClassFor } from "./core/model-choice.js";
-import type { ProjectRef } from "./core/project.js";
-import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parseJudge, parseReview, parseReviewConfirm, parseTriage } from "./core/outputs.js";
-import { isCovered } from "./core/policy.js";
-import type { RunKind, StateChange, WorkItem, WorkItemId } from "./core/types.js";
+import type { LoadedConfig, Prompts } from "./shared/config-types.js";
+import { DEFAULT_MODEL_TABLE, type ModelTable, isModelRunKind, modelClassFor } from "./shared/model-choice.js";
+import type { ProjectRef } from "./shared/project.js";
+import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parseJudge, parseReview, parseReviewConfirm, parseTriage } from "./shared/outputs.js";
+import { isCovered } from "./shared/policy.js";
+import type { RunKind, StateChange, WorkItem, WorkItemId } from "./shared/types.js";
 import { ROLES_DIR, goldenCasesByRole, loadRoles, replayInSandbox } from "./runtime/index.js";
 import { implementReplayRunner } from "./controller/golden-gate/implement-replay.js";
 import { loadTriageCases, triageReplayRunner } from "./controller/golden-gate/triage-replay.js";
 export { genTriageDrafts, parseGenArgs } from "./controller/golden-gate/triage-gen.js"; // golden gen (drafts triage cases from a closed item)
 import { ROLE_NAME, type RoleDescriptor } from "./shared/role.js";
 import { toolsNamed } from "./worker/index.js"; import { JUDGE_SCHEMA } from "./worker/runs/judge/judge.run.js"; import { ROUTINE_SCHEMA, parseRoutine } from "./worker/runs/routine/routine.run.js";
-import type { AgentRunner } from "./interfaces/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
+import type { AgentRunner } from "./shared/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
 import type { Clock } from "./interfaces/clock.js";
-import type { EgressChannel, EgressScanner } from "./interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
-import type { Sandbox } from "./interfaces/sandbox.js";
-import type { SecretStore } from "./interfaces/secret-store.js";
+import type { Sandbox } from "./shared/sandbox.js";
+import type { SecretStore } from "./shared/secret-store.js";
 
 export const EXPECTS = ["should_flag", "should_pass"] as const;
 export type Expect = (typeof EXPECTS)[number];
@@ -500,8 +500,8 @@ export const GOLDEN_MARGIN = 0.05;
  */
 export const PROMPT_CODE_PATHS: readonly string[] = [
   "src/golden.ts",
-  "src/core/outputs.ts",
-  "src/core/model-choice.ts",
+  "src/shared/outputs.ts",
+  "src/shared/model-choice.ts",
   "src/worker/",
   "src/impl/runner/",
   "src/impl/claude/",

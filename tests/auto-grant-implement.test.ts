@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AUTO_GRANT } from "../src/controller/units/run-results/auto-grant.js";
 import { testPathsOnly } from "../src/core/auto-grant.js";
-import { failingTestFiles } from "../src/core/checks.js";
-import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/core/outputs.js";
-import { isCovered } from "../src/core/policy.js";
+import { failingTestFiles } from "../src/shared/checks.js";
+import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/shared/outputs.js";
+import { isCovered } from "../src/shared/policy.js";
 import { conflictAsk } from "../src/worker/runs/implement/conflict-ask.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 import { DEFAULT_TEST_GLOBS, MANY, RATCHET, TESTS, askFor, done, factory } from "./helpers/auto-grant-fixture.js";

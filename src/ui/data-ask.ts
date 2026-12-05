@@ -16,7 +16,7 @@
 //   (not SQLite) answers 409.
 
 import { errorText, type Logger } from "../core/log.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../shared/llm-provider.js";
 import type { TableCell } from "../interfaces/factory-store.js";
 import { sqlWords } from "../impl/store/sqlite/readonly-query.js";
 import { type ApiResult, type ApiDeps, apiError } from "./api.js";

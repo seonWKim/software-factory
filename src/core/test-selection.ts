@@ -1,19 +1,12 @@
-import type { FactoryConfig } from "./config.js";
-import type { TrustedGit } from "./pre-push.js";
-import type { Run, RunId, Timestamp, WorkItem } from "./types.js";
-import type { FactoryStore } from "../interfaces/factory-store.js";
+import type { TestSelectionConfig } from "../shared/checks.js";
+import type { TrustedGit } from "../shared/pre-push.js";
 
-// Test selection before push (design §4, decided 2026-11-21): the check before push (the implement run's two
-// rounds and the interactive finish) runs the test command on the test files that can reach the branch's changed
-// files, plus a fixed always-run list. A test that reads a file or folder by a literal path reaches what it reads
-// (the read rule, decided 2026-11-23). The merge check runs the full list, so a test this graph cannot see (one that
-// reads a path built at run time, or imports a string built at run time) still runs before a merge.
-// Shadow mode (design §4, RFC 0023 §4): the selection narrows the test command only in enforce mode, a per-project
-// learned setting. In shadow mode (no stored mode) the full command runs and a failing test file outside the
-// selection is a miss; ENFORCE_AFTER clean runs in a row switch to enforce, a miss at the merge check back to shadow.
-
-/** `repo.test_selection`: hand-written hub files (neither picked nor walked) and the always-run files or prefixes. */
-export type TestSelectionConfig = NonNullable<FactoryConfig["repo"]["test_selection"]>;
+// Test selection (design 04-pre-push-gates, test tiers, owner decision 2026-12-05): a build's checks (the implement
+// run's rounds, its Stop check and the interactive finish) and the merge check run the test command on the test files
+// that can reach the diff's changed files, plus the always-run list. A test that reads a file or folder by a literal
+// path reaches what it reads (the read rule, decided 2026-11-23). A changed file on the full list (`full`, global files
+// such as package.json) or a hub runs the whole command. The full suite runs on main after merges, in batches
+// (design 03-risk, batched full suite), so a test this graph cannot see is caught there.
 
 /** Full: the whole test command, and why. Otherwise the test files (and always-run prefixes) to run, why, and the diff's files. */
 export type TestSelection =
@@ -28,10 +21,11 @@ export interface ReadPick {
 
 /** The folders the import graph reads. A changed file under none of them is no source or test file (docs, config). */
 const GRAPH_ROOTS = ["src/", "web/src/", "tests/"] as const;
-const PACKAGE_FILES = ["package.json", "package-lock.json"];
-/** Vitest's setup files run before every test. A helper under tests/helpers/ is walked like a source file: its importers are selected. */
-const TEST_SETUP = ["tests/setup/"];
-const isTestConfig = (p: string) => p === "vitest.config.ts" || /(^|\/)tsconfig[^/]*\.json$/.test(p);
+/**
+ * The full list when `repo.test_selection.full` is absent: the package files, vitest's setup files (they run before
+ * every test), the test and TypeScript config. A helper under tests/helpers/ is walked like a source file instead.
+ */
+export const DEFAULT_FULL = ["package.json", "package-lock.json", "tests/setup/", "vitest.config.*", "tsconfig*.json"];
 /** A vitest test file, as vitest.config.ts includes them. */
 const isTest = (p: string) => p.startsWith("tests/") && /\.test\.tsx?$/.test(p);
 const inGraph = (p: string) => GRAPH_ROOTS.some((r) => p.startsWith(r));
@@ -46,12 +40,21 @@ const SPECIFIERS = /(?:from|import|require|vi\.mock|vi\.importActual)(?:<[^>]*>)
 const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/;
 
 /** The full-list rule a changed file hits, as the reason; null when it hits none. */
-function fullReason(path: string, hubs: readonly string[]): string | null {
-  if (hubs.includes(path)) return `full: hub file ${path} changed`;
-  if (PACKAGE_FILES.includes(path)) return `full: package file ${path} changed`;
-  if (TEST_SETUP.some((h) => path.startsWith(h))) return `full: test setup ${path} changed`;
-  if (isTestConfig(path)) return `full: test config ${path} changed`;
-  return null;
+function fullReason(path: string, cfg: TestSelectionConfig): string | null {
+  if (cfg.hubs.includes(path)) return `full: hub file ${path} changed`;
+  const hit = cfg.full.find((f) => matchesFull(f, path));
+  return hit === undefined ? null : `full: global file ${path} changed (full list: ${hit})`;
+}
+
+/**
+ * Whether `path` is on a full-list entry: an entry ending in `/` is a folder prefix; an entry with `*` is a pattern
+ * where `*` matches within one path segment; any other is that file. An entry with no `/` matches at the root only.
+ */
+export function matchesFull(entry: string, path: string): boolean {
+  if (entry.endsWith("/")) return path.startsWith(entry);
+  if (!entry.includes("*")) return path === entry;
+  const re = new RegExp(`^${entry.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")}$`);
+  return re.test(path);
 }
 
 const folderOf = (file: string) => file.split("/").slice(0, -1).join("/");
@@ -213,8 +216,8 @@ async function grepOrNone(git: TrustedGit, args: string[]): Promise<string> {
 }
 
 /**
- * The selection for the branch's diff against `baseSha` (the three-dot diff the scope gate reads). A changed file on
- * the full list (a hub, a package file, a test setup file, vitest.config.ts or a tsconfig*.json): full. Otherwise each
+ * The selection for the diff of HEAD against `baseSha` (the three-dot diff the scope gate reads; in the merge check,
+ * HEAD is the merged result). A changed hub or a changed file on the full list (`cfg.full`, matchesFull): full. Otherwise each
  * changed test file is picked, and each changed file's importers are walked: a test importer is picked, a hub is
  * neither picked nor walked, any other is walked further. Each changed file's readers under tests/ (readersOf) are
  * treated the same way, named in `reads`. The always-run list is added.
@@ -222,26 +225,25 @@ async function grepOrNone(git: TrustedGit, args: string[]): Promise<string> {
 export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSelectionConfig): Promise<TestSelection> {
   const changed = (await git(["diff", "--name-only", "-z", "--no-renames", `${baseSha}...HEAD`])).split("\0").filter(Boolean).sort();
   for (const p of changed) {
-    const reason = fullReason(p, cfg.hubs);
+    const reason = fullReason(p, cfg);
     if (reason) return { full: true, reason };
   }
   const sources = changed.filter(inGraph);
-  if (sources.length === 0) {
-    return { full: false, files: [...cfg.always], reason: `${cfg.always.length} files, no source or test file changed: the always-run list only`, changed };
-  }
-  const tracked = new Set((await git(["ls-files", "-z", "--", ...GRAPH_ROOTS])).split("\0").filter(Boolean));
+  const all = (await git(["ls-files", "-z"])).split("\0").filter(Boolean);
+  const tracked = new Set(all.filter(inGraph));
   // A deleted file is no longer tracked, yet its importers and readers still name it.
   const known = new Set([...tracked, ...sources]);
-  const importers = importersOf(await grepOrNone(git, ["-z", "-I", "-E", GREP_PATTERN, "--", ...GRAPH_ROOTS]), known);
-  // The read scan: one grep lists the files under tests/ making a read call, one more returns their lines.
+  const importers = sources.length === 0 ? new Map<string, Set<string>>() : importersOf(await grepOrNone(git, ["-z", "-I", "-E", GREP_PATTERN, "--", ...GRAPH_ROOTS]), known);
+  // The read scan: one grep lists the files under tests/ making a read call, one more returns their lines. A test
+  // reads files outside the import graph too (docs/, prompts/), so every changed file's readers count.
   const reading = (await grepOrNone(git, ["-l", "-z", "-I", "-E", READ_PATTERN, "--", "tests/"])).split("\0").filter(Boolean);
-  const readers = reading.length === 0 ? new Map<string, Map<string, string>>() : readersOf(await grepOrNone(git, ["-z", "-I", "-E", READ_LINES, "--", ...reading]), known);
+  const readers = reading.length === 0 ? new Map<string, Map<string, string>>() : readersOf(await grepOrNone(git, ["-z", "-I", "-E", READ_LINES, "--", ...reading]), new Set([...all, ...changed]));
   const picked = new Set(sources.filter((p) => isTest(p) && tracked.has(p)));
   const seen = new Set(sources);
   const queue = [...sources];
   // A read reaches only the text of the file it reads, so only a changed file's readers are picked or walked.
   const reads: ReadPick[] = [];
-  for (const file of sources) {
+  for (const file of changed) {
     for (const [from, path] of readers.get(file) ?? []) {
       if (seen.has(from)) continue;
       seen.add(from);
@@ -261,7 +263,9 @@ export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSel
   }
   const reached = [...picked].sort();
   const files = [...reached, ...cfg.always.filter((a) => !picked.has(a))];
-  const reason = `${files.length} files, ${reached.length} reaching the ${sources.length} changed source and test files, plus ${cfg.always.length} always-run`;
+  const reason = reached.length === 0 && sources.length === 0
+    ? `${cfg.always.length} files, no source or test file changed and no test reads a changed file: the always-run list only`
+    : `${files.length} files, ${reached.length} reaching the ${changed.length} changed files, plus ${cfg.always.length} always-run`;
   reads.sort((a, b) => (a.test < b.test ? -1 : a.test > b.test ? 1 : 0));
   return { full: false, files, reason, changed, ...(reads.length > 0 ? { reads } : {}) };
 }
@@ -271,8 +275,9 @@ const repoRelative = (v: unknown): v is string =>
 
 /**
  * `repo.test_selection` (design §4, test selection): absent → nothing (every check runs whole). Otherwise an object
- * with `hubs`, a list of repo-relative files, and `always`, a list of repo-relative files or prefixes ending in `/`,
- * and no other key; any other value fails startup naming the key. The selection names vitest test files after
+ * with `hubs`, a list of repo-relative files, `always`, a list of repo-relative files or prefixes (vitest path
+ * filters), and optional `full`, the global files whose change runs the whole command (matchesFull; absent:
+ * DEFAULT_FULL), and no other key; any other value fails startup naming the key. The selection names vitest test files after
  * `npm test --`, so with a `testCommand` whose first word is not npm (e.g. `./gradlew test`) startup fails too.
  */
 export function testSelectionConfig(value: unknown, testCommand?: readonly string[]): { test_selection?: TestSelectionConfig } {
@@ -285,117 +290,27 @@ export function testSelectionConfig(value: unknown, testCommand?: readonly strin
   }
   const example = '{ "hubs": ["src/compose.ts"], "always": ["tests/architecture/", "tests/boundaries.test.ts"] }';
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`repo.test_selection must be an object with hubs and always lists, e.g. ${example}`);
-  const { hubs, always, ...rest } = value as { hubs?: unknown; always?: unknown };
+  const { hubs, always, full = DEFAULT_FULL, ...rest } = value as { hubs?: unknown; always?: unknown; full?: unknown };
   const extra = Object.keys(rest);
-  if (extra.length > 0) throw new Error(`repo.test_selection has unknown keys ${extra.join(", ")}; valid keys: hubs, always`);
+  if (extra.length > 0) throw new Error(`repo.test_selection has unknown keys ${extra.join(", ")}; valid keys: hubs, always, full`);
   if (!Array.isArray(hubs) || !hubs.every((h) => repoRelative(h) && !h.endsWith("/"))) {
     throw new Error(`repo.test_selection.hubs must be a list of repo-relative files, e.g. ["src/compose.ts"]`);
   }
   if (!Array.isArray(always) || !always.every(repoRelative)) {
     throw new Error(`repo.test_selection.always must be a list of repo-relative files or prefixes ending in /, e.g. ["tests/architecture/"]`);
   }
-  return { test_selection: { hubs: [...hubs] as string[], always: [...always] as string[] } };
+  if (!Array.isArray(full) || !full.every(repoRelative)) {
+    throw new Error(`repo.test_selection.full must be a list of repo-relative files, folders ending in / or * patterns, e.g. ["package.json", "scripts/", "tsconfig*.json"]`);
+  }
+  return { test_selection: { hubs: [...hubs] as string[], always: [...always] as string[], full: [...full] as string[] } };
 }
 
-/** Whether the check before push narrows the test command (enforce) or runs it whole and records the selection (shadow). */
-export type SelectionMode = "shadow" | "enforce";
-/** Clean runs in a row in shadow mode before the mode becomes enforce (RFC 0023 §4). */
-export const ENFORCE_AFTER = 50;
-/** The learned setting holding a project's mode (JSON "enforce" or "shadow"); none is shadow. Each switch is its change row. */
-export const MODE_KEY = "test_selection_mode";
-/** The actor of a switch's change row. */
-export const SELECTION_ACTOR = "system:test-selection";
-/** The store cursor holding a project's clean runs in a row: a counter, so 50 writes do not fill the settings history. */
-export const cleanCursor = (project: string) => `test_selection_clean:${project}`;
-
-/** What a run records of its selection; a miss adds the failing files the selection left out and the diff's files. */
+/** What a run records of its selection: whether it ran whole, the files it ran and why. */
 export interface SelectionRecord {
-  mode: SelectionMode;
   full: boolean;
   files: string[];
   reason: string;
-  misses?: string[];
-  changed?: string[];
 }
 
-/** The `failing` test files that `selected` (files, and always-run prefixes ending in `/`) does not cover. */
-export function uncovered(selected: readonly string[], failing: readonly string[]): string[] {
-  return failing.filter((f) => !selected.some((s) => s === f || (s.endsWith("/") && f.startsWith(s))));
-}
-
-/** A run that ran the whole test command in shadow mode (clean or miss), or a miss the merge check caught (merge_miss). */
-export type SelectionEvent = "clean" | "miss" | "merge_miss";
-
-/**
- * The mode rule: in shadow mode a clean run adds one, and the ENFORCE_AFTER-th switches to enforce. Any miss means
- * shadow with the count reset. In enforce mode the full command does not run before push, so a clean run changes
- * nothing there, and the merge check's miss is the one that switches back.
- */
-export function nextMode(now: { mode: SelectionMode; clean: number }, event: SelectionEvent): { mode: SelectionMode; clean: number } {
-  if (event === "merge_miss" || event === "miss") return { mode: "shadow", clean: 0 };
-  if (now.mode === "enforce") return now;
-  return now.clean + 1 >= ENFORCE_AFTER ? { mode: "enforce", clean: 0 } : { mode: "shadow", clean: now.clean + 1 };
-}
-
-type ModeStore = Pick<FactoryStore, "getLearnedSetting" | "setLearnedSetting" | "getCursor" | "advanceCursor">;
-
-/** A project's stored mode; none, or a value that is not "enforce", is shadow. */
-export async function selectionMode(store: Pick<FactoryStore, "getLearnedSetting">, project: string): Promise<SelectionMode> {
-  const row = await store.getLearnedSetting(project, MODE_KEY);
-  return row?.value === JSON.stringify("enforce") ? "enforce" : "shadow";
-}
-
-/**
- * Applies `event` to the project's stored mode and count (nextMode): a switch is a learned-setting write with `run_id`
- * as its evidence, the count a cursor write. Both are conditional; a lost race reads again (three tries). Returns the
- * new mode when this call switched it, else null.
- */
-export async function noteSelection(d: { store: ModeStore; clock: { now(): Date } }, project: string, event: SelectionEvent, run_id: RunId): Promise<SelectionMode | null> {
-  for (let i = 0; i < 3; i++) {
-    const row = await d.store.getLearnedSetting(project, MODE_KEY);
-    const mode: SelectionMode = row?.value === JSON.stringify("enforce") ? "enforce" : "shadow";
-    const raw = await d.store.getCursor(cleanCursor(project));
-    const clean = Number.parseInt(raw ?? "0", 10) || 0;
-    const next = nextMode({ mode, clean }, event);
-    if (next.mode !== mode) {
-      const change = await d.store.setLearnedSetting({
-        project, key: MODE_KEY, expected: row?.value ?? null, value: JSON.stringify(next.mode), evidence_run_ids: [run_id],
-        window_end: d.clock.now().toISOString() as Timestamp, actor: SELECTION_ACTOR,
-      });
-      if (!change) continue;
-    }
-    if (next.clean !== clean) {
-      const counted = await d.store.advanceCursor(cleanCursor(project), raw, String(next.clean));
-      // After a switch a lost count write is harmless: enforce ignores the count, and the switch back resets it.
-      if (!counted && next.mode === mode) continue;
-    }
-    return next.mode !== mode ? next.mode : null;
-  }
-  return null;
-}
-
-/** The selection a run recorded (implement or interactive finish, succeeded: `data.test_selection`); null when none. */
-export function recordOf(run: Pick<Run, "outcome">): SelectionRecord | null {
-  const r = run.outcome?.status === "succeeded" ? run.outcome.data.test_selection : undefined;
-  if (typeof r !== "object" || r === null) return null;
-  const { mode, full, files } = r as Partial<SelectionRecord>;
-  if ((mode !== "shadow" && mode !== "enforce") || typeof full !== "boolean" || !Array.isArray(files)) return null;
-  return r as SelectionRecord;
-}
-
-/**
- * The merge check's part (RFC 0023 §4 revert): failing test files on the merged result that the item's last recorded
- * selection, run in enforce mode and narrowed, left out are a miss. It switches the project back to shadow and resets
- * the count. Returns the missed files for the red result, or nothing.
- */
-export async function mergeMiss(
-  d: { store: ModeStore & Pick<FactoryStore, "listRuns">; clock: { now(): Date } }, item: Pick<WorkItem, "id" | "project">, failing: readonly string[], run_id: RunId,
-): Promise<{ selection_miss?: string[] }> {
-  if (failing.length === 0) return {};
-  const rec = (await d.store.listRuns(item.id)).map(recordOf).filter((r) => r !== null).at(-1);
-  if (!rec || rec.mode !== "enforce" || rec.full) return {};
-  const missed = uncovered(rec.files, failing);
-  if (missed.length === 0) return {};
-  await noteSelection(d, item.project, "merge_miss", run_id);
-  return { selection_miss: missed };
-}
+/** A selection as a run records it (`data.test_selection`). */
+export const recordOf = (s: TestSelection): SelectionRecord => ({ full: s.full, files: s.full ? [] : s.files, reason: s.reason });

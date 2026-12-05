@@ -1,14 +1,14 @@
 import { access, constants, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT_STOP_CHECK_MS_DEFAULT, STALL_DEFAULTS, readOnlyOverlaps } from "../../core/config.js";
-import { FORBIDDEN_ENV, guardPolicy } from "../../core/tools/index.js";
-import { toolchainEnvKeyRefusal } from "../../core/tools/policy.js";
-import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../interfaces/agent-runner.js";
-import type { Sandbox } from "../../interfaces/sandbox.js";
-import { type SecretStore, secretName } from "../../interfaces/secret-store.js";
+import { FORBIDDEN_ENV, guardPolicy } from "../../shared/tools/policy.js";
+import { toolchainEnvKeyRefusal } from "../../shared/tools/policy.js";
+import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../shared/agent-runner.js";
+import type { Sandbox } from "../../shared/sandbox.js";
+import { type SecretStore, secretName } from "../../shared/secret-store.js";
 import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";
 import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
-import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { inputArgs, stdinOf } from "./image-input.js"; import { contextFeed } from "./context-feed.js";
+import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { inputArgs, stdinOf } from "./image-input.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
 import { type BridgeArgs, type GrantedToolDeps, harnessToolName, withRunBridge } from "./tool-bridge.js";
 
 export interface ClaudeCodeRunnerOptions {
@@ -93,7 +93,7 @@ const HARNESS_ONLY_DENY: readonly string[] = [
 ];
 
 /**
- * The shared guard's `.env` rule (src/core/tools/guard.ts) as Claude Code permission rules: `.env` and every
+ * The shared guard's `.env` rule (src/worker/tools/guard.ts) as Claude Code permission rules: `.env` and every
  * `.env.*` name except `.env.example`. Deny beats allow in Claude Code, so the exception has to be left out of
  * the deny globs. Claude Code matches them with the `ignore` package (2.1.316, case-insensitive), which has no
  * negated character class (`[!x]` and `[^x]` match `!`/`^` literally) but passes `[a-z]` ranges to the regex:
@@ -155,7 +155,7 @@ export function buildHarnessSettings(
   const open = [...caches, ...(checkout?.carve_outs ?? []).filter((c) => readOnlyOverlaps([c], policy.deny_paths).length === 0)];
   const readDeny = (p: string) => [`Read(${rulePath(p)})`, `Read(${rulePath(p)}/**)`];
   return {
-    env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_update_notifier: "false" },
+    ...withOutputCaps({ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_update_notifier: "false" }), // design 04-agents, context budget
     permissions: {
       allow: writeRoots.map((r) => `Edit(${rulePath(r)}/**)`),
       deny: [

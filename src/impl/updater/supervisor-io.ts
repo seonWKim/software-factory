@@ -1,9 +1,9 @@
 // The git-worktree updater's side of supervisor-status.js: it writes the status file and reads the request file.
 // The caller passes the time in; this file reads no clock.
 
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import { takeSupervisorRequest, writeSupervisorStatus } from "../../supervisor-status.js";
-import { type ChildRestart, RESTART_HISTORY, type SupervisorRequest, type SupervisorStatus } from "../../interfaces/updater.js";
+import { type ChildRestart, RESTART_HISTORY, type SupervisorRequest, type SupervisorStatus } from "../../shared/updater.js";
 import type { CodeOrigin } from "./code-origin.js";
 
 /** What the updater knows when it reports: the status file's facts that come from its children. */

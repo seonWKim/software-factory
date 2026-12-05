@@ -1,18 +1,19 @@
-import type { WorkItem, WorkItemId } from "./types.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import { MERGE_COMMAND } from "./local-merge.js";
-import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, settleHeldSkillVersion, helpReply, itemCommandState, latestSpec, overCap, overCapApproval, refusalText } from "./commands.js";
+import { MERGE_COMMAND } from "../shared/local-commands.js";
+import { settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, refusalText } from "../shared/commands.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
-import { verdictRefusal } from "./verdict.js";
+import { verdictRefusal } from "../shared/verdict.js";
 import { CONFIRM_COMMAND } from "./interpret.js";
-import { needsDueDate } from "./quick-add.js"; import { type Project, projectSlug } from "./projects.js";
+import { needsDueDate } from "./quick-add.js"; import { projectSlug } from "./projects.js";
+import { type Project } from "../shared/stores/projects.js";
 export { storedProjectCaps } from "./size-cap.js"; // the project's size caps for `approve` (LocalCliDeps.caps), for the CLI handler
 import { ProjectRefused, projectRefusal, taskLine } from "./tasks.js";
-import { NO_PROJECT_KEY, buildTask, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn, withDependsOn } from "./task-build.js";
+import { NO_PROJECT_KEY, buildTask, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn } from "./task-build.js"; import { withDependsOn } from "../shared/stores/coordination.js";
 import { type DraftTerminal, runScheduleWords } from "./schedule-draft.js";
-import { ANONYMOUS_USER, CLI_KEY_PREFIX, type CliIdentity, DEFAULT_CLI_NAME } from "./local-cli-identity.js";
-import { type CliAction as ParsedAction, HELD_CONFIRM_COMMAND, parseLocalCliArgs } from "./local-cli-parse.js";
+import { ANONYMOUS_USER, DEFAULT_CLI_NAME } from "./local-cli-identity.js"; import { CLI_KEY_PREFIX, type CliIdentity } from "../shared/cli-identity.js";
+import { type CliAction as ParsedAction, parseLocalCliArgs } from "./local-cli-parse.js"; import { HELD_CONFIRM_COMMAND } from "../shared/local-commands.js";
 /**
  * Every action runLocalCli runs: the parser's, and a bare `approve` (`value`: a dollar amount) or `reject`, which answers
  * today's open coordinator limit question, else settles the newest held skill version (parseLocalCliArgs in local-cli.ts).

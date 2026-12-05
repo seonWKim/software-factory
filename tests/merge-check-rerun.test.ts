@@ -1,8 +1,6 @@
 // One rerun of failing test files in a merge-check run (fake sandbox).
 
 import { describe, expect, it } from "vitest";
-import type { WorkerId } from "../src/core/types.js";
-import { MODE_KEY, SELECTION_ACTOR, type SelectionRecord, cleanCursor } from "../src/core/test-selection.js";
 import { renderMergeCheckFailure } from "../src/worker/support.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
@@ -17,16 +15,19 @@ describe("merge check run: one rerun of the failing test files (fake sandbox)", 
   type Reply = { exit: number; out?: string } | "throw";
 
   /**
-   * Each command's replies by its argv joined with spaces, one per call in order (then exit 0). `selection`: the
-   * item's selection before push, recorded on an earlier finished run, with the project's mode set to `mode`.
+   * Each command's replies by its argv joined with spaces, one per call in order (then exit 0). `selection`: the repo's
+   * test selection, with `changed` the merged result's changed files and `graph` the import grep's output.
    */
-  async function rerunRun(replies: Record<string, Reply[]>, o: { ui?: true; selection?: SelectionRecord; mode?: "enforce"; checks?: string[][] } = {}) {
+  type Selecting = { config: { hubs: string[]; always: string[]; full: string[] }; changed: string[]; graph: string };
+  async function rerunRun(replies: Record<string, Reply[]>, o: { ui?: true; selection?: Selecting; checks?: string[][]; full?: { tip: string | null; ui: boolean } } = {}) {
     const repo = {
       ...config.repo, check_commands: o.checks ?? [["npm", "test"], ["npm", "run", "lint"]],
       ...(o.ui ? { ui_check: { command: ["npm", "run", "check:responsive"], paths: ["web/"] } } : {}),
+      ...(o.selection ? { test_selection: o.selection.config } : {}),
     };
     const f = await pipeline({ config: { repo } });
-    f.sandbox.changedFiles = ["web/a.css"];
+    f.sandbox.changedFiles = o.selection?.changed ?? ["web/a.css"];
+    f.sandbox.markers = o.selection?.graph ?? "";
     const exec = f.sandbox.exec.bind(f.sandbox);
     f.sandbox.exec = async (h, cmd, eo) => {
       const r = await exec(h, cmd, eo);
@@ -34,25 +35,18 @@ describe("merge check run: one rerun of the failing test files (fake sandbox)", 
       if (reply === "throw") throw new Error("spawn ENOENT");
       return reply === undefined ? r : { ...r, exit_code: reply.exit, stdout: reply.out ?? "" };
     };
-    let { item } = await f.store.createWorkItem(issue(7), system);
-    if (o.selection) {
-      const queued = await f.store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "test_setup", patch: {}, enqueue: { kind: "triage", idempotency_key: "t-1" } });
-      if (!queued.ok) throw new Error("setup");
-      item = queued.item;
-      const run = (await f.store.claimRun({ worker_id: "earlier" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
-      await f.store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { test_selection: o.selection } });
-    }
-    if (o.mode) {
-      await f.store.setLearnedSetting({ project: item.project, key: MODE_KEY, expected: null, value: JSON.stringify(o.mode), evidence_run_ids: [], window_end: "2025-12-31T00:00:00.000Z" as never, actor: SELECTION_ACTOR });
-    }
+    const { item } = await f.store.createWorkItem(issue(7), system);
     const moved = await f.store.transition({
       id: item.id, expected_version: item.version, actor: system, reason: "test_setup", patch: {},
-      enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
+      enqueue: {
+        kind: "merge-check", idempotency_key: "mc-1",
+        input: { merge_check: o.full ? { base_ref: "main", branches: [], full_suite: o.full } : { base_ref: "main", branches: [`factory/${item.id}`] } },
+      },
     });
     if (!moved.ok) throw new Error("setup");
     expect(await f.w1.tick()).toBe(true);
     const outcome = (await f.runs(moved.item, "merge-check"))[0]!.outcome;
-    return { commands: f.sandbox.commands, outcome, data: outcome?.status === "succeeded" ? outcome.data : {}, store: f.store, item };
+    return { commands: f.sandbox.commands, gitCalls: f.sandbox.gitCalls, outcome, data: outcome?.status === "succeeded" ? outcome.data : {} };
   }
 
   it("a fail-then-pass test file is rerun alone, the list goes on, and the green result lists the flaky tests", async () => {
@@ -76,23 +70,55 @@ describe("merge check run: one rerun of the failing test files (fake sandbox)", 
     expect(r.data).not.toHaveProperty("flaky_tests");
   });
 
-  // Test selection's revert (design §4, shadow mode): the list above runs whole in every mode.
-  it("a failing file the item's enforced selection left out is a miss: named on the red result, and the mode goes back to shadow", async () => {
-    const failing = { "npm test": [{ exit: 1, out: FAIL }], "npm test -- tests/a.test.ts tests/b.test.ts": [{ exit: 1, out: FAIL }] };
-    const enforced: SelectionRecord = { mode: "enforce", full: false, files: ["tests/a.test.ts"], reason: "1 files" };
-    const r = await rerunRun(failing, { selection: enforced, mode: "enforce" });
-    expect(r.commands).toEqual(["npm ci", "npm test", "npm test -- tests/a.test.ts tests/b.test.ts"]);
-    expect(r.data).toMatchObject({ result: "red", why: "checks", selection_miss: ["tests/b.test.ts"] });
-    expect(await r.store.getLearnedSetting(r.item.project, MODE_KEY)).toMatchObject({ value: '"shadow"' });
-    expect((await r.store.listLearnedSettingChanges(10)).map((c) => [c.key, c.old_value, c.new_value, c.actor])).toEqual([
-      [MODE_KEY, '"enforce"', '"shadow"', SELECTION_ACTOR], [MODE_KEY, null, '"enforce"', SELECTION_ACTOR],
-    ]);
-    expect(await r.store.getCursor(cleanCursor(r.item.project))).toBeNull();
+  // Test tiers (design 04-pre-push-gates, 2026-12-05): the merge check narrows the test command to the tests the
+  // merged result's diff from the base reaches, plus the always-run list; other checks run whole.
+  describe("with repo.test_selection", () => {
+    const GRAPH = 'tests/x.test.ts\0import { x } from "../src/a/x.js";\n';
+    const selecting = (changed: string[]): Selecting => ({ config: { hubs: [], always: ["tests/architecture/"], full: ["package.json"] }, changed, graph: GRAPH });
 
-    // A selection made in shadow mode ran the whole command before push: its files decide nothing at the merge check.
-    const shadow = await rerunRun(failing, { selection: { ...enforced, mode: "shadow" }, mode: "enforce" });
-    expect(shadow.data).not.toHaveProperty("selection_miss");
-    expect(await shadow.store.getLearnedSetting(shadow.item.project, MODE_KEY)).toMatchObject({ value: '"enforce"' });
+    it("runs the test command on the tests the merged diff reaches plus the always-run list, reading the diff after the merge, and records the selection", async () => {
+      const r = await rerunRun({}, { selection: selecting(["src/a/x.ts"]) });
+      expect(r.commands).toEqual(["npm ci", "npm test -- tests/x.test.ts tests/architecture/", "npm run lint"]);
+      const merge = r.gitCalls.findIndex((g) => g.startsWith("merge "));
+      const diff = r.gitCalls.findIndex((g) => g.startsWith("diff --name-only -z --no-renames ") && g.endsWith("...HEAD"));
+      expect(diff).toBeGreaterThan(merge);
+      expect(r.data).toMatchObject({ result: "green", test_selection: { full: false, files: ["tests/x.test.ts", "tests/architecture/"] } });
+    });
+
+    it("a merged result that changes a file on the full list runs the test command whole", async () => {
+      const r = await rerunRun({}, { selection: selecting(["src/a/x.ts", "package.json"]) });
+      expect(r.commands).toEqual(["npm ci", "npm test", "npm run lint"]);
+      expect(r.data).toMatchObject({ result: "green", test_selection: { full: true, reason: expect.stringContaining("package.json") } });
+    });
+  });
+
+  // The batched full suite on main (design 03-risk) is a merge-check run with `full_suite`: no branch merged, the pinned
+  // tip checked out, the test command whole whatever the selection, the UI check as the controller decided, and a
+  // failing UI check not run again on the base (the tip is the base).
+  describe("a full-suite run", () => {
+    const TIP = "c".repeat(40);
+
+    it("merges nothing, checks out its tip and runs the test command whole though the diff would narrow it", async () => {
+      const r = await rerunRun({}, { full: { tip: TIP, ui: false }, selection: { config: { hubs: [], always: ["tests/architecture/"], full: [] }, changed: ["src/a/x.ts"], graph: "" } });
+      expect(r.gitCalls.some((g) => g.startsWith("merge "))).toBe(false);
+      expect(r.gitCalls).toContain(`-c core.hooksPath=/dev/null checkout --quiet --detach ${TIP}`);
+      expect(r.commands).toEqual(["npm ci", "npm test", "npm run lint"]);
+      expect(r.data).toMatchObject({ result: "green" });
+      expect(r.data).not.toHaveProperty("test_selection");
+    });
+
+    it("runs the UI check only when its input says so, and a failing one is red without a run on the base", async () => {
+      expect((await rerunRun({}, { ui: true, full: { tip: TIP, ui: false } })).commands).toEqual(["npm ci", "npm test", "npm run lint"]);
+      const red = await rerunRun({ "npm run check:responsive": [{ exit: 1, out: "broken" }] }, { ui: true, full: { tip: TIP, ui: true } });
+      expect(red.commands).toEqual(["npm ci", "npm test", "npm run lint", "npm run check:responsive"]);
+      expect(red.outcome).toMatchObject({ data: { result: "red", why: "checks", command: "npm run check:responsive" } });
+    });
+
+    it("a tip that is not a full commit sha fails the run before any git call reaches it", async () => {
+      const r = await rerunRun({}, { full: { tip: "--upload-pack=x", ui: false } });
+      expect(r.outcome).toMatchObject({ status: "failed", error_code: "invalid_input" });
+      expect(r.commands).toEqual([]);
+    });
   });
 
   it("a failure naming no test file is not rerun and stays red", async () => {

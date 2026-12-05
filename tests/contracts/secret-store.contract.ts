@@ -1,8 +1,8 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
-import { type SecretStore, secretName } from "../../src/interfaces/secret-store.js";
+import { type SecretStore, secretName } from "../../src/shared/secret-store.js";
 
-// RFC 0023 R2: the SecretStore contract (src/interfaces/secret-store.ts), run over every implementation by
+// RFC 0023 R2: the SecretStore contract (src/shared/secret-store.ts), run over every implementation by
 // secret-store.contract.test.ts. Tools read credentials with get(); the EgressScanner (G5) blocks every value
 // valuesForScan() returns. Secret-like values are built from parts, so no literal here looks like a credential.
 

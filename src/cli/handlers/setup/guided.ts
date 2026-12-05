@@ -8,7 +8,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type CliIdentity, type FactoryStore, type Loaded, Plugins, addSchedule, buildStatsStore, dailyTriggerOn, settingsBase } from "../../../compose.js";
-import { AUTO_MERGE_TIER_MAX, MODES, type Mode, resolveSettings } from "../../../core/settings.js";
+import { resolveSettings } from "../../../core/settings.js"; import { AUTO_MERGE_TIER_MAX, MODES, type Mode } from "../../../shared/settings-keys.js";
 import { ProfileStore, checkDisplayName } from "../../../identity/index.js";
 import { storeSql } from "../../../impl/store/sql/store-sql.js";
 import {

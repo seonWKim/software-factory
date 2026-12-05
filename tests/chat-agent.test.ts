@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, declare } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
-import type { ChatImage } from "../src/core/attachments.js";
+import type { ChatImage } from "../src/shared/stores/attachments.js";
 import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { type ChatTool, ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -21,9 +21,9 @@ import { OpenAICompatibleLLMProvider } from "../src/impl/llm/openai-compatible-l
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { NewChatMessage } from "../src/interfaces/factory-store.js";
-import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool } from "../src/interfaces/llm-provider.js";
-import type { Secret, SecretName, SecretStore } from "../src/interfaces/secret-store.js";
-import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../src/interfaces/tool-broker.js";
+import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool } from "../src/shared/llm-provider.js";
+import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
+import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../src/shared/tool-broker.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();

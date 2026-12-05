@@ -7,7 +7,7 @@ import { LOCAL_EVENT_WRITES } from "./calendar-local-api.js";
 import { localEvents } from "../calendar/index.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import { ATTACH_PATH, writeAttachment } from "./attachments-api.js";
-import { attach } from "../core/attachments.js";
+import { attach } from "../shared/attachments.js";
 import { recheckMergeCheck, recheckPathId } from "./changes.js";
 import type { WriteRoute } from "./write-route-types.js";
 

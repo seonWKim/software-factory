@@ -1,4 +1,4 @@
-import type { EgressChannel, EgressScanner, ScanResult } from "../../interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner, ScanResult } from "../../shared/egress-scanner.js";
 
 const PATTERNS: readonly { rule: string; re: RegExp }[] = [
   { rule: "github_token", re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}/ },

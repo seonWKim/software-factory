@@ -19,12 +19,10 @@
 // Each claim also stores its `reason` and a log `ref` on its run row and writes its `schedule_run` Activity row, in
 // the claim's transaction (design 08-schedules-actions).
 
-import type { RoutineTrigger } from "../../../core/schedule.js";
-import type { Cadence, CadenceKind } from "../../../core/schedule-cadence.js";
-import type {
-  CheckPageClaim, ClaimOutcome, NewSchedule, Schedule, ScheduleActionKind, ScheduleClaim, ScheduleOutcome, SchedulePatch, ScheduleRun, ScheduleRunResult, ScheduleStore, TokenPeriod,
-} from "../../../core/schedule.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { RoutineTrigger } from "../../../shared/stores/schedule.js";
+import type { Cadence, CadenceKind } from "../../../shared/stores/schedule-cadence.js";
+import type { CheckPageClaim, ClaimOutcome, NewSchedule, Schedule, ScheduleActionKind, ScheduleClaim, ScheduleOutcome, SchedulePatch, ScheduleRun, ScheduleRunResult, ScheduleStore, TokenPeriod } from "../../../shared/stores/schedule.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { SqlActivityStore, activityOf, insertActivity, scheduleRunsRef } from "./activity.js";
 

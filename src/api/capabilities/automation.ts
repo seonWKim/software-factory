@@ -12,8 +12,8 @@
 // Everything but the registry and the schema is imported inside the run, so scripts/gen-api.mjs never loads it.
 
 import type { AutomationAnswer } from "../../core/automation-run.js";
-import type { UserId } from "../../core/types.js";
-import type { AutomationChat, StepBrowser } from "../../interfaces/step-browser.js";
+import type { UserId } from "../../shared/types.js";
+import type { AutomationChat, StepBrowser } from "../../shared/step-browser.js";
 import type { Loaded } from "../../load-config.js";
 import type { Contexts } from "../../plugin-api.js";
 import { type Declared, declare, refuse } from "../registry.js";

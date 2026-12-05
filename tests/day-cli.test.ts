@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import dayCommand from "../src/cli/handlers/day/day.command.js";
 import type { Loaded } from "../src/compose.js";
 import type { NewActivityEvent } from "../src/interfaces/factory-store.js";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";

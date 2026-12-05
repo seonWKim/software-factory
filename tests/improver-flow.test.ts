@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FLAKY_TEST, GATE_PATHS, MAX_DRAFT_CALLS, enqueueImprove, isGatePath, runImprove, systemSource } from "../src/core/improver.js";
 import { Worker } from "../src/worker/index.js";
-import type { ImproveReport, Run, RunId, WorkerId } from "../src/core/types.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { ImproveReport, Run, RunId, WorkerId } from "../src/shared/types.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
@@ -299,12 +299,12 @@ describe("improve: the gate list", () => {
   it("holds the owner-only paths the merge check treats as gates", () => {
     expect(GATE_PATHS).toEqual(expect.arrayContaining([
       "prompts/", "src/impl/broker/", "src/impl/egress/", "src/impl/secrets/", "src/impl/sandbox/", "src/impl/auth/",
-      "src/core/checks.ts", "src/core/policy.ts", ".claude/", "factory.config.json",
+      "src/core/checks.ts", "src/shared/policy.ts", ".claude/", "factory.config.json",
     ]));
   });
 
   it("matches files under a gate folder and gate files exactly, nothing looser", () => {
-    for (const p of ["prompts/implement.md", "./src/impl/auth/x.ts", "/factory.config.json", "src/core/policy.ts", ".claude/settings.json", "prompts"]) {
+    for (const p of ["prompts/implement.md", "./src/impl/auth/x.ts", "/factory.config.json", "src/shared/policy.ts", ".claude/settings.json", "prompts"]) {
       expect(isGatePath(p), p).toBe(true);
     }
     for (const p of ["src/core/worker.ts", "src/core/policy.test.ts", "docs/prompts/x.md", "src/impl/store/x.ts", "factory.config.json.bak",

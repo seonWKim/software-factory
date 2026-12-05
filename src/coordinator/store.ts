@@ -5,7 +5,7 @@
 // writes its Activity row only when the cycle's spend row was new).
 
 import { activityOf, logRef } from "../controller/background-jobs.js";
-import type { Timestamp, WorkItemId } from "../core/types.js";
+import type { Timestamp, WorkItemId } from "../shared/types.js";
 import { insertActivity } from "../impl/store/sql/activity.js";
 import type { SqlExecutor } from "../state/index.js";
 

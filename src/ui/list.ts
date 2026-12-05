@@ -1,15 +1,15 @@
 // The ranked item list (design §9): every listed item with its level and what the filters read, for the JSON
 // API (src/ui/api.ts): the items list and its facet counts read the same rows in the same order. Reads only.
 
-import { type ConflictCounts, conflictCounts } from "../core/resolve.js";
-import { prNumber } from "../core/change-ref.js";
-import { UNKNOWN_PROJECT_LABEL } from "../core/project.js";
+import { type ConflictCounts, conflictCounts } from "../shared/resolve.js";
+import { prNumber } from "../shared/change-ref.js";
+import { UNKNOWN_PROJECT_LABEL } from "../shared/project.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
-import { MERGE_QUEUED, MERGE_REQUESTS_READ, mergeQueued, pendingApproval, pendingMerge } from "../core/commands.js";
-import { blockingRunKind } from "../core/policy.js";
-import { PERSON_PHASES, phaseOf } from "../core/phase.js";
+import { MERGE_REQUESTS_READ, pendingApproval, pendingMerge } from "../core/commands.js"; import { MERGE_QUEUED, mergeQueued } from "../shared/phase.js";
+import { blockingRunKind } from "../shared/policy.js";
+import { PERSON_PHASES, phaseOf } from "../shared/phase.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
-import type { ClaimDecision, Run, RunKind, StateChange, WorkItem, WorkItemId } from "../core/types.js";
+import type { ClaimDecision, Run, RunKind, StateChange, WorkItem, WorkItemId } from "../shared/types.js";
 import { alarmText, alarmsFor, itemAlarms, openAlarms } from "./alarms.js";
 import { type FilterRow, type Filters, runKindOf, searchKeys } from "./filters.js";
 import { filterShowsFinished, stateLabel } from "../shared/states.js";
@@ -68,6 +68,7 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
 
   const inputs: (PriorityInput & { item: WorkItem; conflicts: ConflictCounts; why: Why; decision: ClaimDecision | null; alarms: Alert[] })[] = [];
   const phases = items.filter((it) => it.parent_id !== null);
+  const dependents = await dependentCounts(c.store, items);
   for (const it of items) {
     const run = active.get(it.id) ?? null;
     const changes = await c.store.listStateChanges(it.id);
@@ -78,7 +79,7 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
     const pending = pendingOf(it, run, changes, merges);
     inputs.push({
       item: it,
-      ...priorityInput(it, run, runs, decision, waiting, changes, pending),
+      ...priorityInput(it, run, runs, decision, waiting, changes, pending, it.stage === "CLOSED" ? 0 : (dependents.get(it.source.id) ?? 0)),
       conflicts: conflictCounts(runs, changes),
       decision,
       alarms,
@@ -147,11 +148,24 @@ function pendingWhy(pending: Pending | null, alarms: readonly Alert[]): Why | nu
 }
 
 /**
+ * Per source id: how many open items (stage not CLOSED) of `items` have a stored dependency edge to it (design
+ * 09-status-page, 2026-12-05). One read of every edge, once per list read; an item's count is the one under its source id.
+ */
+export async function dependentCounts(store: Pick<FactoryStore, "listDependencyEdges">, items: readonly WorkItem[]): Promise<Map<string, number>> {
+  const open = new Set<string>(items.filter((it) => it.stage !== "CLOSED").map((it) => it.id));
+  const out = new Map<string, number>();
+  if (open.size === 0) return out;
+  for (const e of await store.listDependencyEdges()) if (open.has(e.work_item_id)) out.set(e.depends_on, (out.get(e.depends_on) ?? 0) + 1);
+  return out;
+}
+
+/**
  * What the ranking reads about one item (priority.ts levelOf): its state, its active run, its last finished run,
- * what it waits on and its claim hold. One builder for the list and the item page, so both give one level.
+ * what it waits on, its claim hold and its open dependents (dependentCounts; the item page passes none). One builder
+ * for the list and the item page, so both give one level.
  */
 export function priorityInput(
-  it: WorkItem, run: Run | null, runs: readonly Run[], decision: ClaimDecision | null, waiting: { waiting_on: number; waiting_on_number: number | null }, changes: readonly StateChange[], pending: Pending | null = null,
+  it: WorkItem, run: Run | null, runs: readonly Run[], decision: ClaimDecision | null, waiting: { waiting_on: number; waiting_on_number: number | null }, changes: readonly StateChange[], pending: Pending | null = null, dependents = 0,
 ): PriorityInput {
   const person = PERSON_PHASES.has(phaseOf(it));
   return {
@@ -163,7 +177,7 @@ export function priorityInput(
     since: person ? waitingSince(it, changes) : it.updated_at,
     run: run && (run.status === "queued" || run.status === "running") ? { kind: run.kind, status: run.status, heartbeat_at: run.updated_at, paused_at: run.paused_at } : null,
     last_finished_at: runs.reduce<string | null>((a, r) => (r.finished_at && (!a || r.finished_at > a) ? r.finished_at : a), null),
-    dependents: 0,
+    dependents,
     ...waiting,
     ...holdOf(decision, run, waiting.waiting_on_number),
     asked_by: blockingRunKind(it.blocked_reason, runs) ?? null,

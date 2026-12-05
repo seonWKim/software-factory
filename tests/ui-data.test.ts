@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { collectStats } from "../src/core/stats.js";
-import type { Timestamp, UserId, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

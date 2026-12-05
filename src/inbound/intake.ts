@@ -9,13 +9,13 @@
 // forge, its token fences their cursor moves, and the controller reads the same lease before its fenced
 // deliveries. Time comes only from the tick.
 
-import type { SourceType } from "../core/types.js";
-import { type GitHubBudgetStatus, rateLimitWait } from "../core/controller-deps.js";
+import type { SourceType } from "../shared/types.js";
+import { type GitHubBudgetStatus, rateLimitWait } from "../shared/forge-budget.js";
 import type { TickLease } from "../core/lease.js";
 import { errorText, type Logger } from "../core/log.js";
 import type { SyncFence } from "../interfaces/factory-store.js";
-import type { Forge } from "../interfaces/forge.js";
-import type { PollSource, SourceAdapter, StreamSource } from "../interfaces/source-adapter.js";
+import type { Forge } from "../shared/forge.js";
+import type { PollSource, SourceAdapter, StreamSource } from "../shared/source-adapter.js";
 import type { EventBus } from "../bus/index.js";
 import { envelope, newMessageId, type Envelope } from "../shared/envelope.js";
 import type { Tick } from "../shared/ticks/tick-generator.js";

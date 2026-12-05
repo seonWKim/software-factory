@@ -1,11 +1,11 @@
 // The forge's PR events: merged or closed, opened (adopt, record a pushed head), unmergeable (an update run), and
 // a person's PR merge from the Merge button (an outbound `merge_pr` action). Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
-import { prNumber } from "../../../core/change-ref.js";
+import { prNumber } from "../../../shared/change-ref.js";
 import { errorText } from "../../../core/log.js";
-import { SKIP_LABEL, floorTier, workItemIdFromBranch } from "../../../core/policy.js";
-import { type Actor, type SourceRef, type StateChangeDetail, type UnreviewedMergeId, type UserId, type WorkItem, type WorkItemId } from "../../../core/types.js";
-import type { ForgeEvent } from "../../../interfaces/forge.js";
+import { SKIP_LABEL, floorTier, workItemIdFromBranch } from "../../../shared/policy.js";
+import { type Actor, type SourceRef, type StateChangeDetail, type UnreviewedMergeId, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
+import type { ForgeEvent } from "../../../shared/forge.js";
 import { prMergeOutcome, type ActionRow } from "../../../outbound/index.js";
 import { SYSTEM, updateKey, awaitingMerge } from "../support.js";
 import type { ControllerEvent, Ctx } from "../context.js";

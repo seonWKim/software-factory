@@ -5,7 +5,7 @@
 // out. Titles, blocked reasons, error codes and models pass the Withholder (the caller's `text`); ids, stages and
 // kinds are store codes and go out as they are.
 
-import { type Run, type Stage, type Timestamp, type WorkItem, type WorkItemId, outcomeCost } from "../core/types.js";
+import { type Run, type Stage, type Timestamp, type WorkItem, type WorkItemId, outcomeCost } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { LIST_LIMIT } from "./list.js";
 

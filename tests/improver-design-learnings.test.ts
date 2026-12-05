@@ -7,11 +7,11 @@
 import { describe, expect, it } from "vitest";
 import { LEARNINGS_HEAD, LEARNINGS_PATH, learnDesign } from "../src/core/design-learnings.js";
 import { enqueueImprove, runImprove } from "../src/core/improver.js";
-import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { alice, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

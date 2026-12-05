@@ -1,5 +1,6 @@
-// The context of each model call, read from the Claude CLI's stream (design 05-restarts, context ceiling). Split
-// out of claude-code-runner.ts, which is at its file budget.
+// The context of each model call, read from the Claude CLI's stream (design 05-restarts, context ceiling), and the
+// output caps that keep one tool call from filling it (design 04-agents, context budget). Split out of
+// claude-code-runner.ts, which is at its file budget.
 
 /** An unfinished stdout line longer than this is dropped: an assistant event's usage sits near its start, a line that long is a tool result. */
 const PARTIAL_LIMIT = 4 * 1024 * 1024;
@@ -41,4 +42,19 @@ export function contextFeed(on: ((tokens: number) => void) | undefined): ((chunk
       on(count(u.input_tokens) + count(u.cache_read_input_tokens) + count(u.cache_creation_input_tokens));
     }
   };
+}
+
+/**
+ * Output caps of one tool call (design 04-agents, context budget): whole-file reads and unbounded `cat` output
+ * filled implement sessions up to the context ceiling. Claude Code cuts a Read past
+ * `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` to the lines that fit and says how many the file has; it saves a Bash
+ * output past `bashOutputMaxChars` to a file and gives the agent a 2 KB preview and the path. Code constants.
+ */
+const READ_MAX_OUTPUT_TOKENS = 6_000;
+const BASH_OUTPUT_MAX_CHARS = 12_000;
+
+/** The harness settings' `env` (`base` plus the Read cap) and the Bash cap, to spread into the settings object. */
+export function withOutputCaps(base: Record<string, string>): { env: Record<string, string>; bashOutputMaxChars: number } {
+  const env = { ...base, CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: String(READ_MAX_OUTPUT_TOKENS) };
+  return { env, bashOutputMaxChars: BASH_OUTPUT_MAX_CHARS };
 }

@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MIGRATION_PENDING } from "../src/interfaces/updater.js";
+import { MIGRATION_PENDING } from "../src/shared/updater.js";
 import { parseMigrateArgs } from "../src/cli/handlers/migrate/migrate-args.js";
 import { migrateSqlite, sqlitePendingSteps } from "../src/impl/store/sqlite/rehearse.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
@@ -77,12 +77,20 @@ describe("SQLite: a pending breaking migration", () => {
 
 describe("migrate arguments", () => {
   it("--contract goes with --dry-run, as an argument or npm config; no other two modes combine", () => {
-    expect(parseMigrateArgs(["--contract"])).toBe("contract");
-    expect(parseMigrateArgs(["--contract", "--dry-run"])).toBe("contract-dry-run");
-    expect(parseMigrateArgs(["--dry-run", "--contract"])).toBe("contract-dry-run");
-    expect(parseMigrateArgs([], { npm_config_contract: "true", npm_config_dry_run: "true" })).toBe("contract-dry-run");
-    expect(parseMigrateArgs(["--dry-run"])).toBe("dry-run");
+    expect(parseMigrateArgs(["--contract"])).toEqual({ mode: "contract", waiveWait: false });
+    expect(parseMigrateArgs(["--contract", "--dry-run"])).toEqual({ mode: "contract-dry-run", waiveWait: false });
+    expect(parseMigrateArgs(["--dry-run", "--contract"])).toEqual({ mode: "contract-dry-run", waiveWait: false });
+    expect(parseMigrateArgs([], { npm_config_contract: "true", npm_config_dry_run: "true" })).toEqual({ mode: "contract-dry-run", waiveWait: false });
+    expect(parseMigrateArgs(["--dry-run"])).toEqual({ mode: "dry-run", waiveWait: false });
     expect(parseMigrateArgs(["--status", "--dry-run"])).toEqual({ error: expect.stringContaining("only --contract goes with --dry-run") });
     expect(parseMigrateArgs(["--contract", "--rehearse"])).toEqual({ error: expect.any(String) });
+    // The owner's waiver of the contract wait goes with --contract (and its --dry-run) only.
+    expect(parseMigrateArgs(["--contract", "--waive-wait"])).toEqual({ mode: "contract", waiveWait: true });
+    expect(parseMigrateArgs(["--waive-wait", "--contract", "--dry-run"])).toEqual({ mode: "contract-dry-run", waiveWait: true });
+    expect(parseMigrateArgs([], { npm_config_contract: "true", npm_config_waive_wait: "true" })).toEqual({ mode: "contract", waiveWait: true });
+    expect(parseMigrateArgs(["--waive-wait"])).toEqual({ error: "--waive-wait goes only with --contract" });
+    expect(parseMigrateArgs(["--dry-run", "--waive-wait"])).toEqual({ error: "--waive-wait goes only with --contract" });
+    expect(parseMigrateArgs(["--status", "--waive-wait"])).toEqual({ error: "--waive-wait goes only with --contract" });
+    expect(parseMigrateArgs(["--contract", "--waive"])).toEqual({ error: expect.stringContaining("unknown argument: --waive") });
   });
 });

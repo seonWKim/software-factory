@@ -113,7 +113,10 @@ export interface SpendView {
   chat: SpendTurnTotals;
   coordinator: SpendTurnTotals;
   days: SpendDay[];
-  /** By cost, highest first; at most a cap of them, `items_total` in all. */
+  /** One page by cost, highest first: `limit` from `offset`, `items_total` in all; next_offset null on the last page. */
   items: SpendItem[];
   items_total: number;
+  limit: number;
+  offset: number;
+  next_offset: number | null;
 }

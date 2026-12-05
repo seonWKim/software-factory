@@ -2,7 +2,7 @@
 // (design 09-health) and the unreviewed merges route (design 09-dashboard-tasks-needs). Store reads only; every
 // stored text leaves through the caller's Withholder (`text`).
 
-import type { HostSleep } from "../core/types.js";
+import type { HostSleep } from "../shared/types.js";
 import type { ApiDeps, ApiResult } from "./api.js";
 import { mergeLinks } from "./list.js";
 import { displayName } from "./names.js";

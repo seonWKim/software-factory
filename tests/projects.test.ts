@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
 import { MAX_PROJECT_NAME, MAX_PROJECT_SLUG, isProjectSlug, projectName, projectSlug } from "../src/core/projects.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";

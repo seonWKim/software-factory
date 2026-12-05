@@ -11,7 +11,7 @@ import scheduleUnit, { ScheduleUnit } from "../src/controller/units/schedule/sch
 import type { Ctx } from "../src/controller/units/context.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
 import { type AddScheduleInput, addSchedule } from "../src/core/schedule.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";

@@ -1,15 +1,15 @@
 import { describe } from "vitest";
-import type { Run, RunId, WorkItemId } from "../../src/core/types.js";
+import type { Run, RunId, WorkItemId } from "../../src/shared/types.js";
 import type { PassportChecker } from "../../src/identity/index.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { LocalToolBroker } from "../../src/impl/broker/local-tool-broker.js";
 import { PackToolBroker } from "../../src/impl/broker/pack-tool-broker.js";
 import { PassportToolBroker } from "../../src/impl/broker/passport-broker.js";
 import { GitHubToolBroker } from "../../src/impl/github/github-tool-broker.js";
-import type { EgressScanner } from "../../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import type { GitHubApi } from "../../src/interfaces/github-credentials.js";
-import type { ToolBroker, ToolCallContext } from "../../src/interfaces/tool-broker.js";
+import type { ToolBroker, ToolCallContext } from "../../src/shared/tool-broker.js";
 import type { SqlDriver } from "../../src/state/index.js";
 import { FakeBroker, FakeNoteBroker } from "../helpers/fakes/broker.js";
 import { MemorySecretStore } from "../helpers/fakes/secrets.js";

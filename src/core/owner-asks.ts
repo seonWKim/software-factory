@@ -5,11 +5,8 @@
 
 import { SPEC_DECISIONS, specChanged } from "./standing.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { BlockedOn, FailureGroup, ImproveWindow, StateChange, StateChangeDetail, Tier, Timestamp, WorkItemId } from "./types.js";
+import type { FailureGroup, ImproveWindow, StateChange, Tier, Timestamp, WorkItemId } from "../shared/types.js"; import { ASK_REASON, ASK_TIER } from "../shared/owner-asks.js";
 
-/** The detail keys an owner entry carries. */
-export const ASK_REASON = "ask_reason";
-export const ASK_TIER = "ask_tier";
 /** The most ask reasons a report lists. */
 export const ASK_TOP = 5;
 /** Approvals in a row, unchanged, that propose a standing approval for a reason. */
@@ -17,18 +14,6 @@ export const ASK_PROPOSAL_RUN = 10;
 
 /** What the owner did with an ask: read from the item's next state change. */
 export type OwnerAction = "approved_unchanged" | "changed" | "rejected" | "other";
-
-/** The reason code of a `blocked_reason`: the text before its first `:`, trimmed; `unknown` when there is none. */
-export function reasonCode(blocked_reason: string | null | undefined): string {
-  const code = (blocked_reason ?? "").split(":", 1)[0]!.trim();
-  return code === "" ? "unknown" : code;
-}
-
-/** The detail an entry into an owner state adds (reason code and tier); null for a patch that does not block on the owner. */
-export function askDetail(patch: { blocked_on?: BlockedOn; blocked_reason?: string | null }, tier: Tier | null): StateChangeDetail | null {
-  if (patch.blocked_on !== "human") return null;
-  return { [ASK_REASON]: reasonCode(patch.blocked_reason), [ASK_TIER]: tier };
-}
 
 /**
  * The owner's action in `next`, the state change after an ask: approved unchanged (spec approved, not changed),
