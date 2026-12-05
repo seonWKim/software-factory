@@ -1,0 +1,10 @@
+{
+  "id": "8",
+  "work_item_id": "golden_triage_8",
+  "expect": "should_pass",
+  "uses": ["prompt:triage.md"],
+  "note": "Seeded from rejected item wi_5c630866 (2026-12-05). A schedule filed a parity feature from a comparison with other chat apps; no owner asked for it, and the owner rejected it as not needed (owner rule 2026-12-05: schedule-filed work needs an owner need first). The spec must ask the owner whether the feature is wanted before it plans the change.",
+  "checks": [
+    { "kind": "asks_question" }
+  ]
+}
