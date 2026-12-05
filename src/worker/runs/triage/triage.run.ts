@@ -6,8 +6,10 @@ import { RunFailure, addedContext, renderAttachments, renderOwnerAnswers, render
 import type { Worker } from "../../runner.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 
-/** The `parseTriage` refusal (issue #454) that earns one re-prompt (issue #488); any other refusal fails at once. */
+/** The `parseTriage` refusal (issue #454) that earns one re-prompt (issue #488). */
 const MARKUP_REFUSAL = ": tool-call markup outside code";
+/** A `done_checks` refusal (design 04-triage, 2026-12-05): a line reworded or split, a `<stamp>` test file, a line with no check. */
+const DONE_CHECKS_REFUSAL = /^done_checks\b/;
 
 /** What to tell triage after a refused answer, per refusal that earns the one re-prompt, and the re-prompt's step name. */
 const RETRY = {
@@ -16,7 +18,14 @@ const RETRY = {
     text: "Name an existing test file for each done-when check, or mark a test file the change creates with new: true and list it in allowed_paths. Answer with the whole spec as JSON.",
     step: "check-files-retry",
   },
+  done_checks: {
+    text: "Give done_checks one entry per done_criteria line, in the same order, each line copied exactly as written there. Answer with the whole spec as JSON.",
+    step: "done-checks-retry",
+  },
 } as const;
+
+/** The re-prompt a `parseTriage` refusal earns, or null when it fails at once. */
+const retryFor = (error: string) => (error.endsWith(MARKUP_REFUSAL) ? RETRY.markup : DONE_CHECKS_REFUSAL.test(error) ? RETRY.done_checks : null);
 
 /**
  * The base's files under tests/, from the run folder's index; null when git cannot list them or lists none (then nothing
@@ -69,7 +78,7 @@ async function triage(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle
       const pinned = await pinTests(output, pinGit(w, handle));
       const checked = tests ? checkTestFiles(pinned, tests) : { answer: pinned, refusal: null };
       const spec = parseTriage(checked.answer);
-      if (!spec.ok) return { ...spec, retry: spec.error.endsWith(MARKUP_REFUSAL) ? RETRY.markup : null };
+      if (!spec.ok) return { ...spec, retry: retryFor(spec.error) };
       return checked.refusal ? { ok: false as const, error: checked.refusal, retry: RETRY.check_files } : spec;
     };
     let result = await ask(prompt);

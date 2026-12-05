@@ -23,9 +23,9 @@ export const DONE_CHECKS_SCHEMA = {
     additionalProperties: false,
     required: ["line"],
     properties: {
-      line: { type: "string", description: "The done-when line, exactly as written in done_criteria." },
+      line: { type: "string", description: "The done-when line, exactly as written in done_criteria: never split, merged or reworded." },
       command: { type: "string", description: "One of the repo's check commands, as its text, when it checks the line." },
-      test_file: { type: "string", description: "A test file under tests/ that checks the line." },
+      test_file: { type: "string", description: "A test file under tests/ that checks the line; never a `<stamp>` name (use a command)." },
       new: { const: true, description: "With test_file: the file does not exist on the base and the change creates it; list it in allowed_paths." },
       manual: { const: true, description: "Only when no command or test file can check the line: a person checks it." },
       reason: { type: "string", description: "With manual: why a person checks the line." },

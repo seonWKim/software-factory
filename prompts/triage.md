@@ -52,13 +52,14 @@ Produce:
 - done_criteria: concrete conditions a reviewer can check, one per entry. Put the most important first: only the first 10 are shown, the rest are folded
   (the implementer still gets all of them).
 - done_checks: how each done-when line is checked, one entry per done_criteria entry, in the same order, with
-  `line` the done-when line exactly as written. Each entry has one of three forms:
+  `line` the done-when line exactly as written: never split, merge or reword a line. Each entry has one of three forms:
   - a command: `{"line": "...", "command": "..."}`, one of the project's check commands as written here:
     {{check_commands}}. No other command is accepted.
   - a test file: `{"line": "...", "test_file": "tests/..."}`, a repo-relative test file under `tests/` that
     checks the line. Name an existing test file, or mark each test file you add to done_checks that the
     change creates with `"new": true` (`{"line": "...", "test_file": "tests/...", "new": true}`) and list it in
     allowed_paths. A test file that does not exist and is not marked new is sent back once, then refused.
+    A migration test written with `<stamp>` has no name yet: check its line with a command instead.
   - manual, with a reason: `{"line": "...", "manual": true, "reason": "..."}`, only when no command or test
     file can check the line (for example a docs wording); the reason says why a person checks it.
   An answer without done_checks, or with a done-when line that has neither a check nor a manual reason, is refused.
