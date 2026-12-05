@@ -8,7 +8,7 @@ import { Worker } from "../src/worker/index.js";
 import { WorkerPool } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { PROJECT_KEY, issue, newStore, system, w2 } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

@@ -17,7 +17,7 @@ import { DEFAULT_HOTSPOT_THRESHOLD, HOTSPOT, conflictFiles, hotspotGroups } from
 import { SETTABLE_DEFAULTS, SETTABLE_KEYS, parseSettable } from "../src/core/settings.js";
 import { Worker } from "../src/worker/index.js";
 import type { ClaimDecision, ImproveReport, ImproveWindow, Run, RunId, RunKind, RunOutcome, Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

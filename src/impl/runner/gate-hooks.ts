@@ -16,8 +16,8 @@ import { commandText, ranEntry, runChecks, selectedChecks } from "../../core/che
 import { diffGates } from "../../core/pre-push.js";
 import { isCovered } from "../../shared/policy.js";
 import { NO_COMMITS_DETAIL, TRUSTED_GIT_ENV, fenced, runCommits } from "../../worker/index.js";
-import type { GateEntry } from "../../core/config.js";
-import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT } from "../../interfaces/agent-runner.js";
+import type { GateEntry } from "../../shared/checks.js";
+import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT } from "../../shared/agent-runner.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";

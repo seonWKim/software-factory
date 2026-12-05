@@ -7,7 +7,7 @@ import type { FactoryConfig } from "../src/core/config.js";
 import type { RunId, Timestamp, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { type SettingsDeps, parseSettingsArgs, runSettings } from "../src/settings-cmd.js";
 import { Worker } from "../src/worker/index.js";

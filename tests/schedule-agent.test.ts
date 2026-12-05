@@ -15,7 +15,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { RoutedScheduleAction, SCHEDULE_AGENT_TOOLS } from "../src/impl/schedule-action/routed-action.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import { READ_TOOLS, WRITE_TOOLS } from "../src/worker/index.js";
 import { silent } from "./helpers/fakes/config.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";

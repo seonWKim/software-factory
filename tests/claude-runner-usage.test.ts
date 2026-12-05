@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { Bash, Edit, Read } from "../src/worker/tools/index.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 
 // Design §5 Restarts, stopped runs keep their work: a run the runner killed (timeout, stall) never prints the CLI's

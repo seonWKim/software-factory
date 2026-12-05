@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { AGENT_STOP_CHECK_MS_DEFAULT, STALL_DEFAULTS, readOnlyOverlaps } from "../../core/config.js";
 import { FORBIDDEN_ENV, guardPolicy } from "../../shared/tools/policy.js";
 import { toolchainEnvKeyRefusal } from "../../shared/tools/policy.js";
-import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../interfaces/agent-runner.js";
+import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../shared/agent-runner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import { type SecretStore, secretName } from "../../shared/secret-store.js";
 import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";

@@ -14,7 +14,7 @@ import { WARM_FAILED, Worker } from "../src/worker/index.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner, TOOLCHAIN_HOMES, buildAgentEnv, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import { doctorChecks, toolchainChecks } from "../src/setup.js";
 import { config } from "./helpers/fakes/config.js";

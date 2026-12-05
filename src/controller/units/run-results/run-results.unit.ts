@@ -15,8 +15,8 @@ import { STANDING_APPROVED, ruleId, specKind, standingActor } from "../../../cor
 import { applyCompanions } from "../../../core/companions.js";
 import { atSizeCheckpoint, itemSizeCaps, sizeCheckpointNote, suggestedSplit } from "../../../core/split.js";
 import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
-import { failingTests, firstErrorLine, stripAnsi } from "../../../shared/output-summary.js"; import { doneChecksDetail } from "../../../core/checks.js";
-import { PROVIDER_SETUP } from "../../../interfaces/agent-runner.js";
+import { failingTests, firstErrorLine, stripAnsi } from "../../../shared/output-summary.js"; import { doneChecksDetail } from "../../../shared/checks.js";
+import { PROVIDER_SETUP } from "../../../shared/agent-runner.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { AUTO, DELIVERY_FAILED, type Decision, SYSTEM, UNCHANGED_HEAD, MAX_FEEDBACK_CHARS, FLOOR_TIER, CONFLICT_PENDING, quote, footerAfter, fenced, iso, keptWip, updatingForChecks } from "../support.js";
 import type { Ctx } from "../context.js";

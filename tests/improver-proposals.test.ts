@@ -10,7 +10,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { IssueInput } from "../src/shared/source-adapter.js";

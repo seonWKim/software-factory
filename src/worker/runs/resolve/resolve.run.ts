@@ -1,5 +1,6 @@
 import type { ModelClass } from "../../../shared/model-choice.js";
-import { type CheckResult, checkCommands, checkedLines, commandText, failingTestFiles, installStep, ranEntry, ranFields, runChecks } from "../../../core/checks.js";
+import { checkCommands, checkedLines, commandText, failingTestFiles, installStep, ranEntry, ranFields, runChecks } from "../../../core/checks.js";
+import { type CheckResult } from "../../../shared/checks.js";
 import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, parseImplement } from "../../../core/outputs.js";
 import { branchFor, isCovered, parseAutoResolveKey } from "../../../shared/policy.js";
 import { mergeAppendedConflicts } from "../../mechanical.js";

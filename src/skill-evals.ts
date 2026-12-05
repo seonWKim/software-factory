@@ -36,7 +36,7 @@ import { Plugins } from "./plugin-set.js";
 import { createPlugin } from "./plugins.js";
 import { judgeClass, skillJudge, skillPairwiseJudge, skillRubricJudge } from "./core/scorer.js";
 import { MODEL_CLASSES, type ModelClass } from "./shared/model-choice.js";
-import type { AgentRunner, PackMcpServer } from "./interfaces/agent-runner.js";
+import type { AgentRunner, PackMcpServer } from "./shared/agent-runner.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { LLMProvider } from "./shared/llm-provider.js";

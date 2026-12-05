@@ -4,12 +4,14 @@
 
 import type { FactoryConfig } from "./config.js";
 import { failingTests, stripAnsi } from "../shared/output-summary.js";
-import { type SelectionMode, type SelectionRecord, type TestSelection, noteSelection, selectTests, selectionMode, uncovered } from "./test-selection.js";
+import { type SelectionRecord, type TestSelection, noteSelection, selectTests, selectionMode, uncovered } from "./test-selection.js";
+import { REDACTED, type SelectionMode, redact } from "../shared/checks.js";
 import type { TrustedGit } from "./pre-push.js";
 import { closestTestFile } from "./done-checks.js";
-import type { DoneCheck, RunId, StateChangeDetail } from "../shared/types.js";
+import type { DoneCheck, RunId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../shared/sandbox.js";
+import type { CheckResult, CheckRound, GateEntry } from "../shared/checks.js";
 
 // The merge-check run gets it through the runner's check tools, as the other check helpers (worker/runner.ts).
 export { mergeMiss } from "./test-selection.js";
@@ -85,14 +87,6 @@ export function toolchainMissing(text: string): string | null {
 /** Characters of a failed check's output kept for the fix step's prompt and the outcome. */
 export const CHECK_TAIL_CHARS = 2000;
 
-/** What the text says in place of a redacted value. */
-export const REDACTED = "[redacted]";
-
-/**
- * A gate command entry as factory.config.json writes it (design 04-gate-commands): a plain argv, run in the run
- * folder, or `{ "dir": <folder>, "argv": [...] }`, run in that folder inside the run folder. Never a shell string.
- */
-export type GateEntry = readonly string[] | { readonly dir: string; readonly argv: readonly string[] };
 
 /** A gate entry's argv (design 04-gate-commands). */
 export const gateArgv = (e: GateEntry): readonly string[] => ("argv" in e ? e.argv : e);
@@ -219,37 +213,8 @@ export function commandText(cmd: GateEntry): string {
   return `${gateArgv(cmd).join(" ")}${dir === undefined ? "" : ` (in ${dir}/)`}`;
 }
 
-/** Every occurrence of every value replaced by REDACTED, longest value first. Empty values are skipped. */
-export function redact(text: string, values: readonly string[]): string {
-  let out = text;
-  for (const v of [...values].filter((x) => x !== "").sort((a, b) => b.length - a.length)) out = out.split(v).join(REDACTED);
-  return out;
-}
-
-export interface CheckResult {
-  /** The argv that ran. */
-  command: string[];
-  /** Its entry's folder inside the run folder (a `{ dir, argv }` entry); absent: the run folder. */
-  dir?: string;
-  ok: boolean;
-  /** "passed", "exited 1", "timed out", "could not run: ...". */
-  how: string;
-  /** The last CHECK_TAIL_CHARS of stdout and stderr, redacted. Empty for a passing check. */
-  tail: string;
-  /** The done-when lines this command checks (doneCheckRound); absent: none. */
-  lines?: string[];
-  /** A test file check whose file does not exist (doneCheckRound's `missing`): the file, and the closest existing one by name. */
-  missing?: { file: string; closest: string | null };
-}
-
 /** The outcome of a test file check whose file does not exist (design 04-pre-push-gates), in place of its exit code. */
 const missingTestFileText = (file: string): string => `the check names ${file}, which does not exist`;
-
-export interface CheckRound {
-  /** The commands that ran, in order; the last one is the failure, if any. */
-  results: CheckResult[];
-  failed: CheckResult | null;
-}
 
 export function exitText(r: Pick<ExecResult, "exit_code" | "signal" | "timed_out">): string {
   return r.timed_out ? "timed out" : `exited ${r.exit_code ?? r.signal ?? "abnormally"}`;
@@ -486,15 +451,6 @@ export function doneCheckRound(repo: FactoryConfig["repo"], checks: readonly Don
 /** The words after a failed command that name the done-when lines it checks; empty when it checks none. */
 export function checkedLinesText(r: Pick<CheckResult, "lines">): string {
   return r.lines?.length ? `; it checks the done-when line${r.lines.length === 1 ? "" : "s"} ${r.lines.map((l) => JSON.stringify(l)).join(", ")}` : "";
-}
-
-/**
- * The done-when lines' results an implement run's outcome carries (`done_checks`: on the succeeded data, or on a failed
- * outcome) as a state change's detail field, JSON text as `failed_checks` is; absent when the outcome has none.
- */
-export function doneChecksDetail(fields: object | null | undefined): StateChangeDetail | undefined {
-  const done = (fields as { done_checks?: unknown } | null | undefined)?.done_checks;
-  return Array.isArray(done) ? { done_checks: JSON.stringify(done) } : undefined;
 }
 
 /** The PR body's line per manual done-when line: listed for a person, not run. */

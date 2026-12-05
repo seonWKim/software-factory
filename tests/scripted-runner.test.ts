@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Grep, Read } from "../src/worker/tools/index.js";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunSpec, AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec, AgentRunner } from "../src/shared/agent-runner.js";
 import type { SandboxHandle } from "../src/shared/sandbox.js";
 import type { Contexts } from "../src/plugin-api.js";
 import { REGISTRY, createPlugin, withPlugin } from "../src/plugins.js";

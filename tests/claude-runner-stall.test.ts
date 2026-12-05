@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { Read } from "../src/worker/tools/index.js";
 import { ClaudeCodeRunner, buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, Sandbox } from "../src/shared/sandbox.js";
 
 // Design §5 Restarts, stall detection: the runner reads the CLI's streamed events (stream-json) and ends a run

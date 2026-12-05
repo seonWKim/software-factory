@@ -20,7 +20,7 @@ import { loadTriageCases, triageReplayRunner } from "./controller/golden-gate/tr
 export { genTriageDrafts, parseGenArgs } from "./controller/golden-gate/triage-gen.js"; // golden gen (drafts triage cases from a closed item)
 import { ROLE_NAME, type RoleDescriptor } from "./shared/role.js";
 import { toolsNamed } from "./worker/index.js"; import { JUDGE_SCHEMA } from "./worker/runs/judge/judge.run.js"; import { ROUTINE_SCHEMA, parseRoutine } from "./worker/runs/routine/routine.run.js";
-import type { AgentRunner } from "./interfaces/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
+import type { AgentRunner } from "./shared/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";

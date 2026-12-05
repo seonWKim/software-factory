@@ -20,7 +20,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { startPackMcpServer } from "../src/impl/runner/pack-mcp-client.js";
 import { MCP_LIST_STALE_MS, type StartMcpServer, importedMcpRefusals, listRequestedMcpTools, requestMcpToolLists } from "../src/import/mcp-tool-lists.js";
-import type { PackMcpServer } from "../src/interfaces/agent-runner.js";
+import type { PackMcpServer } from "../src/shared/agent-runner.js";
 import { PackApprovalsStore } from "../src/packs/pack-approvals.store.js";
 import { PackEntriesStore, canonicalJson, descriptionHash, readPointer } from "../src/packs/pack-entries.store.js";
 import { WorkerPool } from "../src/worker/index.js";

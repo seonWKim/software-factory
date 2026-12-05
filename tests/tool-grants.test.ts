@@ -14,7 +14,7 @@ import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
-import { type AgentRunner, TOOLS_NOT_EXPOSED } from "../src/interfaces/agent-runner.js";
+import { type AgentRunner, TOOLS_NOT_EXPOSED } from "../src/shared/agent-runner.js";
 import type { ToolBroker, ToolCallContext } from "../src/shared/tool-broker.js";
 import { REGISTRY, type Registry, withPlugin } from "../src/plugins.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";

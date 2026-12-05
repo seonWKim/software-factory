@@ -7,7 +7,7 @@ import { type LocalRoute, type PrText, TRUSTED_GIT_ENV, type WorkerDeps, baseRef
 import { failingTestsAndSuites, stripAnsi } from "../shared/output-summary.js";
 import { Bash, Browse, Edit, Glob, Grep, Read, TOOLS, Write } from "./tools/index.js"; import type { ToolSpec } from "../shared/tools/types.js";
 import type { Run, RunId, RunKind, RunResume, RunUsage, Timestamp, WipRef, WorkItem } from "../shared/types.js";
-import type { AgentRunResult } from "../interfaces/agent-runner.js";
+import type { AgentRunResult } from "../shared/agent-runner.js";
 import type { SandboxHandle } from "../shared/sandbox.js";
 import { type DecisionAnswer, answerLines } from "../shared/command-notes.js";
 

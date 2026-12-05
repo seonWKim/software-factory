@@ -19,7 +19,7 @@ import {
 } from "../src/impl/runner/tool-bridge.js";
 import { startPackMcpServer } from "../src/impl/runner/pack-mcp-client.js";
 import { mcpHandler, mcpToolName, serveMcp, socketSender } from "../src/impl/runner/tool-bridge-mcp.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";

@@ -3,7 +3,7 @@ import { type ToolContext, type ToolResult, type ToolSpec } from "../../shared/t
 import { guardPolicy } from "../../shared/tools/policy.js";
 import {
   type AgentRunResult, type AgentRunSpec, type AgentRunner, PROVIDER_SETUP, toolsNotExposedMessage,
-} from "../../interfaces/agent-runner.js";
+} from "../../shared/agent-runner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import type { SecretStore } from "../../shared/secret-store.js";
 import { OPENAI_COMPATIBLE_API_KEY } from "../llm/openai-compatible-llm-provider.js";

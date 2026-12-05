@@ -18,7 +18,7 @@ import { buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { RoutedScheduleAction } from "../src/impl/schedule-action/routed-action.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { Plugins } from "../src/plugin-set.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { READ_TOOLS } from "../src/worker/index.js";
 import { agentAction } from "../src/controller/units/schedule/plugins/agent/agent-action.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";

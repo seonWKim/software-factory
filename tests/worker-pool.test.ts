@@ -16,7 +16,7 @@ import { CountedKeepAwake, WorkerPool } from "../src/worker/index.js";
 import { testWorkerShare } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import type { KeepAwake } from "../src/shared/keep-awake.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { runDevChild } from "../src/supervisor.js";

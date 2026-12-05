@@ -1,7 +1,7 @@
 import { Grep, Read } from "../../src/worker/tools/index.js";
 import { type ToolResult, type ToolSpec } from "../../src/shared/tools/types.js";
 import { guardPolicy } from "../../src/shared/tools/policy.js";
-import { type AgentRunResult, type AgentRunSpec, type AgentRunner, toolsNotExposedMessage } from "../../src/interfaces/agent-runner.js";
+import { type AgentRunResult, type AgentRunSpec, type AgentRunner, toolsNotExposedMessage } from "../../src/shared/agent-runner.js";
 import type { Sandbox } from "../../src/shared/sandbox.js";
 import type { ToolResult as BrokerResult } from "../../src/shared/tool-broker.js";
 import { type GrantedToolDeps, ToolGate } from "../../src/impl/runner/tool-bridge.js";

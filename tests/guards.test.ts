@@ -18,7 +18,7 @@ import { PatternEgressScanner, envExampleValueLines } from "../src/impl/egress/p
 import type { GitHubClient } from "../src/impl/github/github-client.js";
 import { buildAgentEnv, buildClaudeArgs, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { EnvFileSecretStore, parseEnvFile } from "../src/impl/secrets/env-file-secret-store.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { secretName } from "../src/shared/secret-store.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";

@@ -6,7 +6,7 @@ import { Worker } from "../src/worker/index.js";
 import type { UserId, WorkItem, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { newStore, PROJECT_KEY } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";

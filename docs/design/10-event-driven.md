@@ -88,6 +88,8 @@ force.
     the owner-only path follows them) 181 → 179.
     FactoryStore's sub-store contracts left their core feature files for `shared/stores/` (`step-browser` merged into
     `shared/`), so `factory-store.ts` imports only `shared/`; core cycle 57 → 39 files, no count change.
+    Contract `agent-runner` → `shared/` with the check and test-selection shapes and `redact` (`shared/checks.ts`);
+    `runFailureDetail` → `worker/run-failure.ts` 179 → 174.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,

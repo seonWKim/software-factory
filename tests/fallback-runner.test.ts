@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FallbackRunner, canFallOver } from "../src/core/fallback-runner.js";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
-import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../src/shared/agent-runner.js";
 import type { SandboxHandle } from "../src/shared/sandbox.js";
 
 // The did-work flag (design §5 Restarts, stopped runs keep their work): a member that called a write-capable tool

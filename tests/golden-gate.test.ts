@@ -28,7 +28,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { RoleCatalog } from "../src/runtime/index.js";
 import reviewRole from "../src/worker/roles/review.role.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, triageSpec } from "./helpers/fakes/config.js";
 

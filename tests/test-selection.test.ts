@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type CheckRound, PrePushSelection, selectedChecks } from "../src/core/checks.js";
+import { PrePushSelection, selectedChecks } from "../src/core/checks.js";
+import { type CheckRound } from "../src/shared/checks.js";
 import type { LearnedSettingChange, SetLearnedSettingInput } from "../src/shared/stores/learned-settings.js";
-import {
-  ENFORCE_AFTER, MODE_KEY, type SelectionMode, type SelectionRecord, cleanCursor, importersOf, mergeMiss, readersOf, nextMode, noteSelection, selectionMode,
-  testSelectionConfig, uncovered,
-} from "../src/core/test-selection.js";
+import { ENFORCE_AFTER, MODE_KEY, type SelectionRecord, cleanCursor, importersOf, mergeMiss, readersOf, nextMode, noteSelection, selectionMode, testSelectionConfig, uncovered } from "../src/core/test-selection.js";
+import { type SelectionMode } from "../src/shared/checks.js";
 import type { Run, RunId, Timestamp, WorkItemId } from "../src/shared/types.js";
 import { branch } from "./helpers/test-selection-fixture.js";
 

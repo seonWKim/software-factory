@@ -42,7 +42,7 @@ import {
 import { testSelectionConfig } from "./core/test-selection.js";
 import { extraDenyPaths, osSandboxRunner } from "./core/extra-deny-paths.js";
 import { type ContextEntry, contextsConfig } from "./core/contexts.js";
-import type { AgentRunner } from "./interfaces/agent-runner.js";
+import type { AgentRunner } from "./shared/agent-runner.js";
 import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import { isRecord } from "./shared/is-record.js";
 

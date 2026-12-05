@@ -1,4 +1,4 @@
-import { type GateEntry, commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; export type { GateEntry } from "./checks.js";
+import { commandText, gateArgv, gateEntryConfig, nonEmptyStrings } from "./checks.js"; import type { GateEntry } from "../shared/checks.js";
 import type { PathCompanion } from "./companions.js"; import { type ContextEntry, enabledContexts } from "./contexts.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; import { type CoordinationSettings, type HotspotMode, HOTSPOT_MODES } from "../shared/stores/coordination.js";
 import type { ProjectRef } from "../shared/project.js"; import type { Dials } from "../shared/policy.js";

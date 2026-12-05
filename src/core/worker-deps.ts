@@ -15,7 +15,7 @@ import type { GoldenEvidence } from "../shared/stores/proposals.js";
 import type { SkillImproveWiring } from "./skill-improve.js";
 import type { LogFields, Logger } from "./log.js";
 import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/types.js";
-import type { AgentRunner } from "../interfaces/agent-runner.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
 import type { CapabilitySearch } from "../interfaces/capability-search.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";

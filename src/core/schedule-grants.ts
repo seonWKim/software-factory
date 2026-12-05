@@ -9,7 +9,7 @@
 // runner's tool bridge on any runner by scheduleGrantTools, which calls the run's schedule's broker, inside the G2 guard: each call
 // is checked against the schedule run's passport (withSchedulePassports) and audited like every broker tool.
 
-import type { AgentRunner } from "../interfaces/agent-runner.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
 import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerResult } from "../shared/tool-broker.js";
 import { isAbsolute, isUnder, normalize, resolvePath } from "../shared/tools/paths.js";
 import type { ScheduleActionSpec, ScheduleStore } from "../shared/stores/schedule.js";

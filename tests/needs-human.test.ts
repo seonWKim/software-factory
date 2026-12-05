@@ -6,7 +6,7 @@ import { blockingRunKind, failureLine, repeatsLastFailure } from "../src/shared/
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { type Run, type WorkerId, type WorkItem, outcomeTokens } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
