@@ -6,7 +6,7 @@ import type { WorkItemId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
-import { AUTO, ME, type Opts, UI_CHANGE, autoFactory, commitIn, git, stopped, uiAfterMerge } from "./helpers/classifier.js";
+import { AUTO, ME, type Opts, UI_CHANGE, autoFactory, commitIn, git, onBaseTip, stopped, uiAfterMerge } from "./helpers/classifier.js";
 
 describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 }, () => {
   // The UI check fails on a tree holding BROKEN, except on the merge check's merged commit. Each change touches a UI
@@ -81,18 +81,16 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
     expect((await f.store.listVerdicts(id)).filter((v) => v.verdict === "reverted").map((v) => v.reason)).toEqual([`reverted by commit ${tip}`]);
   });
 
-  it("a second run for the same merge (another replica) adds no loop and no alert; its pass on the revert resolves the red_main alarm", async () => {
+  it("the merge noted again and a second poll step (another replica) add no loop, no alert and no revert", async () => {
     const { f, id, merge, tip } = await reverted();
     const before = { item: await f.store.getWorkItem(id), changes: await f.changes(id), alerts: await f.store.listAlerts({ limit: 50 }), modes: await f.modeRows() };
-    const atMerge = { ...before.item!, stage: "CLOSED" as const, close_reason: "completed" as const, merge_sha: merge };
-    await (await f.controller.unit("local-merge")).redMainCheck(atMerge);
+    const lm = await f.controller.unit("local-merge");
+    await lm.noteMerge(before.item!, merge);
+    await lm.fullSuiteStep();
     expect(git(f.repo, "rev-parse", "main")).toBe(tip);
     expect(await f.store.getWorkItem(id)).toEqual(before.item);
     expect(await f.changes(id)).toEqual(before.changes);
-    // The checks pass on the revert, which descends from the red merge: the same alerts, the red_main one resolved.
-    const after = await f.store.listAlerts({ limit: 50 });
-    expect(after.map((a) => a.id)).toEqual(before.alerts.map((a) => a.id));
-    expect(after.find((a) => a.pattern_key === `red_main:${merge}`)?.dismissed_at).toBeDefined();
+    expect(await f.store.listAlerts({ limit: 50 })).toEqual(before.alerts);
     expect(await f.modeRows()).toEqual(before.modes);
   });
 
@@ -144,16 +142,21 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
 
   it("an automatic merge older than one hour is not reverted and takes the stop", async () => {
     let late = false;
-    // The red-main check of the second merge starts 61 minutes after it landed.
+    let repo = "";
+    // The full suite's run on the second merge (its first command on the base tip) starts 61 minutes after it landed.
     const aging = (s: NoOpSandbox, clock: FakeClock): Sandbox => new Proxy(s, {
-      get: (t, k) => (k === "create"
-        ? async (...a: Parameters<NoOpSandbox["create"]>) => {
-          if (late) clock.advance(61 * 60_000);
-          return t.create(...a);
+      get: (t, k) => (k === "exec"
+        ? async (...a: Parameters<NoOpSandbox["exec"]>) => {
+          if (late && a[1][0] !== "git" && onBaseTip(repo, a[0].workdir)) {
+            late = false;
+            clock.advance(61 * 60_000);
+          }
+          return t.exec(...a);
         }
         : Reflect.get(t, k, t)),
     });
-    const f = await autoFactory({ spec: UI_CHANGE, ui_check: uiCheck(), change: brokenSecond, controllerSandbox: aging });
+    const f = await autoFactory({ spec: UI_CHANGE, ui_check: uiCheck(), change: brokenSecond, workerSandbox: aging });
+    repo = f.repo;
     await greenFirst(f);
     late = true;
     const { id, merge } = await second(f);
@@ -175,7 +178,6 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
     const done = (await f.store.getWorkItem(id))!;
     expect(done).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
     expect((await f.changes(id)).find((c) => c.reason === "local_merged")?.actor).toEqual({ kind: "user", id: ME });
-    await (await f.controller.unit("local-merge")).redMainCheck(done);
     expect(git(f.repo, "rev-parse", "main")).toBe(done.merge_sha);
     expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "CLOSED", loop_count: 0 });
     await stopped(f, "red_main");

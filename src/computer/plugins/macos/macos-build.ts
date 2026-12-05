@@ -13,7 +13,7 @@
 // Off macOS (a Linux CI host with the checked-in plugins.computer "macos", say) the same rule holds: the build logs why
 // and answers a Computer whose every action refuses with that reason, so the factory still starts.
 
-import type { Logger } from "../../../core/log.js";
+import type { Logger } from "../../../shared/log.js";
 import type { Computer, ComputerApp, MouseButton, ScreenPoint, Screenshot } from "../../../interfaces/computer.js";
 import { type Exec, MacosComputer, type MacosDeps, execFileExec } from "./macos-driver.js";
 import { JXA } from "./jxa.js";
