@@ -65,7 +65,7 @@ describe("run topics", () => {
   it("have 7 days retention and the declared message kinds", () => {
     expect(find("runs.requests").retentionMs).toBe(7 * 86_400_000);
     expect(find("runs.results").retentionMs).toBe(7 * 86_400_000);
-    expect(find("runs.requests").messages).toEqual({ RunRequested: "command" });
+    expect(find("runs.requests").messages).toEqual({ RunRequested: "event" });
     expect(find("runs.results").messages).toEqual({ RunCompleted: "event", RunFailed: "event" });
   });
 
