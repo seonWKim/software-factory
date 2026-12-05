@@ -59,11 +59,10 @@ describe("red main: main green again", { timeout: 60_000 }, () => {
     return fix.id;
   }
 
-  /** The full suite after a merge noted at the current tip (design 03-risk, batched full suite), as the poll step runs it. */
+  /** The full suite after a merge noted at the current tip (design 03-risk, batched full suite): the poll step queues its run, a step runs it. */
   async function fullSuiteAt(f: F, id: WorkItemId): Promise<void> {
-    const lm = await f.controller.unit("local-merge");
-    await lm.noteMerge((await f.store.getWorkItem(id))!, git(f.repo, "rev-parse", "main"));
-    await lm.fullSuiteStep();
+    await (await f.controller.unit("local-merge")).noteMerge((await f.store.getWorkItem(id))!, git(f.repo, "rev-parse", "main"));
+    await f.step();
   }
 
   /** The mode rows auto mode wrote to set auto back on. */

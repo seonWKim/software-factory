@@ -6,7 +6,7 @@ import type { WorkItemId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
-import { AUTO, ME, type Opts, UI_CHANGE, autoFactory, commitIn, git, stopped, uiAfterMerge } from "./helpers/classifier.js";
+import { AUTO, ME, type Opts, UI_CHANGE, autoFactory, commitIn, git, onBaseTip, stopped, uiAfterMerge } from "./helpers/classifier.js";
 
 describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 }, () => {
   // The UI check fails on a tree holding BROKEN, except on the merge check's merged commit. Each change touches a UI
@@ -142,16 +142,21 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
 
   it("an automatic merge older than one hour is not reverted and takes the stop", async () => {
     let late = false;
-    // The red-main check of the second merge starts 61 minutes after it landed.
+    let repo = "";
+    // The full suite's run on the second merge (its first command on the base tip) starts 61 minutes after it landed.
     const aging = (s: NoOpSandbox, clock: FakeClock): Sandbox => new Proxy(s, {
-      get: (t, k) => (k === "create"
-        ? async (...a: Parameters<NoOpSandbox["create"]>) => {
-          if (late) clock.advance(61 * 60_000);
-          return t.create(...a);
+      get: (t, k) => (k === "exec"
+        ? async (...a: Parameters<NoOpSandbox["exec"]>) => {
+          if (late && a[1][0] !== "git" && onBaseTip(repo, a[0].workdir)) {
+            late = false;
+            clock.advance(61 * 60_000);
+          }
+          return t.exec(...a);
         }
         : Reflect.get(t, k, t)),
     });
-    const f = await autoFactory({ spec: UI_CHANGE, ui_check: uiCheck(), change: brokenSecond, controllerSandbox: aging });
+    const f = await autoFactory({ spec: UI_CHANGE, ui_check: uiCheck(), change: brokenSecond, workerSandbox: aging });
+    repo = f.repo;
     await greenFirst(f);
     late = true;
     const { id, merge } = await second(f);
