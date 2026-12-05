@@ -3,10 +3,7 @@
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
 import { promisify } from "node:util";
-import { type CleanupStore, type Loaded, Plugins, build, cleanupReport, hostCleaner } from "../compose.js";
-import { ConsoleLogger } from "../impl/log/console-logger.js";
-import type { RoleStates } from "../shared/updater.js";
-import { runRoles } from "../supervisor.js";
+import { type CleanupStore, type Loaded, Plugins, cleanupReport, hostCleaner } from "../compose.js";
 import { cliUserConfig } from "../shared/cli-user-config.js";
 import { type CliEnvironment, type CliIdentity, cliIdentity } from "../shared/cli-identity.js";
 
@@ -15,16 +12,6 @@ export function stopOnSignals(): AbortSignal {
   const stop = new AbortController();
   for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => stop.abort());
   return stop.signal;
-}
-
-/**
- * The in-place run (the `none` updater): the controller, worker and outbound loops in this process until `signal`
- * aborts, outbound restarted on a crash (runRoles); `roles` hears outbound's state.
- */
-export async function runLoops(loaded: Loaded, signal: AbortSignal, roles?: (roles: RoleStates) => void): Promise<void> {
-  const app = await build(loaded, { signal });
-  await runRoles(app, signal, { log: new ConsoleLogger(app.clock, "outbound"), ...(roles ? { report: roles } : {}) });
-  await app.close();
 }
 
 /** What the environment says about the operator (issue #318): git's user.email in the repo, then the OS user. */
