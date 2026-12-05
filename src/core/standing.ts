@@ -168,8 +168,8 @@ function runStart(events: readonly GateEvent[], gate: StandingGate, tier: Tier):
 export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
   gates: [
     "src/controller/", "src/shared/policy.ts", "src/shared/diff-gate.ts", "src/shared/pre-push.ts", "src/core/checks.ts",
-    "src/shared/checks.ts",
-    "src/core/merge-check.ts", "src/core/standing.ts", "src/runtime/hooks/",
+    "src/shared/checks.ts", "src/shared/run-checks.ts",
+    "src/core/merge-check.ts", "src/core/standing.ts", "src/shared/standing-rules.ts", "src/runtime/hooks/",
     // The G1 toolchain check and the PassportToolBroker around every broker; G5 and the passport before a delivery.
     "src/compose.ts", "src/outbound/outbound.ts",
     // The architecture ratchets and their known-violations lists (owner decision 2026-11-09): a folder that holds
@@ -178,13 +178,16 @@ export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
   ],
   prompts: ["prompts/"],
   permissions: [
-    "src/core/authorize.ts", "src/impl/auth/", ".claude/",
+    "src/core/authorize.ts", "src/shared/owner-refusal.ts", "src/impl/auth/", ".claude/",
     "src/worker/roles/", "src/shared/role.ts", "src/identity/",
   ],
   tools: ["src/worker/tools/", "src/shared/tools/", "src/impl/broker/", "src/impl/github/github-tool-broker.ts", "src/impl/github/broker.plugin.ts"],
   guard_settings: [
     "factory.config.json", "src/core/config.ts", "src/core/settings.ts", "src/config-keys.ts", "src/plugins.ts",
     "src/impl/egress/", "src/impl/secrets/",
+    // Their pure parts, moved to shared/ (RFC 0015 burn-down).
+    "src/shared/config-types.ts", "src/shared/config-errors.ts", "src/shared/cli-user-config.ts", "src/shared/ui-check.ts",
+    "src/shared/project-settings.ts", "src/shared/settings-values.ts", "src/shared/settings-keys.ts", "src/shared/setting-types.ts",
     // Setting descriptors (RFC 0015 M10): tests/architecture/settings-monotonic.test.ts fails on one outside these.
     "src/controller/settings/", "src/guards/settings/", "src/inbound/settings/",
     "src/outbound/settings/", "src/runtime/settings/", "src/state/settings/", "src/worker/settings/",
