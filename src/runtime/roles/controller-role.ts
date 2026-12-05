@@ -19,7 +19,7 @@ import type { ControllerDeps } from "../../core/controller-deps.js"; import type
 import type { FactoryConfig } from "../../shared/config-types.js";
 import { SyncFences, TickLease, syncLeaseName, syncLeaseOps } from "../../core/lease.js";
 import { Listener } from "../../core/listener.js";
-import { errorText } from "../../core/log.js";
+import { errorText } from "../../shared/log.js";
 import { GITHUB_RATE_LIMIT } from "../../shared/policy.js";
 import { LiveSettings } from "../../core/settings.js";
 import type { Run, WorkItemId } from "../../shared/types.js";
@@ -81,9 +81,12 @@ function leaseTimings(live: LiveSettings): Pick<FactoryConfig, "lease_ms" | "hea
   return { get lease_ms() { return live.config().lease_ms; }, get heartbeat_ms() { return live.config().heartbeat_ms; } };
 }
 
-type Prepared = ControllerRoleDeps & { settings: LiveSettings; sync: TickLease | null };
+type Prepared = ControllerRoleDeps & { settings: LiveSettings; sync: TickLease | null; fences: SyncFences };
 
-/** The live settings and the sync lease, made once and shared by inbound and the controller units. */
+/**
+ * The live settings, the sync lease and its fence rules, made once and shared by inbound, the controller units and
+ * the outbound role.
+ */
 function prepare(deps: ControllerRoleDeps): Prepared {
   const settings = deps.settings ?? LiveSettings.fixed(deps.config);
   const sources = deps.sources ?? (deps.source ? [deps.source] : []);
@@ -92,7 +95,7 @@ function prepare(deps: ControllerRoleDeps): Prepared {
   const sync = synced
     ? new TickLease(name, syncLeaseOps(deps.store, name), deps.clock, leaseTimings(settings), deps.replica_id ?? SOLO_CONSUMER, deps.log, SYNCED)
     : null;
-  return { ...deps, settings, sync };
+  return { ...deps, settings, sync, fences: new SyncFences(sync, deps.store, SYNCED) };
 }
 
 interface Wiring {
@@ -120,8 +123,7 @@ export class ControllerRole implements Decisions {
 
   constructor(deps: ControllerRoleDeps) {
     this.role = prepare(deps);
-    const fences = new SyncFences(this.role.sync, this.role.store, SYNCED);
-    this.outbound = new OutboundRole({ ...this.role, fences });
+    this.outbound = new OutboundRole(this.role);
     const db = () => driverOf(this.role.store);
     this.kernel = new Kernel(this.role, {
       record: (a, now) => recordAction(db(), a, now),

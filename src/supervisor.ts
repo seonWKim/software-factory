@@ -127,9 +127,8 @@ export interface DrainChannel {
 }
 
 interface Loops {
-  controller: { run(signal: AbortSignal): Promise<void> };
-  /** The outbound role, on the controller's signal, so a drain stops it too. Absent (a test's stub controller): none. */
-  outbound?: { run(signal: AbortSignal): Promise<void> };
+  /** `outbound`: the role the controller role builds, run on the same signal, so a drain stops it too (a test's stub may have none). */
+  controller: { run(signal: AbortSignal): Promise<void>; outbound?: { run(signal: AbortSignal): Promise<void> } };
   worker: { run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> };
 }
 
@@ -152,7 +151,7 @@ export async function runDevChild(app: Loops, channel: DrainChannel, stop: Abort
   const controller = app.controller.run(signal).then(() => {
     if (drain.signal.aborted && !stop.aborted) log.info("controller stopped on drain: the new child handles outcomes");
   });
-  await Promise.all([worker, controller, app.outbound?.run(signal)]);
+  await Promise.all([worker, controller, app.controller.outbound?.run(signal)]);
   if (stop.aborted || !drain.signal.aborted) return "stopped";
   await channel.acknowledge();
   return "drained";

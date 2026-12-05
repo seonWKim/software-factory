@@ -8,7 +8,6 @@
 
 import { BUS_PERIODS, SqlBus, scheduleComponent, type EventBus, type Inbox, type Relay } from "../../bus/index.js";
 import { CONTROLLER } from "../../controller/index.js";
-import type { ControllerDeps } from "../../core/controller-deps.js";
 import type { SyncFences } from "../../core/lease.js";
 import { errorText } from "../../shared/log.js";
 import type { LiveSettings } from "../../core/settings.js";
@@ -56,7 +55,7 @@ export function checkDispatch(r: Registry, consumed: readonly string[] = roleCom
 }
 
 /** The SQL driver under the store: the bus and inbound write in its transactions. */
-export function driverOf(store: ControllerDeps["store"]): SqlDriver {
+export function driverOf(store: ControllerRoleDeps["store"]): SqlDriver {
   const db = (store as { db?: SqlDriver }).db;
   if (!db) throw new Error("the controller role needs a SQL store (SQLite)");
   return db;

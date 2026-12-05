@@ -122,7 +122,7 @@ describe("dev child: drain over IPC", () => {
       run: (signal: AbortSignal) => new Promise<void>((r) => signal.addEventListener("abort", () => (stopped.push(name), r()), { once: true })),
     });
     const c = channel();
-    const child = runDevChild({ controller: loop("controller"), outbound: loop("outbound"), worker }, c.ch, new AbortController().signal);
+    const child = runDevChild({ controller: { ...loop("controller"), outbound: loop("outbound") }, worker }, c.ch, new AbortController().signal);
     await waitFor(() => started() === 1, "run in flight");
     c.drain();
     await waitFor(() => stopped.length === 2, "both loops stopped");

@@ -2,8 +2,7 @@
 // fence rules of a synced write are core/lease.ts's SyncFences, shared with the outbound role.
 // Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
-import { SyncFences, type TickLease } from "../../../core/lease.js";
-import { GITHUB_SOURCE_TYPE } from "../support.js";
+import type { TickLease } from "../../../core/lease.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 
@@ -11,13 +10,10 @@ import { controllerUnit } from "../context.js";
 export class SyncUnit {
   constructor(private readonly c: Ctx) {
     this.sync = c.k.d.sync ?? null;
-    this.fences = new SyncFences(this.sync, c.k.d.store, GITHUB_SOURCE_TYPE);
   }
 
   /** The sync lease (design 05-coordination), from the role: only its holder delivers the synced type's outbox rows. */
   readonly sync: TickLease | null;
-  /** The fence rules of a synced write, shared with the outbound role. */
-  private readonly fences: SyncFences;
 
   /**
    * One step of the sync lease (design 05-coordination): the holder renews, another replica takes it once it is
@@ -31,7 +27,7 @@ export class SyncUnit {
 
   /** True while another replica holds the sync lease: this one makes none of the sync's forge calls. */
   syncedElsewhere(): boolean {
-    return this.fences.syncedElsewhere();
+    return this.c.k.d.fences?.syncedElsewhere() ?? false;
   }
 
   /**
