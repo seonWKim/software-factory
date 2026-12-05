@@ -11,6 +11,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Loaded } from "../src/load-config.js";
 import { skillEvalAuthoring } from "../src/skill-evals.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // `factory eval run <skill>` and `factory eval results <skill> --json` over a test store. The run function is the
 // command call's (main.ts passes src/skill-evals.ts skillEvalRun); here it is a fake that stores a run as the wiring
@@ -33,7 +34,7 @@ async function evalCommand(store: FactoryStore, args: string[], runSkillEval?: R
   vi.spyOn(console, "log").mockImplementation((s: string) => void out.push(s));
   vi.spyOn(console, "error").mockImplementation((s: string) => void err.push(s));
   const cmd = (await loadCommands()).get("eval")!;
-  const code = await cmd.run(args, { name: "eval", authoring: skillEvalAuthoring, usage: "", load: async () => loaded, environment: ENV, openStore: async () => kept, ...(runSkillEval ? { runSkillEval } : {}), ...(reads ? { skillEvalReads: reads } : {}) });
+  const code = await cmd.run(args, { name: "eval", authoring: skillEvalAuthoring, usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: ENV, openStore: async () => kept, ...(runSkillEval ? { runSkillEval } : {}), ...(reads ? { skillEvalReads: reads } : {}) });
   vi.restoreAllMocks();
   return { code, out, err };
 }

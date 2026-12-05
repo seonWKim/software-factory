@@ -3,14 +3,45 @@
 
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type CliEnvironment, type CliIdentity, type FactoryStore, type Loaded, buildStatsStore } from "../compose.js";
+import type { CliEnvironment, CliIdentity } from "../shared/cli-identity.js";
+import type { Plugins } from "../plugin-set.js";
+import type { Routine, RoutineFields } from "../shared/stores/routines.js";
+import type { AuthAction, AuthProvider } from "../shared/auth-provider.js";
+import type { UserId } from "../shared/types.js";
 import type { Authored, SkillEvalAuthoring, TriedCase } from "../runtime/index.js";
 import { loadedIdentity } from "./support.js";
 
-/** The registry and the local owner check, for a command that builds plugins or checks the owner itself (attach, alarm). */
-export { Plugins, localAuth, ownerRefusal } from "../compose.js";
-/** The routine writes, the same core function the routine API calls (`factory routine`). */
-export { writeRoutine, type CliIdentity, type FactoryStore, type Routine, type RoutineFields, type RoutineWrite } from "../compose.js";
+export type { CliIdentity } from "../shared/cli-identity.js";
+export type { Routine, RoutineFields };
+
+/** The store, as the registry builds it (src/interfaces/factory-store.ts), derived so this file imports no interface module. */
+export type FactoryStore = Awaited<ReturnType<InstanceType<typeof Plugins>["store"]>>;
+/** The routine writes (src/core/check-page.ts RoutineWrite). */
+export type RoutineWrite = "add" | "edit" | "pause" | "resume" | "delete" | "run";
+
+/** The loaded config, as the plugin registry takes it. */
+export type Loaded = ConstructorParameters<typeof Plugins>[0];
+
+/**
+ * The root functions a command needs, built once by main.ts (src/cli-wiring.ts buildCliWiring). The types are restated
+ * from core and interface types, so this file makes no value import from a root module; the builder assigns the
+ * compose values to these fields, so the compiler checks the two agree.
+ */
+export interface CliWiring {
+  /** The plugin registry over a loaded config. */
+  readonly Plugins: typeof Plugins;
+  /** The owner check, with no forge call. */
+  readonly localAuth: (loaded: Loaded, store: FactoryStore) => Promise<AuthProvider>;
+  /** The owner check of a command that asks one: null when `user` may do `action`, else why not. */
+  readonly ownerRefusal: (loaded: Loaded, store: FactoryStore, user: UserId, action: AuthAction) => () => Promise<string | null>;
+  /** The routine writes, the same core function the routine API calls (`factory routine`). */
+  readonly writeRoutine: (
+    store: Pick<FactoryStore, "addRoutine" | "getRoutine" | "updateRoutine" | "editRoutine" | "deleteRoutine">,
+    w: RoutineWrite, id: string, fields: RoutineFields, user: UserId, now: Date,
+  ) => Promise<{ ok: true; routine: Routine } | { ok: false; problem: string }>;
+  /** Opens the default store (the stats store) over a loaded config. */
+  readonly buildStatsStore: (loaded: Loaded) => Promise<FactoryStore>;
+}
 
 /** What a command is called with: by main.ts, by another command (setup runs settings) or by a test. */
 export interface CommandCall {
@@ -22,7 +53,9 @@ export interface CommandCall {
   readonly usage: string;
   /** What the environment says about the operator; absent: git's user.email in the repo, then the OS user (cliEnvironment). */
   readonly environment?: (root: string) => Promise<CliEnvironment>;
-  /** Opens the configured store; absent: buildStatsStore. */
+  /** The root wiring (src/cli-wiring.ts), built once by main.ts. */
+  readonly wiring: CliWiring;
+  /** Opens the configured store; absent: wiring.buildStatsStore. */
   readonly openStore?: (loaded: Loaded) => Promise<FactoryStore>;
   /** Runs one skill eval with the configured plugins (src/skill-evals.ts skillEvalRun, built by main.ts); absent: `eval run` refuses. */
   readonly runSkillEval?: SkillEvalRunFn;
@@ -145,7 +178,7 @@ function commandContext(call: CommandCall): CommandContext {
     async withStore(fn) {
       const loaded = await call.load();
       await mkdir(join(loaded.stateDir, "db"), { recursive: true, mode: 0o700 });
-      const store = await (call.openStore ?? buildStatsStore)(loaded);
+      const store = await (call.openStore ?? call.wiring.buildStatsStore)(loaded);
       try {
         await store.migrate();
         return await fn(store, loaded);

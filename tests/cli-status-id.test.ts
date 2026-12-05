@@ -5,6 +5,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { loadCommands } from "../src/cli/index.js";
 import { trailLines } from "../src/cli/handlers/status/lines.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 let current: { store: FactoryStore; clock: FakeClock };
 vi.mock("../src/compose.js", async (orig) => {
@@ -21,7 +22,7 @@ describe("factory status <id>", () => {
     vi.spyOn(console, "error").mockImplementation((l: string) => void err.push(l));
     const loaded = { root: "/x", stateDir: "/x", file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true, settings: { defaults: {}, projects: {} } } } as unknown as Loaded;
     const cmd = (await loadCommands()).get("status")!;
-    const code = await cmd.run(args, { name: "status", usage: "", load: async () => loaded });
+    const code = await cmd.run(args, { name: "status", usage: "", wiring: buildCliWiring(), load: async () => loaded });
     return { code, out, err };
   }
 

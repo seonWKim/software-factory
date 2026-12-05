@@ -1,4 +1,4 @@
-import { Plugins, defineCommand, ownerRefusal } from "../../command.js";
+import { defineCommand } from "../../command.js";
 import { ROUTINE_USAGE, parseRoutineArgs, runRoutineCommand, scheduleEquivalent } from "./routine.js";
 
 export default defineCommand({
@@ -18,8 +18,8 @@ export default defineCommand({
     console.error(`factory routine is an alias; the schedule equivalent: ${scheduleEquivalent(args)}`);
     const { user } = await ctx.identity();
     return ctx.withStore(async (store, loaded) => {
-      const clock = await new Plugins(loaded).clock();
-      const r = await runRoutineCommand({ store, user, refusal: ownerRefusal(loaded, store, user, "approve_spec"), now: () => clock.now() }, action);
+      const clock = await new ctx.wiring.Plugins(loaded).clock();
+      const r = await runRoutineCommand({ store, user, refusal: ctx.wiring.ownerRefusal(loaded, store, user, "approve_spec"), now: () => clock.now(), writeRoutine: ctx.wiring.writeRoutine }, action);
       for (const line of r.lines) (r.code === 0 ? console.log : console.error)(line);
       return r.code;
     });

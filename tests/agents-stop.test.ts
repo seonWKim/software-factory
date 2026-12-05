@@ -31,6 +31,7 @@ import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 const FIXED: CliEnvironment = { gitEmail: "Me@Example.com", osUser: "os-login" };
 const ME = "local:me@example.com";
@@ -48,7 +49,7 @@ async function command(store: FactoryStore, name: "stop" | "resume", ...args: st
   vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
   vi.spyOn(process.stderr, "write").mockImplementation((l: string | Uint8Array) => (logs.push(JSON.parse(String(l)) as Record<string, unknown>), true));
   const cmd = (await loadCommands()).get(name)!;
-  const code = await cmd.run(args, { name, usage: "", load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
+  const code = await cmd.run(args, { name, usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
   vi.restoreAllMocks();
   return { code, out, logs };
 }

@@ -33,6 +33,7 @@ import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 const MIN = 60_000;
 const OWNER = "local:me@example.com" as UserId;
@@ -205,7 +206,7 @@ describe("factory alarm dismiss", () => {
     vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
     vi.spyOn(process.stderr, "write").mockImplementation((l: string | Uint8Array) => (logs.push(JSON.parse(String(l)) as Record<string, unknown>), true));
     const cmd = (await loadCommands()).get("alarm")!;
-    const code = await cmd.run(args, { name: "alarm", usage: "", load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
+    const code = await cmd.run(args, { name: "alarm", usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
     vi.restoreAllMocks();
     return { code, out, logs };
   }

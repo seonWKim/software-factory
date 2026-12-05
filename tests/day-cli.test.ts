@@ -9,6 +9,7 @@ import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // `factory day recent|clear` (design 08-activity): the owner's stored activity events, listed and cleared through the
 // declared capabilities day.recent and day.clear only, in process, over a code root with the checked-in config on SQLite.
@@ -59,7 +60,7 @@ async function run(args: string[], root: string): Promise<{ code: number; out: s
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   try {
     const load = (): Promise<Loaded> => (loads++, loadConfig(root));
-    const code = await dayCommand.run(args, { name: "day", usage: "", load });
+    const code = await dayCommand.run(args, { name: "day", usage: "", wiring: buildCliWiring(), load });
     return { code, out, err, loads };
   } finally {
     vi.mocked(console.log).mockRestore();

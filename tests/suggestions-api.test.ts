@@ -18,6 +18,7 @@ import type { ServerDeps } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // suggestions.list and suggestions.answer (phase 1 of 3 of local-task-tk_022dfa9e): declared once in
 // src/api/capabilities/suggestions.ts and imported in src/api/index.ts; the answer takes accept or dismiss and an
@@ -138,7 +139,7 @@ async function run(args: string[], root: string, env: CliEnvironment = { gitEmai
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   try {
     const load = (): Promise<Loaded> => loadConfig(root);
-    const code = await suggestionsCommand.run(args, { name: "suggestions", usage: "", load, environment: async () => env });
+    const code = await suggestionsCommand.run(args, { name: "suggestions", usage: "", wiring: buildCliWiring(), load, environment: async () => env });
     return { code, out, err };
   } finally {
     vi.mocked(console.log).mockRestore();

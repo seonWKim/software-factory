@@ -24,6 +24,7 @@ import { storeSql } from "../../src/impl/store/sql/store-sql.js";
 import { REGISTRY, type Registry, withPlugin } from "../../src/plugins.js";
 import type { SetupIo } from "../../src/setup.js";
 import { FakeCalendarSource, calendarEvent } from "./fakes.js";
+import { buildCliWiring } from "../../src/cli-wiring.js";
 
 // `factory setup calendar google` and `--disconnect` (docs/plugins/calendar-source.md, Turn on), end to end through
 // the generic CLI flow, which runs the same connect flow as the dashboard (src/setup.ts connectCalendar) and writes the
@@ -145,7 +146,7 @@ function machine(o: { secrets?: string | null; calendar?: unknown; registry?: (r
     browser: async (url) => void (await redirect(url, { code: CODE, state: url.searchParams.get("state")! })),
     load: () => loadConfig(dir, { registry }),
     async run(args = {}) {
-      const ctx = { name: "setup", usage: "", load: r.load };
+      const ctx = { name: "setup", usage: "", wiring: buildCliWiring(), load: r.load };
       const hidden = [CLIENT_ID, CLIENT_SECRET];
       const io: SetupIo = {
         ask: {

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import pluginsCommand from "../src/cli/handlers/plugins/plugins.command.js";
 import { Plugins } from "../src/plugin-set.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { loadConfig } from "../src/load-config.js";
 import { cliUserConfig } from "../src/shared/cli-user-config.js";
 import { cliIdentity } from "../src/shared/cli-identity.js";
@@ -102,7 +103,7 @@ async function run(root: string, h: string, args: string[]): Promise<{ code: num
   vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void err.push(a.join(" ")));
   vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => void err.push(a.join(" ")));
   try {
-    const code = await pluginsCommand.run(args, { name: "plugins", usage: "", load: () => loadConfig(root) });
+    const code = await pluginsCommand.run(args, { name: "plugins", usage: "", wiring: buildCliWiring(), load: () => loadConfig(root) });
     return { code, out, err };
   } finally {
     vi.mocked(console.log).mockRestore();

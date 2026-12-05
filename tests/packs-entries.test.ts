@@ -16,6 +16,7 @@ import { FAKE_GITHUB_TOOLS, FakeBroker } from "./helpers/fakes/broker.js";
 import { type ApprovalRequest, PackApprovalsStore, approvalLine, changeApproval } from "../src/packs/pack-approvals.store.js";
 import type { UserId } from "../src/shared/types.js";
 import { fixture, load, REPO_ROOT, temp, write } from "./helpers/git-fixture.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // Every way to start a process, as pass-through spies: the pack add must call none of them (the fake process runner).
 vi.mock("node:child_process", async (original) => {
@@ -156,7 +157,7 @@ describe("packs: tool and MCP server entries (pack add)", () => {
     vi.spyOn(console, "log").mockImplementation((line: string) => void out.push(line));
     vi.spyOn(console, "error").mockImplementation((line: string) => void out.push(line));
     try {
-      const ctx = { name: "pack", usage: "", load: () => load(f.codeRoot) };
+      const ctx = { name: "pack", usage: "", wiring: buildCliWiring(), load: () => load(f.codeRoot) };
       expect(await packCommand.run(["add", path], ctx)).toBe(1);
       expect(out).toEqual(["refused tool bad.json: concealment", expect.stringMatching(/^stored MCP server docs-search as pending/)]);
       // Again: the passing one is already added, the refused one is still refused.
