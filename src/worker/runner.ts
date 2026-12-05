@@ -14,7 +14,7 @@ import { LiveSettings } from "../core/settings.js"; import { contextsSentence } 
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../core/model-choice.js";
 import { errorText, type LogFields } from "../core/log.js";
 import { type CheckRound, checkCommands, commandText, failingTestFiles, installStep, mergeMiss, ranEntry, runChecks, withTestFiles } from "../core/checks.js";
-import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, githubRateLimitReset, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../core/policy.js";
+import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, githubRateLimitReset, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, CODE_VERSION_RESTART, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../core/policy.js";
 import { incompleteLabel, lastPrNotes, prBody } from "../core/pr-body.js";
 import type { MergeIO } from "../core/mechanical.js";
 import { Read, type ToolSpec } from "../core/tools/index.js";
@@ -961,9 +961,6 @@ export const HOOK_REFUSED = "hook_refused";
 
 /** WorkerDeps.code_version when the process names none. */
 const DEV_CODE_VERSION = "dev";
-
-/** A run another code_version journaled, which this worker's code cannot resume: its retry starts over (issue #718). */
-const CODE_VERSION_RESTART = "code_version_restart";
 
 /** The engine's errors as run failures: a lost lease and a step timeout are infra; a passed deadline is not. */
 function stepFailure(err: unknown): unknown {

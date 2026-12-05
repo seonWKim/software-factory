@@ -536,6 +536,11 @@ export const SESSION_ABANDONED = "abandoned";
 export const SESSION_LOST = "session_lost";
 /** The blocked reason of an item whose session ended without a PR: RUNNING, blocked on a human, nothing queued. */
 export const SESSION_RELEASED = "session_released";
+/**
+ * A run another code_version journaled, which this worker's code cannot resume: its retry starts over (issue #718). The
+ * factory's own stop on a version switch, never a failure a person acts on (design 05-alarms, 2026-12-05).
+ */
+export const CODE_VERSION_RESTART = "code_version_restart";
 
 /**
  * The paths two lists share: equal, or one under the other's folder (as the coordination cost's shared paths).
