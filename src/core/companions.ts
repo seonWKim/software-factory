@@ -4,7 +4,7 @@
 // path limit never stops the implementer halfway.
 
 import { isGatePath } from "./improver.js";
-import { MAX_APPLIED_DEFAULTS } from "./outputs.js";
+import { MAX_APPLIED_DEFAULTS } from "../shared/outputs.js";
 import { floorTier, isCovered } from "../shared/policy.js";
 import type { Floor } from "../shared/policy.js";
 import { isRecord } from "../shared/is-record.js";

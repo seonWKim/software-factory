@@ -1,4 +1,4 @@
-import type { TriageOutput } from "./outputs.js";
+import type { TriageOutput } from "../shared/outputs.js";
 
 // Given values (design 04-agents.md, 2026-11-12): the exact values a request states, which a spec must keep verbatim.
 // The kinds checked: hex colours, code spans and table cells. A pure check; the controller holds a spec that drops one.

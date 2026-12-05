@@ -7,7 +7,7 @@ import { failingTests, stripAnsi } from "../shared/output-summary.js";
 import { type SelectionRecord, type TestSelection, noteSelection, selectTests, selectionMode, uncovered } from "./test-selection.js";
 import { REDACTED, type SelectionMode, redact } from "../shared/checks.js";
 import type { TrustedGit } from "./pre-push.js";
-import { closestTestFile } from "./done-checks.js";
+import { closestTestFile } from "../shared/done-checks.js";
 import type { DoneCheck, RunId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../shared/sandbox.js";
@@ -206,6 +206,9 @@ function gradleTestFilters(files: readonly string[]): string[] {
     return ["--tests", `*.${dot > 0 ? name.slice(0, dot) : name}`];
   });
 }
+
+/** The command texts a `command` check may name (owner answer, WP3): the repo's check commands, else its test command. */
+export const doneCheckCommands = (repo: FactoryConfig["repo"]): string[] => checkCommands(repo).map(commandText);
 
 /** A command as it is shown in prompts, comments and the PR body; a folder entry adds `(in <dir>/)`. */
 export function commandText(cmd: GateEntry): string {

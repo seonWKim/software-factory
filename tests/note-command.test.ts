@@ -5,7 +5,7 @@ import { commentEvent } from "../src/core/comment-event.js";
 import { helpReply, parseComment } from "../src/core/commands.js";
 import { OWNER_NOTE } from "../src/controller/units/commands/note.js";
 import { parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import { parseReview } from "../src/core/outputs.js";
+import { parseReview } from "../src/shared/outputs.js";
 import type { UserId, WorkItem } from "../src/shared/types.js";
 import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { threadRows } from "../src/ui/thread.js";

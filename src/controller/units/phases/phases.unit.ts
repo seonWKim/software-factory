@@ -1,7 +1,7 @@
 // Split specs: the approval that files one phase per sub-issue through outbound, phase holds and releases, closing a
 // finished split. Moved out of the legacy controller (RFC 0015 M5); its store I/O is still inline (unit-purity ratchet).
 
-import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../core/outputs.js";
+import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../shared/outputs.js";
 import { failureClass, runKey, sameStep, takenOver } from "../../../shared/policy.js";
 import { specDecisionDetail } from "../../../core/standing.js";
 import { PHASE_HOLD, PHASES_OPEN, SPLIT_APPROVED, SPLIT_FILING, atSizeCheckpoint, goalLinesText, itemSizeCaps, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle, withParentDependsOn } from "../../../core/split.js";

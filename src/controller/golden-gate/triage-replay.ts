@@ -29,7 +29,7 @@ export interface TriageCase { id: string; spec: string; checks: TriageCheck[] }
 /** What the checks read of a parsed triage answer (TriageOutput). */
 export interface TriageAnswer { decision_items?: readonly unknown[]; phases?: readonly unknown[]; allowed_paths: readonly string[] }
 
-/** The triage parts the replay uses: TRIAGE_SCHEMA, parseTriage and isCovered (src/core/outputs.ts, src/shared/policy.ts). */
+/** The triage parts the replay uses: TRIAGE_SCHEMA, parseTriage and isCovered (src/shared/outputs.ts, src/shared/policy.ts). */
 export interface TriageParts {
   schema: Record<string, unknown>;
   parse(v: unknown): { ok: true; value: TriageAnswer } | { ok: false; error: string };

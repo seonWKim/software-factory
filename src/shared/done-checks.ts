@@ -3,12 +3,10 @@
 // file under `tests/`, or `manual: true` with a reason. The spec carries them and the item stores them; running them
 // in the sandbox is a later phase.
 
-import { checkCommands, commandText } from "./checks.js";
-import type { FactoryConfig } from "./config.js";
-import { STAMP_PLACEHOLDER } from "../shared/migration-stamps.js";
-import { isCovered } from "../shared/policy.js";
-import { isRecord } from "../shared/is-record.js";
-import type { DoneCheck } from "../shared/types.js";
+import { STAMP_PLACEHOLDER } from "./migration-stamps.js";
+import { isCovered } from "./policy.js";
+import { isRecord } from "./is-record.js";
+import type { DoneCheck } from "./types.js";
 
 
 /**
@@ -32,9 +30,6 @@ export const DONE_CHECKS_SCHEMA = {
     },
   },
 };
-
-/** The command texts a `command` check may name (owner answer, WP3): the repo's check commands, else its test command. */
-export const doneCheckCommands = (repo: FactoryConfig["repo"]): string[] => checkCommands(repo).map(commandText);
 
 /** A safe repo-relative path under `tests/`: no absolute path, no empty, `.` or `..` segment. */
 const isTestFile = (p: string): boolean => {

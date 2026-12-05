@@ -1,20 +1,12 @@
-import type { TriagePhase } from "./outputs.js";
+import type { TriagePhase } from "../shared/outputs.js";
 import type { Run, SourceRef, StateChangeDetail, WorkItem, WorkItemId } from "../shared/types.js";
 import { type SizeCapChanges, itemSizeCaps, sizeCaps } from "./size-cap.js";
-import { dependsOnIds, withDependsOn } from "./task-build.js";
+import { dependsOnIds, withDependsOn } from "./task-build.js"; import { MAX_PHASES, MIN_PHASES, SPLIT_PERCENT, type SizeEstimate, type SplitLimits, needsSplit, splitThresholds } from "../shared/split-rule.js";
 export { itemSizeCaps, sizeCaps }; // an item's size caps, for the size readers that import the split rule
 
 // Split specs (design 2026-11-01): when triage estimates a change near the size caps, it proposes 2 to 4
 // ordered phases. On /approve the factory files one sub-issue per phase; each later phase is held until the
 // one before it closes as completed. Pure: the controller does the I/O.
-
-/**
- * The split threshold, in percent of either cap: an estimate over this share of `max_diff_lines` or of
- * `max_diff_files` must come with phases. The one place it is defined; change it here.
- */
-export const SPLIT_PERCENT = 85;
-export const MIN_PHASES = 2;
-export const MAX_PHASES = 4;
 
 /** blocked_reason (with `blocked_on: upstream`, stage NEW) of a phase waiting for the phase before it. */
 export const PHASE_HOLD = "phase_hold";
@@ -28,41 +20,6 @@ export const SPLIT_APPROVED = "split_approved";
  * `split_filing`, detail `comment_id` (the command that claimed it, which keys its filings), `note` and `tag`.
  */
 export const SPLIT_FILING = "split_filing";
-
-export interface SplitLimits {
-  max_diff_lines: number;
-  max_diff_files: number;
-}
-
-export interface SizeEstimate {
-  estimated_lines: number;
-  estimated_files: number;
-}
-
-/** The line and file counts above which an estimate needs a split: SPLIT_PERCENT of each cap, rounded down. */
-export function splitThresholds(limits: SplitLimits): { lines: number; files: number } {
-  return {
-    lines: Math.floor((limits.max_diff_lines * SPLIT_PERCENT) / 100),
-    files: Math.floor((limits.max_diff_files * SPLIT_PERCENT) / 100),
-  };
-}
-
-/** Whether the estimate is over the threshold of either cap. Exactly at the threshold does not split. */
-export function needsSplit(est: SizeEstimate, limits: SplitLimits): boolean {
-  const t = splitThresholds(limits);
-  return est.estimated_lines > t.lines || est.estimated_files > t.files;
-}
-
-/** Why a triage output breaks the split rule, or null when it keeps it. */
-export function splitError(est: SizeEstimate, phases: number, limits: SplitLimits): string | null {
-  if (!needsSplit(est, limits)) return null;
-  if (phases >= MIN_PHASES && phases <= MAX_PHASES) return null;
-  const t = splitThresholds(limits);
-  return (
-    `the estimate (${est.estimated_lines} lines, ${est.estimated_files} files) is over ${SPLIT_PERCENT}% of a cap ` +
-    `(${t.lines} lines or ${t.files} files), so it needs ${MIN_PHASES} to ${MAX_PHASES} phases; it has ${phases}`
-  );
-}
 
 /**
  * Whether a triage answer waits at its own size checkpoint: over the threshold of either cap with no phases. It
@@ -151,19 +108,6 @@ export function overCap(
   }
   const atGate = it.stage === "READY" && (it.blocked_reason === "spec_pending" || it.blocked_reason === "max_revisions");
   return atGate && spec && atSizeCheckpoint(spec, caps) ? over("spec", { lines: spec.estimated_lines, files: spec.estimated_files }) : null;
-}
-
-/**
- * A split's goal lines (`goal_done_when`, design 04-split-specs 2026-11-22): what the whole split must do once its
- * phases merged. Absent or empty is none; otherwise non-empty strings, and only on a spec with `phases` phases.
- */
-export function parseGoalLines(v: unknown, phases: number): { ok: true; value: string[] | undefined } | { ok: false; error: string } {
-  if (v === undefined || (Array.isArray(v) && v.length === 0)) return { ok: true, value: undefined };
-  if (!Array.isArray(v) || !v.every((l) => typeof l === "string" && l.trim() !== "")) {
-    return { ok: false, error: "goal_done_when: must be a list of non-empty strings" };
-  }
-  if (phases === 0) return { ok: false, error: "goal_done_when: goal lines belong to a split; leave them out of a spec without phases" };
-  return { ok: true, value: v as string[] };
 }
 
 /** The split comment's lines listing the goal lines in order, after the phase list; none without any. */

@@ -21,7 +21,7 @@ describe("scopeViolations (pure)", () => {
   });
 
   it("uses the shared coverage rule: no-slash prefixes and sibling directories do not cover", () => {
-    expect(isCovered("src/core/outputs.ts", ["src/core"])).toBe(false);
+    expect(isCovered("src/shared/outputs.ts", ["src/core"])).toBe(false);
     expect(isCovered("tests2/x.ts", ["tests/"])).toBe(false);
     expect(scopeViolations(z("tests2/x.ts"), allowed)).toEqual(["tests2/x.ts"]);
   });

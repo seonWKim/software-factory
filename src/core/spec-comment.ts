@@ -1,7 +1,7 @@
 import { type CommandState, commandFooter } from "./commands.js";
 import type { AddedPath } from "./companions.js";
-import { doneCheckText } from "./done-checks.js";
-import { CLOSES_ITEM_REASON, MAX_DECISIONS, type OptionChange, type SpecDecision, type TriageOutput, type TriagePhase, optionChange } from "./outputs.js";
+import { doneCheckText } from "../shared/done-checks.js";
+import { CLOSES_ITEM_REASON, MAX_DECISIONS, type OptionChange, type SpecDecision, type TriageOutput, type TriagePhase, optionChange } from "../shared/outputs.js";
 import { type MissingAnswer, missingAnswers, missingValues, specText } from "./given-values.js";
 import { inShortParagraphs } from "../shared/pr-body.js";
 import type { Tier } from "../shared/types.js";

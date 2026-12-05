@@ -13,7 +13,7 @@
 // (src/api/capabilities/settings.ts).
 
 import { phaseOf } from "../core/phase.js";
-import type { SplitLimits } from "../core/split.js";
+import type { SplitLimits } from "../shared/split-rule.js";
 import { readProjectLabel } from "../core/project-labels.js";
 import { conflictCounts } from "../shared/resolve.js";
 import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";

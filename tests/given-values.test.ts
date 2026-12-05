@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { givenValues, missingAnswers, missingValues, specText } from "../src/core/given-values.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { WorkItem, WorkerId } from "../src/shared/types.js";

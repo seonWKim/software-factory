@@ -3,7 +3,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { type DependencySource, parseDependsOn } from "../src/core/coordination.js";
 import { type DependencyLink } from "../src/shared/stores/coordination.js";
 import { commandFooter, itemCommandState } from "../src/core/commands.js";
-import { buildTask, createLocalItem, dependencyQuestion } from "../src/core/task-build.js";
+import { buildTask, createLocalItem } from "../src/core/task-build.js"; import { dependencyQuestion } from "../src/shared/dependency-proposal.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import type { DependencyState, SourceRef, UserId, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

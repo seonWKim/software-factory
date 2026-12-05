@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commandState, commandsFor, retryPathsReply } from "../src/core/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, REVIEW_SCHEMA, parseImplement, parseReview } from "../src/core/outputs.js";
+import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, REVIEW_SCHEMA, parseImplement, parseReview } from "../src/shared/outputs.js";
 import { blockingRunKind, failureLine, repeatsLastFailure } from "../src/shared/policy.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { type Run, type WorkerId, type WorkItem, outcomeTokens } from "../src/shared/types.js";

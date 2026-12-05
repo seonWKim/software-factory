@@ -1,6 +1,6 @@
 import { COMMAND_TABLE, type CommandWho, cliHelpLine } from "./command-table.js";
 import { LOCAL_SOURCE } from "./local-merge.js";
-import { type TriageOutput, parseTriage } from "./outputs.js";
+import { type TriageOutput, parseTriage } from "../shared/outputs.js";
 import { type ItemPhase, isClosedPhase, phaseOf } from "./phase.js";
 import { CLI_KEY_PREFIX } from "./local-cli-identity.js";
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED, blockingRunKind } from "../shared/policy.js";

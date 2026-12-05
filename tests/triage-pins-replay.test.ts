@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentRunResult } from "../src/shared/agent-runner.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import { quotedStrings } from "../src/core/triage-pins.js";
 import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";

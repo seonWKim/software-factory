@@ -1,7 +1,7 @@
 import type { ModelClass } from "../shared/model-choice.js";
 import { type Attachment, MAX_COMMAND_PATHS, attachmentLine, retryPathsReply } from "../core/commands.js";
 export { addedContext } from "../core/commands.js";
-import { type ReviewOutput, builtDifferentlyOf, specFindings, unverifiedOf } from "../core/outputs.js";
+import { type ReviewOutput, builtDifferentlyOf, specFindings, unverifiedOf } from "../shared/outputs.js";
 import { AGENT_STALLED, RATE_LIMITED, SETUP_MISSING, classifyNetwork, isSetupMissing } from "../shared/policy.js";
 import { type LocalRoute, type PrText, TRUSTED_GIT_ENV, type WorkerDeps, baseRefspec, claimableKinds, hasTool, prTitle, requeueForCredential, routeFor, runPushIntents, threadDelivery } from "../core/worker-deps.js";
 import { failingTestsAndSuites, stripAnsi } from "../shared/output-summary.js";

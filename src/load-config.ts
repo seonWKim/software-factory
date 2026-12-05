@@ -14,7 +14,7 @@ import { type ProjectRef, localProjectKey, projectLabel, rekeyProjectSettings } 
 import { pathCompanionsConfig } from "./core/companions.js";
 import { improverConfig } from "./core/proposals.js";
 import { checkCommands, commandText } from "./core/checks.js";
-import { type SplitLimits, splitThresholds } from "./core/split.js";
+import { type SplitLimits, splitThresholds } from "./shared/split-rule.js";
 import type { Tier } from "./shared/types.js";
 import { budgetConfig } from "./shared/budget.js";
 import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./shared/model-choice.js";

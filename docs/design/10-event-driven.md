@@ -90,6 +90,7 @@ force.
     `shared/`), so `factory-store.ts` imports only `shared/`; core cycle 57 → 39 files, no count change.
     Contract `agent-runner` → `shared/` with the check and test-selection shapes and `redact` (`shared/checks.ts`);
     `runFailureDetail` → `worker/run-failure.ts` 179 → 174.
+    The role output parsers (`outputs`, `done-checks`, the split rule, the dependency proposal) → `shared/` 174 → 166.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,

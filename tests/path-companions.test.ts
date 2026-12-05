@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type PathCompanion, applyCompanions, pathCompanionProblems, pathCompanionsConfig } from "../src/core/companions.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import { renderSpec } from "../src/core/spec-comment.js";
 import { SCHEMA, answer } from "./helpers/classifier.js";
 

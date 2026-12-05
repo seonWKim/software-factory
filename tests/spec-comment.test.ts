@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { parseTriage, scopeText, TRIAGE_SCHEMA, type TriageOutput } from "../src/core/outputs.js";
+import { parseTriage, scopeText, TRIAGE_SCHEMA, type TriageOutput } from "../src/shared/outputs.js";
 import { renderSpec, repeatsDone } from "../src/core/spec-comment.js";
 
 const IN_SHORT =

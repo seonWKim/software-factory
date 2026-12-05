@@ -8,7 +8,7 @@
 // line takes one out of the agents' read (recentActive).
 
 import { fence } from "../shared/resolve.js";
-import type { ReviewFinding } from "./outputs.js";
+import type { ReviewFinding } from "../shared/outputs.js";
 import type { Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";

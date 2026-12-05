@@ -4,7 +4,7 @@
 // why (why.ts) is `from_why`: the app shows the why's en.ts text instead, so Tasks and Work say the same words.
 
 import { LOCAL_SOURCE } from "../core/local-merge.js";
-import { parseNeedsHuman } from "../core/outputs.js";
+import { parseNeedsHuman } from "../shared/outputs.js";
 import { FAILED_PHASES, phaseOf } from "../core/phase.js";
 import type { Run, WorkItem } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

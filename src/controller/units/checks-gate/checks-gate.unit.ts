@@ -4,7 +4,7 @@
 import { prNumber } from "../../../shared/change-ref.js";
 import { redact } from "../../../shared/checks.js";
 import { errorText } from "../../../core/log.js";
-import { type ReviewOutput, parseReview } from "../../../core/outputs.js";
+import { type ReviewOutput, parseReview } from "../../../shared/outputs.js";
 import { failingTestDetails } from "../../../shared/output-summary.js";
 import { lastPrNotes } from "../../../shared/pr-body.js";
 import type { BaseChecks, PrChecks } from "../../../shared/forge.js";

@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseJudge } from "../src/core/outputs.js";
+import { parseJudge } from "../src/shared/outputs.js";
 import { type GoldenRunDeps, runCases } from "../src/golden.js";
 import { ROLES_DIR, loadRoles } from "../src/runtime/index.js";
 import { JUDGE_SCHEMA } from "../src/worker/runs/judge/judge.run.js";

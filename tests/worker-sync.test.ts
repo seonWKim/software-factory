@@ -20,7 +20,7 @@ import { git, gitTemplate } from "./helpers/git-fixture.js";
 import { conflictAsk } from "../src/worker/runs/implement/conflict-ask.js";
 import { testPathsOnly } from "../src/core/auto-grant.js";
 import { failingTestFiles } from "../src/core/checks.js";
-import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/core/outputs.js";
+import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/shared/outputs.js";
 import { isCovered } from "../src/shared/policy.js";
 import { newStore } from "./helpers/store.js";
 

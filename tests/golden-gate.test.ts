@@ -205,7 +205,7 @@ describe("golden compare", () => {
 
   it("selects prompts from the changed paths", () => {
     expect(affectedPrompts(["prompts/review.md"], ["review.md"])).toEqual(["review.md"]);
-    expect(affectedPrompts(["src/core/outputs.ts"], ["review.md"])).toEqual(["review.md"]);
+    expect(affectedPrompts(["src/shared/outputs.ts"], ["review.md"])).toEqual(["review.md"]);
     expect(affectedPrompts(["src/impl/runner/tool-bridge.ts"], ["review.md"])).toEqual(["review.md"]);
     expect(affectedPrompts(["docs/x.md", "prompts/triage.md"], ["review.md"])).toEqual([]);
     expect(affectedPrompts(null, ["review.md"])).toEqual(["review.md"]);

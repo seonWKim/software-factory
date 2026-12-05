@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SIZE_CAP_APPROVED } from "../src/core/size-cap.js";
-import type { SplitLimits } from "../src/core/split.js";
+import type { SplitLimits } from "../src/shared/split-rule.js";
 import type { StateChange } from "../src/shared/types.js";
 import { PROJECT, config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
