@@ -126,7 +126,7 @@ type SkillTrigger = "drop" | "stall";
 type DraftReason = "failed_call" | "withheld" | "failed_replay" | "no_baseline" | "no_gain" | "token_budget" | "untrusted";
 
 /** What one improve run did per seeded skill below its target. */
-export interface SkillImproveResult {
+interface SkillImproveResult {
   skill_ref: string;
   trigger: SkillTrigger;
   /** The draft stored, or why none was taken. */

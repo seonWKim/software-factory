@@ -174,7 +174,7 @@ export async function ensureTopicTables(db: MigrationDb, topics: readonly TopicD
 }
 
 /** The DDL of a component's outbox and inbox (one shape for every component). */
-export function componentTablesSql(component: string): string[] {
+function componentTablesSql(component: string): string[] {
   if (!/^[a-z]+$/.test(component)) throw new Error(`component name "${component}" must be lowercase letters`);
   const outbox = `${component}_outbox`;
   const inbox = `${component}_inbox`;

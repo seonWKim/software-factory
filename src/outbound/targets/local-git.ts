@@ -8,7 +8,7 @@
 import type { ActionRow } from "../intents.js";
 import type { TargetDeps } from "./target.js";
 
-export interface GitMergeSpec {
+interface GitMergeSpec {
   readonly base_ref: string;
   readonly branch: string;
   readonly message: string;
@@ -23,12 +23,12 @@ export interface GitMergeSpec {
  * nothing). `moved`: the base or the branch is not where the check left it, or they no longer merge cleanly;
  * nothing moved and the entry is checked again. `refused`: why nothing moved (no such branch, no merge here).
  */
-export type GitMergeResult =
+type GitMergeResult =
   | { readonly merged: true; readonly sha: string; readonly already: boolean; readonly not_updated: readonly string[] }
   | { readonly merged: false; readonly moved: true }
   | { readonly merged: false; readonly refused: string };
 
-export interface GitBasePushSpec {
+interface GitBasePushSpec {
   readonly base_ref: string;
   /** The merge the push is for: a remote base that already contains it needs no push. */
   readonly merge_sha: string;
@@ -40,7 +40,7 @@ export interface GitBasePushSpec {
  * `pushed`: the remote base is at `sha` (it contains the merge). `conflicts`: it moved and does not merge cleanly;
  * `remote`, its commit, keys the reconcile item (absent on a conflict stored before the reconcile).
  */
-export type GitBasePushResult = { readonly pushed: string } | { readonly conflicts: readonly string[]; readonly remote?: string };
+type GitBasePushResult = { readonly pushed: string } | { readonly conflicts: readonly string[]; readonly remote?: string };
 
 interface GitAppendSpec {
   readonly base_ref: string;

@@ -29,7 +29,7 @@ export interface SkillEvalAuthoringStore {
 export type Authored<T> = { value: T } | { refused: string };
 
 /** A case's fields as given; a field left out keeps its value on an edit. */
-export interface CaseFields { input?: unknown; expected?: unknown }
+interface CaseFields { input?: unknown; expected?: unknown }
 
 /** The suite of `skill` (its first, by creation: the one `eval run` runs). */
 async function suiteOf(store: Pick<SkillEvalAuthoringStore, "listSkillEvalSuites">, skill: string): Promise<AuthoredSuite | null> {

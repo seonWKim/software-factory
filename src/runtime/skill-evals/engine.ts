@@ -29,7 +29,7 @@ export type RunStatus = "passed" | "failed" | "errored";
 export type CheckAnswer = YesNoAnswer;
 
 /** The SkillEvalStore calls the engine makes. */
-export interface SkillEvalEngineStore {
+interface SkillEvalEngineStore {
   startSkillEvalRun(r: { id: string; suite_id: string; created_by: string; skill_version?: string | null }): Promise<{ status: string }>;
   listSkillEvalCases(suite_id: string): Promise<readonly EngineCase[]>;
   listSkillEvalReplays(run_id: string): Promise<readonly { case_id: string; verdict: string; replay?: number | null }[]>;
@@ -99,7 +99,7 @@ export interface SkillEvalEngineDeps {
   scan(text: string): Promise<readonly string[]>;
 }
 
-export interface SkillEvalRunInput {
+interface SkillEvalRunInput {
   id: string;
   suite_id: string;
   /** A user or agent ID, never a display name. */
@@ -113,7 +113,7 @@ export interface SkillEvalRunInput {
   replays?: number;
 }
 
-export interface SkillEvalOutcome {
+interface SkillEvalOutcome {
   run_id: string;
   /** Null when the run had already finished before this call: nothing was replayed. */
   status: RunStatus | null;
