@@ -459,7 +459,7 @@ export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_
   if (!isStrs(done_criteria) || done_criteria.length === 0) return { ok: false, error: "done_criteria" };
   const checks = parseDoneChecks(v.done_checks, done_criteria, limits?.check_commands);
   if (!checks.ok) return checks;
-  // Bare tool-call markup (issue #446) is refused, never repaired: the run is retried like any invalid output.
+  // Bare tool-call markup (issue #446) is refused; the triage run first moves a leaked parameter back (recoverLeakedFields).
   const markup = markupError({
     in_short, problem, desired_output, tier_reason, ...(lists ? { in_scope: scoped.in_scope, out_of_scope: scoped.out_of_scope } : { scope: scoped.scope }),
     done_criteria, applied_defaults, goal_done_when: isStrs(v.goal_done_when) ? v.goal_done_when : undefined, done_checks: (checks.value ?? []).flatMap((c) => ("reason" in c ? [c.reason] : [])),
