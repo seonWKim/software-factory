@@ -1,8 +1,8 @@
+// `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
+// temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import pluginsCommand from "../src/cli/handlers/plugins/plugins.command.js";
-import { Plugins } from "../src/plugin-set.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
@@ -16,10 +16,12 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config as fakeConfig, prompts as fakePrompts, silent, waitFor } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
-// `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
-// temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
-import { ME, SENTINEL, temp, write, home, run, rows } from "./helpers/import-plugins-home.js";
+import { ME, SENTINEL, temp } from "./helpers/import-plugins-home.js";
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 // Phase 3 (design 11-plugin-import): the tools of an approved imported MCP server, listed by a worker from a request
 // row the Plugins read writes. A fake stdio MCP server records its env and every method it was sent.
@@ -260,8 +262,4 @@ describe("plugins import: tools of an approved imported MCP server", () => {
     await running;
     expect(list).toHaveBeenCalled();
   });
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
 });

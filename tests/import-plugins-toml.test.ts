@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import pluginsCommand from "../src/cli/handlers/plugins/plugins.command.js";
-import { parseToml } from "../src/import/toml.js";
 // `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
 // temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseToml } from "../src/import/toml.js";
 import { SENTINEL } from "./helpers/import-plugins-home.js";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("plugins import: the TOML reader", () => {
   it("reads tables, dotted keys, inline tables, arrays, strings and numbers", () => {
@@ -21,7 +25,4 @@ describe("plugins import: the TOML reader", () => {
     }
     expect(() => parseToml(`a = 1\na = 2\n`)).toThrow(/line 2/);
   });
-});afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
 });

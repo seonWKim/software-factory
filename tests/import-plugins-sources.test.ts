@@ -1,8 +1,9 @@
+// `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
+// temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import pluginsCommand from "../src/cli/handlers/plugins/plugins.command.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { SkillRefsStore } from "../src/import/import-plugins.js";
 import { readSkillRefs } from "../src/runtime/capabilities/capabilities.js";
@@ -12,10 +13,12 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { descriptionHash } from "../src/packs/pack-entries.store.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
-// `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
-// temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
 import { ME, SENTINEL, SKILL_TEXT, REAL, temp, write, CLAUDE_JSON, home, codeRoot, run, rows } from "./helpers/import-plugins-home.js";
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 // Every source Claude Code uses (design 11-plugin-import, pointers only): enabled plugins, user commands, the managed
 // repo's project files, Claude Desktop and `--from <path>`, each under its own source label.
@@ -228,7 +231,4 @@ describe("plugins import: commands are never listed as skills", () => {
     const read = await readSkillRefs([{ ...skill, sha256: sha(skill.path) }, { ...command, sha256: sha(command.path) }]);
     expect(read.map((r) => r.name)).toEqual(["real"]);
   });
-});afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
 });

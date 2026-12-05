@@ -1,8 +1,9 @@
+// `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
+// temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import pluginsCommand from "../src/cli/handlers/plugins/plugins.command.js";
 import { loadConfig } from "../src/load-config.js";
 import { cliUserConfig } from "../src/shared/cli-user-config.js";
 import { cliIdentity } from "../src/shared/cli-identity.js";
@@ -10,9 +11,12 @@ import { cliEnvironment } from "../src/cli/support.js";
 import { scanUserConfigs } from "../src/import/scan.js";
 import { serverDescriptor } from "../src/import/mcp-servers.js";
 import { descriptionHash } from "../src/packs/pack-entries.store.js";
-// `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
-// temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
 import { SENTINEL, SKILL_TEXT, temp, CLAUDE_JSON, home, codeRoot, run, rows, filesUnder } from "./helpers/import-plugins-home.js";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("plugins import: dry run", () => {
   it("lists each skill and MCP server with its kind, name and source, and writes nothing", async () => {
@@ -218,7 +222,4 @@ describe("plugins import: missing and malformed configs", () => {
       expect(entries.length + skills.length).toBeGreaterThan(0);
     }
   });
-});afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
 });
