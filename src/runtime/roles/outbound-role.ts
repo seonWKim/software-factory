@@ -10,7 +10,7 @@ import { BUS_PERIODS, SqlBus, scheduleComponent, type EventBus, type Inbox, type
 import { CONTROLLER } from "../../controller/index.js";
 import type { ControllerDeps } from "../../core/controller-deps.js";
 import type { SyncFences } from "../../core/lease.js";
-import { errorText } from "../../core/log.js";
+import { errorText } from "../../shared/log.js";
 import type { LiveSettings } from "../../core/settings.js";
 import { INBOUND } from "../../inbound/index.js";
 import {
