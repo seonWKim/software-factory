@@ -4,7 +4,7 @@
 
 import type { CommandRunner } from "../interfaces/updater.js";
 import { baseEnv } from "../impl/process/run-process.js";
-import { PID_FILE } from "../impl/updater/git-worktree.js";
+import { PID_FILE } from "../impl/updater/version-folders.js";
 
 function git(run: CommandRunner, cwd: string, args: readonly string[]) {
   return run(["git", ...args], { cwd, env: baseEnv() });

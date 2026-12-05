@@ -169,4 +169,18 @@ describe("Health page: Efficiency tab", () => {
     expect(daily.textContent).toMatch(/Sep 28: 0 finished/);
     expect(hourly.textContent).toMatch(/\d{1,2}\s?(AM|PM): 0 finished/i);
   });
+
+  it("each chart bar <li> is a positioned box, so its sr-only label stays inside the chart (issue #960)", async () => {
+    const card = await show();
+    const charts = [...card.querySelectorAll("[data-chart]")];
+    expect(charts.length).toBeGreaterThan(0);
+    for (const chart of charts) {
+      const bars = [...chart.querySelectorAll("ol > li")];
+      expect(bars.length).toBeGreaterThan(0);
+      for (const li of bars) {
+        expect(li.classList.contains("relative")).toBe(true);
+        expect(li.querySelector(".sr-only")).not.toBeNull();
+      }
+    }
+  });
 });
