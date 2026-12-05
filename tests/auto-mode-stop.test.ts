@@ -55,7 +55,8 @@ describe("auto mode: stop conditions", { timeout: 60_000 }, () => {
     expect(red.map((a) => a.pattern_key)).toEqual([`red_main:${tip}`]);
     // The alert's detail keeps the sentence, the failing tests by name and the output tail (no new column).
     expect(JSON.parse(red[0]!.detail!)).toEqual({
-      text: `\`${command.join(" ")}\` exited 1 on the new tip of \`main\``,
+      // The batch's untested merges are named: the culprit is among them (design 03-risk, batched full suite).
+      text: `\`${command.join(" ")}\` exited 1 on the tip of \`main\`; the untested merges in this batch (the culprit is among them, oldest first): \`${tip.slice(0, 12)}\` (${first})`,
       failing_tests: ["tests/layout.test.ts > fits"],
       output_tail: "FAIL  tests/layout.test.ts > fits\nlayout broken\n",
     });

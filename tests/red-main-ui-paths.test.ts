@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
@@ -59,7 +59,9 @@ async function redMain(repo: string, root: string, wrap: (s: NoOpSandbox) => San
     ...config,
     project: localProject({ owner: "o", name: "r" }),
     local_only: true,
-    repo: { ...config.repo, path: repo, install_command: step("install"), test_command: step("checks"), ui_check: { command: step("ui"), paths: ["web/", "src/ui/"] } },
+    repo: {
+      ...config.repo, path: repo, install_command: step("install"), test_command: step("checks"), ui_check: { command: step("ui"), paths: ["web/", "src/ui/"] }, full_suite_every_merges: 1,
+    },
   };
   const clock = new FakeClock();
   const { store } = await newStore(clock);
@@ -69,8 +71,10 @@ async function redMain(repo: string, root: string, wrap: (s: NoOpSandbox) => San
     sandbox, repeated_failure_rule: false, settings: new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: store }),
     check_env: { PATH: process.env.PATH ?? "" }, links: new LocalForge(cfg.branch_prefix, null),
   });
-  // A passing round reads only the item's project (the green base it stores).
-  await (await controller.unit("local-merge")).redMainCheck({ id: "wi_1", project: cfg.project.key } as never);
+  // One merge noted makes the batch due (full_suite_every_merges 1); the poll step runs the checks on the tip.
+  const lm = await controller.unit("local-merge");
+  await lm.noteMerge({ id: "wi_1" as never, project: cfg.project.key }, "a".repeat(40));
+  await lm.fullSuiteStep();
   return readFileSync(log, "utf8").split("\n").filter((l) => l !== "");
 }
 

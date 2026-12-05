@@ -6,7 +6,7 @@
 // The request guards (Host, Origin, Content-Type, CSRF token) run in server.ts before writeStanding is reached; then
 // the owner check, the pause route's own (`approve_spec` on the configured project). Only then is the store written.
 
-import { SPEC_GATE, STANDING_APPROVED, STANDING_TIER, findRule, parseRuleId, ruleId, standingActor, waitingForRule } from "../core/standing.js";
+import { STANDING_TIER, findRule, parseRuleId, waitingForRule } from "../core/standing.js"; import { SPEC_GATE, STANDING_APPROVED, ruleId, standingActor } from "../shared/standing-rules.js";
 import type { StandingProposal, StandingRule, UserId } from "../shared/types.js";
 import { ownerAnswersFor } from "../shared/command-notes.js";
 import type { ApiResult } from "./api.js";

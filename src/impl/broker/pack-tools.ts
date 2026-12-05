@@ -10,7 +10,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PACK_GRANT, type ToolGrants } from "../../core/config.js";
+import { PACK_GRANT } from "../../core/config.js"; import { type ToolGrants } from "../../shared/config-types.js";
 import { type Secret, type SecretName, secretName } from "../../shared/secret-store.js";
 import type { ToolBroker, ToolResult } from "../../shared/tool-broker.js";
 import { PACK_TOOL_MODULE, descriptionHash, moduleHash } from "../../packs/pack-entries.store.js";

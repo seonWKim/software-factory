@@ -1,6 +1,6 @@
 // Fakes of the worker's ports (RFC 0023 R4): auth, sandbox, agent runner, shared storage, network probe, session files.
 import type { UserId, WorkItemId } from "../../../src/shared/types.js";
-import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../../../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../../../src/shared/agent-runner.js";
 import type { AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../../../src/shared/auth-provider.js";
 import type { ExecOptions, ExecResult, Sandbox, SandboxHandle, SandboxSpec } from "../../../src/shared/sandbox.js";
 import type { NetworkProbe, NetworkProbeResult } from "../../../src/interfaces/network-probe.js";

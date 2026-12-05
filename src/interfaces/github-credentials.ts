@@ -1,4 +1,4 @@
-import type { GitHubBudgetStatus } from "../core/controller-deps.js";
+import type { GitHubBudgetStatus } from "../shared/forge-budget.js";
 import type { FactoryStore } from "./factory-store.js";
 import type { Secret } from "../shared/secret-store.js";
 

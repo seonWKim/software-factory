@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RESTART_WINDOW_MS, detectAlarms } from "../src/core/alarms.js";
-import { ALARM_DEFAULTS, type FactoryConfig } from "../src/core/config.js";
+import { ALARM_DEFAULTS } from "../src/core/config.js"; import { type FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

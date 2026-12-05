@@ -10,8 +10,10 @@
 // A failing UI check runs once more on the base alone, in a fresh checkout at the checked base: when the base fails
 // it too, the result is `base_red` (red main, design 03-risk), not this change's failing checks. A UI check's
 // failure always keeps an output tail: with no output, its reason (a command that could not run, its exit).
-// A failing test file the item's selection before push skipped in enforce mode is a test selection miss (design §4):
-// the red result names it (`selection_miss`) and the project's selection goes back to shadow mode.
+// With `repo.test_selection` (design 04-pre-push-gates, test tiers), the test command runs on the test files the
+// merged result's diff from the base reaches, plus the always-run list; a change to a global file runs it whole. Every
+// other check (typecheck) runs whole. The result records the selection (`test_selection`). The full suite runs on
+// main after merges, in batches (design 03-risk).
 // With `repo.check_tz` (design §4), every command here (install, checks, UI check, base UI rerun) runs with TZ set to
 // that zone, so a test that passes only in the machine's zone fails before merge; absent, no TZ is set.
 // Install and checks run on the project's Node major (.nvmrc, else package.json engines; node-version.ts); a project
@@ -38,8 +40,10 @@ export interface MergeCheckTools {
   ranEntry(r: Failed): GateEntry;
   /** A command as it is shown: its argv, then `(in <dir>/)` for a folder entry. */
   commandText(cmd: GateEntry): string;
-  /** Test selection's revert (design §4): failing files the item's enforced selection left out switch it back to shadow. */
-  mergeMiss(d: Worker["d"], item: RunCall["item"], failing: readonly string[], run_id: RunCall["run"]["id"]): Promise<{ selection_miss?: string[] }>;
+  /** The check list with the test command narrowed to the tests the diff `baseSha...HEAD` reaches (design 04-pre-push-gates). */
+  selectedChecks(
+    repo: Worker["cfg"]["repo"], commands: readonly GateEntry[], git: (args: string[]) => Promise<string>, baseSha: string, log: (line: string) => void,
+  ): Promise<{ commands: GateEntry[]; selection: { full: boolean; files?: string[]; reason: string } | null }>;
 }
 
 type CheckRound = Awaited<ReturnType<Worker["runCheckList"]>>;
@@ -104,17 +108,19 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     };
     const install = await w.checkTools.installStep(w.cfg.repo, runOn, (go) => cachedInstall(w, handle, go));
     if (install?.failed) return red(install.failed);
-    const list = await checkList(w, runOn);
-    // The list stays whole in every selection mode; a failing file the item's enforced selection skipped is a miss.
-    if (list.failed) return { ...(await red(list.failed)), ...(await w.checkTools.mergeMiss(w.d, item, w.checkTools.failingTestFiles(list.failed.tail), run.id)) };
+    // The test selection on the merged result: HEAD is merged_sha, so the diff is base_sha...merged_sha.
+    const sel = await w.checkTools.selectedChecks(w.cfg.repo, w.checkTools.checkCommands(w.cfg.repo), (args) => w.git(handle, args), base_sha, (line) => w.d.log.info(line, { run_id: run.id }));
+    const test_selection = sel.selection ? { test_selection: { full: sel.selection.full, files: sel.selection.full ? [] : (sel.selection.files ?? []), reason: sel.selection.reason } } : {};
+    const list = await checkList(w, sel.commands, runOn);
+    if (list.failed) return { ...(await red(list.failed)), ...test_selection };
     const uiFailed = uiCheck ? (await runOn(uiCheck)).failed : null;
     if (uiFailed) {
       const onBase = await baseUiCheck(w, c, base_ref, base_sha, uiCheck!, node);
       if (onBase) return { result: "red", why: "base_red", ...(await failure(w, onBase, true)), base_sha, node: nodeUsed, jdk: jdkUsed };
-      return red(uiFailed, true);
+      return { ...(await red(uiFailed, true)), ...test_selection };
     }
     const flaky = list.flaky.length > 0 ? { flaky_tests: list.flaky } : {};
-    return { result: "green", base_sha, merged_sha, heads, node: nodeUsed, jdk: jdkUsed, ...flaky };
+    return { result: "green", base_sha, merged_sha, heads, node: nodeUsed, jdk: jdkUsed, ...flaky, ...test_selection };
   } finally {
     await w.d.sandbox.destroy(handle);
   }
@@ -140,14 +146,14 @@ async function baseUiCheck(w: Worker, { run, item, signal }: RunCall, base_ref: 
 }
 
 /**
- * The check list (`repo.check_commands`, else the test command), with one rerun of a failing command on the vitest
+ * The check list (`repo.check_commands`, else the test command; the test command narrowed by the selection), with one rerun of a failing command on the vitest
  * test files its output names, else on the classes of the Gradle tests it names (`--tests <class>`, withTestFiles): a
  * passing rerun counts those tests as flaky (`file > name`, `class > method`) and the list goes on after that
  * command; a failing rerun, one that cannot start, or a failure naming no test returns the first failure.
  */
-async function checkList(w: Worker, runOn: (commands: readonly GateEntry[]) => Promise<CheckRound>): Promise<{ failed: Failed | null; flaky: string[] }> {
+async function checkList(w: Worker, commands: readonly GateEntry[], runOn: (commands: readonly GateEntry[]) => Promise<CheckRound>): Promise<{ failed: Failed | null; flaky: string[] }> {
   const tools: MergeCheckTools = w.checkTools;
-  let rest = tools.checkCommands(w.cfg.repo);
+  let rest = [...commands];
   const flaky: string[] = [];
   while (rest.length > 0) {
     const r = await runOn(rest);

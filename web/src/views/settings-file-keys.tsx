@@ -20,7 +20,7 @@ import { MergeButton } from "./merge-button.js";
 import { SettingsRow } from "./settings-row.js";
 import { withNodes } from "./standing.js";
 import { Disclosure } from "../components/ui/disclosure.js";
-import { Card, CardSection } from "../components/ui/card.js";
+import { CardSection } from "../components/ui/card.js";
 import { useUrlParam } from "../lib/url-param.js";
 
 /** `settings?tab=advanced&use=<kind>:<name>` (the Plugins page's Models menu): opens that plugin kind's confirm with the name picked. */
@@ -474,25 +474,28 @@ export function FileKeysSection({ view }: { view: SettingsView }) {
     const name = wanted?.startsWith(`${p.kind}:`) ? wanted.slice(p.kind.length + 1) : undefined;
     return name !== undefined && p.names.includes(name) && pluginSpec(p, plugins).kind === "choice" ? name : undefined;
   };
+  // Two sub-sections of "Where settings live" (design 09-dashboard-settings, 2026-12-05); `data-file-keys` finds them.
   return (
-    <Card title={t("settings.file.title")} count={fk.editable.length}>
-      <p className={SETTINGS_INTRO}>{t("settings.file.intro")}</p>
-      <Table label={t("settings.file.title")} head={head()}>
-        {fk.editable.flatMap(({ key }) => {
-          if (key === "plugins") {
-            return fk.plugins.map((p) => (
-              <FileKey key={`plugins.${p.kind}`} {...common} name="plugins" member={p.kind} label={keyLabel(`plugin.${p.kind}`)} help={t("settings.file.pluginHelp")} spec={pluginSpec(p, plugins)} value={plugins} danger={p.guard} guard={p.guard} preset={presetFor(p)} />
-            ));
-          }
-          const spec = specOf(key);
-          if (!spec) return [];
-          return [<FileKey key={key} {...common} name={key} label={keyLabel(key)} help={keyHelp(key, "")} spec={spec} value={file(key)} danger={DANGER_KEYS.has(key)} />];
-        })}
-      </Table>
-      <CardSection title={t("settings.file.readOnlyTitle")}>
+    <div data-file-keys className="mt-6 first:mt-0">
+      <CardSection title={t("settings.file.title")} count={fk.editable.length}>
+        <p className={SETTINGS_INTRO}>{t("settings.file.intro")}</p>
+        <Table label={t("settings.file.title")} head={head()}>
+          {fk.editable.flatMap(({ key }) => {
+            if (key === "plugins") {
+              return fk.plugins.map((p) => (
+                <FileKey key={`plugins.${p.kind}`} {...common} name="plugins" member={p.kind} label={keyLabel(`plugin.${p.kind}`)} help={t("settings.file.pluginHelp")} spec={pluginSpec(p, plugins)} value={plugins} danger={p.guard} guard={p.guard} preset={presetFor(p)} />
+              ));
+            }
+            const spec = specOf(key);
+            if (!spec) return [];
+            return [<FileKey key={key} {...common} name={key} label={keyLabel(key)} help={keyHelp(key, "")} spec={spec} value={file(key)} danger={DANGER_KEYS.has(key)} />];
+          })}
+        </Table>
+      </CardSection>
+      <CardSection title={t("settings.file.readOnlyTitle")} count={fk.read_only.length}>
         <ReadOnlyKeys keys={fk.read_only} />
       </CardSection>
-    </Card>
+    </div>
   );
 }
 

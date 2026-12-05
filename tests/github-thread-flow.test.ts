@@ -14,7 +14,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubError } from "../src/impl/github/github-client.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import { parseComment } from "../src/core/commands.js";
+import { parseComment } from "../src/shared/commands.js";
 import type { AuthProvider } from "../src/shared/auth-provider.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

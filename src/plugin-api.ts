@@ -8,8 +8,8 @@
 import type { Loaded } from "./load-config.js";
 import type { Logger } from "./core/log.js";
 import type { ActivitySource } from "./activity/activity-source.js";
-import type { AgentRunner } from "./interfaces/agent-runner.js";
-import type { AutomationChat, StepBrowser } from "./interfaces/step-browser.js";
+import type { AgentRunner } from "./shared/agent-runner.js";
+import type { AutomationChat, StepBrowser } from "./shared/step-browser.js";
 import type { CalendarSource } from "./interfaces/calendar-source.js";
 import type { Computer } from "./interfaces/computer.js";
 import type { Capability, CapabilitySearch } from "./interfaces/capability-search.js";

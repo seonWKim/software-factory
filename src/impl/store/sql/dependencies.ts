@@ -3,7 +3,7 @@
 // rule reads stay in the class; a hold's approval runs the class's transition (store-steps.ts) in the same transaction.
 
 import type { ClaimDecision, DependencyEdge, DependencyState, Timestamp, WorkItemId } from "../../../shared/types.js";
-import type { DependencyLink } from "../../../core/coordination.js";
+import type { DependencyLink } from "../../../shared/stores/coordination.js";
 import type { ApproveClaimHoldInput, ApproveClaimHoldResult } from "../../../interfaces/factory-store.js";
 import type { SqlDriver, SqlValue } from "../../../state/index.js";
 import { RELEASED } from "./claim-coordination.js";

@@ -8,7 +8,8 @@ import { buildAction } from "../src/controller/units/schedule/plugins/build/buil
 import { FEEDBACK_MAX_TASKS, feedbackActionWith } from "../src/controller/units/schedule/plugins/feedback/feedback-action.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
 import { BROWSE_TOOL, type GrantBrokerDeps, SCHEDULE_SHELL_COMMAND, SQLITE_TOOL, feedbackGrantHandOut } from "../src/core/schedule-grants.js";
-import { type AddScheduleInput, type ScheduleActionSpec, addSchedule } from "../src/core/schedule.js";
+import { type AddScheduleInput, addSchedule } from "../src/core/schedule.js";
+import { type ScheduleActionSpec } from "../src/shared/stores/schedule.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -16,8 +17,8 @@ import { buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { RoutedScheduleAction, readOnlyCheckout } from "../src/impl/schedule-action/routed-action.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import { READ_TOOLS } from "../src/worker/index.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
+import { GRANT_TOOLS, READ_TOOLS } from "../src/worker/index.js";
 import { silent } from "./helpers/fakes/config.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
 
@@ -47,7 +48,7 @@ async function setup(action: ScheduleActionSpec, answer: (spec: AgentRunSpec) =>
 
 /** Grant deps with no disk: every path exists, folders made are recorded, no command runs. */
 function fakeGrantDeps(made: string[] = []): GrantBrokerDeps {
-  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "" };
+  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "", tools: GRANT_TOOLS };
 }
 
 /** A task the feedback agent reports: with evidence unless `evidence` is false. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCommandPaths } from "../src/core/commands.js";
+import { parseCommandPaths } from "../src/shared/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import type { AuthProvider } from "../src/shared/auth-provider.js";

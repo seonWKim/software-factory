@@ -192,3 +192,6 @@ export interface ChildRestart {
 export const RESTART_HISTORY = 10;
 
 export const SUPERVISOR_STATUS_FILE = "supervisor.json";
+
+/** Added to run_timeout_ms before a draining child is hard-stopped. */
+export const DRAIN_MARGIN_MS = 60_000;

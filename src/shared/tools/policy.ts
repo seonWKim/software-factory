@@ -27,6 +27,12 @@ export function toolchainEnvKeyRefusal(key: string): string | null {
 /** PATH for the tools' own helper commands, and for Bash when env_allowlist sets none. */
 export const DEFAULT_PATH = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
+/**
+ * The one `.env.*` name file tools may open: it lists secret names and must hold no values (architecture §5;
+ * the push path checks that). Exact name only: `.env.example.local` or `.env.EXAMPLE` stay denied.
+ */
+export const ENV_EXAMPLE = ".env.example";
+
 export interface GuardPolicyInput {
   /** The sandbox workdir (absolute). */
   workdir: string;

@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COMMAND_TABLE } from "../src/core/command-table.js";
+import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import { App } from "../web/src/App.js";
 import { t } from "../web/src/i18n/index.js";
 

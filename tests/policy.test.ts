@@ -6,8 +6,8 @@ import {
 import { harnessCredential } from "../src/impl/runner/claude-code-runner.js";
 import { thrownFailure } from "../src/worker/support.js";
 import { MemorySecretStore } from "./helpers/fakes/secrets.js";
-import { parseTriage } from "../src/core/outputs.js";
-import { PROVIDER_SETUP } from "../src/interfaces/agent-runner.js";
+import { parseTriage } from "../src/shared/outputs.js";
+import { PROVIDER_SETUP } from "../src/shared/agent-runner.js";
 import type { WorkItemId } from "../src/shared/types.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 
@@ -88,21 +88,21 @@ describe("policy", () => {
   });
 
   it("accepts files_to_change that allowed_paths covers exactly or by a directory prefix", () => {
-    const spec = { ...triageSpec, allowed_paths: ["src/core/outputs.ts", "tests/"] };
-    expect(parseTriage({ ...spec, files_to_change: ["src/core/outputs.ts", "tests/"] }).ok).toBe(true);
+    const spec = { ...triageSpec, allowed_paths: ["src/shared/outputs.ts", "tests/"] };
+    expect(parseTriage({ ...spec, files_to_change: ["src/shared/outputs.ts", "tests/"] }).ok).toBe(true);
     expect(parseTriage({ ...spec, files_to_change: ["tests/policy.test.ts"] }).ok).toBe(true);
   });
 
   it("rejects files_to_change that allowed_paths does not cover, naming each path", () => {
-    const spec = { ...triageSpec, allowed_paths: ["src/core/outputs.ts", "tests/"] };
-    const r = parseTriage({ ...spec, files_to_change: ["src/core/outputs.ts", "docs/design.md", "src/core/controller.ts"] });
+    const spec = { ...triageSpec, allowed_paths: ["src/shared/outputs.ts", "tests/"] };
+    const r = parseTriage({ ...spec, files_to_change: ["src/shared/outputs.ts", "docs/design.md", "src/core/controller.ts"] });
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error).toContain("docs/design.md");
     expect(r.error).toContain("src/core/controller.ts");
-    expect(r.error).not.toContain("src/core/outputs.ts");
+    expect(r.error).not.toContain("src/shared/outputs.ts");
     // A prefix without a trailing slash covers only itself.
-    const noSlash = parseTriage({ ...triageSpec, allowed_paths: ["src/core"], files_to_change: ["src/core/outputs.ts"] });
+    const noSlash = parseTriage({ ...triageSpec, allowed_paths: ["src/core"], files_to_change: ["src/shared/outputs.ts"] });
     expect(noSlash.ok).toBe(false);
     // Plain string prefix of a sibling directory does not count.
     const sibling = parseTriage({ ...triageSpec, allowed_paths: ["tests/"], files_to_change: ["tests2/x.ts"] });

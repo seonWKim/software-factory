@@ -10,7 +10,7 @@
 import type { ChatTool } from "./chat-agent-tools.js";
 import { type ExtraDenyContext, extraDenyPaths } from "./extra-deny-paths.js";
 import { isRecord } from "../shared/is-record.js";
-import { isUnder, normalize, relativeTo } from "../shared/tools/paths.js";
+import { isUnder, normalize, relativeTo } from "../shared/tools/paths.js"; import { type ContextEntry } from "../shared/config-types.js";
 
 export const CONTEXTS_KEY = "contexts";
 /** The most hits context_search answers. */
@@ -23,9 +23,6 @@ export const CONTEXT_SEARCH_MAX_FILES = 2_000;
 const LINE_MAX = 200;
 /** Folders context_search never enters, beside every hidden one. */
 const SKIPPED = new Set(["node_modules"]);
-
-/** A checked context: its name, its real path (symlinks resolved) and whether the config turns it on. */
-export interface ContextEntry { name: string; path: string; enabled: boolean }
 
 /** The file reads the tools make (compose.ts binds node fs; tests pass a fake). Nothing here writes. */
 export interface ContextReader {

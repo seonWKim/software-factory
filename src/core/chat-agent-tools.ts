@@ -28,7 +28,7 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../shared/tool-broker.js";
 import type { RunId, UserId, WorkItemId } from "../shared/types.js";
 import { CHAT_ADD_TASK, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
-import { COMMAND_TABLE, type TableCommand } from "./command-table.js";
+import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
 import { isRecord } from "../shared/is-record.js";

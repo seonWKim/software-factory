@@ -3,7 +3,7 @@ import type { WorkerId } from "../src/shared/types.js";
 import type { ForgeEvent } from "../src/shared/forge.js";
 import { SKIP_LABEL } from "../src/shared/policy.js";
 import { projectLabelCursor } from "../src/shared/project.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { alice, issueRef, mallory, recordingLog, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY } from "./helpers/store.js";
 import { bob, factory, prOpen, prRef } from "./helpers/classifier.js";

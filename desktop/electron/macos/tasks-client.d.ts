@@ -1,4 +1,4 @@
-import type { TaskFields } from "../../../src/core/tasks.js";
+import type { TaskFields } from "../../../src/shared/stores/tasks.js";
 export type PostFetch = (
   url: string,
   init?: { method: string; headers: Record<string, string>; body: string },

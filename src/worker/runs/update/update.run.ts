@@ -1,5 +1,5 @@
 import { prNumber } from "../../../shared/change-ref.js";
-import { checkedLines, commandText } from "../../../core/checks.js";
+import { checkedLines, commandText } from "../../../shared/checks.js";
 import { AUTO_RESOLVE_LIMIT, branchFor } from "../../../shared/policy.js";
 import { mergeAppendedConflicts } from "../../mechanical.js";
 import { NO_HOOKS, RunFailure, gitIdentity } from "../../support.js";

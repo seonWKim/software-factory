@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import { parseTriage } from "../src/core/outputs.js";
-import { quotedStrings } from "../src/core/triage-pins.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import { parseTriage } from "../src/shared/outputs.js";
+import { quotedStrings } from "../src/worker/triage-pins.js";
 import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";
@@ -55,7 +55,7 @@ const WI_1EBDCEDE_BASE: Record<string, string> = {
   ].join("\n"),
   "src/api/capabilities/items.ts": "export const ITEMS = [];\n",
   "src/ui/tasks-api.ts": 'export function taskRoutes() { return "tasks"; }\n',
-  "src/core/command-table.ts": 'export const COMMAND_TABLE = [{ name: "task create" }];\n',
+  "src/shared/command-table.ts": 'export const COMMAND_TABLE = [{ name: "task create" }];\n',
   "tests/api-feature-map.test.ts": [
     'import { buildRegistry, declare } from "../src/api/registry.js";',
     'import { UNREGISTERED } from "../src/api/unregistered.js";',
@@ -65,7 +65,7 @@ const WI_1EBDCEDE_BASE: Record<string, string> = {
     "",
   ].join("\n"),
   "tests/command-table-registry.test.ts": [
-    'import { COMMAND_TABLE, SENTENCE_FORM } from "../src/core/command-table.js";',
+    'import { COMMAND_TABLE, SENTENCE_FORM } from "../src/shared/command-table.js";',
     'import { REGISTRY } from "../src/api/index.js";',
     "const NO_CAPABILITY: readonly string[] = [",
     '  "task create", "task done", "task reopen", "task edit", "task delete", "task sub", "task build", "task list", "task project",',

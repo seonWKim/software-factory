@@ -3,7 +3,7 @@
 // these methods add no line to sql-factory-store.ts's budget.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import type { GoldenEvidence, Proposal, ProposalState, ProposalStore, ProposalVerdict } from "../../../core/proposals.js";
+import type { GoldenEvidence, Proposal, ProposalState, ProposalStore, ProposalVerdict } from "../../../shared/stores/proposals.js";
 import type { SourceRef, Timestamp, UserId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlValue } from "../../../state/index.js";
 import { SqlGoldenStore } from "./golden-fingerprints.js";

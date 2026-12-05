@@ -78,12 +78,15 @@ force.
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
   `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log (`component-imports-legacy`), 2026-12-05: `core/types` 299 → 267; `is-record`, `change-ref`,
-    `output-summary`, `pr-body`, `model-choice`, `mechanical` 267 → 243; contracts `sandbox`, `tool-broker`,
-    `egress-scanner`, `keep-awake`, `llm-provider`, `secret-store` 243 → 227; `budget`, `config-text`,
-    `migration-stamps`, `updater` 227 → 223; `policy` (forge marker kept in `core/forge-rate-limit.ts`) 223 → 204; `resolve` 204 → 200; `WorkStatus` and the verdict types split out, contracts `auth-provider`, `forge`,
-    `source-adapter` and `core/project` 200 → 181. The pure tool parts (`paths`, `policy`, `types`, `glob`) → `shared/tools/`, no
-    count change; the tool bodies go to `src/worker/tools/` once `core/schedule-grants.ts` stops building tools.
+  - Log (`component-imports-legacy`), 2026-12-05: 299 → 125 by moving what components import from legacy files:
+    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
+    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
+    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
+    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
+    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
+    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
+    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
@@ -194,7 +197,7 @@ force.
   the commit the last entry ahead landed as, which that landing writes on every entry checked with it ahead) and the
   branch is still at the head its check merged. So the tree that lands is the tree that was checked and no check
   runs again; a moved base or a commit on the branch meanwhile sends the entry and every entry checked with it ahead
-  back to be checked. Red main runs after the landing, once the queue is given back.
+  back to be checked. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
   - The landing as an outbound delivery (decision changed 2026-11-09, RFC 0015 M7/M8). `LocalMergeUnit.requestMerge`
     writes one `merge` action in the unit's commit (the kernel's `intent` write), keyed `merge:<entry>:<check run
     key>` (one per check, so an entry checked again after a moved base lands anew), to the destination

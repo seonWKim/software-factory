@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { buildUiParts } from "../../src/compose.js";
 import { uiUserId } from "../../src/config-values.js";
-import type { CliIdentity } from "../../src/core/local-cli.js";
+import type { CliIdentity } from "../../src/shared/cli-identity.js";
 import type { UserId } from "../../src/shared/types.js";
 import { REAL, SQLITE, loadError, root } from "../helpers/config-keys-fixture.js";
 

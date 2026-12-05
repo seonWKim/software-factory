@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorkStatus } from "../../src/shared/work-status.js";
 import type { SourceRef, UserId, WorkItemId } from "../../src/shared/types.js";
-import { phaseMarker } from "../../src/core/split.js";
+import { phaseMarker } from "../../src/shared/split-rule.js";
 import type { PushedEvent, SourceAdapter, SourceCloseReason, SourceEvent } from "../../src/shared/source-adapter.js";
 import { PROJECT_KEY } from "../helpers/store.js";
 

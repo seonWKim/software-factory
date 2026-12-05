@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_JOBS } from "../src/controller/background-jobs.js";
-import { SCHEDULE_ACTION_KINDS, type ScheduleActionKind } from "../src/core/schedule.js";
+import { SCHEDULE_ACTION_KINDS } from "../src/core/schedule.js";
+import { type ScheduleActionKind } from "../src/shared/stores/schedule.js";
 import { ACTOR_WORDS } from "../src/ui/activity-api.js";
 import { PAGES } from "../web/src/pages.js";
 

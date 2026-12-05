@@ -8,7 +8,7 @@ import { callCapability, callWrite, registryWrite } from "../src/api/registry.js
 import { callFeatureTool } from "../src/core/chat-agent-tools.js";
 import suggestionsCommand from "../src/cli/handlers/suggestions/suggestions.command.js";
 import type { Loaded } from "../src/compose.js";
-import type { CliEnvironment } from "../src/core/local-cli-identity.js";
+import type { CliEnvironment } from "../src/shared/cli-identity.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NewSuggestion } from "../src/interfaces/factory-store.js";

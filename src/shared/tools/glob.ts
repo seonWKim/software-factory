@@ -1,4 +1,4 @@
-// Glob matching for the Glob tool and the auto-grant paths (split from src/core/tools/search-tools.ts, the Glob tool). Pure.
+// Glob matching for the Glob tool and the auto-grant paths (split from src/worker/tools/search-tools.ts, the Glob tool). Pure.
 
 /**
  * Glob pattern → RegExp over a `/`-separated relative path. `**` spans folders (`**\/` may match none),

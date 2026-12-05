@@ -59,13 +59,20 @@ describe("red main: main green again", { timeout: 60_000 }, () => {
     return fix.id;
   }
 
+  /** The full suite after a merge noted at the current tip (design 03-risk, batched full suite), as the poll step runs it. */
+  async function fullSuiteAt(f: F, id: WorkItemId): Promise<void> {
+    const lm = await f.controller.unit("local-merge");
+    await lm.noteMerge((await f.store.getWorkItem(id))!, git(f.repo, "rev-parse", "main"));
+    await lm.fullSuiteStep();
+  }
+
   /** The mode rows auto mode wrote to set auto back on. */
   const restores = async (f: F) => (await f.modeRows()).filter((r) => r.new_value === '"auto"' && r.actor === AUTO_ACTOR);
 
   it("a passing check on tip B, which descends from red tip A, resolves the red_main alarm and auto mode goes back on", async () => {
     const { f, a, second } = await redOnA();
     const b = fixToB(f, a);
-    await (await f.controller.unit("local-merge")).redMainCheck((await f.store.getWorkItem(second))!);
+    await fullSuiteAt(f, second);
     expect(await open(f, "red_main")).toEqual([]);
     expect(await f.store.listAlertDismissals("2000-01-01T00:00:00.000Z" as Timestamp)).toContainEqual(expect.objectContaining({ pattern_key: `red_main:${a}`, dismissed_by: AUTO_ACTOR }));
     // The stop was the red main's: the mode is auto again, and its auto_stopped alarm is resolved.
@@ -75,10 +82,10 @@ describe("red main: main green again", { timeout: 60_000 }, () => {
     expect(await open(f, "auto_stopped")).toEqual([]);
     // The note names the passing check: its command and the tip it passed on, on the fix item's thread.
     const notes = (await f.messages((await fixOf(f, a)).id, `<!-- factory:red-main-resolved:${a}`)).join("\n");
-    expect(notes).toContain(`\`sh -c exit 0\` passed in the red-main check after the merge of ${second} on \`${b.slice(0, 12)}\``);
-    // A second pass (another replica) changes nothing.
+    expect(notes).toContain(`\`sh -c exit 0\` passed in the full suite on the base tip on \`${b.slice(0, 12)}\``);
+    // A second pass (another replica, or the merge noted again) changes nothing.
     const before = { alerts: await f.store.listAlerts({ limit: 50 }), modes: await f.modeRows() };
-    await (await f.controller.unit("local-merge")).redMainCheck((await f.store.getWorkItem(second))!);
+    await fullSuiteAt(f, second);
     expect(await f.store.listAlerts({ limit: 50 })).toEqual(before.alerts);
     expect(await f.modeRows()).toEqual(before.modes);
   });
@@ -101,7 +108,7 @@ describe("red main: main green again", { timeout: 60_000 }, () => {
     const { f, a, second } = await redOnA();
     await f.mode("manual");
     fixToB(f, a);
-    await (await f.controller.unit("local-merge")).redMainCheck((await f.store.getWorkItem(second))!);
+    await fullSuiteAt(f, second);
     expect(await open(f, "red_main")).toEqual([]);
     expect((await f.modeRows())[0]).toMatchObject({ new_value: '"manual"', actor: ME });
     expect(await restores(f)).toEqual([]);
@@ -113,7 +120,7 @@ describe("red main: main green again", { timeout: 60_000 }, () => {
     git(f.repo, "checkout", "--quiet", "-B", "main", `${a}^1`);
     commitIn(f.repo, { "notes/other.md": "elsewhere\n" }, "a side line");
     git(f.repo, "checkout", "--quiet", "work");
-    await (await f.controller.unit("local-merge")).redMainCheck((await f.store.getWorkItem(second))!);
+    await fullSuiteAt(f, second);
     expect((await open(f, "red_main")).map((x) => x.pattern_key)).toContain(`red_main:${a}`);
   });
 
@@ -132,7 +139,7 @@ describe("red main: main green again", { timeout: 60_000 }, () => {
     const { f, a, second } = await redOnA();
     f.clock.advance(3 * 86_400_000);
     fixToB(f, a);
-    await (await f.controller.unit("local-merge")).redMainCheck((await f.store.getWorkItem(second))!);
+    await fullSuiteAt(f, second);
     expect(await open(f, "red_main")).toEqual([]);
     expect((await f.modeRows())[0]).toMatchObject({ new_value: '"auto"', actor: AUTO_ACTOR });
     expect(await open(f, "auto_stopped")).toEqual([]);
@@ -166,7 +173,7 @@ describe("red main: main green again", { timeout: 60_000 }, () => {
     });
     const { f, a, second } = await redOnA(noAncestry);
     fixToB(f, a);
-    await (await f.controller.unit("local-merge")).redMainCheck((await f.store.getWorkItem(second))!);
+    await fullSuiteAt(f, second);
     expect((await open(f, "red_main")).map((x) => x.pattern_key)).toContain(`red_main:${a}`);
     expect(await restores(f)).toEqual([]);
   });

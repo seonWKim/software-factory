@@ -1,7 +1,8 @@
 // Per-merge evaluations (design 06-measurement): the one write, made inside the merge's transition, and the read,
 // kept out of sql-factory-store.ts so that file stays within its line budget. Store data only: no sync plugin.
 
-import { type MergeEvaluation, noVerdicts } from "../../../core/merge-evaluation.js";
+import { noVerdicts } from "../../../core/merge-evaluation.js";
+import { type MergeEvaluation } from "../../../shared/stores/merge-evaluation.js";
 import type { Tier, Timestamp, VerdictKind, WorkItem, WorkItemId } from "../../../shared/types.js";
 import type { SqlExecutor, SqlValue } from "../../../state/index.js";
 

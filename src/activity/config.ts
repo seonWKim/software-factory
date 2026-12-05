@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import activityRetention from "../controller/settings/activity-retention-days.setting.js";
-import type { LoadedConfig } from "../core/config.js";
+import type { LoadedConfig } from "../shared/config-types.js";
 
 /** The checked block, as LoadedConfig holds it (declared there so core imports nothing outside core). */
 export type ActivityConfig = NonNullable<LoadedConfig["activity"]>;

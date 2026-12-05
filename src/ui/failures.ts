@@ -6,7 +6,7 @@
 
 import { AGENT_STALLED, FORGE_AUTH, PREFLIGHT_ACCESS, RATE_LIMITED, SESSION_ABANDONED, SESSION_LOST, SETUP_MISSING } from "../shared/policy.js";
 import type { Run, RunId, WorkItemId } from "../shared/types.js";
-import { PROVIDER_SETUP } from "../interfaces/agent-runner.js";
+import { PROVIDER_SETUP } from "../shared/agent-runner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

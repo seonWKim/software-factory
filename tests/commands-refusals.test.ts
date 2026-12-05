@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMANDS, approveRefusal, chatHelpReply, commandSpec, helpReply, parseComment, refusalText, withSlash } from "../src/core/commands.js";
+import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { approveRefusal, chatHelpReply, helpReply, parseComment, refusalText, withSlash } from "../src/shared/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { runLocalCli } from "../src/core/local-cli.js";

@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { READ_TOOLS, WRITE_TOOLS } from "../src/worker/index.js";
-import { Glob, Read, TOOLS } from "../src/core/tools/index.js";
+import { Glob, Read, TOOLS } from "../src/worker/tools/index.js";
 import { ENV_FILE_DENY, buildClaudeArgs, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 
 // Snapshot of the Claude Code runner's tool flags and settings: moving them onto the shared tool specs and
 // guard policy (#89) must not change the runner's output for the same input.

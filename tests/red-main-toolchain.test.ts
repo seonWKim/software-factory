@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
 import { AUTO_ACTOR } from "../src/shared/policy.js";
@@ -65,7 +65,7 @@ async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_chec
   git(repo, "checkout", "--quiet", "-b", "work");
   const project = localProject({ owner: "o", name: "r" });
   const file = UI_CHANGE.files_to_change[0]!;
-  const cfg: FactoryConfig = { ...config, project, local_only: true, repo: { ...config.repo, path: repo, install_command: OK, test_command: OK, ui_check: o.ui_check } };
+  const cfg: FactoryConfig = { ...config, project, local_only: true, repo: { ...config.repo, path: repo, install_command: OK, test_command: OK, ui_check: o.ui_check, full_suite_every_merges: 1 } };
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   await seedMergeRecord(store, clock, { tier: 2 });
@@ -94,6 +94,9 @@ async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_chec
   const step = async () => {
     await controller.tickIntake();
     while (await worker.tick()) await controller.tickRuns();
+    await controller.tickRuns();
+    // The batched full suite (design 03-risk) after every merge here, as its poll step runs it.
+    await (await controller.unit("local-merge")).fullSuiteStep();
     await controller.tickRuns();
   };
   let ids = 0;

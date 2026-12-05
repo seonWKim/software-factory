@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMPANION_RULES, applyCompanions, refusedCompanion } from "../src/core/companions.js";
 import { GATE_PATHS } from "../src/core/improver.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import type { Floor } from "../src/shared/policy.js";
-import { renderSpec } from "../src/core/spec-comment.js";
+import { renderSpec } from "../src/shared/spec-comment.js";
 import { PROTECTED_PATHS } from "../src/core/standing.js";
 import { REPO_ROOT, allowedAfter, answer } from "./helpers/classifier.js";
 

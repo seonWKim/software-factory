@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { BACKGROUND_JOBS } from "../src/controller/background-jobs.js";
-import { ALERT_DEDUPE_MS } from "../src/core/alarms.js";
+import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ACTIVITY_RETENTION_DAYS } from "../src/impl/store/sql/activity.js";
 import { ACTOR_WORDS, readActivity } from "../src/ui/activity-api.js";

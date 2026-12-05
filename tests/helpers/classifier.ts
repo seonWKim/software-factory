@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "vitest";
-import type { FactoryConfig } from "../../src/core/config.js";
+import type { FactoryConfig } from "../../src/shared/config-types.js";
 import { LiveSettings, baseFromConfig } from "../../src/core/settings.js";
 import type { Logger } from "../../src/core/log.js";
 import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/shared/types.js";
@@ -43,7 +43,7 @@ import { LocalSource } from "../../src/impl/source/local-source.js";
 import { parseModeArgs, runSettings } from "../../src/settings-cmd.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
-import { type PathCompanion, applyCompanions, companionNote } from "../../src/core/companions.js";
+import { applyCompanions, companionNote } from "../../src/core/companions.js"; import { type PathCompanion } from "../../src/shared/config-types.js";
 import type { Floor } from "../../src/shared/policy.js";
 
 // Fake LLMs written for the interpreter answer the classifier in front of it (design 04-gate-commands) with this,
@@ -235,6 +235,8 @@ export interface Opts {
   ui_check?: FactoryConfig["repo"]["ui_check"];
   /** The review tier's merge record seeded before the change (seedMergeRecord); default 50 clean merges, a met rule. */
   record?: { merges?: number; bad?: number };
+  /** The work the implement run reports as not done (an incomplete change, issue #229). */
+  missing?: readonly string[];
 }
 
 export async function autoFactory(opts: Opts = {}) {
@@ -251,7 +253,8 @@ export async function autoFactory(opts: Opts = {}) {
     ...config,
     project,
     local_only: true,
-    repo: { ...config.repo, path: repo, install_command: OK, test_command: opts.test_command ?? OK, ...(opts.ui_check ? { ui_check: opts.ui_check } : {}) },
+    // The batched full suite on main (design 03-risk) runs after every merge here, at the step after it lands.
+    repo: { ...config.repo, path: repo, install_command: OK, test_command: opts.test_command ?? OK, full_suite_every_merges: 1, ...(opts.ui_check ? { ui_check: opts.ui_check } : {}) },
     ...opts.config,
   };
   const clock = new FakeClock();
@@ -270,7 +273,7 @@ export async function autoFactory(opts: Opts = {}) {
     triage: () => ({ output: spec }),
     implement: (s) => {
       commitIn(s.sandbox.workdir, { [file]: opts.change?.(++implemented) ?? "changed\n" }, "the change");
-      return { output: { summary: "done", next_steps: "none" } };
+      return { output: { summary: "done", next_steps: "none", ...(opts.missing ? { missing: opts.missing } : {}) } };
     },
     review: () => ({ output: { verdict: "pass", tier: opts.reviewTier ?? 2, findings: [], summary: "s" } }),
   });
@@ -282,6 +285,9 @@ export async function autoFactory(opts: Opts = {}) {
   const step = async () => {
     await controller.tickIntake();
     while (await worker.tick()) await controller.tickRuns();
+    await controller.tickRuns();
+    // The full suite's poll step (the role runs it each poll interval), then what its red main filed.
+    await (await controller.unit("local-merge")).fullSuiteStep();
     await controller.tickRuns();
   };
   let n = 0;

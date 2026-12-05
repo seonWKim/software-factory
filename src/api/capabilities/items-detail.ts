@@ -52,7 +52,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
     description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor.",
     input: object({ id: string(), kind: string(), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,
     run: wiredPost(hasCommands, async (d, i: Answer) => {
-      const { writeAttachment } = await import("../../ui/attachments-api.js"), { attach } = await import("../../core/attachments.js");
+      const { writeAttachment } = await import("../../ui/attachments-api.js"), { attach } = await import("../../shared/attachments.js");
       return writeAttachment(d, i, attach);
     }),
   }),
