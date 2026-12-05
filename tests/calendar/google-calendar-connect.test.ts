@@ -317,17 +317,18 @@ describe("factory setup calendar google: refusals store nothing and exit non-zer
   };
   const snapshot = (r: Run) => ({ secrets: read(r.secretsFile), config: read(r.configFile) });
 
-  it("a granted scope other than calendar.readonly or calendar.events", async () => {
-    for (const write of [false, true]) {
-      for (const scope of [`${CALENDAR_READONLY_SCOPE} https://www.googleapis.com/auth/calendar`, `${CALENDAR_EVENTS_SCOPE} https://www.googleapis.com/auth/calendar`, "https://www.googleapis.com/auth/calendar", undefined]) {
-        const r = machine();
-        r.write = write;
-        r.google.exchange = () => ({ status: 200, body: { access_token: ACCESS, refresh_token: REFRESH, expires_in: 3600, scope } });
-        await untouched(r, snapshot(r));
-        expect(r.printed.join("\n")).toMatch(/scope other than exactly calendar\.readonly or calendar\.events/);
-      }
-    }
-  });
+  // One case per connect run: each is a full end-to-end run, and eight in one test outgrow the per-test timeout under load.
+  const otherScopes = [`${CALENDAR_READONLY_SCOPE} https://www.googleapis.com/auth/calendar`, `${CALENDAR_EVENTS_SCOPE} https://www.googleapis.com/auth/calendar`, "https://www.googleapis.com/auth/calendar", undefined];
+  it.each([false, true].flatMap((write) => otherScopes.map((scope) => ({ write, scope }))))(
+    "a granted scope other than calendar.readonly or calendar.events (write $write, scope $scope)",
+    async ({ write, scope }) => {
+      const r = machine();
+      r.write = write;
+      r.google.exchange = () => ({ status: 200, body: { access_token: ACCESS, refresh_token: REFRESH, expires_in: 3600, scope } });
+      await untouched(r, snapshot(r));
+      expect(r.printed.join("\n")).toMatch(/scope other than exactly calendar\.readonly or calendar\.events/);
+    },
+  );
 
   it("a write connect whose answer grants calendar.readonly only", async () => {
     const r = machine();
