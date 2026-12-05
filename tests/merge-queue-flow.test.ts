@@ -454,7 +454,7 @@ for (const backend of BACKENDS) {
       expect(again).toMatchObject({ entry_id: first!.entry_id, state: "checking", base_sha: moved });
       expect(again!.run_key).not.toBe(first!.run_key);
       expect(await checks(f, a)).toEqual([{ branches: 1, result: "cancelled" }, { branches: 1, result: "queued" }]);
-      expect((await f.store.listStateChanges(a)).map((c) => c.reason)).toContain("merge_check_restarted");
+      expect((await f.store.listStateChanges(a)).filter((c) => c.reason === "merge_check_queued" && c.detail?.["restarted"] === true)).toHaveLength(1);
 
       // A second step on the same main restarts nothing; the fresh check lands on top of the hand push.
       await tickQueue(f);
@@ -479,7 +479,7 @@ for (const backend of BACKENDS) {
       expect(await queue.entries(a)).toEqual([expect.objectContaining({ state: "checking", run_key: first!.run_key, base_sha: mainBefore })]);
       await f.step();
       expect(await checks(f, a)).toEqual([{ branches: 1, result: "green" }]);
-      expect((await f.store.listStateChanges(a)).map((c) => c.reason)).not.toContain("merge_check_restarted");
+      expect((await f.store.listStateChanges(a)).some((c) => c.detail?.["restarted"] === true)).toBe(false);
       expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
     });
 

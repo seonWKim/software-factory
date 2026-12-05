@@ -198,7 +198,7 @@ export class MergeQueueUnit {
   /** Cancels the item's queued and running runs (its stale merge-check) while it still waits for its merge. */
   private async cancelCheck(e: MergeQueueEntry): Promise<void> {
     await this.c.unit("transitions").decide(e.work_item_id as WorkItemId, (it) => (this.c.unit("commands").merge.waits(it)
-      ? { patch: {}, actor: SYSTEM, reason: "merge_check_restarted", detail: { entry_id: e.entry_id }, cancel_queued_runs: true, cancel_running_runs: true }
+      ? { patch: {}, actor: SYSTEM, reason: "merge_check_queued", detail: { entry_id: e.entry_id, restarted: true }, cancel_queued_runs: true, cancel_running_runs: true }
       : null));
   }
 
