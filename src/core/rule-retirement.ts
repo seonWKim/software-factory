@@ -4,10 +4,10 @@
 // today) and makes no model call. A suggestion is never acted on here: only the owner's Retire verdict retires a rule.
 
 /** Days since its judged date before a rule with no new incident is suggested as stale (fixed, decision 1). */
-export const STALE_DAYS = 30;
+const STALE_DAYS = 30;
 
 /** The shorter of two rules' defaults must be this long before one covering the other counts as a duplicate. */
-export const DUPLICATE_MIN_CHARS = 20;
+const DUPLICATE_MIN_CHARS = 20;
 
 /** The repo folders a rule's path must start with to be checked against this checkout. */
 const REPO_FOLDERS = ["src/", "web/", "docs/", "prompts/", "tests/", "scripts/"] as const;

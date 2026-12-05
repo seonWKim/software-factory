@@ -363,7 +363,7 @@ export const MAX_FILED_ISSUES = 3, MAX_NEW_ITEMS = 2;
 /** A filed item closed this recently matches its pattern, a rejected one until its evidence doubles. A claim with no item yet is in flight this long. */
 const RECENT_MS = 30 * DAY_MS, FILING_WAIT_MS = 10 * 60_000;
 /** A candidate's estimate and evidence (design §7): its runs, plus its held items for a hot file. */
-export const evidenceOf = (g: Pick<FailureGroup, "run_ids" | "held_item_ids">): number => g.run_ids.length + (g.held_item_ids?.length ?? 0);
+const evidenceOf = (g: Pick<FailureGroup, "run_ids" | "held_item_ids">): number => g.run_ids.length + (g.held_item_ids?.length ?? 0);
 
 /** What filing needs. `file`: the first source that can file, null when none can. `comment`: once per marker. */
 export interface FilingDeps {

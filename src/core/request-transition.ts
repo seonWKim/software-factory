@@ -210,7 +210,7 @@ type UncoveredOption = { n: number; paths: string[] };
  * The extra paths of each non-default answer's option (design 04-spec-gate-commands, 2026-11-21) that `allowed` does
  * not cover, by decision. A default needs none: its paths are the spec's allowed_paths.
  */
-export function uncoveredOptionPaths(decisions: readonly SpecDecision[], answers: readonly GateAnswer[], allowed: readonly string[]): UncoveredOption[] {
+function uncoveredOptionPaths(decisions: readonly SpecDecision[], answers: readonly GateAnswer[], allowed: readonly string[]): UncoveredOption[] {
   return decisions.flatMap((d, i) => {
     const a = answers[i];
     if (!a || a.accepted_default) return [];
@@ -223,7 +223,7 @@ export function uncoveredOptionPaths(decisions: readonly SpecDecision[], answers
  * The one refusal of an approval whose answer needs a path outside the allowed paths: it names each path and the
  * `/approve +paths` reply that allows them. Nothing widens on its own (owner answer, wi_80ba9d05).
  */
-export function optionPathsRefusal(uncovered: readonly UncoveredOption[]): string {
+function optionPathsRefusal(uncovered: readonly UncoveredOption[]): string {
   const paths = [...new Set(uncovered.flatMap((u) => u.paths))];
   const which = uncovered.map((u) => `decision ${u.n}`).join(", ");
   const reply = retryPathsReply(paths, "/approve") ?? `/approve +paths ${paths.join(" ")}`;
@@ -405,7 +405,7 @@ export function mergeEntered(it: WorkItem, actor: Actor, detail: StateChangeDeta
 }
 
 /** Whether a dashboard Merge for the item, other than request `seq`, is stored and not handled yet: the item reads "Merging…". */
-export function mergeRequested(requests: readonly AppCommandRequest[], seq: number | null = null): boolean {
+function mergeRequested(requests: readonly AppCommandRequest[], seq: number | null = null): boolean {
   return requests.some((q) => q.command === "merge" && q.handled_at === null && q.seq !== seq && (seq === null || q.seq < seq));
 }
 

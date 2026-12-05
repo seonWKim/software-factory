@@ -48,7 +48,7 @@ interface LegacyStep<O> extends StepTiming {
 }
 
 /** A pure step: `load` reads through `R`, `decide` returns the writes. */
-export interface PureStep<O, R, W, L = unknown> extends StepTiming {
+interface PureStep<O, R, W, L = unknown> extends StepTiming {
   load(u: O, r: R, tick: Tick): Promise<L>;
   decide(u: O, loaded: L, tick: Tick): UnitDecision<W>;
 }

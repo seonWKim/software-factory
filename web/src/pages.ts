@@ -56,7 +56,7 @@ const TASKS = PAGES.find((p) => p.path === "tasks")!;
 export const WORK_PATH = `${BASE}tasks?tab=work`;
 
 /** Where a location path under /app/ leads: a sidebar page, or one work item (`items/<id>`, under Tasks, whose Work tab lists it). */
-export interface Route {
+interface Route {
   page: PageDef;
   itemId: string | null;
 }

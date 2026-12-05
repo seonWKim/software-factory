@@ -29,7 +29,7 @@ export const SENTENCE_FORM = '"<words>"';
  * (`no_chat`) no chat form at all: a command of the CLI and the dashboard only, with `chat` empty, which the chat
  * parser never reads and the chat lists leave out (`run-next`, design 05-coordination).
  */
-export type ChatArgs = "none" | "id" | "text" | "any" | "request" | "comment" | "no_chat";
+type ChatArgs = "none" | "id" | "text" | "any" | "request" | "comment" | "no_chat";
 
 export interface TableCommand {
   /** The words after `factory`, e.g. `task show`. */

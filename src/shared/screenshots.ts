@@ -14,7 +14,7 @@ export type ScreenshotTheme = (typeof SCREENSHOT_THEMES)[number];
  * One dashboard page to capture: its name in the key and its path under the app (`/app/<path>`, a tab's `?tab=` included).
  * `open`: the value of the `data-capture-open` attribute of the button the script clicks once the page is drawn, to open a dialog.
  */
-export interface ScreenshotPage {
+interface ScreenshotPage {
   readonly name: string;
   readonly path: string;
   readonly open?: string;

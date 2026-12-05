@@ -97,13 +97,13 @@ export function prCommandsFor(s: CommandState): CommandSpec[] {
  * Account commands: about the person, not the item. Listed by `/help` and in the SET_UP.md table, never in an
  * item's footer, and read on any issue, work item or not (design 2026-11-01).
  */
-export const ACCOUNT_COMMANDS: readonly CommandName[] = ["link"];
+const ACCOUNT_COMMANDS: readonly CommandName[] = ["link"];
 
 /**
  * Factory commands: about the factory's rules, not the item (design 05-standing-approvals). Listed by `/help` and
  * in the SET_UP.md table, never in an item's footer; parsed like item commands and answered on a work item.
  */
-export const FACTORY_COMMANDS: readonly CommandName[] = ["standing"];
+const FACTORY_COMMANDS: readonly CommandName[] = ["standing"];
 
 /** The commands that apply in `s`, in table order, each with the description it has there; `/help` always last. */
 export function commandsFor(s: CommandState): CommandSpec[] {
@@ -184,7 +184,7 @@ export function phaseLabel(p: CommandPhase): string {
   return PHASE_LABELS[p];
 }
 
-export function whenText(c: CommandSpec): string {
+function whenText(c: CommandSpec): string {
   const all = (ps: readonly CommandPhase[]) => ps.length === c.phases.length && ps.every((p) => c.phases.includes(p));
   const where = all(COMMAND_PHASES)
     ? "any time"
@@ -209,7 +209,7 @@ export function commandTableMarkdown(): string {
 }
 
 /** A parsed comment: a known command with the text after it, an unknown command word, or nothing. */
-export type ParsedComment =
+type ParsedComment =
   | { kind: "command"; name: CommandName; text: string }
   | { kind: "unknown"; word: string }
   | null;

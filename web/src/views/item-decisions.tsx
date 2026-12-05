@@ -230,7 +230,7 @@ const REJECT_LABEL: Record<(typeof REJECT_REASONS)[number], MessageKey> = {
 };
 
 /** The reject note: the chosen reason, then the free text, one line each. */
-export function rejectNote(reason: string | null, text: string): string {
+function rejectNote(reason: string | null, text: string): string {
   return [reason ?? "", text.trim()].filter(Boolean).join("\n");
 }
 
@@ -286,7 +286,7 @@ const SECTION_LABEL: Record<(typeof SPEC_SECTIONS)[number], MessageKey> = {
 };
 
 /** The revise text: each commented section under its `### <Section>` heading; an uncommented one is left out. */
-export function reviseNote(comments: readonly string[]): string {
+function reviseNote(comments: readonly string[]): string {
   return SPEC_SECTIONS.flatMap((s, i) => {
     const c = comments[i]?.trim();
     return c ? [`### ${s}\n${c}`] : [];

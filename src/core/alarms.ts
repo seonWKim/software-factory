@@ -273,7 +273,7 @@ export const stopsAuto = (a: Pick<Alert, "pattern">): boolean => a.pattern === "
  * restarted controller store it once. Runs with no stored cost add nothing and are named in the detail. It only
  * alerts: no pause, hold or stop. Returns the alerts this call stored.
  */
-export async function spendStep(d: Pick<AlarmDeps, "store" | "scanner" | "clock" | "log">, budgets: SpendBudgets): Promise<Alert[]> {
+async function spendStep(d: Pick<AlarmDeps, "store" | "scanner" | "clock" | "log">, budgets: SpendBudgets): Promise<Alert[]> {
   const now = d.clock.now().getTime();
   const periods = [
     { name: "daily", budget: budgets.daily_usd, start: dayStart(now) },

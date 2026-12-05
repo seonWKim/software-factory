@@ -309,7 +309,7 @@ export interface Rate {
 
 interface ClassCounts { total: number; completed: number; flagged: number; errored: number }
 
-export interface Rates {
+interface Rates {
   counts: Record<Expect, ClassCounts>;
   rates: { pass_rate: Rate; catch_rate: Rate; false_alarm_rate: Rate };
 }
@@ -498,7 +498,7 @@ export const GOLDEN_MARGIN = 0.05;
  * Code that fills or sends every prompt: a change to one of these replays the cases of every prompt.
  * An entry ending in `/` is a directory. A change under `prompts/` replays only that prompt's cases.
  */
-export const PROMPT_CODE_PATHS: readonly string[] = [
+const PROMPT_CODE_PATHS: readonly string[] = [
   "src/golden.ts",
   "src/shared/outputs.ts",
   "src/shared/model-choice.ts",

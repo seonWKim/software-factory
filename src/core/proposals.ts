@@ -69,7 +69,7 @@ export const PROPOSAL_CAP = "proposal_cap";
 const DRAFT_TIMEOUT_MS = 120_000, DRAFT_MAX_TOKENS = 4_000;
 
 /** The draft's output schema: a reason and up to five exact find-and-replace edits. */
-export const PROPOSAL_SCHEMA: Record<string, unknown> = {
+const PROPOSAL_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["why", "edits"],

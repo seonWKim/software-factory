@@ -125,7 +125,7 @@ export function parseBudgetAmount(
   return { ok: true, value: n };
 }
 
-export interface CheckpointText {
+interface CheckpointText {
   tier: Tier;
   stage: Stage;
   /** The item's change reference (the PR number as a string), or null before a PR exists. */

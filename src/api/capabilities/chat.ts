@@ -76,7 +76,7 @@ const SUGGESTION_ROWS = (SUGGESTIONS.find((c) => c.id === "suggestions.list")!.o
  * The suggestion rows the turn's suggestions.list reads returned (design 04-chat-agent): `call` passes every call_feature
  * read through and keeps each answered suggestions.list read's rows, one per id, the first read's order.
  */
-export function suggestionsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
+function suggestionsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
   const rows = new Map<string, Record<string, unknown>>();
   return {
     call: async (id: string, input: unknown) => {

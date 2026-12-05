@@ -19,7 +19,7 @@ export const companionNote = (reason: string): string => `Added by companion rul
  * The doc indexes and their topic folders. An answer that names an index in `files_to_change` or
  * `allowed_paths` also gets the folder, since the change edits a topic file there; the index stays allowed.
  */
-export const INDEX_FOLDERS: readonly PathCompanion[] = [
+const INDEX_FOLDERS: readonly PathCompanion[] = [
   { when: "docs/design.md", also: ["docs/design/"] },
   { when: "docs/plugins.md", also: ["docs/plugins/"] },
 ];

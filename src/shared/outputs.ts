@@ -92,7 +92,7 @@ export const NEEDS_HUMAN_MAX_CHARS = 500;
 /** The most `needs_human.paths` the validators accept: one `/retry +paths` reply's worth. */
 export const NEEDS_HUMAN_MAX_PATHS = 10;
 
-export interface ImplementOutput {
+interface ImplementOutput {
   /** "" when the agent returned needs_human or spec_conflict without it. */
   summary: string;
   /** "" when the agent returned needs_human or spec_conflict without it. */
@@ -109,8 +109,8 @@ export interface ImplementOutput {
 export const ALREADY_DONE_MAX_CHARS = 500;
 
 /** Entries kept per `missing` / `deviations` list, and characters per entry. */
-export const PR_NOTE_MAX_ITEMS = 10;
-export const PR_NOTE_MAX_CHARS = 300;
+const PR_NOTE_MAX_ITEMS = 10;
+const PR_NOTE_MAX_CHARS = 300;
 
 /** The error code of an implement run whose agent returned a `spec_conflict`; its detail is the reason. */
 export const SPEC_CONFLICT = "spec_conflict";

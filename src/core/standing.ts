@@ -215,7 +215,7 @@ export function protectedCategory(paths: readonly string[], floors: readonly Flo
  * held (dropped request values or owner answers, or no file changed), and its allowed paths touch no protected
  * category. The same conditions the triage outcome checks before it asks the rule (run-results.unit.ts).
  */
-export function ruleWouldApprove(
+function ruleWouldApprove(
   it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason" | "tier" | "allowed_paths">,
   spec: { split: boolean; held: boolean },
   floors: readonly Floor[],

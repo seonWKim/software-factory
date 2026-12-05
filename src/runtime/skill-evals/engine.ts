@@ -122,7 +122,7 @@ interface SkillEvalOutcome {
 }
 
 /** A case's checks and threshold from its `expected` (checks.ts parseCaseChecks); null when it holds none. */
-export function rubricChecks(expected: unknown): CaseChecks | null {
+function rubricChecks(expected: unknown): CaseChecks | null {
   const r = parseCaseChecks(expected);
   return "value" in r ? r.value : null;
 }

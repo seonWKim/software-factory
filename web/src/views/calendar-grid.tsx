@@ -18,7 +18,7 @@ import { dayLabel } from "./tasks/groups.js";
 const MONTH_SLOTS = 3;
 
 /** How many of a month cell's `n` events it shows, and how many "+N more" names: every cell is the same height. */
-export function monthFit(n: number): { shown: number; more: number } {
+function monthFit(n: number): { shown: number; more: number } {
   return n <= MONTH_SLOTS ? { shown: n, more: 0 } : { shown: MONTH_SLOTS - 1, more: n - (MONTH_SLOTS - 1) };
 }
 

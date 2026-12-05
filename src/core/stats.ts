@@ -87,7 +87,7 @@ const FILING_WINDOW_DAYS = 30;
  * other `failure_pattern`; a refiled pattern counts only its latest filing, the one its row holds) and the promoted
  * proposals with a filed item decided in the window (from `since`, the store clock's). Each filed item's `close_reason` is read now: one item read per filing.
  */
-export async function collectFilings(store: Pick<FactoryStore, "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">): Promise<FilingKindRow[]> {
+async function collectFilings(store: Pick<FactoryStore, "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">): Promise<FilingKindRow[]> {
   const { since, rows: patterns } = await store.listFiledPatternsWithin(FILING_WINDOW_DAYS * DAY_MS);
   const filed: { kind: FilingKind; ref: SourceRef }[] = [];
   for (const p of patterns) if (p.filed_ref) filed.push({ kind: isHotspot(p) ? "hotspot" : "failure_pattern", ref: p.filed_ref });
@@ -197,7 +197,7 @@ export async function collectTierMerges(store: Pick<FactoryStore, "listMergeEval
  * The owner figures of the last 30 days' merges: one merge evaluations read and one state changes read per merged
  * item. An item merged twice counts once, at its latest merge.
  */
-export async function collectOwnerFigures(store: Pick<FactoryStore, "listMergeEvaluations" | "listStateChanges">): Promise<OwnerFigures> {
+async function collectOwnerFigures(store: Pick<FactoryStore, "listMergeEvaluations" | "listStateChanges">): Promise<OwnerFigures> {
   const latest = new Map<WorkItemId, MergeEvaluation>();
   for (const e of await store.listMergeEvaluations({ within_ms: MERGE_WINDOW_DAYS * DAY_MS })) latest.set(e.work_item_id, e);
   const merged = [];

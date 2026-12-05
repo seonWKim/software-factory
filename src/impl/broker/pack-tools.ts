@@ -102,7 +102,7 @@ async function loadOne(dir: string, module: string, reserved: ReservedSecrets): 
 }
 
 /** Every layer's pack tools, in layer order. A name in two layers fails startup, naming both files. */
-export async function loadPackTools(packs: readonly Pack[], reserved: ReservedSecrets): Promise<PackTool[]> {
+async function loadPackTools(packs: readonly Pack[], reserved: ReservedSecrets): Promise<PackTool[]> {
   const out: PackTool[] = [];
   const where = new Map<string, string>();
   for (const p of packs) {

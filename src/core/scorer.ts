@@ -34,7 +34,7 @@ export interface Judge {
 }
 
 /** The judges that grade a run. NO_SCORER has none. */
-export interface Scorer {
+interface Scorer {
   readonly judges: readonly Judge[];
 }
 

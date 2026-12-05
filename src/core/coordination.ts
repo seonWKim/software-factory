@@ -56,7 +56,7 @@ export const DEFAULT_MECHANICAL: readonly string[] = [
   "docs/plugins/",
 ];
 /** Default `mechanical_weight`: well below BASE_WEIGHT, so a few index and History lines never hold a run. */
-export const DEFAULT_MECHANICAL_WEIGHT = 0.25;
+const DEFAULT_MECHANICAL_WEIGHT = 0.25;
 
 const HOLD_POLICY_MODES = ["hold", "run_after_minutes", "run"] as const;
 /** `minutes` of `run_after_minutes` when the value gives none. */

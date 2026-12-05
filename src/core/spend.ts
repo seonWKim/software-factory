@@ -12,7 +12,7 @@ import type { Alert, FactoryStore } from "../interfaces/factory-store.js"; impor
 /** The run kinds whose agent reports a cost: the same kinds the status page's cost table counts, a routine's runs included. */
 export const SPEND_KINDS: readonly RunKind[] = ["triage", "implement", "review", "resolve", "update", "routine"];
 /** The most items a day names as its top items. */
-export const SPEND_DAY_TOP = 3;
+const SPEND_DAY_TOP = 3;
 /** The longest range one read covers, in days. */
 export const SPEND_MAX_DAYS = 366;
 
@@ -56,7 +56,7 @@ export type ChatSpend = Parameters<FactoryStore["recordChatSpend"]>[0];
 interface ChatSpendTotals { cost_usd: number; tokens: number; turns: number; unknown: number }
 
 /** The totals of these chat turns; a turn with no known cost is counted apart, never as 0. */
-export function chatSpendTotals(turns: readonly ChatSpend[]): ChatSpendTotals {
+function chatSpendTotals(turns: readonly ChatSpend[]): ChatSpendTotals {
   const t: ChatSpendTotals = { cost_usd: 0, tokens: 0, turns: 0, unknown: 0 };
   for (const c of turns) {
     t.turns++;

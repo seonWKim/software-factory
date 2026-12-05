@@ -11,7 +11,7 @@ export function kindCategory(kind: string): KindCategory {
 }
 
 /** A time span in ms since the epoch; `end` is not part of it, so a run that ends when another starts does not overlap it. */
-export interface Span {
+interface Span {
   start: number;
   end: number;
 }

@@ -105,7 +105,7 @@ export async function pruneRecords(tx: SqlExecutor, before: string, streams: rea
 }
 
 /** A row of `inbound_commands` as the controller reads it. */
-export function commandOf(row: Row): CliCommand {
+function commandOf(row: Row): CliCommand {
   return {
     seq: Number(row.seq),
     id: String(row.id),

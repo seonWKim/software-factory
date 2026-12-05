@@ -125,7 +125,7 @@ export function parseKind(text: string): DesignKind {
 }
 
 /** At most this many tagging calls per improve run; the rest wait for the next. */
-export const MAX_TAG_CALLS = 20;
+const MAX_TAG_CALLS = 20;
 
 /**
  * Tags each active untagged line of `project` (oldest first, at most MAX_TAG_CALLS) with one plain model call (no tools).

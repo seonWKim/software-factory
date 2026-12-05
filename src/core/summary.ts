@@ -35,7 +35,7 @@ function decisionButton(it: WorkItem): SummaryButton {
 }
 
 /** The window's summary, or null when it has nothing to report. */
-export async function buildSummary(store: SummaryReads, w: SummaryWindow): Promise<SummaryMessage | null> {
+async function buildSummary(store: SummaryReads, w: SummaryWindow): Promise<SummaryMessage | null> {
   const merged = (await store.listWorkItemsWhere({ stage: "CLOSED", updated_since: w.since as Timestamp, exclude_system: true, limit: READ_LIMIT }))
     .filter((it) => it.merge_sha && inWindow(it.updated_at, w));
   const open = await store.listWorkItemsWhere({ blocked_on: "human", exclude_closed: true, exclude_system: true, limit: READ_LIMIT });
