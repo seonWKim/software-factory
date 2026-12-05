@@ -35,11 +35,11 @@ export interface CheckRound {
   failed: CheckResult | null;
 }
 
-/** `repo.test_selection`: hand-written hub files (neither picked nor walked) and the always-run files or prefixes. */
-export interface TestSelectionConfig { hubs: string[]; always: string[] }
-
-/** Whether the check before push narrows the test command (enforce) or runs it whole and records the selection (shadow). */
-export type SelectionMode = "shadow" | "enforce";
+/**
+ * `repo.test_selection`: hand-written hub files (neither picked nor walked), the always-run files or prefixes, and the
+ * global files whose change runs the whole test command (folders end in `/`, `*` matches within a path segment).
+ */
+export interface TestSelectionConfig { hubs: string[]; always: string[]; full: string[] }
 
 /** What the text says in place of a redacted value. */
 export const REDACTED = "[redacted]";

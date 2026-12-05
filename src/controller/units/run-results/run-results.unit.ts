@@ -116,6 +116,8 @@ export class RunResultsUnit {
   async apply(run: Run): Promise<void> {
     // A merge-check run changes no item stage: the merge queue decides on its entry and acks it (RFC 0015 M8); a restart run's result is posted and acked (local-merge unit); a judge run's applies to its goal split (phases unit).
     // Screenshot runs and screenshot reviews post and ack, changing no item state; a passing review on a UI change queues a screenshot run first (design 04-screenshots).
+    // A merge-check run with `full_suite` is the batched full suite on main (design 03-risk): the local-merge unit applies and acks it.
+    if (run.kind === "merge-check" && run.input?.merge_check?.full_suite) return this.c.unit("local-merge").fullSuiteChecked(run);
     if (run.kind === "merge-check" || run.kind === "restart" || run.kind === "judge") return run.kind === "restart" ? this.c.unit("local-merge").restarted(run) : run.kind === "judge" ? this.c.unit("phases").judgeResult(run) : this.c.unit("merge-queue").checked(run);
     if (isScreenshotStep(run)) return screenshotStep(this.c, run, runTokenCount(run)); else await this.c.k.guard("screenshots", () => queueScreenshots(this.c, run));
     // A succeeded improve run's groups are filed before its ack (design §7); a fault is logged and the run acked.

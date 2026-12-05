@@ -134,8 +134,22 @@ export async function writeClaimDecision(
  * improve and routine after all.
  */
 const CLAIM_ORDER: readonly RunKind[] = ["restart", "merge-check", "resolve", "review", "screenshot", "judge", "triage", "update", "implement"];
-/** claimRun's order over `worker_runs r` (design §5 Coordination, 2026-11-22): Run next first, the latest first; then CLAIM_ORDER; then created_at, then insertion order. */
+/**
+ * The dependents key over `worker_runs r` (design §5 Coordination, 2026-12-05): 0 when an open item (stage not CLOSED)
+ * has a stored dependency edge to the run's item's source id, else 1. Only the order reads it; the overlap guard does not.
+ */
+const DEPENDENTS_KEY = `CASE WHEN EXISTS (SELECT 1 FROM controller_work_items b
+  JOIN controller_dependency_edges e ON e.depends_on = b.source_id
+  JOIN controller_work_items d ON d.id = e.work_item_id
+  WHERE b.id = r.work_item_id AND d.stage <> 'CLOSED') THEN 0 ELSE 1 END`;
+/**
+ * claimRun's order over `worker_runs r` (design §5 Coordination, 2026-12-05): Run next first, the latest first; then
+ * runs of items other open items depend on (DEPENDENTS_KEY); then CLAIM_ORDER; then created_at, then insertion order.
+ */
 export function claimOrderSql(seq: string): { sql: string; params: string[] } {
   const rank = CLAIM_ORDER.map((_, i) => `WHEN ? THEN ${i}`).join(" ");
-  return { sql: `CASE WHEN r.run_next_seq IS NULL THEN 1 ELSE 0 END, r.run_next_seq DESC, CASE r.kind ${rank} ELSE ${CLAIM_ORDER.length} END, r.created_at, r.${seq}`, params: [...CLAIM_ORDER] };
+  return {
+    sql: `CASE WHEN r.run_next_seq IS NULL THEN 1 ELSE 0 END, r.run_next_seq DESC, ${DEPENDENTS_KEY}, CASE r.kind ${rank} ELSE ${CLAIM_ORDER.length} END, r.created_at, r.${seq}`,
+    params: [...CLAIM_ORDER],
+  };
 }

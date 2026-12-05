@@ -314,14 +314,12 @@ export class Sessions {
     const test = commandText(cfg.repo.test_command);
     if (reasons.length > 0) return this.refuseFinish(file, reasons, [`tests: \`${test}\` not run (an earlier gate failed)`]);
     const signal = o.signal ?? new AbortController().signal;
-    // The test command on the test files the branch's diff reaches in enforce mode, whole in shadow mode (design §4,
-    // test selection); no `repo.test_selection`: the whole command. A finish counts toward the mode switch when it
-    // passes, or at once when it shows a miss; a refused finish without one is not counted, so a retry counts once.
-    const sel = await PrePushSelection.open(this.d.store, cfg.repo, item.project, (line) => this.d.log.info(line, { work_item_id: item.id, run_id: file.run_id }));
+    // The test command on the test files the branch's diff reaches, plus the always-run list (design §4, test
+    // selection); a change to a global file, or no `repo.test_selection`: the whole command.
+    const sel = new PrePushSelection(cfg.repo, (line) => this.d.log.info(line, { work_item_id: item.id, run_id: file.run_id }));
     const commands = await sel.commands([cfg.repo.test_command], git, base);
-    const checked = sel.saw(await runChecks({ sandbox: this.d.sandbox, handle, commands, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal, redact: [] }));
+    const checked = await runChecks({ sandbox: this.d.sandbox, handle, commands, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal, redact: [] });
     if (o.signal?.aborted) return this.refuseFinish(file, ["tests: stopped before they finished"]);
-    if (!checked.failed || sel.misses.length > 0) await sel.note(this.d, item.project, file.run_id);
     if (checked.failed) {
       const shown = await this.failureLines(checked.failed.tail);
       return this.refuseFinish(file, [`tests: \`${test}\` ${checked.failed.how}`], shown.before, shown.after);

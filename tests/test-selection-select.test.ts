@@ -14,21 +14,20 @@ describe("selectTests", () => {
         "tests/actual.test.ts", "tests/calendar.test.tsx", "tests/mocked.test.ts", "tests/required.test.ts", "tests/side.test.ts", "tests/views.test.ts",
         "tests/arch/", "tests/always.test.ts",
       ],
-      reason: "8 files, 6 reaching the 1 changed source and test files, plus 2 always-run",
+      reason: "8 files, 6 reaching the 1 changed files, plus 2 always-run",
       changed: ["web/src/views/calendar.tsx"],
     });
   });
 
-  it("a change to a hub, a package file, a test setup file, vitest.config.ts or a tsconfig*.json runs the full command, naming why", async () => {
+  it("a change to a hub or to a global file on the full list (package files, test setup, vitest and TypeScript config) runs the full command, naming why", async () => {
     const cases: [string, string][] = [
       ["src/hub.ts", "full: hub file src/hub.ts changed"],
-      ["package.json", "full: package file package.json changed"],
-      ["package-lock.json", "full: package file package-lock.json changed"],
-      ["tests/setup/root.ts", "full: test setup tests/setup/root.ts changed"],
-      ["vitest.config.ts", "full: test config vitest.config.ts changed"],
-      ["tsconfig.json", "full: test config tsconfig.json changed"],
-      ["web/tsconfig.json", "full: test config web/tsconfig.json changed"],
-      ["tsconfig.test.json", "full: test config tsconfig.test.json changed"],
+      ["package.json", "full: global file package.json changed (full list: package.json)"],
+      ["package-lock.json", "full: global file package-lock.json changed (full list: package-lock.json)"],
+      ["tests/setup/root.ts", "full: global file tests/setup/root.ts changed (full list: tests/setup/)"],
+      ["vitest.config.ts", "full: global file vitest.config.ts changed (full list: vitest.config.*)"],
+      ["tsconfig.json", "full: global file tsconfig.json changed (full list: tsconfig*.json)"],
+      ["tsconfig.test.json", "full: global file tsconfig.test.json changed (full list: tsconfig*.json)"],
     ];
     for (const [path, reason] of cases) {
       const b = branch({ [path]: "// changed\n", "src/other.ts": "export const other = 2;\n" });
@@ -49,11 +48,27 @@ describe("selectTests", () => {
     expect(s).toMatchObject({ full: false, files: ["tests/broken.test.ts", "tests/lonely.test.ts", "tests/other.test.ts", "tests/arch/", "tests/always.test.ts"] });
   });
 
-  it("a change to no source or test file (docs only) runs only the always-run list, and says so", async () => {
+  it("a change to no source or test file that no test reads (docs only) runs only the always-run list, and says so", async () => {
     const b = branch({ "docs/notes.md": "more notes\n" });
     expect(await selectTests(b.read, b.base, CFG)).toEqual({
-      full: false, files: ["tests/arch/", "tests/always.test.ts"], reason: "2 files, no source or test file changed: the always-run list only", changed: ["docs/notes.md"],
+      full: false, files: ["tests/arch/", "tests/always.test.ts"], reason: "2 files, no source or test file changed and no test reads a changed file: the always-run list only", changed: ["docs/notes.md"],
     });
+  });
+
+  it("a change outside the import graph that a test reads by literal path (docs/guide.md) selects that test", async () => {
+    const b = branch({ "docs/guide.md": "a new guide\n" });
+    expect(await selectTests(b.read, b.base, CFG)).toEqual({
+      full: false, files: ["tests/reads-docs.test.ts", "tests/arch/", "tests/always.test.ts"], reason: "3 files, 1 reaching the 1 changed files, plus 2 always-run",
+      changed: ["docs/guide.md"], reads: [{ test: "tests/reads-docs.test.ts", path: "docs/guide.md" }],
+    });
+  });
+
+  it("with this repository's full list, scripts/, factory.config.json and a tsconfig run the full command", async () => {
+    const full = ["package.json", "package-lock.json", "tsconfig*.json", "vitest.config.*", "tests/setup/", "scripts/", "factory.config.json"];
+    for (const path of ["scripts/build.mjs", "factory.config.json"]) {
+      const b = branch({ [path]: "// changed\n" });
+      expect(await selectTests(b.read, b.base, { ...CFG, full }), path).toMatchObject({ full: true });
+    }
   });
 
   it("a test reading one source file by literal path is selected when that file changes, naming the read; a helper that reads it is walked", async () => {
@@ -61,7 +76,7 @@ describe("selectTests", () => {
     expect(await selectTests(b.read, b.base, CFG)).toEqual({
       full: false,
       files: ["tests/reads-one.test.ts", "tests/reads-url.test.ts", "tests/uses-reader.test.ts", "tests/arch/", "tests/always.test.ts"],
-      reason: "5 files, 3 reaching the 1 changed source and test files, plus 2 always-run",
+      reason: "5 files, 3 reaching the 1 changed files, plus 2 always-run",
       changed: ["src/read/one.ts"],
       reads: [{ test: "tests/reads-one.test.ts", path: "src/read/one.ts" }, { test: "tests/reads-url.test.ts", path: "src/read/one.ts" }],
     });
@@ -72,7 +87,7 @@ describe("selectTests", () => {
     const s = await selectTests(b.read, b.base, CFG);
     expect(s).toEqual({
       full: false, files: ["tests/broken.test.ts", "tests/other.test.ts", "tests/arch/", "tests/always.test.ts"],
-      reason: "4 files, 2 reaching the 1 changed source and test files, plus 2 always-run", changed: ["src/other.ts"],
+      reason: "4 files, 2 reaching the 1 changed files, plus 2 always-run", changed: ["src/other.ts"],
     });
   });
 
@@ -92,7 +107,7 @@ describe("selectTests", () => {
     const own = branch({ "tests/reads-variable.test.ts": "// changed\n" });
     expect(await selectTests(own.read, own.base, CFG)).toEqual({
       full: false, files: ["tests/reads-variable.test.ts", "tests/arch/", "tests/always.test.ts"],
-      reason: "3 files, 1 reaching the 1 changed source and test files, plus 2 always-run", changed: ["tests/reads-variable.test.ts"],
+      reason: "3 files, 1 reaching the 1 changed files, plus 2 always-run", changed: ["tests/reads-variable.test.ts"],
     });
   });
 
@@ -100,7 +115,7 @@ describe("selectTests", () => {
     const root = join(import.meta.dirname, "..");
     const read = async (args: string[]) =>
       args[0] === "diff" ? "src/controller/units/kernel.ts\0" : execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
-    const s = await selectTests(read, "base", { hubs: [], always: [] });
+    const s = await selectTests(read, "base", { hubs: [], always: [], full: [] });
     expect(s.full ? [] : s.files).toContain("tests/item-page.test.tsx");
     expect(s.full ? [] : s.reads).toContainEqual({ test: "tests/item-page.test.tsx", path: "src/controller/units/" });
   });
