@@ -187,10 +187,11 @@ const formatRate = (name: string, r: Rate) => (r.value === null ? `${name}: n/a 
 
 /** The report as Markdown, for a terminal. */
 export function formatSuggestCompare(r: SuggestCompareReport): string {
+  const errored = (k: "base" | "head") => r.cases.filter((c) => c[k] === "errored").length;
   const side = (name: string, s: SuggestRates) => `- ${name}: ${formatRate("accepted_kept", s.accepted_kept)}; ${formatRate("dismissed_avoided", s.dismissed_avoided)}`;
   return [
     `## suggest golden compare: ${r.outcome}`, "",
     ...(r.reason ? [`${r.outcome === "skipped" ? "Comparison skipped" : "Failed"}: ${r.reason}.`] : []),
-    side("base", r.base), side("head", r.head), `- cases: ${r.cases.length}`, `- margin: ${r.margin}`, `- results: ${r.results_file}`,
+    side("base", r.base), side("head", r.head), `- cases: ${r.cases.length} (errored: base ${errored("base")}, head ${errored("head")}, counted in no rate)`, `- margin: ${r.margin}`, `- results: ${r.results_file}`,
   ].join("\n");
 }
