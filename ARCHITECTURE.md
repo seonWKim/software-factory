@@ -305,7 +305,7 @@ The controller units, the plugins and the topics below are generated from the di
 Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who consumes each:
 
 <!-- generated:topics -->
-6 topics, one `src/<owner>/topics/<name>.topic.ts` each.
+8 topics, one `src/<owner>/topics/<name>.topic.ts` each.
 
 | Topic | Owner | Messages | Handlers | Consumption, retention |
 |---|---|---|---|---|
@@ -314,6 +314,8 @@ Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who co
 | `deliveries.requests` | outbound | `DeliveryRequested` (command) | `aggregate` | partitioned, 16 partitions, 7 days |
 | `deliveries.results` | outbound | `DeliveryCompleted` (event) | `delivery-results` | partitioned, 16 partitions, 7 days |
 | `inbound.records` | inbound | `InboundReceived` (event) | `normalize-source` | partitioned, 16 partitions, 7 days |
+| `runs.requests` | worker | `RunRequested` (command) | none | competing, 16 partitions, 7 days |
+| `runs.results` | worker | `RunCompleted` (event), `RunFailed` (event) | none | partitioned, 16 partitions, 7 days |
 | `system.alerts` | bus | `DeadLettered` (event) | `dead-letter-alarm` | fanout, 16 partitions, 90 days |
 <!-- /generated:topics -->
 
