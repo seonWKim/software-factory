@@ -4,8 +4,7 @@
 
 import type { Envelope } from "../../../shared/envelope.js";
 import { defineHandler } from "../../../shared/handler.js";
-import { RUN_COMPLETED, RUN_FAILED } from "../../../worker/index.js";
-import type { ControllerContext } from "../../index.js";
+import { type ControllerContext, RUN_COMPLETED, RUN_FAILED } from "../../index.js";
 
 export default defineHandler<Envelope, ControllerContext>({
   name: "run-results",

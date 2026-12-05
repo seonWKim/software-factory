@@ -11,6 +11,8 @@ import type { ControllerUnit } from "./units/context.js";
 
 export { COMMAND_RECEIVED, SOURCE_EVENT_RECEIVED } from "./topics/controller-commands.topic.js";
 export { default as CONTROLLER_EVENTS, MERGE_CHECK_TIMED_OUT } from "./topics/controller-events.topic.js";
+/** How a run ended (the worker's runs.results), for the run-results handler. */
+export { RUN_COMPLETED, RUN_FAILED } from "../worker/index.js";
 export { Router } from "./router/router.js";
 export type { UnitName, UnitOperations } from "./router/unit.js";
 export { CONTROLLER_EVENT_KINDS, type ControllerEvent } from "./units/context.js";
