@@ -341,7 +341,7 @@ describe("updater: none", () => {
 
 describe("updater: code root and state root", () => {
   it("config and prompts come from the runtime copy; everything stateful from the main checkout", async () => {
-    const config = { ...REAL, store: { type: "sqlite" } };
+    const config = { ...REAL, store: { type: "sqlite" }, worktrees_dir: ".worktrees" };
     const main = checkout(config, "main");
     const runtime = checkout(config, "runtime", join(main, ".factory", "versions", "c1"));
     vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(main, "elsewhere", ".env"));
