@@ -263,8 +263,6 @@ export interface ClaimInput {
   coordination?: CoordinationSettings;
   workers?: { count: number }; // The slot cap (design §5, 2026-11-18; per factory since 2026-11-20): the live `workers`, counted over every process's running runs. Absent: none.
 }
-/** The slot cap's one slot beyond `workers` (design §5, 2026-11-22): only these kinds take it, while `workers` runs of any kind run. */
-export const EXTRA_SLOT_KINDS: readonly RunKind[] = ["merge-check"];
 /** The run scheduler (design 05-dependencies): a request's key, one per run and attempt; a tick's plan: the runs to request in claim order (`withdrawn_at`: a withdrawn request brought back) and the requests to withdraw. */
 export interface RunRequestKey { run_id: RunId; attempt: number } export interface RunRequestPlan { request: { run: Run; withdrawn_at: Timestamp | null }[]; withdraw: RunRequestKey[] }
 

@@ -15,6 +15,7 @@ export { Router } from "./router/router.js";
 export type { UnitName, UnitOperations } from "./router/unit.js";
 export { CONTROLLER_EVENT_KINDS, type ControllerEvent } from "./units/context.js";
 export { Kernel, type ControllerReader, type ControllerWrite } from "./units/kernel.js";
+export { runRequestLive } from "./run-requests.js";
 
 /** The discovered units, as the router takes them. */
 export type ControllerUnits = readonly ControllerUnit<unknown>[];
