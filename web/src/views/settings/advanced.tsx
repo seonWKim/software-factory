@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { API, type Session, type SettingRow, type SettingsView, type SettingsWrite, useApi } from "../../api.js";
 import { Button } from "../../components/ui/button.js";
 import { ButtonRow } from "../../components/ui/button-row.js";
@@ -7,23 +7,23 @@ import { Field } from "../../components/ui/field.js";
 import { Input } from "../../components/ui/input.js";
 import { LINK_CLASS } from "../../components/ui/link-style.js";
 import { KeyValue } from "../../components/ui/key-value.js";
-import { Table, Td, Tr } from "../../components/ui/parts.js";
+import { Table } from "../../components/ui/parts.js";
 import type { MessageKey } from "../../i18n/en.js";
 import { t } from "../../i18n/index.js";
 import { SETTINGS_INTRO } from "./rows.js";
 import { duration } from "../../lib/format.js";
 import { Link } from "../../nav.js";
 import { BASE } from "../../pages.js";
-import { keyHelp, keyLabel } from "../../lib/key-label.js";
+import { keyHelp, keyLabel, keyWhen } from "../../lib/key-label.js";
 import { When, useNow } from "../common.js";
-import { FileKeysSection, KeyNameDetails, Outcome, editableKeys, useWrite } from "../settings-file-keys.js";
+import { FileKeysSection, KeyNameDetails, Outcome, USE_PARAM, editableKeys, useWrite } from "../settings-file-keys.js";
 import { Description, SettingsRow } from "../settings-row.js";
 import { withNodes } from "../standing.js";
-import { Editor } from "./editor.js";
+import { Editor, choiceLabel } from "./editor.js";
 import { ADVANCED_GROUPS, appliesKey, groupOf, keyRank } from "./advanced-groups.js";
 import { SHORT_OBJECT, asObject, entries, modelSummary, stringOf, summaryOf } from "./values.js";
 import { Disclosure } from "../../components/ui/disclosure.js";
-import { Card } from "../../components/ui/card.js";
+import { Card, CardSection } from "../../components/ui/card.js";
 import { Badge } from "../../components/ui/badge.js";
 import { EmptyState } from "../../components/ui/notice.js";
 
@@ -113,6 +113,14 @@ function LearnedLayer({ row, learned, view }: { row: SettingRow; learned: Learne
 /** The keys a section of their own edits (Notices, Calendar); their table rows point there instead of a generic editor that does not fit. */
 const SECTION_KEYS: Readonly<Record<string, MessageKey>> = { notice_kinds: "settings.editUnderNotices", quiet_hours: "settings.editUnderNotices", calendar: "settings.editUnderCalendar" };
 
+/** Where a key's value comes from, in plain words: changed on this page, the config file, or the built-in default. */
+const SOURCE_WORD: Readonly<Record<string, MessageKey>> = { override: "settings.sourceChanged", file: "settings.sourceFile", default: "settings.sourceDefault" };
+
+/** The "Changed" pill beside a value the page changed (an override), so the owner sees what Reset undoes. */
+function Changed() {
+  return <Badge level={SOURCE_TONE.override}>{t("settings.changedBadge")}</Badge>;
+}
+
 /** One row's Details: the key name, where its value comes from, the file's value and when a change applies. */
 function KeyDetails({ row }: { row: SettingRow }) {
   return (
@@ -121,7 +129,7 @@ function KeyDetails({ row }: { row: SettingRow }) {
         className="mt-2"
         items={[
           { key: "key", term: t("settings.detailKey"), value: <span className="font-mono">{row.key}</span> },
-          { key: "source", term: t("settings.colSource"), value: <Badge level={SOURCE_TONE[row.source] || undefined}>{row.source}</Badge> },
+          { key: "source", term: t("settings.colSource"), value: <span data-source={row.source}>{SOURCE_WORD[row.source] ? t(SOURCE_WORD[row.source]!) : row.source}</span> },
           {
             key: "file",
             term: t("settings.colFileValue"),
@@ -139,6 +147,28 @@ function KeyDetails({ row }: { row: SettingRow }) {
   );
 }
 
+/** The longest default shown in words beside a field; a longer list or any object is read under Details. */
+const SHORT_DEFAULT = 40;
+
+/** A key's built-in default as a short text ("5", "1h", "off", "none"), or null when it is an object or too long to read at a glance. */
+function defaultText(row: SettingRow): string | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(row.default_value);
+  } catch {
+    return row.default_value;
+  }
+  if (v === null) return t("settings.valueNone");
+  if (typeof v === "boolean") return t(v ? "settings.valueOn" : "settings.valueOff");
+  if (typeof v === "string") return choiceLabel(row.key, v) ?? (v === "" ? t("settings.empty") : v);
+  if (typeof v === "number") return shownValue(row.key, row.default_value);
+  if (Array.isArray(v)) {
+    const text = v.length === 0 ? t("settings.valueNone") : v.map(String).join(", ");
+    return text.length <= SHORT_DEFAULT ? text : null;
+  }
+  return null;
+}
+
 /** One group's keys as table rows: one shared settings row per key; the Value cell holds the editors, the per-project layer and the learned value. */
 function KeyRows({ rows, view, resets }: { rows: readonly SettingRow[]; view: SettingsView; resets: boolean }) {
   return rows.map((row) => <KeyRow key={row.key} row={row} view={view} resets={resets} />);
@@ -148,11 +178,14 @@ function KeyRows({ rows, view, resets }: { rows: readonly SettingRow[]; view: Se
 function KeyRow({ row, view, resets }: { row: SettingRow; view: SettingsView; resets: boolean }) {
   const global = useWrite(view.csrf_token);
   const project = useWrite(view.csrf_token);
+  const changed = row.source === "override";
   return (
     <SettingsRow
       attrs={{ "data-key": row.key }}
       name={keyLabel(row.key)}
+      badge={changed ? <Changed /> : undefined}
       description={keyHelp(row.key, row.description)}
+      hint={keyWhen(row.key)}
       control={
         <>
           <ValueCell row={row} view={view} projectReset={project} />
@@ -160,57 +193,63 @@ function KeyRow({ row, view, resets }: { row: SettingRow; view: SettingsView; re
         </>
       }
       details={<KeyDetails row={row} />}
-      trailing={resets ? row.source === "override" && <ResetButton label={keyLabel(row.key)} busy={global.busy} onReset={() => void global.write({ action: "reset", key: row.key })} /> : undefined}
+      trailing={resets ? changed && <ResetButton label={keyLabel(row.key)} busy={global.busy} onReset={() => void global.write({ action: "reset", key: row.key })} /> : undefined}
     />
   );
 }
 
-/**
- * The settable keys in groups (design 09-dashboard-settings): Retries, Limits, Models and Notices as rows of one table,
- * each group opened by a heading row, then For developers as a collapsed table of its own.
- */
-function KeysTable({ view, query }: { view: SettingsView; query: string }) {
-  if (view.keys.length === 0) return <EmptyState title={t("settings.noKeys")} />;
-  // The Reset column shows only while some key has an override to reset.
-  const resets = view.keys.some((row) => row.source === "override");
+/** One group's table; the Reset column shows only while some key in it is changed. */
+function GroupTable({ title, rows, view }: { title: string; rows: readonly SettingRow[]; view: SettingsView }) {
+  const resets = rows.some((row) => row.source === "override");
   const head = [t("settings.colKey"), t("settings.colValue"), t("settings.details"), ...(resets ? [t("settings.colReset")] : [])];
-  // The search matches a key's name, its label and its help text; while it is on, For developers joins the table.
-  const needle = query.trim().toLowerCase();
-  const matches = (row: SettingRow) => needle === "" || [row.key, keyLabel(row.key), keyHelp(row.key, row.description)].some((s) => s.toLowerCase().includes(needle));
-  const inGroup = (id: string) => view.keys.filter((row) => groupOf(row.key) === id && matches(row)).sort((a, b) => keyRank(a.key) - keyRank(b.key));
-  const groups = ADVANCED_GROUPS.map((g) => ({ ...g, rows: inGroup(g.id) }));
-  const developers = groups.find((g) => g.id === "developers")!;
-  const shown = groups.filter((g) => (needle !== "" || g.id !== "developers") && g.rows.length > 0);
   return (
-    <>
-      {shown.length === 0 && <p data-no-match className="text-sm text-text-2">{t("settings.noMatch", { query: query.trim() })}</p>}
-      {shown.length > 0 && <Table label={t("settings.settableKeys")} head={head}>
-        {shown.map((g) => (
-          <Fragment key={g.id}>
-            <Tr data-group={g.id}>
-              <Td className="bg-bg text-xs font-semibold text-text-2">{t(g.title)}</Td>
-            </Tr>
-            <KeyRows rows={g.rows} view={view} resets={resets} />
-          </Fragment>
-        ))}
-      </Table>}
-      {needle === "" && developers.rows.length > 0 && (
-        <Disclosure data-group="developers" className="mt-3" summary={t(developers.title)}>
-          <div className="mt-2">
-            <Table label={t(developers.title)} head={head}>
-              <KeyRows rows={developers.rows} view={view} resets={resets} />
-            </Table>
-          </div>
-        </Disclosure>
-      )}
-    </>
+    <Table label={title} head={head}>
+      <KeyRows rows={rows} view={view} resets={resets} />
+    </Table>
   );
+}
+
+/**
+ * The settable keys by goal (design 09-dashboard-settings, 2026-12-05): one Card per group with its one-line intro,
+ * most used first; Internals last, its table behind a collapsed Disclosure. The toolbar's search matches a key's name,
+ * label, help and hint across every group, Internals included and open while it is on; a group with no match is left out.
+ */
+function KeyGroups({ view, query }: { view: SettingsView; query: string }) {
+  if (view.keys.length === 0) return <EmptyState title={t("settings.noKeys")} />;
+  const needle = query.trim().toLowerCase();
+  const matches = (row: SettingRow) => needle === "" || [row.key, keyLabel(row.key), keyHelp(row.key, row.description), keyWhen(row.key)].some((s) => s.toLowerCase().includes(needle));
+  const inGroup = (id: string) => view.keys.filter((row) => groupOf(row.key) === id && matches(row)).sort((a, b) => keyRank(a.key) - keyRank(b.key));
+  const shown = ADVANCED_GROUPS.map((g) => ({ ...g, rows: inGroup(g.id) })).filter((g) => g.rows.length > 0);
+  if (shown.length === 0) return <p data-no-match className="text-sm text-text-2">{t("settings.noMatch", { query: query.trim() })}</p>;
+  return shown.map((g) => (
+    <Card key={g.id} title={t(g.title)} count={g.rows.length}>
+      <div data-group={g.id}>
+        <p className={SETTINGS_INTRO}>{t(g.intro)}</p>
+        {g.id === "internals" && needle === "" ? (
+          <Disclosure data-internals summary={t("settings.showInternals", { count: g.rows.length })}>
+            <div className="mt-2">
+              <GroupTable title={t(g.title)} rows={g.rows} view={view} />
+            </div>
+          </Disclosure>
+        ) : (
+          <GroupTable title={t(g.title)} rows={g.rows} view={view} />
+        )}
+      </div>
+    </Card>
+  ));
 }
 
 /** The model row's plain line: which class plans and which builds, and from which try the build moves up. */
 function ModelSummary({ value }: { value: string }) {
   const text = modelSummary(value);
   return text === null ? null : <p data-model-summary className="mb-1 text-xs text-pretty text-text-2">{text}</p>;
+}
+
+/** The built-in default under a field ("Default: 5"), so the owner knows where Reset goes; nothing when it is too long to read at a glance. */
+function DefaultLine({ row }: { row: SettingRow }) {
+  const text = defaultText(row);
+  if (text === null) return null;
+  return <p data-default className="mt-1 text-xs text-pretty text-text-2">{withNodes("settings.defaultIs", { value: <span data-raw className="wrap-anywhere">{text}</span> })}</p>;
 }
 
 function ValueCell({ row, view, projectReset }: { row: SettingRow; view: SettingsView; projectReset: ReturnType<typeof useWrite> }) {
@@ -229,6 +268,7 @@ function ValueCell({ row, view, projectReset }: { row: SettingRow; view: Setting
         <Editor row={row} label={label} value={row.value} token={view.csrf_token} />
       )}
       <Duration settingKey={row.key} value={row.value} />
+      <DefaultLine row={row} />
       {row.key === "workers" && row.max !== undefined && (
         <p className="mt-1 text-xs text-text-2">
           {withNodes(row.capped_at ? "settings.workersRangeCapped" : "settings.workersRange", { key: <code>{"max_workers"}</code> }, { max: row.max, capped: row.capped_at ?? "" })}
@@ -237,7 +277,8 @@ function ValueCell({ row, view, projectReset }: { row: SettingRow; view: Setting
       {row.project_settable && (
         <div className="mt-2 border-t border-border pt-2">
           <p className="mb-1 text-xs text-text-2">
-            {t("settings.forValue", { value: own ? `${own.value} (${own.source})` : t("settings.globalValue") })}
+            {t("settings.forValue", { value: own ? own.value : t("settings.globalValue") })}
+            {own?.source === "override" && <> <Changed /></>}
             {view.project === null && ` · ${t("settings.noProjectLabel")}`}
           </p>
           <div className="flex flex-wrap items-start gap-2">
@@ -267,7 +308,7 @@ function ProjectLabel({ view }: { view: SettingsView }) {
     if (await write({ action: "project-label", value: shown })) setDraft(null);
   };
   return (
-    <form data-project-label className="mb-3 flex max-w-xl flex-col items-start gap-2" onSubmit={(e) => (e.preventDefault(), void save())}>
+    <form data-project-label className="flex max-w-xl flex-col items-start gap-2" onSubmit={(e) => (e.preventDefault(), void save())}>
       <Field label={t("settings.projectLabel")} htmlFor={id} help={t("settings.projectLabelHint", { repo: view.repo })} className="w-full">
         <Input id={id} aria-label={t("settings.projectLabelFor", { repo: view.repo })} className="w-full font-mono text-xs" value={shown} onChange={(e) => setDraft(e.target.value)} />
       </Field>
@@ -281,7 +322,7 @@ function ProjectLabel({ view }: { view: SettingsView }) {
   );
 }
 
-/** Who the page's item commands act as (design 09): the item page's "Commands are off" notice links here (#page-commands). */
+/** Who the page's item commands act as (design 09): the item page's "Commands are off" notice links here (#page-commands); the link opens "Where settings live". */
 function PageCommands() {
   const session = useApi<Session>(API.session, false);
   const ref = useRef<HTMLDivElement>(null);
@@ -290,8 +331,8 @@ function PageCommands() {
   }, []);
   const s = session.data;
   return (
-    <div id="page-commands" ref={ref}>
-      <Card title={t("settings.commandsTitle")}>
+    <div id="page-commands" ref={ref} className="mt-6">
+      <CardSection title={t("settings.commandsTitle")}>
         <p className="text-sm text-pretty text-text-2">
           {s?.actor ? (
             withNodes("settings.cmdActsAs", { actor: <code>{s.actor}</code> }, { source: t(s.actor_source === "config" ? "settings.sourceConfig" : "settings.sourceEnvironment") })
@@ -299,7 +340,7 @@ function PageCommands() {
             t("settings.cmdOff")
           )}
         </p>
-      </Card>
+      </CardSection>
     </div>
   );
 }
@@ -312,85 +353,115 @@ export function SettingsSearch({ value, onChange }: { value: string; onChange: (
   return <Input type="search" aria-label={t("settings.search")} placeholder={t("settings.search")} className="w-full sm:max-w-sm" value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
+/** The address that opens "Where settings live" at once: a Plugins page `use=` link or the item page's `#page-commands` link. */
+function linksIntoStorage(): boolean {
+  return new URLSearchParams(window.location.search).has(USE_PARAM) || window.location.hash === "#page-commands";
+}
+
 /**
- * The Advanced tab: the settable keys (narrowed by `query`, the toolbar's search), the file keys, the PR-only keys, the
- * history, Commands and the ignored overrides.
+ * Where settings live (design 09-dashboard-settings, 2026-12-05): one secondary block at the bottom of Advanced. A plain
+ * paragraph says where each kind of setting is kept; the More pages link; then, behind one Disclosure (open when a link
+ * points into it), the project label, the config file's keys (a local branch, read only, a reviewed PR), the history of
+ * changes, who page commands act as and the changes not applied.
  */
-export function AdvancedTab({ view: v, query }: { view: SettingsView; query: string }) {
+function WhereSettingsLive({ view: v }: { view: SettingsView }) {
   const now = useNow();
+  const [open] = useState(linksIntoStorage);
   // The keys the typed form edits leave the PR-only table; the remaining keys change only by a reviewed PR.
   const editable = editableKeys(v);
   const prOnly = v.pr_only.filter((p) => !editable.has(p.key));
-  // A column of blocks at gap-6; `*:mt-0` drops each Card's own top margin here, so the gap is not doubled.
   return (
-    <div className="flex flex-col gap-6 *:mt-0">
-      <p className="text-sm text-text-2">
+    <Card id="where-settings-live" title={t("settings.storageTitle")}>
+      <p className={SETTINGS_INTRO}>{withNodes("settings.storageIntro", { file: <code data-raw>{"factory.config.json"}</code> })}</p>
+      <p className="mb-2 text-sm text-text-2">
         {t("settings.devTools")}{" "}
         <Link href={`${BASE}data`} className={LINK_CLASS}>{t("page.data")}</Link>
       </p>
-      <Card title={t("settings.settableKeys")} count={v.keys.length}>
-        <p className={SETTINGS_INTRO}>{t("settings.settableIntro")}</p>
-        <ProjectLabel view={v} />
-        <KeysTable view={v} query={query} />
-      </Card>
-      <FileKeysSection view={v} />
-      <Card title={PR_ONLY_TITLE} count={prOnly.length}>
-        <p className={SETTINGS_INTRO}>
-          {withNodes("settings.prOnlyIntro", { file: <code>{"factory.config.json"}</code> })}
-        </p>
-        <DataTable
-          label={PR_ONLY_TITLE}
-          columns={[
-            {
-              key: "key",
-              header: t("settings.colKey"),
-              render: (p: SettingsView["pr_only"][number]) => (
-                <>
-                  <span className="text-sm font-medium text-pretty">{keyLabel(p.key)}</span>
-                  <Description text={p.description} />
-                  <KeyNameDetails name={p.key} />
-                </>
-              ),
-            },
-          ]}
-          rows={prOnly}
-          rowKey={(p) => p.key}
-          empty={t("settings.noKeys")}
-          dataKey
-        />
-      </Card>
-      <Card title={t("settings.history")} count={v.history.length}>
-        <DataTable
-          label={t("settings.history")}
-          columns={[
-            { key: "at", header: t("col.when"), className: "tabular-nums whitespace-nowrap", render: (c) => <When at={c.at} now={now} /> },
-            { key: "actor", header: t("settings.colWho"), className: "font-mono text-xs" },
-            { key: "key", header: t("settings.colKey"), className: "text-sm", render: (c) => `${keyLabel(c.key)}${c.project ? t("settings.forProject", { project: c.project }) : ""}` },
-            {
-              key: "change",
-              header: t("settings.colChange"),
-              className: "font-mono text-xs break-all",
-              render: (c) => (c.new_value === null ? t("settings.resetWas", { old: String(c.old_value) }) : t("settings.changed", { old: c.old_value ?? t("settings.noOverride"), new: c.new_value })),
-            },
-          ]}
-          rows={v.history}
-          rowKey={(c) => String(c.seq)}
-          empty={t("settings.noHistory")}
-        />
-      </Card>
-      <PageCommands />
-      {v.ignored.length > 0 && (
-        <Card title={t("settings.ignoredOverrides")} count={v.ignored.length}>
-          <ul className="space-y-1 text-sm">
-            {v.ignored.map((i, n) => (
-              <li key={n} className="text-pretty break-words">
-                {keyLabel(i.key)}
-                {i.project ? t("settings.forProject", { project: i.project }) : ""} = <code>{i.value}</code>: {i.reason}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      <Disclosure data-storage summary={t("settings.storageShow")} defaultOpen={open}>
+        <div className="mt-2">
+          <CardSection title={t("settings.projectLabel")}>
+            <ProjectLabel view={v} />
+          </CardSection>
+          <FileKeysSection view={v} />
+          <div data-pr-only className="mt-6">
+            <CardSection title={PR_ONLY_TITLE} count={prOnly.length}>
+              <p className={SETTINGS_INTRO}>
+                {withNodes("settings.prOnlyIntro", { file: <code>{"factory.config.json"}</code> })}
+              </p>
+              <DataTable
+                label={PR_ONLY_TITLE}
+                columns={[
+                  {
+                    key: "key",
+                    header: t("settings.colKey"),
+                    render: (p: SettingsView["pr_only"][number]) => (
+                      <>
+                        <span className="text-sm font-medium text-pretty">{keyLabel(p.key)}</span>
+                        <Description text={p.description} />
+                        <KeyNameDetails name={p.key} />
+                      </>
+                    ),
+                  },
+                ]}
+                rows={prOnly}
+                rowKey={(p) => p.key}
+                empty={t("settings.noKeys")}
+                dataKey
+              />
+            </CardSection>
+          </div>
+          <div className="mt-6">
+            <CardSection title={t("settings.history")} count={v.history.length}>
+              <DataTable
+                label={t("settings.history")}
+                columns={[
+                  { key: "at", header: t("col.when"), className: "tabular-nums whitespace-nowrap", render: (c) => <When at={c.at} now={now} /> },
+                  { key: "actor", header: t("settings.colWho"), className: "font-mono text-xs" },
+                  { key: "key", header: t("settings.colKey"), className: "text-sm", render: (c) => `${keyLabel(c.key)}${c.project ? t("settings.forProject", { project: c.project }) : ""}` },
+                  {
+                    key: "change",
+                    header: t("settings.colChange"),
+                    className: "font-mono text-xs break-all",
+                    render: (c) => (c.new_value === null ? t("settings.resetWas", { old: String(c.old_value) }) : t("settings.changed", { old: c.old_value ?? t("settings.noOverride"), new: c.new_value })),
+                  },
+                ]}
+                rows={v.history}
+                rowKey={(c) => String(c.seq)}
+                empty={t("settings.noHistory")}
+              />
+            </CardSection>
+          </div>
+          <PageCommands />
+          {v.ignored.length > 0 && (
+            <div data-ignored className="mt-6">
+              <CardSection title={t("settings.ignoredOverrides")} count={v.ignored.length}>
+                <ul className="space-y-1 text-sm">
+                  {v.ignored.map((i, n) => (
+                    <li key={n} className="text-pretty break-words">
+                      {keyLabel(i.key)}
+                      {i.project ? t("settings.forProject", { project: i.project }) : ""} = <code>{i.value}</code>: {i.reason}
+                    </li>
+                  ))}
+                </ul>
+              </CardSection>
+            </div>
+          )}
+        </div>
+      </Disclosure>
+    </Card>
+  );
+}
+
+/**
+ * The Advanced tab: the settable keys in goal groups (narrowed by `query`, the toolbar's search), then Where settings
+ * live, the secondary block with the config file's keys, the history, Commands and the changes not applied.
+ */
+export function AdvancedTab({ view: v, query }: { view: SettingsView; query: string }) {
+  // A column of blocks at gap-6; `*:mt-0` drops each Card's own top margin here, so the gap is not doubled.
+  return (
+    <div className="flex flex-col gap-6 *:mt-0">
+      <KeyGroups view={v} query={query} />
+      <WhereSettingsLive view={v} />
     </div>
   );
 }

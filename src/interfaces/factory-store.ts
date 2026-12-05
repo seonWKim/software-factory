@@ -1,22 +1,18 @@
-import type { TierHistory } from "../shared/budget.js";
-import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../shared/stores/coordination.js";
+import type { TierHistory } from "../shared/budget.js"; import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../shared/stores/coordination.js";
 import type {
   Actor, BlockedOn, BudgetAnswer, BudgetCheckpoint, BudgetCheckpointId, ClaimDecision, ClaimPauseName, DependencyEdge, DependencyState, Tier, Handoff,
   FiledPattern, FiledPatternId, HostSleep, ImproveReport, ImproveReportId, ImproveWindow, Run, RunAttempt, RunId, RunInput, RunKind, RunOutcome, RunResume,
   RunStatus, SessionFinish, SourceRef, SourceType, StandingGate, StandingProposal, StandingRule, StateChange, StateChangeDetail, Stage, Timestamp,
   UnreviewedMerge, UnreviewedMergeId, UserId, Verdict, VerdictKind, VerdictSeverity, VerdictTarget, WorkItem, WorkItemId, WorkItemPatch, WorkerId, WorkerPause } from "../shared/types.js";
-import type { AuthAction, AuthResource, LinkedAccount } from "../shared/auth-provider.js"; import type { SourceEvent } from "../shared/source-adapter.js";
-import type { StatsRecord } from "../shared/stores/stats.js"; import type { MergeEvaluation, MergeWindow } from "../shared/stores/merge-evaluation.js";
-import type { LearnedSettingsStore } from "../shared/stores/learned-settings.js"; import type { CommandProposalStore } from "../shared/stores/command-proposals.js";
+import type { AuthAction, AuthResource, LinkedAccount } from "../shared/auth-provider.js"; import type { SourceEvent } from "../shared/source-adapter.js"; import type { StatsRecord } from "../shared/stores/stats.js"; import type { MergeEvaluation, MergeWindow } from "../shared/stores/merge-evaluation.js";
+import type { LearnedSettingsStore, ResetSettingInput } from "../shared/stores/learned-settings.js"; import type { CommandProposalStore } from "../shared/stores/command-proposals.js";
 import type { TaskStore } from "../shared/stores/tasks.js"; import type { NoticeStore } from "../shared/stores/notifications.js";
-import type { DesignLearningStore } from "../shared/stores/design-learnings.js"; import type { PostedCommentReads } from "../shared/stores/posted-comments.js";
+import type { DesignLearningStore } from "../shared/stores/design-learnings.js"; import type { PostedComment, PostedCommentReads } from "../shared/stores/posted-comments.js";
 import type { RunOutputStore } from "../shared/stores/run-outputs.js"; import type { SessionReservation, SessionReservationStore } from "../shared/stores/sessions.js";
 import type { ProposalStore } from "../shared/stores/proposals.js"; import type { StandingChangeStore } from "../shared/stores/standing.js";
 import type { ScheduleStore } from "../shared/stores/schedule.js"; import type { AttachmentStore, ChatImage } from "../shared/stores/attachments.js"; import type { RoutineStore } from "../shared/stores/routines.js";
 import type { SkillEvalStore } from "../shared/stores/skill-evals.js"; import type { SkillDraftStore } from "../shared/stores/skill-drafts.js";
 import type { AlertDismissalStore } from "../shared/stores/alert-dismissals.js"; import type { HeldWrite, HeldWriteStore } from "../shared/stores/held-writes.js"; import type { LLMMessage } from "../shared/llm-provider.js"; import type { AutomationStep } from "../shared/step-browser.js";
-import type { ResetSettingInput } from "../shared/stores/learned-settings.js";
-import type { PostedComment } from "../shared/stores/posted-comments.js";
 
 // Contract for every implementation (SQLite now, Postgres later):
 // - Each method is one transaction. A method either fully applies or changes nothing.
@@ -269,6 +265,8 @@ export interface ClaimInput {
 }
 /** The slot cap's one slot beyond `workers` (design §5, 2026-11-22): only these kinds take it, while `workers` runs of any kind run. */
 export const EXTRA_SLOT_KINDS: readonly RunKind[] = ["merge-check"];
+/** The run scheduler (design 05-dependencies): a request's key, one per run and attempt; a tick's plan: the runs to request in claim order (`withdrawn_at`: a withdrawn request brought back) and the requests to withdraw. */
+export interface RunRequestKey { run_id: RunId; attempt: number } export interface RunRequestPlan { request: { run: Run; withdrawn_at: Timestamp | null }[]; withdraw: RunRequestKey[] }
 
 /** `/approve` on an implement run held by coordination cost (design §5, 2026-11-03). */
 export interface ApproveClaimHoldInput {
@@ -478,6 +476,8 @@ export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore
    * Every claim, a resume included, writes one `running` attempt record (design §6) in the same transaction.
    */
   claimRun(input: ClaimInput): Promise<Run | null>;
+  planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan>; // the run scheduler's plan (design 05-dependencies): claimRun's start decision over every kind but interactive, capped at `workers` (EXTRA_SLOT_KINDS) over running runs plus live requests. Read-only: no claim, no claim decision written.
+  recordRunRequest(r: RunRequestKey): Promise<boolean>; withdrawRunRequest(r: RunRequestKey): Promise<boolean>; // once per run and attempt (a conditional insert; true: new, or a withdrawn one brought back), and its withdrawal (true: this call)
   /**
    * `workers pause <n>`: pauses the `count` workers, not paused yet, whose running runs started most recently (one row each in `worker_pauses`).
    * `workers pause --all` (`all: true`): the all-flag, so no loop claims, idle ones included. Returns the worker ids paused by this call (`*` for the flag). Survives a restart.

@@ -90,8 +90,8 @@ describe("the Settings row", () => {
   const open = async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><SettingsPage /></QueryClientProvider>);
-    const table = await screen.findByRole("table", { name: "Settable keys" });
-    return table.querySelector<HTMLElement>('tr[data-key="permission_mode"]')!;
+    const group = await screen.findByRole("region", { name: "Safety and approvals" });
+    return group.querySelector<HTMLElement>('tr[data-key="permission_mode"]')!;
   };
 
   it("is one row named Permission mode with three segments in order", async () => {

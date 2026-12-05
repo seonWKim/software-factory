@@ -34,18 +34,27 @@ export function quotedStrings(answer: unknown): string[] {
 }
 
 /**
- * The answer with each pinned test file joined to `allowed_paths` (unless one covers it already) and `files_to_change`, and
- * listed as `pinned_tests`. An answer that is not an object, or no file, leaves the answer as it is.
+ * The most tests one answer pins (owner's decision 2026-12-05). Without it a module with many exported lists pinned up to
+ * MAX_PIN_TESTS per list (wi_49b92ef1: 180 files_to_change), and overlap checks then held back unrelated items.
  */
-export function addPinnedTests(answer: unknown, files: readonly string[]): unknown {
+export const MAX_PIN_TESTS_TOTAL = 30;
+
+/**
+ * The answer with each pinned test file joined to `allowed_paths` (unless one covers it already) and `files_to_change`, and
+ * listed as `pinned_tests`: the first MAX_PIN_TESTS_TOTAL distinct files in the order found, the number left out as
+ * `pinned_skipped` (absent when none). An answer that is not an object, or no file, leaves the answer as it is.
+ */
+function addPinnedTests(answer: unknown, files: readonly string[]): unknown {
   if (!isRecord(answer) || files.length === 0) return answer;
-  const pinned = [...new Set(files)];
+  const found = [...new Set(files)];
+  const pinned = found.slice(0, MAX_PIN_TESTS_TOTAL);
   const allowed = strs(answer.allowed_paths), change = strs(answer.files_to_change);
   return {
     ...answer,
     allowed_paths: [...allowed, ...pinned.filter((f) => !isCovered(f, allowed))],
     files_to_change: [...change, ...pinned.filter((f) => !change.includes(f))],
     pinned_tests: pinned,
+    ...(found.length > pinned.length ? { pinned_skipped: found.length - pinned.length } : {}),
   };
 }
 
@@ -55,6 +64,7 @@ export type PinGit = (args: string[]) => Promise<{ exit_code: number | null; std
 /**
  * More tests than this hitting one rule for one module make it a hub (src/shared/types.ts: 383 importers): the rule then
  * adds only its tests that declare a list, or none when those are more too, so a hub change does not take half of tests/.
+ * A quoted string more tests than this hold (a common word, "listed") pins none, with no list fallback.
  */
 export const MAX_PIN_TESTS = 10;
 
@@ -124,12 +134,16 @@ async function moduleTests(git: PinGit, file: string): Promise<string[]> {
 
 /**
  * The answer with the base tests that pin it, from `git` on the triage run's base checkout (no clone): the test files
- * under tests/ holding one of its quoted strings (`quotedStrings`, a fixed-string git grep), then for each module in
- * `files_to_change` the tests that import it or assert on its lists or counts (`moduleTests`).
+ * under tests/ holding one of its quoted strings (`quotedStrings`, a fixed-string git grep; none for a string more than
+ * MAX_PIN_TESTS hold, a common word), then for each module in `files_to_change` the tests that import it or assert on its
+ * lists or counts (`moduleTests`). At most MAX_PIN_TESTS_TOTAL, in that order (`addPinnedTests`).
  */
 export async function pinTests(answer: unknown, git: PinGit): Promise<unknown> {
   const files: string[] = [];
-  for (const text of quotedStrings(answer)) files.push(...(await grep(git, ["-F", "-e", text])));
+  for (const text of quotedStrings(answer)) {
+    const hits = await grep(git, ["-F", "-e", text]);
+    if (hits.length <= MAX_PIN_TESTS) files.push(...hits);
+  }
   for (const file of isRecord(answer) ? strs(answer.files_to_change) : []) files.push(...(await moduleTests(git, file)));
   return addPinnedTests(answer, files);
 }
