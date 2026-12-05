@@ -4,7 +4,6 @@
   2026-11-08 rule). Before: `src/core/`, `src/impl/` and `src/interfaces/` stayed where they were until the
   milestone that rebuilt them (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9), to avoid
   rewriting every import twice; 299 `component-imports-legacy` imports were left when those milestones had shipped.
-
 - **The contract wait had no override** (decision changed 2026-12-05, owner approval to drop the `legacy_*` tables
   before 2026-12-09; changes "One contract migration copies missing `legacy_*` rows"). Before: `--contract` applied a
   contract only when every `after` migration was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, with no way
