@@ -53,7 +53,7 @@ export interface DiffLine {
 }
 
 /** One case's verdict in each of the two versions' latest runs; null where a version has none. */
-export interface VersionCaseResult {
+interface VersionCaseResult {
   case_id: string;
   a: string | null;
   b: string | null;
@@ -115,7 +115,7 @@ export const useEvalCalibration = (skill: string) => useApi<EvalCalibration>(bas
 export const useEvalSuites = () => useApi<{ skills: string[]; starter?: string | null }>("/api/v1/evals", false);
 
 /** Run now's options, as `factory eval run`'s flags: the model class as stored (never a model ID), its judge class, replays. */
-export interface EvalRunOptions {
+interface EvalRunOptions {
   model_class: string;
   judge_model_class: string;
   replays: number;
@@ -132,7 +132,7 @@ export async function postEvalRun(token: string, skill: string, o: EvalRunOption
 }
 
 /** A skill's eval suite: one per skill. */
-export interface EvalSuite {
+interface EvalSuite {
   id: string;
   skill_ref: string;
   title: string;
@@ -147,7 +147,7 @@ export interface EvalCase {
 }
 
 /** GET /api/v1/evals/<skill>/suite: the skill's suite, null when it has none, and its cases. */
-export interface EvalSuiteView {
+interface EvalSuiteView {
   suite: EvalSuite | null;
   cases: EvalCase[];
 }

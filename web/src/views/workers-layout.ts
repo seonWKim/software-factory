@@ -34,7 +34,7 @@ export function packLanes<T extends Span>(runs: readonly T[]): { placed: { run: 
 }
 
 /** A run as the timeline reads it: its start, its finish (null while it runs) and its status. */
-export interface TimedRun {
+interface TimedRun {
   status: string;
   started_at: string | null;
   finished_at: string | null;

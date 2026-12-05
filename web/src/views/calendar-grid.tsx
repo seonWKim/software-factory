@@ -15,7 +15,7 @@ import { dayLabel } from "./tasks/groups.js";
 // in its calendar's colour; a timed one is a dot in that colour, its time in muted text, then its title.
 
 /** The event rows a month cell has room for: all its events up to this many, else one less and "+N more". */
-export const MONTH_SLOTS = 3;
+const MONTH_SLOTS = 3;
 
 /** How many of a month cell's `n` events it shows, and how many "+N more" names: every cell is the same height. */
 export function monthFit(n: number): { shown: number; more: number } {

@@ -35,7 +35,7 @@ export function initialChoices(decisions: readonly SpecDecision[]): DecisionChoi
 }
 
 /** One decision's answer as the confirm step names it, whether it is the default, and what its option changes (none: absent or null). */
-export interface ChosenAnswer {
+interface ChosenAnswer {
   n: number;
   question: string;
   answer: string | null;
@@ -57,7 +57,7 @@ export function chosenAnswers(decisions: readonly SpecDecision[], choices: reado
  * The paths a non-default answer's option needs that the item's allowed_paths do not cover (design
  * 09-dashboard-item-commands, 2026-11-21): the approve dialog warns and keeps Approve off, as the server refuses it.
  */
-export function uncoveredPaths(answers: readonly ChosenAnswer[]): string[] {
+function uncoveredPaths(answers: readonly ChosenAnswer[]): string[] {
   return [...new Set(answers.filter((a) => !a.isDefault).flatMap((a) => a.change?.uncovered_paths ?? []))];
 }
 
@@ -72,12 +72,12 @@ function ChangeLine({ change }: { change: OptionChange | null | undefined }) {
 }
 
 /** The approve note: one `N: <answer>` line per answered decision, then the free note. */
-export function approveNote(answers: readonly ChosenAnswer[], note: string): string {
+function approveNote(answers: readonly ChosenAnswer[], note: string): string {
   return [...answers.filter((a) => a.answer !== null).map((a) => `${a.n}: ${a.answer}`), note.trim()].filter(Boolean).join("\n");
 }
 
 /** The approve phases that confirm first, from the item's block. */
-export type ApprovePhase = "spec_pending" | "max_revisions" | "floor_tier" | "rule_of_two";
+type ApprovePhase = "spec_pending" | "max_revisions" | "floor_tier" | "rule_of_two";
 
 /** The item's approve phase; null for any other state (an implement run held by coordination cost sends at once). */
 export function approvePhase(blockedReason: string | null | undefined): ApprovePhase | null {
@@ -219,7 +219,7 @@ export interface CommandDialogProps {
 }
 
 /** Why a spec is rejected: one of these, and any free text. */
-export const REJECT_REASONS = ["not needed", "wrong approach", "duplicate", "too big; split it"] as const;
+const REJECT_REASONS = ["not needed", "wrong approach", "duplicate", "too big; split it"] as const;
 
 /** The shown label of each reject reason; the reason itself is what the server receives. */
 const REJECT_LABEL: Record<(typeof REJECT_REASONS)[number], MessageKey> = {
@@ -274,7 +274,7 @@ export function RejectDialog({ title, pr, busy, error, returnFocusTo, onSend, on
 }
 
 /** The spec sections a revise comments on, in the spec comment's order. */
-export const SPEC_SECTIONS = ["In short", "Problem", "Done when", "Scope", "Allowed paths"] as const;
+const SPEC_SECTIONS = ["In short", "Problem", "Done when", "Scope", "Allowed paths"] as const;
 
 /** The shown label of each spec section; the section name itself heads the text the server receives. */
 const SECTION_LABEL: Record<(typeof SPEC_SECTIONS)[number], MessageKey> = {

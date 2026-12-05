@@ -24,7 +24,7 @@ import { cn } from "../lib/cn.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import { duration, groupedInteger, localClock, localDateTime, localShortDate, relativeTime, runStatusLabel, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
+import { duration, groupedInteger, localClock, localDateTime, localShortDate, relativeTime, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { BASE, WORK_PATH, itemPath } from "../pages.js";
 import { InteractiveBadge, MergeCheckNote, RawDetails, RawNames, When, byId, WhyText, WorkerName, isInteractiveRun, runKindLabel, runTitle, tryOf, useNow, useViewer } from "./common.js";
@@ -46,7 +46,7 @@ import { HostSleeps, sleptMinutes } from "./host-sleeps.js";
 import { ActivityTab } from "./activity/page.js";
 
 /** "host slept N min" for a host sleep's gap, on the item timeline. */
-export const sleptText = (gap_ms: number): string => t("host.slept", { min: sleptMinutes(gap_ms) });
+const sleptText = (gap_ms: number): string => t("host.slept", { min: sleptMinutes(gap_ms) });
 
 /** What the factory process is doing, in words: `text` is the status page's sentence. */
 interface FactoryView {
@@ -208,7 +208,6 @@ export function ItemPage({ id }: { id: string }) {
   entries.reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const transcripts = q.data.transcripts ?? {};
   const short = shortItemId(item.id);
-  const level = item.item_phase;
   const hasTabs = item.has_changes === true || q.data.screenshots != null;
   const tab: ItemTab = hasTabs && picked === "changes" ? "changes" : "overview";
   const tabs: { id: ItemTab; label: string }[] = [{ id: "overview", label: t("item.tabOverview") }, { id: "changes", label: t("item.tabChanges") }];

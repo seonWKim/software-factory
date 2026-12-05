@@ -44,7 +44,7 @@ export function applyChoice(choice: ThemeChoice): () => void {
 }
 
 /** Keep the choice for this browser: Light or Dark is stored, System removes the stored value. */
-export function saveChoice(choice: ThemeChoice): void {
+function saveChoice(choice: ThemeChoice): void {
   try {
     if (choice === "system") localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, choice);

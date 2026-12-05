@@ -28,7 +28,7 @@ const WRITE_PATH = "/api/v1/projects/files/write";
 const FOLDER_PATH = "/api/v1/projects/folder";
 
 /** How long after the last keystroke a save is sent. */
-export const SAVE_DELAY_MS = 1000;
+const SAVE_DELAY_MS = 1000;
 
 interface Entry {
   name: string;

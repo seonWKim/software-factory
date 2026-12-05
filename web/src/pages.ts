@@ -2,7 +2,7 @@ import { CalendarCheck, CalendarDays, Database, FileDiff, HeartPulse, Lightbulb,
 import { REDIRECTS } from "./page-redirects.js";
 
 /** Where a page sits in the sidebar: the Tasks block (Chat first), the System block (Health), the bottom block (Rules, Plugins, Settings), or nowhere (a routable page with no sidebar link: Data, linked from Settings > Advanced, and Proposals at /app/proposals). Runners and Workers are Health's Runs tab; Work is the Tasks page's Work tab. */
-export type PageGroup = "tasks" | "system" | "bottom" | "hidden";
+type PageGroup = "tasks" | "system" | "bottom" | "hidden";
 
 /** One routable page. `key` names it in the English catalog (`page.<key>`), which also names its heading. */
 export interface PageDef {

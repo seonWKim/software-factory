@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { API, type AutoStop, type SettingRow, type SettingsView, useApi } from "../../api.js";
+import { type AutoStop, type SettingRow, type SettingsView } from "../../api.js";
 import { Button } from "../../components/ui/button.js";
 import { Field } from "../../components/ui/field.js";
 import { Input } from "../../components/ui/input.js";
