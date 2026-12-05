@@ -16,10 +16,10 @@ export const DISMISS_WINDOW_DAYS = 30;
 /** More than this long without a page step starts a new flow (the owner's value: 5 minutes). */
 export const FLOW_GAP_MS = 5 * 60_000;
 /** The most stored events, and steps, one run reads (newest first) before the window filter, and the most earlier suggestions. */
-const EVENTS_LIMIT = 1000;
-const STEPS_LIMIT = 1000;
-const EARLIER_LIMIT = 100;
-const DAY_MS = 86_400_000;
+export const EVENTS_LIMIT = 1000;
+export const STEPS_LIMIT = 1000;
+export const EARLIER_LIMIT = 100;
+export const DAY_MS = 86_400_000;
 const KINDS: readonly SuggestRow["kind"][] = ["automate", "feedback", "link"];
 
 /** The answer the model must give. */
@@ -46,10 +46,10 @@ type Unwritten = "no_title" | "dismissed" | "duplicate" | "over_cap" | "withheld
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 /** A title as the dismissal check compares it: trimmed, lower case, inner spaces as one. */
-const titleKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, " ");
+export const titleKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** The suggestions of the model's answer, each field a trimmed string and the kind one of KINDS (else `feedback`). */
-function suggestionsOf(parsed: unknown): { kind: SuggestRow["kind"]; title: string; body: string; evidence: string; proposed_action: string }[] {
+export function suggestionsOf(parsed: unknown): { kind: SuggestRow["kind"]; title: string; body: string; evidence: string; proposed_action: string }[] {
   const list = (parsed as { suggestions?: unknown } | null)?.suggestions;
   if (!Array.isArray(list)) return [];
   return list.map((s: Record<string, unknown>) => ({
@@ -71,7 +71,7 @@ export function flowsOf(steps: readonly SuggestStep[]): SuggestStep[][] {
 }
 
 /** The model's user message: the limits, the window's events (oldest first), its flows with their steps numbered in order, and the earlier suggestions with their answers. */
-function suggestMessage(m: { max: number; days: number; events: readonly SuggestEvent[]; flows: readonly SuggestStep[][]; earlier: readonly SuggestRow[] }): string {
+export function suggestMessage(m: { max: number; days: number; events: readonly SuggestEvent[]; flows: readonly SuggestStep[][]; earlier: readonly SuggestRow[] }): string {
   const event = (e: SuggestEvent) => `- [${e.seq}] ${e.at} ${e.host}${e.url ? ` ${e.url}` : ""}${e.title ? ` "${e.title}"` : ""}`;
   const step = (s: SuggestStep, i: number) => `  ${i + 1}. ${s.at} ${s.action} ${s.role}${s.name ? ` "${s.name}"` : ""} on ${s.url}`;
   const flows = m.flows.flatMap((f, i) => [`Flow ${i + 1} (${f.length} steps, ${f[0]!.at} to ${f[f.length - 1]!.at}):`, ...f.map(step)]);
