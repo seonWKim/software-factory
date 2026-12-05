@@ -13,10 +13,13 @@
   branch writer per item. Two workers, or a request published twice, so lease the run once; the conditional update
   is the dedupe, so the claim writes no `worker_inbox` row. A request the checks refuse in that transaction stays
   unacked and is handed out again when its bus claim runs out; one whose run is no longer queued at its attempt is
-  acked. The claim's SQL names only worker tables, so it keeps its own copy of claimRun's pause and cap rule
-  (`startableKinds`); the two go to one place when phase 2 removes claimRun. Until then the tick falls back to
-  claimRun when no request is claimable: a run the scheduler has not requested (a paused run's resume at the same
-  attempt, a lone Worker with no controller) still starts, with claimRun's full checks. `RunRequested` stays an
+  acked. The pause, the extra-slot kinds and the slot-cap rule are pure functions in `src/shared/claim-rules.ts`
+  (`pauseAllows`, `EXTRA_SLOT_KINDS`, `fitsSlot`) that claimRun, the run scheduler and the bus claim all call; each
+  caller reads the rows in its own transaction. The claim's SQL names only worker tables, and `src/worker/` may not
+  import the store, so its lock read, lease update and attempt record mirror claimRun's until phase 2 removes
+  claimRun. Until then the tick falls back to claimRun when no request is claimable: tests tick with no controller
+  to publish, and a paused run's resume keeps its attempt so it is not requested again; both still start, with
+  claimRun's full checks. Phases 2 and 3 remove the fallback. `RunRequested` stays an
   event: the bus claim is the worker loop's own consumer, not a registry handler, and a command needs exactly one.
   No backfill. The worker offers `sandbox=default` and no model or tool until its deps name them; no request
   requires one yet.

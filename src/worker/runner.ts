@@ -181,7 +181,7 @@ export class Worker {
     this.cfg = this.live.config();
     if (this.d.settings) this.runModels = this.live.models();
     // The live run kinds (`worker_kinds`, design 05-interactive-sessions) less agent kinds with no model credential (design §5 Restarts), coordination weights (design §5, 2026-11-03; absent: the defaults) and the factory's slot cap (design §5 2026-11-18), lone Workers too.
-    const kinds = await claimableKinds(this.d, this.live.values().worker_kinds), workers = { count: this.live.workers() }, db = storeSqlOrNull(this.d.store); // first a run the run scheduler requested on runs.requests (claim.ts), then claimRun for a run no request names (design 10-event-bus, 2026-12-06)
+    const kinds = await claimableKinds(this.d, this.live.values().worker_kinds), workers = { count: this.live.workers() }, db = storeSqlOrNull(this.d.store); // first a run the run scheduler requested on runs.requests (claim.ts), then claimRun for a run no request names (design 10-event-bus, 2026-12-06): tests tick with no controller to publish, and a resumed run keeps its attempt so it is not requested again; phases 2 and 3 remove this fallback
     const run = (db ? await (this.busClaim ??= new BusClaim({ db, id: this.d.id, clock: this.d.clock, getRun: (id) => this.d.store.getRun(id) })).claim({ kinds, lease_ms: this.cfg.lease_ms, workers: workers.count }) : null) ??
       await this.d.store.claimRun({ worker_id: this.d.id, kinds, lease_ms: this.cfg.lease_ms, ...(this.cfg.coordination ? { coordination: this.cfg.coordination } : {}), workers });
     if (!run?.lease) return false;

@@ -8,24 +8,16 @@
 // again when its claim runs out. Holds and run order were decided by the run scheduler before it published.
 
 import { type Claimed, type EventBus, SqlBus, ensureTopicTables } from "../bus/index.js";
-import { GITHUB_RATE_LIMIT, IMPLEMENT_KINDS, INTERACTIVE, MODEL_STALL, NETWORK, PROBE_PAUSES, type ProbePause } from "../shared/policy.js";
+import { ALL_WORKERS, CLAIM_PAUSES, fitsSlot, pauseAllows } from "../shared/claim-rules.js";
+import { IMPLEMENT_KINDS, INTERACTIVE } from "../shared/policy.js";
 import { addMs } from "../shared/time.js";
-import type { ClaimPauseName, Run, RunId, RunKind, Timestamp, WorkerId } from "../shared/types.js";
+import type { Run, RunId, RunKind, Timestamp, WorkerId } from "../shared/types.js";
 import type { SqlDriver, SqlExecutor } from "../state/index.js";
 import { type WorkerCapabilities, capabilitiesOf } from "./capabilities.js";
 import RUNS_REQUESTS from "./topics/runs-requests.topic.js";
 
 /** The consumer group of every worker: runs.requests is competing, one queue for all. */
 const CLAIM_GROUP = "worker";
-
-/** A merge check takes one slot beyond `workers` (design §5, 2026-11-18), as claimRun and the run scheduler count it. */
-const EXTRA_SLOT_KINDS: readonly RunKind[] = ["merge-check"];
-/** The claim pauses claimRun reads (design §5 Restarts), with when each ends. */
-const PAUSES: readonly ClaimPauseName[] = [
-  "rate_limit", "forge_auth", "preflight_access", GITHUB_RATE_LIMIT, MODEL_STALL, PROBE_PAUSES[MODEL_STALL].answered, NETWORK, PROBE_PAUSES[NETWORK].answered,
-];
-/** The `worker_pauses` row that pauses every worker loop (`workers pause --all`). */
-const ALL_WORKERS = "*";
 
 export interface BusClaimOptions {
   db: SqlDriver;
@@ -73,7 +65,8 @@ export class BusClaim {
   /**
    * In one transaction under the claim lock: the checks again for the request's kind, then the conditional lease and
    * the run's attempt record. undefined: refused by the checks (left unacked); null: the run is no longer queued at
-   * that attempt (acked); else the leased run.
+   * that attempt (acked); else the leased run. The lock read, the lease update and the attempt record match claimRun's
+   * on these worker tables but stay here: src/worker/ may not import the store (src/impl), and phase 2 removes claimRun.
    */
   private async lease(tx: SqlExecutor, c: Claimed, kinds: readonly RunKind[], r: ClaimRequest): Promise<RunId | null | undefined> {
     const p = c.message.payload as { run_id: RunId; attempt: number; kind: RunKind; work_item_id: string };
@@ -126,26 +119,16 @@ export class BusClaim {
 }
 
 /**
- * Of `kinds`, the ones the claim checks let start at `now` (claimRun's rules, design §5 Restarts and Pause): none
- * while a usage or rate limit, a model stall or network probe, or `workers pause` (this worker's row or the all-flag)
- * pauses every claim; no implement-type kind while the forge refuses the credentials or a preflight check failed; no
- * implement-type or review kind during a GitHub rate limit. Then the slot cap: every kind waits at `workers` running
- * runs (not interactive), and a merge check gets one slot beyond.
+ * Of `kinds`, the ones the claim checks let start at `now`, by the rules claimRun shares (src/shared/claim-rules.ts):
+ * the claim pauses (pauseAllows), `workers pause` (this worker's row or the all-flag), then the slot cap (fitsSlot)
+ * over the running runs, not interactive. Only the reads of these worker tables are the claim's own.
  */
 async function startableKinds(tx: SqlExecutor, now: Timestamp, workerId: string, kinds: readonly RunKind[], workers: number): Promise<RunKind[]> {
-  const rows = await tx.all(`SELECT name, resume_at FROM worker_claim_pauses WHERE name IN (${PAUSES.map(() => "?").join(", ")})`, [...PAUSES]);
-  const pauses = new Map(rows.map((r) => [r.name as string, r.resume_at as string]));
-  const active = (name: ClaimPauseName) => (pauses.get(name) ?? "") > now;
-  // A probe pause is in effect while its next probe time is after the last answered probe.
-  const probing = (p: ProbePause) => pauses.has(p) && pauses.get(p)! > (pauses.get(PROBE_PAUSES[p].answered) ?? "");
-  if (active("rate_limit") || probing(MODEL_STALL) || probing(NETWORK)) return [];
+  const rows = await tx.all(`SELECT name, resume_at FROM worker_claim_pauses WHERE name IN (${CLAIM_PAUSES.map(() => "?").join(", ")})`, [...CLAIM_PAUSES]);
+  const allows = pauseAllows(new Map(rows.map((r) => [r.name as string, r.resume_at as string])), now);
+  if (!allows) return [];
   if ((await tx.all("SELECT worker_id FROM worker_pauses WHERE worker_id IN (?, ?)", [workerId, ALL_WORKERS])).length > 0) return [];
-  const forge = active("forge_auth") || active("preflight_access"), github = active(GITHUB_RATE_LIMIT);
   const [row] = await tx.all("SELECT COUNT(*) AS n FROM worker_runs WHERE status = 'running' AND kind <> ?", [INTERACTIVE]);
   const used = Number(row!.n);
-  return kinds.filter((k) => {
-    const writer = IMPLEMENT_KINDS.includes(k);
-    if ((writer && forge) || (github && (writer || k === "review"))) return false;
-    return used < workers || (workers > 0 && used === workers && EXTRA_SLOT_KINDS.includes(k));
-  });
+  return kinds.filter((k) => allows(k) && fitsSlot(used, workers, k));
 }
