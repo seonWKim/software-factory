@@ -6,6 +6,7 @@ export { monotonicProblems, type LevelValue, type Resolved } from "./settings/mo
 export { ROLES_DIR, RoleCatalog, goldenCasesByRole, loadRoles, rolesShortOfGolden } from "./run-roles/run-roles.js";
 export { HOOK_PATH, TEXT_MAX, loadHooks, runHooks, type HookAudit, type HookDecision, type HookOutcomeKind, type HookResult } from "./hooks/run-hooks.js";
 export { SqlHookAudit } from "./hooks/sql-hook-audit.js";
+export { OutboundRole, type OutboundRoleDeps } from "./roles/outbound-role.js";
 export { ensureDiscoveredTopicTables } from "./registry/topic-tables.js";
 export { loadDescriptors } from "./registry/registry.js";
 export { replayInSandbox, type ReplayRequest, type ReplayRunSpec, type ReplayRunner, type ReplaySandbox } from "./skill-evals/replay.js";
