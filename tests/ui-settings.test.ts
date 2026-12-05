@@ -117,13 +117,14 @@ async function nothingStored(store: FactoryStore) {
 }
 
 describe("GET /api/v1/settings", () => {
-  it("gives each key the kind of its default's type: a number box only for a number default or a spend budget", async () => {
+  // test_slots (default null: a quarter of the cores) showed "null" in a text box and saved a string.
+  it("gives each key the kind of its default's type: a number box only for a number default, a spend budget or test_slots", async () => {
     const { d } = await setup();
     const v = await view(d);
     const kinds = new Map<string, string>(v.keys.map((k: { key: string; kind: string }) => [k.key, k.kind]));
     for (const k of SETTABLE_KEYS) {
       const def = SETTABLE_DEFAULTS[k];
-      if (typeof def === "number" || k.startsWith("spend.")) expect(kinds.get(k), k).toBe("number");
+      if (typeof def === "number" || k.startsWith("spend.") || k === "test_slots") expect(kinds.get(k), k).toBe("number");
       else expect(kinds.get(k), k).not.toBe("number");
     }
     expect(kinds.get("auto_grant_test_paths")).toBe("boolean");

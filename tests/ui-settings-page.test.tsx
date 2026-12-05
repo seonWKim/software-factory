@@ -10,7 +10,7 @@ import { PR_ONLY_KEYS } from "../src/core/settings.js"; import { SETTABLE_KEYS }
 import { ADVANCED_GROUPS, GROUP_KEYS, appliesKey } from "../web/src/views/settings/advanced-groups.js";
 import { modelSummary } from "../web/src/views/settings/values.js";
 import { type MessageKey, en } from "../web/src/i18n/en.js";
-import { keyHelp, keyLabel } from "../web/src/lib/key-label.js";
+import { keyHelp, keyLabel, keyWhen } from "../web/src/lib/key-label.js";
 
 // tsconfig.test.json checks this file without JSX (only tests/ui-shell.test.tsx is checked with web/tsconfig.json),
 // so the page is built with createElement and its .tsx module is loaded by a specifier the node check skips.
@@ -135,10 +135,15 @@ async function show(tab: string | null = "advanced") {
   if (tab !== null) history.replaceState(null, "", tab === "" ? "/app/settings" : `/app/settings?tab=${tab}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(createElement(QueryClientProvider, { client }, createElement(SettingsPage)));
-  return tab === "advanced" || tab === null ? screen.findByRole("table", { name: "Settable keys" }) : screen.findByRole("tablist");
+  // Advanced: the column of its blocks (the goal groups, then Where settings live), found by its first group.
+  return tab === "advanced" || tab === null ? (await screen.findByRole("region", { name: "Speed" })).parentElement! : screen.findByRole("tablist");
 }
 
-const PR_ONLY = "Change only through a reviewed PR";
+const PR_ONLY = "Change only by a reviewed pull request";
+/** The PR-only sub-section of Where settings live. */
+const prOnlySection = () => document.querySelector<HTMLElement>("[data-pr-only]")!;
+/** The settable keys' rows on the page, every group (Internals included), in page order. */
+const settableRows = () => [...document.querySelectorAll<HTMLElement>("[data-group] tr[data-key]")];
 /** Opens a Select, reads its options (each option's `value` is its choice), and closes it with Esc. */
 const optionsOf = (select: HTMLElement) => {
   fireEvent.click(select);
@@ -151,7 +156,7 @@ const pick = (select: HTMLElement, value: string) => {
   fireEvent.click(select);
   fireEvent.click(within(screen.getByRole("listbox")).getAllByRole<HTMLButtonElement>("option").find((o) => o.value === value)!);
 };
-// A key's row, whichever group holds it: For developers is a table of its own, beside the one `table` names.
+// A key's row, whichever group holds it: each group is a table of its own.
 const rowOf = (table: HTMLElement, key: string) => table.ownerDocument.querySelector<HTMLElement>(`tr[data-key="${key}"]`)!;
 const selectedTab = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true")!.textContent;
 /** The names of the page's top-level sections, in page order. */
@@ -160,10 +165,11 @@ const regions = () => [...document.querySelectorAll<HTMLElement>("section[aria-l
 const fileValue = (row: HTMLElement) => row.querySelectorAll("details[data-details] dd")[2]!;
 
 describe("Settings page", () => {
-  it("has a Commands from the page section (#page-commands): who commands act as, and and no how-to-act sentence", async () => {
+  it("has a Commands from the page section (#page-commands) under Where settings live: who commands act as, and and no how-to-act sentence", async () => {
     await show();
-    const section = await screen.findByRole("region", { name: "Commands from the page" });
-    expect(section.closest("#page-commands")).not.toBeNull();
+    const section = document.querySelector<HTMLElement>("#page-commands")!;
+    expect(section.closest("section")!.getAttribute("aria-label")).toBe("Where settings live");
+    expect(within(section).getByRole("heading", { level: 3, name: "Commands from the page" })).not.toBeNull();
     await waitFor(() => expect(section.textContent).toContain("Commands act as local:me@example.com (from environment)"));
     expect(section.textContent).not.toContain("ui.user_id");
     expect(section.textContent).not.toContain("another user");
@@ -172,24 +178,28 @@ describe("Settings page", () => {
   it("says commands are off when the session has no actor", async () => {
     session = { ...session, commands_enabled: false, actor: null, actor_source: null };
     await show();
-    const section = await screen.findByRole("region", { name: "Commands from the page" });
+    const section = document.querySelector<HTMLElement>("#page-commands")!;
     await waitFor(() => expect(section.textContent).toContain("Item commands are off"));
   });
 
   it("shows a row per settable key with its value, source and applies-at", async () => {
     const table = await show();
-    const rowKeys = [...table.querySelectorAll("tr[data-key]"), ...document.querySelectorAll("details[data-group] tr[data-key]")].map((r) => r.getAttribute("data-key"));
+    const rowKeys = settableRows().map((r) => r.getAttribute("data-key"));
     expect([...rowKeys].sort()).toEqual(view.keys.map((k) => k.key).sort());
     const loops = rowOf(table, "max_loops");
     expect((within(loops).getByLabelText(`${keyLabel("max_loops")}`) as HTMLInputElement).value).toBe("4");
-    expect(loops.textContent).toContain("override");
+    // A changed value: the Changed pill beside its name, and the word "override" nowhere in the row.
+    expect(loops.querySelector("td")!.textContent).toContain("Changed");
+    expect(loops.textContent).toContain("Changed on this page");
+    expect(loops.textContent).not.toContain("override");
     expect(loops.textContent).toContain("within a minute");
     const tick = rowOf(table, "tick_ms");
-    expect(tick.textContent).toContain("default");
+    expect(tick.textContent).toContain("Built-in default");
     expect(tick.textContent).toContain("default: 2s");
     expect(tick.textContent).toContain("within a minute");
+    expect(tick.querySelector("td")!.textContent).not.toContain("Changed");
     // A long unbroken value may break anywhere, so the table fits its card at 1280 px and Reset keeps its 12 px.
-    expect(within(tick).getByText("2s", { selector: "span" }).className.split(" ")).toContain("wrap-anywhere");
+    expect(within(fileValue(tick) as HTMLElement).getByText("2s", { selector: "span" }).className.split(" ")).toContain("wrap-anywhere");
     // Reset only where an override exists.
     expect(within(loops).queryByRole("button", { name: `Reset ${keyLabel("max_loops")}` })).not.toBeNull();
     expect(within(tick).queryByRole("button", { name: /^Reset/ })).toBeNull();
@@ -200,11 +210,16 @@ describe("Settings page", () => {
     expect(within(rowOf(table, "model_by")).getByLabelText(`${keyLabel("model_by")}`).tagName).toBe("TEXTAREA");
     const grant = within(rowOf(table, "auto_grant_test_paths")).getByRole("switch", { name: `${keyLabel("auto_grant_test_paths")}` });
     expect(grant.getAttribute("aria-checked")).toBe("true");
+    // A string list: its items as chips in the row and Edit; the text fields, Add and Remove only in the Edit Dialog.
     const globs = rowOf(table, "test_globs");
-    expect(within(globs).getByLabelText(`${keyLabel("test_globs")} 2`)).not.toBeNull();
-    expect(globs.querySelectorAll("[data-list-item]").length).toBeGreaterThan(0);
-    expect(within(globs).getByRole("button", { name: `Add to ${keyLabel("test_globs")}` })).not.toBeNull();
-    expect(within(globs).getByRole("button", { name: `Remove ${keyLabel("test_globs")} 1` })).not.toBeNull();
+    expect([...globs.querySelectorAll("[data-chips] li")].map((li) => li.textContent)).toEqual(["tests/**", "**/*.test.*"]);
+    expect(globs.querySelectorAll("input")).toHaveLength(0);
+    fireEvent.click(within(globs).getByRole("button", { name: `Edit ${keyLabel("test_globs")}` }));
+    const dialog = document.querySelector<HTMLElement>("dialog[data-dialog]")!;
+    expect(within(dialog).getByLabelText(`${keyLabel("test_globs")} 2`)).not.toBeNull();
+    expect(within(dialog).getByRole("button", { name: `Add to ${keyLabel("test_globs")}` })).not.toBeNull();
+    expect(within(dialog).getByRole("button", { name: `Remove ${keyLabel("test_globs")} 1` })).not.toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     const label = within(rowOf(table, "intake_label")).getByLabelText(`${keyLabel("intake_label")}`) as HTMLInputElement;
     expect(label.tagName).toBe("INPUT");
     expect(label.type).toBe("text");
@@ -215,7 +230,7 @@ describe("Settings page", () => {
     expect(sw.getAttribute("aria-checked")).toBe("false");
     // The project value of a per-project key, with its own reset.
     const att = rowOf(table, "max_attempts");
-    expect(att.textContent).toContain("This project: 2 (override)");
+    expect(att.textContent).toContain("This project: 2");
     expect(within(att).getByRole("button", { name: `Reset ${keyLabel("max_attempts")} for o/r` })).not.toBeNull();
   });
 
@@ -225,7 +240,7 @@ describe("Settings page", () => {
     try {
       const table = await show();
       await waitFor(() => expect(within(rowOf(table, "auto_grant_test_paths")).getByRole("switch")).not.toBeNull());
-      expect(rowOf(table, "test_globs").querySelectorAll("[data-list-item]").length).toBeGreaterThan(0);
+      expect(rowOf(table, "test_globs").querySelectorAll("[data-chips] li").length).toBeGreaterThan(0);
       expect(error).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     } finally {
@@ -252,8 +267,8 @@ describe("Settings page", () => {
 
   it("lists the remaining PR-only keys read-only, with no control, and says the editable keys change through a local branch", async () => {
     await show();
-    const section = screen.getByRole("region", { name: PR_ONLY });
-    expect(section.textContent).toContain("The remaining keys change only through a reviewed pull request to factory.config.json");
+    const section = prOnlySection();
+    expect(section.textContent).toContain("These change only through a reviewed pull request to factory.config.json");
     expect(section.textContent).toContain("change through a local branch you merge");
     const pr = screen.getByRole("table", { name: PR_ONLY });
     // deny_paths is built at load, never a file key: it stays here with its description, as auth does.
@@ -303,7 +318,7 @@ describe("Settings page", () => {
     const rows = h.querySelectorAll("tbody > tr");
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain("local:owner");
-    expect(rows[0]!.textContent).toContain("(no override) → 4");
+    expect(rows[0]!.textContent).toContain("(not changed) → 4");
     expect(rows[1]!.textContent).toContain(`${keyLabel("max_attempts")} for github.com/o/r`);
     expect(rows[1]!.textContent).toContain("reset (was 3)");
   });
@@ -454,8 +469,8 @@ describe("Settings page", () => {
     expect(JSON.parse(posts[1]!.init.body as string)).toEqual({ action: "set", key: "hold_policy", value: '{"mode":"run_after_minutes","minutes":5}' });
   });
 
-  it("permission_mode is a segmented control in Limits, tightest first; a press writes the mode", async () => {
-    expect(GROUP_KEYS.limits).toContain("permission_mode");
+  it("permission_mode is a segmented control in Safety and approvals, tightest first; a press writes the mode", async () => {
+    expect(GROUP_KEYS.safety).toContain("permission_mode");
     view.keys.push(row("permission_mode", { kind: "text", value: '"ask_irreversible"', source: "default", file_value: null, default_value: '"ask_irreversible"' }));
     afterEachReset = () => void view.keys.pop();
     const table = await show();
@@ -485,11 +500,14 @@ describe("Settings page", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     afterEachReset = () => Object.defineProperty(window, "innerWidth", { configurable: true, value: wide });
     await show().catch(() => undefined);
-    const card = (await screen.findByRole("list", { name: "Settable keys" })).querySelector<HTMLElement>('li[data-key="max_loops"]')!;
+    const card = (await screen.findByRole("list", { name: "When something goes wrong" })).querySelector<HTMLElement>('li[data-key="max_loops"]')!;
     const [title, under, rest] = [...card.children] as HTMLElement[];
     expect(title!.textContent).toContain(keyLabel("max_loops"));
     expect(within(under!).getByLabelText(`${keyLabel("max_loops")}`)).not.toBeNull();
-    expect([...rest!.querySelectorAll("dt")].filter((d) => !d.closest("details")).map((d) => d.textContent)).toEqual(["Details", "Reset"]);
+    // Details and Reset name themselves: no "Details" label beside the Details disclosure (it read "Details > Details").
+    expect([...rest!.querySelectorAll("dt")].filter((d) => !d.closest("details")).map((d) => d.textContent)).toEqual([]);
+    expect(within(rest!).getByText("Details", { selector: "summary span" })).not.toBeNull();
+    expect(within(rest!).getByRole("button", { name: `Reset ${keyLabel("max_loops")}` })).not.toBeNull();
   });
 
   it("shows exactly three tabs, General selected by default, with Mode, Notices and Appearance and nothing from the other tabs", async () => {
@@ -497,10 +515,10 @@ describe("Settings page", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["General", "Integrations", "Advanced"]);
     expect(selectedTab()).toBe("General");
     expect(regions()).toEqual(["Mode", "Appearance"]);
-    expect(screen.queryByRole("table", { name: "Settable keys" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
   });
 
-  it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the keys, file keys, PR-only keys, History, Commands and the ignored overrides", async () => {
+  it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the goal groups, then Where settings live with the file keys, PR-only keys, History, Commands and the changes not applied", async () => {
     view.ignored = [{ key: "max_loops", project: null, value: "9", reason: "above the config file's limit" }];
     await show("integrations");
     expect(selectedTab()).toBe("Integrations");
@@ -510,7 +528,10 @@ describe("Settings page", () => {
     cleanup();
     await show("advanced");
     expect(selectedTab()).toBe("Advanced");
-    expect(regions()).toEqual(["Settable keys", "Change on a local branch", PR_ONLY, "History", "Commands from the page", "Ignored overrides"]);
+    // The fixture has no Chat context key, so that group is left out.
+    expect(regions()).toEqual(["Speed", "Cost", "Safety and approvals", "When something goes wrong", "Notices and schedule", "Internals", "Where settings live"]);
+    const storage = screen.getByRole("region", { name: "Where settings live" });
+    expect([...storage.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Project", "Change on a branch you merge", "Read only here", PR_ONLY, "History", "Commands from the page", "Changes not applied"]);
     view.ignored = [];
   });
 
@@ -525,12 +546,12 @@ describe("Settings page", () => {
   it("choosing a tab shows its sections and writes it to the URL, and a reload on that URL opens it again", async () => {
     await show("");
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
-    await screen.findByRole("table", { name: "Settable keys" });
+    await screen.findByRole("region", { name: "Speed" });
     expect(location.search).toBe("?tab=advanced");
     expect(selectedTab()).toBe("Advanced");
     fireEvent.click(screen.getByRole("tab", { name: "Integrations" }));
     expect(location.search).toBe("?tab=integrations");
-    expect(screen.queryByRole("table", { name: "Settable keys" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(regions()).toEqual(["Mode", "Appearance"]);
     // A reload: a fresh page on the URL as it stands.
@@ -538,7 +559,7 @@ describe("Settings page", () => {
     cleanup();
     await show(null);
     expect(selectedTab()).toBe("Advanced");
-    expect(screen.getByRole("table", { name: "Settable keys" })).not.toBeNull();
+    expect(screen.getByRole("region", { name: "Speed" })).not.toBeNull();
   });
 
   it("a tab name the page does not know opens General", async () => {
@@ -549,14 +570,30 @@ describe("Settings page", () => {
   it("the page names no CLI command in its intro or its PR-only text", async () => {
     await show();
     expect(document.body.textContent).not.toContain("factory settings");
-    expect(screen.getByRole("region", { name: "Settable keys" }).textContent).toContain("the same checks as the command line run first");
+    expect(screen.getByRole("region", { name: "Where settings live" }).textContent).toContain("after the same checks the command line runs");
   });
 
-  it("every settable key has a human label and a description in the catalog", () => {
+  // The owner could not tell when to change a key (2026-12-05): a key with no "when" line shows only what it is.
+  it("every settable key has a human label, a description and a when-to-change hint in the catalog", () => {
     for (const key of SETTABLE_KEYS) {
       expect(en[`key.${key}.label` as MessageKey], key).toBeTruthy();
       expect(en[`key.${key}.help` as MessageKey], key).toBeTruthy();
+      expect(en[`key.${key}.when` as MessageKey], key).toBeTruthy();
     }
+  });
+
+  it("each row shows its hint under the description and its built-in default near the field, in words", async () => {
+    const table = await show();
+    for (const k of view.keys) expect(rowOf(table, k.key).querySelector("[data-when]")!.textContent, k.key).toBe(keyWhen(k.key));
+    const defaultOf = (key: string) => rowOf(table, key).querySelector("[data-default]")?.textContent ?? null;
+    expect(defaultOf("tick_ms")).toBe("Default: 2s");
+    expect(defaultOf("max_loops")).toBe("Default: 3");
+    expect(defaultOf("auto_grant_test_paths")).toBe("Default: on");
+    expect(defaultOf("intake_label")).toBe("Default: none");
+    expect(defaultOf("message_style")).toBe("Default: empty");
+    expect(defaultOf("test_globs")).toBe("Default: tests/**");
+    // An object default is read under Details, never as JSON beside the field.
+    expect(defaultOf("hold_policy")).toBeNull();
   });
 
   it("no row shows a raw key name as its primary text: the label is, and the key sits behind Details with Source, File value and Applies at", async () => {
@@ -591,10 +628,9 @@ describe("Settings page", () => {
 });
 
 describe("Settings page: the typed form of the file-only keys (design 08-settings)", () => {
-  const FILE_SECTION = "Change on a local branch";
   async function form() {
     await show();
-    return screen.getByRole("region", { name: FILE_SECTION });
+    return document.querySelector<HTMLElement>("[data-file-keys]")!;
   }
   const keyOf = (section: HTMLElement, key: string) => section.querySelector<HTMLElement>(`tr[data-file-key="${key}"]`)!;
   const sent = (n: number) => JSON.parse(posts[n]!.init.body as string) as { action: string; key: string; value: string; confirm: boolean };
@@ -723,9 +759,9 @@ describe("Settings page: the typed form of the file-only keys (design 08-setting
     expect(keyOf(section, "plugins.runner").querySelector("details")!.textContent).not.toContain("guard");
     // The read-only keys' reason sits under the name as the description.
     expect(section.querySelector('tr[data-read-only="env"] p')!.textContent).toContain("locally or in the cloud");
-    // The section title is the Card's h2; the sub-group under it is an h3 in the one sub-group style.
-    expect(screen.getByRole("heading", { level: 2, name: "Change on a local branch" }).className).toContain("text-balance text-base font-semibold");
-    expect(screen.getByRole("heading", { level: 3, name: "Read-only keys" }).className).toContain("text-xs font-medium text-text-2");
+    // Both sub-sections are h3s in the one sub-group style, under Where settings live's h2.
+    for (const name of ["Change on a branch you merge", "Read only here"]) expect(screen.getByRole("heading", { level: 3, name }).className).toContain("text-xs font-medium text-text-2");
+    expect(screen.getByRole("heading", { level: 2, name: "Where settings live" }).className).toContain("text-balance text-base font-semibold");
   });
 
   it("Save sends edit-file through the writer, then shows the branch and a Merge button that merges the item locally", async () => {
@@ -817,71 +853,118 @@ describe("Settings page: the typed form of the file-only keys (design 08-setting
     view.file_keys = null;
     afterEachReset = () => (view.file_keys = saved ?? null);
     await show();
-    expect(screen.queryByRole("region", { name: FILE_SECTION })).toBeNull();
+    expect(document.querySelector("[data-file-keys]")).toBeNull();
     // Without the form every PR-only key stays in the table.
     expect(screen.getByRole("table", { name: PR_ONLY }).querySelector('tr[data-key="plugins"]')).not.toBeNull();
   });
 });
 
 describe("Settings page: Mode lines, grouped Advanced keys and plain timing (design 09-dashboard-settings)", () => {
-  // Most important first (owner feedback 2026-11-20): Limits leads, and workers is its first key.
-  it("each settable key is in exactly one group, and the groups run Limits, Models, Retries, Notices, For developers", () => {
-    expect(ADVANCED_GROUPS.map((g) => en[g.title])).toEqual(["Limits", "Models", "Retries", "Notices", "For developers"]);
-    expect(GROUP_KEYS.limits[0]).toBe("workers");
+  // By goal (owner request 2026-12-05, "I don't know what they even mean and how to configure them"): Speed leads.
+  it("each settable key is in exactly one group, and the groups run Speed, Cost, Safety and approvals, When something goes wrong, Notices and schedule, Chat context and My day, Internals", () => {
+    expect(ADVANCED_GROUPS.map((g) => en[g.title])).toEqual(["Speed", "Cost", "Safety and approvals", "When something goes wrong", "Notices and schedule", "Chat context and My day", "Internals"]);
+    expect(GROUP_KEYS.speed[0]).toBe("workers");
     for (const key of SETTABLE_KEYS) {
       const groups = ADVANCED_GROUPS.filter((g) => GROUP_KEYS[g.id].includes(key)).map((g) => g.id);
       expect(groups, key).toHaveLength(1);
     }
     for (const g of ADVANCED_GROUPS) for (const key of GROUP_KEYS[g.id]) expect(SETTABLE_KEYS as readonly string[], key).toContain(key);
-    for (const key of ["lease_ms", "heartbeat_ms", "hotspot_weight", "mechanical_weight", "max_coordination_cost"]) expect(GROUP_KEYS.developers).toContain(key);
+    for (const key of ["lease_ms", "heartbeat_ms", "tick_ms", "poll_interval_ms", "probe_interval_ms", "hotspot_weight", "mechanical_weight", "max_coordination_cost"]) expect(GROUP_KEYS.internals).toContain(key);
   });
 
-  it("the Advanced tab draws a heading per group in order, and For developers collapsed after them", async () => {
-    const table = await show();
-    expect([...table.querySelectorAll("tr[data-group]")].map((r) => r.textContent)).toEqual(["Limits", "Models", "Retries"]); // the fixture has no Notices key
-    const dev = document.querySelector<HTMLDetailsElement>("details[data-group=developers]")!;
-    expect(dev.querySelector("summary")!.textContent).toBe("For developers");
-    expect(dev.open).toBe(false);
-    expect(dev.querySelector('tr[data-key="tick_ms"]')).not.toBeNull();
-    expect(table.querySelector('tr[data-key="tick_ms"]')).toBeNull();
-    // Each row sits after its own group's heading.
-    const order = [...table.querySelectorAll("tbody > tr")].map((r) => r.getAttribute("data-group") ?? r.getAttribute("data-key"));
-    expect(order.indexOf("max_attempts")).toBe(order.indexOf("retries") + 1);
-    expect(order.indexOf("model_by")).toBeGreaterThan(order.indexOf("models"));
+  it("the Advanced tab draws a Card per group in order, each with its intro, and Internals' table collapsed", async () => {
+    const column = await show();
+    const groups = [...column.querySelectorAll<HTMLElement>("[data-group]")];
+    expect(groups.map((g) => g.getAttribute("data-group"))).toEqual(["speed", "cost", "safety", "recovery", "notices", "internals"]); // the fixture has no Chat context key
+    for (const g of groups) {
+      const def = ADVANCED_GROUPS.find((x) => x.id === g.getAttribute("data-group"))!;
+      expect(g.closest("section")!.getAttribute("aria-label")).toBe(en[def.title]);
+      expect(g.querySelector("p")!.textContent).toBe(en[def.intro]);
+    }
+    const internals = document.querySelector<HTMLDetailsElement>("details[data-internals]")!;
+    expect(internals.querySelector("summary")!.textContent).toBe("Show 1 internal settings");
+    expect(internals.open).toBe(false);
+    expect(internals.querySelector('tr[data-key="tick_ms"]')).not.toBeNull();
+    // Each key sits in its own group's table.
+    expect(rowOf(column, "max_attempts").closest("[data-group]")!.getAttribute("data-group")).toBe("recovery");
+    expect(rowOf(column, "models").closest("[data-group]")!.getAttribute("data-group")).toBe("cost");
   });
 
   it("orders the keys in a group by GROUP_KEYS, not by the server's order", async () => {
-    const table = await show();
-    const keys = [...table.querySelectorAll("tbody > tr[data-key]")].map((r) => r.getAttribute("data-key")!);
+    await show();
+    const keys = settableRows().map((r) => r.getAttribute("data-key")!);
     for (const g of ADVANCED_GROUPS) {
       const listed = GROUP_KEYS[g.id].filter((k) => keys.includes(k));
       expect(keys.filter((k) => GROUP_KEYS[g.id].includes(k)), g.id).toEqual(listed);
     }
   });
 
-  it("search keeps the keys whose name, label or help text matches, For developers too, and says when none matches", async () => {
-    const table = await show();
+  it("search keeps the keys whose name, label, help or hint matches, Internals too, and says when none matches", async () => {
+    await show();
     const search = screen.getByRole("searchbox", { name: "Search settings" });
-    // The search is a page filter: in the PageToolbar's second row, not inside the Settable keys card.
+    // The search is a page filter: in the PageToolbar's second row, not inside a group's card.
     expect(search.closest("[data-page-toolbar]")).not.toBeNull();
     expect(search.closest("section")).toBeNull();
     fireEvent.change(search, { target: { value: "TICK_MS" } });
-    // The settable keys only: the file keys and PR-only tables below are not searched.
-    const shownKeys = () => [...(screen.queryByRole("table", { name: "Settable keys" })?.querySelectorAll("tr[data-key]") ?? []), ...document.querySelectorAll("details[data-group] tr[data-key]")].map((r) => r.getAttribute("data-key"));
-    // A developers key matched by its name shows in the table, and the collapsed For developers is gone.
+    // The settable keys only: the file keys and PR-only tables under Where settings live are not searched.
+    const shownKeys = () => settableRows().map((r) => r.getAttribute("data-key"));
+    // An Internals key matched by its name shows in an open table, with no collapsed Disclosure.
     expect(shownKeys()).toEqual(["tick_ms"]);
-    expect(document.querySelector("details[data-group=developers]")).toBeNull();
-    // A key matched by its label.
+    expect(document.querySelector("details[data-internals]")).toBeNull();
+    expect(regions()[0]).toBe("Internals");
+    // A key matched by its label, and one by its hint.
     fireEvent.change(search, { target: { value: keyLabel("max_loops").toUpperCase() } });
     expect(shownKeys()).toContain("max_loops");
+    fireEvent.change(search, { target: { value: keyWhen("workers").slice(0, 30) } });
+    expect(shownKeys()).toContain("workers");
     fireEvent.change(search, { target: { value: "no such setting zz" } });
     expect(shownKeys()).toEqual([]);
     expect(document.querySelector("[data-no-match]")!.textContent).toBe("No setting matches \u201cno such setting zz\u201d.");
-    // Clearing it brings every key back, For developers collapsed again.
+    // Clearing it brings every key back, Internals collapsed again.
     fireEvent.change(search, { target: { value: "" } });
     expect(shownKeys().sort()).toEqual(view.keys.map((k) => k.key).sort());
-    expect(document.querySelector<HTMLDetailsElement>("details[data-group=developers]")!.open).toBe(false);
-    void table;
+    expect(document.querySelector<HTMLDetailsElement>("details[data-internals]")!.open).toBe(false);
+  });
+
+  it("Where settings live starts collapsed, and opens for a #page-commands link or a Plugins page use= link", async () => {
+    await show();
+    const storage = () => document.querySelector<HTMLDetailsElement>("details[data-storage]")!;
+    expect(storage().open).toBe(false);
+    cleanup();
+    // The item page's link names no tab: it opens Advanced, with the block open (and scrolls to it; jsdom has no scrolling).
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    afterEachReset = () => void delete (Element.prototype as Partial<Element>).scrollIntoView;
+    history.replaceState(null, "", "/app/settings#page-commands");
+    await show(null);
+    expect(selectedTab()).toBe("Advanced");
+    expect(storage().open).toBe(true);
+    expect(storage().querySelector("#page-commands")).not.toBeNull();
+    expect(scroll).toHaveBeenCalled();
+    cleanup();
+    history.replaceState(null, "", "/app/settings?tab=advanced&use=runner%3Afake");
+    await show(null);
+    expect(storage().open).toBe(true);
+  });
+
+  it("worker_kinds shows its steps in words, and its Edit Dialog has a checkbox per known step; Save sends the checked ones in order", async () => {
+    const all = ["triage", "review", "merge-check", "update", "restart", "improve", "implement", "resolve", "screenshot", "judge", "routine"];
+    view.keys.push(row("worker_kinds", { kind: "list", value: JSON.stringify(["triage", "review"]), default_value: JSON.stringify(all), file_value: null, source: "override" }));
+    afterEachReset = () => void view.keys.pop();
+    const table = await show();
+    const kinds = rowOf(table, "worker_kinds");
+    expect([...kinds.querySelectorAll("[data-chips] li")].map((li) => li.textContent)).toEqual(["Planning", "Review"]);
+    // Outside Details the steps read as words, never as run kind names.
+    expect(kinds.querySelectorAll("td")[1]!.textContent).not.toMatch(/merge-check|triage/);
+    fireEvent.click(within(kinds).getByRole("button", { name: `Edit ${keyLabel("worker_kinds")}` }));
+    const dialog = document.querySelector<HTMLElement>("dialog[data-dialog]")!;
+    const boxes = within(dialog).getAllByRole<HTMLInputElement>("checkbox");
+    expect(boxes).toHaveLength(all.length);
+    expect(boxes.filter((b) => b.checked).map((b) => b.closest("label")!.textContent)).toEqual(["Planning", "Review"]);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Building" }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Planning" }));
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save" })));
+    expect(JSON.parse(posts[0]!.init.body as string)).toEqual({ action: "set", key: "worker_kinds", value: '["review","implement"]' });
   });
 
   it("Details says when a change applies in one of three phrases", async () => {

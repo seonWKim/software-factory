@@ -1,4 +1,4 @@
-import type { CheckRound, GateEntry, SelectionMode, TestSelectionConfig } from "./checks.js";
+import type { CheckRound, GateEntry, TestSelectionConfig } from "./checks.js";
 import type { ToolSpec } from "./tools/types.js";
 import type { RunId, RunKind, WorkItemId } from "./types.js";
 import type { LLMImage } from "./llm-provider.js";
@@ -193,16 +193,14 @@ export interface GateHooks {
    */
   on_tool_call?: PackGate;
   /**
-   * The Stop check's test selection (design §4): the project's stored mode, read per step as the check before push
-   * reads it, with `repo.test_command` and `repo.test_selection`. The Stop check narrows its check list with the check
-   * before push's own rule (`selectedChecks`) and counts nothing toward the mode switch. Absent: the check list whole.
+   * The Stop check's test selection (design §4): `repo.test_command` and `repo.test_selection`. The Stop check narrows
+   * its check list with the check before push's own rule (`selectedChecks`). Absent: the check list whole.
    */
   selection?: StopSelection;
 }
 
-/** What the Stop check narrows its test command with: the stored mode and the repo's selection config. */
+/** What the Stop check narrows its test command with: the repo's test command and selection config. */
 export interface StopSelection {
-  mode: SelectionMode;
   test_command: string[];
   test_selection: TestSelectionConfig;
 }
@@ -308,7 +306,7 @@ export interface AgentRunResult {
   fallbacks?: { from: string; to: string; reason: string }[];
   /** Each time a gate hook sent the agent back in this call, in order (`AgentRunSpec.gate_hooks`). */
   gate_blocks?: GateBlock[];
-  /** The test selection line each Stop check of this call logged (`test selection (<mode>): …`), in order (`GateHooks.selection`). */
+  /** The test selection line each Stop check of this call logged (`test selection: …`), in order (`GateHooks.selection`). */
   stop_selections?: string[];
 }
 

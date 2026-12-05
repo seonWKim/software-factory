@@ -170,8 +170,11 @@ export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
     "src/controller/", "src/shared/policy.ts", "src/shared/diff-gate.ts", "src/shared/pre-push.ts", "src/core/checks.ts",
     "src/shared/checks.ts", "src/shared/run-checks.ts",
     "src/core/merge-check.ts", "src/core/standing.ts", "src/shared/standing-rules.ts", "src/runtime/hooks/",
-    // The G1 toolchain check and the PassportToolBroker around every broker; G5 and the passport before a delivery.
-    "src/compose.ts", "src/outbound/outbound.ts",
+    // The G1 toolchain check and the PassportToolBroker around every broker.
+    "src/compose.ts",
+    // All of outbound (owner decision 2026-12-05): every forge write and its G5 scan, the passport before a delivery,
+    // and its setting descriptors.
+    "src/outbound/",
     // The architecture ratchets and their known-violations lists (owner decision 2026-11-09): a folder that holds
     // them (`tests/`) touches the gate list too, so a spec allowing all of `tests/` always needs the owner.
     "tests/architecture/",
@@ -190,7 +193,7 @@ export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
     "src/shared/project-settings.ts", "src/shared/settings-values.ts", "src/shared/settings-keys.ts", "src/shared/setting-types.ts",
     // Setting descriptors (RFC 0015 M10): tests/architecture/settings-monotonic.test.ts fails on one outside these.
     "src/controller/settings/", "src/guards/settings/", "src/inbound/settings/",
-    "src/outbound/settings/", "src/runtime/settings/", "src/state/settings/", "src/worker/settings/",
+    "src/runtime/settings/", "src/state/settings/", "src/worker/settings/",
   ],
 };
 

@@ -14,10 +14,10 @@ export function stopOnSignals(): AbortSignal {
   return stop.signal;
 }
 
-/** The controller and the worker in this process until `signal` aborts. */
+/** The controller, outbound and worker roles in this process until `signal` aborts. */
 export async function runLoops(loaded: Loaded, signal: AbortSignal): Promise<void> {
   const app = await build(loaded, { signal });
-  await Promise.all([app.controller.run(signal), app.worker.run(signal)]);
+  await Promise.all([app.controller.run(signal), app.controller.outbound.run(signal), app.worker.run(signal)]);
   await app.close();
 }
 

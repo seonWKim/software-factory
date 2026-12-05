@@ -63,7 +63,7 @@ describe("Settings confirmations", () => {
   });
 
   it("a project label save reads plainly", async () => {
-    expect(await confirm({ action: "project-label", value: "github.com/o/r" })).toBe("Project label saved.");
+    expect(await confirm({ action: "project-label", value: "github.com/o/r" })).toBe("Project saved.");
   });
 
   it.each(["9", "1.5", "-1"])("an out-of-range risk level (%s) shows a plain sentence, not the CLI refusal", async (typed) => {
