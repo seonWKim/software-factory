@@ -4,10 +4,10 @@
 // `pr_files`). Pure: no store, no clock; the caller gives the rows, the period and `now`. A figure whose source rows
 // are not kept is NOT_RECORDED, never 0.
 
-import type { WaitCause, WaitInterval } from "./flow-waits.js";
+import { type WaitCause, type WaitInterval, waitCauses } from "./flow-waits.js";
 import type { TimeRange } from "./time-range.js";
 import type { SettingChange } from "../interfaces/factory-store.js";
-import type { ClaimDecision, HostSleep, Run, RunAttempt, RunId, WorkItem, WorkItemId } from "../shared/types.js";
+import type { ClaimDecision, HostSleep, Run, RunAttempt, RunId, StateChange, WorkItem, WorkItemId } from "../shared/types.js";
 
 const HOUR_MS = 3_600_000;
 /** What a figure says when its source rows are not kept. */
@@ -398,5 +398,61 @@ export function fileFigures(runs: readonly Run[], merged: readonly Pick<WorkItem
     by_merged: top(merged.flatMap((i) => (i.pr_files ? [i.pr_files] : [])), n),
     in_holds: top(decisions.filter((d) => d.decision !== "overlap_allowed" && inRange(d.at)).map((d) => d.shared.map((s) => s.path)), n),
     other_outcomes: NOT_RECORDED,
+  };
+}
+
+/** An item with its runs and state changes, as the wait split reads it. */
+export interface CapacityItem {
+  item: Pick<WorkItem, "id">;
+  runs: readonly Run[];
+  changes: readonly StateChange[];
+}
+
+/** What capacityBlocks reads: rows, as the store gives them. */
+export interface CapacityInput {
+  /** The items open at some time in the period, with their runs and state changes. */
+  items: readonly CapacityItem[];
+  /** Every attempt of those items' runs. */
+  attempts: readonly RunAttempt[];
+  settings: readonly SettingChange[];
+  sleeps: readonly HostSleep[];
+  decisions: readonly ClaimDecision[];
+  /** The items merged in the period. */
+  merged: readonly (MergedForFailures & Pick<WorkItem, "pr_files">)[];
+  /** Absent: the `workers` value with no override is not known. */
+  workers?: WorkersBase;
+}
+
+export interface CapacityBlocks {
+  capacity: CapacityFigures;
+  run_waits: RunWaitFigures;
+  failures: FailureFigures;
+  files: FileFigures;
+}
+
+/** Every block over `range` as of `now`. Pause history is not read, so `paused` is not recorded. */
+export function capacityBlocks(input: CapacityInput, range: TimeRange, now: number): CapacityBlocks {
+  const end = Math.min(range.to, now);
+  const runs = input.items.flatMap((i) => i.runs);
+  const byId = new Map(runs.map((r) => [r.id, r]));
+  const steps = workerSteps(input.settings, input.workers);
+  const busy = busySpans(input.attempts, byId, now);
+  const capacity = capacityFigures(steps, busy, range, now);
+  const ctx = { asleep: sleepSpans(input.sleeps), full: fullSpans(steps, busy, range.from, end) };
+  const decisions = new Map(input.decisions.map((d) => [d.run_id, d]));
+  const attemptsOf = new Map<RunId, RunAttempt[]>();
+  for (const a of input.attempts) attemptsOf.set(a.run_id, [...(attemptsOf.get(a.run_id) ?? []), a]);
+  const waits = input.items.flatMap((it) => {
+    const item = waitCauses(it.changes, it.runs, range.from, end);
+    return it.runs
+      .filter((r) => r.kind !== "interactive")
+      .map((r) => queuedRunWait(r, attemptsOf.get(r.id) ?? [], { ...ctx, item, ...(decisions.has(r.id) ? { decision: decisions.get(r.id)! } : {}) }, range, now));
+  });
+  const missing: RunWaitCause[] = capacity.available_lane_hours === NOT_RECORDED ? ["paused", "lanes_busy"] : ["paused"];
+  return {
+    capacity,
+    run_waits: runWaitFigures(waits, missing),
+    failures: failureFigures(input.attempts, byId, input.merged, range),
+    files: fileFigures(runs, input.merged, input.decisions, range),
   };
 }
