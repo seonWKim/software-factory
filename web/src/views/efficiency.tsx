@@ -53,7 +53,7 @@ function MiniChart({ title, chart, label, axisTitle, selected, onSelect }: {
           const text = t("efficiency.bar", { when: label(b.start), count: b.count });
           const bar = <span aria-hidden className={cn("block w-full rounded-t-control bg-accent", selected !== undefined && selected !== b.start && "opacity-40")} style={{ height: pct(b.count) }} />;
           return (
-            <li key={b.start} title={text} className="flex h-full min-w-0 flex-1 items-end">
+            <li key={b.start} title={text} className="relative flex h-full min-w-0 flex-1 items-end">
               {onSelect ? (
                 <Button data-chart-bar variant="ghost" size="sm" aria-pressed={selected === b.start} onClick={() => onSelect(b.start)} className="h-full w-full items-end! px-0!">
                   <span className="sr-only">{text}</span>
