@@ -26,6 +26,7 @@ import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
 import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
+import { storePause, watchPause } from "./pause-watch.js";
 import { cachedInstall, isInstallCommand } from "./install-cache.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, gitIdentity, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
 
@@ -89,8 +90,11 @@ export class Worker {
     return this.d.host ?? this.d.id.split(":")[0]!;
   }
 
+  /** The drain of run(): running implement and review runs are handed over on it (pause-watch.ts; design 05-restart-pauses, 2026-12-05). */ handOver: AbortSignal | null = null;
+
   /** The claim loop: each tick claims and executes runs until none is left, then waits the live tick_ms. A tick after a wait checks for a host sleep first. */
-  async run(signal: AbortSignal): Promise<void> {
+  async run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> {
+    this.handOver = handOver ?? null;
     await this.every("claim", () => this.live.config().tick_ms, signal, async (t) => {
       if (t.due) await this.checkWake(Date.parse(t.due), Date.parse(t.now), null);
       while (!signal.aborted) {
@@ -240,7 +244,7 @@ export class Worker {
     const scratch: RunScratch = { pause: new AbortController(), paused_by: null, sessions: new Set(run.session_id ? [run.session_id] : []) };
     this.scratch.set(run, scratch);
     const stopWatch = new AbortController();
-    const watch = PAUSABLE_KINDS.includes(run.kind) ? this.watchPause(run, scratch, stopWatch.signal) : Promise.resolve();
+    const watch = PAUSABLE_KINDS.includes(run.kind) ? watchPause(this, run, scratch, stopWatch.signal) : Promise.resolve();
 
     // Every outcome carries what the run's agent calls used, failed or not (design §6 Measurement).
     // A resumed pause starts from what the run used before it (design §5 Pause), so token_cost misses nothing.
@@ -305,7 +309,7 @@ export class Worker {
       await watch;
     }
     if (paused?.resume) paused.resume.usage = { ...usage };
-    if (paused && (await this.storePause(run, token, paused, log))) return;
+    if (paused && (await storePause(this, run, token, paused, log))) return;
     // The run ended, whatever the outcome: its sessions go with its folder (design §5 Pause).
     await this.dropSessions(scratch);
     if (outcome === null) {
@@ -398,43 +402,6 @@ export class Worker {
     const r = await this.d.store.pauseRun(run.id, token, { paused_by: NETWORK_PAUSED_BY, session_id: null, resume: null });
     if (r.ok) this.d.log.info("run requeued: network unavailable", { ...log, host });
     else this.d.log.warn("lease lost before the run was requeued; nothing stored", log);
-  }
-
-  /**
-   * Every tick_ms while an implement or review run executes: is this worker paused (its own row or the all-flag)?
-   * Then the run's agent is stopped through the pause signal. Only an agent step listens to it; the steps after
-   * the agent (sync, gates, push) finish as usual and the worker stops claiming afterwards. A failed read is retried on the next tick.
-   */
-  async watchPause(run: Run, s: RunScratch, stop: AbortSignal): Promise<void> {
-    const done = new AbortController();
-    await this.every("pause-watch", this.cfg.tick_ms, AbortSignal.any([stop, done.signal]), async (t) => {
-      // The first tick is the run's start: the first look comes one tick_ms later.
-      if (!t.due) return;
-      await this.checkWake(Date.parse(t.due), Date.parse(t.now), run);
-      const p = await this.d.store.workerPause(this.d.id).catch(() => null);
-      if (p) {
-        s.paused_by = p.paused_by;
-        s.pause.abort(new Error("paused"));
-        done.abort();
-      }
-    });
-  }
-
-  /**
-   * Back to `queued` with paused_at (design §5 Pause): no outcome, nothing for the controller, the folder and
-   * sessions kept for the resume. False when the store refused (lease lost): the folder is removed then, and the caller drops the sessions as for any ended run.
-   */
-  async storePause(run: Run, token: number, p: RunPaused, log: Record<string, unknown>): Promise<boolean> {
-    const resume = p.resume;
-    const r = resume
-      ? await this.d.store.pauseRun(run.id, token, { paused_by: p.by, session_id: p.session_id, resume })
-      : { ok: false as const, reason: "lease_lost" as const };
-    if (r.ok) {
-      this.d.log.info("run paused", { ...log, paused_by: p.by, session: p.session_id !== null, wip: resume?.head ?? null });
-      return true;
-    }
-    if (p.handle) await this.d.sandbox.destroy(p.handle).catch(() => undefined);
-    return false;
   }
 
   /**

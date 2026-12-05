@@ -151,9 +151,10 @@ export class WorkerPool {
 
   /**
    * Runs the slots until `signal` aborts, starting and stopping them as `workers` changes; resolves after the
-   * last in-flight run is done.
+   * last in-flight run is done. `handOver` (a drain): each slot hands its running implement or review run over
+   * through the pause path instead of finishing it (design 05-restart-pauses, 2026-12-05).
    */
-  async run(signal: AbortSignal): Promise<void> {
+  async run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> {
     const problems = runKindProblems(WORKER_KINDS, await loadRunKinds());
     if (problems.length > 0) throw new Error(`run kinds are broken: ${problems.join("; ")}`);
     const slots = new Map<number, Slot>();
@@ -174,7 +175,7 @@ export class WorkerPool {
           const stop = new AbortController();
           const onAbort = () => stop.abort();
           signal.addEventListener("abort", onAbort, { once: true });
-          const done: Promise<void> = w.run(stop.signal).finally(() => {
+          const done: Promise<void> = w.run(stop.signal, handOver).finally(() => {
             signal.removeEventListener("abort", onAbort);
             all.delete(done);
             if (slots.get(i)?.done === done) slots.delete(i);

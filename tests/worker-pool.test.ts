@@ -320,6 +320,30 @@ describe("worker pool", () => {
     expect(await s.store.listRunsByStatus(["queued"], 10)).toHaveLength(2);
   });
 
+  it("drain hands the running implement run over at once and still waits for the triage run (design 05-restart-pauses, 2026-12-05)", async () => {
+    const s = await setup({ workers: 2, queued: 1 });
+    const { item } = await s.store.createWorkItem(issue(9), system, { enqueue: { kind: "implement", idempotency_key: "i9" } });
+    let implementStarted = false;
+    s.runner.script.implement = (spec) => {
+      implementStarted = true;
+      return new Promise((resolve) => spec.signal.addEventListener("abort", () => resolve({ status: "aborted" }), { once: true }));
+    };
+    let onDrain: () => void = () => {};
+    const channel = { onDrain: (cb: () => void) => void (onDrain = cb), acknowledge: async () => void s.events.push("ack") };
+    const controller = { run: async (signal: AbortSignal) => new Promise<void>((r) => signal.addEventListener("abort", () => r())), tickRuns: async () => {} };
+    const child = runDevChild({ controller, worker: s.pool }, channel, new AbortController().signal);
+    await waitFor(() => s.started() === 1 && implementStarted, "a triage and an implement run in flight");
+
+    onDrain();
+    await waitFor(async () => (await s.store.listRuns(item.id))[0]!.status === "queued", "the implement run handed over");
+    expect((await s.store.listRuns(item.id))[0]).toMatchObject({ paused_by: "system:drain", outcome: null });
+    expect(s.events).not.toContain("ack");
+    s.gates[0]!();
+    expect(await child).toBe("drained");
+    expect(s.completeRun).toHaveBeenCalledTimes(1);
+    expect(s.events.at(-1)).toBe("ack");
+  });
+
   it("run start and run done log lines include the worker id", async () => {
     const log = recordingLog();
     const s = await setup({ workers: 2, queued: 1, log });
