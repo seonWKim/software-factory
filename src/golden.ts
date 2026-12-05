@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LoadedConfig, Prompts } from "./core/config.js";
-import { DEFAULT_MODEL_TABLE, type ModelTable, isModelRunKind, modelClassFor } from "./core/model-choice.js";
+import { DEFAULT_MODEL_TABLE, type ModelTable, isModelRunKind, modelClassFor } from "./shared/model-choice.js";
 import type { ProjectRef } from "./core/project.js";
 import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parseJudge, parseReview, parseReviewConfirm, parseTriage } from "./core/outputs.js";
 import { isCovered } from "./core/policy.js";
@@ -501,7 +501,7 @@ export const GOLDEN_MARGIN = 0.05;
 export const PROMPT_CODE_PATHS: readonly string[] = [
   "src/golden.ts",
   "src/core/outputs.ts",
-  "src/core/model-choice.ts",
+  "src/shared/model-choice.ts",
   "src/worker/",
   "src/impl/runner/",
   "src/impl/claude/",

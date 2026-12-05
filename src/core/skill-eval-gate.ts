@@ -12,7 +12,7 @@
 // nothing. A version recorded before the gate has no row: it stays current and is never gated (no backfill). The Clock
 // is injected; nothing is kept in process.
 
-import { MODEL_CLASSES, type ModelClass } from "./model-choice.js";
+import { MODEL_CLASSES, type ModelClass } from "../shared/model-choice.js";
 import { compareSkillEvalRuns } from "./skill-eval-compare.js";
 import { caseRates } from "./skill-eval-stats.js";
 import type { Timestamp, UserId } from "../shared/types.js";

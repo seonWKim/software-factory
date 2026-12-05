@@ -46,7 +46,7 @@ export const DEFAULT_HOTSPOTS: readonly string[] = [
 /**
  * Default `mechanical_paths` (design §5, issue #297): files two items usually change only by adding lines or new
  * files (the design and plugin indexes and topic files). Their
- * conflicts are merged in code (src/core/mechanical.ts), so they weigh `mechanical_weight` and are never hotspots.
+ * conflicts are merged in code (src/worker/mechanical.ts), so they weigh `mechanical_weight` and are never hotspots.
  */
 export const DEFAULT_MECHANICAL: readonly string[] = [
   "docs/design/",

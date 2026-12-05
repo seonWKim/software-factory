@@ -11,12 +11,12 @@ import { TestSlots } from "./test-slot.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { type FactoryConfig, type GateEntry, type Prompts, STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
-import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../core/model-choice.js";
+import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../core/log.js";
 import { type CheckRound, checkCommands, commandText, failingTestFiles, installStep, mergeMiss, ranEntry, runChecks, withTestFiles } from "../core/checks.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, githubRateLimitReset, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../core/policy.js";
-import { incompleteLabel, lastPrNotes, prBody } from "../core/pr-body.js";
-import type { MergeIO } from "../core/mechanical.js";
+import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
+import type { MergeIO } from "./mechanical.js";
 import { Read, type ToolSpec } from "../core/tools/index.js";
 import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
 import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, runFailureDetail, toolsNotExposedMessage } from "../interfaces/agent-runner.js";
@@ -448,7 +448,7 @@ export class Worker {
   }
 
   /**
-   * The model class of this run kind for this item (src/core/model-choice.ts). A triage run also reads whether the item's latest finished triage attempt failed with `agent_failed`.
+   * The model class of this run kind for this item (src/shared/model-choice.ts). A triage run also reads whether the item's latest finished triage attempt failed with `agent_failed`.
    */
   async modelFor(run: Run, kind: ModelRunKind, item: WorkItem): Promise<ModelClass> {
     const table = this.runModels?.table ?? DEFAULT_MODEL_TABLE;

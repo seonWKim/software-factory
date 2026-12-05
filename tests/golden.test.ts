@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL_BY, parseModelBy } from "../src/core/model-choice.js";
+import { DEFAULT_MODEL_BY, parseModelBy } from "../src/shared/model-choice.js";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";

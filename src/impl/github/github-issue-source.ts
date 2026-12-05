@@ -1,4 +1,4 @@
-import { prNumber } from "../../core/change-ref.js";
+import { prNumber } from "../../shared/change-ref.js";
 import { type CommandPr, githubCommand, githubCommentKey, syncedCommand } from "../../core/command-inbox.js";
 import { parseComment } from "../../core/commands.js";
 import { type DependencyLink, type DependencySource, parseDependsOn } from "../../core/coordination.js";

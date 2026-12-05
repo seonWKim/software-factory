@@ -1,4 +1,4 @@
-import { issueNumber } from "./change-ref.js";
+import { issueNumber } from "../shared/change-ref.js";
 import { classifyMessage } from "./classify-message.js";
 import { commentEvent } from "./comment-event.js";
 import { type CommandName, type CommandState, applies, commandSpec, commandState, phaseLabel } from "./commands.js";

@@ -9,7 +9,7 @@
 
 import type { ChatTool } from "./chat-agent-tools.js";
 import { type ExtraDenyContext, extraDenyPaths } from "./extra-deny-paths.js";
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 import { isUnder, normalize, relativeTo } from "./tools/paths.js";
 
 export const CONTEXTS_KEY = "contexts";

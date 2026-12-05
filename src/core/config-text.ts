@@ -2,7 +2,7 @@
 // removes, so every other byte of the file stays as it was written. Pure: text in, text out. Used by the file-only
 // key writer (design 08-settings) and by `factory setup` (src/cli/handlers/setup/config-edit.ts).
 
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 export type JsonObject = { [k: string]: Json };

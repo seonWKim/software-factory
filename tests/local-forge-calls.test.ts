@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { issueNumber } from "../src/core/change-ref.js";
+import { issueNumber } from "../src/shared/change-ref.js";
 import type { SourceRef, WorkItem, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

@@ -1,12 +1,12 @@
 // The CI gate: a reviewed PR waits for its checks; failed checks send it back or block it.
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
-import { prNumber } from "../../../core/change-ref.js";
+import { prNumber } from "../../../shared/change-ref.js";
 import { redact } from "../../../core/checks.js";
 import { errorText } from "../../../core/log.js";
 import { type ReviewOutput, parseReview } from "../../../core/outputs.js";
-import { failingTestDetails } from "../../../core/output-summary.js";
-import { lastPrNotes } from "../../../core/pr-body.js";
+import { failingTestDetails } from "../../../shared/output-summary.js";
+import { lastPrNotes } from "../../../shared/pr-body.js";
 import type { BaseChecks, PrChecks } from "../../../interfaces/forge.js";
 import {
   type Decision, type Run, type RunId, type RunInput, type Tier, type WorkItem, type WorkItemId, SYSTEM, UNCHANGED_HEAD, CHECKS_FAILED, CHECKS_FAILED_UPDATE,

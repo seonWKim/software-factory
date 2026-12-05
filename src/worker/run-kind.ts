@@ -6,7 +6,7 @@
 
 import { relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ModelClass } from "../core/model-choice.js";
+import type { ModelClass } from "../shared/model-choice.js";
 import type { Run, RunKind, WorkItem } from "../shared/types.js";
 import type { SandboxHandle } from "../interfaces/sandbox.js";
 import type { ToolCallContext } from "../interfaces/tool-broker.js";

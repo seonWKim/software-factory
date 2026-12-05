@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FactoryConfig } from "../src/core/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { DEFAULT_MODEL_TABLE } from "../src/core/model-choice.js";
+import { DEFAULT_MODEL_TABLE } from "../src/shared/model-choice.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { Run, WorkItem, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";

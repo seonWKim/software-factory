@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkConfigKeys } from "../src/config-keys.js";
 import { capabilitiesConfig } from "../src/core/config.js";
-import { MODEL_RUN_KINDS } from "../src/core/model-choice.js";
+import { MODEL_RUN_KINDS } from "../src/shared/model-choice.js";
 import type { SettingsBase } from "../src/core/settings.js";
 import type { WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

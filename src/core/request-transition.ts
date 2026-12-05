@@ -11,7 +11,7 @@ import type { AppCommandRequest, FactoryStore, NewRun, TransitionInput } from ".
 import type { AuthDecision } from "../interfaces/auth-provider.js";
 import { refusalReply } from "./authorize.js";
 import { BUDGET_CHECKPOINT } from "./budget.js";
-import { prNumber } from "./change-ref.js";
+import { prNumber } from "../shared/change-ref.js";
 import {
   CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, retryPathsReply, specNotWaiting,
 } from "./commands.js";

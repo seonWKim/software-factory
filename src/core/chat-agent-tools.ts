@@ -31,7 +31,7 @@ import { CHAT_ADD_TASK, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION
 import { COMMAND_TABLE, type TableCommand } from "./command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
 export type FeatureMapReader = (path: string) => { status: number; value: unknown } | null;

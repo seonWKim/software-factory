@@ -2,7 +2,7 @@
 // API (src/ui/api.ts): the items list and its facet counts read the same rows in the same order. Reads only.
 
 import { type ConflictCounts, conflictCounts } from "../core/resolve.js";
-import { prNumber } from "../core/change-ref.js";
+import { prNumber } from "../shared/change-ref.js";
 import { UNKNOWN_PROJECT_LABEL } from "../core/project.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_QUEUED, MERGE_REQUESTS_READ, mergeQueued, pendingApproval, pendingMerge } from "../core/commands.js";

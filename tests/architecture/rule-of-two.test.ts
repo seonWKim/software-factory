@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { isGatePath } from "../../src/core/improver.js";
-import { MODEL_RUN_KINDS } from "../../src/core/model-choice.js";
+import { MODEL_RUN_KINDS } from "../../src/shared/model-choice.js";
 import { READ_TOOLS, WRITE_TOOLS } from "../../src/worker/index.js";
 import { ROUTINE_TOOLS } from "../../src/worker/support.js";
 import { ROLES_DIR, type RoleCatalog, loadRoles, rolesShortOfGolden } from "../../src/runtime/index.js";

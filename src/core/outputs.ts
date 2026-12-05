@@ -3,7 +3,7 @@ import { isCovered } from "./policy.js";
 import { MAX_PHASES, MIN_PHASES, type SplitLimits, parseGoalLines, splitError } from "./split.js";
 import { DEPENDENCY_OPTIONS, proposedDependency } from "./task-build.js";
 import type { CloseReason, DoneCheck, Tier } from "../shared/types.js";
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 export { checkTestFiles, doneCheckCommands } from "./done-checks.js"; export { sizeCaps } from "./size-cap.js"; export { pinTests, removedPins } from "./triage-pins.js"; // the triage branch's check_commands, test file check and pinned tests (removedPins: the checks grant's); an item's size caps for the implement run
 
 // Structured outputs of each agent role: JSON Schema for the harness + a validator for the control plane.

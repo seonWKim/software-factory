@@ -13,7 +13,7 @@ import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
 import { type ChatTool, ChatToolBroker, type FeatureCaller, type FeatureMapReader, chatToolsOf } from "./chat-agent-tools.js";
 import type { Timestamp } from "../shared/types.js";
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 /** The fewest passing questions for the run to pass. */
 export const CHAT_EVAL_PASS_BAR = 8;

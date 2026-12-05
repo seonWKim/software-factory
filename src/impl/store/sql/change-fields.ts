@@ -2,7 +2,7 @@
 // store takes; and `change_url`, the PR link. Every store write that sets a change takes both from `changeFields`,
 // so the adopted insert and a patch never differ. Every work item read returns them.
 
-import { prNumber } from "../../../core/change-ref.js";
+import { prNumber } from "../../../shared/change-ref.js";
 import { projectLabelCursor } from "../../../core/project.js";
 import type { SqlExecutor } from "../../../state/index.js";
 

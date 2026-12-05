@@ -7,7 +7,7 @@ import { isGatePath } from "./improver.js";
 import { MAX_APPLIED_DEFAULTS } from "./outputs.js";
 import { floorTier, isCovered } from "./policy.js";
 import type { Floor } from "./settings.js";
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 /**
  * One `path_companions` entry of factory.config.json: when `files_to_change` names `when` (and each `with` path),

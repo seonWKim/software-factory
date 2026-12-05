@@ -14,7 +14,7 @@ import { PROJECT_SETTING_KEYS } from "./core/settings.js";
 import { VERDICT_SEVERITIES } from "./core/verdict.js";
 import { OPENAI_COMPATIBLE_KEYS, OPENAI_COMPATIBLE_MODELS_KEYS, openaiCompatibleProblems } from "./impl/openai/config.js";
 import { SLACK_KEYS, slackConfigProblems } from "./impl/source/slack-config.js";
-import { isRecord } from "./core/is-record.js";
+import { isRecord } from "./shared/is-record.js";
 import { COMPUTER_KEYS, computerProblems } from "./computer/computer-run.js";
 
 /**

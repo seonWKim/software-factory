@@ -4,7 +4,7 @@
 // It reads through the kernel's reader and writes through the kernel's commit (RFC 0015 M5): every reply of every
 // unit is a `threadEntry` write, and the one builder of an entry is `threadEntry` in kernel.ts.
 
-import { prNumber } from "../../../core/change-ref.js";
+import { prNumber } from "../../../shared/change-ref.js";
 import { LOCAL_SOURCE, threadDelivery } from "../../../core/local-merge.js";
 import { isCliCommandKey } from "../../../core/local-cli.js";
 import { type WorkStatus, statusOf } from "../../../core/status-label.js";

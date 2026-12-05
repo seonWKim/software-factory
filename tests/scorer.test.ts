@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MODEL_CLASSES } from "../src/core/model-choice.js";
+import { MODEL_CLASSES } from "../src/shared/model-choice.js";
 import { NO_SCORER, SCORER_HEADING, improvePrompts, judgeClass, scoreRun, scorerFor, type Judge } from "../src/core/scorer.js";
 import type { WorkerId } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";

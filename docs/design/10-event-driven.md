@@ -82,6 +82,8 @@ force.
   - Burn-down log (`component-imports-legacy`, total before → after):
     - 2026-12-05: `core/types.ts` and `core/types/` → `shared/types.ts`, `shared/types/` (`DoneCheck` moved
       with them from `core/done-checks.ts`): 299 → 267.
+    - 2026-12-05: pure core helpers `is-record`, `change-ref`, `output-summary`, `pr-body`, `model-choice` →
+      `shared/`; `core/mechanical.ts` (worker only) → `worker/mechanical.ts`: 267 → 243.
   - Shims (remove after in-flight branches merge): `src/core/types.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,

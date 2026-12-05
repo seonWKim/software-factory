@@ -3,7 +3,7 @@ import type { AddedPath } from "./companions.js";
 import { doneCheckText } from "./done-checks.js";
 import { CLOSES_ITEM_REASON, MAX_DECISIONS, type OptionChange, type SpecDecision, type TriageOutput, type TriagePhase, optionChange } from "./outputs.js";
 import { type MissingAnswer, missingAnswers, missingValues, specText } from "./given-values.js";
-import { inShortParagraphs } from "./pr-body.js";
+import { inShortParagraphs } from "../shared/pr-body.js";
 import type { Tier } from "../shared/types.js";
 
 /** The first answer that picks an option marked closes_item: its decision's number (1-based) and the answer; null when none does. */

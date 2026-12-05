@@ -10,7 +10,7 @@ import type { ExternalIdentity } from "./auth-provider.js";
 /**
  * The PR events a forge reports. Each names the head branch; the controller maps a factory branch back to a work
  * item, and any other PR to its adopted item by its `change_ref`: the PR number as text, the same type the store
- * keeps (design 02). The controller converts it with prNumber (src/core/change-ref.ts) only for a forge call.
+ * keeps (design 02). The controller converts it with prNumber (src/shared/change-ref.ts) only for a forge call.
  */
 export type ForgeEvent =
   /**

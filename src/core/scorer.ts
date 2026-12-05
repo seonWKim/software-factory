@@ -8,7 +8,7 @@
 
 import type { EgressScanner } from "../interfaces/egress-scanner.js";
 import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
-import type { ModelClass } from "./model-choice.js";
+import type { ModelClass } from "../shared/model-choice.js";
 import type { RunKind } from "../shared/types.js";
 
 /** One judge's grade of one run: 1 (poor) to 5 (excellent), with a short reason. Stored in the outcome's data. */

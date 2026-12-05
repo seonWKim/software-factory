@@ -10,7 +10,7 @@ import {
   resolveSettings,
   settingValues,
 } from "../src/core/settings.js";
-import { parseModelBy } from "../src/core/model-choice.js";
+import { parseModelBy } from "../src/shared/model-choice.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { config, recordingLog } from "./helpers/fakes/config.js";
 

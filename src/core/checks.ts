@@ -3,7 +3,7 @@
 // step, the update run on the merged branch, the resolve run after install.
 
 import type { FactoryConfig } from "./config.js";
-import { failingTests, stripAnsi } from "./output-summary.js";
+import { failingTests, stripAnsi } from "../shared/output-summary.js";
 import { type SelectionMode, type SelectionRecord, type TestSelection, noteSelection, selectTests, selectionMode, uncovered } from "./test-selection.js";
 import type { TrustedGit } from "./pre-push.js";
 import { closestTestFile } from "./done-checks.js";

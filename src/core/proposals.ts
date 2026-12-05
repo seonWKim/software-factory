@@ -11,7 +11,7 @@ import type { EgressScanner, ScanResult } from "../interfaces/egress-scanner.js"
 import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
 import type { IssueInput } from "../interfaces/source-adapter.js";
 import type { FailureGroup, ImproveReport, Run, SourceRef, Timestamp, UserId } from "../shared/types.js";
-import { isRecord } from "./is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 // ---------------------------------------------------------------------------------------------------------
 // Settings: `improver.max_proposals`, `improver.schedule`, `improver.daily_trigger`, `distill.min_cases` in factory.config.json.

@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prNumber } from "../../../core/change-ref.js";
-import type { ModelClass } from "../../../core/model-choice.js";
+import { prNumber } from "../../../shared/change-ref.js";
+import type { ModelClass } from "../../../shared/model-choice.js";
 import {
   BUILT_DIFFERENTLY_FINDING, REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, type ReviewFinding, type ReviewOutput, builtDifferentlyOf, findingLine, parseReview,
   parseReviewConfirm, unverifiedOf,

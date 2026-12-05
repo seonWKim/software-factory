@@ -5,12 +5,12 @@
 
 import { LOCAL_SOURCE, threadDelivery } from "./local-merge.js";
 import { MODEL_CREDENTIAL, MODEL_CREDENTIAL_UNTIL, SETUP_MISSING } from "./policy.js";
-import { isModelRunKind } from "./model-choice.js";
+import { isModelRunKind } from "../shared/model-choice.js";
 
 export { threadDelivery };
 import type { FactoryConfig, Prompts } from "./config.js";
 import { type LearnedSettingsSource, LiveSettings } from "./settings.js";
-import type { ModelNames, ModelTable } from "./model-choice.js";
+import type { ModelNames, ModelTable } from "../shared/model-choice.js";
 import type { GoldenEvidence } from "./proposals.js";
 import type { SkillImproveWiring } from "./skill-improve.js";
 import type { LogFields, Logger } from "./log.js";

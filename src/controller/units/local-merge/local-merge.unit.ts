@@ -11,7 +11,7 @@ import {
   reconcileSourceId, restartRefusal, restartReply, restartRunKey, runHint, tierRule,
 } from "../../../core/local-merge.js";
 import { gatePathTouched } from "../../../core/improver.js";
-import { lastPrNotes } from "../../../core/pr-body.js";
+import { lastPrNotes } from "../../../shared/pr-body.js";
 import { type Actor, RECURRING_FAILURE, type Run, type SourceRef, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ExternalIdentity } from "../../../interfaces/auth-provider.js";
 import { LOCAL_GIT_HOST, basePushOutcome, basePushTarget, gitTarget, type ActionRow } from "../../../outbound/index.js";

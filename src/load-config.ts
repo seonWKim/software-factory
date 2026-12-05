@@ -17,7 +17,7 @@ import { checkCommands, commandText } from "./core/checks.js";
 import { type SplitLimits, splitThresholds } from "./core/split.js";
 import type { Tier } from "./shared/types.js";
 import { budgetConfig } from "./core/budget.js";
-import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./core/model-choice.js";
+import { type ModelNames, type ModelTable, parseModelBy, parseModels } from "./shared/model-choice.js";
 import {
   BUILT_IN_SETTINGS, HEARTBEAT_LEASE_MESSAGE, booleanSetting, intakeLabel, maxWorkers, settingValues, settingsLayers, workerCount,
 } from "./core/settings.js";
@@ -44,7 +44,7 @@ import { extraDenyPaths, osSandboxRunner } from "./core/extra-deny-paths.js";
 import { type ContextEntry, contextsConfig } from "./core/contexts.js";
 import type { AgentRunner } from "./interfaces/agent-runner.js";
 import { type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
-import { isRecord } from "./core/is-record.js";
+import { isRecord } from "./shared/is-record.js";
 
 /** The store is SQLite (design 05-coordination.md): another type fails at startup as an unknown FactoryStore plugin. */
 export type StoreConfig = { type: "sqlite" };
@@ -84,7 +84,7 @@ export interface FileConfig {
   models: { cheap: string; standard: string; strong: string };
   /**
    * Model class per run kind and tier, plus `retry_up` (design §4, 2026-11-02). Absent: DEFAULT_MODEL_BY.
-   * Checked by parseModelBy (src/core/model-choice.ts).
+   * Checked by parseModelBy (src/shared/model-choice.ts).
    */
   model_by?: unknown;
   max_loops: number;

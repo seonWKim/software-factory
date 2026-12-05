@@ -1,7 +1,7 @@
 // Closes: a source closed by a person, rejects and PR closes still pending, then phases after each poll.
 // Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
-import { prNumber } from "../../../core/change-ref.js";
+import { prNumber } from "../../../shared/change-ref.js";
 import { errorText } from "../../../core/log.js";
 import { type Actor, type CloseReason, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { SourceEvent } from "../../../interfaces/source-adapter.js";
