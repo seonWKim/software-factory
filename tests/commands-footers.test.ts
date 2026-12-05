@@ -9,6 +9,7 @@ import { runKindLabel } from "../src/controller/units/run-results/run-kind-label
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { newStore, PROJECT_KEY, system, w1 } from "./helpers/store.js";
 
 describe("footers match what the controller accepts", () => {
@@ -82,7 +83,7 @@ describe("footers match what the controller accepts", () => {
       if (!r.ok) throw new Error("setup failed");
       return r.item;
     };
-    return { store, source, controller, itemIn };
+    return { store, clock, source, controller, itemIn };
   }
   type Harness = Awaited<ReturnType<typeof harness>>;
 
@@ -173,13 +174,13 @@ describe("footers match what the controller accepts", () => {
   });
 
   it("for a failed resolve run, retryKind is resolve and retry() widens allowed_paths and enqueues a resolve run", async () => {
-    const { store, controller, itemIn } = await harness();
+    const { store, clock, controller, itemIn } = await harness();
     const item0 = await itemIn("merge_conflict", 42, 31_000);
     const queued = await store.transition({
       id: item0.id, expected_version: item0.version, patch: {}, actor: system, reason: "setup", enqueue: { kind: "resolve", idempotency_key: "r31000" },
     });
     if (!queued.ok) throw new Error("setup failed");
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["resolve"], lease_ms: 60_000 }))!;
+    const run = (await claimRequested(store, clock, queued.enqueued!, w1))!;
     await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "boom", detail: "x", infra: false });
     const blocked = await store.transition({
       id: item0.id, expected_version: queued.item.version, actor: system, reason: "setup", patch: { stage: "REVIEW", blocked_on: "human", blocked_reason: "repeated_failure" },
