@@ -5,7 +5,7 @@
 // Inbound and the bus move on their own TickGenerators.
 //
 // Outbound is its own role (outbound-role.ts), built here from the same deps so a test that builds only a controller
-// still delivers; compose runs both on one signal. The sync lease is made here and shared: inbound polls under it, the
+// still delivers; `runRoles` (supervisor.ts) runs it as its own loop, restarted on a crash. The sync lease is made here and shared: inbound polls under it, the
 // sync unit reads it, the outbound role fences synced writes with it. Tests drive the same path one step at a time
 // through the tick* methods, which drain the bus, outbound's drain step included.
 

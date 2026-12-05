@@ -7,8 +7,8 @@
   lease's fence checks (one `SyncFences`, `src/core/lease.ts`, that the controller role builds with the sync lease
   and also hands the sync unit). It runs in the same process as the controller role, on its own signal: stopped, the
   controller still decides and the intents wait on the bus; started again, they go out. Compose builds the controller
-  role, which builds the outbound role; `runLoops` and the supervised dev child start both on one signal, so a drain
-  stops outbound too; the outbox step and the manual ticks run the outbound role's drain right after the outbox step.
+  role, which builds the outbound role; `runLoops` and the supervised dev child run it as its own loop, restarted
+  on a crash, and a drain stops it last, after a flush (05-restarts, 2026-12-06); the outbox step and the manual ticks run the outbound role's drain right after the outbox step.
   Each role's `checkDispatch` covers the components it consumes (controller role: inbound and controller; outbound
   role: outbound; no argument: all three). Separate processes are still open (docs/architecture-open-items.md).
 - **Writes to the outside world leave through outbound** (since 2026-11-09, RFC 0015 M7, controller half, the

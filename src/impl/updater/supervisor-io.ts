@@ -3,7 +3,7 @@
 
 import type { Logger } from "../../shared/log.js";
 import { takeSupervisorRequest, writeSupervisorStatus } from "../../supervisor-status.js";
-import { type ChildRestart, RESTART_HISTORY, type SupervisorRequest, type SupervisorStatus } from "../../shared/updater.js";
+import { type ChildRestart, RESTART_HISTORY, type RoleStates, type SupervisorRequest, type SupervisorStatus } from "../../shared/updater.js";
 import type { CodeOrigin } from "./code-origin.js";
 
 /** What the updater knows when it reports: the status file's facts that come from its children. */
@@ -16,6 +16,8 @@ export interface StatusFacts {
   drainingPids: number[];
   /** The pending migration's steps, or null when none. */
   pending: string[] | null;
+  /** The claiming child's loop states as it last reported them, or null before its first report. */
+  roles: RoleStates | null;
 }
 
 export class SupervisorIo {
@@ -64,12 +66,19 @@ export class SupervisorIo {
       supervisor_pid: process.pid,
       restarts: this.restarts,
       ...(this.origin.reportsBehind ? { behind: await this.origin.behind(f.rev) } : {}),
+      ...(f.roles && f.childPid !== null && state !== "stopped" && state !== "crashed" ? { roles: f.roles } : {}),
     };
     this.lastStatus = status;
     // One write at a time: a child's exit can report while a poll does.
     const write = () => writeSupervisorStatus(file, status, this.o.log);
     this.reporting = this.reporting.then(write, write);
     await this.reporting;
+  }
+
+  /** The claiming child reported its loop states: the last status written again with them (a state change writes them anyway). */
+  async rolesChanged(again: (state: SupervisorStatus["state"], target: string | null, error: string | null) => Promise<void>): Promise<void> {
+    const last = this.lastStatus;
+    if (last) await again(last.state, last.target_rev, last.error ?? null);
   }
 
   /** A fetch moved origin with no state change: the status file still gets the new `behind` (a separate clone only). */
