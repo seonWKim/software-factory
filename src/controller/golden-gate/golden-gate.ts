@@ -23,6 +23,8 @@ export interface GoldenGateDeps {
   golden: { replays: number; regression_margin: number } | null;
   /** `<repo>/src/worker/roles`: each role's cases are under `<name>/golden/`. */
   rolesDir: string;
+  /** A role's prompt file (its descriptor's `prompt`, e.g. "review.md"), so `prompt:<file>` reaches that role's cases; absent or null: only `uses`. */
+  rolePrompt?(role: string): string | null;
   store: Pick<FactoryStore, "transition" | "getGoldenFingerprint" | "recordGoldenVerdict">;
   /** Replays `ids` of `role`'s cases `replays` times each, one result per replay: `runCases(deps, { role, ids, replays })` in src/golden.ts. */
   replay(role: string, ids: readonly string[], replays: number): Promise<{ cases: readonly ReplayResult[] }>;
@@ -58,8 +60,9 @@ export function listCases(rolesDir: string): CaseRef[] {
 
 const key = (c: CaseRef) => `${c.role}/${c.id}`;
 
-/** An entity's cases: its role's own (`role:<name>`), and every case whose `uses` names it. */
-const casesOf = (entity: string, cases: readonly CaseRef[]) => cases.filter((c) => entity === `role:${c.role}` || c.uses.includes(entity));
+/** An entity's cases: its role's own (`role:<name>`), every case of a role whose descriptor's prompt it is (`prompt:<file>`), and every case whose `uses` names it. */
+const casesOf = (entity: string, cases: readonly CaseRef[], rolePrompt: GoldenGateDeps["rolePrompt"]) =>
+  cases.filter((c) => entity === `role:${c.role}` || entity === `prompt:${rolePrompt?.(c.role) ?? ""}` || c.uses.includes(entity));
 
 /**
  * The gate for one change of `it` that touches `entities`. An entity with no case, or whose fingerprint is its base's,
@@ -77,7 +80,7 @@ export async function checkChange(deps: GoldenGateDeps, it: WorkItem, entities: 
   for (const e of entities) {
     const fp = fingerprint(e.content);
     const stored = await deps.store.getGoldenFingerprint(e.id);
-    const cases = casesOf(e.id, all);
+    const cases = casesOf(e.id, all, deps.rolePrompt);
     if (stored?.base_fingerprint === fp) skipped.push(e.id);
     else if (cases.length > 0) due.push({ id: e.id, fingerprint: fp, base: stored?.base_rate ?? null, cases });
   }

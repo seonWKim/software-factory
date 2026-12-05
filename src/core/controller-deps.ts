@@ -16,6 +16,13 @@ import type { Clock } from "../interfaces/clock.js";
 import type { Computer } from "../interfaces/computer.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
+import { type GoldenMergeGate, type MergeGateParts, goldenMergeGate } from "../controller/golden-gate/merge-gate.js";
+import { type GoldenPlugins, type GoldenRunDeps, buildGoldenRunDeps, runCases } from "../golden.js";
+import { fillPrompt } from "../load-config.js";
+import { goldenConfig } from "./config.js";
+import { isGatePath } from "./improver.js";
+import { ROLES_DIR } from "../runtime/index.js";
+import { join } from "node:path";
 import type { Forge } from "../shared/forge.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
 import type { NetworkProbe } from "../interfaces/network-probe.js";
@@ -136,6 +143,11 @@ export interface ControllerDeps {
    */
   repo_entries?: (names: readonly string[]) => Promise<string[]>;
   /**
+   * The golden gate on a merge (design 06-measurement, eval on change): the replay action the local merge waits on
+   * before its merge, and its read of the stored verdicts. Absent: no `golden` block in factory.config.json, the gate is off.
+   */
+  golden?: GoldenMergeGate | undefined;
+  /**
    * The owner's tacit ledger (`plugins.tacit`, issue #570): a `/revise`, a `/reject` and a `changes` verdict each
    * record one capture intent, keyed by the command's comment ID, that outbound delivers to it. Absent, or not
    * `enabled` (the `none` plugin): nothing is captured and no intent recorded.
@@ -224,4 +236,28 @@ export function scheduledAction(store: CheckpointStore & CheckPageStore, action:
       return fired;
     },
   };
+}
+
+/**
+ * The local merge's golden gate (ControllerDeps.golden; design 06-measurement, eval on change), or undefined with no
+ * `golden` block in factory.config.json (the gate off). A replay runs on golden run's parts (buildGoldenRunDeps, as
+ * `factory golden run`), built on the first replay; a changed prompt file's text on the branch, filled as at load,
+ * replaces the base's. Each changed file is read on the branch through the sandbox; with no way to read it, nothing.
+ */
+export function goldenGate(
+  p: GoldenPlugins,
+  loaded: Parameters<typeof buildGoldenRunDeps>[1] & { file: unknown },
+  store: MergeGateParts["store"],
+  sandbox: Pick<Sandbox, "readLocalFile">,
+): GoldenMergeGate | undefined {
+  const golden = goldenConfig(loaded.file);
+  if (golden === null) return undefined;
+  const fill = (text: string) => fillPrompt(text, loaded.config.repo, loaded.plugins.forge ?? "local", loaded.config.toolchain);
+  let built: Promise<GoldenRunDeps> | undefined;
+  const replay: MergeGateParts["replay"] = async (role, ids, replays, prompts) => {
+    const d = await (built ??= buildGoldenRunDeps(p, loaded));
+    return runCases({ ...d, prompt: async (f) => (prompts[f] === undefined ? d.prompt(f) : fill(prompts[f])) }, { role, ids, replays });
+  };
+  const read = async (branch: string, path: string) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref: branch, path }))?.text ?? null;
+  return goldenMergeGate({ golden, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, read, replay });
 }

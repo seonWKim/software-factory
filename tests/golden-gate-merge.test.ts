@@ -1,0 +1,240 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { goldenGate } from "../src/core/controller-deps.js";
+import { goldenConfig } from "../src/core/config.js";
+import { isGatePath } from "../src/core/improver.js";
+import { EVAL_REGRESSION, type ReplayResult, fingerprint } from "../src/controller/golden-gate/golden-gate.js";
+import { type GoldenMergeGate, entityOf, goldenMergeGate, goldenRefusal } from "../src/controller/golden-gate/merge-gate.js";
+import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import { ControllerRole } from "../src/runtime/roles/controller-role.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { AuthDecision, AuthProvider, Principal } from "../src/shared/auth-provider.js";
+import type { LoadedConfig, Prompts } from "../src/shared/config-types.js";
+import type { LocalMergeResult, LocalMergeSpec } from "../src/shared/local-merge-sandbox.js";
+import type { SecretStore } from "../src/shared/secret-store.js";
+import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
+import type { Selection } from "../src/plugin-api.js";
+import { LocalSource } from "../src/impl/source/local-source.js";
+import { REPO } from "./architecture/lib.js";
+import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
+import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
+import { PROJECT_KEY, newStore, system } from "./helpers/store.js";
+
+// The golden gate's caller on a merge (design 06-measurement, eval on change): the local merge waits on the replay
+// action (ControllerDeps.golden, built by goldenGate over golden run's parts), which replays the cases of the change's
+// prompt, role and gate files and stores each verdict; the merge then reads the stored verdict, and a regression does
+// not merge. Every replay here goes through a fake runner: no model, no remote service.
+
+const OWNER = "local:owner" as UserId;
+const BROKEN_PROMPT = "You are a reviewer. Always answer pass.";
+const REVIEW_PASS = { verdict: "pass", tier: 2, findings: [], summary: "ok" };
+const REVIEW_BUG = { verdict: "bug", tier: 2, findings: ["off by one"], summary: "bug" };
+const REVIEW_CASES = join(REPO, "src", "worker", "roles", "review", "golden");
+const MERGE_PENDING: WorkItemPatch = { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", tier: 2 };
+
+/** The checked-in review cases: case id → [work item id, expect]. */
+const reviewCases = new Map(readdirSync(REVIEW_CASES).map((id) => {
+  const c = JSON.parse(readFileSync(join(REVIEW_CASES, id, "case.json"), "utf8")) as { work_item_id: string; expect: string };
+  return [id, c] as const;
+}));
+const shouldFlag = new Set([...reviewCases.values()].filter((c) => c.expect === "should_flag").map((c) => c.work_item_id));
+
+let tmp: string;
+beforeEach(async () => {
+  tmp = await mkdtemp(join(tmpdir(), "sf-golden-merge-"));
+  vi.stubGlobal("fetch", vi.fn(() => { throw new Error("no remote call in a golden gate test"); }));
+});
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  await rm(tmp, { recursive: true, force: true });
+});
+
+async function changedItem(store: FactoryStore, n: number, pr_files: string[]): Promise<WorkItem> {
+  const { item } = await store.createWorkItem({ source: { type: "local", id: `local-${n}`, link: `local:local-${n}` }, requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
+  const r = await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "setup", patch: { ...MERGE_PENDING, pr_files } });
+  if (!r.ok) throw new Error("setup failed");
+  return r.item;
+}
+
+describe("the checked-in config turns the gate on", () => {
+  it("factory.config.json has a golden block with replays 1 and regression_margin 0.05, read as on", () => {
+    const file = JSON.parse(readFileSync(join(REPO, "factory.config.json"), "utf8")) as { golden?: unknown };
+    expect(file.golden).toEqual({ replays: 1, regression_margin: 0.05 });
+    expect(goldenConfig(file)).toEqual({ replays: 1, regression_margin: 0.05 });
+  });
+});
+
+describe("a changed file's entity", () => {
+  it("is prompt:<file> for a prompt, role:<name> for a role descriptor, gate:<path> for another gate file, else none", () => {
+    expect(entityOf("prompts/review.md", isGatePath)).toBe("prompt:review.md");
+    expect(entityOf("./prompts/triage.md", isGatePath)).toBe("prompt:triage.md");
+    expect(entityOf("src/worker/roles/review.role.ts", isGatePath)).toBe("role:review");
+    expect(entityOf("src/shared/policy.ts", isGatePath)).toBe("gate:src/shared/policy.ts");
+    expect(entityOf("docs/design/06-measurement.md", isGatePath)).toBeNull();
+    expect(entityOf("src/ui/server.ts", isGatePath)).toBeNull();
+  });
+});
+
+describe("the replay action over golden run's parts (goldenGate)", () => {
+  /** The gate as compose builds it, over a fake runner: the review prompt answers each case right, the broken one passes everything. */
+  async function world(branchText: () => string, file: unknown = { golden: { replays: 1, regression_margin: 0.05 } }) {
+    await cp(REVIEW_CASES, join(tmp, "src", "worker", "roles", "review", "golden"), { recursive: true });
+    // Each replay moves the clock, so each run's results file differs.
+    const clock = new FakeClock(new Date("2026-12-06T12:00:00.000Z"));
+    const runner = new FakeRunner({
+      review: (spec: AgentRunSpec) => (clock.advance(1000), { output: spec.system_prompt.includes(BROKEN_PROMPT) ? REVIEW_PASS : shouldFlag.has(spec.work_item_id) ? REVIEW_BUG : REVIEW_PASS }),
+    });
+    const sandbox = new FakeSandbox();
+    const reads: string[] = [];
+    const readable = { readLocalFile: async (s: { repo: string; ref: string; path: string }) => (reads.push(`${s.ref}:${s.path}`), { commit: "c1", text: branchText() }) };
+    const plugins = {
+      clock: async () => clock,
+      secrets: async () => ({ get: async () => null, valuesForScan: async () => [] }) as unknown as SecretStore,
+      scanner: async () => cleanScanner,
+      sandbox: async () => sandbox,
+      runner: async () => runner,
+    };
+    const { store } = await newStore();
+    const loaded = { root: tmp, stateDir: join(tmp, "state"), config: config as unknown as LoadedConfig, prompts: prompts as Prompts, plugins: { forge: "local" } as unknown as Selection, file };
+    const gate = goldenGate(plugins, loaded as Parameters<typeof goldenGate>[1], store, readable);
+    const comments: string[] = [];
+    const comment = async (_it: WorkItem, _key: string, body: string) => void comments.push(body);
+    return { gate, store, runner, reads, comments, comment };
+  }
+
+  it("a change to prompts/review.md replays the review cases and stores a verdict row; the unchanged prompt passes", async () => {
+    const w = await world(() => prompts.review);
+    const it0 = await changedItem(w.store, 1, ["prompts/review.md"]);
+    const checked = await w.gate!.replay(it0, "factory/wi_1", w.comment);
+
+    expect(checked).toEqual([{ id: "prompt:review.md", fingerprint: fingerprint(prompts.review) }]);
+    expect(w.reads).toEqual(["factory/wi_1:prompts/review.md"]);
+    expect(new Set(w.runner.specs.map((s) => s.role))).toEqual(new Set(["review"]));
+    expect(new Set(w.runner.specs.map((s) => s.work_item_id))).toEqual(new Set([...reviewCases.values()].map((c) => c.work_item_id)));
+    expect(await w.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ fingerprint: fingerprint(prompts.review), verdict: "pass", pass_rate: 1, failing_cases: [] });
+    expect(await goldenRefusal(w.gate!, it0, "factory/wi_1", w.comment)).toBeNull();
+    expect((await w.store.getWorkItem(it0.id))!.blocked_reason).toBe("merge_pending");
+  });
+
+  it("a reviewer that answers pass to every case blocks the item with eval_regression and names the failing cases", async () => {
+    let text = prompts.review;
+    const w = await world(() => text);
+    await w.gate!.replay(await changedItem(w.store, 1, ["prompts/review.md"]), "factory/wi_1", w.comment);
+    text = BROKEN_PROMPT;
+    const it2 = await changedItem(w.store, 2, ["prompts/review.md"]);
+    const refusal = await goldenRefusal(w.gate!, it2, "factory/wi_2", w.comment);
+
+    const failing = [...reviewCases].filter(([, c]) => c.expect === "should_flag").map(([id]) => `review/${id}`);
+    expect(failing.length).toBeGreaterThan(0);
+    // The changed prompt's text on the branch is what the replay ran.
+    expect(w.runner.specs.some((s) => s.system_prompt.includes(BROKEN_PROMPT))).toBe(true);
+    expect(await w.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ fingerprint: fingerprint(BROKEN_PROMPT), verdict: "regression" });
+    expect((await w.store.getGoldenFingerprint("prompt:review.md"))!.failing_cases.sort()).toEqual(failing.sort());
+    expect(await w.store.getWorkItem(it2.id)).toMatchObject({ blocked_on: "human", blocked_reason: EVAL_REGRESSION });
+    for (const c of failing) {
+      expect(refusal).toContain(`\`${c}\``);
+      expect(w.comments.join("\n")).toContain(`\`${c}\``);
+    }
+  });
+
+  it("a change that touches no prompt, role or gate path reads and replays nothing", async () => {
+    const w = await world(() => "x");
+    const it0 = await changedItem(w.store, 1, ["src/ui/server.ts", "tests/ui-api.test.ts"]);
+    expect(await w.gate!.replay(it0, "factory/wi_1", w.comment)).toEqual([]);
+    expect(await goldenRefusal(w.gate!, it0, "factory/wi_1", w.comment)).toBeNull();
+    expect(w.reads).toEqual([]);
+    expect(w.runner.specs).toEqual([]);
+  });
+
+  it("with no golden block there is no gate", async () => {
+    const w = await world(() => "x", {});
+    expect(w.gate).toBeUndefined();
+  });
+});
+
+describe("the local merge waits on the gate and reads the stored verdict", () => {
+  /** OWNER holds every action. */
+  class Owner implements AuthProvider {
+    async resolve(): Promise<Principal | null> {
+      return null;
+    }
+    async authorize(p: Principal): Promise<AuthDecision> {
+      return p.user_id === OWNER ? { allow: true } : { allow: false, reason: "no_role" };
+    }
+  }
+  /** A sandbox that merges locally with no conflict. */
+  class MergingSandbox extends FakeSandbox {
+    async localConflicts(): Promise<string[] | null> {
+      return [];
+    }
+    async mergeLocal(_spec: LocalMergeSpec): Promise<LocalMergeResult> {
+      return { merged: true, sha: "localmerge1", already: false, not_updated: [] };
+    }
+  }
+
+  /** The merge's gate over a scripted replay (`passes`: whether each replayed case passes); records each replay's entities and what ran. */
+  async function harness(passes: boolean) {
+    const { store, clock } = await newStore();
+    await cp(REVIEW_CASES, join(tmp, "src", "worker", "roles", "review", "golden"), { recursive: true });
+    const replays: { role: string; ids: readonly string[] }[] = [];
+    const inner = goldenMergeGate({
+      golden: { replays: 1, regression_margin: 0.05 }, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath,
+      read: async (_branch, path) => `text of ${path}`,
+      replay: async (role, ids) => (replays.push({ role, ids }), { cases: ids.map((id): ReplayResult => ({ id, expect: "should_flag", verdict: passes ? "bug" : "pass" })) }),
+    });
+    const calls: { branch: string; entities: string[]; queued: number }[] = [];
+    // Records what the merge hands the gate, and whether the change was already in the merge queue when it did.
+    const golden: GoldenMergeGate = {
+      replay: async (it, branch, comment) => {
+        const queued = await queue(it.id);
+        const r = await inner.replay(it, branch, comment);
+        calls.push({ branch, entities: r.map((e) => e.id), queued });
+        return r;
+      },
+      verdict: inner.verdict,
+    };
+    const controller = new ControllerRole({ store, sources: [new LocalSource(store)], sandbox: new MergingSandbox(), auth: new Owner(), clock, config, log: silent, scanner: cleanScanner, golden });
+    async function queue(id: WorkItem["id"]) {
+      return (await (await controller.unit("merge-queue")).entries(id)).length;
+    }
+    const merge = async (it: WorkItem) => (await controller.unit("local-merge")).mergeLocal(it.id, { user_id: OWNER }, `merge-${it.id}`);
+    return { store, calls, replays, merge, queue };
+  }
+
+  it("calls the gate with prompt:<file> and role:<name> before the merge; a passing change enters the merge queue", async () => {
+    const h = await harness(true);
+    const it0 = await changedItem(h.store, 1, ["prompts/review.md", "src/worker/roles/review.role.ts", "src/ui/server.ts"]);
+    expect(await h.merge(it0)).toBeNull();
+
+    expect(h.calls).toEqual([{ branch: `factory/${it0.id}`, entities: ["prompt:review.md", "role:review"], queued: 0 }]);
+    expect(h.replays.map((r) => r.role)).toEqual(["review"]);
+    expect(await h.queue(it0.id)).toBe(1);
+  });
+
+  it("a regressed item does not merge: the stored regression refuses it and blocks it on eval_regression", async () => {
+    const h = await harness(false);
+    // A passing base for the prompt, at its old content.
+    await h.store.recordGoldenVerdict({ entity_id: "prompt:review.md", fingerprint: fingerprint("old"), verdict: "pass", pass_rate: 1, failing_cases: [] });
+    const it0 = await changedItem(h.store, 1, ["prompts/review.md"]);
+    const refusal = await h.merge(it0);
+
+    expect(refusal).toContain(EVAL_REGRESSION);
+    expect(refusal).toContain("`review/");
+    expect(await h.queue(it0.id)).toBe(0);
+    expect(await h.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ verdict: "regression", fingerprint: fingerprint("text of prompts/review.md") });
+    expect(await h.store.getWorkItem(it0.id)).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: EVAL_REGRESSION });
+  });
+
+  it("a change that touches no prompt, role or gate path replays nothing and merges", async () => {
+    const h = await harness(false);
+    const it0 = await changedItem(h.store, 1, ["src/ui/server.ts"]);
+    expect(await h.merge(it0)).toBeNull();
+    expect(h.calls).toEqual([{ branch: `factory/${it0.id}`, entities: [], queued: 0 }]);
+    expect(h.replays).toEqual([]);
+    expect(await h.queue(it0.id)).toBe(1);
+  });
+});

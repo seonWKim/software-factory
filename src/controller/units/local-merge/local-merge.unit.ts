@@ -3,20 +3,17 @@
 // Moved out of the legacy controller (RFC 0015 M5); the merge and the base push are outbound deliveries (M8), the
 // conflict probe and the red-main check are still inline (unit-purity ratchet).
 
-import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js";
-import { modeOf } from "../../../shared/settings-keys.js";
+import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js"; import { modeOf } from "../../../shared/settings-keys.js";
 import { AUTO_ACTOR, autoMergeRefusal, branchFor } from "../../../shared/policy.js";
 import { RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, restartRefusal, restartReply, restartRunKey, runHint } from "../../../shared/restart.js"; import { droppedBack, tierRule } from "../../../shared/merge-stats.js"; import { reconcileOf, reconcileSourceId } from "../../../shared/sandbox.js"; import { canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
 import { mergeGatePaths } from "../../../core/merge-gate.js";
-import { lastPrNotes } from "../../../shared/pr-body.js";
-import { sha256Hex } from "../../../shared/hash.js";
+import { lastPrNotes } from "../../../shared/pr-body.js"; import { sha256Hex } from "../../../shared/hash.js";
 import { type Actor, RECURRING_FAILURE, type Run, type SourceRef, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ExternalIdentity } from "../../../shared/auth-provider.js";
 import { LOCAL_GIT_HOST, basePushOutcome, basePushTarget, gitTarget, type ActionRow } from "../../../outbound/index.js";
 import { AUTO, CONFLICT_PENDING, SYSTEM, awaitingMerge } from "../support.js";
 import { type ControllerReader, type ControllerWrite, newestModeChange } from "../kernel.js";
-import type { Ctx } from "../context.js";
-import { controllerUnit } from "../context.js";
+import { type Ctx, controllerUnit } from "../context.js"; import { goldenRefusal } from "../../golden-gate/merge-gate.js";
 import { type RedMainOutput, redMainFixedStep } from "./red-main.js"; import { fullSuiteChecked, fullSuiteStep, noteMerge } from "./full-suite.js";
 
 /** The reason of the state change that sends a branch fixed by hand to its fresh review. */
@@ -116,9 +113,12 @@ export class LocalMergeUnit {
         if (r === null) return null;
         refusal = r;
       } else {
-        // Ready and approved: the change enters the merge queue, which checks its merged result before it lands.
-        if (again) await this.c.unit("transitions").decide(item.id, async (it) => this.c.unit("commands").merge.again(it, await this.c.k.reader.listStateChanges(it.id), { kind: "user", id: principal.user_id as UserId }));
-        const r = await this.c.unit("merge-queue").enter(item, auto ? AUTO_ACTOR : principal.user_id, key, detail);
+        // Ready and approved: the golden gate first (design 06-measurement, eval on change). The merge waits on its replay
+        // action (ControllerDeps.golden, outside this unit), then reads the stored verdicts: a regression does not merge.
+        const golden = this.c.k.d.golden ? await goldenRefusal(this.c.k.d.golden, item, branch, (it, k, b) => this.c.unit("outbox").comment(it, k, b)) : null;
+        // Then the change enters the merge queue, which checks its merged result before it lands.
+        if (golden === null && again) await this.c.unit("transitions").decide(item.id, async (it) => this.c.unit("commands").merge.again(it, await this.c.k.reader.listStateChanges(it.id), { kind: "user", id: principal.user_id as UserId }));
+        const r = golden === null ? await this.c.unit("merge-queue").enter(item, auto ? AUTO_ACTOR : principal.user_id, key, detail) : { refusal: golden };
         if (r === null || "already" in r) return null;
         refusal = r.refusal;
       }

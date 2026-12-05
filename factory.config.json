@@ -142,5 +142,6 @@
   "agent_git_identity": { "name": "software-factory implementer", "email": "software-factory@users.noreply.github.com" },
   "improver": { "schedule": "daily" },
   "chat_eval": { "schedule": "daily" },
+  "golden": { "replays": 1, "regression_margin": 0.05 },
   "slack": { "channels": ["C0CDEHN4HM5"] }
 }
