@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { JDK_PROBE, gradleToolchainMajor, javaVersionMajor, jdkMajor } from "../src/worker/runs/merge-check/jdk-version.js";
+import { JDK_PROBE, buildFilesByDepth, gradleToolchainMajor, javaVersionMajor, jdkMajor } from "../src/worker/runs/merge-check/jdk-version.js";
 
 describe("jdk-version parsing", () => {
   it("reads the major of a .java-version line, old 1.N spelling included", () => {
@@ -27,6 +27,17 @@ describe("jdk-version parsing", () => {
     expect(gradleToolchainMajor("languageVersion.set(JavaLanguageVersion.of( 21 ))")).toBe("21");
     expect(gradleToolchainMajor("languageVersion = JavaLanguageVersion.of('11')")).toBe("11");
     expect(gradleToolchainMajor("plugins { id 'java' }")).toBeNull();
+  });
+
+  it("reads the Kotlin DSL jvmToolchain(N) spelling", () => {
+    expect(gradleToolchainMajor("kotlin { jvmToolchain(21) }")).toBe("21");
+    expect(gradleToolchainMajor("java { jvmToolchain( 17 ) }")).toBe("17");
+    expect(gradleToolchainMajor("myjvmToolchain(21)")).toBeNull();
+  });
+
+  it("orders the build files of a tree shallowest first, a root build before any subfolder's", () => {
+    const files = buildFilesByDepth(["backend/app/build.gradle", "README.md", "backend/build.gradle.kts", "build.gradle.kts", "api/build.gradle", "build.gradle", "src/build.gradle.ts"]);
+    expect(files).toEqual(["build.gradle", "build.gradle.kts", "api/build.gradle", "backend/build.gradle.kts", "backend/app/build.gradle"]);
   });
 });
 
