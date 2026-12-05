@@ -6,9 +6,10 @@
 // as one task (tasks.create, then tasks.body); save_schedule stores one schedule of action automation (the store's
 // addSchedule, phase 2), whose occurrences post the card again; cancel runs nothing.
 // The step browser and the chat come from a wiring: the declared one builds the step browser this process selected
-// (`plugins.step_browser`, installed by compose.ts at startup through selectStepBrowser, with whether
-// `plugins.activity_source` selects a source to claim the run); with either key left out Confirm stops with the reason
-// and queues nothing.
+// (`plugins.step_browser`, installed by compose.ts at startup through selectStepBrowser, with the config's
+// `plugins.activity_source`) and asks on each Confirm whether a source is on to claim the run (the one resolver,
+// src/activity/selected-source.ts: the integrations entry, else that config name); with no step browser or no source
+// on, Confirm stops with the reason and queues nothing.
 // Everything but the registry and the schema is imported inside the run, so scripts/gen-api.mjs never loads it.
 
 import type { AutomationAnswer } from "../../core/automation-run.js";
@@ -16,6 +17,7 @@ import type { UserId } from "../../shared/types.js";
 import type { AutomationChat, StepBrowser } from "../../shared/step-browser.js";
 import type { Loaded } from "../../load-config.js";
 import type { Contexts } from "../../plugin-api.js";
+import type { UiDeps } from "../../ui/deps.js";
 import { type Declared, declare, refuse } from "../registry.js";
 import { array, boolean, integer, object, oneOf, optional, string } from "../schema.js";
 
@@ -24,8 +26,8 @@ export interface AutomationWiring {
   /** The selected step browser, built on Confirm only; null when none is selected. */
   browser(): Promise<StepBrowser | null>;
   chat(): Promise<AutomationChat>;
-  /** Whether `plugins.activity_source` selects a source. */
-  activitySource(): boolean;
+  /** Whether an activity source is on for `d`'s settings, asked on each Confirm. */
+  activitySource(d: UiDeps): boolean | Promise<boolean>;
 }
 
 /**
@@ -34,24 +36,24 @@ export interface AutomationWiring {
  * configuration, not state another worker needs.
  */
 let selected: (() => Promise<StepBrowser>) | null = null;
-/** Whether this process's `plugins.activity_source` selects a source, set with the step browser. */
-let activitySource = false;
+/** This process's `plugins.activity_source` (null when left out), set with the step browser: the resolver's fallback. */
+let configuredSource: string | null = null;
 
 /**
  * Installs this process's `plugins.step_browser` selection (compose.ts buildUiParts): built from the registry on
- * Confirm with `ctx` (the store and the clock), none when the key is left out; and reads `plugins.activity_source`.
+ * Confirm with `ctx` (the store and the clock), none when the key is left out; and keeps `plugins.activity_source`.
  */
 export function selectStepBrowser(loaded: Pick<Loaded, "registry" | "plugins">, ctx: Contexts["step_browser"]): void {
   const name = loaded.plugins.step_browser;
   selected = name === undefined ? null : async () => (await import("../../plugins.js")).createPlugin(loaded.registry, "step_browser", name, ctx);
-  activitySource = loaded.plugins.activity_source !== undefined;
+  configuredSource = loaded.plugins.activity_source ?? null;
 }
 
-/** The declared wiring: the selected step browser (none by default), the owner's chat (down until it exists), the selected activity source. */
+/** The declared wiring: the selected step browser (none by default), the owner's chat (down until it exists), whether a source is on. */
 export const SELECTED_WIRING: AutomationWiring = {
   browser: async () => (selected ? selected() : null),
   chat: async () => (await import("../../shared/step-browser.js")).NO_AUTOMATION_CHAT,
-  activitySource: () => activitySource,
+  activitySource: async (d) => (await (await import("../../activity/selected-source.js")).selectedActivitySource(d, configuredSource)) !== null,
 };
 
 const ANSWERS = ["confirm", "save_task", "save_schedule", "cancel"] as const satisfies readonly AutomationAnswer[];
@@ -67,7 +69,7 @@ export function automationCapabilities(wiring: AutomationWiring): readonly Decla
         + "which runs them in the owner's own Chrome: state running with run_id once a source claimed the run, else 409 with the reason; "
         + "a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. "
         + "save_task saves the steps as one task (tasks.create); save_schedule stores one schedule (ID automation-<id>, daily at 09:00 in the machine's zone) "
-        + "whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered, or when no step browser (plugins.step_browser) or no activity source (plugins.activity_source) is selected, 503 with no acting user.",
+        + "whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered, or when no step browser (plugins.step_browser) or no activity source is on (day.select-source, or plugins.activity_source), 503 with no acting user.",
       permission: "owner", method: "POST", path: "/api/v1/automation/:id/run",
       input: object({ id: string(), answer: oneOf(ANSWERS), values: optional(array(object({ step: integer(), value: string() }))) }),
       output: object({
@@ -89,7 +91,7 @@ export function automationCapabilities(wiring: AutomationWiring): readonly Decla
           return out.ok ? { schedule_id: out.schedule.id } : { refuse: out.problem };
         };
         const out = await answerAutomation(
-          { store: c.d.store, scanner: c.d.scanner, chat: await wiring.chat(), browser: wiring.browser, activitySource: wiring.activitySource(), steps: stepsOfArgs, saveTask: (held) => saveAutomationTask(call, held), saveSchedule },
+          { store: c.d.store, scanner: c.d.scanner, chat: await wiring.chat(), browser: wiring.browser, activitySource: await wiring.activitySource(c.d), steps: stepsOfArgs, saveTask: (held) => saveAutomationTask(call, held), saveSchedule },
           { id: i.id, answer: i.answer, ...(i.values && { values: i.values }) },
         );
         if (out.state === "refused") return refuse(out.status, out.reason);
