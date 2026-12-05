@@ -203,7 +203,7 @@ graph TB
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
 <!-- generated:units -->
-34 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+35 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
@@ -233,6 +233,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `retention` | none | none | none |
 | `routines` | none | none | none |
 | `run-results` | none | none | `runs` (tick) |
+| `run-scheduler` | none | none | `run scheduler` (tick) |
 | `schedule` | none | none | `schedules` (tick) |
 | `signals` | none | none | `signal ledger` (poll) |
 | `standing` | `standing_requested` | none | none |
