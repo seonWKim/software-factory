@@ -1,9 +1,11 @@
 // GET /api/v1/efficiency (design 06-efficiency) over a store fake that has only the read methods the route may use:
-// the hourly, daily and weekly windows by merge time, the week-over-week change, the not-counted numbers, adopted
-// and unfinished items left out, titles through the Withholder, and a 405 for a POST (read-only).
+// the hourly, daily and weekly windows by merge time, the figures over the period asked for (7 days by default, a
+// preset, a custom duration or from/to) against the period before it, the period's validation, the not-counted
+// numbers, adopted and unfinished items left out, titles through the Withholder, and a 405 for a POST (read-only).
 
 import { describe, expect, it } from "vitest";
-import { type MergeEvaluation, type MergeWindow, noVerdicts } from "../src/core/merge-evaluation.js";
+import { noVerdicts } from "../src/core/merge-evaluation.js";
+import { type MergeEvaluation, type MergeWindow } from "../src/shared/stores/merge-evaluation.js";
 import type { Run, RunOutcome, StateChange, StateChangeId, Tier, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -39,9 +41,8 @@ function fakeStore() {
       const since = w !== null && typeof w === "object" ? iso(Date.parse(NOW) - w.within_ms) : w;
       return merges.filter((m) => since === null || m.merged_at >= since);
     },
-    async getWorkItem(id: WorkItemId) { return items.get(id) ?? null; },
-    async listRuns(id: WorkItemId) { return runs.filter((r) => r.work_item_id === id); },
-    async listStateChanges(id: WorkItemId) { return changes.filter((c) => c.work_item_id === id); },
+    async listRunsOfItems(ids: readonly WorkItemId[]) { return runs.filter((r) => ids.includes(r.work_item_id)); },
+    async listStateChangesOfItems(ids: readonly WorkItemId[]) { return changes.filter((c) => ids.includes(c.work_item_id)); },
     async listWorkItemsWhere(f: { stage?: string; updated_since?: Timestamp }) {
       return [...items.values()].filter((i) => (!f.stage || i.stage === f.stage) && (!f.updated_since || i.updated_at >= f.updated_since));
     },
@@ -95,8 +96,8 @@ function deps(store: FactoryStore): UiDeps {
   return { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 60_000, health: new HealthMonitor(async () => [], clock) };
 }
 
-async function get(d: UiDeps) {
-  const r = await respond(d, { method: "GET", url: "/api/v1/efficiency", host: "127.0.0.1:4310" });
+async function get(d: UiDeps, query = "") {
+  const r = await respond(d, { method: "GET", url: `/api/v1/efficiency${query}`, host: "127.0.0.1:4310" });
   return { status: r.status, body: JSON.parse(r.body!) as Record<string, any> };
 }
 
@@ -119,26 +120,63 @@ describe("GET /api/v1/efficiency", () => {
     expect(body.weeks.bars).toHaveLength(8);
     expect(body.weeks.bars.at(-1).start).toBe("2026-11-16T00:00:00.000Z");
     expect(body.weeks.total).toBe(5);
-    expect(body.week_figures.map((w: any) => w.finished)).toEqual(body.weeks.bars.map((b: any) => b.count));
+    // The default period: the last 7 days (A, B, C), against the 7 days before (D).
+    expect(body.range).toEqual({ from: "2026-11-13T12:30:00.000Z", to: NOW, previous_from: "2026-11-06T12:30:00.000Z" });
+    expect(body.period.finished).toBe(3);
+    expect(body.period.finished_change).toBe(200);
   });
 
-  it("gives each week's change from the week before, none when the week before had nothing", async () => {
+  it("gives the period's change from the period of the same length before, none when that one had nothing", async () => {
     const f = fakeStore();
-    // Last week: 2 items of 10 h total and 1000 tokens each. This week: 1 item of 8.2 h and 820 tokens.
-    f.finished("L1", WEEK, 10 * HOUR, [[2, 1000, 1]]);
-    f.finished("L2", WEEK + HOUR, 10 * HOUR, [[2, 1000, 2]]);
+    // The 7 days before: 2 items of 10 h total and 1000 tokens each. The last 7 days: 1 item of 8.2 h and 820 tokens.
+    f.finished("L1", WEEK + 2 * HOUR, 10 * HOUR, [[2, 1000, 1]]);
+    f.finished("L2", WEEK + 3 * HOUR, 10 * HOUR, [[2, 1000, 2]]);
     f.finished("T1", HOUR, 8.2 * HOUR, [[2, 820, 3]]);
-    const { body } = await get(deps(f.store));
-    const [before, last, cur] = body.week_figures.slice(-3);
-    expect(before.finished).toBe(0);
+    const last = (await get(deps(f.store), "?from=2026-11-12T12:30:00.000Z&to=2026-11-19T12:30:00.000Z")).body.period;
+    const cur = (await get(deps(f.store))).body.period;
+    expect(last.finished).toBe(2);
     expect(last.finished_change).toBeNull();
     expect(last.tokens.median_change).toBeNull();
-    expect(cur.current).toBe(true);
     expect(cur.finished_change).toBe(-50);
     expect(cur.tokens).toMatchObject({ median: 820, median_change: -18, p90_change: -18 });
     expect(cur.total).toMatchObject({ median: 29_520_000, median_change: -18 }); // 8.2 hours
     expect(cur.agent).toMatchObject({ median: 2 * HOUR, median_change: 0 });
     expect(last.costliest.map((i: any) => i.title)).toEqual(["L2", "L1"]);
+  });
+
+  it("takes a preset or custom duration and compares with the period of the same length just before it", async () => {
+    const f = fakeStore();
+    f.finished("recent", 10 * HOUR, DAY, [[1, 400, 1]]);
+    f.finished("day 2", 30 * HOUR, DAY, [[1, 800, 1]]);
+    f.finished("old", 40 * DAY, DAY, [[1, 100, 1]]);
+    f.finished("older", 80 * DAY, DAY, [[1, 100, 1]]);
+    const day = (await get(deps(f.store), "?range=24h")).body;
+    expect(day.range.from).toBe("2026-11-19T12:30:00.000Z");
+    expect(day.period).toMatchObject({ finished: 1, finished_change: 0 });
+    expect(day.period.tokens).toMatchObject({ median: 400, median_change: -50 });
+    // A custom 36 hours holds both recent items; the 36 hours before hold none.
+    const custom = (await get(deps(f.store), "?range=36h")).body;
+    expect(custom.range).toMatchObject({ from: "2026-11-19T00:30:00.000Z", previous_from: "2026-11-17T12:30:00.000Z" });
+    expect(custom.period).toMatchObject({ finished: 2, finished_change: null });
+    expect(custom.period.tokens.median).toBe(600);
+    // 90 days holds all four, against nothing before.
+    expect((await get(deps(f.store), "?range=90d")).body.period.finished).toBe(4);
+    // 45 days: 3 items, against 1 in the 45 days before.
+    expect((await get(deps(f.store), "?range=45d")).body.period).toMatchObject({ finished: 3, finished_change: 200 });
+  });
+
+  it("cuts a to later than now at now and answers 400 for a bad, empty or too long period", async () => {
+    const f = fakeStore();
+    const cut = await get(deps(f.store), "?from=2026-11-16T00:00:00.000Z&to=2026-11-23T00:00:00.000Z");
+    expect(cut.status).toBe(200);
+    expect(cut.body.range).toMatchObject({ from: "2026-11-16T00:00:00.000Z", to: NOW });
+    expect((await get(deps(f.store), "?range=365d")).status).toBe(200);
+    for (const q of ["range=0h", "range=366d", "range=8761h", "range=1.5d", "range=7w", "range=-1d", "range=", "from=yesterday", "to=2026-11-20T00:00:00.000Z",
+      "range=7d&from=2026-11-01T00:00:00.000Z", "from=2026-11-21T00:00:00.000Z", "from=2026-11-10T00:00:00.000Z&to=2026-11-09T00:00:00.000Z", "from=2025-11-01T00:00:00.000Z"]) {
+      const r = await get(deps(f.store), `?${q}`);
+      expect(r.status, q).toBe(400);
+      expect(r.body.error, q).toBeTruthy();
+    }
   });
 
   it("shows the not-counted numbers: runs without usage, items without timing, and the items left out", async () => {
@@ -150,7 +188,7 @@ describe("GET /api/v1/efficiency", () => {
     f.closed("failed", 2 * DAY);
     f.finished("adopted", HOUR, DAY, [[1, 100, 1]], { origin: "adopted" });
     const { body } = await get(deps(f.store));
-    const cur = body.week_figures.at(-1);
+    const cur = body.period;
     expect(cur.finished).toBe(2);
     expect(cur.tokens).toMatchObject({ median: 100, not_counted: 1 });
     expect(body.runs_without_usage).toBe(1);
@@ -162,7 +200,7 @@ describe("GET /api/v1/efficiency", () => {
     f.finished("Fast", HOUR, HOUR * 2, [[1, 10, 5]]);
     f.finished(`Slow ${SECRET}`, HOUR, DAY, [[1, 10, 1]]);
     const { body } = await get(deps(f.store));
-    const cur = body.week_figures.at(-1);
+    const cur = body.period;
     expect(cur.slowest.map((i: any) => i.title)).toEqual(["[withheld: github_token]", "Fast"]);
     expect(cur.costliest.map((i: any) => i.title)).toEqual(["Fast", "[withheld: github_token]"]);
     expect(JSON.stringify(body)).not.toContain(SECRET);
@@ -176,9 +214,9 @@ describe("GET /api/v1/efficiency", () => {
     f.asked(a, "run_failed", 10 * HOUR, { reason: "retry_requested", after: 4 * HOUR });
     f.asked(b, "max_loops", 8 * HOUR, null);
     f.reverted(b);
-    f.finished("L", WEEK, DAY, [[1, 10, 1]]); // last week: merged, no ask
-    const { body } = await get(deps(f.store));
-    const [last, cur] = body.week_figures.slice(-2);
+    f.finished("L", WEEK + HOUR, DAY, [[1, 10, 1]]); // the 7 days before: merged, no ask
+    const cur = (await get(deps(f.store))).body.period;
+    const last = (await get(deps(f.store), "?from=2026-11-06T12:30:00.000Z&to=2026-11-13T12:30:00.000Z")).body.period;
     expect(cur.owner).toEqual({ merged: 2, asks: 3, touches_per_merged: 1.5, wait_hours_median: 3, revert_rate: 0.5, reverted_or_fixed: 1 });
     expect(last.owner).toMatchObject({ merged: 1, asks: 0, touches_per_merged: null, wait_hours_median: null, revert_rate: 0 });
   });

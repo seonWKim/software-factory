@@ -10,7 +10,7 @@ import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ChromeExtensionStepBrowser } from "../src/impl/step-browser/chrome-extension.js";
 import { PENDING_RUN_EXPIRED } from "../src/interfaces/factory-store.js";
-import type { AutomationPost, AutomationStep, StepBrowser } from "../src/interfaces/step-browser.js";
+import type { AutomationPost, AutomationStep, StepBrowser } from "../src/shared/step-browser.js";
 import { loadConfig } from "../src/load-config.js";
 import { createPlugin, REGISTRY } from "../src/plugins.js";
 import { AUTOMATION_COMMAND, stepsOfArgs } from "../src/shared/step-browser.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { TYPO_MAX_EDITS, TYPO_MIN_LENGTH, editDistance, loadCommands, mistypedName, resolveCommand } from "../src/cli/index.js";
 import { defineCommand } from "../src/cli/command.js";
-import { SENTENCE_FORM } from "../src/core/command-table.js";
+import { SENTENCE_FORM } from "../src/shared/command-table.js";
 import { type SentenceDeps, parseSentence, runSentence } from "../src/core/local-cli.js";
 import { isProposalId } from "../src/core/interpret.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";

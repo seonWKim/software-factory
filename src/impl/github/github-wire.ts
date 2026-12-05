@@ -1,5 +1,5 @@
-import type { ExternalIdentity } from "../../interfaces/auth-provider.js";
-import type { SourceCloseReason } from "../../interfaces/source-adapter.js";
+import type { ExternalIdentity } from "../../shared/auth-provider.js";
+import type { SourceCloseReason } from "../../shared/source-adapter.js";
 
 export interface GhUser {
   id: number;

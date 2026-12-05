@@ -13,15 +13,15 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import type { Contexts } from "../../plugin-api.js";
 import type { ActionPorts, AgentAnswer } from "../../controller/units/schedule/plugins/ports.js";
-import type { Schedule } from "../../core/schedule.js";
+import type { Schedule } from "../../shared/stores/schedule.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { GrantBrokerDeps } from "../../core/schedule-grants.js";
-import type { ToolSpec } from "../../core/tools/types.js";
+import type { ToolSpec } from "../../shared/tools/types.js";
 import { type RunId, type Timestamp, type WorkItemId, usageTokens } from "../../shared/types.js";
 import type { ScheduleAction } from "../../interfaces/schedule-action.js";
 
-/** What ScheduleGrantBroker reads and runs on this machine: core may not import node's I/O (tests/boundaries.test.ts). */
-export const nodeGrantDeps: GrantBrokerDeps = {
+/** What ScheduleGrantBroker reads and runs on this machine: core may not import node's I/O (tests/boundaries.test.ts). Compose adds the tools. */
+export const nodeGrantDeps: Omit<GrantBrokerDeps, "tools"> = {
   exists: existsSync,
   mkdir: async (p) => void (await mkdir(p, { recursive: true })),
   exec: (file, args, signal) => new Promise((res, rej) => {

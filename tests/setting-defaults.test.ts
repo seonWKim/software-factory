@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SETTABLE_KEYS, type SettingsBase, resolveSettings } from "../src/core/settings.js";
+import { type SettingsBase, resolveSettings } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
 import { runSettings } from "../src/settings-cmd.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { AppCommandRequest } from "../src/interfaces/factory-store.js";
-import type { AuthAction, AuthProvider, AuthResource, Principal } from "../src/interfaces/auth-provider.js";
+import type { AuthAction, AuthProvider, AuthResource, Principal } from "../src/shared/auth-provider.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

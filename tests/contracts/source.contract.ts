@@ -1,12 +1,12 @@
 // The SourceAdapter contract (RFC 0023 R2): what every source does, the test fakes included, taken from the port's doc
-// comments (src/interfaces/source-adapter.ts) and what the controller, outbound and the listener rely on. A case that
+// comments (src/shared/source-adapter.ts) and what the controller, outbound and the listener rely on. A case that
 // reads a surface (labels, a closed state, reactions) runs only where the source has one: a Slack thread cannot be
 // closed, a local item has no labels.
 import { describe, expect, it } from "vitest";
-import type { WorkStatus } from "../../src/core/status-label.js";
+import type { WorkStatus } from "../../src/shared/work-status.js";
 import type { SourceRef, UserId, WorkItemId } from "../../src/shared/types.js";
-import { phaseMarker } from "../../src/core/split.js";
-import type { PushedEvent, SourceAdapter, SourceCloseReason, SourceEvent } from "../../src/interfaces/source-adapter.js";
+import { phaseMarker } from "../../src/shared/split-rule.js";
+import type { PushedEvent, SourceAdapter, SourceCloseReason, SourceEvent } from "../../src/shared/source-adapter.js";
 import { PROJECT_KEY } from "../helpers/store.js";
 
 /** One source under test and the hooks that set up and read its world. */

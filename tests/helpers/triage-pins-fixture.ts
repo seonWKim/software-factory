@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach } from "vitest";
-import { type PinGit, pinTests } from "../../src/core/triage-pins.js";
+import { type PinGit, pinTests } from "../../src/worker/triage-pins.js";
 import { GIT_ENV, git } from "./git-fixture.js";
 import { triageSpec } from "./fakes/config.js";
 

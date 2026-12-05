@@ -28,7 +28,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { RoleCatalog } from "../src/runtime/index.js";
 import reviewRole from "../src/worker/roles/review.role.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, triageSpec } from "./helpers/fakes/config.js";
 
@@ -205,7 +205,7 @@ describe("golden compare", () => {
 
   it("selects prompts from the changed paths", () => {
     expect(affectedPrompts(["prompts/review.md"], ["review.md"])).toEqual(["review.md"]);
-    expect(affectedPrompts(["src/core/outputs.ts"], ["review.md"])).toEqual(["review.md"]);
+    expect(affectedPrompts(["src/shared/outputs.ts"], ["review.md"])).toEqual(["review.md"]);
     expect(affectedPrompts(["src/impl/runner/tool-bridge.ts"], ["review.md"])).toEqual(["review.md"]);
     expect(affectedPrompts(["docs/x.md", "prompts/triage.md"], ["review.md"])).toEqual([]);
     expect(affectedPrompts(null, ["review.md"])).toEqual(["review.md"]);

@@ -210,8 +210,8 @@ export function ComposerTray({ images, remove }: Pick<ComposerImages, "images" |
   );
 }
 
-/** One image larger, in the shared ModalPanel. */
-function ImageViewer({ image, onClose }: { image: { name: string; url: string }; onClose: () => void }) {
+/** One image larger, in the shared ModalPanel (also a desktop run's screenshot, chat-computer-run.tsx). */
+export function ImageViewer({ image, onClose }: { image: { name: string; url: string }; onClose: () => void }) {
   return (
     <ModalPanel title={image.name} onClose={onClose}>
       <img src={image.url} alt={image.name} className="mx-auto max-h-[70vh] max-w-full rounded-box object-contain" />
@@ -240,8 +240,12 @@ export function SentImages({ images }: { images: readonly { name: string; url: s
 /** A stored image's picture: its bytes read once through chat.image, as a blob: URL freed when it leaves the page. */
 function useStoredImage(id: string, media_type: string): string | undefined {
   const q = useQuery({ queryKey: ["chat", "image", id], queryFn: () => chatImage({ id }), staleTime: Infinity });
+  return useBase64Url(q.data?.data, media_type);
+}
+
+/** Base64 bytes as a blob: URL of `media_type`, freed when they change or leave the page; undefined while there are none. */
+export function useBase64Url(data: string | undefined, media_type: string): string | undefined {
   const [url, setUrl] = useState<string>();
-  const data = q.data?.data;
   useEffect(() => {
     if (data === undefined) return;
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));

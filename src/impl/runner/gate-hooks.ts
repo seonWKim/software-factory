@@ -12,12 +12,12 @@
 import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import type { Socket } from "node:net";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { commandText, ranEntry, runChecks, selectedChecks } from "../../core/checks.js";
-import { diffGates } from "../../core/pre-push.js";
+import { selectedChecks } from "../../core/checks.js"; import { runChecks } from "../../shared/run-checks.js"; import { commandText, ranEntry } from "../../shared/checks.js";
+import { diffGates } from "../../shared/pre-push.js";
 import { isCovered } from "../../shared/policy.js";
 import { NO_COMMITS_DETAIL, TRUSTED_GIT_ENV, fenced, runCommits } from "../../worker/index.js";
-import type { GateEntry } from "../../core/config.js";
-import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT } from "../../interfaces/agent-runner.js";
+import type { GateEntry } from "../../shared/checks.js";
+import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT } from "../../shared/agent-runner.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";

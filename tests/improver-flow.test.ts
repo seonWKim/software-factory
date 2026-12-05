@@ -3,7 +3,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FLAKY_TEST, GATE_PATHS, MAX_DRAFT_CALLS, enqueueImprove, isGatePath, runImprove, systemSource } from "../src/core/improver.js";
 import { Worker } from "../src/worker/index.js";
 import type { ImproveReport, Run, RunId, WorkerId } from "../src/shared/types.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";

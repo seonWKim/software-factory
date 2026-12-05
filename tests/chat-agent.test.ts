@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, declare } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
-import type { ChatImage } from "../src/core/attachments.js";
+import type { ChatImage } from "../src/shared/stores/attachments.js";
 import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { type ChatTool, ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

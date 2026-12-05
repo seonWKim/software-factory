@@ -5,7 +5,7 @@
 // (askReason).
 
 import { SYSTEM_ITEM } from "../core/improver.js";
-import { FAILED_PHASES, type ItemPhase, PERSON_PHASES, isClosedPhase, phaseOf } from "../core/phase.js";
+import { FAILED_PHASES, type ItemPhase, PERSON_PHASES, isClosedPhase, phaseOf } from "../shared/phase.js";
 import type { BlockedOn, CloseReason, RunKind, Stage, Tier } from "../shared/types.js";
 import { ITEM_STATES, type ItemState, STATES, groupStates } from "../shared/states.js";
 
@@ -91,7 +91,7 @@ function staleRun(i: PriorityInput, now: number, lease_ms: number): boolean {
 }
 
 /**
- * The item's level, from its phase (core/phase.ts) and its run. A closed item is merged, rejected or closed
+ * The item's level, from its phase (shared/phase.ts) and its run. A closed item is merged, rejected or closed
  * (closedLevel). A person's block: a triage run's ask is "Needs triage", a spec to approve (also at its revision
  * limit) "Needs approval", a failed run (FAILED_PHASES) "Failed", every other one (and the budget check) "Needs you".
  * A coordination hold is "Held"; another item's block (a deadlock claim, a dependency hold, a phase or upstream hold)

@@ -2,7 +2,7 @@
 // stored after its last poll (GITHUB_BUDGET_CURSOR), read from the store, so the dashboard makes no GitHub call.
 // With no calls left before the reset the factory is waiting, not failing: the reset time is the wait reason.
 
-import type { GitHubBudgetStatus } from "../core/controller-deps.js";
+import type { GitHubBudgetStatus } from "../shared/forge-budget.js";
 import { GITHUB_BUDGET_CURSOR } from "../inbound/index.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 

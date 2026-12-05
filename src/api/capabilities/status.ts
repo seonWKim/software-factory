@@ -1,5 +1,5 @@
 // The Status, Work, Workers and Spend pages' read capabilities (design 09-dashboard-system): the overview, the runs of a
-// window, the queue, the workers, the spend, the failures, the health report, the unreviewed merges, the session and the
+// window, the queue, the workers, the spend, the efficiency, the failures, the health report, the unreviewed merges, the session and the
 // owner's notices; and Health's one write, health.run (Run checks, design 09-health). api.ts answers all of them but the notices, so a run calls api.ts's own answer for its path
 // (src/api/legacy.ts viaApi) with the input as the query; the registry's read entry comes before api.ts, so a request is
 // answered here, with the handler's status and text. Each answer is a JSON object whose strings leave through the Withholder.
@@ -37,9 +37,15 @@ export const STATUS: readonly Declared[] = [
   }),
   declare({
     id: "spend.read", area: "spend", permission: "read", method: "GET", path: "/api/v1/spend",
-    description: "The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets; 400 for a bad day.",
-    input: object({ from: optional(string()), to: optional(string()) }), output: OUT,
+    description: "The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets, and one page of the items by cost: limit items (1 to 200, 20 by default) from offset (0 by default), with items_total and next_offset (null on the last page); 400 for a bad day, limit or offset.",
+    input: object({ from: optional(string()), to: optional(string()), limit: optional(string()), offset: optional(string()) }), output: OUT,
     run: (c, i) => viaApi(c, "/api/v1/spend", i),
+  }),
+  declare({
+    id: "efficiency.read", area: "efficiency", permission: "read", method: "GET", path: "/api/v1/efficiency",
+    description: "How many items finished per hour, day and week, and per finished item the median and 90th percentile of tokens and of total, agent and waiting time over a period, compared with the period of the same length just before it; with the period's slowest and costliest items, what they took from the owner, and the per-tier merge record. The period is range (a duration such as 24h or 30d) or from and to (ISO times; to defaults to now and is never later than now); at most 365 days, 7d by default; 400 for a bad or too long period.",
+    input: object({ range: optional(string()), from: optional(string()), to: optional(string()) }), output: OUT,
+    run: (c, i) => viaApi(c, "/api/v1/efficiency", i),
   }),
   declare({
     id: "failures.list", area: "failures", permission: "read", method: "GET", path: "/api/v1/failures",

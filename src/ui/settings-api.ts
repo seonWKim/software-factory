@@ -19,15 +19,12 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Loaded } from "../load-config.js";
-import { checkConfigKeys, configFailLines } from "../config-keys.js";
-import { type LearnedSetting, learnedFromRows } from "../core/learned-settings.js";
-import { type ProjectRef, rekeyProjectSettings } from "../core/project.js";
+import { checkConfigKeys } from "../config-keys.js"; import { configFailLines } from "../shared/config-errors.js";
+import { learnedFromRows } from "../core/learned-settings.js";
+import { type LearnedSetting } from "../shared/stores/learned-settings.js";
+import { type ProjectRef, rekeyProjectSettings } from "../shared/project.js";
 import { readProjectLabel, readStoredProject, saveProjectLabel } from "../core/project-labels.js";
-import {
-  PROJECT_SETTABLE_KEYS, PR_ONLY_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettableKey,
-  type GlobalSettableKey, type LearnedSettingsSource, type SettableValues, type SettingsBase, type SettingSource,
-  effectiveSetting, isGateSettableKey, isProjectSettableKey, resolveSettings, settingsFor,
-} from "../core/settings.js";
+import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type GlobalSettableKey, type SettingsBase, effectiveSetting, isGateSettableKey, isProjectSettableKey, resolveSettings } from "../core/settings.js"; import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, type SettableKey, type SettableValues, type SettingSource } from "../shared/settings-keys.js"; import { type LearnedSettingsSource, settingsFor } from "../shared/settings-values.js";
 import type { RunId, Timestamp, UserId, WorkItemId } from "../shared/types.js";
 import { ConfigFileChangesSql } from "../impl/store/sql/config-file-changes.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";

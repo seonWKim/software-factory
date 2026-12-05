@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { FactoryConfig } from "../src/core/config.js";
-import { SPLIT_APPROVED } from "../src/core/split.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { SPLIT_APPROVED } from "../src/shared/split-rule.js";
 import type { RunOutcome, SourceRef, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";

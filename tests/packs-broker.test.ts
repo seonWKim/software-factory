@@ -18,7 +18,7 @@ import { RESULT_CAP_BYTES, RESULT_DIR, RESULT_PREVIEW_BYTES, ToolGate, bridgeMcp
 import type { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { buildAgentEnv } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { type Secret, type SecretName, type SecretStore, secretName } from "../src/shared/secret-store.js";
 import type { Run, RunId, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { ScriptedLLM, ScriptedRunner } from "./helpers/scripted-runner.js";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PIN_TESTS } from "../src/core/triage-pins.js";
+import { MAX_PIN_TESTS } from "../src/worker/triage-pins.js";
 import { pinned } from "./helpers/triage-pins-fixture.js";
 
 // The exported-list, index-module and hub-module pin rules (design 04-triage, 2026-11-30).

@@ -9,7 +9,7 @@ import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";

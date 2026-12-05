@@ -13,7 +13,7 @@ import { type Loaded } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 import { folderUnsafe, mergedRule } from "./cleanup/index.js";
 import { baseEnv, runProcess } from "./impl/process/run-process.js";
-import { DRAIN_MARGIN_MS } from "./impl/updater/git-worktree.js";
+import { DRAIN_MARGIN_MS } from "./shared/updater.js";
 import { PID_FILE } from "./impl/updater/version-folders.js";
 import { SUPERVISOR_STATUS_FILE, type CommandRunner, type SupervisorStatus } from "./shared/updater.js";
 import { type DrainDeps, supervisorLive, withDrain } from "./migrate-drain.js";

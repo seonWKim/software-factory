@@ -1,6 +1,7 @@
 import { isUnder, pathsOverlap } from "../shared/policy.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { DependencyKind, DependencyState, SharedPath, SourceRef, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
+import type { SharedPath, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
+import type { CoordinationSettings, HoldPolicy } from "../shared/stores/coordination.js";  import { LOCAL_ID, dependsOnLines } from "../shared/stores/coordination.js";
 
 /**
  * Coordination (design §5, decided 2026-11-03): when an implement run may start next to other work. Pure: no
@@ -57,19 +58,10 @@ export const DEFAULT_MECHANICAL: readonly string[] = [
 /** Default `mechanical_weight`: well below BASE_WEIGHT, so a few index and History lines never hold a run. */
 export const DEFAULT_MECHANICAL_WEIGHT = 0.25;
 
-/**
- * `hold_policy` (design §5, issue #314): what a cost hold does. `hold` keeps the run queued until `/approve`;
- * `run_after_minutes` (the default, 120 minutes since 2026-11-23) claims it once it has been held `minutes`; `run`
- * claims it at once. Settable live.
- */
-export type HoldPolicy = { mode: "hold" } | { mode: "run_after_minutes"; minutes: number } | { mode: "run" };
 export const HOLD_POLICY_MODES = ["hold", "run_after_minutes", "run"] as const;
 /** `minutes` of `run_after_minutes` when the value gives none. */
 export const DEFAULT_HOLD_MINUTES = 120;
 export const DEFAULT_HOLD_POLICY: HoldPolicy = { mode: "run_after_minutes", minutes: DEFAULT_HOLD_MINUTES };
-/** `hotspot_mode`: `policy` (default) lets a hotspot hold follow `hold_policy`; `hold` always keeps it held. */
-export const HOTSPOT_MODES = ["policy", "hold"] as const;
-export type HotspotMode = (typeof HOTSPOT_MODES)[number];
 
 /** A checked `hold_policy`; throws the config loader's message. `minutes` absent: DEFAULT_HOLD_MINUTES. */
 export function parseHoldPolicy(value: unknown): HoldPolicy {
@@ -85,25 +77,6 @@ export function parseHoldPolicy(value: unknown): HoldPolicy {
     throw new Error(`hold_policy.minutes must be a positive integer (got ${JSON.stringify(v.minutes) ?? String(v.minutes)})`);
   }
   return { mode: "run_after_minutes", minutes };
-}
-
-export interface CoordinationSettings {
-  /** `max_coordination_cost`: a cost at or above it holds the run. */
-  max_cost: number;
-  /** `hotspot_paths`: files (or folders ending in `/`) with the fixed weight below. */
-  hotspots: readonly string[];
-  /** `hotspot_weight`: the fixed weight of a hotspot. */
-  hotspot_weight: number;
-  /** `mechanical_paths`: files (or folders ending in `/`) weighed `mechanical_weight`, never hotspots. */
-  mechanical: readonly string[];
-  /** `mechanical_weight`: above 0, below 1.0. */
-  mechanical_weight: number;
-  /** `hold_policy`: what a cost hold does (issue #314). */
-  hold_policy: HoldPolicy;
-  /** `hotspot_mode`: whether a hold on a hotspot follows `hold_policy` or always stays held. */
-  hotspot_mode: HotspotMode;
-  /** `conflict_window_days`: the claim counts only conflicts recorded this many days before it (design 05-dependencies). */
-  conflict_window_days: number;
 }
 
 /** Default `conflict_window_days`: older conflicts add no learned weight. */
@@ -294,77 +267,7 @@ export function holdOutcome(holds: readonly Hold[], s: CoordinationSettings, hel
   return heldMs >= p.minutes * 60_000 ? "timed_out" : "held";
 }
 
-/** A cost: one decimal (4.0, 2.5), two when a mechanical weight needs them (2.75). */
-const fmt = (n: number) => n.toFixed(Number.isInteger(Math.round(n * 1000) / 100) ? 1 : 2);
-
-function list(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-}
-
-/** A weight as written in a hold reason: 0.25, 1, 2.5. */
-const weightText = (n: number) => String(Number(n.toFixed(2)));
-
-function describePath(p: SharedPath): string {
-  if (p.mechanical) {
-    const times = p.conflicts === 0 ? "" : `, conflicted ${p.conflicts === 1 ? "once" : `${p.conflicts} times`}`;
-    return `${p.path} (mechanical, ${weightText(p.weight)}${times})`;
-  }
-  if (p.conflicts > 0) return `${p.path} (conflicted ${p.conflicts === 1 ? "once" : `${p.conflicts} times`})`;
-  return p.hotspot ? `${p.path} (hotspot)` : p.path;
-}
-
-/**
- * The hold reason the item's comment and the dashboard show, e.g.
- * `waiting for #92 to merge: both change src/worker/runner.ts (conflicted 6 times), cost 4.0 > 2.5`. A mechanical
- * path names its weight: `docs/design.md (mechanical, 0.25)`.
- */
-export function holdReason(h: {
-  holder_ref: string;
-  shared: readonly SharedPath[];
-  cost: number;
-  threshold: number;
-  fallback: boolean;
-}): string {
-  const op = h.cost > h.threshold ? ">" : "≥";
-  const text = `waiting for ${h.holder_ref} to merge: both change ${list(h.shared.map(describePath))}, cost ${fmt(h.cost)} ${op} ${fmt(h.threshold)}`;
-  return h.fallback
-    ? `${text} (${h.holder_ref} is a PR opened before PR file lists were stored, so its allowed paths were used)`
-    : text;
-}
-
-/** "#92" for an item of the same repository as `self` ("owner/repo#N" source ids), else the whole id. */
-export function shortRef(id: string, self: string): string {
-  const [repo, n] = id.split("#");
-  return repo === self.split("#")[0] && n ? `#${n}` : id;
-}
-
-/**
- * How a hold names dependency `id`: its `label` (a local item's wi_ id, design 05-dependencies) when it has one, else
- * shortRef.
- */
-export function dependencyRef(id: string, self: string, labels: ReadonlyMap<string, string> = new Map()): string {
-  return labels.get(id) ?? shortRef(id, self);
-}
-
-/** The blocked_reason of a dependency hold: `waiting for #92 to merge` (and the others, if several). */
-export function dependencyReason(open: readonly string[], self: string, labels?: ReadonlyMap<string, string>): string {
-  return `waiting for ${list(open.map((d) => dependencyRef(d, self, labels)))} to merge`;
-}
-
-const DEPENDS_LINE = /^\s*(?:[-*]\s*)?depends\s+on\b\s*:?(.*)$/i;
 const REF = /(?:\b([\w.-]+\/[\w.-]+))?#(\d+)\b/g;
-
-/**
- * The text after `Depends on` on each such line of `text` (`Depends on: #12`, `depends on #12, #13`, `- Depends on
- * wi_abc`), in order. parseDependsOn reads `#N` refs from it, the local source wi_ and tk_ ids.
- */
-export function dependsOnLines(text: string): string[] {
-  return text.split(/\r?\n/).flatMap((line) => {
-    const m = DEPENDS_LINE.exec(line);
-    return m ? [m[1]!] : [];
-  });
-}
 
 /**
  * The source ids a text names on `Depends on` lines (`Depends on: #12`, `depends on #12, #13`, `- Depends on
@@ -380,79 +283,6 @@ export function parseDependsOn(text: string, repo: string): string[] {
   }
   return out;
 }
-
-/**
- * A cycle through `start` in the dependency graph (source id → the source ids it depends on), as the ids in
- * order, starting and ending with `start`; null when there is none.
- */
-export function findCycle(start: string, graph: ReadonlyMap<string, readonly string[]>): string[] | null {
-  const seen = new Set<string>();
-  const walk = (node: string, path: string[]): string[] | null => {
-    for (const next of graph.get(node) ?? []) {
-      if (next === start) return [...path, next];
-      if (seen.has(next)) continue;
-      seen.add(next);
-      const found = walk(next, [...path, next]);
-      if (found) return found;
-    }
-    return null;
-  };
-  return walk(start, [start]);
-}
-
-export type DependencyVerdict =
-  /** Every dependency merged (or there are none): nothing holds the item. */
-  | { kind: "clear" }
-  /** Still open: the item waits. */
-  | { kind: "wait"; open: string[] }
-  /** One closed without a merge: a human decides. */
-  | { kind: "closed"; dependency: string }
-  /** The item depends on itself through these ids: refused. */
-  | { kind: "cycle"; cycle: string[] };
-
-/** What an item's dependencies mean for it: a cycle first, then a dependency closed unmerged, then open ones. */
-export function dependencyVerdict(
-  self: string,
-  edges: readonly { depends_on: string; state: DependencyState }[],
-  graph: ReadonlyMap<string, readonly string[]>,
-): DependencyVerdict {
-  const cycle = findCycle(self, graph);
-  if (cycle) return { kind: "cycle", cycle };
-  const closed = edges.find((e) => e.state === "closed_unmerged");
-  if (closed) return { kind: "closed", dependency: closed.depends_on };
-  const open = edges.filter((e) => e.state === "open").map((e) => e.depends_on);
-  return open.length > 0 ? { kind: "wait", open } : { kind: "clear" };
-}
-
-/** A dependency link a source found, before the controller stores it as an edge. */
-export interface DependencyLink {
-  depends_on: string;
-  kind: DependencyKind;
-}
-
-/**
- * What a source offers for dependencies (e.g. `Depends on` lines, sub-issues, blocked-by links). Optional:
- * a source without it gives no edges. The controller calls it outside the claim lock and stores the result.
- */
-export interface DependencySource {
-  /** The links of one source item, deduplicated by `depends_on` (the first kind found wins). */
-  dependencyLinks(source: SourceRef): Promise<DependencyLink[]>;
-  /** The state of a source item the store has no work item for. */
-  dependencyState(depends_on: string): Promise<DependencyState>;
-  /**
-   * How a hold names `depends_on` when not as shortRef: the local source's wi_ id of the item (design
-   * 05-dependencies). Optional: absent, or null, keeps shortRef. Reads only the store.
-   */
-  dependencyLabel?(depends_on: string): Promise<string | null>;
-}
-
-export function isDependencySource(x: object): x is DependencySource {
-  const d = x as Partial<DependencySource>;
-  return typeof d.dependencyLinks === "function" && typeof d.dependencyState === "function";
-}
-
-/** A wi_ or tk_ id as `--depends-on`, `/hold` and a local `Depends on:` line take it. */
-export const LOCAL_ID = /^(?:wi|tk)_[\w-]+$/;
 
 /**
  * The local work item a wi_ id names (the full ID, or a prefix of exactly one item's ID, as the dashboard's short ID
@@ -472,5 +302,3 @@ export async function localItemOf(store: Pick<FactoryStore, "getTask" | "getWork
   return item?.source.type === "local" ? item : null;
 }
 
-/** How a `Depends on:` line names `dep`, the item localItemOf found for `id`: a tk_ id as given, else the item's full wi_ ID. */
-export const dependsOnId = (id: string, dep: Pick<WorkItem, "id">): string => (id.startsWith("tk_") ? id : dep.id);
