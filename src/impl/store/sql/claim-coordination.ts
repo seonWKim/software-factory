@@ -4,10 +4,11 @@
 // inside the claim's transaction, under the claim lock.
 
 import type { Hold, Holder } from "../../../core/coordination.js";
+import { shortRef } from "../../../shared/stores/coordination.js";
 import type { ClaimDecision, RunId, RunKind, Timestamp, WorkItem } from "../../../shared/types.js";
 import type { Row, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { placeholders } from "./retention.js";
-import { rowToClaimDecision } from "./rows.js";
+import { rowToClaimDecision, rowToWorkItem } from "./rows.js";
 
 /**
  * The stored decision of a queued run whose named holder closed while it was `held` (design 05-dependencies,
@@ -134,8 +135,81 @@ export async function writeClaimDecision(
  * improve and routine after all.
  */
 const CLAIM_ORDER: readonly RunKind[] = ["restart", "merge-check", "resolve", "review", "screenshot", "judge", "triage", "update", "implement"];
-/** claimRun's order over `worker_runs r` (design §5 Coordination, 2026-11-22): Run next first, the latest first; then CLAIM_ORDER; then created_at, then insertion order. */
+/**
+ * The dependents key over `worker_runs r` (design §5 Coordination, 2026-12-05): 0 when an open item (stage not CLOSED)
+ * has a stored dependency edge to the run's item's source id, else 1. Only the order reads it; the overlap guard does not.
+ */
+const DEPENDENTS_KEY = `CASE WHEN EXISTS (SELECT 1 FROM controller_work_items b
+  JOIN controller_dependency_edges e ON e.depends_on = b.source_id
+  JOIN controller_work_items d ON d.id = e.work_item_id
+  WHERE b.id = r.work_item_id AND d.stage <> 'CLOSED') THEN 0 ELSE 1 END`;
+/**
+ * claimRun's order over `worker_runs r` (design §5 Coordination, 2026-12-05): Run next first, the latest first; then
+ * runs of items other open items depend on (DEPENDENTS_KEY); then CLAIM_ORDER; then created_at, then insertion order.
+ */
 export function claimOrderSql(seq: string): { sql: string; params: string[] } {
   const rank = CLAIM_ORDER.map((_, i) => `WHEN ? THEN ${i}`).join(" ");
-  return { sql: `CASE WHEN r.run_next_seq IS NULL THEN 1 ELSE 0 END, r.run_next_seq DESC, CASE r.kind ${rank} ELSE ${CLAIM_ORDER.length} END, r.created_at, r.${seq}`, params: [...CLAIM_ORDER] };
+  return {
+    sql: `CASE WHEN r.run_next_seq IS NULL THEN 1 ELSE 0 END, r.run_next_seq DESC, ${DEPENDENTS_KEY}, CASE r.kind ${rank} ELSE ${CLAIM_ORDER.length} END, r.created_at, r.${seq}`,
+    params: [...CLAIM_ORDER],
+  };
+}
+
+/**
+ * What the start decision needs for coordination (claimRun and the run scheduler): the queued implement runs' items,
+ * the items with an implement-type run running (`busy`), every open PR's item, the queued items' dependency edges
+ * (with the state of the work item each points to), recorded conflicts (`conflictsOf`, inside the window) and the
+ * stored claim decisions.
+ */
+export async function coordinationContext(
+  tx: SqlExecutor, queued: readonly Row[], busy: ReadonlySet<string>,
+  conflictsOf: (projects: readonly string[]) => Promise<CoordContext["conflicts"]>,
+): Promise<CoordContext> {
+  const runs = queued.filter((q) => q.kind === "implement");
+  const ids = [...new Set([...runs.map((q) => q.work_item_id as string), ...busy])];
+  const items = new Map<string, WorkItem>();
+  for (const r of await tx.all(`SELECT * FROM controller_work_items WHERE id IN (${placeholders(ids.length)})`, ids)) {
+    items.set(r.id as string, rowToWorkItem(r));
+  }
+  const openPrs = (await tx.all(`SELECT * FROM controller_work_items WHERE change_ref IS NOT NULL AND stage <> 'CLOSED'`)).map(rowToWorkItem);
+  for (const it of openPrs) items.set(it.id, it);
+  const queuedIds = [...new Set(runs.map((q) => q.work_item_id as string))];
+  const edges = await tx.all(
+    `SELECT e.work_item_id, e.state, w.stage, w.close_reason, w.merge_sha FROM controller_dependency_edges e
+     LEFT JOIN controller_work_items w ON w.source_type = 'github_issue' AND w.source_id = e.depends_on
+     WHERE e.work_item_id IN (${placeholders(queuedIds.length)})`,
+    queuedIds,
+  );
+  const unmet = new Set<string>();
+  for (const e of edges) {
+    const merged = e.state === "merged" || (e.stage === "CLOSED" && e.close_reason === "completed" && e.merge_sha !== null);
+    if (!merged) unmet.add(e.work_item_id as string);
+  }
+  const conflicts = await conflictsOf([...new Set([...items.values()].map((it) => it.project))]);
+  const runIds = runs.map((q) => q.id as string);
+  const { decisions, released } = await claimDecisionsOf(tx, runIds);
+  const depHeld = (id: string) => unmet.has(id) || items.get(id)?.blocked_on === "dependency";
+  const times = await implementTimes(tx, [...items.keys()]);
+  // Holders: running items, open PRs, then other claimable queued implement runs of items with no PR.
+  const holders: Holder[] = [];
+  const ref = (it: WorkItem, self: string) => (it.change_ref !== null ? `#${it.change_ref}` : shortRef(it.source.id, self));
+  const holderOf = (it: WorkItem, kind: Holder["kind"]): Holder => ({
+    work_item_id: it.id,
+    project: it.project,
+    ref: ref(it, it.source.id),
+    kind,
+    files: it.pr_files ?? (it.change_ref === null ? it.files_to_change : null) ?? it.allowed_paths,
+    fallback: kind === "pr" && it.pr_files === null,
+    ...(kind === "waiting" ? {} : { queued: times.get(it.id)?.queued ?? null, started: times.get(it.id)?.started ?? null }),
+  });
+  for (const id of busy) {
+    const it = items.get(id);
+    if (it) holders.push(holderOf(it, "running"));
+  }
+  for (const it of openPrs) if (!busy.has(it.id)) holders.push(holderOf(it, "pr"));
+  for (const id of queuedIds) {
+    const it = items.get(id);
+    if (it && it.change_ref === null && !busy.has(id) && !depHeld(id)) holders.push(holderOf(it, "waiting"));
+  }
+  return { items, holders, conflicts, decisions, released, depHeld, times, ...claimOrder(runs, decisions) };
 }

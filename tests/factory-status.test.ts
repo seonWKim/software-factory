@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { UpdateChanges } from "../src/impl/updater/code-origin.js";
-import { type FactoryStatus, readFactoryStatus } from "../src/ui/factory-status.js";
+import { type FactoryStatus, readFactoryStatus, roleLines } from "../src/ui/factory-status.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, respond } from "../src/ui/server.js";
 import { newStore } from "./helpers/store.js";
@@ -70,5 +70,25 @@ describe("overview: the factory object carries previous_rev and the update's cha
   it("a git failure (count null) and a status with no previous_rev both pass through as nulls", async () => {
     expect(await overviewFactory({ ...status, previous_rev: "c0147", changes: { count: null, subjects: [] } })).toMatchObject({ changes: { count: null, subjects: [] } });
     expect(await overviewFactory(status)).toMatchObject({ previous_rev: null, changes: null });
+  });
+});
+
+describe("factory status: outbound's role line", () => {
+  const base = { state: "running", rev: "3dc0029", target_rev: null, child_pid: 7, since: AT };
+  const noChanges = async () => ({ count: null, subjects: [] });
+
+  it("prints outbound as its own line, running or restarting", async () => {
+    const running = await readFactoryStatus(statusFile({ ...base, roles: { outbound: "running" } }), 2, () => true, noChanges);
+    expect(roleLines(running)).toEqual(["outbound: running"]);
+    const restarting = await readFactoryStatus(statusFile({ ...base, roles: { outbound: "restarting" } }), 2, () => true, noChanges);
+    expect(roleLines(restarting)).toEqual(["outbound: restarting after a crash"]);
+  });
+
+  it("no line with no factory, no reported role, or a child that is gone", async () => {
+    expect(roleLines(null)).toEqual([]);
+    expect(roleLines(await readFactoryStatus(statusFile(base), 2, () => true, noChanges))).toEqual([]);
+    const gone = await readFactoryStatus(statusFile({ ...base, roles: { outbound: "running" } }), 2, () => false, noChanges);
+    expect(gone).toMatchObject({ state: "stopped" });
+    expect(roleLines(gone)).toEqual([]);
   });
 });

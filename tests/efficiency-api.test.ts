@@ -237,6 +237,20 @@ describe("GET /api/v1/efficiency", () => {
     expect(body.merges[0]).toMatchObject({ tier: 1, merged: 0, sample: 0, rule: "too_few", qualifies: false });
   });
 
+  it("adds the flow figures over the range asked for: lead time, time per stage, and the waits by cause, no data as null", async () => {
+    const f = fakeStore();
+    f.finished("A", HOUR, 4 * HOUR, [[1, 10, 1]]);
+    f.finished("B", 3 * DAY, 2 * HOUR, [[1, 10, 1]]); // outside 24h
+    const day = (await get(deps(f.store), "?range=24h")).body;
+    expect(day.flow.lead).toEqual({ p50: 4 * HOUR, p90: 4 * HOUR });
+    expect(day.flow.waits.finished.hours).toBe(4);
+    expect(day.flow.waits.finished.causes.running).toMatchObject({ hours: 1, counted: true });
+    expect(day.flow.waits.finished.causes.dependency).toBeNull();
+    expect(day.flow.waits.open.causes.owner).toBeNull();
+    const week = (await get(deps(f.store), "?range=7d")).body;
+    expect(week.flow.lead).toEqual({ p50: 3 * HOUR, p90: 4 * HOUR });
+  });
+
   it("is read-only: a POST gets 405", async () => {
     const f = fakeStore();
     const d = deps(f.store);
