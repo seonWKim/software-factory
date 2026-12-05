@@ -4,7 +4,7 @@
 
 import type { CoordinatorLimitAlert } from "./alarms.js";
 import type { FactoryConfig } from "../shared/config-types.js";
-import type { TickLease } from "./lease.js";
+import type { SyncFences, TickLease } from "./lease.js";
 import { type Logger, errorText } from "./log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";
 import { type CheckpointStore, checkpointAnswer, runDueSchedules } from "./schedule.js";
@@ -126,6 +126,8 @@ export interface ControllerDeps {
    * the synced type's outbox rows. Absent or null: nothing is leased.
    */
   sync?: TickLease | null;
+  /** The fence rules over `sync` (one copy, built with it by the controller role), read by the sync unit and outbound. */
+  fences?: SyncFences;
   /**
    * Reads the shared forge budget (`forge_budget`) into the forge client, at most once per tick (design 05-sources,
    * call budget), so every replica's optional reads see the last response any replica got. Called before each

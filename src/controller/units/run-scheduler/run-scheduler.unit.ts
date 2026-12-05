@@ -4,7 +4,8 @@
 // take one slot beyond it. `decide` asks the kernel to publish one RunRequested on runs.requests per planned run and
 // record its request once per run and attempt, so a repeated tick or a second controller requests nothing twice and a
 // requeued attempt is requested again. A request whose run may no longer start is withdrawn, so it frees its slot.
-// Workers still claim through claimRun, which checks everything.
+// Workers claim the requests through their bus claim (src/worker/claim.ts, design 10-event-bus), which refuses a
+// withdrawn one (runRequestLive); claimRun still takes a run no request names until phase 2.
 
 import type { ControllerReader, ControllerWrite } from "../kernel.js";
 import type { ControllerDecision, Ctx } from "../context.js";

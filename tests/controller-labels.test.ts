@@ -146,7 +146,8 @@ describe("controller: start-up status catch-up", () => {
     };
 
     const ac = new AbortController();
-    const running = f.controller.run(ac.signal);
+    // Outbound is its own role: compose runs it beside the controller on the same signal.
+    const running = Promise.all([f.controller.run(ac.signal), f.controller.outbound.run(ac.signal)]);
     await waitFor(() => calls >= 2 && f.forge.statusCalls.length >= 1, "catch-up");
     ac.abort();
     await running;
