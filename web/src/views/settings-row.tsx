@@ -24,8 +24,9 @@ export function SettingsRow({ name, badge, description, hint, control, details, 
         {hint && <p data-when className="mt-1 max-w-64 text-xs text-pretty text-text-2">{hint}</p>}
       </Td>
       <Td className="min-w-56">{control}</Td>
-      <Td className="min-w-32">{details}</Td>
-      {trailing !== undefined && <Td>{trailing}</Td>}
+      {/* Details and Reset name themselves, so a phone card shows no column label beside them. */}
+      <Td className="min-w-32" unlabelled>{details}</Td>
+      {trailing !== undefined && <Td unlabelled>{trailing}</Td>}
     </Tr>
   );
 }

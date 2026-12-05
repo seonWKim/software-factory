@@ -504,7 +504,10 @@ describe("Settings page", () => {
     const [title, under, rest] = [...card.children] as HTMLElement[];
     expect(title!.textContent).toContain(keyLabel("max_loops"));
     expect(within(under!).getByLabelText(`${keyLabel("max_loops")}`)).not.toBeNull();
-    expect([...rest!.querySelectorAll("dt")].filter((d) => !d.closest("details")).map((d) => d.textContent)).toEqual(["Details", "Reset"]);
+    // Details and Reset name themselves: no "Details" label beside the Details disclosure (it read "Details > Details").
+    expect([...rest!.querySelectorAll("dt")].filter((d) => !d.closest("details")).map((d) => d.textContent)).toEqual([]);
+    expect(within(rest!).getByText("Details", { selector: "summary span" })).not.toBeNull();
+    expect(within(rest!).getByRole("button", { name: `Reset ${keyLabel("max_loops")}` })).not.toBeNull();
   });
 
   it("shows exactly three tabs, General selected by default, with Mode, Notices and Appearance and nothing from the other tabs", async () => {
