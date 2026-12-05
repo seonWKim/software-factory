@@ -45,36 +45,13 @@ export async function roleRegistry(consumed: readonly string[]): Promise<Registr
   return checkDispatch(await (discovered ??= forgetOnFailure(loadRegistry(CODE_ROOT), () => (discovered = null))), consumed);
 }
 
-const componentOf = (file: string): string => file.split("/")[0]!;
-
 /**
- * `r`, or a throw naming every dispatch problem of the handlers a role consumes (RFC 0015 §6.2): each type they accept
- * is on a topic, a command among them has exactly one handler in the whole registry, a command on a topic of `consumed`
- * has one at all, and no handler sits outside every role's components (every role refuses that one). Another role's
- * handlers are that role's check. With no `consumed`, all three components: the whole registry.
+ * `r`, or a throw naming every dispatch problem of the components a role consumes (Registry.problems): a handler
+ * outside every role's components is refused by each role. With no `consumed`, all three components.
  */
 export function checkDispatch(r: Registry, consumed: readonly string[] = roleComponents()): Registry {
-  const all = roleComponents();
-  const problems = new Set<string>();
-  const command = (type: string) => {
-    const n = r.handlersFor(type).length;
-    if (n !== 1) problems.add(`command ${type} has ${n} handlers; a command needs exactly one`);
-  };
-  for (const h of r.handlers) {
-    const component = componentOf(h.file);
-    if (!all.includes(component)) {
-      problems.add(`handler ${h.descriptor.name} (${h.file}) is in ${component}, which no role consumes (${all.join(", ")})`);
-    } else if (!consumed.includes(component)) continue;
-    for (const type of h.descriptor.accepts) {
-      if (r.topicOf(type) === null) problems.add(`message type ${type} is accepted by a handler but declared on no topic`);
-      else if (r.kindOf(type) === "command") command(type);
-    }
-  }
-  for (const t of r.topics) {
-    if (!consumed.includes(t.descriptor.owner)) continue;
-    for (const [type, kind] of Object.entries(t.descriptor.messages)) if (kind === "command") command(type);
-  }
-  if (problems.size > 0) throw new Error(`message dispatch is broken: ${[...problems].join("; ")}`);
+  const problems = r.problems(roleComponents(), consumed);
+  if (problems.length > 0) throw new Error(`message dispatch is broken: ${problems.join("; ")}`);
   return r;
 }
 
