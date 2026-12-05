@@ -34,6 +34,7 @@ force.
   `legacy_<old>` at once (one transaction). The legacy tables stay
   until a contract migration drops them after the owner confirms.
 - **One contract migration copies missing `legacy_*` rows, then drops every `legacy_*` table** (decision changed
+  2026-12-05: the owner may waive the 14-day wait with `--waive-wait`, owner approval of 2026-12-05; before that
   2026-11-15: the legacy contract checks and copies before it drops, and `--contract --dry-run` exists; SQLite only;
   replaces "two contract migrations drop M1's and M4's `legacy_*` tables without checking", see History).
   Contract migrations run only on `npm run migrate -- --contract`: a `contract` migration names the breaking
@@ -42,6 +43,11 @@ force.
   the D9 down path's window) and prints why it skips the others; a table with rows is archived to `db/backups/`
   first, and with no backup folder the drop is refused (D4). `--contract --dry-run` runs each ready one inside a
   savepoint that is rolled back: it prints the same report and changes, backs up and records nothing.
+  `--contract --waive-wait` (also with `--dry-run`) is the owner's explicit waiver of that wait: a contract whose
+  `after` migrations are all applied runs even when one was applied less than 14 days ago, and it prints
+  `waived the 14-day wait for <id> (applied N days ago)` per such migration. It waives only the age: an `after`
+  migration that is not applied still holds the contract back, and archive before drop (D4) is unchanged. No setting
+  turns it on; it is a flag on one run.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
   merge and the change-ref rebuild (`20261112T1200`), finds every `legacy_*` table in `sqlite_master` and maps each
   to its current table (`LEGACY_TABLES`: the renames, both command tables into `inbound_commands` by `command_key`,

@@ -1,5 +1,9 @@
 ## History
 
+- **The contract wait had no override** (decision changed 2026-12-05, owner approval to drop the `legacy_*` tables
+  before 2026-12-09; changes "One contract migration copies missing `legacy_*` rows"). Before: `--contract` applied a
+  contract only when every `after` migration was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, with no way
+  for the owner to run it sooner. Now `--waive-wait` skips that age check only.
 - **`failing_tests` read vitest lines only** (decision changed 2026-12-01, wi_51b0bb50; changes "The merge queue").
   Before: only vitest `FAIL  <file> > <name>` lines were parsed, so a failing `./gradlew test` gave `failing_tests: []`,
   no flaky rerun (a failure naming no test file returned at once) and an implement prompt with the command and its exit
