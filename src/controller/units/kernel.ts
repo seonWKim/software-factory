@@ -1,6 +1,6 @@
 // The controller units' shared kernel (RFC 0015 M5).
 
-import { LiveSettings, modeOf } from "../../core/settings.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
+import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
 import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
 import { errorText } from "../../core/log.js";
 import { askDetail } from "../../shared/owner-asks.js";

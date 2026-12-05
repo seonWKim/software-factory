@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LiveSettings, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase, effectiveSetting, keyRefusal, parseSettable, resolveSettings } from "../src/core/settings.js"; import { settingValues } from "../src/shared/settings-values.js";
+import { LiveSettings, SETTABLE_DEFAULTS, type SettingsBase, effectiveSetting, keyRefusal, parseSettable, resolveSettings } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js"; import { settingValues } from "../src/shared/settings-values.js";
 import { parseModelBy } from "../src/shared/model-choice.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { config, recordingLog } from "./helpers/fakes/config.js";

@@ -8,8 +8,6 @@ import type { NewThreadDelivery, ThreadLinkField } from "../interfaces/factory-s
 import type { Forge } from "../shared/forge.js";
 import { LOCAL_SOURCE } from "../shared/local-commands.js";
 
-// The red-main check's runner (design 03-risk), read by the unit through this module.
-export { runChecks } from "./checks.js";
 
 /**
  * Where a factory message on `it`'s thread is delivered (issue #282): nowhere for a local item, whose thread is its

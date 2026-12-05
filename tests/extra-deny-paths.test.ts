@@ -8,7 +8,7 @@ import { TOP_LEVEL_KEYS } from "../src/config-keys.js";
 import { coordinatorAgent } from "../src/coordinator/agent.js";
 import { FILE_ONLY_KEYS, editConfigFile } from "../src/core/config-writer.js";
 import { EXTRA_DENY_PATHS_KEY, OS_SANDBOX_REQUIRED, osSandboxRunner } from "../src/core/extra-deny-paths.js";
-import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, keyRefusal } from "../src/core/settings.js";
+import { keyRefusal } from "../src/core/settings.js"; import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { Glob, Grep, Read } from "../src/worker/tools/index.js";
 import { type ToolContext } from "../src/shared/tools/types.js";
 import { guardPolicy } from "../src/shared/tools/policy.js";

@@ -3,10 +3,7 @@
 // list replaces it from the next chat turn. contexts.set (src/api/capabilities/contexts.ts) checks every entry with the
 // load rules before it writes and stores each one's real path; this parse checks only the shape.
 
-import { defineSetting } from "../../shared/setting.js";
-
-/** One stored context: its name, its checked real path and whether it is on (contexts_enabled may still switch it). */
-export interface ContextSetting { name: string; path: string; enabled: boolean }
+import { defineSetting } from "../../shared/setting.js"; import { type ContextSetting } from "../../shared/setting-types.js";
 
 const SHAPE = "contexts must be a list of { name, path, enabled } with distinct names, or null for the file's list";
 

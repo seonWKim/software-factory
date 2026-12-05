@@ -87,7 +87,7 @@ force.
     parts of `commands`, `settings`, `config`, `checks`, `split`, `standing` and others, `diff-gate` and `pre-push`
     whole → `shared/`, `triage-pins` → `worker/` 166 → 139. Config types → `shared/config-types.ts` 139 → 138.
     `command-table`, `command-specs`, `phase` and the gate commands' code → `shared/` (`core/commands.ts` is only the
-    units' re-export hub) 138 → 137. Pure parts of `attachments`, `notifications`, `restart`, `local-merge` (sandbox guards), `stats`, `verdict`, `status-label` → `shared/` 137 → 132. `core/checks.ts` keeps `runChecks` and test selection.
+    units' re-export hub) 138 → 137. Pure parts of `attachments`, `notifications`, `restart`, `local-merge` (sandbox guards), `stats`, `verdict`, `status-label` → `shared/` 137 → 132. `runChecks` → `shared/run-checks.ts` (the worker and the controller both run checks); settings keys, modes and the component setting types → `shared/` 132 → 129. `LiveSettings` stays: it needs `core/log` and the components' setting parsers. Owner decision: composition root (`compose`, `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`). `core/checks.ts` keeps `runChecks` and test selection.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,

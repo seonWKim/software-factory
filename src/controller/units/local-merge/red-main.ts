@@ -2,7 +2,7 @@
 // and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 
-import { runChecks } from "../../../core/local-merge.js"; import { checkCommands, missingToolchain } from "../../../shared/checks.js"; import { runKey } from "../../../shared/policy.js"; import { canReadChangedFiles, canRevertLocal } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
+import { runChecks } from "../../../shared/run-checks.js"; import { checkCommands, missingToolchain } from "../../../shared/checks.js"; import { runKey } from "../../../shared/policy.js"; import { canReadChangedFiles, canRevertLocal } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
 import { touchesUi } from "../../../shared/screenshots.js";
 import { failingTestNames } from "../../../worker/index.js";
 import { AUTO, SYSTEM } from "../support.js";
@@ -96,7 +96,7 @@ async function checkTip(c: Ctx, where: string): Promise<Round> {
         env: { ...c.k.d.check_env }, timeout_ms: c.k.cfg.run_timeout_ms, signal: new AbortController().signal, redact: [],
       });
       if (!round.failed) return { tip, failed: null, command: null, how: null };
-      // Named as core/checks.ts commandText names a folder entry; this unit reaches core only through core/local-merge.js.
+      // Named as shared/checks.ts commandText names a folder entry.
       const { dir } = round.failed;
       const command = `${round.failed.command.join(" ")}${dir === undefined ? "" : ` (in ${dir}/)`}`;
       const missing = missingToolchain(round.failed.tail);
@@ -199,7 +199,7 @@ export async function redMainFixedStep(c: Ctx): Promise<void> {
 /** The base sha of a red_main alert, from its key `red_main:<sha>`. */
 const redSha = (a: Alert): string => a.pattern_key.slice("red_main:".length).split(":")[0]!;
 
-/** The check list as a note names it, each entry as core/checks.ts commandText names it (`npm test`, `npm test (in web/)`). */
+/** The check list as a note names it, each entry as shared/checks.ts commandText names it (`npm test`, `npm test (in web/)`). */
 function checksText(c: Ctx): string {
   return checkCommands(c.k.cfg.repo).map((e) => `\`${"argv" in e ? `${e.argv.join(" ")} (in ${e.dir}/)` : e.join(" ")}\``).join(", ");
 }

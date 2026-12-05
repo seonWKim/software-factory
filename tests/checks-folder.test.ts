@@ -2,7 +2,7 @@
 // the exec's cwd, a plain argv runs in the run folder (no cwd), and the argv goes to exec as it is, with no shell.
 
 import { describe, expect, it } from "vitest";
-import { runChecks } from "../src/core/checks.js"; import { checkedLines, commandText } from "../src/shared/checks.js";
+import { runChecks } from "../src/shared/run-checks.js"; import { checkedLines, commandText } from "../src/shared/checks.js";
 import type { GateEntry } from "../src/shared/checks.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 
