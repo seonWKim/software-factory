@@ -106,7 +106,7 @@ export const LIMITS = {
   minPanelBodyPx: 60,
   // Pages window-scroll skips, by path prefix, until their follow-up wi_6a7fdd548c3b422e99a03a63fc62fc02 lands
   // (see the header comment).
-  windowScrollExempt: ["/app/evals", "/app/chat", "/app/calendar"],
+  windowScrollExempt: [],
   // Rules that print but do not fail: a new rule lands here while the fix it waits on is in progress, named in a
   // comment. row-align was here until the table and row centring (9a4c1d07) reached main, 2026-11-24.
   warnOnly: [],

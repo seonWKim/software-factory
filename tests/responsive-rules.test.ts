@@ -232,3 +232,9 @@ describe("check:responsive disclosure-align", () => {
     expect(disclosureUnder(230, 0)).toEqual([]);
   });
 });
+
+describe("window-scroll exemptions", () => {
+  it("lists no exempt page", () => {
+    expect((LIMITS as { windowScrollExempt: string[] }).windowScrollExempt).toEqual([]);
+  });
+});
