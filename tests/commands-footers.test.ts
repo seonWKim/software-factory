@@ -23,6 +23,7 @@ describe("footers match what the controller accepts", () => {
     dependency_hold: { stage: "RUNNING", blocked_on: "dependency", blocked_reason: "waiting for #1 to merge" },
     dependency_closed: { stage: "RUNNING", blocked_on: "human", blocked_reason: "dependency_closed:#1" },
     phase_hold: { stage: "NEW", blocked_on: "upstream", blocked_reason: "phase_hold" },
+    goal_wait: { stage: "READY", blocked_on: "human", blocked_reason: "goal_question" },
     floor_tier: { stage: "RUNNING", blocked_on: "human", blocked_reason: "floor_tier" },
     rule_of_two: { stage: "RUNNING", blocked_on: "human", blocked_reason: "rule_of_two" },
     failed_review: { stage: "REVIEW", blocked_on: "human", blocked_reason: "max_attempts" },
@@ -112,9 +113,11 @@ describe("footers match what the controller accepts", () => {
           const spec = COMMANDS.find((c) => c.name === name)!;
           // At too_large /approve is listed, but the over-cap check refuses it without the blocked run's size and a note,
           // which this item has neither of ("/approve over the cap at too_large" covers both).
-          const overCap = phase === "too_large" && name === "approve";
-          expect({ phase, pr, name, accepted: !refused }).toEqual({ phase, pr, name, accepted: applies(spec, state) && !overCap });
-          expect({ phase, pr, name, listed: issuePart(footer).includes(`\`${spec.usage}\``) }).toEqual({ phase, pr, name, listed: !refused || overCap });
+          // At goal_wait /approve is listed, but the goal's answer needs a judge verdict and a held phase, which this
+          // item has neither of (tests/goal-flow.test.ts covers both).
+          const stateful = (phase === "too_large" || phase === "goal_wait") && name === "approve";
+          expect({ phase, pr, name, accepted: !refused }).toEqual({ phase, pr, name, accepted: applies(spec, state) && !stateful });
+          expect({ phase, pr, name, listed: issuePart(footer).includes(`\`${spec.usage}\``) }).toEqual({ phase, pr, name, listed: !refused || stateful });
         }
       }
     }));

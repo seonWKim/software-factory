@@ -21,7 +21,7 @@ import { SPLIT_FILING } from "../shared/split-rule.js";
 import { SPEC_DECISIONS, specChanged } from "./standing.js"; import { specDecisionDetail, specKind } from "../shared/standing-rules.js";
 import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, optionChange } from "../shared/outputs.js";
 import { closingAnswer, closingNote } from "../shared/spec-comment.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen } from "../shared/phase.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen, waitsOnGoal } from "../shared/phase.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
 export type Transition = Omit<TransitionInput, "id" | "expected_version">;
@@ -502,7 +502,8 @@ export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>,
     const it = await d.store.getWorkItem(item.id);
     if (!it) return finish(item, "the work item was not found");
     if (approvedAlready(await d.store.listStateChanges(it.id), it)) return finish(it, null);
-    if (approvesHold(it)) return { outcome: "queued", item: it, label: null };
+    // A coordination hold, and a goal split waiting for the owner (its answer is the controller's phases unit, design 04-split-specs).
+    if (approvesHold(it) || waitsOnGoal(it)) return { outcome: "queued", item: it, label: null };
     const a = await approveCheck(d.store, it, { actor, note: input.note, paths: [], comment_id: `app-${r.seq}`, tag, widen: () => NOT_WIDENED, answers: d.answers });
     if (a === null) return finish(it, null);
     if ("refuse" in a) return finish(it, a.refuse);

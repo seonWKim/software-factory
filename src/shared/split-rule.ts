@@ -232,6 +232,11 @@ export const PHASE_HOLD = "phase_hold";
 /** blocked_reason (with `blocked_on: upstream`, stage READY) of a split parent whose phases are filed and open. */
 export const PHASES_OPEN = "phases_open";
 
+/** blocked_reason (with `blocked_on: human`, stage READY) of a goal split whose judge answered ask, or next on its last phase, or failed. */
+export const GOAL_QUESTION = "goal_question";
+/** blocked_reason (with `blocked_on: human`, stage READY) of a goal split whose judge proposed a fix with the fix cap reached. */
+export const GOAL_LIMIT = "goal_limit";
+
 /** State change reason on the parent when /approve filed every phase; its detail lists them. */
 export const SPLIT_APPROVED = "split_approved";
 

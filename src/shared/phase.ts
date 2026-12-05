@@ -1,5 +1,5 @@
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, SESSION_RELEASED } from "./policy.js";
-import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING } from "./split-rule.js";
+import { GOAL_LIMIT, GOAL_QUESTION, PHASE_HOLD, PHASES_OPEN, SPLIT_FILING } from "./split-rule.js";
 import { type BlockedOn, type CloseReason, RECURRING_FAILURE, type Stage, type WorkItem } from "./types.js";
 
 /**
@@ -30,6 +30,7 @@ export type ItemPhase =
   | "session_released"
   | "dependency_hold"
   | "phase_hold"
+  | "goal_wait"
   | "phases_open"
   | "upstream_wait"
   | "ci_wait"
@@ -91,6 +92,9 @@ export const PHASE_RULES: readonly PhaseRule[] = [
   ...STAGE_FAILURES("max_restart"),
   { stage: "READY", on: "human", reason: "spec_pending", phase: "spec_pending" },
   { stage: "READY", reason: "max_revisions", phase: "max_revisions" },
+  // A goal split's judge stopped it for the owner (design 04-split-specs): `/approve` goes on, `/reject` closes.
+  { stage: "READY", on: "human", reason: GOAL_QUESTION, phase: "goal_wait" },
+  { stage: "READY", on: "human", reason: GOAL_LIMIT, phase: "goal_wait" },
   { stage: "REVIEW", on: "human", reason: "merge_pending", phase: "merge_pending" },
   { reason: "max_loops", phase: "max_loops" },
   { reason: "merge_conflict_pending", phase: "merge_conflict" },
@@ -141,11 +145,14 @@ export function phaseOf(it: PhaseInput): ItemPhase {
 export const PERSON_PHASES: ReadonlySet<ItemPhase> = new Set<ItemPhase>([
   "budget_checkpoint", "floor_tier", "rule_of_two", "agent_needs_human", "repeated_failure", "recurring_failure",
   "dependency_closed", "dependency_cycle", "too_large", "failed_implement", "failed_review", "failed_run",
-  "spec_pending", "max_revisions", "merge_pending", "max_loops", "merge_conflict", "session_released", "budget_wait", "person_wait",
+  "spec_pending", "max_revisions", "goal_wait", "merge_pending", "max_loops", "merge_conflict", "session_released", "budget_wait", "person_wait",
 ]);
 
 /** The phases of a failed run a person retries or rejects. */
 export const FAILED_PHASES: ReadonlySet<ItemPhase> = new Set<ItemPhase>(["too_large", "failed_implement", "failed_review", "failed_run", "repeated_failure"]);
+
+/** A goal split its judge stopped for the owner (goal_question, goal_limit): the controller's phases unit answers `/approve` (design 04-split-specs). */
+export const waitsOnGoal = (it: PhaseInput): boolean => phaseOf(it) === "goal_wait";
 
 /** True for a closed item, merged or not. */
 export const isClosedPhase = (p: ItemPhase): p is "done" | "closed" => p === "done" || p === "closed";

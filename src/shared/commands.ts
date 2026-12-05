@@ -49,7 +49,7 @@ export type ItemState = Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason"
 export const SAME: ReadonlySet<ItemPhase> = new Set<Extract<ItemPhase, CommandPhase>>([
   "budget_checkpoint", "floor_tier", "rule_of_two", "agent_needs_human", "repeated_failure", "recurring_failure", "dependency_closed", "too_large",
   "failed_implement", "failed_review", "failed_run", "spec_pending", "max_revisions", "merge_pending", "max_loops", "merge_conflict", "dependency_hold",
-  "phase_hold", "session_released", "triaging", "implementing", "reviewing",
+  "phase_hold", "goal_wait", "session_released", "triaging", "implementing", "reviewing",
 ]);
 
 export const isCommandPhase = (p: ItemPhase): p is Extract<ItemPhase, CommandPhase> => SAME.has(p);
@@ -176,6 +176,7 @@ export const PHASE_LABELS: Record<CommandPhase, string> = {
   repeated_failure: "blocked: a run failed the same way twice", recurring_failure: "held: its run failed like a known recurring failure", reviewing: "in review", merge_pending: "waiting for a human merge",
   max_loops: "review loop limit reached", merge_conflict: "PR has a merge conflict", session_released: "released: its session ended without a PR", other_blocked: "blocked for another reason",
   merged: "merged", closed: "closed", phase_hold: "held: waiting for the previous phase of its split",
+  goal_wait: "waiting for the owner to answer its goal's question",
 };
 
 /** The phase in the words the owner sees: `/help`, the command table and every refusal use it, never a stage name. */
