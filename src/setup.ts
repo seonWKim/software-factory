@@ -45,7 +45,7 @@ export function neededSecrets(
 
 // doctor
 
-export { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus } from "./core/health-check.js";
+export { type Check, checkStatus } from "./core/health-check.js";
 import { credentialPlain, sandboxChecks } from "./core/health-check.js";
 
 const STATUS_WORD: Record<CheckStatus, string> = { ok: "ok  ", warn: "warn", fail: "FAIL" };

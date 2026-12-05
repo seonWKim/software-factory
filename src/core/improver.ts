@@ -5,11 +5,11 @@
 // So are the files that conflicted or held items back often in 7 days (code `hotspot`, src/core/hotspots.ts), filed, never drafted.
 export { learnFromReport } from "./learned-settings.js"; export { LEARNINGS_HEAD, LEARNINGS_PATH, captureDesignLearning, captureKey, isDesignFinding, learnDesign, renderLine } from "./design-learnings.js";
 export { type DesignLearningSource } from "../shared/stores/design-learnings.js";
-export { FLAKY_TEST, PUSHBACK, type Pushback, groupFailures, normalizeDetail } from "./failure-groups.js";
-export { NO_SCORER, type Grade, type GradeSubject, type Scorer, improvePrompts, scoreRun, scorerFor } from "./scorer.js";
-export { type SkillImproveResult, improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
+export { FLAKY_TEST, PUSHBACK, groupFailures, normalizeDetail } from "./failure-groups.js";
+export { type Grade, type GradeSubject, improvePrompts, scoreRun, scorerFor } from "./scorer.js";
+export { improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
 export { IMPROVER_DEFAULTS, dailyTriggerOn, fileProposals, parseProposalVerdict, proposeChanges, proposesIn } from "./proposals.js";
-export { type GoldenEvidence, type Proposal } from "../shared/stores/proposals.js"; // entity proposals
+export { type Proposal } from "../shared/stores/proposals.js"; // entity proposals
 import { cyrb53 } from "../shared/hash.js";
 import { PUSHBACK, flakyTests, groupFailures, pushbacksIn, reviewable } from "./failure-groups.js";
 import { type MergeGit, hotspotBody, hotspotSince, hotspotsIn, isHotspot, ofProject } from "./hotspots.js";

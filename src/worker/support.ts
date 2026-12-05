@@ -12,7 +12,7 @@ import type { SandboxHandle } from "../shared/sandbox.js";
 import { type DecisionAnswer, answerLines } from "../shared/command-notes.js";
 
 export { type LocalRoute, type PrText, TRUSTED_GIT_ENV, type WorkerDeps, baseRefspec, claimableKinds, hasTool, prTitle, requeueForCredential, routeFor, runPushIntents, threadDelivery };
-export { TRUSTED_GIT_KEYS, untrustedGitConfig } from "../shared/git-trust.js";
+export { untrustedGitConfig } from "../shared/git-trust.js";
 
 /** At most one write of a run's last model output time per this many ms, and per a tenth of stall_ms (design 05-restarts). */
 const OUTPUT_RECORD_MS = 30_000;
