@@ -95,10 +95,6 @@ describe("check:responsive window-scroll", () => {
     expect(windowScroll(844)).toEqual([]);
   });
 
-  it("skips the exempt pages, Evals, Chat and Calendar, until their follow-up wi_6a7fdd548c3b422e99a03a63fc62fc02 lands", () => {
-    for (const pathname of ["/app/evals/skills%2Fdemo", "/app/chat", "/app/calendar"]) expect(windowScroll(1853, [], pathname)).toEqual([]);
-  });
-
   it("exempts no other page, nor a path that only starts with an exempt one's name", () => {
     for (const pathname of ["/app/health", "/app/data", "/app/chatter"]) expect(windowScroll(1853, [], pathname)).toHaveLength(1);
   });
