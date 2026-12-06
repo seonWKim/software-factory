@@ -19,6 +19,4 @@
   - **Teardown.** `factory teardown` removes each slot like a run folder (when it has no uncommitted changes and no commit the repository lacks), then `.pool/` with its lease and stamp files once every slot went; `.leases/` is a scratch folder.
   - Code: `src/impl/sandbox/pool-sandbox.ts`, `pool.plugin.ts`, `pool-config.ts`, `src/shared/folder-lease.ts`, `src/shared/kept-deps.ts`; tests: `tests/pool-sandbox.test.ts`.
 
-## History
-
-- **Merge checks lease any slot** (decision changed 2026-12-06, Lanes above). Before: a queue entry's `merge-check` run leased any general slot, or a per-task folder, like every other run, and ran the install step on every check.
+- Replaced decisions of this topic: [history/05-sandbox-pool.md](history/05-sandbox-pool.md).
