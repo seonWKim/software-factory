@@ -98,8 +98,8 @@ export interface ExecutionEngines {
 }
 
 /** Journal error codes, also the `error_code` of a failed step row and of the run the worker fails with it. */
-export const STEP_TIMEOUT = "start_to_close";
-export const RUN_DEADLINE = "schedule_to_close";
+const STEP_TIMEOUT = "start_to_close";
+const RUN_DEADLINE = "schedule_to_close";
 
 export class StepTimeoutError extends Error {
   readonly code = STEP_TIMEOUT;

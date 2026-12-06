@@ -32,7 +32,7 @@ export interface GoldenGateDeps {
   comment(it: WorkItem, key: string, body: string): Promise<unknown>;
 }
 
-export interface GoldenGateResult {
+interface GoldenGateResult {
   outcome: "off" | "pass" | "regression";
   /** The cases replayed, as `<role>/<case id>`: each once per change, however many changed entities list it. */
   ran: string[];

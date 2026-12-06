@@ -16,7 +16,7 @@ export interface PackCheckSpec {
 }
 
 /** The run's sandbox handle and its exec, as the Sandbox interface has them (src/interfaces is outside this component). */
-export interface CheckHandle {
+interface CheckHandle {
   readonly workdir: string;
 }
 export interface CheckSandbox {
@@ -34,14 +34,14 @@ export interface PackRefusal {
 }
 
 /** What one point's checks are bound to: the run (the audit's subject), its project, its sandbox and the tool env. */
-export interface PackRunContext {
+interface PackRunContext {
   subject: string;
   project_id: string;
   sandbox: CheckHandle;
   env: Readonly<Record<string, string>>;
 }
 
-export interface BoundPackGate {
+interface BoundPackGate {
   readonly checks: readonly string[];
   run(args: readonly string[], signal: AbortSignal): Promise<PackRefusal | null>;
   untilPassed(fix: (r: PackRefusal) => Promise<void>, signal: AbortSignal): Promise<PackRefusal | null>;

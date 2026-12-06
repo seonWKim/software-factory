@@ -29,7 +29,7 @@ export type RunStatus = "passed" | "failed" | "errored";
 export type CheckAnswer = YesNoAnswer;
 
 /** The SkillEvalStore calls the engine makes. */
-export interface SkillEvalEngineStore {
+interface SkillEvalEngineStore {
   startSkillEvalRun(r: { id: string; suite_id: string; created_by: string; skill_version?: string | null }): Promise<{ status: string }>;
   listSkillEvalCases(suite_id: string): Promise<readonly EngineCase[]>;
   listSkillEvalReplays(run_id: string): Promise<readonly { case_id: string; verdict: string; replay?: number | null }[]>;
@@ -38,7 +38,7 @@ export interface SkillEvalEngineStore {
 }
 
 /** A stored case as the engine reads it: its seed folder and MCP server names when it names them. */
-export interface EngineCase {
+interface EngineCase {
   id: string;
   input: unknown;
   expected: unknown;
@@ -47,7 +47,7 @@ export interface EngineCase {
 }
 
 /** One case to replay: its input as text, the run it belongs to, and its seed folder and MCP servers (absent: none). */
-export interface ReplayCase {
+interface ReplayCase {
   run_id: string;
   case_id: string;
   input: string;
@@ -56,7 +56,7 @@ export interface ReplayCase {
 }
 
 /** What a replay stores beside its verdict (design 06-measurement); null where it has no value or the scan flagged it. */
-export interface ReplayRecord {
+interface ReplayRecord {
   transcript: string | null;
   answer: string | null;
   input_tokens: number | null;
@@ -67,7 +67,7 @@ export interface ReplayRecord {
 }
 
 /** A replay's output: the text the judge reads, and what it stores (before the scan); absent: nothing but the verdict. */
-export interface ReplayOutput {
+interface ReplayOutput {
   output: string;
   record?: ReplayRecord;
 }
@@ -76,7 +76,7 @@ export interface ReplayOutput {
 export type SkillReplay = (c: ReplayCase, signal: AbortSignal) => Promise<ReplayOutput>;
 
 /** A replay refused before any sandbox is made: `code` is the case's error (`noop_tools_refused`, `tool_not_served`, `mcp_not_served`). */
-export class ReplayRefused extends Error {
+class ReplayRefused extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
   }
@@ -99,7 +99,7 @@ export interface SkillEvalEngineDeps {
   scan(text: string): Promise<readonly string[]>;
 }
 
-export interface SkillEvalRunInput {
+interface SkillEvalRunInput {
   id: string;
   suite_id: string;
   /** A user or agent ID, never a display name. */
@@ -113,7 +113,7 @@ export interface SkillEvalRunInput {
   replays?: number;
 }
 
-export interface SkillEvalOutcome {
+interface SkillEvalOutcome {
   run_id: string;
   /** Null when the run had already finished before this call: nothing was replayed. */
   status: RunStatus | null;
@@ -122,7 +122,7 @@ export interface SkillEvalOutcome {
 }
 
 /** A case's checks and threshold from its `expected` (checks.ts parseCaseChecks); null when it holds none. */
-export function rubricChecks(expected: unknown): CaseChecks | null {
+function rubricChecks(expected: unknown): CaseChecks | null {
   const r = parseCaseChecks(expected);
   return "value" in r ? r.value : null;
 }
@@ -154,7 +154,7 @@ async function scannedRecord(scan: SkillEvalEngineDeps["scan"], r: ReplayRecord)
 }
 
 /** A judged case: its verdict, its detail, and what its replay stores (absent: nothing). */
-export interface JudgedCase {
+interface JudgedCase {
   verdict: CaseVerdict;
   detail: unknown;
   record?: ReplayRecord;
@@ -276,7 +276,7 @@ export async function runSkillEval(d: SkillEvalEngineDeps, r: SkillEvalRunInput,
 }
 
 /** The skill a replay tests: its folder (copied to `.claude/skills/<name>/`, `name` its last part) and the SKILL.md text under test. */
-export interface SkillUnderTest {
+interface SkillUnderTest {
   folder: string;
   name: string;
 }

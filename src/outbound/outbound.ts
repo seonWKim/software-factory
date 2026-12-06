@@ -20,7 +20,7 @@ import type { Delivery, DeliveryTarget } from "./targets/target.js";
 import DELIVERIES_REQUESTS from "./topics/deliveries-requests.topic.js";
 import { DELIVERY_COMPLETED } from "./topics/deliveries-results.topic.js";
 
-export interface OutboundDeps {
+interface OutboundDeps {
   readonly db: SqlDriver;
   /** Outbound's bus: DeliveryCompleted goes to its outbox. */
   readonly bus: EventBus;

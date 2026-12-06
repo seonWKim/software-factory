@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The Changes tab's sandbox read (design 09-dashboard-item): the trusted base with its committer time, the files a head
 // changes against it (`base...head`) with their counts, and one file's patch, cut at a byte limit. A local repo only:
@@ -15,7 +15,7 @@ function git(cwd: string, ...args: string[]) {
 
 /** A repo whose `main` has a.txt and whose `factory/wi_1` changes a.txt, adds b.txt and a binary file. */
 function repo() {
-  const root = mkdtempSync(join(tmpdir(), "sf-changes-"));
+  const root = tempDir("sf-changes-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   git(repo, "config", "user.email", "t@example.com");

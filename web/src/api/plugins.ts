@@ -62,7 +62,7 @@ export interface PluginsImportView {
 export type ImportResult = PluginsImportOutput["results"][number];
 
 /** The answer to an Add: the CLI's lines, `refused` when a scan refused an item. */
-export type PackWriteResult = { ok: true; lines: string[]; refused: boolean } | { ok: false; error: string };
+type PackWriteResult = { ok: true; lines: string[]; refused: boolean } | { ok: false; error: string };
 
 /** POST /api/v1/packs/approvals: approve or revoke an MCP server's or pack tool's current description, as `factory pack approve|revoke`. */
 export async function postPackApproval(token: string, action: "approve" | "revoke", name: string, kind: "mcp_server" | "tool" = "mcp_server"): Promise<{ ok: true; line: string } | { ok: false; error: string }> {

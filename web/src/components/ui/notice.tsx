@@ -6,7 +6,7 @@ import { READ_WIDTH } from "./card.js";
 
 // Message pieces: Notice, EmptyState, Kbd, PageHeader and PageToolbar. Colours come from the pill tokens; the badge is badge.tsx.
 
-export type NoticeTone = "info" | "ok" | "warn" | "bad";
+type NoticeTone = "info" | "ok" | "warn" | "bad";
 
 const NOTICE_TONE: Record<NoticeTone, string> = {
   info: "bg-pill-info-bg text-pill-info-fg",
@@ -52,7 +52,7 @@ export function Kbd({ children, hint }: { children?: ReactNode; hint?: string })
 }
 
 /** The page's width (design-system/tokens.json `page`): `wide` (--page-wide) for lists and tables, `read` (--page-read) for forms and reading. */
-export type PageWidth = "wide" | "read";
+type PageWidth = "wide" | "read";
 
 /**
  * A page's title (the one h1) with an optional badge beside it (a count, such as "3 waiting"), an optional description

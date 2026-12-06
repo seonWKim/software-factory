@@ -42,7 +42,7 @@ const doneMarker = (ts: string, keep: readonly CommandName[]) => `slack:done:${t
 const TITLE_MAX = 120;
 /** A Slack message timestamp, the comment id of a typed command. */
 const MESSAGE_TS = /^\d+\.\d+$/;
-export { type SlackThread, parseSlackSourceId, slackLink, slackSourceId } from "./slack-thread.js";
+export { parseSlackSourceId, slackLink, slackSourceId } from "./slack-thread.js";
 
 /** One envelope's event and its dedupe key. */
 type Mapped = { event: SourceEvent; key: string };

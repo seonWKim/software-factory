@@ -9,7 +9,15 @@ export interface SandboxSpec {
   base_ref: string;
   /** Per-worker resources (Phase 2): ports, test DB. */
   ports?: number[];
+  /**
+   * The lane whose reserved folders the run takes first (the `pool` plugin, design 05-sandbox-pool.md, Lanes), e.g.
+   * MERGE_QUEUE_LANE. A run naming no lane never takes a lane's folder. A sandbox without lanes ignores it.
+   */
+  lane?: string;
 }
+
+/** The merge queue's lane: its merge-check runs (not the full suite) take the folder reserved for it, kept warm between checks. */
+export const MERGE_QUEUE_LANE = "merge-queue";
 
 export interface SandboxHandle {
   readonly id: string;
@@ -25,6 +33,23 @@ export interface SandboxHandle {
    * `origin/<base_ref>` in the run folder before the agent runs.
    */
   readonly base_sha?: string;
+  /**
+   * The lock file hash (`lockHash`, src/shared/kept-deps.ts) of the node_modules the sandbox kept in this folder
+   * from an earlier run (the `pool` plugin); the folder's own lock file hashes the same. Absent: nothing was kept.
+   */
+  readonly kept_deps?: string;
+}
+
+/** How the run that used a folder ended, as far as `destroy` needs it. */
+export interface FolderEnd {
+  /** The run failed or threw: a sandbox that keeps files between runs drops what the run may have left broken. */
+  readonly failed: boolean;
+  /**
+   * The run's install step passed on the folder's manifests as they are now, so its node_modules matches the lock
+   * file even when the run changed it (a merge check merging a branch that changes package-lock.json). Absent: a
+   * changed manifest drops what the folder kept.
+   */
+  readonly deps_installed?: boolean;
 }
 
 export interface ExecOptions {
@@ -115,8 +140,11 @@ export interface Sandbox {
    * ends, whatever the outcome; a pause skips it. Absent: no reattach, a paused run always gets a new folder.
    */
   reattach?(id: string): Promise<SandboxHandle | null>;
-  /** Idempotent. Safe on an already-destroyed handle. */
-  destroy(handle: SandboxHandle): Promise<void>;
+  /**
+   * Idempotent. Safe on an already-destroyed handle. `end`: how the run ended, when the caller knows (the worker
+   * does); absent, a sandbox treats the run as not failed.
+   */
+  destroy(handle: SandboxHandle, end?: FolderEnd): Promise<void>;
 }
 
 export interface ChangesSpec {

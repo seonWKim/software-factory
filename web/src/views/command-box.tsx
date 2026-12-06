@@ -12,8 +12,8 @@ import { cn } from "../lib/cn.js";
 
 /** The app commands these controls send (src/shared/command-table.ts, src/core/interpret.ts CONFIRM_COMMAND). */
 export const SENTENCE = "sentence";
-export const CONFIRM_ALL = "proposal_confirm";
-export const CANCEL = "proposal_cancel";
+const CONFIRM_ALL = "proposal_confirm";
+const CANCEL = "proposal_cancel";
 
 /** Sends one app request; resolves to whether the server took it. */
 type Send = (command: string, note: string, proposal?: string) => Promise<boolean>;

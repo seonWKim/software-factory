@@ -19,10 +19,10 @@ import {
 } from "../src/core/chat-eval.js";
 
 /** What the run needs: the eval's deps and the questions file's text. */
-export interface ChatEvalWiring { deps: ChatEvalDeps; questions: string }
+interface ChatEvalWiring { deps: ChatEvalDeps; questions: string }
 
 /** The configured Model plugin, egress scanner and Clock, the API registry's feature map, and the checked-in questions. */
-export async function wireFromConfig(root = process.cwd()): Promise<ChatEvalWiring> {
+async function wireFromConfig(root = process.cwd()): Promise<ChatEvalWiring> {
   const [{ loadConfig }, { Plugins }, { readFeatureMap }, { REGISTRY }] = await Promise.all([
     import("../src/load-config.js"), import("../src/plugin-set.js"), import("../src/api/feature-map.js"), import("../src/api/index.js"),
   ]);

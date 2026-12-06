@@ -7,7 +7,7 @@ const MAX_TIMEOUT_MS = 600_000;
  * Command names Bash refuses, as word sequences. Same names the Claude Code runner denies through its harness
  * settings, so a runner that uses the shared tools gets the same checks.
  */
-export const DENIED_COMMANDS: readonly string[] = [
+const DENIED_COMMANDS: readonly string[] = [
   "gh",
   "security",
   "git push",
@@ -26,7 +26,7 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
  * splits on `;`, `&`, `|` and newlines, skips leading `VAR=value` words, and matches whole words. Does not
  * catch `/usr/bin/env`, `sh -c`, `eval`, subshells or quoting tricks (design §5, Sandbox).
  */
-export function deniedCommand(command: string): string | undefined {
+function deniedCommand(command: string): string | undefined {
   for (const segment of command.split(/[;&|\n]/)) {
     const words = segment.trim().split(/\s+/).filter(Boolean);
     let i = 0;

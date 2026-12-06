@@ -4,13 +4,13 @@
 import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../shared/outputs.js";
 import { failureClass, runKey, sameStep, takenOver } from "../../../shared/policy.js";
 import { specDecisionDetail } from "../../../shared/standing-rules.js";
-import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
+import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { GOAL_LIMIT, GOAL_QUESTION, PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
 import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { type Decision, DELIVERY_FAILED, type Refusal, SYSTEM, completed, splitFiling, splitOpen, footerAfter } from "../support.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { FIX_PHASE_CAP, GOAL_LIMIT, GOAL_PHASE_ADDED, GOAL_QUESTION, JUDGE_FAILED, JUDGE_QUEUED, JUDGE_SKIPPED, JUDGE_VERDICT, fixPhases, goalLines, judgeKey, judgeable, jsonStrings } from "./goal.js";
+import { FIX_PHASE_CAP, GOAL_PHASE_ADDED, JUDGE_FAILED, JUDGE_QUEUED, JUDGE_SKIPPED, JUDGE_VERDICT, fixPhases, goalLines, judgeKey, judgeable, jsonStrings } from "./goal.js";
 
 /** Held phases and open split parents looked at per intake tick (design 2026-11-01). */
 const PHASE_BATCH = 50;
@@ -543,11 +543,6 @@ export class PhasesUnit {
         `(fix phase ${filed} of this goal; the cap is ${FIX_PHASE_CAP} before the owner decides).`, "", footerAfter(it, open),
     ].join("\n"));
     return { patch: splitOpen(it) ? {} : open, actor, reason: GOAL_PHASE_ADDED, detail: { ...verdict, applied: "fix", added_phase: index, sub_issue: ref.id } };
-  }
-
-  /** Whether goal split `it` waits for the owner's answer on its goal: a goal question or the fix cap. */
-  waitsOnGoal(it: WorkItem): boolean {
-    return it.stage === "READY" && it.blocked_on === "human" && (it.blocked_reason === GOAL_QUESTION || it.blocked_reason === GOAL_LIMIT);
   }
 
   /**

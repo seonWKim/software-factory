@@ -24,7 +24,7 @@ export type Tighter =
   | ((value: unknown, than: unknown) => string | null);
 
 /** `usd`: a decimal dollar amount, such as 12.50 (not cents); the spend budgets (design 06-spend). */
-export type SettingType = "integer" | "usd" | "boolean" | "enum" | "object" | "list" | "string";
+type SettingType = "integer" | "usd" | "boolean" | "enum" | "object" | "list" | "string";
 
 export interface SettingDescriptor<T = unknown> {
   readonly kind: "setting";

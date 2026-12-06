@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -21,6 +20,7 @@ import { FULL_SUITE_CURSOR, type UntestedMerge, batchText, fullSuiteDue, parseSt
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The batched full suite on main (design 03-risk, owner decision 2026-12-05): the merge check runs only the tests a
 // change reaches, so the full check list runs on the local base tip once N merges are untested or the oldest
@@ -73,7 +73,7 @@ const commit = (repo: string, file: string, text: string) => {
  * tree, and whose UI check (on `web/`) logs `ui`.
  */
 async function factory(every: number, wait: number) {
-  const root = mkdtempSync(join(tmpdir(), "sf-full-suite-"));
+  const root = tempDir("sf-full-suite-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commit(repo, "README.md", "hi\n");

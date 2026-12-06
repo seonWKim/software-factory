@@ -2,8 +2,7 @@
 // 04-chat-agent): src/core/chat-eval.ts and scripts/chat-eval.ts, with a fake Ask model and a fake judge only. No real
 // model is called.
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,6 +12,7 @@ import {
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { main } from "../scripts/chat-eval.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const QUESTIONS_TEXT = readFileSync(join(ROOT, CHAT_EVAL_QUESTIONS), "utf8");
@@ -63,7 +63,7 @@ function deps(llm: LLMProvider, judge: LLMProvider): ChatEvalDeps {
 const callsPerTurn = (q: ChatEvalQuestion) => (q.tools.length > 0 ? 2 : 1);
 const turnTokens = (q: ChatEvalQuestion) => callsPerTurn(q) * (ASK_USAGE.input_tokens + ASK_USAGE.output_tokens);
 
-const tmp = () => mkdtempSync(join(tmpdir(), "chat-eval-"));
+const tmp = () => tempDir("chat-eval-");
 const never: () => Promise<never> = async () => { throw new Error("the run must call no model"); };
 
 describe("--replays", () => {
