@@ -97,17 +97,17 @@ force.
   run skips finished steps; results are JSON, and a step can save a partial result for the attempt that resumes it.
   Writes are fenced by `worker_runs.lease_token`.
   - Steps today: triage `run-agent`; review `run-agent`, `post-review`; implement `run-agent` (an interrupted agent
-    step starts a new session, since its retry has a new folder without the old session's commits; result: the work and a G5-scanned git bundle of its
-    commits in shared storage), `record-handoffs`, `push-branch`, `open-pr`. A run taken over after its agent step
-    restores the commits from the bundle and runs no agent (`tests/worker-crash-resume.test.ts`);
-    with no bundle (the commits did not scan clean) it fails `resume_lost` (infra) and is retried afresh. The local
-    phases between steps (folder, preflight, sync, gates, checks) run again on a resume; they are safe to repeat.
+    step starts a new session, as its retry's new folder lacks the old session's commits; result: the work and a
+    G5-scanned git bundle of its commits in shared storage), `post-agent` (sync, gates,
+    checks; result: what the push needs and a bundle of any merge or fix commits), `record-handoffs`, `push-branch`, `open-pr`. A run taken over after a step restores that
+    step's commits from its bundle and runs no agent (`tests/worker-crash-resume.test.ts`);
+    with no bundle (commits not scanned clean) it fails `resume_lost` (infra) and is retried afresh. Folder and
+    preflight run again on a resume; both are safe to repeat.
     Resolve: one `resolve` step (merge, agent, scope and marker gates, the merge commit, install and checks; three
     hours) whose result carries a G5-scanned bundle of the merge commit (`src/worker/bundle.ts`, shared with
     implement): a run taken over before its push restores that exact commit and pushes it, with no agent and no
     gate again; with no bundle it fails `resume_lost`. Update and improve runs have no journaled step yet and run
-    again from the start: update's only effects are its push and PR comments, whose steps come with the worker half
-    of M7 (outbound).
+    again from the start (update's push and PR comment steps come with M7's worker half).
   - Claims still go through the store's `claimRun` (coordination, claim pauses, one branch writer per item): the
     runner hands the leased run to the engine (`adopt`, which stamps `code_version` and `deadline_at`), and the
     engine renews the lease on each heartbeat with the live `lease_ms` and aborts the run when it is lost. A run
@@ -115,18 +115,19 @@ force.
     to run from the start: `adopt` answers `foreign_journal` and leaves the run and its journal as they are, and
     the runner ends it as `code_version_restart` (infra), so the controller's retry is a new run with a new journal
     that counts as an infra restart (05-restarts). It no longer fails `not_resumable`, and a lease lost before
-    `adopt` holds the run fails `lease_lost` (decision changed 2026-11-21, issue #718; replaces "fails
-    `not_resumable`", see History). The finished step's result is not reused. The engine's own `claim` still
+    `adopt` holds the run fails `lease_lost` (decision changed 2026-11-21, issue #718; see History). The finished step's result is not reused. The engine's own `claim` still
     leaves such a run for a worker on its revision. Failed or running rows hold only a partial, so a paused or
-    requeued run whose steps all failed keeps its journal and survives a deploy with its WIP (decision changed
+    requeued run whose steps all failed keeps its journal and WIP across a deploy (decision changed
     2026-11-09, worker review finding 4; see History). Each process
     stamps the revision its supervisor built it from (`SF_CODE_VERSION`, 08-self-update), or `dev` unsupervised.
   - Named timeouts per run kind (`timeouts` in the kind file): `start_to_close` one hour per step by default; the
     implement kind's `run-agent` step gets two hours (7,200,000 ms), above twice `run_timeout_ms`, since it holds
-    the toolchain warm-up and the agent, each with its own `run_timeout_ms`, then the pack checks and the bundle
-    save; the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see
+    the toolchain warm-up and the agent (each `run_timeout_ms`), then the answer and the bundle save;
+    its `post-agent` step (sync, pack checks, gates, checks, fix turns) gets two hours too, so a hung check fails
+    `start_to_close` on time, its commits kept on the wip branch (decision changed 2026-12-05, wi_c49f8bfa; see
+    History); the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see
     History). `heartbeat` the default `lease_ms`, `schedule_to_close` a week from
-    the run's creation (runs wait in claim pauses and coordination holds). A step over its timeout fails
+    the run's creation (runs wait in claim pauses, holds). A step over its timeout fails
     `start_to_close` (infra); a run past its deadline fails `schedule_to_close`. Either one stops the step's work:
     the step's abort also aborts the signal the runner hands the run kind, and a failed step settles only after its
     work has, so the run's folder is never removed under a running agent (decision changed 2026-11-09, worker review

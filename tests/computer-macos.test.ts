@@ -26,6 +26,14 @@ vi.mock("../src/computer/plugins/macos/macos-driver.js", async (original) => ({
   ...(await original<typeof import("../src/computer/plugins/macos/macos-driver.js")>()),
   execFileExec: ((file, args, opts) => driver.exec(file, args, opts)) satisfies Exec,
 }));
+// The pointer overlay's helper (overlay.ts) is started with spawn: a build without a fake launcher never starts a real
+// one here (tests/computer-macos-overlay.test.ts covers the overlay).
+vi.mock("node:child_process", async (original) => ({
+  ...(await original<typeof import("node:child_process")>()),
+  spawn: () => {
+    throw new Error("a test reached the real spawn");
+  },
+}));
 
 // The macOS Computer plugin (design 05-computer-use, phase 2): no real screen in npm test. Every osascript, screencapture,
 // sips and open call goes to a fake exec that plays a 1440x900-point Retina desktop, so the shared contract runs over
