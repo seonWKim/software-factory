@@ -485,9 +485,9 @@ export class Worker {
     const kept = plan || run.kind !== "implement" ? null : await this.keptFolder(run);
     const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }));
     // The folder lives until the run ends, whatever the outcome; only a pause, or a stopped run that keeps it for its retry, keeps it (design §5 Pause, Restarts).
-    let keep = false;
+    let keep = false, failed = true; // a run that threw failed: a pooled folder drops what it may have left broken (design 05-sandbox-pool)
     try {
-      return await kind.execute(this, { ...call, handle, plan, kept: kept?.session ?? null });
+      return await kind.execute(this, { ...call, handle, plan, kept: kept?.session ?? null }).then((out) => ((failed = false), out));
     } catch (err) {
       if (err instanceof RunPaused) {
         keep = true;
@@ -496,7 +496,7 @@ export class Worker {
       }
       throw err;
     } finally {
-      if (!keep && this.scratch.get(run)?.kept?.folder !== handle.id) await this.d.sandbox.destroy(handle);
+      if (!keep && this.scratch.get(run)?.kept?.folder !== handle.id) await this.d.sandbox.destroy(handle, { failed });
     }
   }
 

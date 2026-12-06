@@ -25,6 +25,17 @@ export interface SandboxHandle {
    * `origin/<base_ref>` in the run folder before the agent runs.
    */
   readonly base_sha?: string;
+  /**
+   * The lock file hash (`lockHash`, src/shared/kept-deps.ts) of the node_modules the sandbox kept in this folder
+   * from an earlier run (the `pool` plugin); the folder's own lock file hashes the same. Absent: nothing was kept.
+   */
+  readonly kept_deps?: string;
+}
+
+/** How the run that used a folder ended, as far as `destroy` needs it. */
+export interface FolderEnd {
+  /** The run failed or threw: a sandbox that keeps files between runs drops what the run may have left broken. */
+  readonly failed: boolean;
 }
 
 export interface ExecOptions {
@@ -115,8 +126,11 @@ export interface Sandbox {
    * ends, whatever the outcome; a pause skips it. Absent: no reattach, a paused run always gets a new folder.
    */
   reattach?(id: string): Promise<SandboxHandle | null>;
-  /** Idempotent. Safe on an already-destroyed handle. */
-  destroy(handle: SandboxHandle): Promise<void>;
+  /**
+   * Idempotent. Safe on an already-destroyed handle. `end`: how the run ended, when the caller knows (the worker
+   * does); absent, a sandbox treats the run as not failed.
+   */
+  destroy(handle: SandboxHandle, end?: FolderEnd): Promise<void>;
 }
 
 export interface ChangesSpec {

@@ -15,6 +15,7 @@ import { GitHubClient } from "../../src/impl/github/github-client.js";
 import { ClaudeCliLLMProvider } from "../../src/impl/llm/claude-cli-llm-provider.js";
 import { ClaudeCodeRunner } from "../../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";
+import { PoolSandbox } from "../../src/impl/sandbox/pool-sandbox.js";
 import { EnvFileSecretStore } from "../../src/impl/secrets/env-file-secret-store.js";
 import { GitHubIssueSource } from "../../src/impl/github/github-issue-source.js";
 import { GitHubForge } from "../../src/impl/github/github-forge.js";
@@ -42,7 +43,7 @@ export type Ctor = abstract new (...args: never[]) => unknown;
  */
 export const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   store: { sqlite: SqlFactoryStore },
-  sandbox: { noop: NoOpSandbox },
+  sandbox: { noop: NoOpSandbox, pool: PoolSandbox },
   runner: { "claude-code": ClaudeCodeRunner },
   llm: { "claude-cli": ClaudeCliLLMProvider },
   secrets: { "env-file": EnvFileSecretStore },

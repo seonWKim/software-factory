@@ -253,7 +253,7 @@ describe("plugin registry: unknown names fail at startup", () => {
       () => null,
       (e: Error) => e.message,
     );
-    expect(sandbox).toMatch(/unknown Sandbox plugin "nop".*available: noop; did you mean "noop"\?/);
+    expect(sandbox).toMatch(/unknown Sandbox plugin "nop".*available: noop, pool; did you mean "noop"\?/);
     const guard = await loadConfig(root({ ...REAL, plugins: { ...(REAL.plugins as object), egress: "patern" } })).then(
       () => null,
       (e: Error) => e.message,
