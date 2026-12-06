@@ -522,9 +522,10 @@ export class LocalMergeUnit {
    * conditional insert and the action's key store each once. With no sha known, only the stop. With `output` (the
    * red-main check's), the alert's detail is JSON `{ text, failing_tests, output_tail }` (`redMainDetail` in
    * src/ui/alarms.ts reads it back); else the text alone. With `reverted` (the revert that made the base green again,
-   * red-main.ts), the alert alone: no fix item and no stop.
+   * red-main.ts), the alert alone: no fix item and no stop. With `stop: false` (a red result on a tip main has moved past,
+   * full-suite.ts), the alert and the fix item as usual and no stop: the run on the current tip decides.
    */
-  async redMain(project: string, base_sha: string | null, detail: string, output?: RedMainOutput, reverted?: string): Promise<void> {
+  async redMain(project: string, base_sha: string | null, detail: string, output?: RedMainOutput, reverted?: string, opts: { stop?: boolean } = {}): Promise<void> {
     if (base_sha !== null) {
       // G5: the alert reaches the status page, so its detail is scanned as UI text first, and the output tail as run
       // outcome text, as the merge check scans it: a flagged tail is stored as null, the test names are kept. The fix
@@ -552,7 +553,7 @@ export class LocalMergeUnit {
       } else this.c.k.d.log.warn("red main: no source can file its fix item", { base_sha });
       await this.c.k.commit({ writes });
     }
-    if (reverted === undefined) await this.stopAuto(project, "red_main", detail);
+    if (reverted === undefined && opts.stop !== false) await this.stopAuto(project, "red_main", detail);
   }
 
   /** The local base branch's tip, as the merge queue lands on it; null when this controller's sandbox cannot read it. */
