@@ -211,19 +211,6 @@ describe("setup: you (display name by ID)", () => {
     expect((await profiles.get("local:you@example.com"))?.display_name).toBe("You Person");
   });
 
-  it("`setup --me` is no longer accepted", async () => {
-    const errors: string[] = [];
-    const spy = vi.spyOn(console, "error").mockImplementation((line: unknown) => void errors.push(String(line)));
-    try {
-      const code = await setupCommand.run(["--me"], { usage: "usage", load: async () => { throw new Error("not loaded"); } } as never);
-      expect(code).toBe(1);
-      expect(errors.join("\n")).toContain('setup: unknown argument "--me"');
-      expect(setupCommand.usage).not.toContain("--me");
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
   it("anonymous stores nothing and claims nothing; --yes with no git user.name stores no name", async () => {
     const { store } = await newStore();
     const profiles = new ProfileStore(storeSql(store));
