@@ -9,6 +9,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { type AgentRunResult, PROVIDER_SETUP } from "../src/shared/agent-runner.js";
 import { SETUP_MISSING } from "../src/shared/policy.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -129,7 +130,7 @@ describe("automatic retry", () => {
   it("a run whose lease expired gets the same backoff before it is claimed again", async () => {
     const f = await factory({});
     const it0 = await f.submit();
-    const run = (await f.store.claimRun({ worker_id: "gone" as WorkerId, kinds: ["triage"], lease_ms: f.config.lease_ms }))!;
+    const run = (await claimNext(f.store, f.clock, "gone", ["triage"], { lease_ms: f.config.lease_ms }))!;
     f.clock.advance(f.config.lease_ms + 1);
     await f.controller.tickReaper();
     const requeued = (await f.store.getRun(run.id))!;

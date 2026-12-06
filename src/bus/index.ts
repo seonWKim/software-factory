@@ -104,7 +104,7 @@ export interface BusPlugin {
 
 export { default as SYSTEM_ALERTS, DEAD_LETTERED } from "./topics/system-alerts.topic.js";
 export { BUS_PERIODS, scheduleBus, scheduleComponent } from "./scheduler/scheduler.js";
-export { deliver, type DeliverOutcome } from "./deliver.js";
+export { deliver } from "./deliver.js";
 export { SqlBus, SqlEventBus, type SqlBusOptions } from "./plugins/sql/sql-bus.js";
 export { SqlRetryScheduler } from "./plugins/sql/sql-scheduler.js";
-export { componentTablesSql, ensureComponentTables, ensureTopicTables, insertOrSkip, topicTables } from "./plugins/sql/ddl.js";
+export { ensureComponentTables, ensureTopicTables, insertOrSkip, topicTables } from "./plugins/sql/ddl.js";

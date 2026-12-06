@@ -68,7 +68,7 @@ const G_MS = 1000;
 const ROWS = "main [data-key]";
 
 /** True when the event's target is a place the user types in. */
-export function inField(target: EventTarget | null): boolean {
+function inField(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el || typeof el.closest !== "function") return false;
   return el.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") !== null;

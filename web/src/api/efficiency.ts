@@ -4,9 +4,9 @@
 
 import { useApi } from "./client.js";
 
-export const EFFICIENCY_API = "/api/v1/efficiency";
+const EFFICIENCY_API = "/api/v1/efficiency";
 
-export interface EfficiencyBar { start: string; count: number }
+interface EfficiencyBar { start: string; count: number }
 export interface EfficiencyChart { bars: EfficiencyBar[]; total: number }
 
 /** Median and 90th percentile (null: no data), their change in whole percent (null: none), items not counted. */

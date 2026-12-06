@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -18,6 +17,7 @@ import { FakeAuth, FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { BACKENDS, PROJECT_KEY } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // RFC 0015 M6: a run killed mid-implement is taken over by another worker, which resumes after the run's last
 // finished step. Worker 1 dies during its push (its push never returns and its clock never moves again, so its
@@ -82,7 +82,7 @@ describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000
   ])("another worker takes the run over and resumes after the finished steps: no second agent run, $what pushed", async ({ moveBase }) => {
     const clock = new FakeClock();
     const { store } = await backend.make(clock);
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-crash-")));
+    const root = tempDir("sf-crash-", { real: true });
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");
@@ -184,7 +184,7 @@ describe.each(BACKENDS)("worker crash mid-resolve on $name", { timeout: 60_000 }
     });
     if (!moved.ok) throw new Error("setup");
     const branch = `factory/${created.id}`;
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-crash-resolve-")));
+    const root = tempDir("sf-crash-resolve-", { real: true });
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");

@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
@@ -16,6 +15,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { config } from "./helpers/fakes/config.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 type PlanInput = Parameters<FactoryStore["planRunRequests"]>[0];
 const HOTSPOT = "src/worker/runner.ts";
@@ -123,7 +123,7 @@ describe("factory.config.json coordination keys reach the run scheduler's plan (
 
   it("max_coordination_cost, hotspot_weight, hotspot_paths, hold_policy and hotspot_mode go from the file to planRunRequests", async () => {
     const real = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
-    const dir = mkdtempSync(join(tmpdir(), "sf-coordination-"));
+    const dir = tempDir("sf-coordination-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const keys = {

@@ -57,7 +57,7 @@ export function diffStat(numstatZ: string, generated: ReadonlySet<string> = new 
   return { lines, files, paths: [...paths].sort(), generated: [...skipped].sort() };
 }
 
-export type DiffLimits = Pick<ProjectSettings, "max_diff_lines" | "max_diff_files">;
+type DiffLimits = Pick<ProjectSettings, "max_diff_lines" | "max_diff_files">;
 
 /** Whether the diff is over either limit. Exactly at a limit passes. */
 export function overSizeLimit(stat: Pick<DiffStat, "lines" | "files">, limits: DiffLimits): boolean {

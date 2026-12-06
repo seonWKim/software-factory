@@ -55,7 +55,7 @@ export type PhaseInput = Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason
  * One rule: the stage, the block, the reason and the close reason it matches (absent: any), and its phase.
  * `reason` matches the whole blocked_reason; one ending in `:*` matches that prefix. `close` matches close_reason.
  */
-export interface PhaseRule {
+interface PhaseRule {
   stage?: Stage;
   on?: BlockedOn;
   reason?: string;

@@ -35,7 +35,6 @@ async function implementSteps(
   w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, ctx: ToolCallContext, signal: AbortSignal, model: ModelClass,
   plan: ResumePlan | null, kept: string | null, step: RunCall["step"], at: { point: (() => { start: string; dirs: string }) | null },
 ) {
-  const base = w.cfg.repo.base_branch;
   const branch = branchFor(item, w.cfg.branch_prefix);
   let start = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
   const baseSha = await w.trustedBase(handle);

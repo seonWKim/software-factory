@@ -163,8 +163,8 @@ force.
   and checked by the ToolBroker on every call. The controller decides a command under its passport (Identity checks
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
-- **The merge queue** (decision changed 2026-12-01, wi_51b0bb50, a failed Gradle test counts in `failing_tests` and
-  gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
+- **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; before that
+  2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
   merged result that fails its checks is sent back to implement; before that 2026-11-09, the landing is an outbound
   delivery; see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
@@ -201,7 +201,10 @@ force.
   the commit the last entry ahead landed as, which that landing writes on every entry checked with it ahead) and the
   branch is still at the head its check merged. So the tree that lands is the tree that was checked and no check
   runs again; a moved base or a commit on the branch meanwhile sends the entry and every entry checked with it ahead
-  back to be checked. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
+  back to be checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
+  another tip (a hand push) cancels the entry's runs, moves it back to queued at its place (conditional on its run),
+  rebuilds the entries behind it, and checks it again on the new tip in the same step. Not while the head has passed
+  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
   - The landing as an outbound delivery (decision changed 2026-11-09, RFC 0015 M7/M8). `LocalMergeUnit.requestMerge`
     writes one `merge` action in the unit's commit (the kernel's `intent` write), keyed `merge:<entry>:<check run
     key>` (one per check, so an entry checked again after a moved base lands anew), to the destination

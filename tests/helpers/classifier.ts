@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "vitest";
@@ -45,6 +44,7 @@ import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
 import { applyCompanions, companionNote } from "../../src/core/companions.js"; import { type PathCompanion } from "../../src/shared/config-types.js";
 import type { Floor } from "../../src/shared/policy.js";
+import { tempDir } from "./temp-dir.js";
 
 // Fake LLMs written for the interpreter answer the classifier in front of it (design 04-gate-commands) with this,
 // so their scripted interpreter answers stay as they were.
@@ -85,7 +85,7 @@ export const V2 = "# Review helper\n\nRead the change.\nReview the diff, then th
 export const FLAGGING: EgressScanner = { scan: async (channel, t) => (t.includes("LEAK") ? { clean: false, findings: [{ rule: "test_rule", channel }] } : { clean: true }) };
 
 /** A judge that answers yes when the replay's output names the tests (V2) or the case is CASE-A, else no. */
-export class RubricLLM implements LLMProvider {
+class RubricLLM implements LLMProvider {
   async complete(req: LLMRequest): Promise<LLMResponse> {
     const said = req.messages.map((m) => m.content).join("\n");
     const answer = said.includes("then the tests") || said.includes("CASE-A") ? "yes" : "no";
@@ -244,7 +244,7 @@ export interface Opts {
 }
 
 export async function autoFactory(opts: Opts = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-auto-"));
+  const root = tempDir("sf-auto-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commitIn(repo, { "README.md": "hi\n" }, "init");

@@ -25,7 +25,7 @@ import { parseTriage, type TriageOutput } from "./outputs.js";
  */
 
 /** Block reasons whose step `/retry` reads from the stage (or, for the agent blocks, from the item's runs first). */
-export const STAGE_RETRY_REASONS: readonly (string | null)[] = ["max_attempts", "max_restart", AGENT_NEEDS_HUMAN, REPEATED_FAILURE];
+const STAGE_RETRY_REASONS: readonly (string | null)[] = ["max_attempts", "max_restart", AGENT_NEEDS_HUMAN, REPEATED_FAILURE];
 
 /**
  * The kind of run a human `/retry` would restart, or undefined if the item is not blocked by a failed run. For
@@ -46,13 +46,13 @@ export function failedRunKind(it: WorkItem): RunKind | undefined {
 export type ItemState = Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason" | "change_ref"> & Partial<Pick<WorkItem, "merge_sha" | "source" | "close_reason">>;
 
 /** The item phases that are a command phase of the same name; READY with nothing blocking is `implementing`, any other open phase `other_blocked`. */
-export const SAME: ReadonlySet<ItemPhase> = new Set<Extract<ItemPhase, CommandPhase>>([
+const SAME: ReadonlySet<ItemPhase> = new Set<Extract<ItemPhase, CommandPhase>>([
   "budget_checkpoint", "floor_tier", "rule_of_two", "agent_needs_human", "repeated_failure", "recurring_failure", "dependency_closed", "too_large",
   "failed_implement", "failed_review", "failed_run", "spec_pending", "max_revisions", "merge_pending", "max_loops", "merge_conflict", "dependency_hold",
   "phase_hold", "goal_wait", "session_released", "triaging", "implementing", "reviewing",
 ]);
 
-export const isCommandPhase = (p: ItemPhase): p is Extract<ItemPhase, CommandPhase> => SAME.has(p);
+const isCommandPhase = (p: ItemPhase): p is Extract<ItemPhase, CommandPhase> => SAME.has(p);
 
 /** The command phase of an item, from its phase (shared/phase.ts). */
 export function commandPhase(it: ItemState): CommandPhase {
@@ -97,13 +97,13 @@ export function prCommandsFor(s: CommandState): CommandSpec[] {
  * Account commands: about the person, not the item. Listed by `/help` and in the SET_UP.md table, never in an
  * item's footer, and read on any issue, work item or not (design 2026-11-01).
  */
-export const ACCOUNT_COMMANDS: readonly CommandName[] = ["link"];
+const ACCOUNT_COMMANDS: readonly CommandName[] = ["link"];
 
 /**
  * Factory commands: about the factory's rules, not the item (design 05-standing-approvals). Listed by `/help` and
  * in the SET_UP.md table, never in an item's footer; parsed like item commands and answered on a work item.
  */
-export const FACTORY_COMMANDS: readonly CommandName[] = ["standing"];
+const FACTORY_COMMANDS: readonly CommandName[] = ["standing"];
 
 /** The commands that apply in `s`, in table order, each with the description it has there; `/help` always last. */
 export function commandsFor(s: CommandState): CommandSpec[] {
@@ -124,9 +124,9 @@ export function meaning(c: CommandSpec, s: CommandState | null): string {
 export const line = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.description}.`;
 
 /** One command as a footer shows it: its first sentence only; the footer's last line, `/help`, gives the rest. */
-export const footerLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.description.split(/\.\s+(?=[A-Z`])/)[0]}.`;
+const footerLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.description.split(/\.\s+(?=[A-Z`])/)[0]}.`;
 
-export const prLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.pr_description ?? c.description}.`;
+const prLine = (c: CommandSpec): string => `- \`${c.usage}\`: ${c.pr_description ?? c.description}.`;
 
 /**
  * The commands that apply now, then a note when none of them changes the state. Ends every waiting comment.
@@ -168,7 +168,7 @@ export function helpReply(s: CommandState | null): string {
   ].join("\n");
 }
 
-export const PHASE_LABELS: Record<CommandPhase, string> = {
+const PHASE_LABELS: Record<CommandPhase, string> = {
   triaging: "triaging", spec_pending: "spec waiting for approval", budget_checkpoint: "paused at a budget checkpoint", max_revisions: "spec at the revision limit", implementing: "implementing",
   dependency_hold: "waiting for a dependency to merge", dependency_closed: "blocked: a dependency was closed without a merge", floor_tier: "blocked by the floor check",
   rule_of_two: "waiting for a person to approve its run (Rule of Two)", too_large: "blocked: the change was too large", failed_implement: "blocked by a failed implement run",
@@ -184,7 +184,7 @@ export function phaseLabel(p: CommandPhase): string {
   return PHASE_LABELS[p];
 }
 
-export function whenText(c: CommandSpec): string {
+function whenText(c: CommandSpec): string {
   const all = (ps: readonly CommandPhase[]) => ps.length === c.phases.length && ps.every((p) => c.phases.includes(p));
   const where = all(COMMAND_PHASES)
     ? "any time"
@@ -209,7 +209,7 @@ export function commandTableMarkdown(): string {
 }
 
 /** A parsed comment: a known command with the text after it, an unknown command word, or nothing. */
-export type ParsedComment =
+type ParsedComment =
   | { kind: "command"; name: CommandName; text: string }
   | { kind: "unknown"; word: string }
   | null;
@@ -232,7 +232,7 @@ export function parseComment(body: string): ParsedComment {
   return { kind: "command", name: name as CommandName, text: [same, ...rest].join("\n").trim() };
 }
 
-export const PATHS_FLAG = /^\+paths(?=$|\s)/;
+const PATHS_FLAG = /^\+paths(?=$|\s)/;
 
 /**
  * Splits `+paths <path>...` off the text after `command` (`/approve`, `/retry` or `/resolve`; issue #280): the flag starts the first
@@ -275,26 +275,26 @@ export function parseLink(body: string): string | null {
 }
 
 /** The bot as chat help names it (the Slack app's name, scripts/slack-app.sh). */
-export const CHAT_BOT = "@software-factory";
+const CHAT_BOT = "@software-factory";
 
 /**
  * The chat `help` reply: only the commands the sender may run in that place. `may` says whether the sender's role
  * allows an action; `state` is the item's when asked in its thread, else null. Outside an item's thread: the
- * reads, the request that starts work, and `/link` (there a bare `link` would be a request). In an item's thread: the
- * reads, `merge` when it applies, and the item's commands that apply now, each with its full description for that
- * state (issue #528) shown without its `/` (chatForm, issue #541), as typed after the mention there. Writes refused in
- * chat (`edge`) are never listed, nor the schedule commands: the reply's first Slack section is full (SET_UP.md lists them).
+ * reads, the request that starts work, and `/link` (there a bare `link` would be a request). In an item's thread: first
+ * the item's commands that apply now, each with its full description for that state (issue #528) shown without its `/`
+ * (chatForm, issue #541), as typed after the mention there, then the reads and `merge` when it applies. The item's
+ * commands lead so they stay in the reply's first Slack section (SECTION_MAX) however long the reads grow. Writes refused
+ * in chat (`edge`) are never listed, nor the schedule commands: the reply's first Slack section is full (SET_UP.md lists them).
  */
 export function chatHelpReply(may: (w: CommandWho) => boolean, state: CommandState | null): string {
-  const lines: string[] = [];
+  const now = state !== null && may("approve_spec") ? commandsFor(state).filter((c) => c.name !== "help") : [];
+  const lines: string[] = now.map((c) => chatForm(line(c)));
   for (const c of COMMAND_TABLE) {
     if (c.edge || !may(c.who) || c.group === "schedule" || c.chat_args === "no_chat") continue;
     if (c.chat_args === "request" && state !== null) continue;
     if (c.item && (c.name !== "merge" || (state?.phase !== "merge_pending" && !state?.merge_check))) continue;
     lines.push(`- \`${c.chat}\`: ${c.does}.`);
   }
-  const now = state !== null && may("approve_spec") ? commandsFor(state).filter((c) => c.name !== "help") : [];
-  lines.push(...now.map((c) => chatForm(line(c))));
   if (state === null) lines.push(line(commandSpec("link")));
   lines.push(`- \`help\`: ${commandSpec("help").description}.`);
   const where = state === null ? "here" : "in this item's thread";
@@ -317,7 +317,7 @@ export function withSlash(text: string, names: readonly CommandName[] = ["approv
   return m && names.includes(m[1]!.toLowerCase() as CommandName) ? `/${t}` : null;
 }
 
-export const SLASHED = new RegExp(`(^|[\\s\`(])/(${COMMANDS.map((c) => c.name).join("|")})(?![A-Za-z])`, "g");
+const SLASHED = new RegExp(`(^|[\\s\`(])/(${COMMANDS.map((c) => c.name).join("|")})(?![A-Za-z])`, "g");
 
 /** `s` with every command it names shown without its `/`, as typed after a mention in a chat thread (issue #541). */
 export function chatForm(s: string): string {
@@ -350,7 +350,7 @@ export function specNotWaiting(phase: CommandPhase): string {
 }
 
 /** Each approval source as a refusal names it. */
-export const SOURCE_WORDS: Record<ApprovalSource | "unknown", string> = { auto: "auto mode", cli: "the CLI", dashboard: "the dashboard", chat: "chat", unknown: "an unknown source" };
+const SOURCE_WORDS: Record<ApprovalSource | "unknown", string> = { auto: "auto mode", cli: "the CLI", dashboard: "the dashboard", chat: "chat", unknown: "an unknown source" };
 
 /**
  * The source a person's `/approve` is stored with (`approval_source`): an app request's is the dashboard's, a

@@ -197,29 +197,8 @@ export function workerName(id: string | null | undefined): string {
 /** True for a worker id `<host>:<pid>:<slot>`, as lease owners and attempt records name a worker loop. */
 export const isWorkerId = (id: string): boolean => /^[^:\s]+:\d+:\d+$/.test(id);
 
-/** The stage in words, for a row with no stored reason. */
-const STAGE_WORDS: Record<string, string> = {
-  NEW: "New, not triaged yet",
-  READY: "Specced, not started",
-  RUNNING: "Being built",
-  REVIEW: "In review",
-  CLOSED: "Closed",
-};
 
-/** "approve", "retry or reject", "approve, revise or reject". */
-function orList(words: readonly string[]): string {
-  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
-}
 
-/**
- * A waiting row with no stored reason: the item's state and what moves it next (the commands the viewer may send
- * now), never an empty or "no reason" text.
- */
-export function stateAndNext(stage: string, commands: readonly { name: string; allowed: boolean }[] | undefined): string {
-  const names = (commands ?? []).filter((c) => c.allowed && c.name !== "verdict").map((c) => c.name);
-  const next = names.length > 0 ? `${orList(names)} it` : "open the item and send the next command";
-  return `${STAGE_WORDS[stage] ?? stage}; next: ${next}`;
-}
 
 /**
  * Why an item waits, in the active locale: its reason code's text (`why.reason.<code>`, one per code) with the values

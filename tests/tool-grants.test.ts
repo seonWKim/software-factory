@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, fakeRepoLookup, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // #164: `tool_grants` in factory.config.json grants read-only broker tools to a run kind. Checked at startup, when
 // the broker is built (its tools come from its plugin); absent, every run gets an empty grant list.
@@ -36,7 +37,7 @@ afterEach(() => {
 
 /** A throwaway repo root with its own config, prompts, state dir and secret file (as in plugins.test.ts). */
 function root(over: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-grants-"));
+  const dir = tempDir("sf-grants-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, store: { type: "sqlite" }, ...over, state_dir: "state", worktrees_dir: "wt" }));

@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../../src/compose.js";
@@ -9,6 +8,7 @@ import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PLUGINS_KEYS, REGISTRY, selectPlugins, selectedCalendars, withPlugin } from "../../src/plugins.js";
 import { fakeRepoLookup } from "../helpers/fakes/config.js";
 import { FakeCalendarSource } from "./fakes.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // The top-level `calendar` key (design 02-tasks, calendar): a list of CalendarSource plugin names, default [], checked
 // at startup. These tests register fake sources beside the shipped providers (google-calendar).
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 function root(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-calendar-"));
+  const dir = tempDir("sf-calendar-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));

@@ -262,7 +262,7 @@ export interface WorkerDeps {
 }
 
 /** The paused_by of an agent run requeued because its runner found no model credential (design §5 Restarts, setup state). */
-export const SETUP_MISSING_PAUSED_BY = "system:setup_missing";
+const SETUP_MISSING_PAUSED_BY = "system:setup_missing";
 const CREDENTIAL_MISSING_LOG = "model credential missing: no agent run starts until one is added (run: npm run setup)";
 
 /**

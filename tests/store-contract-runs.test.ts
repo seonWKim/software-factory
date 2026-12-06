@@ -1,6 +1,4 @@
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mkdtempSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ImproveReportId, RunId, Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -9,6 +7,7 @@ import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { SKILL_DRAFT_STATES, type SkillDraftState } from "../src/shared/stores/skill-drafts.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const LEASE = 60_000;
 
@@ -1362,7 +1361,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     // Bug: the missing model credential's pause lives in one process (or runs out at a time), so another worker
     // claims agent runs that fail, or the pause starts again on every check and logs once per tick.
     it("the model_credential pause is one row every store on the database sees: started once, in effect until ended", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-credential-pause-"));
+      const dir = tempDir("sf-credential-pause-");
       const clock = new FakeClock();
       const open = async () => {
         const s = new SqlFactoryStore(new SqliteDriver(join(dir, "factory.db")), clock);

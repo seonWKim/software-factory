@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const CATALOG_DIR = join(import.meta.dirname, "..", "web", "src", "i18n");
+const CATALOG_DIR = join(import.meta.dirname, "..", "web", "src", "i18n");
 export const BARREL = join(CATALOG_DIR, "en.ts");
 const AREA_DIR = join(CATALOG_DIR, "en");
 const EXPORT = /^export const ([A-Za-z_$][\w$]*) = \{/m;

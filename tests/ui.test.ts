@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { request } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +18,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { PROJECT, alice, config, issueRef, silent, cleanScanner } from "./helpers/fakes/config.js";
 import { issue, newStore, system, w1, w2 } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const LEASE = 60_000;
 // Built here so no secret-shaped literal sits in the repository.
@@ -217,7 +217,7 @@ describe("ui: the app is the default", () => {
 
 describe("ui: factory status file", () => {
   it("reads the status file; a dead child pid reads as stopped; a missing file as null", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-ui-status-"));
+    const dir = tempDir("sf-ui-status-");
     const file = join(dir, "supervisor.json");
     expect(await readFactoryStatus(file, 3)).toBeNull();
     writeFileSync(file, JSON.stringify({ state: "draining", rev: "a", target_rev: "b", child_pid: 99, since: "x" }));

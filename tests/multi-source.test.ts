@@ -15,6 +15,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSlackPollSource, FakeSource, FakeStreamSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, mallory, recordingLog, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, w1, PROJECT_KEY } from "./helpers/store.js";
 import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import { edgeRefusal } from "../src/impl/source/slack-commands.js";
@@ -64,7 +65,7 @@ async function intakeBoth(f: F): Promise<{ ghItem: WorkItem; slItem: WorkItem }>
 /** Finishes every queued run of `kind` with `data`, then lets the controller apply them. */
 async function finishAll(f: F, kind: "triage" | "implement" | "review", data: Record<string, unknown>): Promise<void> {
   for (;;) {
-    const run = await f.store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 });
+    const run = await claimNext(f.store, f.clock, w1, [kind]);
     if (!run) break;
     await f.store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data });
   }
@@ -183,7 +184,7 @@ describe("multi-source controller: github-issues + local (2026-11-07)", () => {
       )).item;
     const finishTriage = async (c: ControllerRole) => {
       for (;;) {
-        const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+        const run = await claimNext(store, clock, w1, ["triage"]);
         if (!run) break;
         await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: triageSpec } });
       }

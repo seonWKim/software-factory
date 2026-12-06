@@ -9,7 +9,7 @@ import type { UiDeps } from "./deps.js";
 type Reads = { all(sql: string, params?: readonly (string | number | null)[]): Promise<Record<string, unknown>[]> };
 
 /** Recent actions the card shows. */
-export const RECENT_ACTIONS = 10;
+const RECENT_ACTIONS = 10;
 
 /** The stored transcript reference (`storage:<key>`, src/coordinator/agent.ts) as its storage key; null for none or another form. */
 export function transcriptKey(ref: string | null): string | null {

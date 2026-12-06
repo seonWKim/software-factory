@@ -111,7 +111,7 @@ export function estimateCap(sizes: Sizes, caps: SplitLimits): SplitLimits {
 }
 
 /** What `/approve <why>` does over the caps (`does`): the size, the caps in force and the one-time cap `p` it stores, in one sentence. */
-export function approveOverCapText(sizes: Sizes, caps: SplitLimits, p: SplitLimits, does: string): string {
+function approveOverCapText(sizes: Sizes, caps: SplitLimits, p: SplitLimits, does: string): string {
   return (
     `Reply \`/approve <why>\` to ${does} over the cap: ${sizes.lines} lines in ${sizes.files} files against ` +
     `\`max_diff_lines\` = ${caps.max_diff_lines} and \`max_diff_files\` = ${caps.max_diff_files}, with a one-time cap of ` +
@@ -128,7 +128,7 @@ export function parseSizeDetail(detail: string): Sizes | null {
   return m ? { lines: Number(m[1]), files: Number(m[2]) } : null;
 }
 
-export interface SuggestedPhase extends TriagePhase {
+interface SuggestedPhase extends TriagePhase {
   estimated_lines: number;
   estimated_files: number;
 }
@@ -311,7 +311,7 @@ export function phaseTitle(index: number, total: number, title: string): string 
  * What a phase's intake row records (state change detail), for the audit trail: its parent, its place, the phase
  * it waits for. The controller reads the link from the work item's own `parent_id` and `phase` columns.
  */
-export interface PhaseLink {
+interface PhaseLink {
   parent_work_item_id: string;
   phase: number;
   phases: number;

@@ -22,7 +22,7 @@ export interface Need {
 }
 
 /** What needOf reads: the store for a failed run's message, and the egress scan of free text. */
-export interface NeedCtx {
+interface NeedCtx {
   store: Pick<FactoryStore, "listRuns">;
   /** The value through the Withholder (cut to `max`), as plain text. */
   text(value: string, opts?: { channel?: "run_outcome"; max?: number }): Promise<string>;
@@ -37,7 +37,7 @@ export function needCtx(store: NeedCtx["store"], w: Pick<Withholder, "plain">): 
 const NO_MESSAGE = "The last run failed with no message.";
 
 /** A ready-to-merge item's merge check: its state and how many files conflict. */
-export interface MergeCheckNeed {
+interface MergeCheckNeed {
   state: "mergeable" | "checking" | "conflicts";
   conflicts: number;
 }

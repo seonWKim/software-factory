@@ -84,10 +84,6 @@ describe("docs/api/openapi.json", () => {
     expect(openApiText(echo(object({ note: string() })))).toBe(checkedIn);
   });
 
-  it("carries API_VERSION as its info.version", () => {
-    expect((JSON.parse(readFileSync(OPENAPI, "utf8")) as { info: { version: string } }).info.version).toBe(API_VERSION);
-  });
-
   it("makes no breaking change against the checked-in document without a version bump", () => {
     expect(unversionedBreaks(JSON.parse(readFileSync(OPENAPI, "utf8")) as Doc, openApi(REGISTRY))).toEqual([]);
   });

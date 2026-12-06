@@ -12,13 +12,13 @@ import type { WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 /** Days the range covers when the query names none: the last 30, today included. */
-export const SPEND_DEFAULT_DAYS = 30;
+const SPEND_DEFAULT_DAYS = 30;
 /** Items one page lists when the query names no `limit`; the totals cover them all. */
-export const SPEND_PAGE_SIZE = 20;
+const SPEND_PAGE_SIZE = 20;
 /** The largest `limit` a query may ask for. */
-export const SPEND_PAGE_MAX = 200;
+const SPEND_PAGE_MAX = 200;
 
-export interface SpendCtx {
+interface SpendCtx {
   store: Pick<FactoryStore, "listRunsFinishedBetween" | "listChatSpendBetween" | "getWorkItem">;
   /** The value, or the withheld marker. */
   text(value: string): Promise<string>;

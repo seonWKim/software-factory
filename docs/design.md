@@ -38,18 +38,19 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [05-coordinator](design/05-coordinator.md): cycles.
 - [05-restarts.md](design/05-restarts.md): stalls, retries.
 - [05-restart-asks.md](design/05-restart-asks.md): path asks.
-- [05-restart-pauses.md](design/05-restart-pauses.md): pauses, drains.
+- [05-restart-pauses.md](design/05-restart-pauses.md): pauses.
 - [05-alarms.md](design/05-alarms.md): repeat errors.
 - [05-sandbox.md](design/05-sandbox.md): run folders, tools.
+- [05-sandbox-pool.md](design/05-sandbox-pool.md): pool.
 - [05-merge-conflict.md](design/05-merge-conflict.md): `/resolve`.
-- [05-ci-gate.md](design/05-ci-gate.md): CI, check gate.
+- [05-ci-gate.md](design/05-ci-gate.md): CI.
 - [05-sources.md](design/05-sources.md): local items.
 - [05-slack-intake.md](design/05-slack-intake.md): Slack intake.
-- [05-github-sync.md](design/05-github-sync.md): GitHub client, PRs.
-- [05-stream-intake.md](design/05-stream-intake.md): streams, adopted PRs.
-- [05-interactive-sessions.md](design/05-interactive-sessions.md): interactive run.
+- [05-github-sync.md](design/05-github-sync.md): GitHub.
+- [05-stream-intake.md](design/05-stream-intake.md): streams.
+- [05-interactive-sessions.md](design/05-interactive-sessions.md): sessions.
 - [05-status-labels.md](design/05-status-labels.md): status labels.
-- [05-standing-approvals.md](design/05-standing-approvals.md): spec asks.
+- [05-standing-approvals.md](design/05-standing-approvals.md): asks.
 - [05-computer-use.md](design/05-computer-use.md): desktop.
 
 ## 6. Measurement

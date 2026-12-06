@@ -14,7 +14,7 @@ import { branchAllowed, storeBranch } from "../broker/trusted-git.js";
  * `github-push` pushes from, outside `refs/heads/`, so no person's branch is ever written. Forced: only runs write it,
  * and each push intent names its sha.
  */
-export function stagingRef(branch: string): string {
+function stagingRef(branch: string): string {
   return `refs/factory/outbound/${branch}`;
 }
 

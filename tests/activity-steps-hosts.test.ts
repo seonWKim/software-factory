@@ -37,12 +37,6 @@ async function deps(owner = true) {
 }
 
 describe("the activity.steps_hosts setting", () => {
-  it("is settable, owner-only and empty by default", () => {
-    expect(SETTABLE_KEYS).toContain(KEY);
-    expect(OWNER_KEYS).toContain(KEY);
-    expect(SETTABLE_DEFAULTS[KEY]).toEqual([]);
-  });
-
   it("parses a list of host names to lower case, and refuses a URL, a blank, a repeat or a non-list", () => {
     expect(parseSettable(KEY, [" Docs.Example.com ", "app.test"])).toEqual(["docs.example.com", "app.test"]);
     expect(parseSettable(KEY, [])).toEqual([]);

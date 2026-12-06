@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PluginKind, Registry } from "../src/plugin-api.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The solo default (design 08-plugins): no GitHub plugin selected, so startup makes no GitHub call and a solo
 // config loads no GitHub implementation module. Only the descriptors under src/impl/github/ load (the registry
@@ -21,7 +21,7 @@ const SOLO = {
 };
 
 function root(): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-solo-"));
+  const dir = tempDir("sf-solo-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, ...SOLO, store: { type: "sqlite" }, state_dir: "state", worktrees_dir: "wt" }));
