@@ -543,8 +543,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       const startable: Run[] = [];
       const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, admit: () => true };
       await this.startable(tx, this.now(), s, async (r) => {
-        startable.push(rowToRun(r));
-        return false;
+        startable.push(rowToRun(r)); return false;
       });
       return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers);
     });
