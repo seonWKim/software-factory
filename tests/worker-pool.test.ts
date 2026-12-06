@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";
@@ -24,6 +24,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, recordingLog, silent, triageSpec, waitFor, fakeRepoLookup } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -94,7 +95,7 @@ describe("workers config", () => {
   /** A config dir like the checked-in one, on SQLite, without its max_workers (so slots = workers), with `over` merged in. */
   function root(over: Record<string, unknown>): string {
     const real = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
-    const dir = mkdtempSync(join(tmpdir(), "sf-pool-"));
+    const dir = tempDir("sf-pool-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const plugins = { ...(real.plugins as object), awake: "none" };

@@ -1,5 +1,4 @@
-import { mkdtempSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -21,6 +20,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, mallory, recordingLog, silent, waitFor } from "./helpers/fakes/config.js";
 import type { Logger } from "../src/core/log.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `factory session` (design §5, 2026-11-01) on fakes: sandbox, broker, auth and issues are fakes; the SQLite store
 // and the controller are real.
@@ -793,7 +793,7 @@ describe("session flow and CLI", () => {
   });
 
   it("keeps open sessions as owner-only files under the sessions folder", async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "sf-sessions-")), "sessions");
+    const dir = join(tempDir("sf-sessions-"), "sessions");
     const files = new FileSessionFiles(dir);
     const f = { work_item_id: "wi_a1" as WorkItemId, run_id: "run_1" as Run["id"], token: 1, branch: "factory/wi_a1", folder: { id: "s", workdir: "/w", base_sha: null } };
     await files.write(f);

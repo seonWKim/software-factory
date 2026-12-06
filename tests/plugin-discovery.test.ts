@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -13,6 +12,7 @@ import {
   loadRegistry,
   selectPlugins,
 } from "../src/plugins.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -20,7 +20,7 @@ const API_URL = pathToFileURL(join(REPO_ROOT, "src", "plugin-api.ts")).href;
 
 /** A temp directory holding the given files (relative path → content). */
 function tree(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-discovery-"));
+  const dir = tempDir("sf-discovery-");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(dir, path, ".."), { recursive: true });
     writeFileSync(join(dir, path), text);

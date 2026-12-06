@@ -3,8 +3,6 @@
 // `write_origin` on an append (`human_command` when the append passes none) and reads it back. Since phase 4 it also
 // writes `permission_mode`, the mode read from the store at the append (tests/permission-modes.test.ts).
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
@@ -12,6 +10,7 @@ import WRITE_MODE from "../src/inbound/migrations/20261127T0900-inbound-write-mo
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { type MigrationDb, applyMigrations, discoverMigrations } from "../src/state/index.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const ID = "20261127T0900-inbound-write-mode";
 const at = "2026-11-27T00:00:00.000Z";
@@ -23,7 +22,7 @@ describe("migration 20261127T0900-inbound-write-mode", () => {
   });
 
   it("adds both columns as nullable TEXT, keeps an older row with NULL in both, and a rerun changes nothing", async () => {
-    const path = join(mkdtempSync(join(tmpdir(), "sf-write-mode-")), "factory.db");
+    const path = join(tempDir("sf-write-mode-"), "factory.db");
     const driver = new SqliteDriver(path, { baselineOnly: true });
     await driver.migrate();
     const db: MigrationDb = { dialect: "sqlite", all: (sql, p) => driver.all(sql, p), run: (sql, p) => driver.run(sql, p) };

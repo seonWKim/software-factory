@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../src/compose.js";
@@ -17,6 +16,7 @@ import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { fakeRepoLookup } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The `local` poll source (issues #199, #282): the controller reads CLI commands from the command inbox through
 // the shared reader (src/core/command-inbox.ts), and local replies live in the item thread. No GitHub call at all.
@@ -168,7 +168,7 @@ describe("local source plugin", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   function root(source: unknown): string {
-    const dir = mkdtempSync(join(tmpdir(), "sf-local-"));
+    const dir = tempDir("sf-local-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none", source }, state_dir: "state", worktrees_dir: "wt" };

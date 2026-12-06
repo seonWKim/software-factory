@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -21,6 +20,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge, GitForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, gates, issueRef, mallory, prompts, recordingLog, runComments, settingsWith, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 async function factory(
   runner: FakeRunner,
@@ -2322,7 +2322,7 @@ describe("/resolve with real git (NoOpSandbox)", { timeout: 30_000 }, () => {
     });
     if (!moved.ok) throw new Error("setup");
     const branch = `factory/${created.id}`;
-    const root = mkdtempSync(join(tmpdir(), "sf-resolve-"));
+    const root = tempDir("sf-resolve-");
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");

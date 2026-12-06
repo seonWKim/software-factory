@@ -1,8 +1,7 @@
 // An external config (issue #336): `--config <path>` or FACTORY_CONFIG replaces the checked-in
 // factory.config.json, and its folder holds the state. Prompts still come from the code root.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONFIG_ENV } from "../src/shared/updater.js";
@@ -16,6 +15,7 @@ import { checkLine, doctor, doctorChecks } from "../src/setup.js";
 import { buildStatsStore } from "../src/compose.js";
 import { createUpdater } from "../src/supervisor.js";
 import { recordingLog } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const CHECKED_IN = join(REPO_ROOT, "factory.config.json");
@@ -27,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const temp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
+const temp = (prefix: string) => tempDir(prefix);
 
 /** A main checkout (the cwd and code root) with its own checked-in config and prompts. */
 function checkout(config: Record<string, unknown>): string {

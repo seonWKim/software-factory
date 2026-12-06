@@ -1,8 +1,7 @@
 // The guided `factory setup` (owner decision 2026-11-08): defaults per step, `--yes`, the factory.config.json
 // edit (only the chosen keys change, shown as a diff first), and "you": the display name stored once by ID.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { defaultsAsk, terminalAsk } from "../src/cli/handlers/setup/ask.js";
@@ -21,6 +20,7 @@ import { cliIdentity } from "../src/shared/cli-identity.js";
 import { ProfileStore } from "../src/identity/index.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const CHECKED_IN = readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8");
@@ -28,7 +28,7 @@ const AT = "2026-11-08T12:00:00.000Z";
 
 /** Loads `text` as an external config in its own folder, as `--config` would. */
 async function load(text: string) {
-  const dir = mkdtempSync(join(tmpdir(), "sf-setup-guided-"));
+  const dir = tempDir("sf-setup-guided-");
   mkdirSync(join(dir, "prompts"));
   const file = join(dir, "factory.config.json");
   writeFileSync(file, text);

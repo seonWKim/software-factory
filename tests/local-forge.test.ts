@@ -3,8 +3,6 @@
 // builds it through the registry and gives it as the controller's `links`).
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Loaded } from "../src/load-config.js";
@@ -23,6 +21,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const SHA = "0123abcd0123abcd0123abcd0123abcd0123abcd";
 
@@ -143,7 +142,7 @@ describe("a local-forge flow", () => {
 describe("LocalForge base push (merge_queue.push_base)", () => {
   const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" };
   const repo = (origin: boolean): string => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-local-forge-"));
+    const dir = tempDir("sf-local-forge-");
     execFileSync("git", ["init", "--quiet", "-b", "main", dir], { env: GIT_ENV });
     if (origin) execFileSync("git", ["-C", dir, "remote", "add", "origin", join(dir, "nowhere.git")], { env: GIT_ENV });
     return dir;

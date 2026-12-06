@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROJECT_RETRY_MS, build, startupProject } from "../src/compose.js";
@@ -19,6 +18,7 @@ import { PROJECT, config, recordingLog } from "./helpers/fakes/config.js";
 import { fakeGitHubAccess } from "./helpers/fakes/github.js";
 import { issue, system } from "./helpers/store.js";
 import { KEY, NODE_ID, rawStore } from "./helpers/project-key.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -40,7 +40,7 @@ describe("startup resolution", () => {
   /** A config dir like the checked-in one, on SQLite. */
   function root(): string {
     const real = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
-    const dir = mkdtempSync(join(tmpdir(), "sf-project-"));
+    const dir = tempDir("sf-project-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const file = { ...real, store: { type: "sqlite" }, plugins: { ...(real.plugins as object), awake: "none" }, state_dir: "state", worktrees_dir: "wt" };

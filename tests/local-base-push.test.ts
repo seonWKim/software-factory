@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -27,6 +27,7 @@ import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The base push (design 05-sources, Local items; RFC 0015 M8): a merge delivered with a forge selected stores one
 // keyed `push_base` action before it closes the item, to the base's destination; outbound's `local` target fetches
@@ -186,7 +187,7 @@ describe("base push: queued by the merge's delivery, made by outbound's local ta
       { key: `push_base:${f.id}:${SHA("a")}`, target: { type: "git", id: "local:main:push" }, args: { base_ref: "main", merge_sha: SHA("a") }, delivered: false },
     ]);
     // As one `factory dev` process runs solo: a replica id and the state dir's host id, on the SQLite store.
-    const stateDir = mkdtempSync(join(tmpdir(), "sf-state-"));
+    const stateDir = tempDir("sf-state-");
     const solo = replica(f.store, f.clock, f.sandbox, g.forge, { replica_id: `${hostname()}:4242`, git_host: gitHost(stateDir, "sqlite") });
     await solo.tickOutbox();
     expect(g.pushes).toHaveLength(1);
@@ -335,7 +336,7 @@ const commit = (dir: string, file: string, text: string) => {
 };
 
 function remoteSetup() {
-  const root = mkdtempSync(join(tmpdir(), "sf-base-push-"));
+  const root = tempDir("sf-base-push-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   const dev = join(root, "dev");

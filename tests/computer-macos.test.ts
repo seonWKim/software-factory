@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { computerContract } from "../src/computer/computer-contract.js";
@@ -14,6 +13,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import type { Computer, ComputerApp } from "../src/interfaces/computer.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The driver's real exec (node's execFile) is replaced for the whole file: a call that reaches it fails the test unless
 // a test points it at a fake Mac, so nothing here ever runs osascript or opens System Settings.
@@ -111,7 +111,7 @@ describe("the shared contract over the macOS plugin, with a fake exec and no scr
 
 describe("macOS computer: screenshot", () => {
   it("captures the main display silently, resamples it to points with sips, answers base64 and deletes the file", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "sf-computer-test-"));
+    const tmp = tempDir("sf-computer-test-");
     const mac = new FakeMac();
     const shot = await mac.computer(tmp).screenshot();
     const [capture, , sips] = mac.calls;
@@ -133,7 +133,7 @@ describe("macOS computer: screenshot", () => {
   });
 
   it("fails clearly when screencapture wrote no PNG, and still cleans up", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "sf-computer-test-"));
+    const tmp = tempDir("sf-computer-test-");
     const exec: Exec = async (file, args) => {
       if (file === "screencapture") writeFileSync(args.at(-1)!, "not a png");
       return { stdout: "null" };

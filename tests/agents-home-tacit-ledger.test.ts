@@ -2,20 +2,20 @@
 // runs `evolve propose --id …` and `verdictRecord` runs `evolve verdict <id> …`, each value its own argv item, no stdin,
 // nothing written under the home. Every test runs a stub `bin/evolve` in a temp home: no real home, no live CLI.
 
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AgentsHomeTacitLedger } from "../src/impl/tacit/agents-home-tacit-ledger.js";
 import { NoTacitLedger } from "../src/impl/tacit/no-tacit-ledger.js";
 import { type TacitChangeProposal, type TacitLedger, TacitRefusal } from "../src/interfaces/tacit-ledger.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 /**
  * A temp home whose `bin/tacit` and `bin/evolve` log their argv outside the home (each item ended by \x1f, each call
  * by \x1e, so a value may hold a line break); `fail` makes each exit 3.
  */
 function stubHome(o: { fail?: boolean } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-tacit-skill-"));
+  const root = tempDir("sf-tacit-skill-");
   const home = join(root, "home");
   mkdirSync(join(home, "bin"), { recursive: true });
   const script = (name: string) => `#!/bin/sh

@@ -1,6 +1,5 @@
 // Shared setup for the plugin registry tests: fixtures, the descriptor list, the expected-implementation map and helpers.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, vi } from "vitest";
@@ -31,6 +30,7 @@ import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import type { Secret, SecretName, SecretStore } from "../../src/shared/secret-store.js";
 import { type Contexts, PLUGIN_ROOT, type PluginDescriptor, findPluginFiles, type PluginKind, createPlugin } from "../../src/plugins.js";
 import { TokenCredentials } from "../../src/impl/github/token-credentials.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 export const REPO_ROOT = join(import.meta.dirname, "..", "..");
 export const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -98,7 +98,7 @@ afterEach(() => {
 
 /** A PATH whose first entry holds a fake `caffeinate`, so the caffeinate plugin builds on any OS. */
 export function pathWithFakeCaffeinate(): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-bin-"));
+  const dir = tempDir("sf-bin-");
   writeFileSync(join(dir, "caffeinate"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(dir, "caffeinate"), 0o755);
   return [dir, process.env.PATH ?? ""].join(delimiter);
@@ -106,7 +106,7 @@ export function pathWithFakeCaffeinate(): string {
 
 /** A throwaway repo root with its own config, prompts, state dir and secret file. */
 export function root(config: Record<string, unknown>, secrets = "GITHUB_TOKEN=gh\n"): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-plugins-"));
+  const dir = tempDir("sf-plugins-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));

@@ -2,8 +2,7 @@
 // the history lines, failures, the dry run, the off switch, handler discovery and each handler. Real git in temporary
 // repositories and run folders made by NoOpSandbox; a fake store, clock and process table.
 
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,6 +18,7 @@ import { runProcess } from "../src/impl/process/run-process.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { RUN_FOLDER } from "../src/setup-paths.js";
 import { git } from "./helpers/git-fixture.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const HOUR = 3_600_000;
 
@@ -77,7 +77,7 @@ const branches = (dir: string) => git(dir, "for-each-ref", "--format=%(refname:s
 
 /** A repository on main with one run folder and one merged `factory/<id>` branch per item, and a detached run folder. */
 async function machine(ids: readonly string[] = ["wi_1"]) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-cleanup-")));
+  const dir = tempDir("sf-cleanup-", { real: true });
   writeFileSync(join(dir, ".gitignore"), ".worktrees/\n");
   writeFileSync(join(dir, "a.txt"), "a\n");
   git(dir, "init", "--quiet", "--initial-branch=main");
@@ -93,7 +93,7 @@ async function machine(ids: readonly string[] = ["wi_1"]) {
   const detached = (await sandbox.create({ repo: dir, branch: null, base_ref: "main" })).workdir;
   const procs: HostProcess[] = [];
   const stopped: number[] = [];
-  const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), "sf-cleanup-agent-tmp-")));
+  const tempRoot = tempDir("sf-cleanup-agent-tmp-", { real: true });
   const env: CleanupEnv = {
     repo: dir, worktreesDir, runFolder: RUN_FOLDER, branchPrefix: "factory/", baseBranch: "main", run: runProcess,
     processes: { list: async () => procs, stop: async (pid) => void stopped.push(pid) }, agentTempRoots: [tempRoot],
@@ -334,7 +334,7 @@ describe("handler discovery", () => {
   });
 
   it("refuses a handler file whose default export is not defineCleanupHandler", async () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-cleanup-handlers-")));
+    const dir = tempDir("sf-cleanup-handlers-", { real: true });
     mkdirSync(join(dir, "bad"));
     writeFileSync(join(dir, "bad", "bad.cleanup.js"), "export default { name: 'bad' };\n");
     await expect(discoverHandlers(dir)).rejects.toThrow("default export must be defineCleanupHandler");

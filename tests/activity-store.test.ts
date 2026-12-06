@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Timestamp, UserId, WorkerId } from "../src/shared/types.js";
@@ -27,6 +26,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, recordingLog, silent, triageSpec } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The Activity record (design 08-schedules-actions): one controller_activity row per autonomous action, with its
 // actor ID, kind, subject, outcome, reason, a transcript or log reference and its time, written in the transaction
@@ -218,7 +218,7 @@ describe("a migration", () => {
   });
 
   it("applied by npm run migrate writes one migration row with its reason", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "sf-activity-migrate-")), "factory.db");
+    const file = join(tempDir("sf-activity-migrate-"), "factory.db");
     const id = "20261126T1201-state-controller-activity";
     const setup = new SqliteDriver(file);
     await setup.migrate();

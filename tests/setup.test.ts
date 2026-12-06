@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
@@ -8,11 +7,12 @@ import { secretName } from "../src/shared/secret-store.js";
 import { createLabels } from "../src/impl/github/status-labels.js";
 import { checkStatus, ensureSecretFile, removeSecret, setSecret, statusLabelChecks, tokenExpiryCheck } from "../src/setup.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 describe("setup: secret file writes", () => {
   it("creates the file from the template with private modes, and replaces only the named line", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const root = mkdtempSync(join(tmpdir(), "sf-setup-"));
+    const root = tempDir("sf-setup-");
     const template = join(root, ".env.example");
     writeFileSync(template, "# comment\nCLAUDE_CODE_OAUTH_TOKEN=\nGITHUB_TOKEN=\n");
     const file = join(root, "cfg", "software-factory", ".env");
@@ -40,7 +40,7 @@ describe("setup: secret file writes", () => {
   });
 
   it("removeSecret drops every line of the name, keeps the other lines and mode 600; a name not in the file is a no-op", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "sf-setup-")), ".env");
+    const file = join(tempDir("sf-setup-"), ".env");
     writeFileSync(file, "# comment\nA_KEY=1\nGONE=x\nB_KEY=2\nexport GONE=y\nGONE_TOO=z\n", { mode: 0o644 });
     await removeSecret(file, secretName("GONE"));
     expect(readFileSync(file, "utf8")).toBe("# comment\nA_KEY=1\nB_KEY=2\nGONE_TOO=z\n");

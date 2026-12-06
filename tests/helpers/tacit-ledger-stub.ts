@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../../src/shared/types.js";
@@ -14,6 +13,7 @@ import { FakeSource } from "./fakes/source.js";
 import { alice, config, issueRef, silent } from "./fakes/config.js";
 import { claimRequested } from "./bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./store.js";
+import { tempDir } from "./temp-dir.js";
 
 
 // The owner's tacit ledger (issue #570): a /revise, a /reject and a `changes` verdict each capture one record, keyed
@@ -103,7 +103,7 @@ export function stubHome(): {
   root: string; home: string; captures: () => Record<string, unknown>[]; argv: () => string[];
   control: (name: "fail" | "sleep" | "refuse" | "sync", on: boolean) => void;
 } {
-  const root = mkdtempSync(join(tmpdir(), "sf-tacit-"));
+  const root = tempDir("sf-tacit-");
   const home = join(root, "home");
   mkdirSync(join(home, "bin"), { recursive: true });
   mkdirSync(join(root, "log"));

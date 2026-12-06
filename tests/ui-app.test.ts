@@ -2,8 +2,7 @@
 // outside web/dist (encoded .. included), the request guards, and a 503 while the app is not built. A temp
 // directory stands in for web/dist; respond() is the server's whole request handling without a socket.
 
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
@@ -21,13 +20,14 @@ import { APP_CSP, DEFAULT_APP_DIR, contentType } from "../src/ui/app.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, type UiResponse, respond, wire } from "../src/ui/server.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const INDEX = `<!doctype html><html><head><script type="module" src="/app/assets/index-abc.js"></script><link rel="stylesheet" href="/app/assets/index-abc.css"></head><body><div id="root"></div></body></html>`;
 const OUTSIDE = "outside-web-dist: must never be served";
 
 /** A temp dir with dist/ (the built app) and, beside it, a file the server must never serve. */
 function builtApp(): { root: string; dist: string } {
-  const root = mkdtempSync(join(tmpdir(), "sf-app-"));
+  const root = tempDir("sf-app-");
   const dist = join(root, "dist");
   mkdirSync(join(dist, "assets"), { recursive: true });
   writeFileSync(join(dist, "index.html"), INDEX);
@@ -202,7 +202,7 @@ describe("ui app: CSP and guards", () => {
 
 describe("ui app: not built", () => {
   it("without web/dist, /app/ is 503 'run npm run build' and the API still works", async () => {
-    const d = await deps(join(mkdtempSync(join(tmpdir(), "sf-app-")), "missing"));
+    const d = await deps(join(tempDir("sf-app-"), "missing"));
     for (const path of ["/app", "/app/", "/app/items", "/app/assets/index-abc.js"]) {
       const r = await get(d, path);
       expect(r.status, path).toBe(503);
@@ -213,7 +213,7 @@ describe("ui app: not built", () => {
   });
 
   it("a web/dist without index.html is not built either", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-app-"));
+    const dir = tempDir("sf-app-");
     mkdirSync(join(dir, "assets"));
     const d = await deps(dir);
     expect((await get(d, "/app/")).status).toBe(503);
