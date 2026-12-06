@@ -13,7 +13,7 @@ import { callWrite } from "../src/api/registry.js";
 import { HELD_CAPABILITIES, selectionOfWords } from "../src/controller/units/commands/held-writes.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { GOAL_TOOL } from "../src/computer/computer-run.js";
-import { type PluginSelectionInput, addTaskTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
+import { type PluginSelectionInput, addTaskTool, callWriteTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
 import { chatPluginImport } from "../src/import/import-plugins.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/shared/types.js";
@@ -201,6 +201,37 @@ describe("confirm <id> runs a held chat write through its capability", () => {
     await h.confirm(write.id);
     expect(await h.status(write.id)).toBe("refused");
     expect(await h.replies()).toEqual([`\`task done tk_1\` (${write.id}) was not applied: it names no stored work item and no capability a confirm can run.`]);
+  });
+
+  it("a chat call_write held under ask_all, confirmed by the owner, runs its capability once as the owner; a second confirm changes nothing", async () => {
+    const h = await harness();
+    const caller = {
+      owner: OWNER,
+      declared: (id: string) => (REGISTRY.capabilities.some((c) => c.id === id && c.method === "POST") ? { reversible: false } : null),
+      call: async () => { throw new Error("a held call_write runs nothing in the turn"); },
+    };
+    const r = await callWriteTool({ store: h.store, scanner: cleanScanner }, caller, "turn00000005").call({ id: "projects.create", input: { id: "pj_cw000001", name: "Garden" } });
+    const id = (r as { content: { held_write: string } }).content.held_write;
+    expect(await h.store.getProjectBySlug("garden")).toBeNull();
+    await h.confirm(id);
+    expect(await h.status(id)).toBe("confirmed");
+    expect(await h.replies()).toEqual([]);
+    expect(await h.store.getProjectBySlug("garden")).toMatchObject({ id: "pj_cw000001", name: "Garden", created_by: OWNER });
+    expect((await h.confirm(id)).lines[0]).toContain("was already confirmed");
+    expect(await h.replies()).toEqual([]);
+  });
+
+  it("a held call_write of a deny-listed capability, or with an input that is no object, is refused on confirm and runs nothing", async () => {
+    const h = await harness();
+    const denied = (await h.store.holdWrite({ key: "cw_x_1", command: "call write", args: ["settings.write", "{}"], actor: OWNER, mode: "ask_all" })).write;
+    const bad = (await h.store.holdWrite({ key: "cw_x_2", command: "call write", args: ["projects.create", "[1]"], actor: OWNER, mode: "ask_all" })).write;
+    await h.confirm(denied.id);
+    await h.confirm(bad.id);
+    expect([await h.status(denied.id), await h.status(bad.id)]).toEqual(["refused", "refused"]);
+    expect(await h.replies()).toEqual([
+      `\`call write settings.write {}\` (${denied.id}) was not applied: the chat may never run settings.write.`,
+      `\`call write projects.create [1]\` (${bad.id}) was not applied: its input is not a JSON object.`,
+    ]);
   });
 
   it("a chat computer_goal, confirmed by the owner, runs its goal once through computer.goal and stores its end", async () => {
