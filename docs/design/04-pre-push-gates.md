@@ -13,6 +13,8 @@
 
 **A `checks_failed` run names its failing tests first, and the grant takes the failing tests the fix step asks for** (decision changed 2026-11-29; current): moved to History, unchanged, for the size cap.
 
+**A waiting merge-check takes a freed test slot before any other run, and each attempt records its slot times (decision changed 2026-12-07, wi_19c0e4ba; replaces first-poll-wins, see History).** `takeTestSlot` (`src/impl/store/sql/test-slots.ts`) takes the taker's kind (`merge_check`, from the run's kind at the two `src/worker/runner.ts` call sites) and, inside its claim-lock transaction, refuses a new grant to a run that is not a merge-check while a live waiting row (`waiting:<run id>`) belongs to a merge-check run (`worker_runs.kind`). Strict: also with a slot free. A run that already holds a slot keeps it on renewal. No in-process state, so it holds across worker processes; the 5 s poll and the cap are unchanged. The attempt (`worker_run_attempts`) gets `slot_granted_at` (its first grant) and `slot_released_at` (its last release), both null when it took no slot and not backfilled; the Health runs rows (`windowRuns`) carry both.
+
 **With a test slot, the Stop hook timeout and the claude exec backstop leave room for the slot wait (decision changed 2026-11-29, phase 4 of local-28caa30d; see History).** Both add `TEST_SLOT_WAIT_CEILING_MS` (2 h, `src/worker/test-slot.ts`) per Stop check (`hookLimits`); a longer wait is still cut. Without a slot both stay; `runDeadline` still ends runs and checks.
 
 **A full test run in a pre-push, merge or Stop check runs under a host test slot, and its time limits start at the grant** (decision changed 2026-11-28; current): moved to History, unchanged, for the size cap.
