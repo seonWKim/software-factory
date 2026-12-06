@@ -97,7 +97,7 @@ describe("review cheap checks: empty diff and an already-merged branch", () => {
 });
 
 describe("review cheap checks: unchanged head", () => {
-  it("a review at the head of the last verdict makes no agent call, posts no review and keeps the item's state", async () => {
+  it("a review at the head of a passing verdict makes no agent call, posts no review and goes on to the merge", async () => {
     const f = await factory([pass()]);
     const it0 = await f.start();
     expect(it0).toMatchObject({ blocked_on: "human", blocked_reason: "merge_pending" });
@@ -105,20 +105,21 @@ describe("review cheap checks: unchanged head", () => {
     expect((await f.reviewComments())).toHaveLength(1);
     expect((await f.runs("review"))[0]!.outcome).toMatchObject({ status: "succeeded", data: { head_sha: "h1" } });
 
-    // Requeued unblocked: the unchanged head leaves that state as it is (no verdict replay).
+    // Requeued unblocked: the unchanged head takes the CI gate a passing review takes (design 05-ci-gate,
+    // 2026-12-06), so the item waits for the merge again instead of sitting in REVIEW with nothing queued.
     await f.reviewAgain("again-1");
     const after = await f.item();
-    const messages = (await f.store.listItemMessages(after.id)).length;
     expect(f.reviewSpecs()).toHaveLength(1);
     expect((await f.reviewComments())).toHaveLength(1);
-    expect(after).toMatchObject({ stage: "REVIEW", blocked_on: "none", blocked_reason: null });
+    expect(after).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending" });
     const again = (await f.runs("review")).find((r) => r.idempotency_key === "again-1")!;
     expect(again.outcome).toMatchObject({ status: "succeeded", data: { no_agent: "unchanged_head", head_sha: "h1" } });
     expect(again.acknowledged_at).not.toBeNull();
+    expect(await f.messages(`merge:${again.id}`)).toHaveLength(1);
     // A third run at the same head still matches the verdict review, not the no-agent one.
     await f.reviewAgain("again-2");
     expect(f.reviewSpecs()).toHaveLength(1);
-    expect((await f.store.listItemMessages(after.id)).length).toBe(messages);
+    expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "merge_pending" });
   });
 
   it("a new head gets a full review", async () => {
