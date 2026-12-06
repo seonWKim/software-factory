@@ -182,7 +182,7 @@ export async function confirmHeldWrite(c: Ctx, cmd: Pick<InboxCommand, "id" | "k
   const id = typeof cmd.args.held === "string" ? cmd.args.held : "";
   const held = await store.getHeldWrite(id);
   if (!held) return log.info("held write not applied: it is not stored", { held_write: id, by: cmd.actor });
-  const viaCapability = runsByCapability(held.command);
+  const viaCapability = await runsByCapability(held.command);
   const item = !viaCapability && held.args[0] ? await c.k.reader.getWorkItem(held.args[0] as Item["id"]) : null;
   const line = `\`${[held.command, ...held.args].join(" ")}\``;
   const say = async (body: string, marker: string) => {
