@@ -1,5 +1,9 @@
 ## History
 
+- **Who counts as a person for the Rule of Two** (changed 2026-12-06, wi_c5b99aee). Before: "of its state changes,
+  the decision being made included, the newest one by a person (`user` actor: `/approve`, `/retry`, `/resolve`, ...)
+  or by auto mode (`system:auto`) is a person's (`personApproved`)"; every CLI command row stored `write_origin`
+  `human_command`, so an agent session's `/approve` through the owner's CLI cleared a Rule of Two hold as the owner's.
 - **Where outbound runs** (changed 2026-12-05, owner goal "runs on the bus"). Before: the controller role built
   outbound's bus, `Outbound`, its aggregator consumer and its ticks (`consume`, `outbound-flush`, relay), so outbound
   stopped and started with the decisions.
