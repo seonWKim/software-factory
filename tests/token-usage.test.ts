@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -23,6 +22,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config as baseConfig, issueRef, prompts, silent, settingsWith, triageSpec } from "./helpers/fakes/config.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Issue #136: every agent call's usage (input, output, cache read, cache write, cost, model) is recorded on
 // the run's outcome, failed runs included, and counted in token_cost, the budget and the dashboard's spend.
@@ -338,7 +338,7 @@ describe("worker: a run with several agent calls stores the sum", () => {
   it("implement + conflict step: usage is summed, cost summed, model from the last call", async () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-usage-")));
+    const root = tempDir("sf-usage-", { real: true });
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");

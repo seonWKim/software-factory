@@ -172,7 +172,7 @@ export interface CoordinatorPorts {
 }
 
 /** A ScheduleAction bound to the store's claim pass: what the schedule unit calls with each tick's time. */
-export interface ScheduledAction {
+interface ScheduledAction {
   /**
    * Claims the occurrences due at `now` and runs the action once per fired one; returns the fired runs. `tick_ms`,
    * the controller's tick period, is how late a `skip` schedule's claim may be before it is skipped.

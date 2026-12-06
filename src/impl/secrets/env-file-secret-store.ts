@@ -100,7 +100,7 @@ export function parseEnvFile(text: string, names: Iterable<SecretName>): Map<Sec
 }
 
 /** Every non-empty `KEY=value` line, comments and blanks skipped, surrounding quotes removed. */
-export function parseEnvLines(text: string): Map<string, string> {
+function parseEnvLines(text: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();

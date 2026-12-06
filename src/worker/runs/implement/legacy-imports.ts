@@ -4,7 +4,7 @@
 export { AGENT_STOP_CHECKS_DEFAULT, withoutUiCheck } from "../../../shared/ui-check.js";
 export { settingValues } from "../../../shared/settings-values.js";
 export type { ModelClass } from "../../../shared/model-choice.js";
-export { type DiffStat, type FloorHit, diffStat, overSizeLimit, requiredTier, sizeDetail } from "../../../shared/diff-gate.js";
+export { type DiffStat, type FloorHit, overSizeLimit, requiredTier, sizeDetail } from "../../../shared/diff-gate.js";
 export { NumstatError, diffGates, scopeGate } from "../../../shared/pre-push.js";
 export { PrePushSelection } from "../../../core/checks.js"; export { BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type DoneCheckResult, TOOLCHAIN_MISSING, checkCommands, checkedLinesText, doneCheckRound, failingTestFiles, manualLines, toolchainMissing, withTestFiles } from "../../../shared/checks.js"; export { checkedLines, commandText } from "../../../shared/checks.js";
 export { type CheckResult } from "../../../shared/checks.js";

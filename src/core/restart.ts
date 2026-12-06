@@ -12,7 +12,7 @@ import type { FactoryStore } from "../interfaces/factory-store.js"; import { res
 export const RESTART_COMMAND = "restart";
 
 /** What `factory restart <id>` needs: the store, the CLI identity, the configured command and a new request key. */
-export interface RestartRequestDeps {
+interface RestartRequestDeps {
   store: Pick<FactoryStore, "getWorkItem" | "recordAppCommandRequest">;
   user: UserId;
   command: readonly string[] | undefined;

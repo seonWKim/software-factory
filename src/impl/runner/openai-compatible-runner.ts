@@ -36,7 +36,7 @@ export const INVALID_OUTPUT = "invalid_output";
 /** Prefix of `error` on a run that went past MAX_TOOL_ROUNDS (the worker records it as agent_failed). */
 export const AGENT_FAILED = "agent_failed";
 
-export interface OpenAICompatibleRunnerOptions {
+interface OpenAICompatibleRunnerOptions {
   sandbox: Sandbox;
   secrets: SecretStore;
   /** The checked `openai_compatible` block; undefined when config has none (a run then fails, naming it). */
@@ -52,7 +52,7 @@ function redact(text: string, key: string): string {
 }
 
 /** The tool list of the request: exactly `tools`, by name, in order. */
-export function requestTools(tools: readonly ToolSpec[]): unknown[] {
+function requestTools(tools: readonly ToolSpec[]): unknown[] {
   return tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
 }
 

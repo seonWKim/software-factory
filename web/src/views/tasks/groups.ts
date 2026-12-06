@@ -19,11 +19,11 @@ export function nest(tasks: readonly TaskRow[]): { row: TaskRow; sub: boolean }[
 }
 
 /** The tasks among a day's rows: the server also places calendar events there, which the Calendar page shows. */
-export const tasksOf = (rows: readonly DayRow[]): TaskRow[] => rows.filter((x): x is TaskRow => !isEventRow(x));
+const tasksOf = (rows: readonly DayRow[]): TaskRow[] => rows.filter((x): x is TaskRow => !isEventRow(x));
 
 export type Nested = { row: TaskRow; sub: boolean };
 /** One group of the list: its heading and its rows, each sub-task right after its parent. */
-export interface TaskGroup { key: string; title: string; /** The ISO date the heading names (a day or Today); null for Overdue, No date and Done. */ date: string | null; overdue: boolean; rows: Nested[] }
+interface TaskGroup { key: string; title: string; /** The ISO date the heading names (a day or Today); null for Overdue, No date and Done. */ date: string | null; overdue: boolean; rows: Nested[] }
 
 /** Tasks per page of the list (design 02-tasks, one list). */
 export const PAGE_SIZE = 20;

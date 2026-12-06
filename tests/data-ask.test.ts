@@ -2,8 +2,6 @@
 // a fake LLMProvider that records its request and answers with a query, and the read-only query on a SQLite file
 // store. Everything goes through respond(), without a socket.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LogFields, Logger } from "../src/core/log.js";
@@ -23,6 +21,7 @@ import { type ApiDeps, respond } from "../src/ui/server.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const HOST = "127.0.0.1:4310";
 const ORIGIN = `http://${HOST}`;
@@ -70,7 +69,7 @@ afterEach(async () => {
 
 async function page(o: { model?: string | Error | Partial<LLMResponse> | null; as?: UserId; store?: (s: FactoryStore) => FactoryStore } = {}) {
   const clock = new FakeClock(NOW);
-  const driver = new SqliteDriver(join(mkdtempSync(join(tmpdir(), "sf-data-ask-")), "factory.db"));
+  const driver = new SqliteDriver(join(tempDir("sf-data-ask-"), "factory.db"));
   const raw = new SqlFactoryStore(driver, clock);
   await raw.migrate();
   open.push(raw);

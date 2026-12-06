@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -14,6 +13,7 @@ import { LocalSource } from "../src/impl/source/local-source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { BACKENDS, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The local merge on a shared store (design 05-sources, Local items; enterprise): two controllers, standing in for
 // two replicas, apply `factory merge` to the same local change at once, then its green merge check. The base branch moves by one conditional
@@ -30,7 +30,7 @@ const commit = (dir: string, file: string, msg: string) => {
 
 describe.each(BACKENDS)("local merge on a shared store: $name", ({ make }) => {
   it("two controllers merging the same local change at once give one merge into main and one merged item", { timeout: 60_000 }, async () => {
-    const root = mkdtempSync(join(tmpdir(), "sf-store-local-merge-"));
+    const root = tempDir("sf-store-local-merge-");
     const repo = join(root, "repo");
     git(root, "init", "--quiet", "-b", "main", repo);
     commit(repo, "README.md", "init");

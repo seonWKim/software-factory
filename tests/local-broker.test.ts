@@ -1,13 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The local broker (design 05-sources, local startup): a run's branch becomes a local branch of the factory repo.
 // It pushes to no remote and calls no forge, and it is a full guard: lease, branch prefix, trusted git, egress scan.
@@ -26,7 +27,7 @@ const SECRET = "leaky-secret-value";
 const BRANCH = "factory/wi_local";
 
 async function setup() {
-  const root = mkdtempSync(join(tmpdir(), "sf-local-broker-"));
+  const root = tempDir("sf-local-broker-");
   // The factory repo has a remote, so the test can see that nothing reaches it.
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
@@ -38,9 +39,9 @@ async function setup() {
   git(root, "clone", "--quiet", repo, workdir);
   git(workdir, "checkout", "--quiet", "-b", BRANCH);
 
-  const { store } = await newStore(new FakeClock());
+  const { store, clock } = await newStore(new FakeClock());
   const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-  const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, w1, ["implement"]))!;
   const ctx = { run_id: run.id, work_item_id: item.id, lease_token: run.lease!.token };
   const broker = new LocalToolBroker({ store, scanner: new PatternEgressScanner(async () => [SECRET]), branchPrefix: "factory/", repoPath: repo });
   const remoteRefs = () => git(origin, "for-each-ref");

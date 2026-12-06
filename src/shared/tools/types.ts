@@ -2,7 +2,7 @@ import type { Sandbox, SandboxHandle } from "../sandbox.js";
 import type { GuardPolicy } from "./policy.js";
 
 /** What a tool may do. Read, Glob, Grep, Browse: read. Write, Edit: write. Bash: exec. */
-export type ToolCapability = "read" | "write" | "exec";
+type ToolCapability = "read" | "write" | "exec";
 
 /**
  * Every tool result. A refusal or a sandbox failure is `{ok:false, error}`; tools never throw.

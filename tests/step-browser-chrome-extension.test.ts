@@ -62,12 +62,6 @@ async function started(s: Setup, signal?: AbortSignal) {
 }
 
 describe("chrome_extension: discovery and selection", () => {
-  it("is a StepBrowser plugin whose descriptor sits in src/impl/step-browser/", async () => {
-    expect(REGISTRY.step_browser.interface).toBe("StepBrowser");
-    expect(Object.keys(REGISTRY.step_browser.plugins)).toContain("chrome_extension");
-    expect((await setup()).plugin).toBeInstanceOf(ChromeExtensionStepBrowser);
-  });
-
   it("plugins.step_browser = chrome_extension selects it; leaving the key out selects none", async () => {
     const plugins = REAL.plugins as Record<string, unknown>;
     const chosen = await loadConfig(root({ ...REAL, plugins: { ...plugins, step_browser: "chrome_extension" } }));

@@ -18,7 +18,7 @@ export interface Column<Row> {
 const isEmpty = (v: unknown) => v === null || v === undefined || v === false || v === "";
 
 /** A selectable table's selection: the selected row's key (null for none), what pressing a row does, and its button's name. */
-export interface RowSelect<Row> {
+interface RowSelect<Row> {
   key: string | null;
   onSelect(key: string): void;
   label(row: Row): string;

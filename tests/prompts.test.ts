@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECK_COMMANDS_PLACEHOLDER, FORGE_PLACEHOLDER, SPLIT_PLACEHOLDERS, UI_CHECK_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // These tests check the instruction text only. They cannot prove a model's reply starts with the section.
 
@@ -140,7 +140,7 @@ describe("owner defaults (issue #315)", () => {
     afterEach(() => vi.unstubAllEnvs());
     const REAL = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
     const root = (ownerDefaults?: string): string => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-defaults-"));
+      const dir = tempDir("sf-defaults-");
       mkdirSync(join(dir, "prompts"));
       for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
       if (ownerDefaults !== undefined) writeFileSync(join(dir, "prompts", "owner-defaults.md"), ownerDefaults);

@@ -21,7 +21,7 @@ import RUNS_REQUESTS from "./topics/runs-requests.topic.js";
 /** The consumer group of every worker: runs.requests is competing, one queue for all. */
 const CLAIM_GROUP = "worker";
 
-export interface BusClaimOptions {
+interface BusClaimOptions {
   db: SqlDriver;
   id: WorkerId;
   clock: { now(): Date };
@@ -31,7 +31,7 @@ export interface BusClaimOptions {
   offers?: Omit<WorkerCapabilities, "kinds">;
 }
 
-export interface ClaimRequest {
+interface ClaimRequest {
   /** The kinds this loop claims now (claimableKinds). */
   kinds: readonly RunKind[];
   lease_ms: number;

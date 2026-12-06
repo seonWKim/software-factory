@@ -1,6 +1,3 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ControllerDeps } from "../src/core/controller-deps.js";
 import { Kernel } from "../src/controller/units/kernel.js";
@@ -9,12 +6,13 @@ import scheduleUnit from "../src/controller/units/schedule/schedule.unit.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 /** A kernel over `forge` (and `store`, else none: no store call is made). Signals are discovered from an empty folder. */
 function kernel(forge: FakeForge | null, store: unknown = {}, sources: unknown[] = []) {
   const deps = { store, clock: { now: () => new Date() }, config, scanner: cleanScanner, log: silent, auth: {}, forge, sources } as unknown as ControllerDeps;
   const none = async () => { throw new Error("unused"); };
-  return new Kernel(deps, { record: none, announce: none, emit: none, actions: none, byKey: none }, { beforeMerge: none }, mkdtempSync(join(tmpdir(), "sf-kernel-")));
+  return new Kernel(deps, { record: none, announce: none, emit: none, actions: none, byKey: none }, { beforeMerge: none }, tempDir("sf-kernel-"));
 }
 
 /** A forge with the CI gate's rerun and log calls (design 05-ci-gate), recording each. */

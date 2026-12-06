@@ -3,7 +3,7 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 export { localItemOf } from "./coordination.js"; export { LOCAL_ID, dependsOnId } from "../shared/stores/coordination.js";
 import { ProjectRefused, projectRefusal, taskBody } from "./tasks.js";
 import { type Task } from "../shared/stores/tasks.js";
-import type { UserId, WorkItem } from "../shared/types.js"; import { answersYes, proposedDependency } from "../shared/dependency-proposal.js";
+import type { UserId, WorkItem } from "../shared/types.js";
 
 /**
  * Records `item`'s edge to `dep` (the local item a `--depends-on` id names, by its source id) as soon as the item is
@@ -46,12 +46,12 @@ export function createLocalItem(
   );
 }
 
-export type BuildTaskResult =
+type BuildTaskResult =
   | { ok: false; reason: string }
   /** `created`: false when the task already had its item (nothing written). */
   | { ok: true; task: Task; item: WorkItem; created: boolean };
 
-export const taskSourceId = (taskId: string) => `local-task-${taskId}`;
+const taskSourceId = (taskId: string) => `local-task-${taskId}`;
 
 /**
  * Builds task `id` as `user` in `project`, its stored description below the title in the item's problem (a later edit

@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ratchet, ratchetCounts } from "./lib.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // Shrink mode (design 04-pre-push-gates, pre-push checks): SF_RATCHET_SHRINK=1 lowers a known-violations list to what
 // the code really has, and only lowers it. Each test works on its own list in a temporary folder.
@@ -10,7 +10,7 @@ import { ratchet, ratchetCounts } from "./lib.js";
 const SHRINK = { SF_RATCHET_SHRINK: "1" };
 
 function list(value: unknown): { dir: string; read: () => unknown; text: () => string } {
-  const dir = mkdtempSync(join(tmpdir(), "ratchet-shrink-"));
+  const dir = tempDir("ratchet-shrink-");
   const file = join(dir, "rule.json");
   writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
   return { dir, read: () => JSON.parse(readFileSync(file, "utf8")), text: () => readFileSync(file, "utf8") };

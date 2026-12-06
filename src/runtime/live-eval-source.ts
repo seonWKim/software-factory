@@ -5,7 +5,7 @@
 // SkillEvalSource interface's `enabled`): a runtime component imports no legacy module.
 
 /** The settings a call reads the entry from: LiveSettings, refreshed before each read. */
-export interface IntegrationSettings {
+interface IntegrationSettings {
   refresh(): Promise<void>;
   values(): { integrations: Readonly<Record<string, string>> };
 }

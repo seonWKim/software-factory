@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { STATS_MIN_SAMPLE_DEFAULT, statsConfig } from "../src/config-values.js";
@@ -16,6 +15,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { HOTSPOT } from "../src/core/hotspots.js";
 import { FILING_KINDS } from "../src/core/stats.js";
 import { OTHER_PROJECT_KEY, PROJECT_KEY, human, issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const WEIGHTS = { none: 0, minor: 1, major: 3, critical: 10 };
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -593,7 +593,7 @@ describe("the stats store", () => {
 
 /** A throwaway repo root with its own config, prompts, state dir and an empty secret file. */
 function tempRoot(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-stats-"));
+  const dir = tempDir("sf-stats-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));

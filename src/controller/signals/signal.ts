@@ -6,7 +6,7 @@
 import type { ControllerReader } from "../units/kernel.js";
 
 /** The store reads a source may use: each one across items, oldest first, from `since` (null: every record). */
-export type SignalReader = Pick<ControllerReader, "listStateChangesSince" | "listVerdictsSince" | "listRunsFinishedSince">;
+type SignalReader = Pick<ControllerReader, "listStateChangesSince" | "listVerdictsSince" | "listRunsFinishedSince">;
 
 type WorkItemId = Awaited<ReturnType<SignalReader["listVerdictsSince"]>>[number]["work_item_id"];
 /** An ISO-8601 UTC time, as the store keeps it. */
@@ -49,7 +49,7 @@ export const STANDING_APPROVED = "standing_approved";
 const CODE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
 /** Why the source breaks its shape, or []. */
-export function signalProblems(s: Omit<SignalDescriptor, "kind">): string[] {
+function signalProblems(s: Omit<SignalDescriptor, "kind">): string[] {
   const out: string[] = [];
   if (!CODE.test(s.name)) out.push(`signal source "${s.name}" must be snake_case`);
   if (s.kinds.length === 0) out.push(`${s.name}: names no kind`);

@@ -2,7 +2,7 @@
 // restarts only outbound, with a backoff that doubles per crash in a row and is capped; a drain stops the controller at
 // once, lets the worker finish, then flushes outbound before the ack; the state reaches the status file.
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ import { ROLE_MESSAGE, type RoleStates } from "../src/shared/updater.js";
 import type { Tick } from "../src/shared/ticks/tick-generator.js";
 import { OUTBOUND_BACKOFF_MAX_MS, OUTBOUND_BACKOFF_MS, processChannel, runDevChild, runRoles, supervise } from "../src/supervisor.js";
 import { recordingLog, waitFor } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
@@ -194,7 +195,7 @@ describe("outbound loop: drain order in the dev child", () => {
 
 describe("outbound loop: the in-place run (none updater)", () => {
   it("runs the controller, the worker and outbound as three loops, and writes outbound's state as the status file's role field", async () => {
-    const statusFile = join(mkdtempSync(join(tmpdir(), "sf-inplace-roles-")), "supervisor.json");
+    const statusFile = join(tempDir("sf-inplace-roles-"), "supervisor.json");
     const clock = new FakeClock();
     const updater = new NoneUpdater({
       repoPath: tmpdir(), run: async () => ({ exit_code: 0, signal: null, stdout: "c9\n", stderr: "", timed_out: false }),
