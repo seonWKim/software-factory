@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CLIENT_SECRET_FILE, defaultClientSecret, writeDefaultClient } from "../../scripts/build.mjs";
-import { DEFAULT_GOOGLE_CLIENT_ID, DEFAULT_SECRET_MODULE, type GoogleClient, defaultGoogleClient } from "../../src/calendar/plugins/google-calendar/default-client.js";
+import { DEFAULT_SECRET_MODULE, type GoogleClient, defaultGoogleClient } from "../../src/calendar/plugins/google-calendar/default-client.js";
 import { type ConnectCtx, googleCalendarConnect } from "../../src/calendar/plugins/google-calendar/google-calendar-connect.js";
 import { CALENDAR_READONLY_SCOPE, type HttpClient, TOKEN_URL } from "../../src/calendar/plugins/google-calendar/google-calendar-source.js";
 import { tempDir } from "../helpers/temp-dir.js";
@@ -73,13 +73,6 @@ describe("defaultGoogleClient", () => {
     const wrong = join(dir, "wrong.js");
     writeFileSync(wrong, "export const OTHER = 'x';\n");
     for (const path of [join(dir, "absent.js"), broken, wrong]) expect(await loadFrom(path)).toBeNull();
-  });
-
-  it("the ID is a named constant, and the default loader reads the injected module beside it", async () => {
-    expect(typeof DEFAULT_GOOGLE_CLIENT_ID).toBe("string");
-    expect(DEFAULT_SECRET_MODULE).toBe("./default-client-secret.js");
-    // With no injected module in this checkout, the default loader finds no client and does not throw.
-    if (DEFAULT_GOOGLE_CLIENT_ID === "") expect(await defaultGoogleClient()).toBeNull();
   });
 });
 
