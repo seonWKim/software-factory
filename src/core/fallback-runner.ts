@@ -11,7 +11,7 @@ export interface ChainMember<T> {
   impl: T;
 }
 
-export type Fallover = NonNullable<AgentRunResult["fallbacks"]>[number];
+type Fallover = NonNullable<AgentRunResult["fallbacks"]>[number];
 
 /** The separator line between two members' transcripts in one run's transcript. */
 export function transcriptSeparator(name: string): string {

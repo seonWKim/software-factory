@@ -6,15 +6,15 @@ import { type Period, type TickHandler, type TickSource, tickAt } from "../share
 import { TimeBasedTicks } from "../shared/ticks/plugins/time-based/time-based-tick-generator.js";
 import type { HookDescriptor } from "../shared/hook.js";
 import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "../runtime/index.js";
-import { storeSql } from "../impl/store/sql/store-sql.js";
-import { TestSlots } from "./test-slot.js";
+import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
+import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../core/log.js";
-import { mergeMiss } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
-import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js";
+import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
+import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js"; import { CODE_VERSION_RESTART } from "../core/policy.js";
 import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
 import type { MergeIO } from "./mechanical.js";
 import type { ToolSpec } from "../shared/tools/types.js";
@@ -41,7 +41,7 @@ export class Worker {
   readonly live: LiveSettings;
 
   /** The check helpers the merge-check and screenshot runs use, injected so those runs import no legacy core module. */
-  readonly checkTools: MergeCheckTools = { checkCommands, commandText, failingTestFiles, installStep, withTestFiles, ranEntry, mergeMiss };
+  readonly checkTools: MergeCheckTools = { checkCommands, commandText, failingTestFiles, installStep, withTestFiles, ranEntry, selectedChecks };
 
   /** The settings of the run being executed, read once at its claim. Scratch for one run, like `meters`. */
   cfg: FactoryConfig;
@@ -65,6 +65,7 @@ export class Worker {
   private readonly ticks: TickSource;
   private rolesReady: Promise<RoleCatalog> | null;
   private hooksReady: Promise<readonly HookDescriptor[]> | null;
+  /** The bus claim over the store's database, built at the first tick; none for a store that is not SQL. */ private busClaim: BusClaim | undefined;
 
   /**
    * `plugins.engines`: the selected `engine` plugin; absent (a Worker a test builds): the journal over the store's
@@ -180,10 +181,9 @@ export class Worker {
     this.cfg = this.live.config();
     if (this.d.settings) this.runModels = this.live.models();
     // The live run kinds (`worker_kinds`, design 05-interactive-sessions) less agent kinds with no model credential (design §5 Restarts), coordination weights (design §5, 2026-11-03; absent: the defaults) and the factory's slot cap (design §5 2026-11-18), lone Workers too.
-    const run = await this.d.store.claimRun({
-      worker_id: this.d.id, kinds: await claimableKinds(this.d, this.live.values().worker_kinds), lease_ms: this.cfg.lease_ms, ...(this.cfg.coordination ? { coordination: this.cfg.coordination } : {}),
-      workers: { count: this.live.workers() },
-    });
+    const kinds = await claimableKinds(this.d, this.live.values().worker_kinds), workers = { count: this.live.workers() }, db = storeSqlOrNull(this.d.store); // first a run the run scheduler requested on runs.requests (claim.ts), then claimRun for a run no request names (design 10-event-bus, 2026-12-06): tests tick with no controller to publish, and a resumed run keeps its attempt so it is not requested again; phases 2 and 3 remove this fallback
+    const run = (db ? await (this.busClaim ??= new BusClaim({ db, id: this.d.id, clock: this.d.clock, getRun: (id) => this.d.store.getRun(id) })).claim({ kinds, lease_ms: this.cfg.lease_ms, workers: workers.count }) : null) ??
+      await this.d.store.claimRun({ worker_id: this.d.id, kinds, lease_ms: this.cfg.lease_ms, ...(this.cfg.coordination ? { coordination: this.cfg.coordination } : {}), workers });
     if (!run?.lease) return false;
     this.holding = run.kind;
     await this.d.awake.hold().catch((err: unknown) => this.awakeFailed("hold", err));
@@ -928,9 +928,6 @@ export const HOOK_REFUSED = "hook_refused";
 
 /** WorkerDeps.code_version when the process names none. */
 const DEV_CODE_VERSION = "dev";
-
-/** A run another code_version journaled, which this worker's code cannot resume: its retry starts over (issue #718). */
-const CODE_VERSION_RESTART = "code_version_restart";
 
 /** The engine's errors as run failures: a lost lease and a step timeout are infra; a passed deadline is not. */
 function stepFailure(err: unknown): unknown {

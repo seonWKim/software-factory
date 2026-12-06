@@ -89,7 +89,7 @@ function AskedPaths({ paths }: { paths: readonly string[] }) {
   );
 }
 
-export interface DecisionCardProps {
+interface DecisionCardProps {
   id: string;
   commands: readonly ItemCommand[];
   replies: readonly CommandReply[];

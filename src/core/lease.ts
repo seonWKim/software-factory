@@ -13,17 +13,17 @@ import type { SourceType } from "../shared/types.js";
  */
 
 /** One take or renew of a lease row, whatever table it lives in. `holder`: the current owner, null when none. */
-export type LeaseAnswer = { ok: true; token: number } | { ok: false; holder: string | null; expires_at: string | null };
+type LeaseAnswer = { ok: true; token: number } | { ok: false; holder: string | null; expires_at: string | null };
 
 /** The store calls behind one lease. */
-export interface LeaseOps {
+interface LeaseOps {
   acquire(owner: string, lease_ms: number): Promise<LeaseAnswer>;
   renew(token: number, lease_ms: number): Promise<LeaseAnswer>;
   release(token: number): Promise<void>;
 }
 
 /** What one renew means for the holder. */
-export type Renewal = { ok: true } | { ok: false; fields: LogFields };
+type Renewal = { ok: true } | { ok: false; fields: LogFields };
 
 type Row = ListenerLease | SyncLease;
 type Result = { ok: true; lease: Row } | { ok: false; holder: Row | null };
@@ -119,7 +119,7 @@ export class StoreLease {
 }
 
 /** What a tick-driven holder knows: off (no lease needed), this replica holds `fence`, or another replica does. */
-export type SyncState = { kind: "held"; fence: SyncFence } | { kind: "other"; holder: string | null };
+type SyncState = { kind: "held"; fence: SyncFence } | { kind: "other"; holder: string | null };
 
 /**
  * A lease held from a periodic loop instead of a background renewer (the sync lease): each `tick` makes at most
@@ -205,5 +205,48 @@ export class TickLease {
       this.log.info("sync waiting: another replica holds the lease", { sync: this.label, holder: next.holder });
     }
     return next;
+  }
+}
+
+/**
+ * The fence rules of the synced type's writes (design 05-coordination), over the sync lease: one copy, shared by
+ * the controller's sync unit and the outbound role. Only the lease's holder writes the synced type, each write
+ * fenced with the held token; with no sync lease, nothing is fenced.
+ */
+export class SyncFences {
+  constructor(
+    private readonly lease: TickLease | null,
+    private readonly store: Pick<FactoryStore, "getSyncLease">,
+    private readonly synced: SourceType,
+  ) {}
+
+  /** The sync state as of the last sync step; null with no sync lease (or before the first step). */
+  get state(): SyncState | null {
+    return this.lease?.current ?? null;
+  }
+
+  /** True while another replica holds the sync lease: this one makes none of the sync's forge calls. */
+  syncedElsewhere(): boolean {
+    return this.state?.kind === "other";
+  }
+
+  /** Whether this replica may write source type `type`: any type but the synced one, which only the holder writes. */
+  canSend(type: string): boolean {
+    return type !== this.synced || !this.syncedElsewhere();
+  }
+
+  /** The fence of a write for source type `type`: the held sync lease for the synced type, else none. */
+  fenceFor(type: SourceType): SyncFence | null {
+    const st = this.state;
+    return type === this.synced && st?.kind === "held" ? st.fence : null;
+  }
+
+  /**
+   * A write fenced with `fence` was refused. When the lease's token moved on, another replica took it: the lease is
+   * dropped now rather than at the next heartbeat. A refusal under the current token (the delivery moved elsewhere)
+   * keeps it.
+   */
+  async fenceRefused(fence: SyncFence): Promise<void> {
+    if ((await this.store.getSyncLease(fence.name))?.token !== fence.token) this.lease?.lost();
   }
 }

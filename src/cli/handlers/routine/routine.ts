@@ -104,7 +104,7 @@ export function scheduleEquivalent(args: readonly string[]): string {
 }
 
 /** What the command runs with: the store, the CLI identity, its owner check (ownerRefusal, approve_spec) and the Clock's now. */
-export interface RoutineCommandDeps {
+interface RoutineCommandDeps {
   store: Pick<FactoryStore, "addRoutine" | "getRoutine" | "listRoutines" | "updateRoutine" | "editRoutine" | "deleteRoutine" | "getOwner">;
   user: CliIdentity["user"];
   refusal: () => Promise<string | null>;

@@ -16,7 +16,7 @@ export const issueNumber = (it: ItemRow): number | null => {
 };
 
 /** A Finished row (merged, closed or rejected): hidden unless asked for. */
-export const isFinished = (it: ItemRow): boolean => groupOf(it.item_phase) === "finished";
+const isFinished = (it: ItemRow): boolean => groupOf(it.item_phase) === "finished";
 
 /** True when the title or the source id holds the search text (a leading # is optional). */
 function inSearch(it: ItemRow, q: string): boolean {

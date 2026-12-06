@@ -3,8 +3,8 @@
 // keyword makes the schema invalid: checkSchema throws naming it, before any value is compared, so a schema
 // never silently means less than it says.
 
-export const SCHEMA_KEYWORDS = ["type", "properties", "required", "additionalProperties", "items", "enum"] as const;
-export const SCHEMA_ANNOTATIONS = ["title", "description"] as const;
+const SCHEMA_KEYWORDS = ["type", "properties", "required", "additionalProperties", "items", "enum"] as const;
+const SCHEMA_ANNOTATIONS = ["title", "description"] as const;
 export const SCHEMA_TYPES = ["string", "number", "integer", "boolean", "object", "array", "null"] as const;
 
 export type JsonSchema = {
@@ -18,13 +18,13 @@ export type JsonSchema = {
   description?: string;
 };
 
-export interface SchemaMismatch {
+interface SchemaMismatch {
   /** Where the value failed: "$" is the root, then ".key" and "[index]". */
   path: string;
   message: string;
 }
 
-export type SchemaResult = { ok: true } | { ok: false; mismatches: SchemaMismatch[] };
+type SchemaResult = { ok: true } | { ok: false; mismatches: SchemaMismatch[] };
 
 /** The schema itself is not one this checker supports. */
 export class SchemaError extends Error {

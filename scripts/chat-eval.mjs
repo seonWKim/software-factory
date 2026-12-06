@@ -1,7 +1,8 @@
 // `npm run eval:chat`: starts scripts/chat-eval.ts (design 04-chat-agent) straight from the TypeScript sources, so the
 // run needs no build. A module hook maps each relative `.js` import whose file is not there to its `.ts` source and
-// compiles that source with the installed TypeScript (types removed, nothing checked). The exit code is the run's: 1
-// below the pass bar of 8, 0 at it or more.
+// compiles that source with the installed TypeScript (types removed, nothing checked). The command line's flags
+// (`--replays`, `--json`, `--compare`, `--margin`) go to main. The exit code is the run's: 1 on a bad flag, below the
+// pass bar of 8 or on a compare drop beyond the margin, else 0.
 
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -30,4 +31,4 @@ registerHooks({
 });
 
 const { main } = await import(new URL("./chat-eval.ts", import.meta.url).href);
-process.exitCode = await main();
+process.exitCode = await main(undefined, undefined, process.argv.slice(2));

@@ -24,6 +24,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
@@ -90,7 +91,7 @@ async function setup(opts: { forge?: Forge } = {}) {
   };
   /** The queued merge-check run, completed with `data`, and applied. */
   const checkResult = async (data: Record<string, unknown>) => {
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["merge-check"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["merge-check"]))!;
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data });
     await (await controller.unit("run-results")).apply((await store.listRuns(run.work_item_id)).find((r) => r.id === run.id)!);
     return run;
@@ -103,7 +104,7 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 
 /** The reconcile item's resolve run, claimed and completed with `outcome`, and applied. */
 async function resolveResult(f: Setup, id: WorkItemId, outcome: Parameters<FactoryStore["completeRun"]>[2]) {
-  const run = (await f.store.claimRun({ worker_id: w1, kinds: ["resolve"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(f.store, f.clock, w1, ["resolve"]))!;
   expect(run.work_item_id).toBe(id);
   await f.store.completeRun(run.id, run.lease!.token, outcome);
   await (await f.controller.unit("run-results")).apply((await f.store.listRuns(id)).find((r) => r.id === run.id)!);

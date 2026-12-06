@@ -170,7 +170,7 @@ async function readStatus(stateDir: string): Promise<SupervisorStatus | null> {
  * The live factory processes this machine's state folder names: the supervisor, its children (claiming and
  * draining) from supervisor.json unless it says stopped, and any version copy's pid file.
  */
-export async function livePids(stateDir: string, alive: (pid: number) => boolean): Promise<number[]> {
+async function livePids(stateDir: string, alive: (pid: number) => boolean): Promise<number[]> {
   const pids = new Set<number>();
   const s = await readStatus(stateDir);
   if (s && s.state !== "stopped") for (const p of [s.supervisor_pid, s.child_pid, ...(s.draining_pids ?? [])]) if (typeof p === "number") pids.add(p);
@@ -395,7 +395,7 @@ async function removeExcept(dir: string, keep: readonly string[]): Promise<void>
 }
 
 /** Drops each line that sets one of `names`; every other line stays as written. Atomic, mode 600. */
-export async function removeSecretEntries(file: string, names: readonly string[]): Promise<void> {
+async function removeSecretEntries(file: string, names: readonly string[]): Promise<void> {
   const drop = new Set(names);
   const lines = (await readFile(file, "utf8")).split("\n").filter((l) => !drop.has(keysOf(l)[0] ?? ""));
   const tmp = `${file}.tmp-${process.pid}`;

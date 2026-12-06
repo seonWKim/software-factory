@@ -105,17 +105,41 @@ async function alreadyDone(c: Ctx, it: WorkItem, run: Run, text: string, tokens:
 export class RunResultsUnit {
   constructor(private readonly c: Ctx) {}
 
+  /**
+   * The sweep, each poll interval: the runs whose end sent no runs.results message (or whose message failed), applied
+   * one by one through `applyRun`, as a message applies them.
+   */
   async runsStep(): Promise<void> {
-    for (const run of await this.c.k.reader.listUnacknowledgedRuns(20)) {
-      await this.c.k.guard(`run:${run.kind}`, () => this.apply(run));
-    }
-    // A store read only in auto mode: the items the runs just moved to merge_pending merge in the same tick.
+    for (const run of await this.c.k.reader.listUnacknowledgedRuns(20)) await this.applyRun(run.id);
+    await this.autoMerge();
+  }
+
+  /** A run's end arrived on runs.results (RunCompleted or RunFailed): that one run applied at once. */
+  async runFinished(run_id: Run["id"]): Promise<void> {
+    await this.applyRun(run_id);
+    await this.autoMerge();
+  }
+
+  /**
+   * One run applied by id: read again, so an unknown run or one already acknowledged (a second message, the sweep
+   * after a message, another replica) changes nothing.
+   */
+  async applyRun(run_id: Run["id"]): Promise<void> {
+    const run = await this.c.k.reader.getRun(run_id);
+    if (!run || run.acknowledged_at) return;
+    await this.c.k.guard(`run:${run.kind}`, () => this.apply(run));
+  }
+
+  /** A store read only in auto mode: the items the runs just moved to merge_pending merge in the same step. */
+  private async autoMerge(): Promise<void> {
     await this.c.k.guard("auto merge", () => this.c.unit("local-merge").autoMergeStep());
   }
 
   async apply(run: Run): Promise<void> {
     // A merge-check run changes no item stage: the merge queue decides on its entry and acks it (RFC 0015 M8); a restart run's result is posted and acked (local-merge unit); a judge run's applies to its goal split (phases unit).
     // Screenshot runs and screenshot reviews post and ack, changing no item state; a passing review on a UI change queues a screenshot run first (design 04-screenshots).
+    // A merge-check run with `full_suite` is the batched full suite on main (design 03-risk): the local-merge unit applies and acks it.
+    if (run.kind === "merge-check" && run.input?.merge_check?.full_suite) return this.c.unit("local-merge").fullSuiteChecked(run);
     if (run.kind === "merge-check" || run.kind === "restart" || run.kind === "judge") return run.kind === "restart" ? this.c.unit("local-merge").restarted(run) : run.kind === "judge" ? this.c.unit("phases").judgeResult(run) : this.c.unit("merge-queue").checked(run);
     if (isScreenshotStep(run)) return screenshotStep(this.c, run, runTokenCount(run)); else await this.c.k.guard("screenshots", () => queueScreenshots(this.c, run));
     // A succeeded improve run's groups are filed before its ack (design §7); a fault is logged and the run acked.
@@ -474,6 +498,7 @@ export default controllerUnit({
   name: "run-results",
   create: (c: Ctx) => new RunResultsUnit(c),
   steps: [
-    { name: "runs", every: "tick", order: 90, run: (u) => u.runsStep() },
+    // A run's end applies on its runs.results message (the run-results handler); the sweep catches the rest.
+    { name: "runs", every: "poll", order: 89, run: (u) => u.runsStep() },
   ],
 });

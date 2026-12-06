@@ -19,7 +19,7 @@ import { Link } from "../nav.js";
 // Copy ID in the "⋯" menu is the way to it.
 
 /** compact (Work, Runners) or comfortable (Tasks): they differ in spacing only. */
-export type RowVariant = "compact" | "comfortable";
+type RowVariant = "compact" | "comfortable";
 
 /** Each variant's spacing classes, per layout; nothing else differs between the variants. */
 export const ROW_SPACE: Readonly<Record<"list" | "tree", Readonly<Record<RowVariant, string>>>> = {
@@ -36,7 +36,7 @@ export const copyIdItem = (id: string): MenuItem => ({
   },
 });
 
-export interface ItemRowSlots {
+interface ItemRowSlots {
   /** The StatusBadge (or what stands for it, such as a task's overdue badge). */
   badge?: ReactNode;
   /** The title's text; it links to `href`, or is plain text with none (an unbuilt task). */
@@ -133,7 +133,7 @@ interface TableProps extends ItemRowSlots {
   columns: readonly Slot[];
 }
 
-export type ItemRowProps = (ListProps | TreeProps | TableProps) & DataAttrs;
+type ItemRowProps = (ListProps | TreeProps | TableProps) & DataAttrs;
 
 /**
  * One row of a list of work items. `list` (default) is an `li` of a bordered list; `tree` the content of a Work tree

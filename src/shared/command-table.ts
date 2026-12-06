@@ -16,7 +16,7 @@ export type CommandWho = "anyone" | "submit_work" | "approve_spec" | "approve_me
  * handler (src/cli/handlers/run-next), schedules, (`plugins`) the plugins handler (src/cli/handlers/plugins), or
  * (`sentence`) the plain-words reader, which `factory` runs for any first word no handler claims (src/main.ts).
  */
-export type CommandGroup = "task" | "item" | "settings" | "queue" | "sentence" | "schedule" | "plugins";
+type CommandGroup = "task" | "item" | "settings" | "queue" | "sentence" | "schedule" | "plugins";
 
 /** The sentence form's name: `factory "<words>"`, a command in the owner's own words (design 04-gate-commands). */
 export const SENTENCE_FORM = '"<words>"';
@@ -29,7 +29,7 @@ export const SENTENCE_FORM = '"<words>"';
  * (`no_chat`) no chat form at all: a command of the CLI and the dashboard only, with `chat` empty, which the chat
  * parser never reads and the chat lists leave out (`run-next`, design 05-coordination).
  */
-export type ChatArgs = "none" | "id" | "text" | "any" | "request" | "comment" | "no_chat";
+type ChatArgs = "none" | "id" | "text" | "any" | "request" | "comment" | "no_chat";
 
 export interface TableCommand {
   /** The words after `factory`, e.g. `task show`. */

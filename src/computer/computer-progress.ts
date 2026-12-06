@@ -13,9 +13,9 @@ import type { ComputerGoalStepRow, ComputerRunStore } from "../interfaces/factor
  * result. cancelled: the held write was cancelled or refused, so nothing ran.
  */
 export const PROGRESS_STATUSES = ["waiting", "running", "done", "failed", "cancelled"] as const;
-export type ProgressStatus = (typeof PROGRESS_STATUSES)[number];
+type ProgressStatus = (typeof PROGRESS_STATUSES)[number];
 
-export interface GoalProgress {
+interface GoalProgress {
   status: ProgressStatus;
   /** Each step that ran, by step number: when, the action in plain words, and whether a screenshot was saved with it. */
   steps: { step: number; at: string; words: string; screenshot: boolean }[];
@@ -26,8 +26,8 @@ export interface GoalProgress {
 }
 
 export const NOT_RUN = "It was cancelled or refused, so nothing ran.";
-export const REACHED = "The goal was reached.";
-export const NO_RESULT = "The run ended without a result; the factory may have restarted during it.";
+const REACHED = "The goal was reached.";
+const NO_RESULT = "The run ended without a result; the factory may have restarted during it.";
 
 /** The goal run of held write `held_id` (computer.goal's run id). */
 export const goalRunId = (held_id: string): string => `cg_${held_id}`;

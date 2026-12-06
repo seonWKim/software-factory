@@ -20,6 +20,7 @@ import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { MIGRATIONS_TABLE } from "../src/state/index.js";
 import { Worker } from "../src/worker/index.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -59,7 +60,7 @@ describe("lease expiry", () => {
   it("writes one lease_expiry row per run it moved, with the reason and the run's transcript", async () => {
     const { store, clock } = await newStore();
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+    const run = (await claimNext(store, clock, w1, ["triage"], { lease_ms: LEASE }))!;
     clock.advance(LEASE + 1);
     expect(await store.expireLeases(3)).toEqual([run.id]);
     const [row] = await store.listActivity({ kind: "lease_expiry" });

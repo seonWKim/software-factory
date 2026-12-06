@@ -23,12 +23,12 @@ import { type DueDay, type Recurrence, type TaskEdit, type TaskFields, type Task
 
 /** `unread`: the title words that look like quick-add words but were not read (an `every …` that is no repeat), in order. */
 export type QuickAddResult = { ok: true; task: TaskFields; unread: string[] } | { ok: false; reason: string };
-export type QuickEditResult = { ok: true; edit: TaskEdit } | { ok: false; reason: string };
+type QuickEditResult = { ok: true; edit: TaskEdit } | { ok: false; reason: string };
 
 const RECURRENCES: readonly Recurrence[] = ["day", "week", "month"];
 
 /** A real calendar date, `YYYY-MM-DD`. */
-export function validDate(s: string): boolean {
+function validDate(s: string): boolean {
   const [y, m, d] = s.split("-").map(Number) as [number, number, number];
   const t = new Date(Date.UTC(y, m - 1, d));
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;

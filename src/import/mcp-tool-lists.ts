@@ -17,10 +17,10 @@ import { PackEntriesStore, type PackEntryRef, type StoredEntry } from "../packs/
 import { type PackRefusal, approvedEntry, packMcpServer } from "../packs/pack-grants.js";
 import type { SqlDriver } from "../state/index.js";
 
-export type McpToolListStatus = "requested" | "running" | "listed" | "not_stdio" | "did_not_start" | "not_approved";
+type McpToolListStatus = "requested" | "running" | "listed" | "not_stdio" | "did_not_start" | "not_approved";
 
 /** One stored listing: the description it lists and its result (tool names only when `listed`). */
-export interface McpToolList extends PackEntryRef {
+interface McpToolList extends PackEntryRef {
   readonly status: McpToolListStatus;
   readonly tools: readonly string[];
 }

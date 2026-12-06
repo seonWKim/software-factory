@@ -28,7 +28,7 @@ interface Answer {
 }
 
 /** What the confirm path needs from the legacy core, bound by the commands unit to the presser's command row. */
-export interface ConfirmDeps {
+interface ConfirmDeps {
   /** The proposed command as the event its typed line is, from the presser, on `source`; null when it maps to none. */
   event: (row: Proposal, source: Item["source"]) => { kind: string } | null;
   /** The refusal reply's text: `command` was not applied, and why. */
@@ -36,7 +36,7 @@ export interface ConfirmDeps {
 }
 
 /** What the dashboard's requests need beside a confirm's: the request's user as an identity, and the item's command list. */
-export interface AppProposalDeps extends ConfirmDeps {
+interface AppProposalDeps extends ConfirmDeps {
   /** The request's user, `local` with its edge passport, as a typed command from it is checked. */
   who: PlainMessage["author"];
   /** The commands that apply to the item now, for an answer with no command in it. */

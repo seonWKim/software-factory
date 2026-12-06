@@ -20,7 +20,7 @@ import { MergeButton } from "./merge-button.js";
 import { SettingsRow } from "./settings-row.js";
 import { withNodes } from "./standing.js";
 import { Disclosure } from "../components/ui/disclosure.js";
-import { Card, CardSection } from "../components/ui/card.js";
+import { CardSection } from "../components/ui/card.js";
 import { useUrlParam } from "../lib/url-param.js";
 
 /** `settings?tab=advanced&use=<kind>:<name>` (the Plugins page's Models menu): opens that plugin kind's confirm with the name picked. */
@@ -62,7 +62,7 @@ const SETTING_KEY = /\b[a-z]+(?:_[a-z]+)+\b/g;
  * A refusal in plain words for the page (design 09-dashboard-settings): the CLI's `refused:` prefix dropped and each
  * setting key swapped for its catalog label, or for the key with spaces when the catalog has none. The CLI text is unchanged.
  */
-export function plainSettingsRefusal(text: string): string {
+function plainSettingsRefusal(text: string): string {
   return text.replace(/^refused:\s*/, "").replace(SETTING_KEY, (key) => {
     const label = keyLabel(key);
     return label === key ? key.replace(/_/g, " ") : label;
@@ -170,9 +170,9 @@ function parse(text: string | null): Json | undefined {
 
 /** One argument as typed: bare when it has no space or quote, else a JSON string. */
 const ARG = /^[^\s"\\]+$/;
-export const joinArgs = (argv: readonly Json[]): string => argv.map((a) => (typeof a === "string" && ARG.test(a) ? a : JSON.stringify(a))).join(" ");
+const joinArgs = (argv: readonly Json[]): string => argv.map((a) => (typeof a === "string" && ARG.test(a) ? a : JSON.stringify(a))).join(" ");
 /** The inverse of joinArgs: words split at spaces, a "quoted" word read as a JSON string. */
-export function splitArgs(text: string): string[] {
+function splitArgs(text: string): string[] {
   return [...text.matchAll(/"(?:[^"\\]|\\.)*"|\S+/g)].map(([w]) => (w.startsWith('"') && w.endsWith('"') && w.length > 1 ? (JSON.parse(w) as string) : w));
 }
 
@@ -474,25 +474,28 @@ export function FileKeysSection({ view }: { view: SettingsView }) {
     const name = wanted?.startsWith(`${p.kind}:`) ? wanted.slice(p.kind.length + 1) : undefined;
     return name !== undefined && p.names.includes(name) && pluginSpec(p, plugins).kind === "choice" ? name : undefined;
   };
+  // Two sub-sections of "Where settings live" (design 09-dashboard-settings, 2026-12-05); `data-file-keys` finds them.
   return (
-    <Card title={t("settings.file.title")} count={fk.editable.length}>
-      <p className={SETTINGS_INTRO}>{t("settings.file.intro")}</p>
-      <Table label={t("settings.file.title")} head={head()}>
-        {fk.editable.flatMap(({ key }) => {
-          if (key === "plugins") {
-            return fk.plugins.map((p) => (
-              <FileKey key={`plugins.${p.kind}`} {...common} name="plugins" member={p.kind} label={keyLabel(`plugin.${p.kind}`)} help={t("settings.file.pluginHelp")} spec={pluginSpec(p, plugins)} value={plugins} danger={p.guard} guard={p.guard} preset={presetFor(p)} />
-            ));
-          }
-          const spec = specOf(key);
-          if (!spec) return [];
-          return [<FileKey key={key} {...common} name={key} label={keyLabel(key)} help={keyHelp(key, "")} spec={spec} value={file(key)} danger={DANGER_KEYS.has(key)} />];
-        })}
-      </Table>
-      <CardSection title={t("settings.file.readOnlyTitle")}>
+    <div data-file-keys className="mt-6 first:mt-0">
+      <CardSection title={t("settings.file.title")} count={fk.editable.length}>
+        <p className={SETTINGS_INTRO}>{t("settings.file.intro")}</p>
+        <Table label={t("settings.file.title")} head={head()}>
+          {fk.editable.flatMap(({ key }) => {
+            if (key === "plugins") {
+              return fk.plugins.map((p) => (
+                <FileKey key={`plugins.${p.kind}`} {...common} name="plugins" member={p.kind} label={keyLabel(`plugin.${p.kind}`)} help={t("settings.file.pluginHelp")} spec={pluginSpec(p, plugins)} value={plugins} danger={p.guard} guard={p.guard} preset={presetFor(p)} />
+              ));
+            }
+            const spec = specOf(key);
+            if (!spec) return [];
+            return [<FileKey key={key} {...common} name={key} label={keyLabel(key)} help={keyHelp(key, "")} spec={spec} value={file(key)} danger={DANGER_KEYS.has(key)} />];
+          })}
+        </Table>
+      </CardSection>
+      <CardSection title={t("settings.file.readOnlyTitle")} count={fk.read_only.length}>
         <ReadOnlyKeys keys={fk.read_only} />
       </CardSection>
-    </Card>
+    </div>
   );
 }
 

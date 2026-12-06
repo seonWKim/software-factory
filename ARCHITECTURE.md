@@ -203,7 +203,7 @@ graph TB
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
 <!-- generated:units -->
-34 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+35 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
@@ -220,7 +220,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `coordinator` | none | none | `coordinator` (tick) |
 | `improve` | none | none | `improve` (tick) |
 | `intake` | `item_requested` | none | none |
-| `local-merge` | none | none | `red main fixed` (poll) |
+| `local-merge` | none | none | `full suite` (poll), `red main fixed` (poll) |
 | `merge-check` | none | none | `merge check` (poll) |
 | `merge-queue` | none | `MergeCheckTimedOut` | `merge queue` (tick) |
 | `mirror` | none | none | `cli mirror` (tick) |
@@ -232,7 +232,8 @@ The controller units, the plugins and the topics below are generated from the di
 | `reaper` | none | none | `reaper` (tick) |
 | `retention` | none | none | none |
 | `routines` | none | none | none |
-| `run-results` | none | none | `runs` (tick) |
+| `run-results` | none | none | `runs` (poll) |
+| `run-scheduler` | none | none | `run scheduler` (tick) |
 | `schedule` | none | none | `schedules` (tick) |
 | `signals` | none | none | `signal ledger` (poll) |
 | `standing` | `standing_requested` | none | none |
@@ -315,7 +316,7 @@ Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who co
 | `deliveries.results` | outbound | `DeliveryCompleted` (event) | `delivery-results` | partitioned, 16 partitions, 7 days |
 | `inbound.records` | inbound | `InboundReceived` (event) | `normalize-source` | partitioned, 16 partitions, 7 days |
 | `runs.requests` | worker | `RunRequested` (event) | none | competing, 16 partitions, 7 days |
-| `runs.results` | worker | `RunCompleted` (event), `RunFailed` (event) | none | partitioned, 16 partitions, 7 days |
+| `runs.results` | worker | `RunCompleted` (event), `RunFailed` (event) | `run-results` | partitioned, 16 partitions, 7 days |
 | `system.alerts` | bus | `DeadLettered` (event) | `dead-letter-alarm` | fanout, 16 partitions, 90 days |
 <!-- /generated:topics -->
 

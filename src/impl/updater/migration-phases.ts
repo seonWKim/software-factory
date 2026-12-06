@@ -1,7 +1,7 @@
 // The git-worktree updater's migration phases (design 08-self-update): an update waiting on `npm run migrate`
 // moves waiting → draining → drained, then starts its target or goes back to waiting.
 
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import { isBreakingStep, type SupervisorStatus } from "../../shared/updater.js";
 
 /**
@@ -20,7 +20,7 @@ export interface Migration {
 }
 
 /** The options the phases read, live (a test may set applyMigrations after start). */
-export interface MigrationOptions {
+interface MigrationOptions {
   log: Logger;
   pendingMigrations?: (dir: string) => Promise<string[] | null>;
   applyMigrations?: (dir: string) => Promise<boolean>;
@@ -28,7 +28,7 @@ export interface MigrationOptions {
 }
 
 /** What the phases need from the updater that runs the children. */
-export interface MigrationHost {
+interface MigrationHost {
   readonly closed: boolean;
   newest: string | null;
   readonly liveCount: number;
