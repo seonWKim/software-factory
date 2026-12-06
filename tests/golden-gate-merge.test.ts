@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goldenConfig } from "../src/core/config.js";
 import { isGatePath } from "../src/core/improver.js";
 import { EVAL_REGRESSION, type ReplayResult, fingerprint } from "../src/controller/golden-gate/golden-gate.js";
-import type { GoldenMergeGate } from "../src/core/controller-deps.js";
+import type { GoldenMergeGate } from "../src/controller/golden-gate/merge-gate.js";
 import { goldenReplay } from "../src/golden.js";
 import { entityOf, goldenMergeGate, goldenRefusal } from "../src/controller/golden-gate/merge-gate.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -77,6 +77,8 @@ describe("a changed file's entity", () => {
     expect(entityOf("src/shared/policy.ts", isGatePath)).toBe("gate:src/shared/policy.ts");
     expect(entityOf("docs/design/06-measurement.md", isGatePath)).toBeNull();
     expect(entityOf("src/ui/server.ts", isGatePath)).toBeNull();
+    expect(entityOf("prompts/*.md", isGatePath)).toBeNull();
+    expect(entityOf("prompts/", isGatePath)).toBeNull();
   });
 });
 
@@ -172,6 +174,25 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
     expect(await goldenRefusal(w.gate!, it0, "factory/wi_1", w.comment)).toBeNull();
     expect(w.reads).toEqual([]);
     expect(w.runner.specs).toEqual([]);
+  });
+
+  it("allowed paths read as files: a ./ path is read normalized, a glob or folder is skipped, a failed read is no file", async () => {
+    const w = await world(() => prompts.review);
+    const { item } = await w.store.createWorkItem({ source: { type: "local", id: "local-9", link: "local:local-9" }, requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
+    const r = await w.store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "setup", patch: { ...MERGE_PENDING, pr_files: [], allowed_paths: ["./prompts/review.md", "prompts/*.md", "prompts/", "prompts/triage.md"] } });
+    if (!r.ok) throw new Error("setup failed");
+    const reads: string[] = [];
+    const gate = goldenMergeGate({
+      golden: { replays: 1, regression_margin: 0.05 }, rolesDir: join(tmp, "src", "worker", "roles"), store: w.store, isGatePath, now: () => 0, warn: () => undefined,
+      replay: async () => ({ cases: [] }),
+      read: async (_ref, path) => {
+        reads.push(path);
+        if (path !== "prompts/review.md") throw new Error(`unsafe path ${path}`);
+        return prompts.review;
+      },
+    });
+    expect(await gate.status(r.item, "factory/wi_9")).toEqual({ state: "pending", entities: ["prompt:review.md"] });
+    expect(reads).toEqual(["prompts/review.md", "prompts/triage.md"]);
   });
 
   it("with no golden block there is no gate", async () => {

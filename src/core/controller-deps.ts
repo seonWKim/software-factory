@@ -138,11 +138,6 @@ export interface ControllerDeps {
    */
   repo_entries?: (names: readonly string[]) => Promise<string[]>;
   /**
-   * The golden gate on a merge (design 06-measurement, eval on change): the local merge reads its stored verdicts
-   * before its merge, and starts its replay action (outside the merge unit) while one is due. Absent: no `golden` block in factory.config.json, the gate is off.
-   */
-  golden?: GoldenMergeGate | undefined;
-  /**
    * The owner's tacit ledger (`plugins.tacit`, issue #570): a `/revise`, a `/reject` and a `changes` verdict each
    * record one capture intent, keyed by the command's comment ID, that outbound delivers to it. Absent, or not
    * `enabled` (the `none` plugin): nothing is captured and no intent recorded.
@@ -231,18 +226,4 @@ export function scheduledAction(store: CheckpointStore & CheckPageStore, action:
       return fired;
     },
   };
-}
-
-/** A change's golden gate as stored (GoldenMergeGate.status): nothing to check or all passed, a replay still to run, or a regression. */
-export type GoldenStatus = { state: "clear" } | { state: "pending"; entities: string[] } | { state: "regression"; entities: string[]; failing_cases: string[] };
-
-/**
- * The golden gate a merge waits on (ControllerDeps.golden; design 06-measurement, eval on change). Built in compose by
- * controller/golden-gate/merge-gate's goldenMergeGate. The merge reads `status` only; `start` is the replay action, run outside the merge.
- */
-export interface GoldenMergeGate {
-  /** The stored verdicts of the change's prompt, role and gate files at their text on `branch`; replays nothing. */
-  status(it: WorkItem, branch: string): Promise<GoldenStatus>;
-  /** The replay action: claims the change's replay in the store (one per change content across replicas), replays its due cases and stores their verdicts. Never throws. */
-  start(it: WorkItem, branch: string, comment: (it: WorkItem, key: string, body: string) => Promise<unknown>): Promise<void>;
 }

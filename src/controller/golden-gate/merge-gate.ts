@@ -13,10 +13,26 @@ import { EVAL_REGRESSION, type GoldenEntity, type GoldenGateDeps, type ReplayRes
 /** Posts on the item (the outbox unit's `comment`), keyed. */
 type Comment = (it: WorkItem, key: string, body: string) => Promise<unknown>;
 
-/** A change's gate as stored: nothing to check or all passed, a replay still to run, or a regression (core's GoldenStatus). */
-type GoldenStatus = { state: "clear" } | { state: "pending"; entities: string[] } | { state: "regression"; entities: string[]; failing_cases: string[] };
-/** The gate the merge reads (core's GoldenMergeGate): `status` replays nothing; `start` is the replay action. */
-interface GoldenMergeGate { status(it: WorkItem, branch: string): Promise<GoldenStatus>; start(it: WorkItem, branch: string, comment: Comment): Promise<void> }
+/** A change's golden gate as stored (GoldenMergeGate.status): nothing to check or all passed, a replay still to run, or a regression. */
+export type GoldenStatus = { state: "clear" } | { state: "pending"; entities: string[] } | { state: "regression"; entities: string[]; failing_cases: string[] };
+
+/** The golden gate a merge waits on (ControllerDeps.golden), built in compose by goldenMergeGate. */
+export interface GoldenMergeGate {
+  /** The stored verdicts of the change's prompt, role and gate files at their text on `branch`; replays nothing. */
+  status(it: WorkItem, branch: string): Promise<GoldenStatus>;
+  /** The replay action: claims the change's replay in the store (one per change content across replicas), replays its due cases and stores their verdicts. Never throws. */
+  start(it: WorkItem, branch: string, comment: Comment): Promise<void>;
+}
+
+declare module "../../core/controller-deps.js" {
+  interface ControllerDeps {
+    /**
+     * The golden gate on a merge (design 06-measurement, eval on change): the local merge reads its stored verdicts
+     * before its merge, and starts its replay action (outside the merge unit) while one is due. Absent: no `golden` block in factory.config.json, the gate is off.
+     */
+    golden?: GoldenMergeGate | undefined;
+  }
+}
 
 /** A claim older than this is a replay that died: the next merge claims it again. */
 const STALE_MS = 60 * 60_000;
@@ -40,9 +56,16 @@ export interface MergeGateParts extends Pick<GoldenGateDeps, "golden" | "rolesDi
 const PROMPT_FILE = /^prompts\/([^/]+\.md)$/;
 const ROLE_FILE = /^src\/worker\/roles\/([^/]+)\.role\.ts$/;
 
+/** A changed path as a repo-relative file: trimmed, no leading `./` or `/`; null for a glob or a folder (an allowed path that names no one file). */
+const fileOf = (path: string): string | null => {
+  const p = path.trim().replace(/^(?:\.\/|\/)+/, "");
+  return p === "" || p.endsWith("/") || /[*?[\]{}]/.test(p) ? null : p;
+};
+
 /** The entity a changed file is: `prompt:<file>`, `role:<name>`, `gate:<path>` for any other gate path, or null for none. */
 export function entityOf(path: string, isGatePath: (p: string) => boolean): string | null {
-  const p = path.trim().replace(/^(?:\.\/|\/)+/, "");
+  const p = fileOf(path);
+  if (p === null) return null;
   const prompt = PROMPT_FILE.exec(p)?.[1], role = ROLE_FILE.exec(p)?.[1];
   return prompt ? `prompt:${prompt}` : role ? `role:${role}` : isGatePath(p) ? `gate:${p}` : null;
 }
@@ -50,13 +73,14 @@ export function entityOf(path: string, isGatePath: (p: string) => boolean): stri
 /** The files a change touched: its `pr_files`, or with none stored its allowed paths (as the merge's gate-list hold reads them). */
 const changedFiles = (it: Pick<WorkItem, "pr_files" | "allowed_paths">): readonly string[] => (it.pr_files !== null && it.pr_files.length > 0 ? it.pr_files : it.allowed_paths);
 
-/** The merge's golden gate from its parts (core's GoldenMergeGate). A change that touches no prompt, role or gate file reads nothing and replays nothing. */
+/** The merge's golden gate from its parts. A change that touches no prompt, role or gate file reads nothing and replays nothing. */
 export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
   const entitiesOf = async (it: WorkItem, branch: string) => {
     const entities: GoldenEntity[] = [];
-    for (const path of new Set(changedFiles(it))) {
-      const id = entityOf(path, parts.isGatePath);
-      const content = id === null ? null : await parts.read(branch, path);
+    for (const path of new Set(changedFiles(it).map(fileOf))) {
+      const id = path === null ? null : entityOf(path, parts.isGatePath);
+      // A file that cannot be read (deleted, unsafe for the sandbox) is no entity: the merge never throws on it.
+      const content = id === null || path === null ? null : await parts.read(branch, path).catch(() => null);
       if (id !== null && content !== null) entities.push({ id, content });
     }
     return entities;
