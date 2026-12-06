@@ -41,7 +41,7 @@
     { "prefix": ".claude/", "tier": 4 }
   ],
   "cli_user": "github:69591622",
-  "workers": 2,
+  "workers": 5,
   "max_workers": 20,
   "plugins": {
     "secrets": "env-file",

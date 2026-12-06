@@ -34,7 +34,7 @@ Symptoms seen but not yet measured. Each becomes a case once its baseline is tak
 
 One line per improvement, newest first. The case file holds the numbers.
 
-- 2026-12-06: worker cap 5 → 2. More merged at 2 than at 5: implement success 40% → 65%, Stop-check timeouts 4 → 0, 11 merged in 5.5 h vs 9 in 6 h. The limit moved to spec approvals and waiting; 8 follow-up items filed. [case](improvements/2026-12-06-workers-2.md)
+- 2026-12-06: worker cap 5 → 2. More merged at 2 than at 5: implement success 40% → 65%, Stop-check timeouts 4 → 0, 11 merged in 5.5 h vs 9 in 6 h. The limit moved to spec approvals and waiting; 8 follow-up items filed. Owner's decision: 2 for a single project; the factory-wide `workers` stays 5 in factory.config.json; per-project limit filed. [case](improvements/2026-12-06-workers-2.md)
 - 2026-12-06: swap. `fseventsd` had grown to 61 GB and filled swap (51 GB, load 46); a restart took swap to 4.5 GB and load to 19. VS Code watcher exclusions added, worker cap 5 → 3, swap alarm filed (d8c81bbe). [case](improvements/2026-12-06-swap.md)
 
 - 2026-12-06: test prune. 144 tests and 6 files removed in four classes (out of date, stale, duplicate, no value). The gain is maintenance, not speed: about 25 s of an 18-minute run. Review coverage was partial. [case](improvements/2026-12-06-test-prune.md)
