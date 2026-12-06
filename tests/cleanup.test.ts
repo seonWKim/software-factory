@@ -2,8 +2,8 @@
 // the history lines, failures, the dry run, the off switch, handler discovery and each handler. Real git in temporary
 // repositories and run folders made by NoOpSandbox; a fake store, clock and process table.
 
-import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CLEANUP_REASON, Cleaner, type CleanupEnv, type CleanupStore, type HostProcess, type PassResult, type Resource, discoverHandlers, parseLsofCwd, reportLines,
@@ -17,6 +17,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { runProcess } from "../src/impl/process/run-process.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { RUN_FOLDER } from "../src/setup-paths.js";
+import { LEASES_DIR } from "../src/shared/folder-lease.js";
 import { git } from "./helpers/git-fixture.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -365,14 +366,64 @@ describe("run-folder handler", () => {
     expect(existsSync(m.folders.wi_1!)).toBe(false);
   });
 
-  it("in use: a folder with uncommitted changes, or with commits the repository lacks, stays", async () => {
+  it("in use: a folder with uncommitted changes stays; one with commits the repository lacks goes, its commits kept as refs first", async () => {
     const m = await machine(["wi_1", "wi_2"]);
     const h = await handler("run-folder");
     writeFileSync(join(m.folders.wi_1!, "new.txt"), "x\n");
     git(m.folders.wi_2!, "commit", "--quiet", "--allow-empty", "-m", "local only");
+    const sha = git(m.folders.wi_2!, "rev-parse", "HEAD").trim();
     const listed = await h.list(m.env);
     expect(await h.keep(listed.find((r) => r.key === m.folders.wi_1)!, m.env)).toBe("it has uncommitted changes");
-    expect(await h.keep(listed.find((r) => r.key === m.folders.wi_2)!, m.env)).toBe("it holds commits the repository does not have");
+    const wi2 = listed.find((r) => r.key === m.folders.wi_2)!;
+    expect(await h.keep(wi2, m.env)).toBeNull();
+    await h.cleanup(wi2, m.env);
+    expect(existsSync(m.folders.wi_2!)).toBe(false);
+    expect(git(m.dir, "rev-parse", `refs/factory/kept/${basename(m.folders.wi_2!)}/factory/wi_2`).trim()).toBe(sha);
+  });
+});
+
+describe("orphaned run folders", () => {
+  /** wi_1's folder as a run whose process died before destroy left it: its owner lease names a dead pid. */
+  function orphan(m: Machine, id = "wi_1"): void {
+    const name = basename(m.folders[id]!);
+    writeFileSync(join(m.worktreesDir, LEASES_DIR, name), JSON.stringify({ id: name, pid: 999_999_999 }));
+    const at = m.clock.now(); // last used at the fake clock's time
+    for (const p of [join(m.folders[id]!, ".git", "index"), join(m.folders[id]!, ".git", "HEAD"), m.folders[id]!]) utimesSync(p, at, at);
+  }
+
+  it("goes while its item still runs, once no open run names it and keep_hours passed since its last use", async () => {
+    const m = await machine();
+    orphan(m);
+    const c = m.cleaner();
+    m.store.run("wi_1", { status: "queued", resume: { folder: basename(m.folders.wi_1!) } as unknown as Run["resume"] });
+    m.clock.advance(25 * HOUR);
+    expect(keptReason(await c.sweep({ dryRun: true }), `run folder ${m.folders.wi_1}`)).toMatch(/may come back to it/);
+    m.store.runs.set("wi_1", [{ id: "run_x", work_item_id: "wi_1", kind: "implement", status: "running", lease: null } as unknown as Run]);
+    const r = await c.sweep();
+    expect(labels(r.removed)).toContain(`run folder ${m.folders.wi_1}`);
+    expect(existsSync(m.folders.wi_1!)).toBe(false);
+    expect(existsSync(join(m.worktreesDir, LEASES_DIR, basename(m.folders.wi_1!)))).toBe(false);
+  });
+
+  it("stays while its owner process is alive, whatever the item's runs", async () => {
+    const m = await machine();
+    m.clock.advance(25 * HOUR);
+    expect(keptReason(await m.cleaner().sweep({ dryRun: true }), `run folder ${m.folders.wi_1}`)).toMatch(/is not closed/);
+  });
+
+  it("with no owner lease (made before leases), stays while any run of its item is running", async () => {
+    const m = await machine();
+    rmSync(join(m.worktreesDir, LEASES_DIR), { recursive: true, force: true });
+    m.store.run("wi_1", { status: "running" });
+    m.clock.advance(25 * HOUR);
+    expect(keptReason(await m.cleaner().sweep({ dryRun: true }), `run folder ${m.folders.wi_1}`)).toMatch(/has no owner lease/);
+  });
+
+  it("stays when used less than keep_hours ago", async () => {
+    const m = await machine();
+    orphan(m);
+    m.clock.advance(HOUR);
+    expect(keptReason(await m.cleaner().sweep({ dryRun: true }), `run folder ${m.folders.wi_1}`)).toMatch(/used less than cleanup.keep_hours ago/);
   });
 });
 
