@@ -8,7 +8,10 @@ import { GIT_ENV, git } from "./git-fixture.js";
 import { triageSpec } from "./fakes/config.js";
 
 // Shared by the triage pin-rule test files (triage-pins-import-graph, -list-rule, -replay). Importing this file removes
-// each checkout a test made once that test ends.
+// each checkout a test made once that test ends. It also holds the replay's frozen data (WI_1EBDCEDE_BASE,
+// WI_1EBDCEDE_SPEC), moved here unchanged from triage-pins-replay.test.ts so the pin rules, which read a test file's
+// quoted strings and imports, stop adding that test to other items' allowed paths (issue #1030). The spec first named a
+// new triage-pins-replay-fixture.ts; the approved spec keeps this existing helper instead, so no test file is added.
 
 const dirs: string[] = [];
 afterEach(() => {
