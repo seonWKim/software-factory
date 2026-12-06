@@ -73,10 +73,11 @@ describe("plugin registry: defaults", () => {
     await (ctx.store as FactoryStore).close();
   });
 
-  it("the checked-in factory.config.json selects the defaults, except the GitHub App bot, local and Slack intake, the bm25 doc index, the agents-home tacit ledger, the routed schedule action and the chrome activity source, leaving awake to the platform", async () => {
+  it("the checked-in factory.config.json selects the defaults, except the GitHub App bot, local and Slack intake, the bm25 doc index, the agents-home tacit ledger, the routed schedule action, the chrome activity source and the sandbox pool, leaving awake to the platform", async () => {
     for (const platform of ["darwin", "linux"]) {
       const loaded = await loadConfig(root(REAL), { platform });
-      const { store: _s, github_auth, sources, capability, tacit, forge, eval_source, schedule_action, computer, activity_source, ...rest } = loaded.plugins;
+      const { store: _s, github_auth, sources, capability, tacit, forge, eval_source, schedule_action, computer, activity_source, sandbox, ...rest } = loaded.plugins;
+      expect(sandbox).toBe("pool");
       expect(computer).toBe("macos");
       expect(activity_source).toBe("chrome");
       expect(eval_source).toBe("none");
@@ -86,11 +87,11 @@ describe("plugin registry: defaults", () => {
       expect(sources).toEqual(["github-issues", "local", "slack"]);
       expect(forge).toBe("github");
       expect(capability).toBe("bm25");
-      const { github_auth: _g, capability: _c, tacit: _t, ...defaults } = defaultPlugins(platform);
+      const { github_auth: _g, capability: _c, tacit: _t, sandbox: _sb, ...defaults } = defaultPlugins(platform);
       expect(rest).toEqual(defaults);
     }
     const { awake: _w, ...fixed } = defaultPlugins("darwin");
-    expect(REAL.plugins).toEqual({ ...fixed, github_auth: "app", source: ["github-issues", "local", "slack"], capability: "bm25", tacit: "agents-home", eval_source: "none", schedule_action: "routed", computer: "macos", activity_source: "chrome" });
+    expect(REAL.plugins).toEqual({ ...fixed, github_auth: "app", source: ["github-issues", "local", "slack"], capability: "bm25", tacit: "agents-home", eval_source: "none", schedule_action: "routed", computer: "macos", activity_source: "chrome", sandbox: "pool" });
   });
 
   it("awake defaults to caffeinate on macOS and none everywhere else", async () => {
