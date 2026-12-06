@@ -117,6 +117,6 @@ globalThis.mydaySteps = (() => {
   }
 
   return Object.freeze({
-    ACTIONS, MAX_NAME, MESSAGE: "myday-step", RUN_ACTIONS, controlOf, getByRole, isPassword, nameOf, roleOf, run, stepFor, waitIdle,
+    ACTIONS, MAX_NAME, MESSAGE: "myday-step", controlOf, getByRole, isPassword, nameOf, roleOf, run, stepFor, waitIdle,
   });
 })();

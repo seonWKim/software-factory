@@ -13,11 +13,11 @@ export const POLL_MS = 10_000;
 /** The longest a step waits for a navigation or for the network to go idle. */
 export const STEP_LIMIT_MS = 10_000;
 /** How long the page's finished requests must stay the same to count as network idle. */
-export const QUIET_MS = 500;
+const QUIET_MS = 500;
 /** The script the runner injects into its own tab; it defines getByRole and the step runner (`mydaySteps.run`). */
 export const STEP_FILE = "steps.js";
-export const PAUSED = "paused";
-export const NOT_GRANTED = "host not granted";
+const PAUSED = "paused";
+const NOT_GRANTED = "host not granted";
 
 // One run at a time in this worker; the claim route hands each run out once, so another worker never gets it twice.
 let running = false;
@@ -43,7 +43,7 @@ export async function poll(deps) {
 }
 
 /** Whether the extension has access to the page `url`'s host (always false for a page that is not http or https). */
-export async function hostGranted(deps, url) {
+async function hostGranted(deps, url) {
   const page = webPage(url);
   return page !== null && deps.chrome.permissions.contains({ origins: [`${page.protocol}//${page.hostname}/*`] });
 }
