@@ -1,5 +1,8 @@
 ## History
 
+- **Workers claim runs from runs.requests** (decision changed 2026-12-06, wi_358e4ea4). Before: the run scheduler
+  published RunRequested on runs.requests but nothing consumed it; every worker tick claimed through the store's
+  claimRun, which read the pauses, holds, run order and slot cap in its own claim transaction.
 - **Pure units: load, decide, the router commits** (decision changed 2026-11-09, M5 follow-up). Before: the outbox
   unit's `post` built and wrote thread entries itself beside `threadEntry`, only `reaper`, `mirror` and
   `transitions` were off the ratchet, the reader held store reads and the scan only, and `tick_ms` was read once when

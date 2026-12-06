@@ -9,7 +9,7 @@ import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "./shared/update
 import { HOST_ID_FILE } from "./runtime/host-id.js";
 
 /** One top-level entry of the state folder: its name relative to the folder, and what it holds. */
-export interface StatePath {
+interface StatePath {
   readonly path: string;
   readonly what: string;
 }

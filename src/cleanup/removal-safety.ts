@@ -28,7 +28,7 @@ export async function folderUnsafe(run: CommandRunner, repo: string, dir: string
 }
 
 /** The merged-branch rule: `merged(sha)` is true when `sha` is in the local base branch or origin's. */
-export interface MergedRule {
+interface MergedRule {
   /** The base refs that exist in the repository: `refs/heads/<base>`, `refs/remotes/origin/<base>`. */
   readonly bases: readonly string[];
   merged(sha: string): Promise<boolean>;

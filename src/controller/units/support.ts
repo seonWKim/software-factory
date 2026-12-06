@@ -3,7 +3,7 @@
 import { commandFooter, commandState } from "../../shared/commands.js";
 import { AUTO_ACTOR, isCovered, runKey } from "../../shared/policy.js";
 import { MERGE_CONFLICT_PENDING } from "../../shared/resolve.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type SourceRef, type SourceType, type StateChangeDetail, type Timestamp, type WipRef, type WorkItem, type WorkItemId, type WorkItemPatch } from "../../shared/types.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type SourceRef, type StateChangeDetail, type Timestamp, type WipRef, type WorkItem, type WorkItemId, type WorkItemPatch } from "../../shared/types.js";
 import type { TransitionInput } from "../../interfaces/factory-store.js";
 import type { SourceEvent } from "../../shared/source-adapter.js";
 
@@ -57,8 +57,6 @@ export const CONFLICT_PENDING = MERGE_CONFLICT_PENDING;
 export const SOURCE_CLOSE_PENDING = "source_close_pending";
 /** A command name safe to quote in a reply: anything else is called "the command". */
 export const QUOTABLE_COMMAND = /^[a-z][a-z0-9_-]{0,31}$/;
-/** The forge's source type: its source and forge do not poll while the `github_rate_limit` pause holds. */
-export const GITHUB_SOURCE_TYPE: SourceType = "github_issue";
 /**
  * Where an ended implement run kept its commits (design 05-restarts): the wip ref its outcome names (a failure's `wip`,
  * or a needs_human or floor_block answer's `data.wip`), else the one it was handed and did not replace (a run that failed

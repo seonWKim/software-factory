@@ -11,7 +11,7 @@ import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
 import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { inputArgs, stdinOf } from "./image-input.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
 import { type BridgeArgs, type GrantedToolDeps, harnessToolName, withRunBridge } from "./tool-bridge.js";
 
-export interface ClaudeCodeRunnerOptions {
+interface ClaudeCodeRunnerOptions {
   sandbox: Sandbox;
   secrets: SecretStore;
   /** CLAUDE_CONFIG_DIR for agent runs: keeps the operator's ~/.claude (settings, hooks, memory) out of agents. */
@@ -31,7 +31,7 @@ export interface ClaudeCodeRunnerOptions {
 }
 
 /** The harness credential: the one secret the agent process holds (architecture §5). */
-export interface HarnessCredential { name: "CLAUDE_CODE_OAUTH_TOKEN" | "ANTHROPIC_API_KEY"; value: string }
+interface HarnessCredential { name: "CLAUDE_CODE_OAUTH_TOKEN" | "ANTHROPIC_API_KEY"; value: string }
 
 /**
  * The per-run toolchain homes (design 05-sandbox.md, issue #334): with a `toolchain` block, each tool's home is `<TMPDIR>/toolchain/<name>`, which the agent
@@ -449,7 +449,7 @@ export function parseJsonResult(stdout: string): ClaudeJsonResult | null {
 const RATE_LIMIT_DETAIL_CHARS = 500;
 
 /** The first-output limit when the spec gives none (design §5 Restarts; `first_output_ms`, issue #215). */
-export const DEFAULT_FIRST_OUTPUT_MS = 180_000;
+const DEFAULT_FIRST_OUTPUT_MS = 180_000;
 
 /**
  * Stall detection over the CLI's streamed events (design §5 Restarts). Only model output restarts the clock:

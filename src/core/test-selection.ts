@@ -14,7 +14,7 @@ export type TestSelection =
   | { full: false; files: string[]; reason: string; changed: string[]; reads?: ReadPick[] };
 
 /** A test picked because it reads a changed file: the path it reads, a folder ending in `/`. */
-export interface ReadPick {
+interface ReadPick {
   test: string;
   path: string;
 }

@@ -49,7 +49,7 @@ import { type Refusal, refuse } from "../api/registry.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Host sleeps on /health (design §9): the newest ten. */
-export const HEALTH_SLEEPS = 10;
+const HEALTH_SLEEPS = 10;
 /** Host sleeps on an item's detail: those of its runs, newest first, at most this many. */
 const ITEM_SLEEPS = 100;
 

@@ -22,17 +22,17 @@ import type { CoordinationSettings, HoldPolicy } from "../shared/stores/coordina
  */
 
 /** Default `max_coordination_cost`: two ordinary shared files (2.0) run in parallel, a hotspot (3.0) does not. */
-export const DEFAULT_MAX_COORDINATION_COST = 2.5;
+const DEFAULT_MAX_COORDINATION_COST = 2.5;
 /** The weight of any shared path. */
-export const BASE_WEIGHT = 1.0;
+const BASE_WEIGHT = 1.0;
 /** Recorded conflicts from which a path weighs more than BASE_WEIGHT. */
-export const LEARNED_FROM = 2;
+const LEARNED_FROM = 2;
 /** Weight added per recorded conflict, from LEARNED_FROM on: 1.0 + 0.5 per conflict. */
-export const LEARNED_STEP = 0.5;
+const LEARNED_STEP = 0.5;
 /** A learned weight never goes above this. */
-export const LEARNED_CAP = 4.0;
+const LEARNED_CAP = 4.0;
 /** Default `hotspot_weight`. */
-export const DEFAULT_HOTSPOT_WEIGHT = 3.0;
+const DEFAULT_HOTSPOT_WEIGHT = 3.0;
 /**
  * Default `hotspot_paths`: the files nearly every change touches, and that conflict when two do. A mechanical path
  * (`docs/design.md`) is never a hotspot, so it is not listed here.
@@ -56,12 +56,12 @@ export const DEFAULT_MECHANICAL: readonly string[] = [
   "docs/plugins/",
 ];
 /** Default `mechanical_weight`: well below BASE_WEIGHT, so a few index and History lines never hold a run. */
-export const DEFAULT_MECHANICAL_WEIGHT = 0.25;
+const DEFAULT_MECHANICAL_WEIGHT = 0.25;
 
-export const HOLD_POLICY_MODES = ["hold", "run_after_minutes", "run"] as const;
+const HOLD_POLICY_MODES = ["hold", "run_after_minutes", "run"] as const;
 /** `minutes` of `run_after_minutes` when the value gives none. */
 export const DEFAULT_HOLD_MINUTES = 120;
-export const DEFAULT_HOLD_POLICY: HoldPolicy = { mode: "run_after_minutes", minutes: DEFAULT_HOLD_MINUTES };
+const DEFAULT_HOLD_POLICY: HoldPolicy = { mode: "run_after_minutes", minutes: DEFAULT_HOLD_MINUTES };
 
 /** A checked `hold_policy`; throws the config loader's message. `minutes` absent: DEFAULT_HOLD_MINUTES. */
 export function parseHoldPolicy(value: unknown): HoldPolicy {
@@ -80,7 +80,7 @@ export function parseHoldPolicy(value: unknown): HoldPolicy {
 }
 
 /** Default `conflict_window_days`: older conflicts add no learned weight. */
-export const DEFAULT_CONFLICT_WINDOW_DAYS = 3;
+const DEFAULT_CONFLICT_WINDOW_DAYS = 3;
 
 /** The oldest conflict time a claim at `now` counts: `conflict_window_days` before it. */
 export function conflictWindowStart(now: Date, s: Pick<CoordinationSettings, "conflict_window_days">): Timestamp {
@@ -113,7 +113,7 @@ function isHotspot(path: string, hotspots: readonly string[]): boolean {
  * Whether `path` is a mechanical path: equal to one, or under a mechanical folder. A folder that only holds one
  * (e.g. `docs/`) is not: it covers other files too.
  */
-export function isMechanical(path: string, mechanical: readonly string[]): boolean {
+function isMechanical(path: string, mechanical: readonly string[]): boolean {
   return mechanical.some((m) => isUnder(path, m));
 }
 
@@ -223,7 +223,7 @@ export function holdsOn(
 }
 
 /** An item as the session rule reads it: the files it claims are `files_to_change`, else `allowed_paths`. */
-export type ClaimingItem = Pick<WorkItem, "id" | "project" | "files_to_change" | "allowed_paths">;
+type ClaimingItem = Pick<WorkItem, "id" | "project" | "files_to_change" | "allowed_paths">;
 
 /**
  * The interactive session rule (design 05-dependencies, decided 2026-11-21): a session start next to running work,

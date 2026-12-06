@@ -15,7 +15,7 @@ import { PID_FILE, removeWorktree } from "../src/impl/updater/version-folders.js
 import { NoneUpdater } from "../src/impl/updater/none.js";
 import { CODE_UPDATE_INTERVAL_MS, autoMigrate, codeUpdateIntervalMs } from "../src/impl/updater/config.js";
 import type { ExecResult } from "../src/shared/sandbox.js";
-import { CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";
+import { CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, type ChildLauncher, type ChildSpec, type CommandRunner, type RoleStates, WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { createUpdater, supervise } from "../src/supervisor.js"; import { SUPERVISED_ENV } from "../src/shared/updater.js";
 import { recordingLog, waitFor } from "./helpers/fakes/config.js";
@@ -204,6 +204,14 @@ class FakeChild implements ChildHandle {
   ) {
     this.exited = new Promise((r) => (this.resolveExit = r));
     world.alive.add(pid);
+  }
+  /** What the child's ROLE_MESSAGE reaches: `report` stands for the child sending its loop states. */
+  private rolesListener: ((roles: RoleStates) => void) | null = null;
+  onRoles(cb: (roles: RoleStates) => void): void {
+    this.rolesListener = cb;
+  }
+  report(roles: RoleStates): void {
+    this.rolesListener?.(roles);
   }
   requestDrain(): void {
     this.world.events.push(`drain ${this.pid}`);
@@ -904,6 +912,37 @@ describe("updater: git-worktree status file", () => {
 
     await updater.shutdown();
     expect(read()).toMatchObject({ state: "stopped", child_pid: null });
+  });
+
+  it("the claiming child's outbound state is the roles field; an old child's report and a crash leave none", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "sf-status-")), "supervisor.json");
+    const read = () => JSON.parse(readFileSync(file, "utf8")) as { state: string; since: string; roles?: { outbound: string } };
+    const { world, launcher, updater } = setup({ statusFile: file });
+    await updater.start();
+    expect(read().roles).toBeUndefined();
+    const since = read().since;
+    launcher.children[0]!.report({ outbound: "restarting" });
+    await waitFor(() => read().roles?.outbound === "restarting", "restarting written");
+    expect(read()).toMatchObject({ state: "running", since });
+    launcher.children[0]!.report({ outbound: "running" });
+    await waitFor(() => read().roles?.outbound === "running", "running written");
+
+    // A new child takes over: the draining child's report no longer names the factory's outbound.
+    launcher.children[0]!.drainMode = "hold";
+    world.push("c2", ["src/core/worker.ts"]);
+    await updater.poll();
+    expect(read().roles).toBeUndefined();
+    launcher.children[0]!.report({ outbound: "restarting" });
+    await settle();
+    expect(read().roles).toBeUndefined();
+    launcher.children[1]!.report({ outbound: "running" });
+    await waitFor(() => read().roles?.outbound === "running", "new child's state written");
+
+    launcher.children[1]!.exit(1);
+    await waitFor(() => read().state === "crashed", "crashed status");
+    expect(read().roles).toBeUndefined();
+    launcher.children[0]!.finishDrain();
+    await updater.shutdown();
   });
 
   it("previous_rev names the revision the new child replaced: null on the first start, kept over a crash restart", async () => {

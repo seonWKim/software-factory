@@ -1,6 +1,7 @@
 // GET /api/v1/efficiency?range= | ?from=&to= (design 06-efficiency): finished items per hour, day and week, and the
 // token and time figures per finished item over a chosen period (src/core/time-range.ts; 7 days by default) against
-// the period of the same length before it, from src/core/efficiency.ts. Read-only: server.ts answers 405 to any other
+// the period of the same length before it, and the flow figures (lead time, time per stage, waiting time by cause),
+// from src/core/efficiency.ts. Served as the `efficiency.read` capability (src/api/capabilities/status.ts). Read-only: server.ts answers 405 to any other
 // method; 400 for a bad or too long period. Store reads only (merge evaluations, closed items, their runs and state
 // changes); the titles of the period's listed items pass the Withholder, as on every other route. `merges` is the per-tier merge record and rule, the same as `factory stats`.
 
@@ -8,7 +9,7 @@ import { EFFICIENCY_DEFAULT_RANGE, type EfficiencyStore, type ItemFigures, readE
 import { collectTierMerges } from "../core/stats.js";
 import { parseTimeRange } from "../core/time-range.js";
 
-export interface EfficiencyCtx {
+interface EfficiencyCtx {
   store: EfficiencyStore;
   /** The value, or the withheld marker. */
   text(value: string): Promise<string>;

@@ -24,7 +24,7 @@ export interface ExtraDenyContext {
 }
 
 /** `p` with its longest existing part's symlinks resolved; the parts that do not exist yet are kept as written. */
-export function resolveExisting(p: string, real: ExtraDenyContext["real"]): string {
+function resolveExisting(p: string, real: ExtraDenyContext["real"]): string {
   const found = real(p);
   if (found !== null) return found;
   const cut = p.lastIndexOf("/");

@@ -14,7 +14,7 @@ import type { CleanupEnv, CleanupHandlerDescriptor, Resource } from "./handler.j
 /** What the pass reads and writes in the store: items, their runs and history, and the history line. */
 export type CleanupStore = Pick<FactoryStore, "getWorkItem" | "listRuns" | "listStateChanges" | "listWorkItemsWhere" | "transition">;
 
-export interface CleanerDeps {
+interface CleanerDeps {
   store: CleanupStore;
   env: CleanupEnv;
   config: CleanupConfig;
@@ -42,7 +42,7 @@ export interface PassResult {
 }
 
 /** The history line's actor and reason. */
-export const CLEANUP_ACTOR = "system:cleanup";
+const CLEANUP_ACTOR = "system:cleanup";
 export const CLEANUP_REASON = "cleanup_removed";
 const HOUR_MS = 3_600_000;
 /** Closes the close step looks back over past keep_hours; an older one is the daily sweep's. */

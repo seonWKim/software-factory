@@ -13,7 +13,7 @@ export interface ConflictFile {
 }
 
 /** Each `<<<<<<<` … `>>>>>>>` block of `text`, markers included, in order. An unterminated block runs to the end. */
-export function conflictHunks(text: string): string[] {
+function conflictHunks(text: string): string[] {
   const hunks: string[] = [];
   let current: string[] | null = null;
   for (const line of text.split("\n")) {
@@ -42,7 +42,7 @@ export function fence(text: string, lang = "text"): string {
 export const RESOLVE_TESTS_FAILED = "tests_failed";
 
 /** What the item's most recent failed resolve run left about its checks, for the next automatic attempt's prompt. */
-export interface EarlierResolve {
+interface EarlierResolve {
   /** The failing tests by name (`file > name`), as the merge check names them. */
   failing_tests: string[];
   /** The check's egress-scanned output tail; null when it was withheld or empty. */

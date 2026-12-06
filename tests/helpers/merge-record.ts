@@ -132,7 +132,7 @@ export function checkoutState(repo: string): string {
 }
 
 /** A sandbox whose fetches and merge check are scripted and counted. */
-export class CountingSandbox extends FakeSandbox {
+class CountingSandbox extends FakeSandbox {
   base = "b".repeat(40);
   heads: Record<string, string | null> = {};
   result: { mergeable: boolean; conflicts: string[] } = { mergeable: false, conflicts: ["src/x.ts", "src/y.ts"] };

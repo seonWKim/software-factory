@@ -41,7 +41,7 @@ const WEEK = 7 * DAY;
 const MAX_DAYS = 365;
 
 /** A length in words: whole days from 3 days on ("7 days"), else hours ("24 hours", "1 hour"). */
-export function lengthText(ms: number): string {
+function lengthText(ms: number): string {
   if (ms >= 3 * DAY && ms % DAY === 0) return t("efficiency.days", { count: ms / DAY });
   const hours = Math.max(1, Math.round(ms / HOUR));
   return hours === 1 ? t("efficiency.hourOne") : t("efficiency.hoursN", { count: hours });
