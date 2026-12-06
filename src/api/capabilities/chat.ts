@@ -4,7 +4,8 @@
 // and its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
 // plugins.import through the same registry's write (registryWrite) as the page's factory user; and its
 // suggestion_answer bound to suggestions.answer through the same registry's callWrite as the owner's user ID (the
-// page's acting user; with none, the turn does not offer it);
+// page's acting user; with none, the turn does not offer it); and its call_write bound to the same registry's POST
+// capabilities, each with its reversible declaration, run through callWrite as the owner's user ID (none: not offered);
 // chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
 // controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
 // end), then answered, refused or failed. With no Ask model
@@ -149,13 +150,21 @@ export const CHAT: readonly Declared[] = [
       const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
       const owner = c.d.commands?.actor;
       const suggestions = owner ? { owner, answer: (input: SuggestionAnswerInput) => callWrite(registry, c.d, "suggestions.answer", input, owner) } : undefined;
+      const writes = owner ? {
+        owner,
+        declared: (id: string) => {
+          const w = registry.capabilities.find((x) => x.id === id && x.method === "POST");
+          return w ? { reversible: w.reversible === true } : null;
+        },
+        call: (id: string, input: Record<string, unknown>) => callWrite(registry, c.d, id, input, owner),
+      } : undefined;
       const turn = async (text?: TextStream, signal?: AbortSignal) => {
         await store.startChatTurn(turn_id, session_id);
         let result: ChatTurnResult | null = null;
         let thrown = "";
         let setupMissing = false;
         try {
-          const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }) };
+          const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(writes && { writes }) };
           result = await chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
         } catch (err) {
           // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail

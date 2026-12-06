@@ -11,7 +11,7 @@ import { sha256Hex } from "../../../shared/hash.js";
 import { COMMAND, type CommandEvent } from "../support.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
-import { HELD_CAPABILITIES, runHeldCapability } from "./held-writes.js";
+import { runHeldCapability, runsByCapability } from "./held-writes.js";
 
 type Store = Ctx["k"]["d"]["store"];
 type Proposal = Awaited<ReturnType<Store["listCommandProposals"]>>[number];
@@ -170,7 +170,7 @@ export type HeldRun = (held: Held, item: Item) => Promise<{ refusal: string | nu
  * A held write's `confirm <id>` row (`args.held`), modelled on confirmProposal, the one confirm path of the CLI, the
  * chat and the dashboard: the held write is read by its own ID and claimed (pending → confirmed, conditional, so a
  * second confirm, a redelivery or another replica runs it once). A command HELD_CAPABILITIES maps (the chat's
- * `task add`, `plugins import`) passes the owner check a typed command passes, then runs through its declared
+ * `task add`, `plugins import`), or the chat's `call write` (runsByCapability), passes the owner check a typed command passes, then runs through its declared
  * capability as the confirmer (runHeldCapability), whatever its first argument is. Any other command runs through the
  * typed command's path (`run`) on the item its first argument names. A refusal stores it refused and gets one reply
  * saying why, keyed on the held write. A confirm that finds it already confirmed or refused applies nothing and gets
@@ -182,7 +182,7 @@ export async function confirmHeldWrite(c: Ctx, cmd: Pick<InboxCommand, "id" | "k
   const id = typeof cmd.args.held === "string" ? cmd.args.held : "";
   const held = await store.getHeldWrite(id);
   if (!held) return log.info("held write not applied: it is not stored", { held_write: id, by: cmd.actor });
-  const viaCapability = Object.hasOwn(HELD_CAPABILITIES, held.command);
+  const viaCapability = runsByCapability(held.command);
   const item = !viaCapability && held.args[0] ? await c.k.reader.getWorkItem(held.args[0] as Item["id"]) : null;
   const line = `\`${[held.command, ...held.args].join(" ")}\``;
   const say = async (body: string, marker: string) => {

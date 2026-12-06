@@ -111,6 +111,11 @@ export interface Capability<I, O> {
    * document names that content too; the typed client gets a second call that reads it.
    */
   streams?: true;
+  /**
+   * For a POST: whether its write can be undone (design 08-permissions). The chat's call_write runs a reversible one
+   * without asking in `ask_irreversible` and holds any other; undeclared counts as irreversible.
+   */
+  reversible?: boolean;
   run(c: CapabilityCtx, input: I): O | Refusal | Streamed<O> | Promise<O | Refusal | Streamed<O>>;
 }
 
