@@ -23,6 +23,13 @@ Rules learned on the way:
 - **Stay in scope.** Measure and change only this repository. Load from other projects is an outside condition to note, not to fix.
 - **Prefer general mechanisms over one-off fixes.** For example: a pool of run folders instead of deleting folders faster, and a shared temp-folder helper instead of fixing tests one by one.
 
+## Ideas to measure
+
+Symptoms seen but not yet measured. Each becomes a case once its baseline is taken.
+
+- 2026-12-06, wide allowed paths cause false holds. An item's allowed paths can be much wider than its diff (61a91f27 changed 2 lines in one file, but its paths named dozens of test files). Every running item touching those files held it, for hours. Measure: for holds in `controller_claim_decisions`, the share whose overlap lies in files the holder or the held item never changes.
+- 2026-12-06, hub changes time out the 40-minute Stop check under load. Three runs failed this way today (61a91f27 twice, 7359cd82). Measure: `stop_check_timed_out` failures per week, and how many had a hub in the diff. Planned fix: the `src/compose.ts` split (767647b1), not a gate change (owner).
+
 ## Log
 
 One line per improvement, newest first. The case file holds the numbers.
