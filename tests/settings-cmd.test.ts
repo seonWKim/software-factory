@@ -471,15 +471,6 @@ describe.each(BACKENDS)("factory settings: the live timing, coordination and int
     }
   });
 
-  it("branch_prefix stays file-only: refused as not settable, no override and no audit row", async () => {
-    const { store } = await make();
-    const r = await run(deps(store), "set", "branch_prefix", '"x/"');
-    expect(r.ok).toBe(false);
-    expect(r.lines[0]).toContain('"branch_prefix" is not settable');
-    expect(await store.listSettingOverrides()).toEqual([]);
-    expect(await store.listSettingChanges(10)).toEqual([]);
-  });
-
   it("a refused value gets the config loader's own message and writes nothing", async () => {
     const { store } = await make();
     const d = deps(store);

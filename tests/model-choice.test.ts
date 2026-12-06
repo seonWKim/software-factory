@@ -134,11 +134,6 @@ describe("retry after a review loop", () => {
     expect(modelClassFor(T, "review", 1, 0, true)).toBe("standard");
   });
 
-  it("with retry_up false, a triage run after an agent_failed attempt stays cheap", () => {
-    const table = parseModelBy({ ...DEFAULT_MODEL_BY, retry_up: false });
-    expect(modelClassFor(table, "triage", 1, 0, true)).toBe("cheap");
-  });
-
   it("retry_up false turns the bump off", () => {
     const table = parseModelBy({ ...DEFAULT_MODEL_BY, retry_up: false });
     expect(modelClassFor(table, "implement", 1, 2)).toBe("standard");

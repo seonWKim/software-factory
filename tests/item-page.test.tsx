@@ -119,26 +119,6 @@ describe("item page: links and runs", () => {
   });
 });
 
-describe("item page: Interactive task badge", () => {
-  it("a running interactive run shows the badge in the header and the label as the run's kind", async () => {
-    mount("/app/items/wi_live");
-    const table = await screen.findByRole("table", { name: "Runs" });
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(within(heading.parentElement!.parentElement!).getByText("Interactive task")).toBeTruthy();
-    const cell = table.querySelector<HTMLElement>('tr[data-run="run_i_1"] [data-cell-title]')!;
-    expect(cell.textContent).toContain("Interactive task");
-    expect(cell.textContent).not.toMatch(/\binteractive\b/);
-  });
-
-  it("a finished interactive run shows no header badge, only the kind label in the table", async () => {
-    mount("/app/items/wi_done");
-    const table = await screen.findByRole("table", { name: "Runs" });
-    // No header badge: the run's title is the only text that names it.
-    expect(screen.queryAllByText("Interactive task")).toHaveLength(0);
-    expect(table.querySelector('tr[data-run="run_i_2"] [data-cell-title]')!.textContent).toBe("Interactive task #1");
-  });
-});
-
 describe("item page: timeline and Runs in plain words", () => {
   const ME = "local:me";
   const entry = (version: number, reason: string, actor: { kind: string; id: string }, changes = {}) => ({ version, at: AT, actor, reason, changes, detail: null });

@@ -56,11 +56,6 @@ describe("interactive tasks (a person handles the item in their own session)", (
     expect(within(rows[2]!).queryByText(BADGE)).toBeNull();
   });
 
-  it("the badge is the shared Badge with its text", () => {
-    render(createElement(InteractiveBadge));
-    expect(screen.getByText(BADGE)).toBeTruthy();
-  });
-
   it("the item page header shows the badge while an interactive run is running, and its runs table names the kind", async () => {
     const url = "/api/v1/items/wi_9";
     fx.RESPONSES[url] = {

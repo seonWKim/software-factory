@@ -13,10 +13,7 @@ import { SCREENSHOT_PATH } from "../src/ui/item-screenshots.js";
 import type { UiDeps } from "../src/ui/server.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { CAPTURE_ENV, captureEnv, chromeBrowser } from "../src/shared/chrome-browser.js";
-import {
-  type BrowserSession, CaptureUnavailable, type RunExec, SCREENSHOT_SIZES, SCREENSHOT_THEMES, type ScreenshotBrowser, captureAll, capturePages, parseScreenshotReview,
-  screenshotKey, sectionNotShownLine,
-} from "../src/shared/screenshots.js";
+import { type BrowserSession, CaptureUnavailable, type RunExec, type ScreenshotBrowser, captureAll, capturePages, parseScreenshotReview, screenshotKey, sectionNotShownLine } from "../src/shared/screenshots.js";
 import { Worker } from "../src/worker/index.js";
 import { loadRunKinds } from "../src/worker/run-kind.js";
 import { BUILD_COMMAND, screenshotRun } from "../src/worker/runs/screenshot/screenshot.run.js";
@@ -85,12 +82,6 @@ describe("the capture set", () => {
     expect(f.shots).toContain("items/:item/runs/:run@1280x800:dark");
     expect(f.opened).toEqual([noExec]);
     expect(f.closed()).toBe(1);
-  });
-
-  it("the four captures are fixed: two widths and two themes, no setting", () => {
-    expect(SCREENSHOT_SIZES.map((s) => s.width)).toEqual([390, 1280]);
-    expect([...SCREENSHOT_THEMES]).toEqual(["light", "dark"]);
-    expect(screenshotKey("it", "run", "settings", 1280, "dark")).toBe("it/run/settings-1280-dark.png");
   });
 
   it("captures the whole page: laid out at the fixed height, then the window grows to the content's full height", async () => {

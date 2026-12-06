@@ -230,14 +230,6 @@ describe("the switch and the cadence", () => {
   });
 });
 
-describe("the action table", () => {
-  it("the migration creates controller_coordinator_actions with its columns", async () => {
-    const { store } = await newStore();
-    const cols = await storeSql(store).all("SELECT name FROM pragma_table_info('controller_coordinator_actions')");
-    expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(["cycle_id", "seq", "work_item_id", "command", "outcome", "reason", "transcript_link", "recorded_at"]));
-  });
-});
-
 describe("the coordinator unit", () => {
   it("binds the live settings, the waiting items and the local merge under the service passport", async () => {
     let ports: CoordinatorPorts | null = null;

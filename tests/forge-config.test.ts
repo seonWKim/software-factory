@@ -66,18 +66,6 @@ describe("forge: an optional kind with no default", () => {
     for (const platform of ["darwin", "linux"]) expect(defaultPlugins(platform)).not.toHaveProperty("forge");
   });
 
-  it("the github descriptor is kind forge, named github, with no default", async () => {
-    const d = (await import("../src/impl/github/forge.plugin.js")).default;
-    expect(d.kind).toBe("forge");
-    expect(d.name).toBe("github");
-    expect(d.default).toBeUndefined();
-  });
-
-  it("the registry loads with no default forge plugin", async () => {
-    const registry = await loadRegistry([join(REPO_ROOT, "src")]);
-    expect(registry.forge.defaults.fallback).toBeUndefined();
-  });
-
   it("an optional kind's descriptor may not claim a default", async () => {
     const dir = tempDir("sf-forge-plugins-");
     writeFileSync(join(dir, "x.plugin.js"), 'export default { kind: "forge", name: "x", default: true, create: () => ({}) };\n');

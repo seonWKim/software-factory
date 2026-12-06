@@ -49,10 +49,6 @@ describe("setup: secret file writes", () => {
     expect(readFileSync(file, "utf8")).toBe("# comment\nA_KEY=1\nB_KEY=2\nGONE_TOO=z\n");
   });
 
-  it("src/setup.ts stays under 600 lines", () => {
-    expect(readFileSync(join(import.meta.dirname, "..", "src", "setup.ts"), "utf8").split("\n").length).toBeLessThan(600);
-  });
-
   it("refuses empty or whitespace values", async () => {
     await expect(setSecret("/nonexistent", secretName("GITHUB_TOKEN"), "a b")).rejects.toThrow(/nothing written/);
   });

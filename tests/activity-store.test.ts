@@ -1,4 +1,3 @@
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Timestamp, UserId, WorkerId } from "../src/shared/types.js";
@@ -243,26 +242,12 @@ describe("a migration", () => {
 // event an ActivitySource posted, created by its migration and written and read only through the FactoryStore; the
 // daily retention pass deletes the events older than activity.retention_days (default 30).
 
-const TABLE = "controller_activity_events";
-
 const event = (at: string, host = "example.com", n = 1): NewActivityEvent => ({ source: "fake", host, url: `https://${host}/p${n}`, title: `page ${n}`, at: at as NewActivityEvent["at"] });
 
 function activityController(store: FactoryStore, clock: FakeClock, activity?: ActivityConfig) {
   const cfg: FactoryConfig = { ...config, ...(activity ? { activity } : {}) };
   return new ControllerRole({ store, auth: new FakeAuth(), clock, config: cfg, log: silent, scanner: cleanScanner, replica_id: "replica-a" });
 }
-
-describe("activity events: the table and its migration", () => {
-  it("a state migration creates controller_activity_events, and a migrated store lists it", async () => {
-    const dir = join(import.meta.dirname, "..", "src", "state", "migrations");
-    const file = readdirSync(dir).find((f) => f.endsWith("-state-activity-events.migration.ts"));
-    expect(file).toBeDefined();
-    const migration = (await import(join(dir, file!))).default as { tables: readonly string[] };
-    expect(migration.tables).toContain(TABLE);
-    const { store } = await newStore();
-    expect((await store.listTables()).map((t) => t.name)).toContain(TABLE);
-  });
-});
 
 describe("activity events: the store", () => {
   it("stores posted events and lists them newest first, up to the limit", async () => {

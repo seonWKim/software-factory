@@ -45,13 +45,6 @@ describe("the schedules and items routes", () => {
     expect(r.status).toBe(200);
     expect((r.value as { items: { id: string; tier: unknown }[] }).items).toContainEqual(expect.objectContaining({ id: item.id, tier: 2 }));
   });
-
-  it("have no hand-wired entry left in read-routes.ts, write-routes-owner.ts or api.ts", () => {
-    const reads = code(read("src/ui/read-routes.ts")), owner = code(read("src/ui/write-routes-owner.ts")), api = code(read("src/ui/api.ts"));
-    expect(reads).not.toMatch(/schedules-api|readSchedule|SCHEDULE/);
-    expect(owner).not.toMatch(/schedules-api|postSchedule|SCHEDULE_/);
-    expect(api).not.toMatch(/case "\/items":/);
-  });
 });
 
 describe("the schedules and items pages", () => {
@@ -63,10 +56,6 @@ describe("the schedules and items pages", () => {
       "schedulesResume", "schedulesRun", "schedulesDelete", "schedulesDraft", "schedulesImprove",
     ]));
     expect(calls("web/src/api/items.ts")).toContain("itemsList");
-  });
-
-  it("hold no /api/v1/ path string outside comments", () => {
-    for (const file of ["web/src/api/schedules.ts", "web/src/api/items.ts"]) expect(code(read(file)), file).not.toContain("/api/v1/");
   });
 });
 

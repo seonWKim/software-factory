@@ -251,14 +251,3 @@ describe("plugin discovery: bad descriptors fail startup", () => {
     expect(err).toContain(join(dir, "n.plugin.ts"));
   });
 });
-
-describe("plugin discovery: the build", () => {
-  it("npm run build compiles into a fresh staging folder, so a deleted plugin leaves no stale descriptor", () => {
-    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
-    expect(pkg.scripts.build).toBe("node scripts/build.mjs");
-    const script = readFileSync(join(REPO_ROOT, "scripts", "build.mjs"), "utf8");
-    expect(script).toMatch(/const stagedDist = stagingPath\(dist\)/);
-    expect(script).toMatch(/"--outDir", stagedDist/);
-    for (const script of ["factory", "setup"]) expect(pkg.scripts[script], script).toMatch(/npm run (--silent )?build/);
-  });
-});

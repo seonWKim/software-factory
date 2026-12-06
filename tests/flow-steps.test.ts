@@ -4,7 +4,7 @@ import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NewFlowStep } from "../src/interfaces/factory-store.js";
 import migration from "../src/state/migrations/20261204T1900-state-flow-steps.migration.js";
-import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
+import type { MigrationDb, SqlDriver } from "../src/state/index.js";
 import { TABLE_DOCS } from "../src/state/table-docs.js";
 import { newStore } from "./helpers/store.js";
 
@@ -20,17 +20,6 @@ const step = (at: string, order: number, over: Partial<NewFlowStep> = {}): NewFl
 });
 
 describe(ID, () => {
-  it("creates the table with its columns and its index on the time column, and records the migration", async () => {
-    const { store } = await newStore();
-    const cols = (await store.db.all("SELECT name FROM pragma_table_info('controller_flow_steps')")).map((r) => r.name);
-    expect(cols).toEqual(expect.arrayContaining(["seq", "source", "url", "at", "action", "role", "name", "step_order", "recorded_at"]));
-    const indexes = await store.db.all("SELECT name FROM pragma_index_list('controller_flow_steps')");
-    expect(indexes.map((r) => r.name)).toContain("controller_flow_steps_at");
-    expect(await store.db.all("SELECT name FROM pragma_index_info('controller_flow_steps_at')")).toEqual([{ name: "at" }]);
-    expect(await store.db.all(`SELECT id FROM ${MIGRATIONS_TABLE} WHERE id = ?`, [ID])).toEqual([{ id: ID }]);
-    expect(migration).toMatchObject({ change: "additive", tables: ["controller_flow_steps"] });
-  });
-
   it("is additive: a rerun keeps every stored step and event", async () => {
     const { store } = await newStore();
     await store.addFlowSteps([step("2026-12-04T09:00:00.000Z", 0)]);

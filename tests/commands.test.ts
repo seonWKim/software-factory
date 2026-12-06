@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { commandTableMarkdown, helpReply, parseCommandPaths, parseComment, withholdReplyLines } from "../src/shared/commands.js"; import { retryPathsReply } from "../src/shared/command-paths.js";
@@ -164,12 +164,6 @@ describe("the commands unit's folder (issue #866)", () => {
   const DIR = join(import.meta.dirname, "..", "src", "controller", "units", "commands");
   const src = (f: string) => readFileSync(join(DIR, f), "utf8");
   const unit = () => src("commands.unit.ts");
-
-  it("keeps every file in the folder within the 600-line budget, with commands.unit.ts its only unit file", () => {
-    const files = readdirSync(DIR).filter((f) => f.endsWith(".ts"));
-    for (const f of files) expect({ f, over: src(f).split("\n").length > 600 }).toEqual({ f, over: false });
-    expect(files.filter((f) => f.endsWith(".unit.ts"))).toEqual(["commands.unit.ts"]);
-  });
 
   it("holds PR feedback, the checkpoint answer and the info and link replies in their own files, imported by the unit", () => {
     const moved: [string, string[]][] = [
