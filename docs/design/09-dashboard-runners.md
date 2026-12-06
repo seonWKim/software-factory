@@ -1,5 +1,7 @@
 # 9. Status page: dashboard Runners page
 
+- **A run line reads "<item title> · <kind> · started <time>" on one baseline (decision added 2026-12-07, daily design review "run lines show worker 39 off the baseline"; current; replaces none).** In `ProcessRow` each run `<li>` is `flex flex-wrap items-baseline gap-x-3`, and it no longer renders the worker name (an internal slot name); the time uses `runners.runLine` ("started {time}"). The worker name and a long-run wording are left to the card's Details task.
+
 - **The Runners tab has a Chat Card (decision added 2026-11-26, local-task-tk_eea9af6d phase 2 of 2; current; replaces none).** After Worker processes, `RunnersTab` draws `ChatCard` (`web/src/views/chat-card.tsx`): the chat's current activity, its recent turns with outcome and reason, and a Transcript button for each, opened in a dialog. The decision, its texts and the panel are in [09-dashboard-chat.md](09-dashboard-chat.md).
 
 - **Runners is Health's Runners tab, without Running now (decision changed 2026-11-22, wi_149faba7; current; replaces the Runners page at `/app/runners` and its Running now Card, see History).** The page's factory banner, worker setting line and Worker processes Card are Health's Runners tab (`RunnersTab`, `web/src/views/pages.tsx`, [09-health.md](09-health.md)); the code-revision line shows once, above Health's tabs. Running now is on Work's Activity section only. `/app/runners` redirects to `/app/health?tab=runners`. The decisions below apply to the tab's texts and rows.
