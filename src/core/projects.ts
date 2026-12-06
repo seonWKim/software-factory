@@ -1,4 +1,3 @@
-import type { Timestamp, UserId } from "../shared/types.js";
 
 /**
  * Task projects (phase 1 of 3): a named group the owner puts plain tasks in, stored in `controller_projects`, a task's
@@ -11,7 +10,7 @@ export const MAX_PROJECT_NAME = 80;
 /** The longest slug, in characters. */
 export const MAX_PROJECT_SLUG = 40;
 
-export type ProjectNameResult = { ok: true; name: string; slug: string } | { ok: false; error: string };
+type ProjectNameResult = { ok: true; name: string; slug: string } | { ok: false; error: string };
 
 /** `name` trimmed with runs of whitespace as one space, its slug, or why it is refused (a tab is whitespace). Pure. */
 export function projectName(raw: string): ProjectNameResult {

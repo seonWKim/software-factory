@@ -152,7 +152,7 @@ export interface CalendarView {
 }
 
 /** What POST /api/v1/calendar/connect answered: the inputs to ask for, the consent page to open, or a refusal. */
-export type CalendarConnectResult =
+type CalendarConnectResult =
   | { ok: true; state: "needs_input"; needs: string[] }
   | { ok: true; state: "signing_in"; consent_url: string }
   | { ok: true; state: "connected" | "failed"; events: number | null }

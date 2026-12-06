@@ -1,12 +1,10 @@
-// Blockers first (design 05-coordination, 2026-12-05): after Run next, the claim takes queued runs of items that other
+// Blockers first (design 05-coordination, 2026-12-05): after Run next, the claim order (the run scheduler's plan) takes queued runs of items that other
 // open items depend on (a stored dependency edge to the item's source id) before the rest; the kind rank still orders
 // runs among items with the same dependents status, and a closed dependent counts for nothing.
 
 import { describe, expect, it } from "vitest";
 import type { RunKind, WorkItem } from "../src/shared/types.js";
-import { issue, newStore, system, w1 } from "./helpers/store.js";
-
-const LEASE = 60_000;
+import { issue, newStore, system } from "./helpers/store.js";
 
 async function harness() {
   const { store, clock } = await newStore();
@@ -22,7 +20,7 @@ async function harness() {
 }
 
 describe("claim order: blockers first", () => {
-  it("a queued run of an item other open items depend on is claimed before an older queued run with no dependents", async () => {
+  it("a queued run of an item other open items depend on is requested before an older queued run with no dependents", async () => {
     const h = await harness();
     const older = await h.item(1, "triage");
     const blocker = await h.item(2, "triage");
@@ -30,8 +28,9 @@ describe("claim order: blockers first", () => {
     expect(await h.order()).toEqual([older.id, blocker.id]);
     await h.dependsOn(dependent, blocker);
     expect(await h.order()).toEqual([blocker.id, older.id]);
-    const claimed = await h.store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE });
-    expect(claimed?.work_item_id).toBe(blocker.id);
+    // The run scheduler's plan requests in that order, so the bus hands the blocker's run out first.
+    const plan = await h.store.planRunRequests({ workers: 4 });
+    expect(plan.request.map((r) => r.run.work_item_id)).toEqual([blocker.id, older.id]);
   });
 
   it("a dependent that is closed counts for nothing: arrival order again", async () => {

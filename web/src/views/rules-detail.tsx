@@ -21,7 +21,7 @@ import { fileLines, line, proposalLine, quote, ruleName } from "./rules-shared.j
 // (and a waiting entry's kind, target and draft when it has them).
 
 /** What the detail needs of an entry: its ID and title, and a waiting entry's kind, target and draft when it has them. */
-export type DetailEntry = Pick<RuleRow, "id" | "title"> & Partial<Pick<RuleRow, "kind" | "target" | "draft">>;
+type DetailEntry = Pick<RuleRow, "id" | "title"> & Partial<Pick<RuleRow, "kind" | "target" | "draft">>;
 
 /** One part of the detail: its label, then its lines; nothing at all when it has none. */
 function DetailPart({ label, part, children }: { label: MessageKey; part: string; children: ReactNode[] }) {

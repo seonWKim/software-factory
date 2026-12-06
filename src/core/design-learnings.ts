@@ -97,7 +97,7 @@ export function activeLines(lines: readonly DesignLearning[]): DesignLearning[] 
 }
 
 /** The tagging call's system prompt: the kinds, one word back. */
-export const TAG_SYSTEM = [
+const TAG_SYSTEM = [
   "Label one correction the owner made to a dashboard change with the kind of problem it points at.",
   "control_size: a control, icon or text is too big or too small. spacing_layout: spacing, alignment, order or placement.",
   "component_choice: the wrong component or a hand-made one where a shared one exists. shown_data: data shown that should not be (IDs, raw fields) or missing.",
@@ -107,7 +107,7 @@ export const TAG_SYSTEM = [
 ].join("\n");
 
 /** The tagging request for one line: its page and words, fenced and labelled untrusted. */
-export function tagRequest(line: Pick<DesignLearning, "page" | "words">, signal?: AbortSignal): LLMRequest {
+function tagRequest(line: Pick<DesignLearning, "page" | "words">, signal?: AbortSignal): LLMRequest {
   return {
     model_class: "cheap",
     system: TAG_SYSTEM,
@@ -125,7 +125,7 @@ export function parseKind(text: string): DesignKind {
 }
 
 /** At most this many tagging calls per improve run; the rest wait for the next. */
-export const MAX_TAG_CALLS = 20;
+const MAX_TAG_CALLS = 20;
 
 /**
  * Tags each active untagged line of `project` (oldest first, at most MAX_TAG_CALLS) with one plain model call (no tools).
@@ -152,7 +152,7 @@ export async function tagDesignLearnings(
 }
 
 /** One kind's proposal: its kind and the IDs of its evidence lines, oldest first. */
-export interface DesignProposal {
+interface DesignProposal {
   kind: Exclude<DesignKind, "other">;
   evidence: string[];
 }

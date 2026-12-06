@@ -30,7 +30,7 @@ import { summaryOf } from "./thread.js";
 const WITH_NOTE: readonly string[] = ["reject", "revise"];
 
 /** The decision's query key: a send refetches it, so the buttons and proposals follow the item. */
-export const decisionKey = (item: string) => ["chat", "decision", item] as const;
+const decisionKey = (item: string) => ["chat", "decision", item] as const;
 
 /** The stored permission mode in a Badge (decision 2: above the conversation), read through chat.mode. */
 export function ModeBadge() {

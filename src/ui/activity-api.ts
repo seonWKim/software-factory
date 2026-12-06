@@ -12,9 +12,9 @@ import type { UiDeps } from "./deps.js";
 
 const DAY_MS = 86_400_000;
 /** Recent actions shown per actor. */
-export const RECENT_PER_ACTOR = 10;
+const RECENT_PER_ACTOR = 10;
 /** An actor's words: its name, what it does, and what it says while it has no action to show. */
-export interface ActorWords { name: string; about: string; idle: string }
+interface ActorWords { name: string; about: string; idle: string }
 
 /** Every job's Activity mapping, in plain words. The guard test (tests/design-system.test.ts) fails for a job missing here. */
 export const ACTOR_WORDS: Readonly<Record<ActivityKind, ActorWords>> = {

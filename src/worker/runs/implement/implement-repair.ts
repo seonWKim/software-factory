@@ -7,14 +7,14 @@ type Turn = Omit<Agent[4], "prompt">;
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** The wip ref's next steps of a run whose answer stayed invalid after its repair turn. */
-export const INVALID_NEXT_STEPS =
+const INVALID_NEXT_STEPS =
   "the final answer did not match the output schema, also after a repair turn: continue from the wip head and give the final answer";
 
 /** Keeps the run's commits on its wip branch marked `continue` (the implement run's `keepStopped`); returns the failure to throw. */
 export type KeepWork = (failure: RunFailure, next_steps?: string) => Promise<RunFailure>;
 
 /** The repair turn's prompt: the final answer only, in the required shape, and no further work. */
-export function repairPrompt(error: string): string {
+function repairPrompt(error: string): string {
   return [
     "## Your final answer did not match the required format",
     `The factory could not read it (${error.slice(0, 200)}).`,

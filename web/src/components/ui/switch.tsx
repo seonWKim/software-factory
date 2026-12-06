@@ -4,7 +4,7 @@ import { cn } from "../../lib/cn.js";
 // shadcn/ui's Switch as a plain file (design §9): a button with role=switch and aria-checked, no Radix and no
 // new dependency. The thumb moves with a class, never an inline style (the app's CSP has no unsafe-inline).
 
-export interface SwitchProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onChange" | "role"> {
+interface SwitchProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onChange" | "role"> {
   checked: boolean;
   onCheckedChange(next: boolean): void;
   /** Shows the value but ignores clicks: keeps the on or off colour and the focus, sets `aria-readonly`. */

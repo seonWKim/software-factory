@@ -23,14 +23,14 @@ import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
 /** The most bytes one transcript request reads from storage. */
 export const PAGE_BYTES = 64 * 1024;
 /** The most bytes of steps one response carries (serialized JSON); the rest of the response is small. */
-export const STEP_BUDGET = 60 * 1024;
+const STEP_BUDGET = 60 * 1024;
 /** How many steps "last steps" returns. */
 export const TAIL_STEPS = 20;
 
-export const STEP_FILTERS = ["edits", "commands", "reads"] as const;
+const STEP_FILTERS = ["edits", "commands", "reads"] as const;
 export type StepFilter = (typeof STEP_FILTERS)[number];
 
-export type StepKind = "text" | "tool_use" | "tool_result" | "result" | "system" | "error" | "plain" | "other" | "oversize";
+type StepKind = "text" | "tool_use" | "tool_result" | "result" | "system" | "error" | "plain" | "other" | "oversize";
 
 export interface Step {
   /** `<line byte offset>:<index in the line>`, unique within the transcript. */
@@ -45,13 +45,13 @@ export interface Step {
   truncated?: boolean;
 }
 
-export interface TranscriptDeps {
+interface TranscriptDeps {
   store: FactoryStore;
   scanner: EgressScanner;
   storage?: SharedStorage | undefined;
 }
 
-export type TranscriptResult = { status: number; value: unknown };
+type TranscriptResult = { status: number; value: unknown };
 
 const fail = (status: number, error: string): TranscriptResult => ({ status, value: { error } });
 
@@ -140,7 +140,7 @@ const COMMAND_TOOLS = /^(bash|bashoutput|killshell|run_command|shell|exec|run)$/
 const READ_TOOLS = /^(read|grep|glob|ls|read_file|list_files|list_dir|search|view)$/;
 
 /** Which filter a tool name belongs to, if any (tool_use steps only). */
-export function toolCategory(tool: string | null): StepFilter | null {
+function toolCategory(tool: string | null): StepFilter | null {
   if (!tool) return null;
   const t = tool.toLowerCase().replace(/^mcp__[^_]+__/, "");
   if (EDIT_TOOLS.test(t)) return "edits";
@@ -195,7 +195,7 @@ function contentText(content: unknown): string {
 }
 
 /** The steps of one line: stream-json events (Claude Code's or the OpenAI-compatible runner's), else one plain step. */
-export function lineSteps(line: string): { steps: RawStep[]; json: boolean } {
+function lineSteps(line: string): { steps: RawStep[]; json: boolean } {
   if (line.trim() === "") return { steps: [], json: false };
   const e = parseEvent(line);
   if (!e) return { steps: [{ kind: "plain", tool: null, text: line, is_error: false }], json: false };

@@ -90,7 +90,7 @@ function firedText(at: string | null, now: number): string {
 }
 
 /** What a rule's dialog changes: turn it on (add, creating its row), turn it off (pause), the threshold (edit), or delete its row (remove). */
-export type RuleAction = "add" | "pause" | "edit" | "remove";
+type RuleAction = "add" | "pause" | "edit" | "remove";
 
 /**
  * One standing rule as a ListRow: its Switch, its sentence, then when it last fired and the items it

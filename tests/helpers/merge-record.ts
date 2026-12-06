@@ -1,7 +1,6 @@
 import type { Tier, SourceType, WorkItem, WorkItemId } from "../../src/shared/types.js";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import type { Sandbox } from "../../src/shared/sandbox.js";
@@ -12,6 +11,7 @@ import { alice, cleanScanner, config, silent } from "./fakes/config.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { issue, newStore, system } from "./store.js";
+import { tempDir } from "./temp-dir.js";
 
 let seeded = 0;
 
@@ -62,7 +62,7 @@ export function commit(dir: string, file: string, text: string, msg: string) {
  * pushes the newer base and the factory branch.
  */
 export function repos() {
-  const root = mkdtempSync(join(tmpdir(), "sf-merge-check-"));
+  const root = tempDir("sf-merge-check-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   const other = join(root, "other");
@@ -132,7 +132,7 @@ export function checkoutState(repo: string): string {
 }
 
 /** A sandbox whose fetches and merge check are scripted and counted. */
-export class CountingSandbox extends FakeSandbox {
+class CountingSandbox extends FakeSandbox {
   base = "b".repeat(40);
   heads: Record<string, string | null> = {};
   result: { mergeable: boolean; conflicts: string[] } = { mergeable: false, conflicts: ["src/x.ts", "src/y.ts"] };

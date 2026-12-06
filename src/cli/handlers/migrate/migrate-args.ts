@@ -10,7 +10,7 @@ export const SQLITE_MIGRATE_MESSAGE =
   "SQLite has no schema scripts: the factory applies additive migrations when it opens the database. `npm run migrate` applies the breaking ones (they rename tables, so a running factory drains first) and the data steps (project keys).";
 
 /** The mode, and whether the owner waived the contract wait (`--waive-wait`, only with `--contract`). */
-export interface MigrateArgs {
+interface MigrateArgs {
   readonly mode: MigrateMode;
   readonly waiveWait: boolean;
 }

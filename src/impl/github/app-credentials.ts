@@ -23,7 +23,7 @@ interface Minted {
   permissions: Record<string, string>;
 }
 
-export interface AppCredentialsDeps {
+interface AppCredentialsDeps {
   secrets: SecretStore;
   /** `github-app.pem`, next to the secret file. Read only when a token is minted. */
   keyFile: string;

@@ -10,7 +10,7 @@ import { join, sep } from "node:path";
 
 /** doctor's three sandbox lines, in order. */
 export const SANDBOX_LINES = ["reads", "writes", "network"] as const;
-export type SandboxLine = (typeof SANDBOX_LINES)[number];
+type SandboxLine = (typeof SANDBOX_LINES)[number];
 export type SandboxEnforcement = Record<SandboxLine, { enforced: boolean; why: string }>;
 
 /** The live checkout's read denial for one agent step (buildHarnessSettings). */
@@ -81,7 +81,7 @@ s.on("connect",()=>end(true));s.on("error",()=>end(false));s.on("timeout",()=>en
 const quote = (p: string) => `"${p.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
 
 /** The wrapper argv per platform: Seatbelt on macOS, bubblewrap on Linux (what Claude Code's sandbox uses). Null: none. */
-export function wrapperArgv(platform: NodeJS.Platform, d: { denyRead: string; denyWrite: string; allow: string }): string[] | null {
+function wrapperArgv(platform: NodeJS.Platform, d: { denyRead: string; denyWrite: string; allow: string }): string[] | null {
   if (platform === "darwin") {
     const profile = `(version 1)(allow default)(deny file-read* (subpath ${quote(d.denyRead)}))(deny file-write* (subpath ${quote(d.denyWrite)}))(deny network-outbound)`;
     return ["/usr/bin/sandbox-exec", "-p", profile];

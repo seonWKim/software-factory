@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -20,6 +19,7 @@ import type { WorkerId } from "../src/shared/types.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The batched full suite on main (design 03-risk) runs the UI check by the merge check's rule: only when the batch's
 // change touches one of `repo.ui_check.paths`; with no tip tested before, the tip's own change, the diff from its
@@ -44,7 +44,7 @@ const commitIn = (dir: string, files: Record<string, string>, msg: string) => {
  * second parent.
  */
 function mergedRepo(onBranch: Record<string, string>, onMain: Record<string, string> = { "notes/main.md": "main\n" }) {
-  const root = mkdtempSync(join(tmpdir(), "sf-redmain-ui-"));
+  const root = tempDir("sf-redmain-ui-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commitIn(repo, { "README.md": "hi\n" }, "init");

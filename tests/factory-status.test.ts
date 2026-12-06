@@ -1,7 +1,6 @@
 // The supervisor status the dashboard reads (design 08-self-update, 09-dashboard-shell): previous_rev, the update's
 // commit count and subjects, and how the overview's factory object carries them. Fakes only: no git runs.
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -11,12 +10,13 @@ import { type FactoryStatus, readFactoryStatus, roleLines } from "../src/ui/fact
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, respond } from "../src/ui/server.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const AT = "2026-11-19T21:35:00.000Z";
 const SECRET = `ghp_${"Ab3".repeat(12)}`;
 
 function statusFile(status: object): string {
-  const file = join(mkdtempSync(join(tmpdir(), "sf-fstatus-")), "supervisor.json");
+  const file = join(tempDir("sf-fstatus-"), "supervisor.json");
   writeFileSync(file, JSON.stringify(status));
   return file;
 }

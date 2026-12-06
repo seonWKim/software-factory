@@ -9,6 +9,7 @@ export const STATUS: Record<ItemPhase, WorkStatus> = {
   closed: "rejected",
   spec_pending: "needs_approval",
   max_revisions: "needs_approval",
+  goal_wait: "needs_approval",
   specced: "needs_approval",
   merge_pending: "ready_to_merge",
   triaging: "triaging",

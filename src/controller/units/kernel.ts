@@ -59,7 +59,7 @@ export async function newestModeChange(store: Pick<Store, "listSettingChanges">,
 /** The store reads a pure unit's `load` may use (RFC 0015 §6.2). Each a plain read: none writes or locks. */
 const READS = [
   "getWorkItem", "getWorkItemBySource", "getWorkItemByPr", "listWorkItems", "listWorkItemsWhere", "listLabelStates", "listUnmirroredCliCommands",
-  "listDeliveries", "listRuns", "listUnacknowledgedRuns", "listStateChanges", "listBudgetCheckpoints", "listClaimDecisions", "getTierHistory",
+  "listDeliveries", "getRun", "listRuns", "listUnacknowledgedRuns", "listStateChanges", "listBudgetCheckpoints", "listClaimDecisions", "getTierHistory",
   "getMergeCheck", "getAppCommandRequest", "listItemMessages", "listSettingChanges", "getWorkItemByMergeSha",
   "listVerdicts", "listStandingRules", "latestSignalTimes", "listSignalRefs", "listStateChangesSince", "listVerdictsSince", "listRunsFinishedSince",
   "listNoticesFor", "listHeldNotices", "listDueReminders", "listMergeEvaluations", "getRoutine", "getRoutineSuggestion", "listRoutineSuggestions", "listScheduleRuns",
@@ -216,9 +216,9 @@ interface ItemWrites {
 }
 
 /** An item decision's one conditional write, at the version it was decided on. */
-export type ItemWrite = { [K in keyof ItemWrites]: { kind: K; input: Parameters<ItemWrites[K]>[0] } }[keyof ItemWrites];
+type ItemWrite = { [K in keyof ItemWrites]: { kind: K; input: Parameters<ItemWrites[K]>[0] } }[keyof ItemWrites];
 
-export type ItemCommitted<W extends ItemWrite> = Awaited<ReturnType<ItemWrites[W["kind"]]>>;
+type ItemCommitted<W extends ItemWrite> = Awaited<ReturnType<ItemWrites[W["kind"]]>>;
 
 /** How the units hand writes to outbound (RFC 0015 M7): the role binds them to the store's driver and its bus. */
 export interface Deliveries {
@@ -233,7 +233,7 @@ export interface Deliveries {
 }
 
 /** The hooks at the controller's points (RFC 0015 §8, M10): the role binds them to runHooks and the enabled names. */
-export interface ControllerHooks {
+interface ControllerHooks {
   /** The `before_merge` hooks on the item about to land, after the guards; a veto, timeout or error refuses. */
   beforeMerge(subject: string, passport_id: string | null, at: string): Promise<{ allowed: true } | { allowed: false; reason: string }>;
 }

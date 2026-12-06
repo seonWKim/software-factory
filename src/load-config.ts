@@ -556,7 +556,7 @@ function checkTzConfig(value: unknown): { check_tz?: string } {
 /**
  * `repo.full_suite_every_merges` and `repo.full_suite_max_wait_minutes` (design 03-risk, batched full suite): the full
  * check list runs on the base tip once this many merges are untested, or once the oldest untested merge is this many
- * minutes old, whichever comes first. Each is a positive integer; absent: 5 and 60. Any other value fails startup
+ * minutes old, whichever comes first. Each is a positive integer; absent: 10 and 60. Any other value fails startup
  * naming the key.
  */
 export function fullSuiteConfig(every: unknown, wait: unknown): { full_suite_every_merges: number; full_suite_max_wait_minutes: number } {
@@ -565,7 +565,7 @@ export function fullSuiteConfig(every: unknown, wait: unknown): { full_suite_eve
     if (typeof v !== "number" || !Number.isInteger(v) || v < 1) throw new Error(`repo.${key} must be a positive integer; got ${JSON.stringify(v)}`);
     return v;
   };
-  return { full_suite_every_merges: int("full_suite_every_merges", every, 5), full_suite_max_wait_minutes: int("full_suite_max_wait_minutes", wait, 60) };
+  return { full_suite_every_merges: int("full_suite_every_merges", every, 10), full_suite_max_wait_minutes: int("full_suite_max_wait_minutes", wait, 60) };
 }
 
 function knownZone(zone: string): boolean {

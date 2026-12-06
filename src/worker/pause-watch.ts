@@ -5,7 +5,7 @@ import type { Worker } from "./runner.js";
 type Run = Parameters<Worker["execute"]>[0];
 
 /** The paused_by of a run a draining child handed over to the new child (design 05-restart-pauses, 2026-12-05). */
-export const HANDOVER_PAUSED_BY = "system:drain";
+const HANDOVER_PAUSED_BY = "system:drain";
 
 /**
  * Every tick_ms while an implement or review run executes: is this worker paused (its own row or the all-flag)?

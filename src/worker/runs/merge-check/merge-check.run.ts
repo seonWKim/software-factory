@@ -23,6 +23,10 @@
 // JDK major (the root .java-version, else the Gradle toolchain of the shallowest build file naming one, in any folder;
 // jdk-version.ts) fails the run with checks_env when the worker's JDK has another major or there is none, or when two
 // build files name different majors, rather than checking on another JDK.
+// A queue entry's check (not the full suite) asks the sandbox for the merge queue's lane (design 05-sandbox-pool.md,
+// Lanes): the `pool` plugin's reserved folder, reset to the base for each check and keeping node_modules, so the
+// install step runs only when the merged result's package.json or package-lock.json differ from what it kept
+// (installKept). `destroy` says whether the run failed and whether its install passed, so the folder keeps or drops it.
 
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity } from "../../support.js";
 import type { Worker } from "../../runner.js";
@@ -30,6 +34,8 @@ import { DEFAULT_TIMEOUTS, defineRunKind, type RunCall } from "../../run-kind.js
 import { cachedInstall } from "../../install-cache.js";
 import { type NodeChoice, chooseNode, offNode, onNode, projectNode } from "./node-version.js";
 import { checkJdk, projectJdk } from "./jdk-version.js";
+import { installKept } from "./kept-install.js";
+import { type FolderEnd, MERGE_QUEUE_LANE } from "../../../shared/sandbox.js";
 
 /** The check helpers the runner hands this run (core/checks.ts), so the run imports none of them. */
 export interface MergeCheckTools {
@@ -76,9 +82,13 @@ function inputOf(run: RunCall["run"]): Input {
 async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown>> {
   const { run, item, signal } = c;
   const { base_ref, branches, full_suite: full } = inputOf(run);
-  const handle = await w.route(item).sandbox.create({ repo: w.cfg.repo.path, branch: null, base_ref }).catch((err: unknown) => {
+  // The full suite takes a general folder, so it never holds the queue's lane while the queue waits.
+  const lane = full ? {} : { lane: MERGE_QUEUE_LANE };
+  const handle = await w.route(item).sandbox.create({ repo: w.cfg.repo.path, branch: null, base_ref, ...lane }).catch((err: unknown) => {
     throw new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
   });
+  // How the folder's node_modules ends: a thrown run or a failed install drops it; a passed install keeps it.
+  let end: FolderEnd = { failed: false };
   try {
     if (full?.tip) await w.git(handle, [...NO_HOOKS, "checkout", "--quiet", "--detach", full.tip]);
     const base_sha = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
@@ -118,8 +128,15 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
       const r = await w.runCheckList(run, handle, signal, { commands: commands.map((c) => viaNode(node, c)), env: checkEnv(w), slot: offNodeEntry });
       return { ...r, failed: r.failed && { ...r.failed, command: offNode(r.failed.command) } };
     };
-    const install = await w.checkTools.installStep(w.cfg.repo, runOn, (go) => cachedInstall(w, handle, go));
-    if (install?.failed) return red(install.failed);
+    const kept = await installKept(w, handle, base_sha, merged_sha);
+    if (kept) w.d.log.info("merge check: node_modules kept in the folder for this lock file; install skipped", { run_id: run.id, lock_hash: handle.kept_deps });
+    const install = await w.checkTools.installStep(w.cfg.repo, runOn, (go) => (kept ? Promise.resolve(null) : cachedInstall(w, handle, go)));
+    if (install?.failed) {
+      end = { failed: true };
+      return red(install.failed);
+    }
+    // install_commands run in their folders: only the install command's own node_modules is known to match.
+    end = { failed: false, deps_installed: !w.cfg.repo.install_commands };
     // The test selection on the merged result: HEAD is merged_sha, so the diff is base_sha...merged_sha.
     const whole = w.checkTools.checkCommands(w.cfg.repo);
     const sel = full ? { commands: whole, selection: null } : await w.checkTools.selectedChecks(w.cfg.repo, whole, (args) => w.git(handle, args), base_sha, (line) => w.d.log.info(line, { run_id: run.id }));
@@ -134,8 +151,11 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     }
     const flaky = list.flaky.length > 0 ? { flaky_tests: list.flaky } : {};
     return { result: "green", base_sha, merged_sha, heads, node: nodeUsed, jdk: jdkUsed, ...flaky, ...test_selection };
+  } catch (err) {
+    end = { failed: true };
+    throw err;
   } finally {
-    await w.d.sandbox.destroy(handle);
+    await w.d.sandbox.destroy(handle, end);
   }
 }
 

@@ -38,7 +38,7 @@ export interface IssueLookup { type: SourceType; issue(number: number): Promise<
  * `toolEnv`: non-secret env for git and the test command. `owner`: the lease owner, `session:<host>:<pid>`, never a worker id.
  * `local`: the local broker and sandbox for local items, as the worker's (routeFor); absent: `broker` and `sandbox` serve every item.
  */
-export interface SessionDeps {
+interface SessionDeps {
   store: FactoryStore; sandbox: Sandbox; broker: ToolBroker; scanner: EgressScanner; auth: AuthProvider; clock: Clock; config: FactoryConfig; log: Logger;
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
 }
@@ -49,7 +49,7 @@ export const RESERVATION_MS = 2 * 60 * 60 * 1000;
 /** `ok: false`: refused, and nothing the command would write was written (a finish records its reasons only). */
 export interface SessionResult { ok: boolean; lines: string[] }
 
-export const SESSION_STARTED = "session_started";
+const SESSION_STARTED = "session_started";
 const MAX_PR_FILES = 500;
 const refused = (...lines: string[]): SessionResult => ({ ok: false, lines });
 const LOCAL_NEEDS_LOCAL_BROKER = "a local item is committed only through the local broker, and this session was given only the forge's; nothing goes to the forge for it";
@@ -502,7 +502,7 @@ export function parseTarget(s: string): { kind: "issue"; number: number } | { ki
   return /^wi_[A-Za-z0-9]+$/.test(t) ? { kind: "item", id: t as WorkItemId } : null;
 }
 
-export function isTokenCount(n: number): boolean {
+function isTokenCount(n: number): boolean {
   return Number.isSafeInteger(n) && n >= 0;
 }
 

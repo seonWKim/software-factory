@@ -6,7 +6,7 @@ import { SETTINGS_INTRO } from "./rows.js";
 import { type ThemeChoice, chooseTheme, useThemeChoice } from "../../theme.js";
 
 /** Settings' Appearance anchor: `settings#appearance`. */
-export const APPEARANCE_ANCHOR = "appearance";
+const APPEARANCE_ANCHOR = "appearance";
 
 /**
  * The theme for this browser (design 09-dashboard-shell, 2026-11-24): System, Light or Dark in one SegmentedControl.
