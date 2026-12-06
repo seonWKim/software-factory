@@ -9,7 +9,15 @@ export interface SandboxSpec {
   base_ref: string;
   /** Per-worker resources (Phase 2): ports, test DB. */
   ports?: number[];
+  /**
+   * The lane whose reserved folders the run takes first (the `pool` plugin, design 05-sandbox-pool.md, Lanes), e.g.
+   * MERGE_QUEUE_LANE. A run naming no lane never takes a lane's folder. A sandbox without lanes ignores it.
+   */
+  lane?: string;
 }
+
+/** The merge queue's lane: its merge-check runs (not the full suite) take the folder reserved for it, kept warm between checks. */
+export const MERGE_QUEUE_LANE = "merge-queue";
 
 export interface SandboxHandle {
   readonly id: string;
@@ -36,6 +44,12 @@ export interface SandboxHandle {
 export interface FolderEnd {
   /** The run failed or threw: a sandbox that keeps files between runs drops what the run may have left broken. */
   readonly failed: boolean;
+  /**
+   * The run's install step passed on the folder's manifests as they are now, so its node_modules matches the lock
+   * file even when the run changed it (a merge check merging a branch that changes package-lock.json). Absent: a
+   * changed manifest drops what the folder kept.
+   */
+  readonly deps_installed?: boolean;
 }
 
 export interface ExecOptions {
