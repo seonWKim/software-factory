@@ -16,6 +16,7 @@ import { loadDescriptors } from "../src/runtime/registry/registry.js";
 import { CODE_ROOT, findDescriptorFiles } from "../src/state/index.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { human, issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Design 11-signal-ledger (issue #491): the `signals` unit writes one controller_signals row per stored signal.
@@ -58,7 +59,7 @@ async function finishedRun(store: Store, clock: FakeClock, it: WorkItem, kind: R
   clock.advance(1000);
   const t = await store.transition({ id: it.id, expected_version: it.version, patch: {}, actor: system, reason: "test_enqueue", enqueue: { kind, idempotency_key: `${it.id}:${kind}` } });
   if (!t.ok) throw new Error("enqueue");
-  const run = await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 });
+  const run = await claimNext(store, clock, w1, [kind]);
   clock.advance(1000);
   await store.completeRun(run!.id, run!.lease!.token, outcome);
   return { item: t.item, run: run!.id };
