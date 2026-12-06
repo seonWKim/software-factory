@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RunKind, Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { projectLabelCursor } from "../src/shared/project.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
 
 const LEASE = 60_000;
@@ -13,7 +14,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
   const make = makeBackend;
   describe("run input", () => {
     it("stores a run's input (e.g. /resolve notes) with the run; runs enqueued without one have input null", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
       const notes = "keep main's API\n`x` and ünïcode, 'quotes'";
       const r = await store.transition({
@@ -23,7 +24,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(r.ok && r.enqueued?.input).toEqual({ notes });
       const runs = await store.listRuns(item.id);
       expect(runs.map((x) => [x.kind, x.input])).toEqual([["triage", null], ["resolve", { notes }]]);
-      const claimed = (await store.claimRun({ worker_id: w1, kinds: ["resolve"], lease_ms: LEASE }))!;
+      const claimed = (await claimRequested(store, clock, runs[1]!, w1))!;
       expect(claimed.input).toEqual({ notes });
       expect((await store.getRun(claimed.id))!.input).toEqual({ notes });
     });
@@ -71,9 +72,9 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("recordPushedHead is fenced by the run's lease and bumps no version", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "i" } });
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+      const run = (await claimNext(store, clock, w1, ["implement"]))!;
       expect(await store.recordPushedHead(run.id, run.lease!.token + 1, "x")).toEqual({ ok: false, reason: "lease_lost" });
       expect(await store.recordPushedHead(run.id, run.lease!.token, "p1")).toEqual({ ok: true });
       expect((await store.getWorkItem(item.id))!).toMatchObject({ last_head_sha: "p1", version: 1 });
@@ -83,7 +84,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("recordPrHead: a baseline writes no run; a person's push writes one acknowledged manual run, once", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const { item } = await store.createWorkItem(issue(1), system);
       const base = await store.recordPrHead({ id: item.id, expected_head: null, head_sha: "a", manual: { actor: human, change_ref: "9" } });
       expect(base).toMatchObject({ ok: true, run: null, item: { last_head_sha: "a", version: 1 } });
@@ -101,7 +102,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(await store.recordPrHead(push)).toMatchObject({ ok: false, reason: "head_moved", current: { last_head_sha: "b" } });
       expect((await store.listRuns(item.id)).filter((x) => x.kind === "manual")).toHaveLength(1);
       expect(await store.listUnacknowledgedRuns(10)).toEqual([]);
-      expect(await store.claimRun({ worker_id: w1, kinds: ["manual"], lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w1, ["manual"])).toBeNull();
       expect(await store.listStateChanges(item.id)).toHaveLength(1);
       expect(await store.recordPrHead({ ...push, id: "wi_missing" as WorkItemId })).toEqual({ ok: false, reason: "not_found" });
     });
@@ -441,9 +442,9 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
       // No worker can claim them, even after the backoff; the other item's run is untouched.
       clock.advance(120_000);
-      const claimed = await store.claimRun({ worker_id: w1, kinds: ["triage", "implement"], lease_ms: LEASE });
+      const claimed = await claimNext(store, clock, w1, ["triage", "implement"]);
       expect(claimed!.work_item_id).toBe(other.item.id);
-      expect(await store.claimRun({ worker_id: w2, kinds: ["triage", "implement"], lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w2, ["triage", "implement"])).toBeNull();
 
       // Cancelled runs go through the ack path like any finished run.
       const unacked = await store.listUnacknowledgedRuns(10);
@@ -471,15 +472,15 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(merged.cancelled).toEqual([retry.id]);
       expect(await store.getRun(retry.id)).toMatchObject({ status: "cancelled", acknowledged_at: null, lease: null });
       clock.advance(120_000);
-      expect(await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w1, ["implement"])).toBeNull();
       const late = await queue(3, "late"); // a transition on a closed item is no close
       expect((await store.getRun(late.id))!.status).toBe("queued");
     });
 
     it("leaves a running run alone, and cancels nothing without the flag or when the transition loses", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-      const running = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const running = (await claimNext(store, clock, w1, ["triage"]))!;
       await store.transition({
         id: item.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind: "review", idempotency_key: "r" },
       });
@@ -502,18 +503,18 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("a close with cancel_running_runs stops every running run of the item, of any kind, in the same write", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-      const triage = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const triage = (await claimNext(store, clock, w1, ["triage"]))!;
       await store.transition({
         id: item.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind: "update", idempotency_key: "u" },
       });
-      const update = (await store.claimRun({ worker_id: w2, kinds: ["update"], lease_ms: LEASE }))!;
+      const update = (await claimNext(store, clock, w2, ["update"]))!;
       await store.transition({
         id: item.id, expected_version: 2, patch: {}, actor: system, reason: "x", enqueue: { kind: "review", idempotency_key: "r" },
       });
       const other = await store.createWorkItem(issue(2), system, { enqueue: { kind: "triage", idempotency_key: "t2" } });
-      const otherRun = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const otherRun = (await claimNext(store, clock, w1, ["triage"]))!;
       expect(otherRun.work_item_id).toBe(other.item.id);
 
       // Losing the version check stops nothing.
@@ -547,13 +548,13 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     it("the reaper cancels an expired run of a CLOSED item instead of requeueing it", async () => {
       const { store, clock } = await make();
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-      await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE });
+      await claimNext(store, clock, w1, ["triage"]);
       await store.transition({ id: item.id, expected_version: 1, patch: close, actor: human, reason: "source_closed", cancel_queued_runs: true });
       clock.advance(LEASE + 1);
       expect(await store.expireLeases(3)).toHaveLength(1);
       const [run] = await store.listRuns(item.id);
       expect(run).toMatchObject({ status: "cancelled", lease: null });
-      expect(await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w2, ["triage"])).toBeNull();
     });
   });
 
@@ -574,6 +575,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       }
       return item.id;
     }
+    // claimRun's own contract (its holds): stays until phase 4 (0bae9ac2) removes claimRun.
     const claim = (store: FactoryStore, worker_id = w1) => store.claimRun({ worker_id, kinds: ALL, lease_ms: LEASE });
 
     it("two items with overlapping allowed_paths have implement-type runs running at the same time", async () => {
@@ -631,6 +633,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
   describe("claim order: kind rank, then created_at, then insertion order", () => {
     const ALL_KINDS: RunKind[] = ["triage", "implement", "review", "update", "resolve", "merge-check", "screenshot", "judge"];
+    // claimRun's own contract (its order): stays until phase 4 (0bae9ac2) removes claimRun.
     const claim = (store: FactoryStore, worker_id = w1) => store.claimRun({ worker_id, kinds: ALL_KINDS, lease_ms: LEASE });
     const enqueue = (store: FactoryStore, n: number, kind: RunKind, not_before?: string) =>
       store.createWorkItem(issue(n), system, { enqueue: { kind, idempotency_key: `${n}:${kind}`, not_before: not_before as never } });
@@ -750,6 +753,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     const ALL_KINDS: RunKind[] = ["triage", "implement", "review", "update", "resolve", "merge-check", "screenshot", "judge"];
     /** Loop ids: p:0 … p:3, so three `workers` and the first loop above them. The cap counts every process's runs. */
     const owners = [0, 1, 2, 3].map((n) => `p:${n}` as WorkerId);
+    // claimRun's own contract (its cap): stays until phase 4 (0bae9ac2) removes claimRun.
     const claim = (store: FactoryStore, worker_id: WorkerId, workers?: number) =>
       store.claimRun({ worker_id, kinds: ALL_KINDS, lease_ms: LEASE, ...(workers !== undefined ? { workers: { count: workers } } : {}) });
     const enqueue = (store: FactoryStore, n: number, kind: RunKind) =>
