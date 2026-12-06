@@ -1,9 +1,7 @@
 // The Data page Ask's read-only query (design 09-dashboard-app): the statement checks, the read-only connection, the
 // row cap and the time limit, on a SQLite file store (an in-memory one has no second connection).
 
-import { mkdtempSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -11,11 +9,12 @@ import { READ_ONLY_MAX_ROWS, READ_ONLY_TIME_LIMIT_MS, readOnlyQuery, statementPr
 import { hasAuthorizer, ignoredReadProblem, openReadOnly, runReadOnly } from "../src/impl/store/sqlite/readonly-query-worker.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const open: SqlFactoryStore[] = [];
 
 async function fileStore() {
-  const path = join(mkdtempSync(join(tmpdir(), "sf-readonly-")), "factory.db");
+  const path = join(tempDir("sf-readonly-"), "factory.db");
   const driver = new SqliteDriver(path);
   const store = new SqlFactoryStore(driver, new FakeClock());
   await store.migrate();

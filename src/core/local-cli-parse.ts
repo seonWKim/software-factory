@@ -42,12 +42,12 @@ export type CliAction =
   | { action: "schedule"; command: ScheduleWords };
 
 /** A held write's ID as the store writes it (`hw_` and 32 hex characters). */
-export const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
+const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
 
 /** This module's commands, from the command table (src/shared/command-table.ts). */
 const LOCAL_COMMANDS = COMMAND_TABLE.filter((c) => (CLI_TOP_WORDS as readonly string[]).includes(c.name.split(" ")[0]!));
 
-export function cliUsage(): string {
+function cliUsage(): string {
   return ["usage: npm run factory -- <command>", ...LOCAL_COMMANDS.map((c) => `  ${cliUsageOf(c)}`)].join("\n");
 }
 

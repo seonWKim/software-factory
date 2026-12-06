@@ -9,6 +9,7 @@ import { recordAction } from "../src/outbound/intents.js";
 import { type SqlDriver } from "../src/state/index.js";
 import { ProjectRefused, localDate } from "../src/core/tasks.js";
 import { type NewTask } from "../src/shared/stores/tasks.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
 
 const LEASE = 60_000;
@@ -661,7 +662,8 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         ids.push(item.id);
       }
       const before = clock.now().toISOString() as Timestamp;
-      await store.claimRun({ worker_id: w1, kinds: ALL_KINDS, lease_ms: LEASE });
+      await claimNext(store, clock, w1, ALL_KINDS);
+      // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
       expect(await store.claimRun({ worker_id: w1, kinds: ALL_KINDS, lease_ms: LEASE })).toBeNull();
       const since = await store.listClaimDecisionsSince(before);
       expect(since.find((d) => d.work_item_id === ids[1])).toMatchObject({ decision: "held", shared: [{ path: "src/worker/runner.ts" }] });
@@ -683,9 +685,9 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       };
       const a = await held(1);
       const b = await held(2);
-      const claim = () => store.claimRun({ worker_id: w1, kinds: ALL_KINDS, lease_ms: LEASE });
-      const first = (await claim())!;
-      expect(await claim()).toBeNull();
+      const first = (await claimNext(store, clock, w1, ALL_KINDS))!;
+      // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
+      expect(await store.claimRun({ worker_id: w1, kinds: ALL_KINDS, lease_ms: LEASE })).toBeNull();
       expect(await store.listClaimDecisions(b)).toHaveLength(1);
       await store.recordHostSleep({ worker_id: w1, woke_at: clock.now().toISOString() as Timestamp, gap_ms: 120_000, run_id: null });
       await store.recordAlert({ pattern: "repeated_error", pattern_key: "k", error_code: "x", count: 3, detail: null }, 6 * 3_600_000);
@@ -696,7 +698,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(await store.listClaimDecisions(b)).toHaveLength(1);
       // Running, still kept; finished, it goes.
       await store.completeRun(first.id, first.lease!.token, finished);
-      const second = (await claim())!;
+      const second = (await claimNext(store, clock, w1, ALL_KINDS))!;
       expect(second.work_item_id).toBe(b);
       clock.advance(400 * DAY);
       await store.pruneHistory(90 * DAY, 100);
@@ -859,16 +861,16 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
   describe("recurring failure holds (design 05-alarms)", () => {
     it("a queued run of an item held with recurring_failure is not claimed; another item's is; released, it is", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const { item: held } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "held" } });
       const { item: other } = await store.createWorkItem(issue(2), system, { enqueue: { kind: "triage", idempotency_key: "other" } });
       const hold = await store.transition({ id: held.id, expected_version: held.version, actor: system, reason: "recurring_failure", patch: { blocked_on: "upstream", blocked_reason: "recurring_failure" } });
       expect(hold.ok).toBe(true);
-      expect((await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))?.work_item_id).toBe(other.id);
-      expect(await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE })).toBeNull();
+      expect((await claimNext(store, clock, w1, ["triage"]))?.work_item_id).toBe(other.id);
+      expect(await claimNext(store, clock, w1, ["triage"])).toBeNull();
       const now = (await store.getWorkItem(held.id))!;
       await store.transition({ id: held.id, expected_version: now.version, actor: system, reason: "released", patch: { blocked_on: "none", blocked_reason: null } });
-      expect((await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }))?.work_item_id).toBe(held.id);
+      expect((await claimNext(store, clock, w2, ["triage"]))?.work_item_id).toBe(held.id);
     });
   });
   describe("restart history (design 05-restarts)", () => {
@@ -1299,7 +1301,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("startSession writes one running interactive run and the transition and cancels queued triage; other runs read the fields as null", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const it0 = await seed(store, 1, ["src/a/"]);
       expect((await store.listRuns(it0.id))[0]).toMatchObject({ actor_id: null, transcript_url: null, session_tokens: null, session_notes: [], last_finish: null });
       const r = await start(store, it0);
@@ -1325,7 +1327,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       const it3 = await seed(store, 4, ["src/c/"]);
       const w = await store.transition({ id: it3.id, expected_version: it3.version, actor: system, reason: "x", patch: { stage: "RUNNING" }, enqueue: { kind: "implement", idempotency_key: "i4" } });
       if (!w.ok) throw new Error(w.reason);
-      expect((await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))?.id).toBe(w.enqueued!.id);
+      expect((await claimNext(store, clock, w1, ["implement"]))?.id).toBe(w.enqueued!.id);
       const u = await store.transition({ id: it3.id, expected_version: w.item.version, actor: system, reason: "x", patch: {}, enqueue: { kind: "update", idempotency_key: "u4" } });
       if (!u.ok) throw new Error(u.reason);
       expect(await start(store, u.item)).toMatchObject({ ok: false, reason: "implement_run", run_id: w.enqueued!.id });
@@ -1359,7 +1361,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       if (!s.ok) throw new Error(s.reason);
       const it1 = await seed(store, 2, ["src/a/y.ts"]);
       await store.transition({ id: it1.id, expected_version: it1.version, actor: system, reason: "x", patch: { stage: "RUNNING" }, enqueue: { kind: "implement", idempotency_key: "i2" } });
-      expect(await store.claimRun({ worker_id: w1, kinds: ["interactive", "implement", "update"], lease_ms: LEASE, coordination: STRICT })).toBeNull();
+      expect(await claimNext(store, clock, w1, ["interactive", "implement", "update"], { coordination: STRICT })).toBeNull();
       clock.advance(LEASE + 1);
       expect(await store.expireLeases(5)).toEqual([s.run.id]);
       expect(await store.getRun(s.run.id)).toMatchObject({ status: "failed", lease: null, outcome: { status: "failed", error_code: "session_lost" } });
@@ -1367,11 +1369,11 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect((await store.listRunAttempts(s.item.id)).map((a) => [a.attempt, a.status, a.error_code, a.failure_class])).toEqual([
         [1, "failed", "session_lost", "task"],
       ]);
-      expect((await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))?.work_item_id).toBe(it1.id);
+      expect((await claimNext(store, clock, w1, ["implement"]))?.work_item_id).toBe(it1.id);
     });
 
     it("a session start and a claim next to an open session use the workers' cost: mechanical paths and unnamed shared indexes never hold, a hotspot does", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const plan = async (n: number, files: string[], allowed = files) => {
         const it = await seed(store, n, allowed);
         const r = await store.transition({ id: it.id, expected_version: it.version, actor: system, reason: "x", patch: { files_to_change: files } });
@@ -1388,7 +1390,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       const third = await plan(3, ["src/a.ts", "docs/design/04-triage.md"]);
       const q = await store.transition({ id: third.id, expected_version: third.version, actor: system, reason: "x", patch: { stage: "RUNNING" }, enqueue: { kind: "implement", idempotency_key: "i3" } });
       if (!q.ok) throw new Error(q.reason);
-      expect((await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))?.work_item_id).toBe(third.id);
+      expect((await claimNext(store, clock, w1, ["implement"]))?.work_item_id).toBe(third.id);
       // A plan that names a hotspot another running item names (3.0) is refused, naming the cost.
       const hot = await plan(4, ["src/worker/x.ts"]);
       await plan(5, ["src/worker/x.ts"]).then((it) => start(store, it));
@@ -1399,16 +1401,16 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     describe("reservations", () => {
       const HOURS_2 = 2 * 60 * 60 * 1000;
       const reserve = (store: FactoryStore, id: WorkItemId, owner = "session:h:1") => store.reserveItem({ id, owner, ttl_ms: HOURS_2 });
-      const claimTriage = (store: FactoryStore, worker = w1) => store.claimRun({ worker_id: worker, kinds: ["triage"], lease_ms: LEASE });
+      const claimTriage = (store: FactoryStore, clock: FakeClock, worker = w1) => claimNext(store, clock, worker, ["triage"]);
 
       it("while a reservation holds no worker claims the item's queued triage run; other items' runs still claim", async () => {
-        const { store } = await make();
+        const { store, clock } = await make();
         const it0 = await seed(store, 1, ["src/a/"]);
         const r = await reserve(store, it0.id);
         expect(r).toMatchObject({ ok: true, reservation: { work_item_id: it0.id, owner: "session:h:1" } });
-        for (const worker of [w1, w2]) expect(await claimTriage(store, worker)).toBeNull();
+        for (const worker of [w1, w2]) expect(await claimTriage(store, clock, worker)).toBeNull();
         const other = await seed(store, 2, ["src/b/"]);
-        expect((await claimTriage(store, w2))?.work_item_id).toBe(other.id);
+        expect((await claimTriage(store, clock, w2))?.work_item_id).toBe(other.id);
         expect((await store.listRuns(it0.id)).map((x) => x.status)).toEqual(["queued"]);
         expect(await store.getReservation(it0.id)).toEqual(r.ok ? r.reservation : null);
       });
@@ -1418,9 +1420,9 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         const it0 = await seed(store, 1, ["src/a/"]);
         await reserve(store, it0.id);
         clock.advance(HOURS_2 - 1);
-        expect(await claimTriage(store)).toBeNull();
+        expect(await claimTriage(store, clock)).toBeNull();
         clock.advance(1);
-        expect((await claimTriage(store))?.work_item_id).toBe(it0.id);
+        expect((await claimTriage(store, clock))?.work_item_id).toBe(it0.id);
         expect(await store.getReservation(it0.id)).toBeNull();
         expect(await store.releaseReservation(it0.id, "session:h:1")).toBe(false);
       });
@@ -1445,12 +1447,12 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       });
 
       it("a release leaves no reservation; only a NEW item nothing blocks is reserved", async () => {
-        const { store } = await make();
+        const { store, clock } = await make();
         const it0 = await seed(store, 1, ["src/a/"]);
         await reserve(store, it0.id);
         expect(await store.releaseReservation(it0.id, "session:h:1")).toBe(true);
         expect(await store.getReservation(it0.id)).toBeNull();
-        expect((await claimTriage(store))?.work_item_id).toBe(it0.id);
+        expect((await claimTriage(store, clock))?.work_item_id).toBe(it0.id);
         const running = await seed(store, 2, ["src/b/"]);
         const t = await store.transition({ id: running.id, expected_version: running.version, actor: system, reason: "x", patch: { stage: "RUNNING" } });
         if (!t.ok) throw new Error(t.reason);

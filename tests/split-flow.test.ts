@@ -11,6 +11,7 @@ import type { SourceCloseReason } from "../src/shared/source-adapter.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Split specs (design 2026-11-01): a large estimate gives a split spec; /approve queues one sub-issue per phase,
@@ -50,7 +51,7 @@ async function setup(cfg: FactoryConfig = config) {
   /** Claims the next run of `kind` (any item), completes it with `outcome`, applies it. */
   const finish = async (kind: "triage" | "implement", outcome: RunOutcome) => {
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, [kind]);
     expect(run?.kind).toBe(kind);
     await store.completeRun(run!.id, run!.lease!.token, outcome);
     await controller.tickRuns();
@@ -604,7 +605,7 @@ describe("split spec flow", () => {
     const controller = new ControllerRole({ store, source, auth: new FakeAuth(), clock, config: cfg, log: silent, scanner: cleanScanner });
     source.queue.push({ kind: "item_requested", source: issueRef(76), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["triage"]))!;
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: bigSpec(2) } });
     await controller.tickRuns();
     expect(await store.getWorkItemBySource("github_issue", issueRef(76).id)).toMatchObject({ stage: "READY", blocked_reason: "spec_pending" });

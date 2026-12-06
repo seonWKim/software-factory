@@ -1,8 +1,7 @@
 // Triage and implement runs read the owner's enabled contexts (design 05-sandbox.md): each one joins the run's
 // read-only folders (`readable_paths`), its system prompt names it with the cite rule, a disabled one is in no run,
 // one that overlaps a denied path is skipped and logged, and nothing can write into one. Fakes only, no live model.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runContexts } from "../src/core/config.js";
@@ -15,6 +14,7 @@ import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { contextsSentence } from "../src/worker/runs/run-contexts.js";
 import { config, prompts } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const brain: ContextEntry = { name: "brain", path: "/home/u/Desktop/brain", enabled: true };
 const old: ContextEntry = { name: "old-notes", path: "/home/u/old-notes", enabled: false };
@@ -95,7 +95,7 @@ describe("a run sees the enabled contexts read-only", () => {
 
 describe("a run cannot write into an enabled context", () => {
   it("the harness read-allows and write-denies it, and the shared Write and Edit tools refuse it", async () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), "sf-run-contexts-")));
+    const base = tempDir("sf-run-contexts-", { real: true });
     const workdir = join(base, "wt");
     const folder = join(base, "brain");
     mkdirSync(workdir);

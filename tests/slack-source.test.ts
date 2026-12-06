@@ -34,6 +34,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { config, issueRef, recordingLog, triageSpec, waitFor } from "./helpers/fakes/config.js";
 import { BOT, CHANNEL, FakeSlackApi, FakeSocket, OTHER_CHANNEL, PNG, TEAM, eventEnvelope, mention, message, modalPress, press, slackFile, submission } from "./helpers/slack.js";
 import { itemModal } from "../src/impl/source/slack-modals.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
 
@@ -150,7 +151,7 @@ const itemOf = (f: F, ts: string) => f.store.getWorkItemBySource("slack_thread",
 /** Finishes every queued run of `kind` with `data`, then lets the controller apply them. */
 async function finishAll(f: F, kind: "triage" | "implement" | "review", data: Record<string, unknown>): Promise<void> {
   for (;;) {
-    const run = await f.store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 });
+    const run = await claimNext(f.store, f.clock, w1, [kind]);
     if (!run) break;
     await f.store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data });
   }

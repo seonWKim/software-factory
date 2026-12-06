@@ -17,6 +17,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { AGENT_STALLED } from "../src/shared/policy.js";
 import { HOTSPOT } from "../src/core/hotspots.js";
@@ -94,7 +95,7 @@ async function setup(sourcesOf: (store: FactoryStore) => SourceAdapter[], authOf
   let n = 0;
   /** Claims the queued triage run and fails it now (then the clock moves a second). */
   const failQueued = async (code: string, detail: string): Promise<RunId> => {
-    const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "seed", ["triage"]))!;
     await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail, infra: false });
     clock.advance(1_000);
     return run.id;
@@ -120,7 +121,7 @@ async function setup(sourcesOf: (store: FactoryStore) => SourceAdapter[], authOf
    * runs queued for filed items are claimed first by another worker and left running, so this worker gets the improve run.
    */
   const improve = async (window: ImproveWindow = DAY): Promise<ImproveReport> => {
-    while (await store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["triage"], lease_ms: 1e12 }));
+    while (await claimNext(store, clock, "parked", ["triage"], { lease_ms: 1e12 }));
     const { run } = await store.enqueueRun({ work_item_id: sys.id, kind: "improve", idempotency_key: `improve-test-${++k}`, input: { improve: window } });
     expect(await worker.tick()).toBe(true);
     await controller.applyRun((await store.getRun(run.id))!);
@@ -628,7 +629,7 @@ describe("improve filing: a pattern files at 3 runs on 2 items, outside model-st
     const claimed = [];
     for (let i = 0; i < 3; i++) {
       await w.store.createWorkItem(issue(200 + i), system, { enqueue: { kind: "triage", idempotency_key: `open${i}` } });
-      claimed.push((await w.store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!);
+      claimed.push((await claimNext(w.store, w.clock, "seed", ["triage"]))!);
     }
     expect(await w.store.pauseClaims(new Date(w.clock.now().getTime() + 30_000).toISOString() as Timestamp, "network")).toMatchObject({ started: true });
     for (const r of claimed) {

@@ -11,6 +11,8 @@ import type { ControllerUnit } from "./units/context.js";
 
 export { COMMAND_RECEIVED, SOURCE_EVENT_RECEIVED } from "./topics/controller-commands.topic.js";
 export { default as CONTROLLER_EVENTS, MERGE_CHECK_TIMED_OUT } from "./topics/controller-events.topic.js";
+/** How a run ended (the worker's runs.results), for the run-results handler. */
+export { RUN_COMPLETED, RUN_FAILED } from "../worker/index.js";
 export { Router } from "./router/router.js";
 export type { UnitName, UnitOperations } from "./router/unit.js";
 export { CONTROLLER_EVENT_KINDS, type ControllerEvent } from "./units/context.js";
@@ -31,6 +33,8 @@ export interface Decisions {
   consumeCommand(c: CliCommand): Promise<void>;
   /** Outbound delivered these intents (DeliveryCompleted): what the controller keeps of them is recorded. */
   deliveryCompleted(intent_ids: readonly string[]): Promise<void>;
+  /** A run ended (RunCompleted or RunFailed): that run applied now, unless it is unknown or already acknowledged. */
+  runFinished(run_id: string): Promise<void>;
   /** A message a unit emitted for itself (controller.events), back to the unit that takes its type. */
   receive(m: Envelope): Promise<void>;
 }

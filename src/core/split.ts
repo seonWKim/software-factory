@@ -1,7 +1,7 @@
 
 import type { Run, WorkItem } from "../shared/types.js";
 import { type SizeCapChanges, sizeCaps } from "../shared/size-caps.js";
-import { dependsOnIds, withDependsOn } from "../shared/stores/coordination.js"; import { type SizeEstimate, type SplitLimits } from "../shared/split-rule.js"; import { type Sizes, atSizeCheckpoint, estimateCap, parseSizeDetail, proposedCap } from "../shared/split-rule.js";
+import { type SizeEstimate, type SplitLimits } from "../shared/split-rule.js"; import { type Sizes, atSizeCheckpoint, estimateCap, parseSizeDetail, proposedCap } from "../shared/split-rule.js";
 
 // Split specs (design 2026-11-01): when triage estimates a change near the size caps, it proposes 2 to 4
 // ordered phases. On /approve the factory files one sub-issue per phase; each later phase is held until the

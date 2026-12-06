@@ -1,8 +1,6 @@
 // Two controllers on one SQLite store (two replicas, each with its own connection to one database file): an item
 // taken in by either controller is finished by the other, with no in-process state between them.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { WorkerId, WorkItem } from "../src/shared/types.js";
@@ -17,9 +15,10 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 async function twoControllers() {
-  const file = join(mkdtempSync(join(tmpdir(), "sf-two-controllers-")), "factory.db");
+  const file = join(tempDir("sf-two-controllers-"), "factory.db");
   const clock = new FakeClock();
   const storeA = new SqlFactoryStore(new SqliteDriver(file), clock);
   await storeA.migrate();

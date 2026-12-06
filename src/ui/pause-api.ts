@@ -34,7 +34,7 @@ export interface UiPauses {
 /** The UI's dependencies with the pause routes. Absent `pauses`: the list is read-only and POST is a 405. */
 export type PauseDeps = UiDeps & { pauses?: UiPauses };
 
-export interface PauseView {
+interface PauseView {
   name: ResumablePause;
   /** When it ends by itself; for `model_stall`, the next probe time (it ends when a probe answers). Null for `owner`, which holds until resumed. */
   ends_at: Timestamp | null;

@@ -85,7 +85,7 @@ export type PluginKind = keyof Instances;
  * Kinds config may leave unselected (issue #172): no plugin is their default, and an absent value or "none"
  * selects nothing. Never a guard. `calendar` is selected as a list (`calendars` in the Selection), never one name.
  */
-export type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser";
+type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser";
 
 /** Everything a plugin may read: the loaded config, plus the extra values a canary run adds to the scan. */
 export interface BaseContext {

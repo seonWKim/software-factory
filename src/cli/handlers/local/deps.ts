@@ -6,7 +6,7 @@ import { answersDetail, splitAnswers } from "../../../shared/command-notes.js";
 import { Plugins, type CliIdentity, type FactoryStore } from "../../command.js";
 
 /** The two legacy lookups (src/core's storedProjectCaps, src/ui's storeProjectResolver), passed in and typed by shape so this file imports neither (dependency-direction ratchet). */
-export interface LocalCliLookups {
+interface LocalCliLookups {
   storedProjectCaps: (store: FactoryStore, config: { file: object; layers: Loaded["config"]["settings"] }, repo: string, key: string | null, project: string) => Promise<{ max_diff_lines: number; max_diff_files: number }>;
   storeProjectResolver: (store: FactoryStore, repo: { owner: string; name: string }) => () => Promise<{ key: string } | null>;
 }

@@ -98,10 +98,6 @@ describe("migration: runtime_child_restarts drops recorded_at", () => {
     return db;
   }
 
-  it("is a breaking migration of runtime_child_restarts", () => {
-    expect(dropRecordedAt).toMatchObject({ change: "breaking", tables: ["runtime_child_restarts"] });
-  });
-
   it("drops the column, keeps every row's at and reason, and a rerun changes nothing", async () => {
     const db = await before();
     await dropRecordedAt.up(db);

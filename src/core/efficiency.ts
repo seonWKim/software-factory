@@ -20,15 +20,15 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 const HOUR_MS = 3_600_000;
 const WEEK_MS = 7 * DAY_MS;
 /** Bars of each chart: hours of the last day, days of the last two weeks, ISO weeks (the current one included). */
-export const EFFICIENCY_HOURS = 24;
-export const EFFICIENCY_DAYS = 14;
-export const EFFICIENCY_WEEKS = 8;
+const EFFICIENCY_HOURS = 24;
+const EFFICIENCY_DAYS = 14;
+const EFFICIENCY_WEEKS = 8;
 /** The most slowest and costliest items a period lists. */
-export const EFFICIENCY_TOP = 5;
+const EFFICIENCY_TOP = 5;
 /** The most closed items one read looks at (the finished items and the left-out count): a longest range and the one before it. */
-export const EFFICIENCY_CLOSED_CAP = 50_000;
+const EFFICIENCY_CLOSED_CAP = 50_000;
 /** The most `workers` setting changes and host sleeps one read looks at, newest first. */
-export const EFFICIENCY_ROWS_CAP = 5_000;
+const EFFICIENCY_ROWS_CAP = 5_000;
 /** The period the figures cover when the query names none. */
 export const EFFICIENCY_DEFAULT_RANGE = "7d";
 
@@ -57,20 +57,20 @@ export interface TrackedItem {
 }
 
 /** A median (p50) and nearest-rank 90th percentile; null: no data. */
-export interface Percentiles {
+interface Percentiles {
   p50: number | null;
   p90: number | null;
 }
 
 /** The stages an item spends time in before it closes. */
-export const FLOW_STAGES = ["NEW", "READY", "RUNNING", "REVIEW"] as const satisfies readonly Stage[];
+const FLOW_STAGES = ["NEW", "READY", "RUNNING", "REVIEW"] as const satisfies readonly Stage[];
 
 /**
  * Where the period's time went. Lead time (created to merged) and time per stage are in ms, over the items finished in
  * the period. The waits are hours and shares by cause: over the finished items' whole lives, and over every item open
  * in the period, clipped to it. A cause with no interval is null: no data, never 0.
  */
-export interface FlowFigures {
+interface FlowFigures {
   lead: Percentiles;
   /** An item's time in a stage; only the items that spent time in it count. */
   cycle: Record<(typeof FLOW_STAGES)[number], Percentiles>;
@@ -78,7 +78,7 @@ export interface FlowFigures {
 }
 
 /** A merged item as the owner figures read it: its state changes and whether its merge was reverted or fixed forward. */
-export interface MergedForOwner {
+interface MergedForOwner {
   changes: readonly StateChange[];
   reverted_or_fixed: boolean;
 }
@@ -134,7 +134,7 @@ export interface ItemFigures {
 }
 
 /** A period's figure: median and 90th percentile (null: no data), their change from the period before, items not counted. */
-export interface Figure {
+interface Figure {
   median: number | null;
   p90: number | null;
   median_change: number | null;
@@ -142,7 +142,7 @@ export interface Figure {
   not_counted: number;
 }
 
-export interface Bar {
+interface Bar {
   /** Start of the hour, day or week (ISO time). */
   start: string;
   count: number;
@@ -154,7 +154,7 @@ export interface Chart {
 }
 
 /** One step of a period's trend: the medians of the items finished in [start, start + step). Null: no data. */
-export interface TrendPoint {
+interface TrendPoint {
   start: string;
   finished: number;
   tokens: number | null;

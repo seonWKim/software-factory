@@ -15,7 +15,7 @@ export const ADVANCED_GROUPS = [
   { id: "internals", title: "settings.groupInternals", intro: "settings.groupInternalsIntro" },
 ] as const satisfies readonly { id: string; title: MessageKey; intro: MessageKey }[];
 
-export type AdvancedGroupId = (typeof ADVANCED_GROUPS)[number]["id"];
+type AdvancedGroupId = (typeof ADVANCED_GROUPS)[number]["id"];
 
 /**
  * Each settable key's group, listed in the order the page shows them, most used first. A key not named here falls to

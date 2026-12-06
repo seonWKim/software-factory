@@ -13,7 +13,7 @@ import type { TopicDescriptor } from "../shared/topic.js";
 import type { SqlDriver, SqlExecutor } from "../state/index.js";
 import type { Registry } from "./registry/registry.js";
 
-export interface ConsumerOptions<C extends HandlerContext> {
+interface ConsumerOptions<C extends HandlerContext> {
   readonly db: SqlDriver;
   /** The component's bus: it publishes to the component's outbox and dedupes in its inbox. */
   readonly bus: EventBus & Inbox;

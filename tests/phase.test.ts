@@ -29,6 +29,8 @@ const TABLE: Row[] = [
   ["REVIEW", "human", "max_restart", null, "failed_review"],
   ["READY", "human", "spec_pending", null, "spec_pending"],
   ["READY", "human", "max_revisions", null, "max_revisions"],
+  ["READY", "human", "goal_question", null, "goal_wait"],
+  ["READY", "human", "goal_limit", null, "goal_wait"],
   ["REVIEW", "human", "merge_pending", null, "merge_pending"],
   ["REVIEW", "human", "max_loops", null, "max_loops"],
   ["REVIEW", "human", "merge_conflict_pending", null, "merge_conflict"],

@@ -12,7 +12,7 @@ import type { WorkersBase } from "../core/capacity.js";
 import { collectTierMerges } from "../core/stats.js";
 import { parseTimeRange } from "../core/time-range.js";
 
-export interface EfficiencyCtx {
+interface EfficiencyCtx {
   store: EfficiencyStore;
   /** The value, or the withheld marker. */
   text(value: string): Promise<string>;

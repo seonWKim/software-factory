@@ -98,11 +98,12 @@ export function CoordinatorCard() {
   return (
     <Card title={t("coordinator.title")} label={t("coordinator.label")}>
       {q.isError ? <ErrorNote error={q.error} /> : !q.data ? <Loading rows={2} label="loading.coordinator" onRetry={() => void q.refetch()} /> : (
-        <>
+        // One column with 16px between its blocks, so the switch's list and the empty state do not touch.
+        <div className="flex flex-col gap-4">
           <Body view={q.data} now={now} busy={busy} onSwitch={onSwitch} />
           <Outcome error={error} done={null} />
           {q.data.actions.length === 0 && <EmptyState title={t("coordinator.noActions")} />}
-        </>
+        </div>
       )}
     </Card>
   );

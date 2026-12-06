@@ -35,7 +35,7 @@ const ALIASES: Readonly<Record<string, string>> = {
   page_up: "pageup", page_down: "pagedown", pgup: "pageup", pgdn: "pagedown", plus: "=", minus: "-", ctl: "ctrl", cmdorctrl: "cmd",
 };
 
-export interface KeyPress {
+interface KeyPress {
   keycode: number;
   flags: number;
 }

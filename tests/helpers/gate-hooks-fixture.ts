@@ -92,7 +92,7 @@ interface Agent {
 }
 
 /** A fake `git check-attr -z linguist-generated -- <paths>` reply for `cmd`: `set` for the paths in `generated`. */
-export function checkAttrOut(cmd: readonly string[], generated: readonly string[]): string {
+function checkAttrOut(cmd: readonly string[], generated: readonly string[]): string {
   return cmd.slice(cmd.indexOf("--") + 1).map((p) => `${p}\0linguist-generated\0${generated.includes(p) ? "set" : "unspecified"}\0`).join("");
 }
 

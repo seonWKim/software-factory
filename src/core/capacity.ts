@@ -4,7 +4,7 @@
 // `pr_files`). Pure: no store, no clock; the caller gives the rows, the period and `now`. A figure whose source rows
 // are not kept is NOT_RECORDED, never 0.
 
-import { type WaitCause, type WaitInterval, waitCauses } from "./flow-waits.js";
+import { type WaitInterval, waitCauses } from "./flow-waits.js";
 import type { TimeRange } from "./time-range.js";
 import type { SettingChange } from "../interfaces/factory-store.js";
 import type { ClaimDecision, HostSleep, Run, RunAttempt, RunId, StateChange, WorkItem, WorkItemId } from "../shared/types.js";
@@ -175,7 +175,7 @@ export const RUN_WAIT_CAUSES = ["backoff", "dependency", "item_block", "overlap_
 export type RunWaitCause = (typeof RUN_WAIT_CAUSES)[number];
 
 /** The item causes that block its runs: a dependency apart, every other block as `item_block`. */
-const ITEM_BLOCKS: readonly WaitCause[] = ["owner", "phase_hold", "phases_open", "ci", "main_red", "other"];
+const ITEM_BLOCKS: readonly WaitInterval["cause"][] = ["owner", "phase_hold", "phases_open", "ci", "main_red", "other"];
 
 /** What a queued-run wait split reads besides the run. Spans are [from, to) in ms. */
 export interface RunWaitContext {

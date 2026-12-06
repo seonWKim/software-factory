@@ -65,7 +65,7 @@ export async function pendingMigrations(db: MigrationDb, migrations?: readonly M
  * owner's `--waive-wait`), a migration applied too recently does not hold it back: `waive` gets its id and age
  * instead. A migration that is not applied always does.
  */
-export async function contractNotReady(
+async function contractNotReady(
   db: MigrationDb,
   m: Migration,
   now: string,
@@ -85,7 +85,7 @@ export async function contractNotReady(
   return null;
 }
 
-export interface ApplyOptions {
+interface ApplyOptions {
   /** Where breaking migrations back up their tables; null skips the backup (an in-memory or empty database). */
   readonly backupDir: string | null;
   readonly now: () => string;

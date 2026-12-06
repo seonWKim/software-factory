@@ -30,7 +30,7 @@ export interface MergeCheckView {
 }
 
 /** Another ready-to-merge item whose stored changed files share these exact paths with a row's item. */
-export interface ItemOverlap {
+interface ItemOverlap {
   id: string;
   title: string | null;
   /** Its source id: its short number names it when it has no title. */

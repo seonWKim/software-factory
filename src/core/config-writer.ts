@@ -29,7 +29,7 @@ export const FILE_ONLY_KEYS = [
 ] as const;
 
 /** The guards (owner answer): an edit to one is loosening-sensitive. `deny_paths` is built at load, never a file key. */
-export const GUARD_KEYS = ["secrets", "egress", "broker", "deny_paths"] as const;
+const GUARD_KEYS = ["secrets", "egress", "broker", "deny_paths"] as const;
 
 /** The plugins members that select a guard. */
 const GUARD_PLUGINS = ["secrets", "egress", "broker"] as const;
