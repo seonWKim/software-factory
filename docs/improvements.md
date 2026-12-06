@@ -34,5 +34,7 @@ Symptoms seen but not yet measured. Each becomes a case once its baseline is tak
 
 One line per improvement, newest first. The case file holds the numbers.
 
+- 2026-12-06: swap. `fseventsd` had grown to 61 GB and filled swap (51 GB, load 46); a restart took swap to 4.5 GB and load to 19. VS Code watcher exclusions added, worker cap 5 → 3, swap alarm filed (d8c81bbe). [case](improvements/2026-12-06-swap.md)
+
 - 2026-12-06: test prune. 144 tests and 6 files removed in four classes (out of date, stale, duplicate, no value). The gain is maintenance, not speed: about 25 s of an 18-minute run. Review coverage was partial. [case](improvements/2026-12-06-test-prune.md)
 - 2026-12-06: host load and file churn. Spotlight exclusions, run-folder pool, agent-home and test-temp cleanup, full suite every 10 merges. Load average from 60–85 to 35. [case](improvements/2026-12-06-host-load.md)
