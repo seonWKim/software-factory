@@ -27,4 +27,5 @@ Rules learned on the way:
 
 One line per improvement, newest first. The case file holds the numbers.
 
+- 2026-12-06: test prune. 144 tests and 6 files removed in four classes (out of date, stale, duplicate, no value). The gain is maintenance, not speed: about 25 s of an 18-minute run. Review coverage was partial. [case](improvements/2026-12-06-test-prune.md)
 - 2026-12-06: host load and file churn. Spotlight exclusions, run-folder pool, agent-home and test-temp cleanup, full suite every 10 merges. Load average from 60–85 to 35. [case](improvements/2026-12-06-host-load.md)
