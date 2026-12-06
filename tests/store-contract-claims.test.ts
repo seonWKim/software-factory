@@ -6,6 +6,8 @@ import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
 
 const LEASE = 60_000;
+/** A store with its clock, as make() returns them. */
+type Harness = Awaited<ReturnType<typeof newStore>>;
 /** A project label as the cursor `project_label:<key>` stores it, and the PR link the store writes as change_url. */
 const LABEL = "github.com/o/r";
 const prUrl = (label: string, n: number) => `https://${label}/pull/${n}`;
@@ -575,126 +577,128 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       }
       return item.id;
     }
-    // claimRun's own contract (its holds): stays until phase 4 (0bae9ac2) removes claimRun.
-    const claim = (store: FactoryStore, worker_id = w1) => store.claimRun({ worker_id, kinds: ALL, lease_ms: LEASE });
+    /** One run scheduler step, then worker `worker_id`'s bus claim, as its loop makes it. */
+    const claim = (h: Harness, worker_id = w1) => claimNext(h.store, h.clock, worker_id, ALL, { workers: 4 });
 
     it("two items with overlapping allowed_paths have implement-type runs running at the same time", async () => {
-      const { store } = await make();
+      const h = await make(), { store } = h;
       // Two ordinary shared files: cost 2.0, under the default max_coordination_cost of 2.5 (design §5, 2026-11-03).
       const a = await item(store, 1, ["lib/", "docs/notes.md"], ["implement"]);
       const b = await item(store, 2, ["lib/x.ts", "docs/notes.md"], ["update"]);
-      const [first, second] = await Promise.all([claim(store, w1), claim(store, w2)]);
+      expect((await store.planRunRequests({ workers: 4 })).request.map((r) => r.run.work_item_id).sort()).toEqual([a, b].sort());
+      const first = await claim(h, w1), second = await claim(h, w2);
       expect(new Set([first?.work_item_id, second?.work_item_id])).toEqual(new Set([a, b]));
       expect(await store.listRunsByStatus(["running"], 10)).toHaveLength(2);
     });
 
     it("an item never has two implement-type runs running at once, even with no allowed_paths", async () => {
-      const { store } = await make();
+      const h = await make(), { store } = h;
       const self = await item(store, 3, [], ["update", "implement"]);
-      const [first, second] = await Promise.all([claim(store, w1), claim(store, w2)]);
+      const first = await claim(h, w1), second = await claim(h, w2);
       expect([first, second].filter((r) => r !== null).map((r) => r!.kind)).toEqual(["update"]);
-      expect(await claim(store)).toBeNull();
+      expect(await claim(h)).toBeNull();
+      expect((await store.planRunRequests({ workers: 4 })).request).toEqual([]);
       expect((await store.listRuns(self)).map((r) => r.status)).toEqual(["running", "queued"]);
     });
 
     it("the held run stays queued and is claimed once its item's run completes", async () => {
-      const { store } = await make();
+      const h = await make(), { store } = h;
       const a = await item(store, 1, ["src/"], ["update", "implement"]);
-      const first = (await claim(store))!;
-      expect(await claim(store, w2)).toBeNull();
+      const first = (await claim(h))!;
+      expect(await claim(h, w2)).toBeNull();
       await store.completeRun(first.id, first.lease!.token, ok);
-      expect(await claim(store, w2)).toMatchObject({ work_item_id: a, kind: "implement", status: "running", attempt: 1 });
+      expect(await claim(h, w2)).toMatchObject({ work_item_id: a, kind: "implement", status: "running", attempt: 1 });
     });
 
     it("a held run does not hold up a later run of another item (FIFO among eligible runs)", async () => {
-      const { store } = await make();
+      const h = await make(), { store } = h;
       // `lib/` is one ordinary shared path (cost 1.0), so only the same-item rule holds a's implement run.
       const a = await item(store, 1, ["lib/"], ["update", "implement"]);
       const b = await item(store, 2, ["lib/"], ["implement"]);
-      await claim(store);
-      expect((await claim(store))?.work_item_id).toBe(b);
+      await claim(h);
+      expect((await claim(h))?.work_item_id).toBe(b);
       expect((await store.listRuns(a)).find((r) => r.kind === "implement")!.status).toBe("queued");
     });
 
     it("triage and review runs are never held back, and do not hold back an implement", async () => {
-      const { store } = await make();
-      const a = await item(store, 1, ["src/"], ["implement", "review", "triage"]);
+      const h = await make();
+      const a = await item(h.store, 1, ["src/"], ["implement", "review", "triage"]);
       // Kind rank: review, then triage, then the implement that was queued before both.
-      expect([(await claim(store))?.kind, (await claim(store))?.kind]).toEqual(["review", "triage"]);
-      expect((await claim(store))?.kind).toBe("implement");
+      expect([(await claim(h))?.kind, (await claim(h))?.kind]).toEqual(["review", "triage"]);
+      expect((await claim(h))?.kind).toBe("implement");
 
       const other = await make();
       await item(other.store, 2, ["src/"], ["review", "implement"]);
-      expect((await claim(other.store))?.kind).toBe("review");
-      expect((await claim(other.store))?.kind).toBe("implement");
+      expect((await claim(other))?.kind).toBe("review");
+      expect((await claim(other))?.kind).toBe("implement");
       expect(a).toBeTruthy();
     });
   });
 
   describe("claim order: kind rank, then created_at, then insertion order", () => {
     const ALL_KINDS: RunKind[] = ["triage", "implement", "review", "update", "resolve", "merge-check", "screenshot", "judge"];
-    // claimRun's own contract (its order): stays until phase 4 (0bae9ac2) removes claimRun.
-    const claim = (store: FactoryStore, worker_id = w1) => store.claimRun({ worker_id, kinds: ALL_KINDS, lease_ms: LEASE });
+    /** One run scheduler step, then w1's bus claim; workers 10: no run here waits at the cap. */
+    const claim = (h: Harness) => claimNext(h.store, h.clock, w1, ALL_KINDS, { workers: 10 });
     const enqueue = (store: FactoryStore, n: number, kind: RunKind, not_before?: string) =>
       store.createWorkItem(issue(n), system, { enqueue: { kind, idempotency_key: `${n}:${kind}`, not_before: not_before as never } });
 
     it("a queued review and a queued triage, created after an older implement, are claimed before it", async () => {
-      const { store, clock } = await make();
+      const h = await make(), { store, clock } = h;
       await enqueue(store, 1, "implement");
       clock.advance(1_000);
       await enqueue(store, 2, "triage");
       clock.advance(1_000);
       await enqueue(store, 3, "review");
-      expect([(await claim(store))?.kind, (await claim(store))?.kind, (await claim(store))?.kind]).toEqual([
+      expect([(await claim(h))?.kind, (await claim(h))?.kind, (await claim(h))?.kind]).toEqual([
         "review", "triage", "implement",
       ]);
     });
 
     it("a queued merge check, created after an older implement, is claimed first", async () => {
-      const { store, clock } = await make();
+      const h = await make(), { store, clock } = h;
       await enqueue(store, 1, "implement");
       clock.advance(1_000);
       await enqueue(store, 2, "merge-check");
-      expect([(await claim(store))?.kind, (await claim(store))?.kind]).toEqual(["merge-check", "implement"]);
+      expect([(await claim(h))?.kind, (await claim(h))?.kind]).toEqual(["merge-check", "implement"]);
     });
 
     it("ranks merge-check, resolve, review, screenshot, judge, triage, update, implement, whatever their age", async () => {
-      const { store, clock } = await make();
+      const h = await make(), { store, clock } = h;
       for (const [n, kind] of (["implement", "update", "triage", "judge", "screenshot", "review", "resolve", "merge-check"] as RunKind[]).entries()) {
         await enqueue(store, n + 1, kind);
         clock.advance(1_000);
       }
       const order: (RunKind | undefined)[] = [];
-      for (let i = 0; i < 8; i++) order.push((await claim(store))?.kind);
+      for (let i = 0; i < 8; i++) order.push((await claim(h))?.kind);
       expect(order).toEqual(["merge-check", "resolve", "review", "screenshot", "judge", "triage", "update", "implement"]);
     });
 
     it("a queued judge and a queued screenshot, created after an older implement, are claimed before it (a starved judge holds its split's next phase)", async () => {
-      const { store, clock } = await make();
+      const h = await make(), { store, clock } = h;
       await enqueue(store, 1, "implement");
       clock.advance(1_000);
       await enqueue(store, 2, "judge");
       clock.advance(1_000);
       await enqueue(store, 3, "screenshot");
-      expect([(await claim(store))?.kind, (await claim(store))?.kind, (await claim(store))?.kind]).toEqual(["screenshot", "judge", "implement"]);
+      expect([(await claim(h))?.kind, (await claim(h))?.kind, (await claim(h))?.kind]).toEqual(["screenshot", "judge", "implement"]);
     });
 
     it("within one kind, the oldest queued run is claimed first; equal created_at breaks on insertion order", async () => {
-      const { store, clock } = await make();
+      const h = await make(), { store, clock } = h;
       await enqueue(store, 1, "implement");
       await enqueue(store, 2, "implement"); // same created_at as #1
       clock.advance(1_000);
       await enqueue(store, 3, "implement");
       const ids: string[] = [];
-      for (let i = 0; i < 3; i++) ids.push((await claim(store))!.idempotency_key);
+      for (let i = 0; i < 3; i++) ids.push((await claim(h))!.idempotency_key);
       expect(ids).toEqual(["1:implement", "2:implement", "3:implement"]);
     });
 
     it("a held implement-type run does not block a later run of any kind behind it", async () => {
-      const { store, clock } = await make();
+      const h = await make(), { store, clock } = h;
       // Held by its item's running branch writer: item 1 has update running and implement queued.
       const { item: a } = await enqueue(store, 1, "update");
-      expect((await claim(store))?.kind).toBe("update");
+      expect((await claim(h))?.kind).toBe("update");
       await store.transition({
         id: a.id, expected_version: 1, patch: {}, actor: system, reason: "x",
         enqueue: { kind: "implement", idempotency_key: "1:implement" },
@@ -706,15 +710,15 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         await enqueue(store, n + 10, kind);
       }
       const order: (string | undefined)[] = [];
-      for (let i = 0; i < 5; i++) order.push((await claim(store))?.idempotency_key);
+      for (let i = 0; i < 5; i++) order.push((await claim(h))?.idempotency_key);
       expect(order).toEqual(["11:resolve", "13:review", "12:triage", "14:update", "10:implement"]);
-      expect(await claim(store)).toBeNull();
+      expect(await claim(h)).toBeNull();
       const held = (await store.listRunsByStatus(["queued"], 10)).map((r) => r.idempotency_key).sort();
       expect(held).toEqual(["1:implement", "2:update"]);
     });
 
     it("Run next puts the item's queued run first, ahead of the kind rank; a later Run next goes ahead of it; the rest keep their order", async () => {
-      const { store, clock } = await make();
+      const h = await make(), { store, clock } = h;
       const items = [];
       for (const [n, kind] of (["implement", "triage", "implement", "merge-check", "review"] as RunKind[]).entries()) {
         items.push((await enqueue(store, n + 1, kind)).item);
@@ -728,23 +732,23 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       // The later Run next is position 1, the earlier one position 2; the other runs keep their order.
       expect(await keys()).toEqual(["2:triage", "3:implement", "4:merge-check", "5:review", "1:implement"]);
       const order: (string | undefined)[] = [];
-      for (let i = 0; i < 5; i++) order.push((await claim(store))?.idempotency_key);
+      for (let i = 0; i < 5; i++) order.push((await claim(h))?.idempotency_key);
       expect(order).toEqual(["2:triage", "3:implement", "4:merge-check", "5:review", "1:implement"]);
     });
 
     it("Run next on an item with no queued run changes nothing; it never starts a run its item holds back", async () => {
-      const { store } = await make();
+      const h = await make(), { store } = h;
       // Item 1: an update running and an implement queued behind it, so its implement is held (one branch writer per item).
       const { item: a } = await enqueue(store, 1, "update");
-      expect((await claim(store))?.kind).toBe("update");
+      expect((await claim(h))?.kind).toBe("update");
       expect(await store.runNext(a.id)).toEqual([]);
       await store.transition({ id: a.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "1:implement" } });
       await enqueue(store, 2, "triage");
       expect((await store.runNext(a.id)).map((r) => r.status)).toEqual(["queued"]);
       expect((await store.listQueuedInClaimOrder(10)).map((r) => r.idempotency_key)).toEqual(["1:implement", "2:triage"]);
       // Position 1, but held: the triage behind it is claimed and the implement stays queued.
-      expect((await claim(store))?.idempotency_key).toBe("2:triage");
-      expect(await claim(store)).toBeNull();
+      expect((await claim(h))?.idempotency_key).toBe("2:triage");
+      expect(await claim(h)).toBeNull();
       expect((await store.listQueuedInClaimOrder(10)).map((r) => r.idempotency_key)).toEqual(["1:implement"]);
     });
   });
@@ -753,102 +757,109 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     const ALL_KINDS: RunKind[] = ["triage", "implement", "review", "update", "resolve", "merge-check", "screenshot", "judge"];
     /** Loop ids: p:0 … p:3, so three `workers` and the first loop above them. The cap counts every process's runs. */
     const owners = [0, 1, 2, 3].map((n) => `p:${n}` as WorkerId);
-    // claimRun's own contract (its cap): stays until phase 4 (0bae9ac2) removes claimRun.
-    const claim = (store: FactoryStore, worker_id: WorkerId, workers?: number) =>
-      store.claimRun({ worker_id, kinds: ALL_KINDS, lease_ms: LEASE, ...(workers !== undefined ? { workers: { count: workers } } : {}) });
+    /** One run scheduler step capped at `workers`, then worker `worker_id`'s bus claim at the same cap. */
+    const claim = (h: Harness, worker_id: WorkerId, workers: number) => claimNext(h.store, h.clock, worker_id, ALL_KINDS, { workers });
+    /** The idempotency keys of the runs the run scheduler would request now. */
+    const planned = async (h: Harness, workers: number) => (await h.store.planRunRequests({ workers })).request.map((r) => r.run.idempotency_key);
     const enqueue = (store: FactoryStore, n: number, kind: RunKind) =>
       store.createWorkItem(issue(n), system, { enqueue: { kind, idempotency_key: `${n}:${kind}` } });
     /** Fills the first slots: kinds[i] runs on item i + 1, leased by p:i. */
-    const fill = async (store: FactoryStore, kinds: RunKind[]) => {
+    const fill = async (h: Harness, kinds: RunKind[]) => {
       for (const [i, kind] of kinds.entries()) {
-        await enqueue(store, i + 1, kind);
-        expect((await claim(store, owners[i]!, kinds.length))?.kind).toBe(kind);
+        await enqueue(h.store, i + 1, kind);
+        expect((await claim(h, owners[i]!, kinds.length))?.kind).toBe(kind);
       }
     };
 
     it("with workers 3 on three implement runs, a merge check is still claimed and a fourth implement is not", async () => {
-      const { store } = await make();
-      await fill(store, ["implement", "implement", "implement"]);
+      const h = await make(), { store } = h;
+      await fill(h, ["implement", "implement", "implement"]);
       await enqueue(store, 4, "implement");
       await enqueue(store, 5, "merge-check");
-      expect((await claim(store, owners[3]!, 3))?.idempotency_key).toBe("5:merge-check");
-      expect(await claim(store, owners[3]!, 3)).toBeNull();
+      expect(await planned(h, 3)).toEqual(["5:merge-check"]);
+      expect((await claim(h, owners[3]!, 3))?.idempotency_key).toBe("5:merge-check");
+      expect(await claim(h, owners[3]!, 3)).toBeNull();
       expect((await store.listRunsByStatus(["queued"], 10)).map((r) => r.idempotency_key)).toEqual(["4:implement"]);
     });
 
     it("a queued resolve is not claimed while `workers` implement or resolve runs are running", async () => {
-      const { store } = await make();
-      await fill(store, ["implement", "resolve"]);
+      const h = await make(), { store } = h;
+      await fill(h, ["implement", "resolve"]);
       await enqueue(store, 3, "resolve");
-      expect(await claim(store, owners[2]!, 2)).toBeNull();
+      expect(await planned(h, 2)).toEqual([]);
+      expect(await claim(h, owners[2]!, 2)).toBeNull();
       expect((await store.listRunsByStatus(["queued"], 10)).map((r) => r.idempotency_key)).toEqual(["3:resolve"]);
     });
 
     it("with every slot on implement or resolve, only a merge check takes the slot beyond: review, triage, update and implement wait", async () => {
-      const { store } = await make();
-      await fill(store, ["implement", "resolve"]);
+      const h = await make(), { store } = h;
+      await fill(h, ["implement", "resolve"]);
       for (const [n, kind] of (["update", "implement", "review", "triage"] as RunKind[]).entries()) await enqueue(store, n + 3, kind);
-      expect(await claim(store, owners[2]!, 2)).toBeNull();
+      expect(await claim(h, owners[2]!, 2)).toBeNull();
       await enqueue(store, 7, "merge-check");
-      expect((await claim(store, owners[2]!, 2))?.kind).toBe("merge-check");
+      expect((await claim(h, owners[2]!, 2))?.kind).toBe("merge-check");
       // Only one slot beyond `workers`: a second merge check waits too.
       await enqueue(store, 8, "merge-check");
-      expect(await claim(store, owners[3]!, 2)).toBeNull();
+      expect(await planned(h, 2)).toEqual([]);
+      expect(await claim(h, owners[3]!, 2)).toBeNull();
       const queued = (await store.listRunsByStatus(["queued"], 10)).map((r) => r.idempotency_key).sort();
       expect(queued).toEqual(["3:update", "4:implement", "5:review", "6:triage", "8:merge-check"]);
     });
 
     it("with every slot on a triage run, a merge check is claimed in the slot beyond before any queued triage run", async () => {
-      const { store } = await make();
-      await fill(store, ["triage", "triage"]);
+      const h = await make(), { store } = h;
+      await fill(h, ["triage", "triage"]);
       await enqueue(store, 3, "triage");
-      expect(await claim(store, owners[2]!, 2)).toBeNull();
+      expect(await claim(h, owners[2]!, 2)).toBeNull();
       await enqueue(store, 4, "merge-check");
-      expect((await claim(store, owners[2]!, 2))?.idempotency_key).toBe("4:merge-check");
-      expect(await claim(store, owners[3]!, 2)).toBeNull();
+      expect(await planned(h, 2)).toEqual(["4:merge-check"]);
+      expect((await claim(h, owners[2]!, 2))?.idempotency_key).toBe("4:merge-check");
+      expect(await claim(h, owners[3]!, 2)).toBeNull();
       expect((await store.listRunsByStatus(["queued"], 10)).map((r) => r.idempotency_key)).toEqual(["3:triage"]);
     });
 
     it("a Run next does not lift the cap: a bumped implement still waits at `workers`", async () => {
-      const { store } = await make();
-      await fill(store, ["triage", "review"]);
+      const h = await make(), { store } = h;
+      await fill(h, ["triage", "review"]);
       const { item } = await enqueue(store, 3, "implement");
       expect(await store.runNext(item.id)).toHaveLength(1);
-      expect(await claim(store, owners[2]!, 2)).toBeNull();
+      expect(await planned(h, 2)).toEqual([]);
+      expect(await claim(h, owners[2]!, 2)).toBeNull();
     });
 
     it("counts every process's running runs: B waits while A holds `workers` implement runs, then claims when they finish", async () => {
-      const { store } = await make();
+      const h = await make(), { store } = h;
       // Process A (a:0 … a:3) holds 4 running implement runs, as a process draining after a merge does.
       const held = [];
       for (let n = 1; n <= 4; n++) {
         await enqueue(store, n, "implement");
-        held.push((await claim(store, `a:${n - 1}` as WorkerId, 4))!);
+        held.push((await claim(h, `a:${n - 1}` as WorkerId, 4))!);
       }
       await enqueue(store, 5, "implement");
-      expect(await claim(store, "b:0" as WorkerId, 4)).toBeNull();
+      expect(await claim(h, "b:0" as WorkerId, 4)).toBeNull();
       for (const run of held) await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "", data: {} });
-      expect((await claim(store, "b:0" as WorkerId, 4))?.idempotency_key).toBe("5:implement");
+      expect((await claim(h, "b:0" as WorkerId, 4))?.idempotency_key).toBe("5:implement");
     });
 
     it("while another process holds `workers` implement runs, a merge check takes the one slot beyond and a review waits", async () => {
-      const { store } = await make();
+      const h = await make(), { store } = h;
       for (let n = 1; n <= 4; n++) {
         await enqueue(store, n, "implement");
-        expect((await claim(store, `a:${n - 1}` as WorkerId, 4))?.kind).toBe("implement");
+        expect((await claim(h, `a:${n - 1}` as WorkerId, 4))?.kind).toBe("implement");
       }
       await enqueue(store, 5, "review");
-      expect(await claim(store, "b:0" as WorkerId, 4)).toBeNull();
+      expect(await claim(h, "b:0" as WorkerId, 4)).toBeNull();
       await enqueue(store, 6, "merge-check");
-      expect((await claim(store, "b:0" as WorkerId, 4))?.kind).toBe("merge-check");
-      expect(await claim(store, "b:1" as WorkerId, 4)).toBeNull();
+      expect((await claim(h, "b:0" as WorkerId, 4))?.kind).toBe("merge-check");
+      expect(await claim(h, "b:1" as WorkerId, 4)).toBeNull();
     });
 
-    it("with no worker count, nothing is capped: only the claim order applies", async () => {
-      const { store } = await make();
-      await fill(store, ["implement", "implement", "implement"]);
+    it("below `workers` nothing is capped: with workers 4 on three implement runs, a fourth implement is claimed", async () => {
+      const h = await make(), { store } = h;
+      await fill(h, ["implement", "implement", "implement"]);
       await enqueue(store, 4, "implement");
-      expect((await claim(store, owners[3]!))?.idempotency_key).toBe("4:implement");
+      expect(await planned(h, 4)).toEqual(["4:implement"]);
+      expect((await claim(h, owners[3]!, 4))?.idempotency_key).toBe("4:implement");
     });
   });
 });
