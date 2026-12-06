@@ -26,7 +26,7 @@ import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
 import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
-import { storePause, watchPause } from "./pause-watch.js";
+import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
 import { cachedInstall, isInstallCommand } from "./install-cache.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
 
@@ -96,6 +96,7 @@ export class Worker {
   /** The claim loop: each tick claims and executes runs until none is left, then waits the live tick_ms. A tick after a wait checks for a host sleep first. */
   async run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> {
     this.handOver = handOver ?? null;
+    void sweepRunFilesEvery(this.d, signal); // the runner's files of finished runs on this host (run-files.ts)
     await this.every("claim", () => this.live.config().tick_ms, signal, async (t) => {
       if (t.due) await this.checkWake(Date.parse(t.due), Date.parse(t.now), null);
       while (!signal.aborted) {
@@ -202,9 +203,7 @@ export class Worker {
     this.d.log.warn(`keep-awake ${op} failed`, { error: errorText(err) });
   }
 
-  /**
-   * The journal engine over the store's database (RFC 0015 §7 Workers): each run kind with its named timeouts, this worker's id as lease owner, the live `lease_ms` at each renewal.
-   */
+  /** The journal engine over the store's database (RFC 0015 §7 Workers): each run kind with its named timeouts, this worker's id as lease owner, the live `lease_ms` at each renewal. */
   engine(): Promise<ExecutionEngine> {
     this.engineReady ??= loadRunKinds().then((kinds) => this.engines.create({
       workerId: this.d.id,
@@ -385,6 +384,7 @@ export class Worker {
     };
     if (!done.ok) this.d.log.warn("lease lost before completion; outcome dropped", { ...log, ...result });
     else this.d.log.info("run done", { ...log, status: outcome.status, ...result });
+    if (done.ok) await removeEndedRunFiles(this.d, done.run); // its home and hook folder, once the stored run is final
   }
 
   /**
