@@ -586,6 +586,36 @@ describe("the runner", () => {
     expect(r.created).toHaveLength(1);
   });
 
+  it("finishes failed with a reason when the owner closes the run's tab mid-run, so the claimed run never stays claimed", async () => {
+    const r = await runnerFakes([RUN]);
+    const tabs = (r.deps.chrome as Record<string, Record<string, unknown>>).tabs!;
+    const get = tabs.get as (id: number) => Promise<unknown>;
+    let calls = 0;
+    tabs.get = async (id: number) => {
+      calls += 1;
+      if (calls > 2) throw new Error(`No tab with id: ${id}.`);
+      return get(id);
+    };
+    const reason = "the run stopped on an error: No tab with id: 51.";
+    expect(await runner.poll(r.deps)).toEqual({ status: "failed", reason });
+    expect(posted(r).slice(-2)).toEqual([
+      ["pr_1/step", { token: "tok", step: 1, ok: false, reason }],
+      ["pr_1/finish", { token: "tok", status: "failed", reason }],
+    ]);
+    expect(r.listeners.size).toBe(0);
+  });
+
+  it("finishes failed with a reason when the new tab cannot be opened", async () => {
+    const r = await runnerFakes([RUN]);
+    (r.deps.chrome as Record<string, Record<string, unknown>>).tabs!.create = async () => { throw new Error("Tabs cannot be edited right now"); };
+    const reason = "the run stopped on an error: Tabs cannot be edited right now";
+    expect(await runner.poll(r.deps)).toEqual({ status: "failed", reason });
+    expect(posted(r)).toEqual([
+      ["pr_1/step", { token: "tok", step: 1, ok: false, reason }],
+      ["pr_1/finish", { token: "tok", status: "failed", reason }],
+    ]);
+  });
+
   it("never reuses, closes or navigates a tab and never asks for incognito: it only creates its own", () => {
     for (const file of ["run.js", "background.js", "sync.js"]) {
       const code = readFileSync(join(DIR, file), "utf8");

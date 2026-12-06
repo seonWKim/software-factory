@@ -5,6 +5,7 @@
 // network to go idle, and posts its result. A run stops with a reason when the owner paused the extension, when the
 // extension has no access to the page's host, or when a control is not found. `deps` is `{ chrome, fetch, now, sleep }`.
 
+import { webPage } from "./filter.js";
 import { claimRun, finishRun, isPaused, postStepResult } from "./sync.js";
 
 /** How often the worker asks for a confirmed run while it is awake. */
@@ -43,55 +44,55 @@ export async function poll(deps) {
 
 /** Whether the extension has access to the page `url`'s host (always false for a page that is not http or https). */
 export async function hostGranted(deps, url) {
-  let page;
-  try {
-    page = new URL(url);
-  } catch {
-    return false;
-  }
-  if (page.protocol !== "http:" && page.protocol !== "https:") return false;
-  return deps.chrome.permissions.contains({ origins: [`${page.protocol}//${page.hostname}/*`] });
+  const page = webPage(url);
+  return page !== null && deps.chrome.permissions.contains({ origins: [`${page.protocol}//${page.hostname}/*`] });
 }
 
 /** Why the run must stop before running a step on `url`, or null: paused first, then a host without access. */
 async function stopReason(deps, url) {
   if (await isPaused(deps)) return PAUSED;
-  if (!(await hostGranted(deps, url))) return `${NOT_GRANTED}: ${hostOf(url)}`;
+  if (!(await hostGranted(deps, url))) return `${NOT_GRANTED}: ${webPage(url)?.hostname ?? String(url)}`;
   return null;
 }
-
-const hostOf = (url) => {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return String(url);
-  }
-};
 
 /**
  * Runs the claimed `run` ({ id, steps: [{ action, role, name, url }] }): opens a new tab on the first step's page, runs
  * each step in it and posts each result, then finishes the run done, or failed with the reason of the step it stopped
- * at. The tab is left open for the owner to see. Answers `{ status, reason }`.
+ * at. An error once the run is claimed (the owner closed its tab, say) fails the step it happened at, so a claimed run
+ * always finishes. The tab is left open for the owner to see. Answers `{ status, reason }`.
  */
 export async function runClaimed(deps, run) {
-  const steps = run.steps;
-  const fail = async (index, reason) => {
-    await postStepResult(deps, run.id, index + 1, { ok: false, reason });
+  const at = { index: 0 };
+  const fail = async (reason) => {
+    await postStepResult(deps, run.id, at.index + 1, { ok: false, reason });
     return finish(deps, run.id, "failed", reason);
   };
+  try {
+    return await runSteps(deps, run, at, fail);
+  } catch (err) {
+    return fail(`${ERROR}: ${String(err?.message ?? err).slice(0, MAX_ERROR)}`);
+  }
+}
+
+const ERROR = "the run stopped on an error";
+const MAX_ERROR = 200;
+
+async function runSteps(deps, run, at, fail) {
+  const steps = run.steps;
   if (steps.length === 0) return finish(deps, run.id, "done", "the run has no steps");
   const before = await stopReason(deps, steps[0].url);
-  if (before !== null) return fail(0, before);
+  if (before !== null) return fail(before);
   const tab = await deps.chrome.tabs.create({ url: steps[0].url, active: false });
-  if (tab.incognito === true) return fail(0, "incognito");
+  if (tab.incognito === true) return fail("incognito");
   await loaded(deps, tab.id);
   for (const [index, step] of steps.entries()) {
+    at.index = index;
     const reason = await stopReason(deps, await urlOf(deps, tab.id));
-    if (reason !== null) return fail(index, reason);
+    if (reason !== null) return fail(reason);
     const nav = navigation(deps, tab.id);
     try {
       const result = await runStep(deps, tab.id, step);
-      if (!result.ok) return fail(index, result.reason);
+      if (!result.ok) return fail(result.reason);
       await settled(deps, tab.id, nav);
     } finally {
       nav.stop();
