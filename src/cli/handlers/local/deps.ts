@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { answersDetail, splitAnswers } from "../../../shared/command-notes.js";
 import { Plugins, type CliIdentity, type FactoryStore } from "../../command.js";
+import { cliWriteOrigin } from "../../support.js";
 
 /** The two legacy lookups (src/core's storedProjectCaps, src/ui's storeProjectResolver), passed in and typed by shape so this file imports neither (dependency-direction ratchet). */
 interface LocalCliLookups {
@@ -30,6 +31,7 @@ export async function buildLocalCliDeps(
   return {
     store,
     identity,
+    write_origin: cliWriteOrigin(process.env), // `agent` when an agent session runs the CLI (design 10-event-outbound, Rule of Two)
     project: async () => (await resolveProject())?.key ?? null,
     read: (path: string) => readFile(path, "utf8"),
     newId: () => randomUUID(),
