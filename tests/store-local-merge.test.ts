@@ -11,6 +11,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { BACKENDS, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { tempDir } from "./helpers/temp-dir.js";
@@ -70,7 +71,7 @@ describe.each(BACKENDS)("local merge on a shared store: $name", ({ make }) => {
     expect(refusals).toEqual([null, null]);
     expect((await store.listStateChanges(id)).filter((c) => c.reason === "merge_returned")).toEqual([]);
     // Its merge-check run passes on the base, as a worker would report it; both replicas apply it at once.
-    const run = await store.claimRun({ worker_id: w1, kinds: ["merge-check"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["merge-check"]);
     expect(run?.kind).toBe("merge-check");
     await store.completeRun(run!.id, run!.lease!.token, { status: "succeeded", summary: "s", data: { result: "green", base_sha: mainBefore } });
     await Promise.all([r1.tickRuns(), r2.tickRuns()]);
