@@ -27,6 +27,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { PROJECT, alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const STYLE = "Short sentences. Plain words, no jargon. Lead with the decision.";
@@ -215,7 +216,7 @@ async function improveDraft(style: string | null): Promise<LLMRequest> {
   for (const n of [1, 2]) {
     clock.advance(1_000);
     await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-    const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "seed", ["triage"]))!;
     await store.completeRun(run.id as RunId, run.lease!.token, { status: "failed", error_code: "same", detail: "d", infra: false });
   }
   clock.set("2026-03-05T06:00:00.000Z");
