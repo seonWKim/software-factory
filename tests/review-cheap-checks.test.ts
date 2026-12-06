@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { UserId, WorkItem, WorkerId } from "../src/shared/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { pipeline } from "./helpers/harness.js";
 import { runComments, waitFor } from "./helpers/fakes/config.js";
@@ -258,7 +259,7 @@ describe("review cheap checks: unchanged head", () => {
     const it0 = await f.start();
     // A later verdict review in the shape stored before this change: no head_sha in its outcome.
     const { run } = await f.store.enqueueRun({ work_item_id: it0.id, kind: "review", idempotency_key: "old" });
-    const claimed = await f.store.claimRun({ worker_id: "old-worker" as WorkerId, kinds: ["review"], lease_ms: f.config.lease_ms });
+    const claimed = await claimRequested(f.store, f.clock, run, "old-worker", ["review"], f.config.lease_ms);
     expect(claimed?.id).toBe(run.id);
     expect((await f.store.completeRun(run.id, claimed!.lease!.token, { status: "succeeded", summary: "", data: { review: pass() } })).ok).toBe(true);
     await f.step();

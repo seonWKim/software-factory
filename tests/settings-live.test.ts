@@ -10,6 +10,7 @@ import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system, w2 } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -368,11 +369,12 @@ describe("workers: the pool grows and shrinks with no restart", () => {
       clock.advance(1_000);
     }
     // Item 1 runs on another worker; 2 and 3 are held by it.
-    expect(await store.claimRun({ worker_id: w2, kinds: ["implement"], lease_ms: 60_000 })).toMatchObject({ work_item_id: ids[0] });
+    expect(await claimRequested(store, clock, (await store.listRuns(ids[0]!))[0]!, w2)).toMatchObject({ work_item_id: ids[0] });
     // The worker's claims go to the store; the claimed run is recorded, not executed.
     const claimed: (Run | null)[] = [];
     const spy = new Proxy(store, {
       get(target, prop, receiver) {
+        // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
         if (prop === "claimRun") {
           return async (input: Parameters<FactoryStore["claimRun"]>[0]) => {
             claimed.push(await target.claimRun(input));

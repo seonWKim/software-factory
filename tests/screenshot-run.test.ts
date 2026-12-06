@@ -21,6 +21,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { SECRET, get, json, make } from "./ui-api-fixtures.js";
 
@@ -280,7 +281,7 @@ async function harness(o: { ui_check?: FactoryConfig["repo"]["ui_check"] | null;
   };
   /** Claims the queued run of `kind` and finishes it with `outcome`. */
   const finish = async (kind: Run["kind"], outcome: RunOutcome): Promise<Run> => {
-    const run = await store.claimRun({ worker_id: "w9" as WorkerId, kinds: [kind], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, "w9", [kind]);
     if (!run) throw new Error(`no ${kind} run queued`);
     await store.completeRun(run.id, run.lease!.token, outcome);
     return run;
@@ -297,7 +298,7 @@ async function harness(o: { ui_check?: FactoryConfig["repo"]["ui_check"] | null;
     const x = (await store.getWorkItem(it.id))!;
     return { stage: x.stage, blocked_on: x.blocked_on, blocked_reason: x.blocked_reason };
   };
-  return { store, cfg, controller, worker, sandbox, runner, storage, inReview, finish, review, runs, comments, state };
+  return { store, clock, cfg, controller, worker, sandbox, runner, storage, inReview, finish, review, runs, comments, state };
 }
 
 describe("the trigger after a review", () => {
@@ -347,7 +348,7 @@ describe("the screenshot run and its review", () => {
     const h = await harness();
     const it1 = await h.inReview();
     await h.review(it1, "pass");
-    const run = (await h.store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["screenshot"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(h.store, h.clock, "w1", ["screenshot"]))!;
     const handle = await h.sandbox.create({ repo: "/repo", branch: "factory/x", base_ref: "main" });
     const f = fakeBrowser();
     const kind = screenshotRun(f.browser);
@@ -366,7 +367,7 @@ describe("the screenshot run and its review", () => {
     const h = await harness({ exits: { [BUILD_COMMAND.join(" ")]: 1 } });
     const it1 = await h.inReview();
     await h.review(it1, "pass");
-    const run = (await h.store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["screenshot"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(h.store, h.clock, "w1", ["screenshot"]))!;
     const handle = await h.sandbox.create({ repo: "/repo", branch: "factory/x", base_ref: "main" });
     const f = fakeBrowser();
     const data = await screenshotRun(f.browser).execute(h.worker, { run, item: it1, ctx: {} as never, signal, model: "cheap", step: (_id, fn) => fn({} as never), handle });
@@ -496,8 +497,8 @@ describe("the item API", () => {
     const it1 = await make(store, 1, "A UI change");
     /** One run of `kind`, finished with the outcome `outcome` builds from its id. */
     const finish = async (kind: Run["kind"], key: string, input: NonNullable<NewRun["input"]> | null, outcome: (r: Run) => RunOutcome) => {
-      await store.enqueueRun({ work_item_id: it1.id, kind, idempotency_key: key, input });
-      const r = (await store.claimRun({ worker_id: "w9" as WorkerId, kinds: [kind], lease_ms: 60_000 }))!;
+      const { run } = await store.enqueueRun({ work_item_id: it1.id, kind, idempotency_key: key, input });
+      const r = (await claimRequested(store, clock, run, "w9"))!;
       await store.completeRun(r.id, r.lease!.token, outcome(r));
       clock.advance(1_000);
       return r;
