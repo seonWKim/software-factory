@@ -27,7 +27,7 @@ type Entry = readonly string[] | { readonly dir: string; readonly argv: readonly
 interface Round<R> { results: R[]; failed: R | null }
 type Checks<E, R> = (commands: readonly E[], signal: AbortSignal) => Promise<Round<R>>;
 
-export interface TestSlotDeps {
+interface TestSlotDeps {
   store: SlotStore;
   clock: { sleep(ms: number, signal?: AbortSignal): Promise<void> };
   /** `repo.test_command`: the argv that holds the slot. */
@@ -167,7 +167,7 @@ export class TestSlot {
 }
 
 /** The worker as its test slots read it: the store, clock, log and cores, the live cap and lease, the test command. */
-export interface SlotWorker {
+interface SlotWorker {
   d: { store: SlotStore; clock: TestSlotDeps["clock"] & { now(): Date }; log: { warn(msg: string, fields: Record<string, string>): void }; cpus?: number };
   cfg: { repo: { test_command: readonly string[] } };
   live: { values(): { test_slots?: number | null; lease_ms: number } };

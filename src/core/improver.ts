@@ -5,11 +5,11 @@
 // So are the files that conflicted or held items back often in 7 days (code `hotspot`, src/core/hotspots.ts), filed, never drafted.
 export { learnFromReport } from "./learned-settings.js"; export { LEARNINGS_HEAD, LEARNINGS_PATH, captureDesignLearning, captureKey, isDesignFinding, learnDesign, renderLine } from "./design-learnings.js";
 export { type DesignLearningSource } from "../shared/stores/design-learnings.js";
-export { FLAKY_TEST, PUSHBACK, type Pushback, groupFailures, normalizeDetail } from "./failure-groups.js";
-export { NO_SCORER, type Grade, type GradeSubject, type Scorer, improvePrompts, scoreRun, scorerFor } from "./scorer.js";
-export { type SkillImproveResult, improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
+export { FLAKY_TEST, PUSHBACK, groupFailures, normalizeDetail } from "./failure-groups.js";
+export { type Grade, type GradeSubject, improvePrompts, scoreRun, scorerFor } from "./scorer.js";
+export { improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
 export { IMPROVER_DEFAULTS, dailyTriggerOn, fileProposals, parseProposalVerdict, proposeChanges, proposesIn } from "./proposals.js";
-export { type GoldenEvidence, type Proposal } from "../shared/stores/proposals.js"; // entity proposals
+export { type Proposal } from "../shared/stores/proposals.js"; // entity proposals
 import { cyrb53 } from "../shared/hash.js";
 import { PUSHBACK, flakyTests, groupFailures, pushbacksIn, reviewable } from "./failure-groups.js";
 import { type MergeGit, hotspotBody, hotspotSince, hotspotsIn, isHotspot, ofProject } from "./hotspots.js";
@@ -55,7 +55,7 @@ export function dailyImproveKey(project: string, day: string): string {
 }
 
 /** A manual run's key (`factory improve`): its own time, never a day's slot. */
-export function manualImproveKey(project: string, at: Date): string {
+function manualImproveKey(project: string, at: Date): string {
   return `improve:${project}:manual:${at.toISOString()}`;
 }
 
@@ -79,7 +79,7 @@ export function triggerImproveKey(project: string, after: RunId | null): string 
 }
 
 /** A trigger run: queued after the improve run `after` (null: none yet), reporting from `since` to now. */
-export interface ImproveTriggerInput {
+interface ImproveTriggerInput {
   after: RunId | null;
   since: Timestamp;
 }
@@ -125,7 +125,7 @@ export const TRIGGER_WINDOW_MS = DAY_MS;
 export const TRIGGER_AGE_MS = 3 * DAY_MS;
 
 /** Why the trigger fires: TRIGGER_FAILURES failures in the last TRIGGER_WINDOW_MS, or a failure older than TRIGGER_AGE_MS. */
-export type TriggerReason = { reason: "count"; failures: number } | { reason: "age"; oldest: Timestamp };
+type TriggerReason = { reason: "count"; failures: number } | { reason: "age"; oldest: Timestamp };
 
 /**
  * The trigger rule (design §7), pure: given the project's unreviewed runs (finished since its last improve run
@@ -363,7 +363,7 @@ export const MAX_FILED_ISSUES = 3, MAX_NEW_ITEMS = 2;
 /** A filed item closed this recently matches its pattern, a rejected one until its evidence doubles. A claim with no item yet is in flight this long. */
 const RECENT_MS = 30 * DAY_MS, FILING_WAIT_MS = 10 * 60_000;
 /** A candidate's estimate and evidence (design §7): its runs, plus its held items for a hot file. */
-export const evidenceOf = (g: Pick<FailureGroup, "run_ids" | "held_item_ids">): number => g.run_ids.length + (g.held_item_ids?.length ?? 0);
+const evidenceOf = (g: Pick<FailureGroup, "run_ids" | "held_item_ids">): number => g.run_ids.length + (g.held_item_ids?.length ?? 0);
 
 /** What filing needs. `file`: the first source that can file, null when none can. `comment`: once per marker. */
 export interface FilingDeps {

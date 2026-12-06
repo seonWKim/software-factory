@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkEnabledHooks } from "../src/compose.js";
@@ -7,6 +6,7 @@ import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { MAX_TOOL_CALL_CHECK_MS, type Pack, type PackLayer, packChecks } from "../src/packs/packs.js";
 import { type CheckSandbox, PackCheckRunner, type PackCheckSpec } from "../src/runtime/hooks/pack-checks.js";
 import { SqlHookAudit } from "../src/runtime/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Pack checks (design 04-pre-push-gates.md, 11-packs.md, issue #494): `checks/<name>.json` in a pack layer, on when
 // `hooks` names it, checked at startup, run as argv in the run's sandbox. A fixture pack in a temp folder per test.
@@ -15,7 +15,7 @@ const ON = { toolHooks: true };
 
 /** A fixture pack: one folder per layer, each with the check files given (name → JSON value or raw text). */
 function fixture(layers: Partial<Record<PackLayer, Record<string, unknown> | null>>): Pack[] {
-  const root = mkdtempSync(join(tmpdir(), "sf-pack-checks-"));
+  const root = tempDir("sf-pack-checks-");
   return (["base", "org", "project", "learned"] as const).flatMap((layer) => {
     const checks = layers[layer];
     if (checks === undefined) return [];

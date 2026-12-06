@@ -17,6 +17,8 @@ export type CommandPhase =
   | "dependency_hold"
   | "dependency_closed"
   | "phase_hold"
+  /** A goal split its judge stopped for the owner (goal_question, goal_limit): `/approve` goes on, `/reject` closes (design 04-split-specs). */
+  | "goal_wait"
   | "floor_tier"
   /** A run whose role holds all three Rule of Two facts, waiting for a person's `/approve` (auto mode approved its spec). */
   | "rule_of_two"
@@ -39,7 +41,7 @@ export type CommandPhase =
   | "closed";
 
 export const COMMAND_PHASES: readonly CommandPhase[] = [
-  "triaging", "spec_pending", "budget_checkpoint", "max_revisions", "implementing", "dependency_hold", "dependency_closed", "phase_hold", "floor_tier", "rule_of_two", "too_large",
+  "triaging", "spec_pending", "budget_checkpoint", "max_revisions", "implementing", "dependency_hold", "dependency_closed", "phase_hold", "goal_wait", "floor_tier", "rule_of_two", "too_large",
   "failed_implement", "failed_review", "failed_run", "agent_needs_human", "repeated_failure", "recurring_failure", "reviewing", "merge_pending", "max_loops", "merge_conflict", "session_released", "other_blocked", "merged", "closed",
 ];
 
@@ -93,11 +95,11 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: "approve",
     usage: "/approve [notes]",
-    description: "Approve the spec, the floor block or a run held for a person by the Rule of Two, or start an implement run held by coordination cost now (not one waiting for a dependency). Notes on the same line or below go to the implementer and the reviewer. " +
+    description: "Approve the spec, the floor block, a run held for a person by the Rule of Two or a goal split's next step after its judge asked, or start an implement run held by coordination cost now (not one waiting for a dependency). Notes on the same line or below go to the implementer and the reviewer. " +
       "`/approve +paths <path>...` (at most 10, notes on the lines below) on the spec or the floor block also adds those paths to the allowed paths",
     table_note: "Over the size cap (a change too large, or a spec at its size checkpoint), `/approve <why>` needs a note saying why and approves a one-time cap; the dashboard's Approve opens a dialog for that note",
     // Also on an implement run held by coordination cost, never a dependency hold (design §5): not a phase here. At too_large only with a note (04-split-specs).
-    phases: ["spec_pending", "max_revisions", "floor_tier", "rule_of_two", "too_large"],
+    phases: ["spec_pending", "max_revisions", "goal_wait", "floor_tier", "rule_of_two", "too_large"],
     needs_pr: false,
     changes_state: true,
   },

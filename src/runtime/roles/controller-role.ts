@@ -22,7 +22,7 @@ import { Listener } from "../../core/listener.js";
 import { errorText } from "../../shared/log.js";
 import { GITHUB_RATE_LIMIT } from "../../shared/policy.js";
 import { LiveSettings } from "../../core/settings.js";
-import type { Run, WorkItemId } from "../../shared/types.js";
+import type { Run, RunId, WorkItemId } from "../../shared/types.js";
 import { INBOUND, Inbound, type InboundContext } from "../../inbound/index.js";
 import { actionByKey, actionsOf, announce, recordAction } from "../../outbound/index.js";
 import { envelope, newMessageId, type Envelope } from "../../shared/envelope.js";
@@ -159,6 +159,11 @@ export class ControllerRole implements Decisions {
   /** Outbound delivered these intents: the outbox unit records them on their items. */
   async deliveryCompleted(intent_ids: readonly string[]): Promise<void> {
     await (await this.router()).unit("outbox").delivered(intent_ids);
+  }
+
+  /** A run ended (runs.results): the run-results unit applies it now, as its sweep would. */
+  async runFinished(run_id: string): Promise<void> {
+    await (await this.router()).unit("run-results").runFinished(run_id as RunId);
   }
 
   /**

@@ -92,8 +92,9 @@ export async function specRevision(
 }
 
 /**
- * A review that skipped its unchanged head (issue #223). After a passing verdict, pending or passed checks change
- * nothing; failed checks loop as any failed checks do, since only items blocked on CI are polled. After a `bug`
+ * A review that skipped its unchanged head (issue #223). After a passing verdict it goes through the CI gate as a
+ * passing review does (design 05-ci-gate, 2026-12-06): pending checks wait on CI, passed checks (or no PR) wait for
+ * the merge, failed checks take the failed-checks rule (the unchanged-head block among them). After a `bug`
  * verdict on a factory branch (design 05-ci-gate, 2026-11-23): a note or spec newer than it queues a review at that
  * head (`rereview`, the newest note in its input); nothing newer sends the item back as the verdict did (reviewBug).
  */
@@ -105,9 +106,7 @@ export async function unchangedHead(c: Ctx, it: WorkItem, run: Run): Promise<Dec
     const input = { ...(await gate.reviewInput(prNumber(it), it.id)), rereview: true as const, ...(newer.note ? { notes: newer.note } : {}) };
     return { ...ack, detail: { ...detail, rerun: true, newer: newer.what }, enqueue: { kind: "review", idempotency_key: `${it.id}:review:rereview:${run.id}`, input } };
   }
-  if (last?.verdict !== "pass") return ack;
-  const checks = await gate.readChecks(it);
-  return checks.state === "failed" ? gate.checksFailed(it, run, checks, {}, { ack_run: run.id }) : ack;
+  return last?.verdict === "pass" ? gate.checkGate(it, run, {}, run.id) : ack;
 }
 
 /**

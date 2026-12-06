@@ -138,9 +138,9 @@ export function Td({ children, className, unlabelled: _unlabelled, ...attrs }: {
 }
 
 /** After this long the placeholder shows what it waits for and for how long (design 09-dashboard-shell, 2026-11-19). */
-export const LOADING_BARS_MS = 1_000;
+const LOADING_BARS_MS = 1_000;
 /** After this long the placeholder gives up: the error with Retry. */
-export const LOADING_TIMEOUT_MS = 30_000;
+const LOADING_TIMEOUT_MS = 30_000;
 
 /**
  * The one placeholder while a read is in flight: row-shaped bars for about 1 s, then "<label>: Still loading… (n s)"

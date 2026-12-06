@@ -9,7 +9,7 @@ import { WorkerPool } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
-import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system, w2 } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -359,7 +359,7 @@ describe("workers: the pool grows and shrinks with no restart", () => {
   it("hold_policy: set to run, the worker's next claim takes a run held by cost; reset, it holds again", async () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
-    const ids = [];
+    const ids: WorkItem["id"][] = [];
     for (const n of [1, 2, 3]) {
       const { item } = await store.createWorkItem(issue(n), system);
       await store.transition({ id: item.id, expected_version: 1, actor: system, reason: "x", patch: { stage: "RUNNING", files_to_change: ["src/worker/runner.ts"] } });
@@ -368,37 +368,26 @@ describe("workers: the pool grows and shrinks with no restart", () => {
       clock.advance(1_000);
     }
     // Item 1 runs on another worker; 2 and 3 are held by it.
-    expect(await store.claimRun({ worker_id: w2, kinds: ["implement"], lease_ms: 60_000 })).toMatchObject({ work_item_id: ids[0] });
-    // The worker's claims go to the store; the claimed run is recorded, not executed.
-    const claimed: (Run | null)[] = [];
-    const spy = new Proxy(store, {
-      get(target, prop, receiver) {
-        if (prop === "claimRun") {
-          return async (input: Parameters<FactoryStore["claimRun"]>[0]) => {
-            claimed.push(await target.claimRun(input));
-            return null;
-          };
-        }
-        const v = Reflect.get(target, prop, receiver);
-        return typeof v === "function" ? v.bind(target) : v;
-      },
-    });
+    expect(await claimRequested(store, clock, (await store.listRuns(ids[0]!))[0]!, w2)).toMatchObject({ work_item_id: ids[0] });
     // workers 4: item 1's run on the other worker takes a slot (the cap counts every running run), and w1 still claims.
     const config: FactoryConfig = { ...baseConfig, workers: 4 };
     const settings = new LiveSettings({ config, base: baseFromConfig(config), source: store });
     const worker = new Worker({
-      id: "w1" as WorkerId, store: spy, sandbox: new FakeSandbox(), runner: new FakeRunner({}), broker: new FakeBroker(),
+      id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner: new FakeRunner({}), broker: new FakeBroker(),
       storage: new MemoryStorage(), clock, config, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(), settings,
     });
+    /** Item `i`'s run: still queued and never started, or claimed by w1. */
+    const run = async (i: number) => (await store.listRuns(ids[i]!))[0]!;
     await worker.tick();
-    expect(claimed.at(-1)).toBeNull();
+    expect(await run(1)).toMatchObject({ status: "queued", attempt: 0 });
+    expect((await store.listClaimDecisions(ids[1]!))[0]).toMatchObject({ decision: "held" });
     await store.setSettingOverride({ key: "hold_policy", project: "", value: JSON.stringify({ mode: "run" }), actor: "local:test" });
     await worker.tick();
-    expect(claimed.at(-1)).toMatchObject({ work_item_id: ids[1] });
+    expect((await run(1)).attempt).toBe(1);
     expect((await store.listClaimDecisions(ids[1]!))[0]).toMatchObject({ decision: "overlap_allowed", holder_work_item_id: ids[0] });
     await store.resetSettingOverride({ key: "hold_policy", project: "", actor: "local:test" });
     await worker.tick();
-    expect(claimed.at(-1)).toBeNull();
+    expect(await run(2)).toMatchObject({ status: "queued", attempt: 0 });
     expect((await store.listClaimDecisions(ids[2]!))[0]).toMatchObject({ decision: "held" });
   });
 });

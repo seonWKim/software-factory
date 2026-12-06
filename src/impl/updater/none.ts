@@ -3,7 +3,7 @@ import type { Clock } from "../../interfaces/clock.js";
 import type { CommandRunner, RoleStates, SupervisorStatus, Updater } from "../../shared/updater.js";
 import { tryWriteSupervisorStatus } from "../../supervisor-status.js";
 
-export interface NoneUpdaterOptions {
+interface NoneUpdaterOptions {
   /** The checkout `dev` runs from: `rev` is its HEAD. */
   repoPath: string;
   run: CommandRunner;

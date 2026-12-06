@@ -13,9 +13,11 @@
 // once. It starts only from a confirmed `computer run` held write (src/api/capabilities/computer.ts computer.goal).
 // Each step that ran is stored as it happens (stepWords: the action in plain words, never typed text the model marks
 // sensitive, with the screenshot the model saw), so computer.progress and the chat show the run live.
+// Both runs start the plugin's overlay (Computer.startOverlay) only once they hold the slot, with its lease, and stop it
+// before they release the slot, so a refused run never shows it and an ended one never keeps it.
 
 import { randomUUID } from "node:crypto";
-import type { Computer, ComputerApp, MouseButton, Screenshot } from "../interfaces/computer.js";
+import type { Computer, ComputerApp, ComputerOverlay, MouseButton, Screenshot } from "../interfaces/computer.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMResponse } from "../shared/llm-provider.js";
 import type { ComputerRunStore } from "../interfaces/factory-store.js";
@@ -98,6 +100,15 @@ export function computerBanks(raw: unknown): readonly string[] {
   return (raw as { computer?: { banks?: string[] } } | null)?.computer?.banks ?? [];
 }
 
+/**
+ * The plugin's overlay for a run that holds the slot. A plugin without one, or one that fails to start it, shows
+ * nothing and the run goes on: the overlay only shows who drives, it guards nothing. Its stop never rejects.
+ */
+async function startOverlay(c: Computer, lease_ms: number): Promise<ComputerOverlay> {
+  const overlay = await Promise.resolve(c.startOverlay?.(lease_ms)).catch(() => undefined);
+  return { stop: () => (overlay ? overlay.stop().catch(() => undefined) : Promise.resolve()) };
+}
+
 /** The plan line of one action, or the problem with its fields. */
 function planLine(a: ComputerAction): string | { problem: string } {
   const n = (v: number | undefined) => typeof v === "number" && Number.isFinite(v);
@@ -156,10 +167,13 @@ export async function runComputer(d: ComputerRunDeps, actions: readonly Computer
   if (!Array.isArray(plan)) return plan;
   if (!confirm) return { status: "planned", plan, observations: [], reason: null };
   const run_id = (d.newRunId ?? (() => `cr_${randomUUID()}`))();
-  if (!(await d.store.claimComputerRun({ run_id, lease_ms: d.lease_ms ?? COMPUTER_LEASE_MS }))) return { status: 409, refused: BUSY };
+  const lease_ms = d.lease_ms ?? COMPUTER_LEASE_MS;
+  if (!(await d.store.claimComputerRun({ run_id, lease_ms }))) return { status: 409, refused: BUSY };
   const observations: Observation[] = [];
   const stop = (step: number, why: string): ComputerRunAnswer => ({ status: "stopped", plan, observations, reason: `Step ${step}: ${why}.` });
+  let overlay: ComputerOverlay | null = null;
   try {
+    overlay = await startOverlay(d.computer, lease_ms);
     for (const [i, a] of actions.entries()) {
       const step = i + 1;
       // A computer that refuses listApps (the macos plugin off macOS) stops the run with its reason, not a rejection.
@@ -176,6 +190,7 @@ export async function runComputer(d: ComputerRunDeps, actions: readonly Computer
     }
     return { status: "done", plan, observations, reason: null };
   } finally {
+    await overlay?.stop();
     await d.store.releaseComputerRun(run_id);
   }
 }
@@ -240,7 +255,7 @@ export function goalOfWords(words: readonly string[]): { goal: string; step_cap:
 }
 
 /** What the model answers when the goal is reached, beside the action kinds. */
-export const GOAL_DONE = "done";
+const GOAL_DONE = "done";
 /** The one tool the model is offered per step: it names one action kind, or done. */
 export const GOAL_TOOL = "computer_action";
 const GOAL_SYSTEM = [
@@ -290,7 +305,7 @@ const GOAL_INPUT = {
 };
 
 /** What the model said about its action, for the owner's view only: what it acts on, and whether typed text is sensitive. */
-export interface ActionLabel {
+interface ActionLabel {
   target?: string;
   sensitive?: boolean;
 }
@@ -353,7 +368,8 @@ const stepMessage = (g: ComputerGoal, step: number, steps: readonly string[], se
 export async function runComputerGoal(d: ComputerGoalDeps, g: ComputerGoal): Promise<ComputerGoalAnswer | ComputerRunRefusal> {
   if (d.computer === null) return { status: 404, refused: NO_COMPUTER };
   const c = d.computer;
-  if (!(await d.store.claimComputerRun({ run_id: g.run_id, lease_ms: d.lease_ms ?? Math.max(COMPUTER_LEASE_MS, g.time_cap_ms + 60_000) }))) return { status: 409, refused: BUSY };
+  const lease_ms = d.lease_ms ?? Math.max(COMPUTER_LEASE_MS, g.time_cap_ms + 60_000);
+  if (!(await d.store.claimComputerRun({ run_id: g.run_id, lease_ms }))) return { status: 409, refused: BUSY };
   const start = d.clock.now().getTime();
   const steps: string[] = [], seen: string[] = [];
   let last: Screenshot | null = null;
@@ -361,7 +377,9 @@ export async function runComputerGoal(d: ComputerGoalDeps, g: ComputerGoal): Pro
   const capReached = (step: number): string | null => step > g.step_cap ? `the step cap of ${g.step_cap} steps was reached`
     : d.clock.now().getTime() - start >= g.time_cap_ms ? `the time cap of ${Math.round(g.time_cap_ms / 60_000)} minutes was reached` : null;
   let answer: ComputerGoalAnswer = end("stopped", null);
+  let overlay: ComputerOverlay | null = null;
   try {
+    overlay = await startOverlay(c, lease_ms);
     answer = await (async () => {
       for (let step = 1; ; step++) {
         const stop = (why: string) => end("stopped", `Step ${step}: ${why}.`);
@@ -411,7 +429,8 @@ export async function runComputerGoal(d: ComputerGoalDeps, g: ComputerGoal): Pro
     answer = end("stopped", `the computer failed: ${(err as Error).message}.`);
     return answer;
   } finally {
-    // The end first, then the slot: a progress read never sees the slot free before the end is stored.
+    // The overlay off first, then the end, then the slot: a progress read never sees the slot free before the end is stored.
+    await overlay?.stop();
     try {
       await d.store.finishComputerGoal({ run_id: g.run_id, goal: g.goal, actor_id: g.actor_id, status: answer.status, reason: answer.reason, screenshot: last });
     } finally {

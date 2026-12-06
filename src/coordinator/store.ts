@@ -28,13 +28,13 @@ export interface CoordinatorAction {
   transcript_link: string | null;
 }
 
-export type StoredAction = CoordinatorAction & { recorded_at: string };
+type StoredAction = CoordinatorAction & { recorded_at: string };
 
 /** The session every coordinator spend row names: the cycles share one, as a chat's turns share theirs. */
 export const SPEND_SESSION = "coordinator";
 
 /** One cycle's spend: its UTC day, its cost (null: the runner reported none) and its tokens. */
-export interface CycleSpend {
+interface CycleSpend {
   cycle_id: string;
   day: string;
   cost_usd: number | null;

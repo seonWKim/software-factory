@@ -6,11 +6,10 @@ export {
   type CalendarFeed, type FeedEvent, type NamedFeed, type SyncOutcome, type SyncRequest,
 } from "./calendar-sync.js";
 export {
-  calendarSql, readCalendar, readSyncStates, type SourceSync, type SourceSyncState, type StoredCalendar, type StoredEvent, type SyncedRange,
+  calendarSql, readCalendar, readSyncStates, type SourceSync, type SyncedRange,
 } from "./calendar-read.js";
 export type { EventDetails, EventPerson } from "./event-details.js";
 export {
-  expandLocalEvents, localEvents, processTimeZone, readLocalEvents,
-  type LocalEvent, type LocalEventFields, type LocalEvents, type LocalOccurrence, type Repeat,
+  expandLocalEvents, localEvents, processTimeZone, readLocalEvents, type LocalEvent, type LocalEventFields, type LocalEvents,
 } from "./calendar-local.js";
 export { LiveCalendars } from "./live-calendars.js";

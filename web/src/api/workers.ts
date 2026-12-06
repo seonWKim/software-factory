@@ -11,7 +11,7 @@ export type WorkerWindow = (typeof WORKER_WINDOWS)[number];
 export const WINDOW_MS: Readonly<Record<WorkerWindow, number>> = { "1h": 3_600_000, "6h": 6 * 3_600_000, "24h": 24 * 3_600_000 };
 
 /** The page reads again every 10 seconds while it is visible. */
-export const WORKERS_POLL_MS = 10_000;
+const WORKERS_POLL_MS = 10_000;
 
 export interface WindowRun {
   id: string;

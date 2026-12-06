@@ -10,13 +10,13 @@ import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMResponse } from "../shared/llm-provider.js";
 
 export const STARTER_PROMPT = "prompts/skill-starter.md";
-export const STARTER_MIN = 5;
-export const STARTER_MAX = 8;
+const STARTER_MIN = 5;
+const STARTER_MAX = 8;
 export const STARTER_TIMEOUT_MS = 120_000;
 const STARTER_MAX_TOKENS = 8_000;
 
-export const STARTER_KINDS = ["typical", "edge", "refuse"] as const;
-export type StarterKind = (typeof STARTER_KINDS)[number];
+const STARTER_KINDS = ["typical", "edge", "refuse"] as const;
+type StarterKind = (typeof STARTER_KINDS)[number];
 
 /** One drafted case: its kind and title (shown only), and the input and expected checks a case is stored with. */
 export interface StarterCase {
@@ -27,7 +27,7 @@ export interface StarterCase {
 }
 
 /** A set of drafts, or why none is shown or saved. */
-export type StarterSet = { value: StarterCase[] } | { refused: string };
+type StarterSet = { value: StarterCase[] } | { refused: string };
 
 export interface SkillStarterDeps {
   /** The Model plugin; null when it cannot be built (then nothing is drafted). */
@@ -83,7 +83,7 @@ async function withheldRules(scanner: EgressScanner, text: string): Promise<stri
 }
 
 /** The drafter's user message: the skill's name and its SKILL.md, nothing else. */
-export function starterMessage(skill_ref: string, skill_text: string): string {
+function starterMessage(skill_ref: string, skill_text: string): string {
   return `The skill: ${skill_ref}\n\nIts SKILL.md:\n<skill>\n${skill_text}\n</skill>`;
 }
 
@@ -120,7 +120,7 @@ const hasRubric = (expected: unknown): boolean => {
 };
 
 /** Every rule of a starter set: 5 to 8 cases, each valid with a rubric check, at least one `edge` and one `refuse`. */
-export function checkStarterSet(cases: unknown, validate: SkillStarterDeps["validate"]): StarterSet {
+function checkStarterSet(cases: unknown, validate: SkillStarterDeps["validate"]): StarterSet {
   if (!Array.isArray(cases) || cases.length < STARTER_MIN || cases.length > STARTER_MAX) {
     const n = Array.isArray(cases) ? cases.length : 0;
     return { refused: `A starter set has ${STARTER_MIN} to ${STARTER_MAX} cases, and this one has ${n}, so nothing is shown or saved.` };

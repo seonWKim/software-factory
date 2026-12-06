@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type ImportDeps, importItem, importLine, skillRefId } from "../src/import/import-plugins.js";
@@ -13,6 +12,7 @@ import type { MigrationDb } from "../src/state/migrate/migration.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import migration from "../src/state/migrations/20261124T1001-state-ext-skill-versions.migration.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Skill versions (design 11-plugin-import): each import of a skill whose folder hash changed keeps the next version,
 // with its full SKILL.md text, in `ext_skill_versions`; the skill files themselves are only read.
@@ -20,7 +20,7 @@ import migration from "../src/state/migrations/20261124T1001-state-ext-skill-ver
 const V1 = "---\ndescription: Review helper\n---\n# Review helper\n\nReview the diff carefully.\n";
 const V2 = "---\ndescription: Review helper\n---\n# Review helper\n\nReview the diff, then the tests.\n";
 
-const temp = (prefix: string) => realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+const temp = (prefix: string) => tempDir(prefix, { real: true });
 
 function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });

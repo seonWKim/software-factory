@@ -7,7 +7,6 @@ import type { FactoryConfig } from "../shared/config-types.js";
 import { type SelectionRecord, type TestSelection, recordOf, selectTests } from "./test-selection.js";
 import type { TrustedGit } from "../shared/pre-push.js";
 
-import type { ExecResult, Sandbox, SandboxHandle } from "../shared/sandbox.js";
 import type { GateEntry } from "../shared/checks.js"; import { gateArgv, gateDir } from "../shared/checks.js"; import { copyEntry, withTestFiles } from "../shared/checks.js";
 
 /**

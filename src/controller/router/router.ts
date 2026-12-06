@@ -10,7 +10,7 @@ import { isPure, type PureEvent, type UnitContext, type UnitDecision, type UnitD
 type AnyUnit<K, E extends { kind: string }, R, W> = UnitDescriptor<K, E, unknown, R, W>;
 type Handler<E, R, W> = ((u: unknown, e: E) => Promise<void>) | PureEvent<unknown, E, R, W, unknown>;
 
-export interface RouterOptions<E extends { kind: string }, R, W> {
+interface RouterOptions<E extends { kind: string }, R, W> {
   /** Every event kind the router can be handed: a kind no unit accepts is a startup problem, not a silent drop. */
   readonly kinds: readonly E["kind"][];
   /** Every bus message type the controller's consumer hands the router: each needs exactly one unit. */

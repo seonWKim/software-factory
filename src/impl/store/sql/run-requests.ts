@@ -2,18 +2,14 @@
 // and attempt, apart from sql-factory-store.ts so that file stays within its line budget. Every write is conditional,
 // so a repeated tick or a second controller records one request per run and attempt.
 
-import { EXTRA_SLOT_KINDS, type RunRequestKey, type RunRequestPlan } from "../../../interfaces/factory-store.js";
-import type { Run, RunId, RunKind, Timestamp } from "../../../shared/types.js";
+import type { RunRequestKey, RunRequestPlan } from "../../../interfaces/factory-store.js";
+import { fitsSlot } from "../../../shared/claim-rules.js";
+import type { Run, RunId, Timestamp } from "../../../shared/types.js";
 import type { SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { insertOnce } from "./store-steps.js";
 
 /** A stored request; `withdrawn_at` is set once its run could no longer start. */
 interface RunRequest extends RunRequestKey { withdrawn_at: Timestamp | null }
-
-/** The slot cap (design §5): whether a run of `kind` fits with `used` slots taken; a merge check takes one slot beyond `count`. */
-export function fitsSlot(used: number, count: number, kind: RunKind): boolean {
-  return used < count || (count > 0 && used === count && EXTRA_SLOT_KINDS.includes(kind));
-}
 
 /** The requests of runs still queued at the requested attempt, withdrawn ones included: the ones a tick decides on. */
 export async function listRunRequests(tx: SqlExecutor): Promise<RunRequest[]> {

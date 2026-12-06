@@ -10,7 +10,7 @@ import { failingTestNames, fenced } from "../../support.js";
 type Failed = { readonly command: readonly string[]; readonly how: string; readonly tail: string };
 
 /** The rules the ask follows, from the legacy core modules implement-sync.ts already imports (legacy-imports.ts). */
-export interface AskRules {
+interface AskRules {
   /** The test files a check's output reports as failed (failingTestFiles). */
   failingTestFiles(text: string): string[];
   /** Whether the resolution could have edited `path`: covered by allowed_paths or a ratchet list (isCovered). */

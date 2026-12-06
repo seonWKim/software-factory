@@ -16,7 +16,7 @@ import type { ScheduleActionSpec, ScheduleStore } from "../shared/stores/schedul
 import type { GrantTools, ToolSpec } from "../shared/tools/types.js";
 
 /** The factory's state folder, relative to the factory repo. */
-export const STATE_DIR = ".factory";
+const STATE_DIR = ".factory";
 /** The one command a shell grant runs. */
 export const SCHEDULE_SHELL_COMMAND = "sqlite3 -readonly";
 /** The broker tool a shell grant hands out. */
@@ -26,7 +26,7 @@ export const BROWSE_TOOL = "schedule.browse";
 /** The most characters of a page the browser grant's tool answers. */
 const BROWSE_CHARS = 100_000;
 
-export type ScheduleGrant =
+type ScheduleGrant =
   | { kind: "browser"; url: string }
   | { kind: "notes" }
   | { kind: "repo"; path: string; base_ref: string }
@@ -52,7 +52,7 @@ export function notesFolder(schedule_id: string): string {
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Why `g` cannot be stored, or null. Pure: the repo's and the database's files are checked when the run starts. */
-export function grantProblem(g: ScheduleGrant): string | null {
+function grantProblem(g: ScheduleGrant): string | null {
   if (g.kind === "browser") {
     let url: URL;
     try {
@@ -79,7 +79,7 @@ export function grantProblem(g: ScheduleGrant): string | null {
 }
 
 /** One `--grant` word as a grant, or why it is none: `browser=<url>`, `notes`, `repo=<path>[#<branch>]`, `shell=<database>`. */
-export function grantOfWord(word: string): ScheduleGrant | { problem: string } {
+function grantOfWord(word: string): ScheduleGrant | { problem: string } {
   const at = word.indexOf("="), kind = at < 0 ? word : word.slice(0, at), value = at < 0 ? "" : word.slice(at + 1).trim();
   let g: ScheduleGrant;
   if (kind === "notes" && at < 0) g = { kind };
@@ -166,7 +166,7 @@ export function withGrantWords(action: ScheduleActionSpec | { problem: string },
 }
 
 /** What a feedback run gets once its grants are handed out. */
-export interface GrantedRun {
+interface GrantedRun {
   /** The read-only tools, then each granted one. */
   tools: ToolSpec[];
   /** The repo the run checks out, and its base. */
@@ -333,7 +333,7 @@ export function scheduleGrantTools(inner: ToolBroker, grantsOf: (schedule_id: st
 export const SCHEDULE_PASSPORT_KIND = "schedule";
 
 /** What withSchedulePassports mints and drops a run passport through (RunPassports, src/worker/passports/run-passports.ts). */
-export interface SchedulePassports {
+interface SchedulePassports {
   begin(req: { run: string; lease_token: number; kind: string; item: string; project: string; branch: string; grants: readonly string[] }): Promise<unknown>;
   end(run: string, lease_token: number): void;
 }

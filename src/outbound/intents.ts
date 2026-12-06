@@ -87,7 +87,7 @@ export const THREAD_INTENT = "int_";
 export const ACTION_INTENT = "act_";
 
 /** Where an intent goes: `<target type>:<target id>`; one partition, one batch order per destination. */
-export function destinationOf(target: SourceRef): string {
+function destinationOf(target: SourceRef): string {
   return `${target.type}:${target.id}`;
 }
 

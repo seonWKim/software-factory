@@ -11,6 +11,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSlackPollSource, FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { newStore, PROJECT_KEY, system, w1 } from "./helpers/store.js";
 
 describe("answers to the spec's decisions on /approve (issue #526)", () => {
@@ -39,8 +40,8 @@ describe("answers to the spec's decisions on /approve (issue #526)", () => {
     /** A work item on `src` whose triage run wrote a spec with DECISIONS (or `decisions`), waiting for approval. */
     const triaged = async (src: SourceRef, decisions: unknown[] = DECISIONS): Promise<WorkItem> => {
       const { item } = await store.createWorkItem({ source: src, requester_id: "github:1" as UserId, project: PROJECT_KEY, problem: "p", resources: [] }, system);
-      await store.enqueueRun({ work_item_id: item.id, kind: "triage", idempotency_key: `triage:${item.id}` });
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind: "triage", idempotency_key: `triage:${item.id}` });
+      const run = (await claimRequested(store, clock, queued, w1))!;
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: { ...triageSpec, decisions } } });
       clock.advance(1000);
       await controller.tickRuns();

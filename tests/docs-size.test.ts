@@ -1,10 +1,10 @@
 // Design topic files stay small enough for an agent to read whole: a replaced decision moves to
 // docs/design/history/<topic>.md, which has no cap. Files still over the cap sit on a ratchet list that can only shrink.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -46,7 +46,7 @@ describe("size checks, on small fixtures", () => {
   const over = MAX_TOPIC_BYTES + 1;
 
   it("reads top-level topic files only, not history/", () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-docs-size-"));
+    const dir = tempDir("sf-docs-size-");
     mkdirSync(join(dir, "history"));
     writeFileSync(join(dir, "a.md"), "x".repeat(MAX_TOPIC_BYTES));
     writeFileSync(join(dir, "history", "a.md"), "x".repeat(over));

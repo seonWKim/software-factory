@@ -160,7 +160,7 @@ export interface RequestState {
  * A sent command: its seq; for Approve and Merge also `outcome` (applied, already_done, refused, or queued for the
  * controller), the item's `state` after it and the `refusal` in the controller's words.
  */
-export type CommandResult =
+type CommandResult =
   | { ok: true; seq: number; outcome?: string; state?: RequestState; refusal?: string | null }
   | { ok: false; error: string };
 

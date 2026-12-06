@@ -19,7 +19,7 @@ export type Ask = { named: readonly string[]; asked: readonly string[]; reply: s
 /** The state change detail key that marks a retry the controller applied itself. */
 export const AUTO_GRANT = "auto_grant";
 /** At most this many automatic grants per item, of either kind; a later ask waits on the owner. */
-export const MAX_AUTO_GRANTS = 1;
+const MAX_AUTO_GRANTS = 1;
 
 /** The automatic grants among an item's stored state changes, oldest first. */
 export function autoGrants<C extends Pick<Change, "reason" | "detail">>(changes: readonly C[]): C[] {

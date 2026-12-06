@@ -4,7 +4,7 @@ const KEY = "factory.needs-you.last-look";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The merges window of a first visit: the last 7 days. */
-export const FIRST_LOOK_DAYS = 7;
+const FIRST_LOOK_DAYS = 7;
 
 /** The instant (ms) the owner last looked; on a first visit (nothing stored, or unreadable) `now` minus 7 days. */
 export function lastLook(now: number): number {

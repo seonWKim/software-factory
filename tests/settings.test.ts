@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { alarmConfig } from "../src/config-values.js";
@@ -14,6 +13,7 @@ import { settingsChecks } from "../src/setup.js";
 import { config } from "./helpers/fakes/config.js";
 import { RecordingGitHubClient } from "./helpers/github.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Design 2026-11-01, "Settings resolve in layers": learned → project → defaults → built-in, and a project
 // may only tighten a gate.
@@ -28,7 +28,7 @@ afterEach(() => {
 
 /** A throwaway repo root with its own config, prompts and secret file. */
 function root(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-settings-"));
+  const dir = tempDir("sf-settings-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify(config));

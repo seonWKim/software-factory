@@ -9,6 +9,7 @@ import { runKindLabel } from "../src/controller/units/run-results/run-kind-label
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { newStore, PROJECT_KEY, system, w1 } from "./helpers/store.js";
 
 describe("footers match what the controller accepts", () => {
@@ -22,6 +23,7 @@ describe("footers match what the controller accepts", () => {
     dependency_hold: { stage: "RUNNING", blocked_on: "dependency", blocked_reason: "waiting for #1 to merge" },
     dependency_closed: { stage: "RUNNING", blocked_on: "human", blocked_reason: "dependency_closed:#1" },
     phase_hold: { stage: "NEW", blocked_on: "upstream", blocked_reason: "phase_hold" },
+    goal_wait: { stage: "READY", blocked_on: "human", blocked_reason: "goal_question" },
     floor_tier: { stage: "RUNNING", blocked_on: "human", blocked_reason: "floor_tier" },
     rule_of_two: { stage: "RUNNING", blocked_on: "human", blocked_reason: "rule_of_two" },
     failed_review: { stage: "REVIEW", blocked_on: "human", blocked_reason: "max_attempts" },
@@ -82,7 +84,7 @@ describe("footers match what the controller accepts", () => {
       if (!r.ok) throw new Error("setup failed");
       return r.item;
     };
-    return { store, source, controller, itemIn };
+    return { store, clock, source, controller, itemIn };
   }
   type Harness = Awaited<ReturnType<typeof harness>>;
 
@@ -111,9 +113,11 @@ describe("footers match what the controller accepts", () => {
           const spec = COMMANDS.find((c) => c.name === name)!;
           // At too_large /approve is listed, but the over-cap check refuses it without the blocked run's size and a note,
           // which this item has neither of ("/approve over the cap at too_large" covers both).
-          const overCap = phase === "too_large" && name === "approve";
-          expect({ phase, pr, name, accepted: !refused }).toEqual({ phase, pr, name, accepted: applies(spec, state) && !overCap });
-          expect({ phase, pr, name, listed: issuePart(footer).includes(`\`${spec.usage}\``) }).toEqual({ phase, pr, name, listed: !refused || overCap });
+          // At goal_wait /approve is listed, but the goal's answer needs a judge verdict and a held phase, which this
+          // item has neither of (tests/goal-flow.test.ts covers both).
+          const stateful = (phase === "too_large" || phase === "goal_wait") && name === "approve";
+          expect({ phase, pr, name, accepted: !refused }).toEqual({ phase, pr, name, accepted: applies(spec, state) && !stateful });
+          expect({ phase, pr, name, listed: issuePart(footer).includes(`\`${spec.usage}\``) }).toEqual({ phase, pr, name, listed: !refused || stateful });
         }
       }
     }));
@@ -173,13 +177,13 @@ describe("footers match what the controller accepts", () => {
   });
 
   it("for a failed resolve run, retryKind is resolve and retry() widens allowed_paths and enqueues a resolve run", async () => {
-    const { store, controller, itemIn } = await harness();
+    const { store, clock, controller, itemIn } = await harness();
     const item0 = await itemIn("merge_conflict", 42, 31_000);
     const queued = await store.transition({
       id: item0.id, expected_version: item0.version, patch: {}, actor: system, reason: "setup", enqueue: { kind: "resolve", idempotency_key: "r31000" },
     });
     if (!queued.ok) throw new Error("setup failed");
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["resolve"], lease_ms: 60_000 }))!;
+    const run = (await claimRequested(store, clock, queued.enqueued!, w1))!;
     await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "boom", detail: "x", infra: false });
     const blocked = await store.transition({
       id: item0.id, expected_version: queued.item.version, actor: system, reason: "setup", patch: { stage: "REVIEW", blocked_on: "human", blocked_reason: "repeated_failure" },
