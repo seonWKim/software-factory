@@ -423,7 +423,10 @@ type AgentStep =
  * own: the agent step's bundle stays as it is, so a worker that takes the run over restores both in turn.
  */
 async function postAgentBundle(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, dirs: string, from: string): Promise<string | null> {
-  const patch = await w.git(handle, ["log", "-p", "--binary", "--format=%H%n%B", `${from}..HEAD`]);
+  // The G5 scan covers the commit messages and the tree diff: `git log -p` prints no diff for a merge commit, so a
+  // conflict resolution would go into shared storage unscanned.
+  const messages = await w.git(handle, ["log", "--format=%H%n%B", `${from}..HEAD`]);
+  const patch = `${messages}\n${await w.git(handle, ["diff", "--binary", from, "HEAD"])}`;
   return saveBundle(w, run, item, handle, dirs, { revs: [`${from}..HEAD`], patch, what: "post-agent", suffix: ".post-agent" });
 }
 
