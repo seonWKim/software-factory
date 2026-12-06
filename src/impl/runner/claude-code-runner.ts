@@ -8,7 +8,7 @@ import type { Sandbox } from "../../shared/sandbox.js";
 import { type SecretStore, secretName } from "../../shared/secret-store.js";
 import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";
 import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
-import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { listRunFiles, removeRunFiles } from "./run-files.js"; import { inputArgs, stdinOf } from "./image-input.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
+import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { listRunFiles, removeRunFiles } from "./run-files.js"; import { inputArgs } from "./image-input.js"; import { stdinFor } from "./prompt-file.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
 import { type BridgeArgs, type GrantedToolDeps, harnessToolName, withRunBridge } from "./tool-bridge.js";
 
 interface ClaudeCodeRunnerOptions {
@@ -332,7 +332,7 @@ export class ClaudeCodeRunner implements AgentRunner {
     try {
       result = await this.opts.sandbox.exec(spec.sandbox, buildClaudeArgs(spec, model, this.opts.claudeBin, bridge, [tmp], hooks?.settings, denial), {
         env: { ...env, ...FOREGROUND_ENV },
-        stdin: stdinOf(spec),
+        stdin: await stdinFor(spec, tmp), // a prompt over the CLI's stdin cap goes in a file (prompt-file.ts)
         // A backstop: the hooks' deadline ends the run first; a Stop check past its limit fails it (maxCheckMs: hookLimits).
         timeout_ms: spec.timeout_ms + (hooks?.maxCheckMs ?? 0),
         signal: AbortSignal.any([spec.signal, watch.signal, ...(hooks ? [hooks.deadline] : [])]),
