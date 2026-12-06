@@ -35,6 +35,11 @@
   its current table, missed the change-ref rebuild's two legacy tables, and `--contract` had no dry run; the table
   docs and `HIDDEN_COLUMNS` listed every `legacy_*` copy.
 - **Current text names SQLite only** (decision changed 2026-11-11, issue #567). Before: the current decisions named MySQL beside SQLite in schema changes (MySQL steps up to `0041` in `migrations/mysql/`, applied by `npm run migrate`), backups, renames, contract migrations, rehearsal (a snapshot into `<database>_rehearsal`), the worker-crash and bus contract tests, the sql bus (enterprise: MySQL), the seq cursors (MySQL assigns AUTO_INCREMENT at insert, not at commit, so a reader's `seq > cursor` could pass a lower seq whose transaction commits later), `insertOrSkip` (a plain INSERT whose duplicate-key error was caught on MySQL), the topic tables an enterprise MySQL user needed no DDL rights for, and the merge-queue id length that fits MySQL's key.
+- **Implement post-agent work had no step budget** (decision changed 2026-12-05, wi_c49f8bfa; changes "Named
+  timeouts per run kind"). Before: only the implement kind's `run-agent` step had a limit (two hours, its comment
+  saying it held the pack checks too); the base sync, the before_finish pack checks, the pre-push gates, the
+  pre-push checks and their fix turns ran after it, outside any named step, so only the run's seven-day
+  `deadline_at` bounded them, checked when the next step (`record-handoffs`) started.
 - **Implement run-agent step budget** (decision changed 2026-11-13, issue #671). Before: the implement kind's
   `run-agent` step had the shared `start_to_close` of one hour per step (above the agent's own `run_timeout_ms`,
   which fires first); warm-up plus agent could pass one hour, so the step failed `start_to_close`.
