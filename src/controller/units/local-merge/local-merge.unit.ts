@@ -522,8 +522,7 @@ export class LocalMergeUnit {
    * conditional insert and the action's key store each once. With no sha known, only the stop. With `output` (the
    * red-main check's), the alert's detail is JSON `{ text, failing_tests, output_tail }` (`redMainDetail` in
    * src/ui/alarms.ts reads it back); else the text alone. With `reverted` (the revert that made the base green again,
-   * red-main.ts), the alert alone: no fix item and no stop. With `stop: false` (a red result on a tip main has moved past,
-   * full-suite.ts), the alert and the fix item as usual and no stop: the run on the current tip decides.
+   * red-main.ts), the alert alone: no fix item and no stop. With `stop: false` (a red result on a moved tip, full-suite.ts): no stop.
    */
   async redMain(project: string, base_sha: string | null, detail: string, output?: RedMainOutput, reverted?: string, opts: { stop?: boolean } = {}): Promise<void> {
     if (base_sha !== null) {
