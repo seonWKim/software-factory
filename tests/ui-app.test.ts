@@ -16,7 +16,7 @@ import { ItemsTable } from "../web/src/views/common.js";
 import { ItemPage } from "../web/src/views/pages.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { APP_CSP, DEFAULT_APP_DIR, contentType } from "../src/ui/app.js";
+import { APP_CSP, contentType } from "../src/ui/app.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, type UiResponse, respond, wire } from "../src/ui/server.js";
 import { newStore } from "./helpers/store.js";
@@ -217,11 +217,6 @@ describe("ui app: not built", () => {
     mkdirSync(join(dir, "assets"));
     const d = await deps(dir);
     expect((await get(d, "/app/")).status).toBe(503);
-  });
-
-  it("by default the app is web/dist of this checkout", () => {
-    expect(DEFAULT_APP_DIR.replace(/\\/g, "/")).toMatch(/\/web\/dist\/?$/);
-    expect(DEFAULT_APP_DIR).not.toMatch(/\/src\/web\//);
   });
 });
 

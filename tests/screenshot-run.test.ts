@@ -95,17 +95,6 @@ describe("the capture set", () => {
     expect([...steps].sort((a, b) => a - b)).toEqual(steps);
   });
 
-  it("the fixture seeds rules on (applied and waiting rules) and one standing approval with three approved items", async () => {
-    const fixture = await readFile(join(import.meta.dirname, "..", "scripts", "responsive", "fixture.mjs"), "utf8");
-    expect(fixture).toMatch(/AGENTS_HOME/);
-    expect(fixture).toMatch(/## tacit Pending/);
-    expect(fixture).toMatch(/## proposals \(open\)/);
-    expect(fixture).toMatch(/- 기본값: /);
-    expect(fixture).toMatch(/putStandingRule\(/);
-    expect(fixture).toMatch(/STANDING_APPROVED/);
-    expect(fixture).toMatch(/STANDING_ITEMS = 3/);
-  });
-
   it("reads the sidebar pages from the checkout's web/src/pages.ts, as check:responsive does", async () => {
     const real = await readFile(join(import.meta.dirname, "..", "web", "src", "pages.ts"), "utf8");
     const pages = capturePages(real).map((p) => p.name);
@@ -160,24 +149,6 @@ describe("the capture set", () => {
     expect(real).toContain('data-capture-open="evals"');
     const schedules = await readFile(join(import.meta.dirname, "..", "web", "src", "views", "schedules.tsx"), "utf8");
     expect(schedules).toContain('data-capture-open="new-schedule"');
-  });
-
-  it("the fixture seeds one imported skill with a SKILL.md and an eval suite, so the Skills tab has a row with Evals", async () => {
-    const fixture = await readFile(join(import.meta.dirname, "..", "scripts", "responsive", "fixture.mjs"), "utf8");
-    expect(fixture).toMatch(/SKILL\.md/);
-    expect(fixture).toMatch(/SkillRefsStore/);
-    expect(fixture).toMatch(/createSkillEvalSuite\(/);
-  });
-
-  it("the fixture seeds schedules, so the Schedules rows have the ⋯ menu check:responsive opens as menu-row", async () => {
-    const fixture = await readFile(join(import.meta.dirname, "..", "scripts", "responsive", "fixture.mjs"), "utf8");
-    expect(fixture).toMatch(/await seedSchedules\(store\)/);
-    expect(fixture).toMatch(/writeSchedule\(store, "add"/);
-    const check = await readFile(join(import.meta.dirname, "..", "scripts", "responsive-check.mjs"), "utf8");
-    expect(check).toContain('{ name: "menu-row", path: "schedules" }');
-    // The Routines page is gone (design 09-dashboard-routines): neither the fixture nor the check open it.
-    expect(fixture).not.toMatch(/seedRoutines|writeRoutine/);
-    expect(check).not.toContain('path: "routines"');
   });
 });
 

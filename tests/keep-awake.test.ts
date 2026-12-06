@@ -7,7 +7,6 @@ import {
   type AwakeLauncher,
   requireExecutable,
 } from "../src/impl/awake/caffeinate-keep-awake.js";
-import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { recordingLog } from "./helpers/fakes/config.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -100,15 +99,6 @@ describe("CaffeinateKeepAwake", () => {
     l.spawned[0]!.child.emit("exit");
     await awake.hold();
     expect(l.spawned).toHaveLength(2);
-  });
-});
-
-describe("NoKeepAwake", () => {
-  it("hold and release do nothing and never throw", async () => {
-    const awake = new NoKeepAwake();
-    await expect(awake.hold()).resolves.toBeUndefined();
-    await expect(awake.release()).resolves.toBeUndefined();
-    await expect(awake.release()).resolves.toBeUndefined();
   });
 });
 

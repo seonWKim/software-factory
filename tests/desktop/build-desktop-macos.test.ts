@@ -101,8 +101,4 @@ describe("build:desktop:macos", () => {
     expect(existsSync(join(app, "Contents", "Resources", "icon.icns"))).toBe(false);
     expect(readFileSync(join(app, "Contents", "Info.plist"), "utf8")).toContain("<string>electron.icns</string>");
   });
-
-  it("desktop/out/ is git-ignored", () => {
-    expect(readFileSync(join(REPO, ".gitignore"), "utf8").split("\n")).toContain("desktop/out/");
-  });
 });

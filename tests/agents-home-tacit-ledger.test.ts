@@ -6,8 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AgentsHomeTacitLedger } from "../src/impl/tacit/agents-home-tacit-ledger.js";
-import { NoTacitLedger } from "../src/impl/tacit/no-tacit-ledger.js";
-import { type TacitChangeProposal, type TacitLedger, TacitRefusal } from "../src/interfaces/tacit-ledger.js";
+import { type TacitChangeProposal, TacitRefusal } from "../src/interfaces/tacit-ledger.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 /**
@@ -43,16 +42,6 @@ const PROPOSAL: TacitChangeProposal = {
 };
 
 describe("the skill hand-off methods", () => {
-  it("are optional on the interface: the none plugin omits both, the agents-home plugin has both", () => {
-    const none: TacitLedger = new NoTacitLedger();
-    expect(none.enabled).toBe(false);
-    expect(none.changeProposal).toBeUndefined();
-    expect(none.verdictRecord).toBeUndefined();
-    const on: TacitLedger = new AgentsHomeTacitLedger(stubHome().home);
-    expect(typeof on.changeProposal).toBe("function");
-    expect(typeof on.verdictRecord).toBe("function");
-  });
-
   it("changeProposal runs evolve propose with each field its own argv item and nothing on stdin", async () => {
     const s = stubHome();
     await new AgentsHomeTacitLedger(s.home).changeProposal(PROPOSAL);

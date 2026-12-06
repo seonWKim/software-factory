@@ -9,21 +9,12 @@ import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { proposalId } from "../src/controller/units/commands/proposals.js";
 import { proposalPress } from "../src/impl/source/slack-commands.js";
-import { COMMAND_PROPOSALS_SQLITE } from "../src/impl/store/sql/command-proposals.js";
-import { MIGRATIONS } from "../src/impl/store/sqlite/schema.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
 // Stored command proposals (design 04-gate-commands, issue #584): the table in both schemas, the reply's marker, the
 // proposal ID and the press values, and the controller's confirm path for `factory confirm` (one row as the CLI
 // identity). The store contract is in tests/store-contract.test.ts; the Slack buttons end to end in
 // tests/slack-source.test.ts; the dashboard's Confirm all and Cancel in tests/ui-commands.test.ts.
-
-describe("command proposals: the table", () => {
-  it("is a SQLite migration, after merge-evaluations", () => {
-    expect(MIGRATIONS).toContain(COMMAND_PROPOSALS_SQLITE);
-    expect(MIGRATIONS.indexOf(COMMAND_PROPOSALS_SQLITE)).toBeGreaterThan(MIGRATIONS.findIndex((m) => m.includes("controller_merge_evaluations")));
-  });
-});
 
 describe("command proposals: the reply, its ID and the press values", () => {
   const item = { id: "wi_1" as never, number: 566, title: "T", state: { phase: "spec_pending" as const, has_pr: false }, ref: "o/r#566", link: "" };

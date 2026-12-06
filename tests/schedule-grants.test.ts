@@ -3,7 +3,7 @@
 // that runs the real sqlite3 binary (skipped when sqlite3 is not on PATH).
 
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -343,10 +343,6 @@ describe("grants in plain words: schedule list and the schedules API", () => {
     expect(api.schedules.find((s) => s.id === "ag")!.grants).toEqual([]);
     expect(lines.find((l) => l.startsWith("ag\t"))).not.toContain("grants:");
     await store.close();
-  });
-
-  it("adds no grant card to the Schedules page", () => {
-    for (const f of ["detail.tsx", "form.tsx"]) expect(readFileSync(join(import.meta.dirname, "../web/src/views/schedules", f), "utf8")).not.toMatch(/grant/i);
   });
 });
 

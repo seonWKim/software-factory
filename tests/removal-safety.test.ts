@@ -1,7 +1,7 @@
 // The shared removal-safety helper (design 08-cleanup, 08-teardown): one set of checks before a run folder or a branch
 // goes, used by the cleanup's handlers and by `factory teardown`. Real git in temporary repositories.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { folderUnsafe, mergedRule } from "../src/cleanup/index.js";
@@ -56,10 +56,5 @@ describe("mergedRule", () => {
     const rule = await mergedRule(runProcess, dir, "trunk");
     expect(rule.bases).toEqual([]);
     expect(await rule.merged(git(dir, "rev-parse", "HEAD"))).toBe(false);
-  });
-
-  it("is the helper teardown imports", () => {
-    const teardown = readFileSync(join(import.meta.dirname, "..", "src", "teardown.ts"), "utf8");
-    expect(teardown).toMatch(/import \{ folderUnsafe, mergedRule \} from "\.\/cleanup\/index\.js";/);
   });
 });

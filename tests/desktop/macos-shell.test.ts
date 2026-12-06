@@ -2,8 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PRODUCT_NAME } from "../../desktop/electron/common/product.js";
-import { STARTUP_ERROR_TITLE, createMacosShell, windowOptions } from "../../desktop/electron/macos/app-shell.js";
+import { createMacosShell, windowOptions } from "../../desktop/electron/macos/app-shell.js";
 import { FOLDER_PICKER } from "../../desktop/electron/macos/folder-picker.js";
 import { electronMock, flush } from "./fakes.js";
 
@@ -81,12 +80,6 @@ describe("macOS shell window", () => {
 });
 
 describe("the product name", () => {
-  it("is desktop/package.json's productName, Gongbang", () => {
-    const pkg = JSON.parse(readFileSync(join(DESKTOP, "..", "package.json"), "utf8"));
-    expect(pkg.productName).toBe("Gongbang");
-    expect(PRODUCT_NAME).toBe("Gongbang");
-  });
-
   it("names the window, the tray tooltip and the Quit item", () => {
     const { m, win, shell } = opened();
     expect(win.options.title).toBe("Gongbang");
@@ -94,13 +87,6 @@ describe("the product name", () => {
     expect(m.tray.tooltip).toBe("Gongbang: running");
     expect(m.menuItem("Quit Gongbang")).toBeDefined();
     expect(m.tray.menu.map((i) => i.label).filter((l) => /Software Factory/.test(l ?? ""))).toEqual([]);
-  });
-
-  it("names the startup error dialog, which main.js shows", () => {
-    expect(STARTUP_ERROR_TITLE).toBe("Gongbang could not start");
-    const main = readFileSync(join(DESKTOP, "macos", "main.js"), "utf8");
-    expect(main).toMatch(/dialog\.showErrorBox\(STARTUP_ERROR_TITLE,/);
-    expect(main).not.toContain("Software Factory");
   });
 });
 

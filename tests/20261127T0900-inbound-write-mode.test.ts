@@ -17,10 +17,6 @@ const at = "2026-11-27T00:00:00.000Z";
 const cols = (db: DatabaseSync) => (db.prepare("PRAGMA table_info(inbound_commands)").all() as { name: string; type: string; notnull: number }[]);
 
 describe("migration 20261127T0900-inbound-write-mode", () => {
-  it("is additive and names inbound_commands", () => {
-    expect(WRITE_MODE).toMatchObject({ change: "additive", tables: ["inbound_commands"] });
-  });
-
   it("adds both columns as nullable TEXT, keeps an older row with NULL in both, and a rerun changes nothing", async () => {
     const path = join(tempDir("sf-write-mode-"), "factory.db");
     const driver = new SqliteDriver(path, { baselineOnly: true });

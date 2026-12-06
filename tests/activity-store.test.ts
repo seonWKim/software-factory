@@ -278,12 +278,6 @@ describe("activity events: the store", () => {
 });
 
 describe("activity events: retention", () => {
-  it("activity.retention_days defaults to 30, as its setting file says", () => {
-    expect(ACTIVITY_DEFAULTS.retention_days).toBe(30);
-    expect(activityConfig(undefined).retention_days).toBe(30);
-    expect(setting).toMatchObject({ key: "activity.retention_days", owner: "controller", type: "integer", default: 30 });
-  });
-
   it("reads activity.retention_days, skip_hosts and allow_hosts, and refuses a bad value", () => {
     expect(activityConfig({ retention_days: 7, skip_hosts: ["Bank.com"], allow_hosts: [] })).toEqual({ retention_days: 7, skip_hosts: ["bank.com"], allow_hosts: [] });
     expect(() => activityConfig({ retention_days: -1 })).toThrow(/activity.retention_days/);

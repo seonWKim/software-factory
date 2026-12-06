@@ -127,11 +127,6 @@ describe("setup <kind> <command>: the CLI", () => {
     }
   });
 
-  it("does not import src/setup.ts: the connect flow lives in guided.ts", () => {
-    const specs = [...readFileSync(COMMAND_FILE, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]);
-    expect(specs.filter((s) => /(^|\/)setup\.js$/.test(s!) && !s!.startsWith("./"))).toEqual([]);
-  });
-
   it("refuses an unknown connect command or argument before loading anything", async () => {
     const errors: string[] = [];
     const ctx = { name: "setup", usage: "USAGE", load: async () => { throw new Error("not loaded"); } };

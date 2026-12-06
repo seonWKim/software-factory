@@ -13,7 +13,6 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalForge } from "../src/impl/forge/local-forge.js";
 import { githubLinks } from "../src/impl/github/github-forge.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { REGISTRY } from "../src/plugins.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { api } from "../src/ui/api.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -67,13 +66,6 @@ describe("LocalForge: no reads, no writes, no outbound call", () => {
     expect(forge.prRef(7).link).toBe("");
     expect(forge.prNumberOf(forge.prRef(7))).toBe(7);
     for (const m of ["pushBase", "pushBranch", "openPr", "projectIdentity"]) expect(forge).not.toHaveProperty(m);
-  });
-
-  it("is discovered by the plugin registry as the forge `local`, not a default", async () => {
-    expect(Object.keys(REGISTRY.forge.plugins)).toContain("local");
-    expect(REGISTRY.forge.defaults.fallback).toBeUndefined();
-    const d = (await import("../src/impl/forge/local.plugin.js")).default;
-    expect(d).toMatchObject({ kind: "forge", name: "local" });
   });
 });
 

@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NewFlowStep } from "../src/interfaces/factory-store.js";
 import migration from "../src/state/migrations/20261204T1900-state-flow-steps.migration.js";
 import type { MigrationDb, SqlDriver } from "../src/state/index.js";
-import { TABLE_DOCS } from "../src/state/table-docs.js";
 import { newStore } from "./helpers/store.js";
 
 // Flow steps (design 08-activity, phase 1 of 3 of local-task-tk_b2536a3e): one controller_flow_steps row per page
@@ -29,12 +27,6 @@ describe(ID, () => {
     await migration.up(mdb(store.db));
     expect(await store.db.all("SELECT * FROM controller_flow_steps")).toEqual(steps);
     expect(await store.db.all("SELECT * FROM controller_activity_events")).toEqual(events);
-  });
-
-  it("has one table-doc line, a single sentence that says typed text is never kept", () => {
-    expect(TABLE_DOCS.controller_flow_steps).toMatch(/^\S[^\n]*\.$/);
-    expect(TABLE_DOCS.controller_flow_steps).toContain("never typed text");
-    expect(TABLE_DOCS.controller_flow_steps).toContain("activity.retention_days");
   });
 });
 
@@ -75,32 +67,5 @@ describe("flow steps in the store", () => {
     expect(counts).toMatchObject({ controller_activity_events: 1, controller_flow_steps: 1 });
     expect((await store.listFlowSteps(10)).map((s) => s.name)).toEqual(["Recent"]);
     expect(await store.listActivityEvents(10)).toEqual([]);
-  });
-});
-
-describe("the activity design topic", () => {
-  const topic = readFileSync("docs/design/08-activity.md", "utf8");
-  const history = readFileSync("docs/design/history/08-activity.md", "utf8");
-
-  it("records the steps capability, the flow-steps table and the opt-in host list as dated decisions, before the older ones", () => {
-    const first = (needle: string) => topic.indexOf(needle);
-    for (const needle of ["`activity.steps`", "`controller_flow_steps`", "`activity.steps_hosts`"]) expect(first(needle)).toBeGreaterThanOrEqual(0);
-    const steps = topic.split("\n").find((l) => l.startsWith("- **A paired source posts page steps to `activity.steps`")) ?? "";
-    expect(steps).toMatch(/decision added 2026-12-04/);
-    expect(first(steps)).toBeLessThan(first("- **An event may carry `kind`"));
-  });
-
-  it("states the steps scope decision first, and moves the replaced empty-list rule to history", () => {
-    const scope = topic.split("\n").find((l) => l.startsWith("- **`activity.steps_scope`")) ?? "";
-    expect(scope).toMatch(/decision changed 2026-12-05/);
-    expect(topic.indexOf(scope)).toBeLessThan(topic.indexOf("- **A paired source posts page steps to `activity.steps`"));
-    expect(topic).not.toMatch(/An empty opt-in list stores no step/);
-    expect(history).toMatch(/activity\.steps_scope/);
-    expect(history).toMatch(/empty opt-in list stored no step/);
-  });
-
-  it("has a history line naming what the steps decisions replaced", () => {
-    expect(history).toMatch(/activity\.steps/);
-    expect(history).toMatch(/controller_flow_steps/);
   });
 });

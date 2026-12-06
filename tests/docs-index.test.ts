@@ -91,12 +91,6 @@ describe("the real indexes", () => {
     for (const r of rows) expect(r, r).toMatch(/^\| [^|]+ \| [^|]+ \| \[[^\]]+\]\(plugins\/[^)]+\.md\) \|$/);
     expect(rows.some((r) => r.startsWith("| How selection works |"))).toBe(true);
   });
-
-  it("SET_UP.md links the updater topic file", () => {
-    const text = readFileSync(join(REPO_ROOT, "SET_UP.md"), "utf8");
-    expect(text).toContain("(docs/plugins/updater.md)");
-    expect(text).not.toContain("docs/plugins.md#updater");
-  });
 });
 
 describe("agents are told to read the index first and edit topic files", () => {

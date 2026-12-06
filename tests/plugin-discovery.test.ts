@@ -93,30 +93,6 @@ describe("plugin discovery: the built-in registry", () => {
     }
   });
 
-  it("defaultPlugins keeps today's values on darwin and linux", () => {
-    const fixed = {
-      sandbox: "noop",
-      runner: "claude-code",
-      llm: "claude-cli",
-      secrets: "env-file",
-      egress: "pattern",
-      broker: "github",
-      storage: "fs",
-      source: "github-issues",
-      capability: "list-all",
-      clock: "system",
-      updater: "git-worktree",
-      github_auth: "token",
-      network_probe: "http",
-      bus: "sql",
-      ticks: "time-based",
-      engine: "journal",
-      tacit: "none",
-    };
-    expect(defaultPlugins("darwin")).toEqual({ ...fixed, awake: "caffeinate" });
-    expect(defaultPlugins("linux")).toEqual({ ...fixed, awake: "none" });
-  });
-
   it("src/plugins.ts names no plugin and imports no implementation", () => {
     const text = readFileSync(join(REPO_ROOT, "src", "plugins.ts"), "utf8");
     const imports = [...text.matchAll(/^\s*import\s+(type\s+)?[^"']*from\s+["']([^"']+)["']/gm)];

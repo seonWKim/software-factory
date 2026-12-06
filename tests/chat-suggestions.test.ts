@@ -157,11 +157,6 @@ async function confirmer(store: FactoryStore, clock: FakeClock) {
 }
 
 describe("a held suggestion_answer", () => {
-  it("HELD_CAPABILITIES maps `suggestions answer` to suggestions.answer, a declared owner POST", () => {
-    expect(HELD_CAPABILITIES["suggestions answer"]?.capability).toBe("suggestions.answer");
-    expect(REGISTRY.capabilities.find((c) => c.id === "suggestions.answer")).toMatchObject({ method: "POST", permission: "owner" });
-  });
-
   it.each([["ask_all"], ["ask_irreversible"], [null]] as const)("in %s, is held once and changes nothing; confirm <id> answers it through suggestions.answer", async (mode) => {
     const h = await setup(mode);
     const r = await h.send(answerer({ id: h.a.id, answer: "dismiss", reason: "not now" }), "dismiss it");

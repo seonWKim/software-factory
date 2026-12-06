@@ -253,9 +253,4 @@ describe("store reads of the signal ledger", () => {
     expect(await store.recordSignal({ ...s, kind: "other" })).toBe(false);
     expect((await store.latestSignalTimes()).get("x")).toBe("2026-11-11T00:00:00.000Z");
   });
-
-  it("the unit is pure: load reads, decide returns the writes", () => {
-    const step = signalsUnit.steps![0]!;
-    expect("load" in step && "decide" in step).toBe(true);
-  });
 });

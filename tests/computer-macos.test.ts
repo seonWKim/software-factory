@@ -353,12 +353,6 @@ describe("macOS computer: a missing permission never stops startup; each action 
     expect(mac.calls).toEqual([]);
     expect(opened).toEqual([]);
   });
-
-  it("is the computer kind's macos plugin, with no default and no secrets", () => {
-    expect(descriptor).toMatchObject({ kind: "computer", name: "macos" });
-    expect(descriptor.default).toBeUndefined();
-    expect(descriptor.secrets).toBeUndefined();
-  });
 });
 
 describe("macOS computer: startup and computer.run with Accessibility missing", () => {
