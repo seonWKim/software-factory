@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { UserId, WorkItem, WorkerId } from "../src/shared/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { pipeline } from "./helpers/harness.js";
 import { runComments, waitFor } from "./helpers/fakes/config.js";
@@ -97,7 +98,7 @@ describe("review cheap checks: empty diff and an already-merged branch", () => {
 });
 
 describe("review cheap checks: unchanged head", () => {
-  it("a review at the head of the last verdict makes no agent call, posts no review and keeps the item's state", async () => {
+  it("a review at the head of a passing verdict makes no agent call, posts no review and goes on to the merge", async () => {
     const f = await factory([pass()]);
     const it0 = await f.start();
     expect(it0).toMatchObject({ blocked_on: "human", blocked_reason: "merge_pending" });
@@ -105,20 +106,21 @@ describe("review cheap checks: unchanged head", () => {
     expect((await f.reviewComments())).toHaveLength(1);
     expect((await f.runs("review"))[0]!.outcome).toMatchObject({ status: "succeeded", data: { head_sha: "h1" } });
 
-    // Requeued unblocked: the unchanged head leaves that state as it is (no verdict replay).
+    // Requeued unblocked: the unchanged head takes the CI gate a passing review takes (design 05-ci-gate,
+    // 2026-12-06), so the item waits for the merge again instead of sitting in REVIEW with nothing queued.
     await f.reviewAgain("again-1");
     const after = await f.item();
-    const messages = (await f.store.listItemMessages(after.id)).length;
     expect(f.reviewSpecs()).toHaveLength(1);
     expect((await f.reviewComments())).toHaveLength(1);
-    expect(after).toMatchObject({ stage: "REVIEW", blocked_on: "none", blocked_reason: null });
+    expect(after).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending" });
     const again = (await f.runs("review")).find((r) => r.idempotency_key === "again-1")!;
     expect(again.outcome).toMatchObject({ status: "succeeded", data: { no_agent: "unchanged_head", head_sha: "h1" } });
     expect(again.acknowledged_at).not.toBeNull();
+    expect(await f.messages(`merge:${again.id}`)).toHaveLength(1);
     // A third run at the same head still matches the verdict review, not the no-agent one.
     await f.reviewAgain("again-2");
     expect(f.reviewSpecs()).toHaveLength(1);
-    expect((await f.store.listItemMessages(after.id)).length).toBe(messages);
+    expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "merge_pending" });
   });
 
   it("a new head gets a full review", async () => {
@@ -257,7 +259,7 @@ describe("review cheap checks: unchanged head", () => {
     const it0 = await f.start();
     // A later verdict review in the shape stored before this change: no head_sha in its outcome.
     const { run } = await f.store.enqueueRun({ work_item_id: it0.id, kind: "review", idempotency_key: "old" });
-    const claimed = await f.store.claimRun({ worker_id: "old-worker" as WorkerId, kinds: ["review"], lease_ms: f.config.lease_ms });
+    const claimed = await claimRequested(f.store, f.clock, run, "old-worker", ["review"], f.config.lease_ms);
     expect(claimed?.id).toBe(run.id);
     expect((await f.store.completeRun(run.id, claimed!.lease!.token, { status: "succeeded", summary: "", data: { review: pass() } })).ok).toBe(true);
     await f.step();

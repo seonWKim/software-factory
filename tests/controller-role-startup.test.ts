@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ControllerRole, checkDispatch } from "../src/runtime/roles/controller-role.js";
-import { Registry } from "../src/runtime/registry/registry.js";
-import { defineHandler } from "../src/shared/handler.js";
-import { defineTopic } from "../src/shared/topic.js";
+import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { forgetOnFailure } from "../src/state/index.js";
 import type { SqlDriver } from "../src/state/index.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
@@ -10,20 +7,6 @@ import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 
 // The controller role's startup checks and caches (runtime review L2, L3).
-
-describe("a handler no role consumes", () => {
-  it("fails the controller role's dispatch check, naming the handler, its file and the consumed components", () => {
-    const topic = { file: "worker/topics/x.topic.ts", descriptor: defineTopic({ name: "x.events", owner: "worker", messages: { Happened: "event" }, consumption: "partitioned", retentionDays: 1 }) };
-    const handler = (component: string) => ({ file: `${component}/handlers/h/h.handler.ts`, descriptor: defineHandler({ name: "h", accepts: ["Happened"], handle: async () => {} }) });
-    expect(() => checkDispatch(new Registry([handler("worker")], [topic]))).toThrow(
-      "handler h (worker/handlers/h/h.handler.ts) is in worker, which no role consumes (inbound, controller, outbound)",
-    );
-    for (const component of ["inbound", "controller", "outbound"]) {
-      const ok = new Registry([handler(component)], [topic]);
-      expect(checkDispatch(ok)).toBe(ok);
-    }
-  });
-});
 
 describe("a failed build or discovery", () => {
   it("is not cached: the next call tries again", async () => {

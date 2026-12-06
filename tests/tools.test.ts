@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { OUTPUT_CAP, type GuardPolicyInput, guardPolicy } from "../src/shared/to
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 import { ROUTINE_TOOLS } from "../src/worker/support.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Part 1 of 3 for #58: the shared file and shell tools and their guards, run against the real NoOpSandbox.
 // macOS: tmpdir() is under /var, a symlink to /private/var. `raw` is the path as tmpdir() gives it, `root`
@@ -70,7 +71,7 @@ function content(r: ToolResult): string {
 }
 
 beforeAll(async () => {
-  raw = mkdtempSync(join(tmpdir(), "sf-tools-"));
+  raw = tempDir("sf-tools-");
   root = realpathSync(raw);
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");

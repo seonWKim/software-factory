@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { WorkItemId, WorkerId } from "../src/shared/types.js";
+import type { WorkItemId } from "../src/shared/types.js";
 import type { EgressChannel, EgressScanner } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { SharedStorage, StorageRange } from "../src/interfaces/shared-storage.js";
@@ -16,6 +16,7 @@ import { FsSharedStorage } from "../src/impl/storage/fs-shared-storage.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, type UiResponse, respond } from "../src/ui/server.js";
 import { PAGE_BYTES, TAIL_STEPS } from "../src/ui/transcript.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const LEASE = 60_000;
@@ -65,11 +66,11 @@ class RecordingScanner implements EgressScanner {
   }
 }
 
-async function failedRun(store: FactoryStore, n: number, worker: string, key: string) {
+async function failedRun(store: FactoryStore, clock: FakeClock, n: number, worker: string, key: string) {
   const it = (await store.createWorkItem({ ...issue(n), title: `Item ${n}` }, system)).item;
   const r0 = await store.transition({ id: it.id, expected_version: it.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: key } });
   if (!r0.ok) throw new Error(r0.reason);
-  const run = (await store.claimRun({ worker_id: worker as WorkerId, kinds: ["implement"], lease_ms: LEASE }))!;
+  const run = (await claimRequested(store, clock, r0.enqueued!, worker))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "checks_failed", detail: "npm test failed", infra: false });
   return { item: it, run };
 }
@@ -79,16 +80,16 @@ async function setup() {
   const { store } = await newStore(clock);
   const storage = new CountingStorage();
   const scanner = new RecordingScanner();
-  const a = await failedRun(store, 1, "host:1:0", "a");
-  const b = await failedRun(store, 2, "host:1:1", "b");
-  const none = await failedRun(store, 3, "host:1:2", "c");
+  const a = await failedRun(store, clock, 1, "host:1:0", "a");
+  const b = await failedRun(store, clock, 2, "host:1:1", "b");
+  const none = await failedRun(store, clock, 3, "host:1:2", "c");
   await storage.put(`transcripts/${a.item.id}/${a.run.id}.json`, enc(await fixture("failed-run.jsonl")));
   await storage.put(`transcripts/${b.item.id}/${b.run.id}.json`, enc(await fixture("planted-secret.jsonl")));
   const d: UiDeps = {
     store, scanner, clock, lease_ms: LEASE, storage,
     health: new HealthMonitor(async () => [], clock),
   };
-  return { d, store, storage, scanner, a, b, none };
+  return { d, store, clock, storage, scanner, a, b, none };
 }
 
 const path = (item: WorkItemId, run: string, q = "") => `/api/v1/items/${encodeURIComponent(item)}/runs/${encodeURIComponent(run)}/transcript${q}`;
@@ -178,7 +179,7 @@ describe("transcript api", () => {
   });
 
   it("a running run answers 200: an empty page before its first part is stored, its steps so far after", async () => {
-    const { d, store, storage } = await setup();
+    const { d, store, clock, storage } = await setup();
     const it0 = (await store.createWorkItem({ ...issue(9), title: "Item 9" }, system)).item;
     const r0 = await store.transition({ id: it0.id, expected_version: it0.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "live" } });
     if (!r0.ok) throw new Error(r0.reason);
@@ -186,7 +187,7 @@ describe("transcript api", () => {
     const q = await body(d, path(it0.id, queued.id));
     expect(q).toMatchObject({ run: { status: "queued" }, parts: [], format: null, size: 0, next: null, steps: [] });
 
-    const run = (await store.claimRun({ worker_id: "host:1:3" as WorkerId, kinds: ["implement"], lease_ms: LEASE }))!;
+    const run = (await claimRequested(store, clock, queued, "host:1:3"))!;
     const empty = await body(d, path(it0.id, run.id));
     expect(empty).toMatchObject({ run: { id: run.id, status: "running" }, parts: [], part: "", format: null, size: 0, next: null, earlier: false, steps: [] });
 
@@ -198,10 +199,11 @@ describe("transcript api", () => {
   });
 
   it("without shared storage, a running run still answers its empty page and a finished one 404", async () => {
-    const { d, store, a } = await setup();
+    const { d, store, clock, a } = await setup();
     const it0 = (await store.createWorkItem({ ...issue(9), title: "Item 9" }, system)).item;
-    await store.transition({ id: it0.id, expected_version: it0.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "live" } });
-    const run = (await store.claimRun({ worker_id: "host:1:3" as WorkerId, kinds: ["implement"], lease_ms: LEASE }))!;
+    const r0 = await store.transition({ id: it0.id, expected_version: it0.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "live" } });
+    if (!r0.ok) throw new Error(r0.reason);
+    const run = (await claimRequested(store, clock, r0.enqueued!, "host:1:3"))!;
     const { storage: _unused, ...bare } = d;
     expect((await body(bare, path(it0.id, run.id))).steps).toEqual([]);
     expect((await get(bare, path(a.item.id, a.run.id))).status).toBe(404);

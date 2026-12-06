@@ -8,6 +8,7 @@ import { LocalSource } from "../src/impl/source/local-source.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSlackPollSource, FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, PROJECT_KEY, w1 } from "./helpers/store.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
@@ -37,7 +38,7 @@ async function setup(cfg: Partial<FactoryConfig> = {}) {
   };
   const finishTriage = async (outcome: RunOutcome) => {
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     await store.completeRun(run!.id, run!.lease!.token, outcome);
     await controller.tickRuns();
   };
@@ -105,7 +106,7 @@ describe("goal lines of a split spec", () => {
     slack.queue.push({ kind: "item_requested", source: slackRef(1), requester, title: "Big change", body: "do it all" });
     await controller.tickIntake();
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     await store.completeRun(run!.id, run!.lease!.token, triaged(bigSpec({ goal_done_when: GOAL })));
     await controller.tickRuns();
     slack.queue.push({ kind: "spec_approved", source: slackRef(1), comment_id: "600", approver: requester });
@@ -150,7 +151,7 @@ async function goalSplit(n: number, opts: { goal?: string[] | null; phases?: num
   /** Claims the queued judge run and completes it with `outcome`, then applies it. */
   const finishJudge = async (outcome: RunOutcome) => {
     f.clock.advance(DAY); // past a retry's backoff
-    const run = await f.store.claimRun({ worker_id: w1, kinds: ["judge"], lease_ms: 60_000 });
+    const run = await claimNext(f.store, f.clock, w1, ["judge"]);
     expect(run).not.toBeNull();
     await f.store.completeRun(run!.id, run!.lease!.token, outcome);
     await f.controller.tickRuns();

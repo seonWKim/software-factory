@@ -40,7 +40,20 @@ export interface ActionPorts {
   ask(i: { prompt: string; output_schema?: Readonly<Record<string, unknown>>; run?: GrantedAgentRun }): Promise<AgentAnswer>;
   /** Stores the occurrence's output and adds its tokens and cost to its run row. */
   record(r: { output: string; tokens: number; cost_usd: number | null }): Promise<void>;
+  /**
+   * The items an action may name as already covering a topic: those of the schedule's project that are open, or were
+   * closed within 14 days before the occurrence, newest first, at most 200 (the routed action's limits). Read-only.
+   */
+  knownItems(): Promise<readonly KnownItem[]>;
+  /**
+   * Adds one note to item `work_item_id`'s thread, keyed on `key` within it: a key already stored stores nothing
+   * (`created` false). Null when the egress scan flagged the body, and nothing was stored.
+   */
+  addNote(n: { work_item_id: string; key: string; body: string }): Promise<{ created: boolean } | null>;
 }
+
+/** An item as an action lists it to its agent. */
+export interface KnownItem { id: string; title: string }
 
 /** One agent tool: a ToolSpec of src/worker/tools, named by shape so this file imports nothing outside the controller. */
 interface AgentTool { readonly name: string; readonly capability: "read" | "write" | "exec" }

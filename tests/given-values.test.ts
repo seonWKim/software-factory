@@ -3,7 +3,7 @@ import { givenValues, missingAnswers, missingValues, specText } from "../src/sha
 import { parseTriage } from "../src/shared/outputs.js";
 import { renderSpec } from "../src/shared/spec-comment.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import type { WorkItem, WorkerId } from "../src/shared/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
@@ -12,6 +12,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 
 // Given values (design 04-agents.md): a request's exact values must reach the spec verbatim, else the spec waits.
@@ -180,8 +181,7 @@ describe("holding a spec that drops a value", () => {
       const src = issueRef(++n);
       await send({ kind: "item_requested", source: src, requester: alice, title: `t${n}`, body: REQUEST });
       const out = { ...triageSpec, problem, tier: 1, allowed_paths: ["docs/guide.md"], files_to_change: ["docs/guide.md"] };
-      for (let run = await store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }); run;
-        run = await store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["triage"], lease_ms: 60_000 })) {
+      for (let run = await claimNext(store, clock, "w1", ["triage"]); run; run = await claimNext(store, clock, "w1", ["triage"])) {
         await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: out, tokens: 10 } });
       }
       clock.advance(1000);

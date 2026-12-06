@@ -9,6 +9,7 @@ import { RUN_COMPLETED, RUN_FAILED } from "../../../../src/worker/index.js";
 import { cleanScanner, config, silent } from "../../../helpers/fakes/config.js";
 import { FakeAuth } from "../../../helpers/fakes/runner.js";
 import { FakeSource } from "../../../helpers/fakes/source.js";
+import { claimRequested } from "../../../helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "../../../helpers/store.js";
 
 // A run's end on runs.results (RunCompleted, RunFailed) makes the controller apply that run at once, through the
@@ -27,7 +28,7 @@ async function finished() {
     patch: { stage: "RUNNING" }, enqueue: { kind: "implement", idempotency_key: `${item.id}:implement:l0:r0` },
   });
   if (!t.ok) throw new Error(t.reason);
-  const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const run = (await claimRequested(store, clock, t.enqueued!, w1))!;
   await store.completeRun(run.id, run.lease!.token, failed);
   let n = 0;
   const send = async (type: string, run_id: string) => {

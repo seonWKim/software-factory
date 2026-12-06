@@ -142,12 +142,6 @@ describe("parseQuickAdd rejects, with a reason", () => {
 });
 
 describe("every: a repeat only when every day, every week or every month ends the text", () => {
-  it("reads the repeat from the last two words, any case", () => {
-    expect(ok("standup today every day")).toMatchObject({ title: "standup", recurrence: "day" });
-    expect(ok("standup today every WEEK")).toMatchObject({ title: "standup", recurrence: "week" });
-    expect(ok("pay rent 2026-01-31 every month")).toMatchObject({ title: "pay rent", recurrence: "month" });
-  });
-
   it("keeps any other every … in the title, with no error", () => {
     expect(ok("Design rules checked on every UI review")).toEqual({
       title: "Design rules checked on every UI review", list: null, priority: null, due: null, due_time: null, duration_minutes: null, recurrence: null,

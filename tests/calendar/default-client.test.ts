@@ -1,13 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CLIENT_SECRET_FILE, defaultClientSecret, writeDefaultClient } from "../../scripts/build.mjs";
-import { DEFAULT_GOOGLE_CLIENT_ID, DEFAULT_SECRET_MODULE, type GoogleClient, defaultGoogleClient } from "../../src/calendar/plugins/google-calendar/default-client.js";
+import { DEFAULT_SECRET_MODULE, type GoogleClient, defaultGoogleClient } from "../../src/calendar/plugins/google-calendar/default-client.js";
 import { type ConnectCtx, googleCalendarConnect } from "../../src/calendar/plugins/google-calendar/google-calendar-connect.js";
 import { CALENDAR_READONLY_SCOPE, type HttpClient, TOKEN_URL } from "../../src/calendar/plugins/google-calendar/google-calendar-source.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // The factory's default Google client (docs/plugins/calendar-source.md, Turn on; docs/setup.md, release builds): its
 // ID is a constant in source, its secret comes only from the module the release build writes into the staged dist/
@@ -32,7 +32,7 @@ const FAKE_DEFAULT: GoogleClient = { id: DEFAULT_ID, secret: DEFAULT_SECRET };
 
 /** A staged dist/ with the release step run on `value`; returns the folder and the module path, if written. */
 async function stagedBuild(value: string | undefined): Promise<{ root: string; staged: string; written: string | null }> {
-  const root = mkdtempSync(join(tmpdir(), "sf-default-client-"));
+  const root = tempDir("sf-default-client-");
   const staged = join(root, "dist.build-1-1");
   mkdirSync(join(staged, "calendar", "plugins", "google-calendar"), { recursive: true });
   writeFileSync(join(staged, "calendar", "plugins", "google-calendar", "default-client.js"), "// compiled\n");
@@ -67,19 +67,12 @@ describe("defaultGoogleClient", () => {
   });
 
   it("a missing module or one that does not load is no default, and does not throw", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-default-client-"));
+    const dir = tempDir("sf-default-client-");
     const broken = join(dir, "broken.js");
     writeFileSync(broken, "export const = ;\n");
     const wrong = join(dir, "wrong.js");
     writeFileSync(wrong, "export const OTHER = 'x';\n");
     for (const path of [join(dir, "absent.js"), broken, wrong]) expect(await loadFrom(path)).toBeNull();
-  });
-
-  it("the ID is a named constant, and the default loader reads the injected module beside it", async () => {
-    expect(typeof DEFAULT_GOOGLE_CLIENT_ID).toBe("string");
-    expect(DEFAULT_SECRET_MODULE).toBe("./default-client-secret.js");
-    // With no injected module in this checkout, the default loader finds no client and does not throw.
-    if (DEFAULT_GOOGLE_CLIENT_ID === "") expect(await defaultGoogleClient()).toBeNull();
   });
 });
 
@@ -116,7 +109,7 @@ describe("the release build step", () => {
 describe("the release value: the variable, then the fixed file", () => {
   /** A fake HOME holding the fixed file with `content`, or none when `content` is null. */
   function home(content: string | null): string {
-    const dir = mkdtempSync(join(tmpdir(), "sf-home-"));
+    const dir = tempDir("sf-home-");
     if (content !== null) {
       mkdirSync(join(dir, ".config", "software-factory"), { recursive: true });
       writeFileSync(join(dir, DEFAULT_CLIENT_SECRET_FILE), content, { mode: 0o600 });

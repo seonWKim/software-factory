@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -27,6 +26,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The base reconcile (design 05-sources, Base reconcile): a base push that conflicts with origin files one local
 // reconcile item keyed on origin's sha. It starts at its resolve run (no triage, no spec approval), which merges
@@ -204,7 +204,7 @@ const commitIn = (dir: string, files: Record<string, string>, msg: string) => {
 
 /** A factory repo whose local main and origin's main each changed `shared.txt` since they split. */
 function diverged() {
-  const root = mkdtempSync(join(tmpdir(), "sf-reconcile-"));
+  const root = tempDir("sf-reconcile-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   const dev = join(root, "dev");

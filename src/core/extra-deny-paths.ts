@@ -91,5 +91,7 @@ export function osSandboxRunner(file: { extra_deny_paths?: unknown }, runner: Ag
     ...(runner.supports_tool_hooks === undefined ? {} : { supports_tool_hooks: runner.supports_tool_hooks }),
     ...(runner.hasSession ? { hasSession: (id: string) => runner.hasSession!(id) } : {}),
     ...(runner.removeSession ? { removeSession: (id: string) => runner.removeSession!(id) } : {}),
+    ...(runner.listRunFiles ? { listRunFiles: () => runner.listRunFiles!() } : {}),
+    ...(runner.removeRunFiles ? { removeRunFiles: (run_id: string) => runner.removeRunFiles!(run_id) } : {}),
   };
 }

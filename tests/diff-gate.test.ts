@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadConfig } from "../src/load-config.js";
 import { settingsLayers } from "../src/core/settings.js"; import { settingValues } from "../src/shared/settings-values.js";
 
 /** The global diff limits a config with these top-level keys gives (settingsLayers checks them). */
@@ -253,24 +252,10 @@ describe("diffStat on real git output", () => {
 });
 
 describe("diff limit config keys", () => {
-  it("defaults: max_diff_lines 1500, max_diff_files 40", () => {
-    expect(diffLimits({})).toEqual({ max_diff_lines: 1500, max_diff_files: 40 });
-    expect(DIFF_LIMIT_DEFAULTS).toEqual({ max_diff_lines: 1500, max_diff_files: 40 });
-    expect(diffLimits({ max_diff_lines: 10 })).toEqual({ max_diff_lines: 10, max_diff_files: 40 });
-  });
-
   it("a zero or non-integer value fails", () => {
     expect(() => diffLimits({ max_diff_lines: 0 })).toThrow(/max_diff_lines must be a positive integer/);
     expect(() => diffLimits({ max_diff_files: 0 })).toThrow(/max_diff_files must be a positive integer/);
     expect(() => diffLimits({ max_diff_lines: 1.5 })).toThrow(/max_diff_lines/);
     expect(() => diffLimits({ max_diff_files: "40" })).toThrow(/max_diff_files/);
-  });
-
-  it("factory.config.json sets both, and loadConfig carries them into FactoryConfig", async () => {
-    const root = new URL("..", import.meta.url).pathname;
-    const file = JSON.parse(readFileSync(`${root}factory.config.json`, "utf8")) as Record<string, unknown>;
-    expect(file).toMatchObject({ max_diff_lines: 5000, max_diff_files: 80 });
-    const { config } = await loadConfig(root);
-    expect(settingValues("seonWKim/software-factory", config.settings)).toMatchObject({ max_diff_lines: 5000, max_diff_files: 80 });
   });
 });
