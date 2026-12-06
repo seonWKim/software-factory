@@ -21,6 +21,7 @@ import { GitForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, silent, cleanScanner, fakePrRef, runComments } from "./helpers/fakes/config.js";
 import { git, gitTemplate } from "./helpers/git-fixture.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 function commitFile(repo: string, path: string, content: string, msg: string): void {
@@ -289,7 +290,7 @@ describe("update run: worker", () => {
       enqueue: { kind: "implement", idempotency_key: "impl-notes" },
     });
     if (!queued.ok) throw new Error("transition failed");
-    const impl = (await f.store.claimRun({ worker_id: "w0" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const impl = (await claimRequested(f.store, f.clock, queued.enqueued!, "w0"))!;
     await f.store.completeRun(impl.id, impl.lease!.token, {
       status: "succeeded", summary: "", data: { pr_summary: "## In short\n\nthe change", missing: ["the MySQL step"], deviations: [] },
     });
