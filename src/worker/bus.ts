@@ -12,7 +12,7 @@ import type { TickGenerator, TickSource, TimeSource } from "../shared/ticks/tick
 import { CODE_ROOT, type SqlDriver, forgetOnFailure } from "../state/index.js";
 
 /** The worker's component name: its tables are `worker_outbox` and `worker_inbox`, and its announces' producer. */
-export const WORKER = "worker";
+const WORKER = "worker";
 
 /** Outbound's `announce`: the stored intents not yet requested, published on `bus` as DeliveryRequested by `producer`. */
 export type Announce = (db: SqlDriver, bus: EventBus, project_id: string, now: string, producer: string) => Promise<number>;
@@ -26,7 +26,7 @@ export interface WorkerBusOptions {
 }
 
 /** The worker's component bus over `db`, with every discovered topic's tables ensured, as the controller's build does. */
-export async function workerBus(o: WorkerBusOptions): Promise<ComponentBus> {
+async function workerBus(o: WorkerBusOptions): Promise<ComponentBus> {
   await ensureDiscoveredTopicTables(o.db.dialect.name, o.db, CODE_ROOT);
   const topics = (await loadDescriptors<TopicDescriptor>(CODE_ROOT, "topic")).map((t) => t.descriptor);
   return (o.plugin ?? new SqlBus()).component({ db: o.db, component: WORKER, topics, consumerId: o.consumerId });
