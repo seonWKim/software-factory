@@ -59,11 +59,9 @@ async function setup(source: SourceAdapter = new DepSource()) {
   const claim = () => claimNext(store, clock, w1, ALL);
   /** The runs the run scheduler's plan lets start: the dependency holds are checked here, not by the bus claim. */
   const planned = async () => (await store.planRunRequests({ workers: 4 })).request.map((r) => r.run);
-  // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-  const claimRun = () => store.claimRun({ worker_id: w1, kinds: ALL, lease_ms: 60_000 });
   const get = async (id: WorkItemId) => (await store.getWorkItem(id))!;
   const queued = async (id: WorkItemId) => (await store.listRuns(id)).filter((r) => r.status === "queued");
-  return { store, clock, controller, item, claim, planned, claimRun, get, queued };
+  return { store, clock, controller, item, claim, planned, get, queued };
 }
 
 describe("dependency holds (design §5, 2026-11-03)", () => {
@@ -225,8 +223,8 @@ describe("coordination-cost holds (design §5, 2026-11-03)", () => {
     for (let i = 1; i <= 6; i++) await f.store.recordConflicts({ project: PROJECT_KEY, paths: [WORKER], event_key: `e${i}` });
     const running = await f.item(92, { files_to_change: [WORKER] });
     const waiting = await f.item(7, { files_to_change: [WORKER] });
-    expect((await f.claimRun())?.work_item_id).toBe(running);
-    expect(await f.claimRun()).toBeNull();
+    expect((await f.claim())?.work_item_id).toBe(running);
+    expect(await f.claim()).toBeNull();
     return { ...f, source, running, waiting };
   }
 
@@ -254,7 +252,7 @@ describe("coordination-cost holds (design §5, 2026-11-03)", () => {
       reason: "coordination_approved",
       actor: { kind: "user", id: "github:1" },
     });
-    expect(await f.claimRun()).toMatchObject({ work_item_id: f.waiting, kind: "implement" });
+    expect(await f.claim()).toMatchObject({ work_item_id: f.waiting, kind: "implement" });
   });
 
   it("/approve on an implementing item whose run is not held is refused, naming the state", async () => {
