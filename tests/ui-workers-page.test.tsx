@@ -134,7 +134,7 @@ describe("Health's Runners tab", () => {
     const lines = Array.from(row.querySelectorAll("ul li"));
     expect(lines.length).toBeGreaterThan(0);
     for (const li of lines) expect(li.className).toContain("items-baseline");
-    expect(lines[0]!.textContent).toMatch(/^wi_1 · .+ · started /);
+    expect(lines[0]!.textContent).toMatch(/^wi_1\s*·\s*Implement\s*·\s*started /);
     expect(lines[0]!.textContent).not.toMatch(/worker \d/);
   });
 
