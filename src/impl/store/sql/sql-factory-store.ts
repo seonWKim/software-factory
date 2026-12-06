@@ -460,7 +460,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       const count = input.workers?.count, running = count === undefined ? 0 : await this.runningCount(tx); // the cap: every kind waits at `workers`, a merge check gets one slot beyond
       const admit = (kind: RunKind) => count === undefined || fitsSlot(running, count, kind);
       let claimed: Run | null = null;
-      await this.startable(tx, now, { kinds, worker_id: input.worker_id, coordination: input.coordination ?? DEFAULT_COORDINATION, record: true, admit }, async (next) => {
+      await this.startable(tx, now, { kinds, worker_id: input.worker_id, coordination: input.coordination ?? DEFAULT_COORDINATION, admit }, async (next) => {
         const id = next.id as RunId;
         // A paused run's resume adds nothing to attempt (design §5 Pause): it was not a new try.
         const n = await tx.run(
@@ -482,7 +482,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   /**
    * The start decision (design 05-dependencies), the one rule claimRun and the run scheduler share: the queued runs
    * of `kinds` that may start at `now`, in claim order, each handed to `take` until it returns true. `admit` is the
-   * caller's cap, checked first; `record`: write the claim decisions the cost rule makes (claimRun) or none (the scheduler).
+   * caller's cap, checked first. Both callers write the claim decisions the cost rule makes (coordinate).
    */
   private async startable(tx: SqlExecutor, now: Timestamp, s: StartInput, take: (run: Row) => Promise<boolean>): Promise<void> {
     const reserved = await liveReservations(tx, now); // a waiting session's NEW item: its runs stay queued (05-interactive-sessions)
@@ -525,7 +525,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       if (writer && busy.has(next.work_item_id as string)) continue;
       if (writer && (await overlapsSession(next.work_item_id as string))) continue;
       // An implement run also waits for its dependencies and, before its PR exists, while its cost is too high.
-      if (next.kind === "implement" && coord && !(await this.coordinate(tx, next.id as RunId, next.work_item_id as WorkItemId, coord, settings, s.record))) {
+      if (next.kind === "implement" && coord && !(await this.coordinate(tx, next.id as RunId, next.work_item_id as WorkItemId, coord, settings))) {
         continue;
       }
       if (await take(next)) return;
@@ -539,8 +539,9 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
 
   async planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan> {
     return this.db.transaction(async (tx) => {
+      await claimLock(tx); // the claim decisions below are written one planner or claimer at a time, as claimRun's are
       const startable: Run[] = [];
-      const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, record: false, admit: () => true };
+      const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, admit: () => true };
       await this.startable(tx, this.now(), s, async (r) => {
         startable.push(rowToRun(r));
         return false;
@@ -572,7 +573,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
    * ahead of it (`aheadOf`), and an older queued run that is held holds it too.
    */
   private async coordinate(
-    tx: SqlExecutor, runId: RunId, itemId: WorkItemId, c: CoordContext, s: CoordinationSettings, record: boolean,
+    tx: SqlExecutor, runId: RunId, itemId: WorkItemId, c: CoordContext, s: CoordinationSettings,
   ): Promise<boolean> {
     if (c.depHeld(itemId)) return false;
     const it = c.items.get(itemId);
@@ -599,7 +600,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       c.conflicts.get(it.project) ?? new Map(), s);
     const verdict = claimDecision(holds);
     if (verdict === "free") return true;
-    const write = async (decision: ClaimDecision["decision"]) => record &&
+    const write = (decision: ClaimDecision["decision"]) =>
       writeClaimDecision(tx, (sql, params) => this.insertOnce(tx, sql, params), now, { it, runId, decision, hold: holds[0]!, threshold: s.max_cost, existing, held_since: since });
     if (existing?.approved_by) {
       await write("approved");
@@ -1553,8 +1554,8 @@ function whereOf(filter: Omit<WorkItemFilter, "limit">): { where: string; params
   return { where: where.length ? ` WHERE ${where.join(" AND ")}` : "", params };
 }
 
-/** What the start decision runs on: `kinds` (null: every kind but interactive), the claimer (null: the run scheduler), the cap check, whether to write claim decisions. */
-interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind) => boolean; record: boolean }
+/** What the start decision runs on: `kinds` (null: every kind but interactive), the claimer (null: the run scheduler), the cap check. */
+interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind) => boolean }
 const PAUSE_INSERT = "INSERT INTO worker_pauses (worker_id, paused_by, paused_at) VALUES (?, ?, ?)";
 
 function rowToWorkerPause(r: Row): WorkerPause {
