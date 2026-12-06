@@ -1,5 +1,4 @@
-import { mkdtempSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -9,7 +8,6 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { RESERVATION_MS, Sessions, WAIT_POLL_MS, parseTarget } from "../src/core/session.js";
 import type { LocalRoute } from "../src/core/worker-deps.js";
 import { settingValues } from "../src/shared/settings-values.js";
-import { MODE_KEY, SELECTION_ACTOR, cleanCursor } from "../src/core/test-selection.js";
 import type { Run, RunKind, Tier, UserId, WorkItem, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
@@ -21,7 +19,9 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, mallory, recordingLog, silent, waitFor } from "./helpers/fakes/config.js";
 import type { Logger } from "../src/core/log.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `factory session` (design §5, 2026-11-01) on fakes: sandbox, broker, auth and issues are fakes; the SQLite store
 // and the controller are real.
@@ -145,7 +145,7 @@ describe("session start", () => {
       const h = await harness();
       const it0 = await h.running(1);
       await h.enqueue(it0, "implement", "i1");
-      await h.store.claimRun({ worker_id: W1, kinds: ["implement"], lease_ms: 60_000 });
+      await claimNext(h.store, h.clock, W1, ["implement"]);
       expect(await unchanged(h, it0.id)).toMatch(/running implement run/);
       const it2 = await h.running(3, ["src/c/"]);
       expect((await h.start(it2.id)).ok).toBe(true);
@@ -164,7 +164,7 @@ describe("session start", () => {
         expect(runs.find((x) => x.kind === kind)?.status).toBe("cancelled");
         expect(runs.find((x) => x.kind === "interactive")?.status).toBe("running");
         // No worker can claim the branch afterwards.
-        expect(await h.store.claimRun({ worker_id: W1, kinds: [kind], lease_ms: 60_000 })).toBeNull();
+        expect(await claimNext(h.store, h.clock, W1, [kind])).toBeNull();
       }
     });
 
@@ -172,7 +172,7 @@ describe("session start", () => {
       const h = await harness();
       const other = await h.running(2, ["src/a/x.ts"]);
       await h.enqueue(other, "implement", "i2");
-      await h.store.claimRun({ worker_id: W1, kinds: ["implement"], lease_ms: 60_000 });
+      await claimNext(h.store, h.clock, W1, ["implement"]);
       const it0 = await h.running(1, ["src/a/"]);
       const before = await h.snapshot(it0.id);
       const r = await h.start(it0.id);
@@ -188,7 +188,7 @@ describe("session start", () => {
       const h = await harness({ coordination: DEFAULT_COORDINATION });
       const other = await h.running(2, ["src/a/x.ts"]);
       await h.enqueue(other, "implement", "i2");
-      await h.store.claimRun({ worker_id: W1, kinds: ["implement"], lease_ms: 60_000 });
+      await claimNext(h.store, h.clock, W1, ["implement"]);
       const r = await h.start((await h.running(1, ["src/a/"])).id); // src/a/x.ts weighs 1.0, below the default 2.5
       expect(r.ok).toBe(true);
     });
@@ -197,7 +197,7 @@ describe("session start", () => {
       const h = await harness();
       const other = await h.running(2, ["src/a/x.ts"]);
       await h.enqueue(other, "implement", "i2");
-      await h.store.claimRun({ worker_id: W1, kinds: ["implement"], lease_ms: 60_000 });
+      await claimNext(h.store, h.clock, W1, ["implement"]);
       const it0 = await h.running(1, ["src/a/"]);
       await h.enqueue(it0, "implement", "i1");
       const before = await h.item(it0.id);
@@ -216,7 +216,7 @@ describe("session start", () => {
       const h = await harness();
       const busy = await h.running(1, ["src/t1/"]);
       await h.enqueue(busy, "implement", "i1");
-      await h.store.claimRun({ worker_id: W1, kinds: ["implement"], lease_ms: 60_000 });
+      await claimNext(h.store, h.clock, W1, ["implement"]);
       await h.enqueue(busy, "update", "u1");
       const open = await h.running(2, ["src/t2/"]);
       expect((await h.start(open.id)).ok).toBe(true);
@@ -292,7 +292,7 @@ describe("session start", () => {
     const overlapping = await h.running(2, ["src/a/y.ts"]);
     await h.enqueue(overlapping, "implement", "i2");
     const all = ["triage", "implement", "review", "update", "resolve", "interactive"] as const;
-    const claim = () => h.store.claimRun({ worker_id: W1, kinds: all, lease_ms: 60_000, coordination: STRICT }); // as a worker passes its config's
+    const claim = () => claimNext(h.store, h.clock, W1, all, { coordination: STRICT }); // as the run scheduler passes the config's
     expect(await claim()).toBeNull();
     const free = await h.running(3, ["src/b/"]);
     await h.enqueue(free, "implement", "i3");
@@ -313,7 +313,7 @@ describe("session start --wait", () => {
     const h = await harness(o);
     const other = await h.running(2, ["src/a/x.ts"]);
     await h.enqueue(other, "implement", "i2");
-    const run = (await h.store.claimRun({ worker_id: W1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(h.store, h.clock, W1, ["implement"]))!;
     const { item: it0 } = await h.store.createWorkItem({ ...issue(1), ...(source ? { source } : {}) }, system, { enqueue: { kind: "triage", idempotency_key: "t1" } });
     let sleeps = 0;
     const sleep = h.clock.sleep.bind(h.clock);
@@ -334,7 +334,7 @@ describe("session start --wait", () => {
     expect(h.printed.join("\n")).toMatch(/waiting: running work on o\/r#2 .* overlaps at cost 1 \(max_coordination_cost 1\): src\/a\/x\.ts/);
     expect(h.printed.join("\n")).toContain("reserved for this session until 2026-01-01T02:00:00.000Z, so triage skips it");
     expect(await h.store.getReservation(h.it0.id)).toMatchObject({ owner: "session:host:1", expires_at: "2026-01-01T02:00:00.000Z" });
-    for (const worker_id of [W1, "w2" as WorkerId]) expect(await h.store.claimRun({ worker_id, kinds: ["triage"], lease_ms: 60_000 })).toBeNull();
+    for (const id of [W1, "w2"]) expect(await claimNext(h.store, h.clock, id, ["triage"])).toBeNull();
     expect(await h.item(h.it0.id)).toMatchObject({ stage: "NEW", blocked_on: "none", version: 1 });
     h.stop.abort();
     await p;
@@ -374,7 +374,7 @@ describe("session start --wait", () => {
     expect(r.lines.join("\n")).toMatch(/the reservation ended .* the item goes to triage as usual/);
     expect(await h.store.getReservation(h.it0.id)).toBeNull();
     expect(h.sandbox.destroyed).toBe(1);
-    expect((await h.store.claimRun({ worker_id: W1, kinds: ["triage"], lease_ms: 60_000 }))?.work_item_id).toBe(h.it0.id);
+    expect((await claimNext(h.store, h.clock, W1, ["triage"]))?.work_item_id).toBe(h.it0.id);
   });
 
   it("another session's start on the reserved item is refused naming the reservation, with or without --wait", async () => {
@@ -400,7 +400,7 @@ describe("session start --wait", () => {
     expect(r.ok).toBe(false);
     expect(r.lines.join("\n")).toMatch(/stopped waiting: the reservation is released/);
     expect([await h.store.getReservation(h.it0.id), h.sandbox.destroyed, h.files.files.size]).toEqual([null, 1, 0]);
-    expect((await h.store.claimRun({ worker_id: W1, kinds: ["triage"], lease_ms: 60_000 }))?.work_item_id).toBe(h.it0.id);
+    expect((await claimNext(h.store, h.clock, W1, ["triage"]))?.work_item_id).toBe(h.it0.id);
   });
 
   it("starts at once with no reservation left when the files are free", async () => {
@@ -531,50 +531,26 @@ describe("session finish", () => {
     expect(out).not.toContain("failing test files");
   });
 
-  const selecting: FactoryConfig = { ...config, repo: { ...config.repo, test_selection: { hubs: [], always: ["tests/architecture/"] } } };
+  const selecting: FactoryConfig = { ...config, repo: { ...config.repo, test_selection: { hubs: [], always: ["tests/architecture/"], full: ["package.json"] } } };
   // The import graph: one git grep (`path\0line` per line); tests/y.test.ts reaches another file.
   const GRAPH = 'tests/x.test.ts\0import { x } from "../src/a/x.js";\ntests/y.test.ts\0import { b } from "../src/b.js";\n';
 
-  it("in enforce mode the test command runs on the files the diff reaches plus the always-run list, logged first; without repo.test_selection, whole", async () => {
+  it("the test command runs on the files the diff reaches plus the always-run list, logged first; without repo.test_selection, whole", async () => {
     const log = recordingLog();
     const h = await started(["src/a/"], { config: selecting, log });
-    await h.store.setLearnedSetting({
-      project: h.it0.project, key: MODE_KEY, expected: null, value: '"enforce"', evidence_run_ids: [], window_end: h.clock.now().toISOString() as never, actor: SELECTION_ACTOR,
-    });
     h.sandbox.markers = GRAPH;
     expect((await h.sessions.finish({})).ok).toBe(true);
     expect(h.sandbox.commands).toEqual(["npm test -- tests/x.test.ts tests/architecture/"]);
     const run = (await h.runs(h.it0.id, "interactive"))[0]!;
     expect(log.lines.filter((l) => l.msg.startsWith("test selection"))).toEqual([{
-      level: "info", msg: "test selection (enforce): 2 files, 1 reaching the 1 changed source and test files, plus 1 always-run: tests/x.test.ts tests/architecture/", fields: { work_item_id: h.it0.id, run_id: run.id },
+      level: "info", msg: "test selection: 2 files, 1 reaching the 1 changed files, plus 1 always-run: tests/x.test.ts tests/architecture/", fields: { work_item_id: h.it0.id, run_id: run.id },
     }]);
-    expect(run.outcome).toMatchObject({ status: "succeeded", data: { test_selection: { mode: "enforce", files: ["tests/x.test.ts", "tests/architecture/"] } } });
+    expect(run.outcome).toMatchObject({ status: "succeeded", data: { test_selection: { full: false, files: ["tests/x.test.ts", "tests/architecture/"] } } });
 
     const whole = await started();
     whole.sandbox.markers = h.sandbox.markers;
     expect((await whole.sessions.finish({})).ok).toBe(true);
     expect(whole.sandbox.commands).toEqual(["npm test"]);
-  });
-
-  it("in shadow mode (no stored mode) the test command runs whole; a refused finish with a miss resets the count, a passing finish counts once", async () => {
-    const h = await started(["src/a/"], { config: selecting });
-    h.sandbox.markers = GRAPH;
-    await h.store.advanceCursor(cleanCursor(h.it0.project), null, "7");
-    // tests/y.test.ts fails; the diff (src/a/x.ts) does not reach it: a miss.
-    h.sandbox.exits["npm test"] = 1;
-    h.sandbox.stdouts["npm test"] = " FAIL  tests/y.test.ts > y\n";
-    expect((await h.sessions.finish({})).ok).toBe(false);
-    expect(await h.store.getCursor(cleanCursor(h.it0.project))).toBe("0");
-    // A failure inside the selection is no miss, and a refused finish is not counted: the retry counts once.
-    h.sandbox.stdouts["npm test"] = " FAIL  tests/x.test.ts > x\n";
-    expect((await h.sessions.finish({})).ok).toBe(false);
-    expect(await h.store.getCursor(cleanCursor(h.it0.project))).toBe("0");
-    h.sandbox.exits["npm test"] = 0;
-    expect((await h.sessions.finish({})).ok).toBe(true);
-    expect(h.sandbox.commands).toEqual(["npm test", "npm test", "npm test"]);
-    expect(await h.store.getCursor(cleanCursor(h.it0.project))).toBe("1");
-    const run = (await h.runs(h.it0.id, "interactive"))[0]!;
-    expect(run.outcome).toMatchObject({ status: "succeeded", data: { test_selection: { mode: "shadow", full: false, files: ["tests/x.test.ts", "tests/architecture/"] } } });
   });
 
   it("a floor hit is refused with the paths and the required tier; the session stays open and no floor_blocked is written", async () => {
@@ -818,7 +794,7 @@ describe("session flow and CLI", () => {
   });
 
   it("keeps open sessions as owner-only files under the sessions folder", async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "sf-sessions-")), "sessions");
+    const dir = join(tempDir("sf-sessions-"), "sessions");
     const files = new FileSessionFiles(dir);
     const f = { work_item_id: "wi_a1" as WorkItemId, run_id: "run_1" as Run["id"], token: 1, branch: "factory/wi_a1", folder: { id: "s", workdir: "/w", base_sha: null } };
     await files.write(f);

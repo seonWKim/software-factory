@@ -19,7 +19,7 @@ import { CARD_TITLE } from "./card.js";
 // ModalPanel is the same modal without a confirm (the shortcut list, the search): a header with a close icon button
 // and a body that scrolls by itself.
 
-export interface DialogProps {
+interface DialogProps {
   /** The title: the action and the item it acts on. */
   title: string;
   /** What confirming does, one line. */
@@ -174,7 +174,7 @@ export function Dialog({ title, consequence, confirmLabel, confirmDisabled = fal
   );
 }
 
-export interface ModalPanelProps {
+interface ModalPanelProps {
   /** The panel's name: its visible title, or only its accessible name when `header` replaces the title. */
   title: string;
   /** Shown in the header in place of the title (the search field); the title stays as the hidden heading. */

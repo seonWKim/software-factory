@@ -55,7 +55,7 @@ export async function runChecks(o: {
  * The last CHECK_TAIL_CHARS of already redacted text. If the cut leaves the end of a redacted value at the
  * start (the value began before the cut), that piece is redacted too; pieces under 3 characters are left.
  */
-export function cutTail(text: string, values: readonly string[]): string {
+function cutTail(text: string, values: readonly string[]): string {
   if (text.length <= CHECK_TAIL_CHARS) return text;
   const tail = text.slice(-CHECK_TAIL_CHARS);
   for (const v of values) {

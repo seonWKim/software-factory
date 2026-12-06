@@ -16,7 +16,7 @@ import type { BlockedOn, ClaimDecision, CloseReason, RunKind, RunOutcome, Stage 
 import { FAILURE_DESCRIPTIONS } from "./failures.js";
 
 /** Which rule gave the sentence. */
-export type WhyCode =
+type WhyCode =
   | "closed"
   | "human"
   | "deadlock"
@@ -30,7 +30,7 @@ export type WhyCode =
   | "idle";
 
 /** Who moves the item next: a person, the factory on its own, another item (its merge), or nobody (closed). */
-export type NextActor = "human" | "factory" | "other_item" | "none";
+type NextActor = "human" | "factory" | "other_item" | "none";
 
 /** The reason in words: one web/src/i18n/en.ts text per code (`why.reason.<code>`). */
 export type ReasonCode =

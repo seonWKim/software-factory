@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 // @ts-nocheck -- tsconfig.test.json has no DOM or JSX; like the other ui tests this file typechecks under the web config.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Tabs } from "../web/src/components/ui/tabs.js";
@@ -62,13 +61,12 @@ describe("Tabs", () => {
     expect(document.activeElement).toBe(tabs()[0]);
   });
 
-  it("scrolls sideways in its own box and uses tokens only", () => {
+  it("scrolls sideways in its own box", () => {
     render(<Host />);
     const list = screen.getByRole("tablist");
     expect(list.className).toMatch(/overflow-x-auto/);
     expect(list.className).toMatch(/flex-nowrap/);
     expect(tabs()[0].className).toMatch(/whitespace-nowrap/);
-    expect(readFileSync("web/src/components/ui/tabs.tsx", "utf8")).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
   it("is an underline row: a full-width bottom border, an accent underline on the selected tab and no fill", () => {

@@ -40,7 +40,7 @@ interface Pending {
 }
 
 /** A text file sent with a message: its name and text. */
-export interface SentTextFile {
+interface SentTextFile {
   name: string;
   text: string;
 }
@@ -142,7 +142,7 @@ export function useComposerImages() {
   return { images, add, remove, take, ready, reading };
 }
 
-export type ComposerImages = ReturnType<typeof useComposerImages>;
+type ComposerImages = ReturnType<typeof useComposerImages>;
 
 /** Files from a paste (images and text files); empty when the clipboard holds none (then the paste is the text's). */
 export const pastedFiles = (e: ClipboardEvent): File[] => [...e.clipboardData.files].filter((f) => f.type.startsWith("image/") || isTextFile(f.name));

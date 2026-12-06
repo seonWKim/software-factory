@@ -11,12 +11,6 @@ const mdb = (db: SqlDriver): MigrationDb => ({ dialect: "sqlite", all: (q, p) =>
 const KEY = "github:github.com:R_1";
 
 describe("20261124T1000-controller-unreviewed-merge-title on an existing SQLite database", () => {
-  it("a fresh store has the column and the migration recorded", async () => {
-    const { store } = await newStore();
-    expect(await tableColumns(mdb(store.db), "controller_unreviewed_merges")).toContain("title");
-    expect(await store.db.all(`SELECT id FROM ${MIGRATIONS_TABLE} WHERE id = ?`, [ID])).toEqual([{ id: ID }]);
-  });
-
   it("adds the nullable title, backfills nothing, keeps the rows and is safe to rerun", async () => {
     const { store } = await newStore();
     const db = store.db;

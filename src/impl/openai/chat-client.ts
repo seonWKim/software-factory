@@ -30,12 +30,12 @@ export interface ChatRequest {
   max_tokens?: number;
 }
 
-export interface ChatUsage {
+interface ChatUsage {
   input_tokens: number;
   output_tokens: number;
 }
 
-export interface ChatSuccess {
+interface ChatSuccess {
   ok: true;
   /** The first choice's message text; "" when the message has no text (tool calls only). */
   text: string;
@@ -55,7 +55,7 @@ export interface ChatSuccess {
  * - `network_error`: no HTTP response (connection refused, reset, DNS).
  * - `bad_response`: a 2xx whose body is not a chat completion.
  */
-export type ChatFailureCode = "provider_setup" | "rate_limited" | "aborted" | "http_error" | "network_error" | "bad_response";
+type ChatFailureCode = "provider_setup" | "rate_limited" | "aborted" | "http_error" | "network_error" | "bad_response";
 
 /** The provider error codes that need a person to fix the account or the config (design §5 Restarts). */
 const PROVIDER_SETUP_CODES: readonly string[] = ["insufficient_quota", "invalid_api_key", "model_not_found"];
@@ -72,7 +72,7 @@ export interface ChatFailure {
 
 export type ChatResult = ChatSuccess | ChatFailure;
 
-export interface ChatCallOptions {
+interface ChatCallOptions {
   /** The configured base_url (openai_compatible.base_url). */
   baseUrl: string;
   /** Sent as `Authorization: Bearer <key>`. Read by the caller, never by this client. */

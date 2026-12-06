@@ -2,8 +2,7 @@
 // hands each fired occurrence to the selected action; with no action it claims nothing. The plugin kind itself is
 // covered by tests/schedule-action-contract.test.ts.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../src/compose.js";
@@ -21,6 +20,7 @@ import { REGISTRY, type Registry, withPlugin } from "../src/plugins.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { fakeRepoLookup, silent } from "./helpers/fakes/config.js";
 import { fakeGitHubAccess } from "./helpers/fakes/github.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -150,7 +150,7 @@ describe("the scheduler unit", () => {
 
 /** A solo-config repo root: the local source and broker, a fake GitHub credential plugin. */
 function soloRoot(plugins: Record<string, unknown> = {}): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-schedule-start-"));
+  const dir = tempDir("sf-schedule-start-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   // The checked-in config selects "routed"; start from no action so each test picks its own.

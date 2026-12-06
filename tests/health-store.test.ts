@@ -1,7 +1,5 @@
 // The health path makes no store call, and schemaVersion creates nothing.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -10,6 +8,7 @@ import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { doctorChecks } from "../src/setup.js";
 import { BACKENDS } from "./helpers/store.js";
 import { get, setupDoctor, uiFor } from "./helpers/git-fixture.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 afterEach(() => {  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -26,7 +25,7 @@ describe("health: the store is not touched", () => {
   });
 
   it("SqlFactoryStore.schemaVersion on an unmigrated SQLite file creates nothing", async () => {
-    const path = join(mkdtempSync(join(tmpdir(), "sf-health-db-")), "f.db");
+    const path = join(tempDir("sf-health-db-"), "f.db");
     const driver = new SqliteDriver(path);
     const store = new SqlFactoryStore(driver, new FakeClock());
     const v = await store.schemaVersion();

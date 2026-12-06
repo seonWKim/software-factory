@@ -1,8 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { it } from "vitest";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../../src/shared/types.js";
 import type { EgressScanner } from "../../src/shared/egress-scanner.js";
@@ -13,7 +11,9 @@ import { FakeAuth } from "./fakes/runner.js";
 import { FakeForge } from "./fakes/forge.js";
 import { FakeSource } from "./fakes/source.js";
 import { alice, config, issueRef, silent } from "./fakes/config.js";
+import { claimRequested } from "./bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./store.js";
+import { tempDir } from "./temp-dir.js";
 
 
 // The owner's tacit ledger (issue #570): a /revise, a /reject and a `changes` verdict each capture one record, keyed
@@ -103,7 +103,7 @@ export function stubHome(): {
   root: string; home: string; captures: () => Record<string, unknown>[]; argv: () => string[];
   control: (name: "fail" | "sleep" | "refuse" | "sync", on: boolean) => void;
 } {
-  const root = mkdtempSync(join(tmpdir(), "sf-tacit-"));
+  const root = tempDir("sf-tacit-");
   const home = join(root, "home");
   mkdirSync(join(home, "bin"), { recursive: true });
   mkdirSync(join(root, "log"));
@@ -245,8 +245,8 @@ export async function harness(tacit?: TacitLedger) {
   const itemIn = async (ref: SourceRef, patch: WorkItemPatch, summary: string | null = null, kind: "triage" | "review" = "triage"): Promise<WorkItem> => {
     const { item } = await store.createWorkItem({ source: ref, requester_id: WRITER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
     if (summary !== null) {
-      await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `${kind}:${item.id}` });
-      const run = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 }))!;
+      const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `${kind}:${item.id}` });
+      const run = (await claimRequested(store, clock, queued, w1))!;
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary, data: {} });
     }
     const now = (await store.getWorkItem(item.id))!;

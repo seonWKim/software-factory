@@ -54,10 +54,12 @@ export interface FileConfig {
    * merge-time UI check (uiCheckConfig).
    * check_tz: the merge check's time zone (checkTzConfig).
    * restart_command: argv, the restart run's command (design 04-gate-commands, restart); absent: off. health_command: argv,
-   * the restart run's health check, retried until it exits 0; absent: no check. test_selection: testSelectionConfig. */
+   * the restart run's health check, retried until it exits 0; absent: no check. test_selection: testSelectionConfig.
+   * full_suite_every_merges, full_suite_max_wait_minutes: the batched full suite on main (fullSuiteConfig). */
   repo: {
     owner: string; name: string; path: string; base_branch: string; install_command?: unknown; install_commands?: unknown;
-    test_command?: unknown; check_commands?: unknown; ui_check?: unknown; check_tz?: unknown; restart_command?: unknown; health_command?: unknown; test_selection?: unknown };
+    test_command?: unknown; check_commands?: unknown; ui_check?: unknown; check_tz?: unknown; restart_command?: unknown; health_command?: unknown; test_selection?: unknown;
+    full_suite_every_merges?: unknown; full_suite_max_wait_minutes?: unknown };
   intake_label: string;
   /** Prefix of the status labels (docs/plugins.md, SourceAdapter). Absent: "sf: ". */
   status_label_prefix?: string;
@@ -384,7 +386,8 @@ export async function loadConfig(
   const secretsFile = defaultSecretsFile();
 
   const home = process.env.HOME ?? "";
-  const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, health_command: rawHealth, test_selection: rawSelection, ...fileRepo } = file.repo;
+  const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, health_command: rawHealth, test_selection: rawSelection,
+    full_suite_every_merges: rawEvery, full_suite_max_wait_minutes: rawWait, ...fileRepo } = file.repo;
   const test_command = testCommand(file.repo.test_command);
   const config: LoadedConfig = {
     repo: {
@@ -392,7 +395,7 @@ export async function loadConfig(
       path: repoPath,
       install_command: argvConfig("repo.install_command", file.repo.install_command, ["npm", "ci"]),
       test_command,
-      ...installCommandsConfig(rawInstalls), ...checkCommandsConfig(rawChecks), ...uiCheckConfig(rawUiCheck), ...checkTzConfig(rawTz), ...testSelectionConfig(rawSelection, test_command), ...(rawRestart === undefined ? {} : { restart_command: argvConfig("repo.restart_command", rawRestart, ["bin/restart"]) }),
+      ...installCommandsConfig(rawInstalls), ...checkCommandsConfig(rawChecks), ...uiCheckConfig(rawUiCheck), ...checkTzConfig(rawTz), ...testSelectionConfig(rawSelection, test_command), ...fullSuiteConfig(rawEvery, rawWait), ...(rawRestart === undefined ? {} : { restart_command: argvConfig("repo.restart_command", rawRestart, ["bin/restart"]) }),
       ...(rawHealth === undefined ? {} : { health_command: argvConfig("repo.health_command", rawHealth, ["bin/health"]) }),
     },
     ...(local ? { local_only: true as const } : {}),
@@ -547,6 +550,21 @@ function checkTzConfig(value: unknown): { check_tz?: string } {
     throw new Error(`repo.check_tz must be an IANA time zone name, e.g. "UTC" or "Asia/Seoul"; got ${JSON.stringify(value)}`);
   }
   return { check_tz: value };
+}
+
+/**
+ * `repo.full_suite_every_merges` and `repo.full_suite_max_wait_minutes` (design 03-risk, batched full suite): the full
+ * check list runs on the base tip once this many merges are untested, or once the oldest untested merge is this many
+ * minutes old, whichever comes first. Each is a positive integer; absent: 10 and 60. Any other value fails startup
+ * naming the key.
+ */
+export function fullSuiteConfig(every: unknown, wait: unknown): { full_suite_every_merges: number; full_suite_max_wait_minutes: number } {
+  const int = (key: string, v: unknown, d: number): number => {
+    if (v === undefined) return d;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 1) throw new Error(`repo.${key} must be a positive integer; got ${JSON.stringify(v)}`);
+    return v;
+  };
+  return { full_suite_every_merges: int("full_suite_every_merges", every, 10), full_suite_max_wait_minutes: int("full_suite_max_wait_minutes", wait, 60) };
 }
 
 function knownZone(zone: string): boolean {

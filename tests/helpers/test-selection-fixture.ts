@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { git, gitTemplate } from "./git-fixture.js";
+import { DEFAULT_FULL } from "../../src/core/test-selection.js";
 
 export const FILES: Record<string, string> = {
   "web/src/views/calendar.tsx": "export const Calendar = () => null;\n",
@@ -58,9 +59,12 @@ export const FILES: Record<string, string> = {
   // A helper that reads: walked like a helper, so its importer is selected.
   "tests/helpers/reader.ts": 'export const r = () => readFileSync(join("src", "read", "one.ts"), "utf8");\n',
   "tests/uses-reader.test.ts": 'import { r } from "./helpers/reader.js";\n',
+  // A test reading a file outside the import graph (docs/): a change to that file alone selects it.
+  "tests/reads-docs.test.ts": 'const d = readFileSync("docs/guide.md", "utf8");\n',
+  "docs/guide.md": "guide\n",
 };
 
-export const CFG = { hubs: ["src/hub.ts"], always: ["tests/arch/", "tests/always.test.ts"] };
+export const CFG = { hubs: ["src/hub.ts"], always: ["tests/arch/", "tests/always.test.ts"], full: DEFAULT_FULL };
 
 export const template = gitTemplate((root) => {
   git(root, "init", "--quiet", "-b", "main");

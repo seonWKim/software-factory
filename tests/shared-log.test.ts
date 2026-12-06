@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { errorText } from "../src/core/log.js";
+import { errorText } from "../src/shared/log.js";
 
-describe("errorText", () => {
+describe("errorText (shared)", () => {
   it("gives an Error's message", () => {
     expect(errorText(new Error("store busy"))).toBe("store busy");
   });

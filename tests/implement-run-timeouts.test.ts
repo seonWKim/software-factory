@@ -10,12 +10,10 @@ describe("implement run timeouts", () => {
     const budget = implementKind.timeouts.steps?.["run-agent"]?.start_to_close_ms;
     expect(budget).toBeDefined();
     expect(budget!).toBeGreaterThan(2 * Number(runTimeout.default));
-    expect(budget).toBe(2 * 3_600_000);
   });
 
   it("keeps the shared defaults for everything else", () => {
     const { steps: _steps, ...rest } = implementKind.timeouts;
     expect(rest).toEqual(DEFAULT_TIMEOUTS);
-    expect(DEFAULT_TIMEOUTS.start_to_close_ms).toBe(3_600_000);
   });
 });

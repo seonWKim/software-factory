@@ -180,7 +180,7 @@ export async function keepFailed(
 }
 
 /** The context ceiling of one agent session (design §5 Restarts): `on_context` aborts `stop` once one model call's context reaches CONTEXT_CEILING_TOKENS. */
-export interface ContextCeiling {
+interface ContextCeiling {
   stop: AbortController;
   /** The context that reached the ceiling, once one did. */
   reached: number | null;

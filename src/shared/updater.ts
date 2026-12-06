@@ -36,6 +36,15 @@ export const DRAINED_MESSAGE = "factory:drained";
  * has one (MIGRATION_PENDING: the store refused to open while schema or data steps are pending).
  */
 export const CHILD_ERROR_MESSAGE = "factory:error";
+/** Sent by a child when its outbound loop starts or crashes, with `state` (design 05-restarts, outbound restarts). */
+export const ROLE_MESSAGE = "factory:role";
+
+/** The outbound loop in the child: running, or waiting out its backoff after a crash. */
+type RoleState = "running" | "restarting";
+/** The loops inside the running child that the status file reports apart from the child itself. */
+export interface RoleStates {
+  outbound: RoleState;
+}
 
 /** The stable `code` of the error a store throws while `npm run migrate` has steps to apply. */
 export const MIGRATION_PENDING = "migration_pending";
@@ -93,6 +102,8 @@ export interface ChildHandle {
   readonly lastError: string | null;
   /** That error's `code` (e.g. MIGRATION_PENDING), or null. */
   readonly lastErrorCode?: string | null;
+  /** Calls `cb` with the child's loop states each time it reports them (ROLE_MESSAGE). Absent: never reports. */
+  onRoles?(cb: (roles: RoleStates) => void): void;
   /** Resolves with the exit code (null if killed by a signal) when the child exits. */
   readonly exited: Promise<number | null>;
   /** SIGTERM: today's hard stop. SIGKILL: when it did not exit in time. */
@@ -122,6 +133,8 @@ export interface Updater {
   childPids?(): number[];
   /** Stops every live child (SIGTERM, then SIGKILL after the drain timeout), waits for all, stops supervising. */
   shutdown(): Promise<void>;
+  /** In place: the outbound loop of this process changed state; written to the status file as a role field. */
+  roles?(roles: RoleStates): Promise<void>;
 }
 
 /**
@@ -180,6 +193,8 @@ export interface SupervisorStatus {
    * self-hosting (it follows the branch `factory merge` moves), the `none` updater, or a file from before it.
    */
   behind?: number | null;
+  /** The running child's own loops, as it last reported them over IPC. Absent: none reported yet, or a file from before it. */
+  roles?: RoleStates;
 }
 
 /** One unexpected child exit: when (ISO time) and why (the child's error, else its exit code). */

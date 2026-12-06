@@ -13,7 +13,7 @@
 // Off macOS (a Linux CI host with the checked-in plugins.computer "macos", say) the same rule holds: the build logs why
 // and answers a Computer whose every action refuses with that reason, so the factory still starts.
 
-import type { Logger } from "../../../core/log.js";
+import type { Logger } from "../../../shared/log.js";
 import type { Computer, ComputerApp, MouseButton, ScreenPoint, Screenshot } from "../../../interfaces/computer.js";
 import { type Exec, MacosComputer, type MacosDeps, execFileExec } from "./macos-driver.js";
 import { JXA } from "./jxa.js";
@@ -43,7 +43,7 @@ export const SCREEN_RECORDING: Permission = {
 };
 
 /** The permissions the JXA `permissions` action reports missing, Accessibility first. */
-export async function missingPermissions(exec: Exec): Promise<Permission[]> {
+async function missingPermissions(exec: Exec): Promise<Permission[]> {
   const { stdout } = await exec("osascript", ["-l", "JavaScript", "-e", JXA, "permissions"]);
   const got = JSON.parse(stdout.trim()) as { accessibility?: unknown; screenRecording?: unknown };
   return [...(got.accessibility === true ? [] : [ACCESSIBILITY]), ...(got.screenRecording === true ? [] : [SCREEN_RECORDING])];
@@ -66,7 +66,7 @@ export function refusal(missing: readonly Permission[], starter: string | undefi
   );
 }
 
-export interface GateDeps {
+interface GateDeps {
   exec: Exec;
   /** Opens a System Settings deep link; failures are ignored (the refusal still names the pane). */
   open: (url: string) => Promise<void>;
@@ -80,17 +80,17 @@ export interface Gate {
 }
 
 /** The refusal on a host that is not macOS. */
-export const offMacos = (platform: string): string =>
+const offMacos = (platform: string): string =>
   `the "macos" computer plugin runs only on macOS (this host is ${platform}); computer.run refuses here`;
 
 /** The gate off macOS: every action refuses with `reason`; it checks, opens and runs nothing. */
-export class RefuseGate implements Gate {
+class RefuseGate implements Gate {
   constructor(private readonly reason: string) {}
   require(): Promise<void> { return Promise.reject(new Error(this.reason)); }
 }
 
 /** Checks both permissions before an action; once both have been seen on, it stops asking. */
-export class PermissionGate implements Gate {
+class PermissionGate implements Gate {
   private granted = false;
 
   constructor(private readonly d: GateDeps) {}
@@ -141,7 +141,7 @@ export class GatedComputer implements Computer {
   focusApp(name: string): Promise<void> { return this.gated(() => this.inner.focusApp(name)); }
 }
 
-export interface BuildDeps extends MacosDeps {
+interface BuildDeps extends MacosDeps {
   platform?: string;
   open?: (url: string) => Promise<void>;
   starter?: string | undefined;

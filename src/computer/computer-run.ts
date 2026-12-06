@@ -240,7 +240,7 @@ export function goalOfWords(words: readonly string[]): { goal: string; step_cap:
 }
 
 /** What the model answers when the goal is reached, beside the action kinds. */
-export const GOAL_DONE = "done";
+const GOAL_DONE = "done";
 /** The one tool the model is offered per step: it names one action kind, or done. */
 export const GOAL_TOOL = "computer_action";
 const GOAL_SYSTEM = [
@@ -290,7 +290,7 @@ const GOAL_INPUT = {
 };
 
 /** What the model said about its action, for the owner's view only: what it acts on, and whether typed text is sensitive. */
-export interface ActionLabel {
+interface ActionLabel {
   target?: string;
   sensitive?: boolean;
 }

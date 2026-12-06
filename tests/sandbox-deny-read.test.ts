@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,12 +15,13 @@ import type { UiDeps } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken, writeSettings } from "../src/ui/settings-api.js";
 import { PROJECT } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // OS deny-read for owner secrets, auto needs the sandbox (design 05-sandbox.md, RFC 0024 WP2 step A). Every path here is
 // a temp folder with planted fixture files; nothing reads the owner's real secret file or home.
 
 const REPO = new URL("..", import.meta.url).pathname;
-const tmp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `sf-deny-${name}-`)));
+const tmp = (name: string) => tempDir(`sf-deny-${name}-`, { real: true });
 const put = (path: string, text = "x") => {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, text);

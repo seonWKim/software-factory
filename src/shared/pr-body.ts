@@ -4,11 +4,11 @@
 import type { Run } from "./types.js";
 
 /** The PR label for missing work, after the status label prefix (`sf: incomplete`). */
-export const INCOMPLETE_LABEL_SUFFIX = "incomplete";
+const INCOMPLETE_LABEL_SUFFIX = "incomplete";
 
 export const incompleteLabel = (prefix: string) => `${prefix}${INCOMPLETE_LABEL_SUFFIX}`;
 
-export interface PrBodyInput {
+interface PrBodyInput {
   /** The implementer's summary: an In short section, then what changed. */
   summary: string;
   /** Work the spec asks for that the change does not do; non-empty marks the PR incomplete. */
@@ -107,7 +107,7 @@ export function prBody(i: PrBodyInput): string {
 }
 
 /** What a PR body is built from, as the item's last pushing implement run stored it. */
-export interface PrNotes {
+interface PrNotes {
   summary: string;
   missing: string[];
   deviations: string[];

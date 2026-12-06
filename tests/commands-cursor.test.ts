@@ -1,11 +1,10 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { migrateSqlite } from "../src/impl/store/sqlite/rehearse.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { MIGRATIONS_TABLE } from "../src/state/index.js";
 import type { Row } from "../src/state/sql-driver.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Issue #467: the `commands` cursor starts from the old `intake:local` cursor once, by the inbound migration,
 // instead of a fallback read on every tick.
@@ -15,7 +14,7 @@ const noSteps = { topicTables: async () => undefined, projectKeys: async () => 0
 
 /** A SQLite file at the frozen baseline holding `cursors`; every timestamped migration is still pending. */
 async function sqliteWith(cursors: Record<string, string>): Promise<string> {
-  const file = join(mkdtempSync(join(tmpdir(), "sf-commands-cursor-")), "factory.db");
+  const file = join(tempDir("sf-commands-cursor-"), "factory.db");
   const d = new SqliteDriver(file, { baselineOnly: true });
   await d.migrate();
   for (const [name, value] of Object.entries(cursors)) await d.run("INSERT INTO cursors (name, value) VALUES (?, ?)", [name, value]);

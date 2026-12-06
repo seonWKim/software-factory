@@ -203,7 +203,7 @@ graph TB
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
 <!-- generated:units -->
-34 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+35 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
@@ -220,7 +220,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `coordinator` | none | none | `coordinator` (tick) |
 | `improve` | none | none | `improve` (tick) |
 | `intake` | `item_requested` | none | none |
-| `local-merge` | none | none | `red main fixed` (poll) |
+| `local-merge` | none | none | `full suite` (poll), `red main fixed` (poll) |
 | `merge-check` | none | none | `merge check` (poll) |
 | `merge-queue` | none | `MergeCheckTimedOut` | `merge queue` (tick) |
 | `mirror` | none | none | `cli mirror` (tick) |
@@ -232,7 +232,8 @@ The controller units, the plugins and the topics below are generated from the di
 | `reaper` | none | none | `reaper` (tick) |
 | `retention` | none | none | none |
 | `routines` | none | none | none |
-| `run-results` | none | none | `runs` (tick) |
+| `run-results` | none | none | `runs` (poll) |
+| `run-scheduler` | none | none | `run scheduler` (tick) |
 | `schedule` | none | none | `schedules` (tick) |
 | `signals` | none | none | `signal ledger` (poll) |
 | `standing` | `standing_requested` | none | none |
@@ -268,7 +269,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `TacitLedger` | The owner's tacit-knowledge ledger: a `/revise`, `/reject` or `changes` verdict is captured as a `tacit_capture` intent (destination `tacit:ledger`, keyed by the comment ID) that outbound's `tacit` target delivers, scanned (G5). Built in the controller only; default `none` | exec: `<agents home>/bin/tacit capture` with the record as JSON on stdin, 30 s timeout (`agents-home`) |
 
 <!-- generated:plugins -->
-39 built-in plugins for 26 interfaces, one `*.plugin.ts` each (packs add more at load).
+40 built-in plugins for 26 interfaces, one `*.plugin.ts` each (packs add more at load).
 
 | Interface | Config key | Count | Plugins |
 |---|---|---|---|
@@ -287,7 +288,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `KeepAwake` | `plugins.awake` | 2 | `caffeinate`, `none` |
 | `LLMProvider` | `plugins.llm` | 2 | `claude-cli`, `openai-compatible` |
 | `NetworkProbe` | `plugins.network_probe` | 1 | `http` |
-| `Sandbox` | `plugins.sandbox` | 1 | `noop` |
+| `Sandbox` | `plugins.sandbox` | 2 | `noop`, `pool` |
 | `ScheduleAction` | `plugins.schedule_action` | 1 | `routed` |
 | `SecretStore` | `plugins.secrets` | 1 | `env-file` |
 | `SharedStorage` | `plugins.storage` | 1 | `fs` |
@@ -305,7 +306,7 @@ The controller units, the plugins and the topics below are generated from the di
 Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who consumes each:
 
 <!-- generated:topics -->
-6 topics, one `src/<owner>/topics/<name>.topic.ts` each.
+8 topics, one `src/<owner>/topics/<name>.topic.ts` each.
 
 | Topic | Owner | Messages | Handlers | Consumption, retention |
 |---|---|---|---|---|
@@ -314,6 +315,8 @@ Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who co
 | `deliveries.requests` | outbound | `DeliveryRequested` (command) | `aggregate` | partitioned, 16 partitions, 7 days |
 | `deliveries.results` | outbound | `DeliveryCompleted` (event) | `delivery-results` | partitioned, 16 partitions, 7 days |
 | `inbound.records` | inbound | `InboundReceived` (event) | `normalize-source` | partitioned, 16 partitions, 7 days |
+| `runs.requests` | worker | `RunRequested` (event) | none | competing, 16 partitions, 7 days |
+| `runs.results` | worker | `RunCompleted` (event), `RunFailed` (event) | `run-results` | partitioned, 16 partitions, 7 days |
 | `system.alerts` | bus | `DeadLettered` (event) | `dead-letter-alarm` | fanout, 16 partitions, 90 days |
 <!-- /generated:topics -->
 

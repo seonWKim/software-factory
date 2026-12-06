@@ -8,7 +8,8 @@
 // other red returns it from merge_queued to merge_pending. A red base (`base_red`: the UI check fails on the base alone, design 03-risk)
 // blames no change: the entry stays queued, held until the base moves, and red main is raised once per base sha. A
 // check that does not come back in time is ended by the delayed MergeCheckTimedOut message the unit emits when it
-// starts it.
+// starts it. Each check stores the base tip it started on; when the base moves while it runs (a hand push), the next
+// step cancels its run and checks the entry again at its place on the new base (the landing still refuses a moved base).
 //
 // Crash safety: every write is keyed or conditional, so each step may run again. A checking entry whose run is
 // missing (the process died before it was queued) gets it again. The landing is an outbound delivery keyed by the
@@ -137,9 +138,10 @@ export class MergeQueueUnit {
       if (item && this.c.unit("commands").merge.waits(item) && item.change_ref === null) items.set(e.entry_id, item);
       else await this.leave(e, "the item no longer waits for a merge", false);
     }
-    const live = await s.live(q.queue_id);
+    let live = await s.live(q.queue_id);
     const head = live[0];
     if (q.state === "merging" || head?.state === "passed" || head?.state === "merging") return this.land(q, head);
+    if (await this.restartStale(live.slice(0, this.c.k.cfg.merge_queue_depth))) live = await s.live(q.queue_id);
     const window = live.slice(0, this.c.k.cfg.merge_queue_depth);
     // An entry held on a red base, and every queued entry behind it, waits until the base moves (design 03-risk).
     let held = false;
@@ -166,8 +168,38 @@ export class MergeQueueUnit {
       type: MERGE_CHECK_TIMED_OUT, subject: e.queue_id, idempotency_key: `${run_key}:timeout`, idempotency_key_ttl_ms: TIMER_KEY_TTL_MS,
       not_before: new Date(this.c.k.nowMs() + this.checkTimeoutMs()).toISOString(), payload: { entry_id: e.entry_id, run_key },
     });
-    if (!(await this.store().move(e.entry_id, "queued", "checking", { run_key, base_sha: null }))) return;
+    const base_sha = await this.c.unit("local-merge").baseTip();
+    if (!(await this.store().move(e.entry_id, "queued", "checking", { run_key, base_sha }))) return;
     await this.queueRun(e.entry_id, run_key, items);
+  }
+
+  /**
+   * Checks started on a base that has moved since (a hand push): each such entry is stopped and goes back to queued
+   * at its place, its run cancelled to free its test slot, and the entries checked with it ahead are rebuilt the same
+   * way; `advance` then checks them again on the new base in the same step. An entry whose stored base is unknown
+   * (null) runs on. Conditional on the entry's run, so a repeat or another replica restarts it once. True when any
+   * entry moved.
+   */
+  private async restartStale(window: readonly MergeQueueEntry[]): Promise<boolean> {
+    const started = window.filter((e) => e.state === "checking" && e.base_sha !== null);
+    if (started.length === 0) return false;
+    const tip = await this.c.unit("local-merge").baseTip();
+    let moved = false;
+    for (const e of started) {
+      if (tip === null || e.base_sha === tip) continue;
+      if (!(await this.store().move(e.entry_id, "checking", "queued", { run_key: null, base_sha: null }, e.run_key ?? undefined))) continue;
+      this.c.k.d.log.info("merge check restarted: the base moved", { work_item_id: e.work_item_id, entry_id: e.entry_id, checked: e.base_sha, tip });
+      moved = true;
+      for (const x of [e, ...(await this.rebuild(e))]) await this.cancelCheck(x);
+    }
+    return moved;
+  }
+
+  /** Cancels the item's queued and running runs (its stale merge-check) while it still waits for its merge. */
+  private async cancelCheck(e: MergeQueueEntry): Promise<void> {
+    await this.c.unit("transitions").decide(e.work_item_id as WorkItemId, (it) => (this.c.unit("commands").merge.waits(it)
+      ? { patch: {}, actor: SYSTEM, reason: "merge_check_queued", detail: { entry_id: e.entry_id, restarted: true }, cancel_queued_runs: true, cancel_running_runs: true }
+      : null));
   }
 
   /** A checking entry's run, queued again when it is missing (the process died before it, or the transition gave up). */
@@ -311,7 +343,7 @@ export class MergeQueueUnit {
     if (r.merged) {
       const landed = await this.c.unit("local-merge").merged(e.work_item_id as WorkItemId, e.entered_by, e.merge_key, r, e.detail);
       if (landed === "landed") await this.landed(e, r.sha);
-      else if (await this.leave(e, landed, true)) await this.release(e, false);
+      else if (await this.leave(e, landed, true)) await this.release(e);
       return;
     }
     // The base or the branch moved between the check and the landing (a merge outside the queue, a commit on the
@@ -319,9 +351,9 @@ export class MergeQueueUnit {
     if ("moved" in r) {
       if (!(await this.store().move(e.entry_id, "merging", "queued", { run_key: null, base_sha: null }))) return;
       await this.rebuild(e);
-      return this.release(e, false);
+      return this.release(e);
     }
-    if (await this.leave(e, r.refused, true)) await this.release(e, false);
+    if (await this.leave(e, r.refused, true)) await this.release(e);
   }
 
   /** The entry landed as `merge_sha`: each entry behind it checked with it ahead learns that base. */
@@ -330,21 +362,16 @@ export class MergeQueueUnit {
     if (!(await s.move(e.entry_id, "merging", "merged"))) return true;
     // Checking or passed: a result that comes back meanwhile keeps this base (it writes none of its own).
     for (const behind of await this.behind(e)) await s.move(behind.entry_id, ["checking", "passed"], behind.state, { base_sha: merge_sha });
-    await this.release(e, e.entered_by === AUTO.id);
+    await this.release(e);
     return true;
   }
 
   /**
-   * The landing is over: the queue is given back and moves on. Red main (design 03-risk) after an automatic merge,
-   * once the queue is given back: the checks run again on the new base tip, and a failure stops auto mode before
-   * the next automatic landing.
+   * The landing is over: the queue is given back and moves on. The landed merge is noted for the batched full suite
+   * on main (design 03-risk) where the local merge closes its item, not here.
    */
-  private async release(e: MergeQueueEntry, auto: boolean): Promise<void> {
+  private async release(e: MergeQueueEntry): Promise<void> {
     await this.store().setQueue(e.queue_id, "merging", "idle");
-    if (auto) {
-      const item = await this.c.unit("local-merge").item(e.work_item_id as WorkItemId);
-      if (item) await this.c.k.guard("red main", () => this.c.unit("local-merge").redMainCheck(item));
-    }
     await this.advance();
   }
 
@@ -353,9 +380,14 @@ export class MergeQueueUnit {
     return (await this.store().live(e.queue_id)).filter((x) => x.seq > e.seq && (x.state === "checking" || x.state === "passed"));
   }
 
-  /** Every entry checked with `e` ahead goes back to be checked again (its old run's result then changes nothing). */
-  private async rebuild(e: MergeQueueEntry): Promise<void> {
-    for (const x of await this.behind(e)) await this.store().move(x.entry_id, x.state, "queued", { run_key: null, base_sha: null });
+  /**
+   * Every entry checked with `e` ahead goes back to be checked again (its old run's result then changes nothing).
+   * Returns the entries it moved.
+   */
+  private async rebuild(e: MergeQueueEntry): Promise<MergeQueueEntry[]> {
+    const moved: MergeQueueEntry[] = [];
+    for (const x of await this.behind(e)) if (await this.store().move(x.entry_id, x.state, "queued", { run_key: null, base_sha: null })) moved.push(x);
+    return moved;
   }
 
   /**

@@ -24,7 +24,7 @@ function isHttpsUrl(v: unknown): v is string {
 }
 
 /** A Slack conversation ID as Slack prints it: upper-case letters and digits after C or G. */
-export const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]{2,}$/;
+const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]{2,}$/;
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);

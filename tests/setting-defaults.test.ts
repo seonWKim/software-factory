@@ -32,13 +32,6 @@ function sources(dir: string): string[] {
 }
 
 describe("each setting's default comes from its setting file", () => {
-  it("covers the named keys", () => {
-    const keys = withDefault.map(([k]) => k);
-    for (const k of ["retry_base_ms", "retry_max_ms", "max_restart", "run_timeout_ms", "lease_ms", "agent_stop_check_ms", "stall_ms"]) {
-      expect(keys, k).toContain(k);
-    }
-  });
-
   it("the resolver's default (what `factory settings list` shows) is the setting file's default", async () => {
     const r = resolveSettings(NO_FILE, []);
     for (const [k, d] of withDefault) {

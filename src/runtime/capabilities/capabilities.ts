@@ -17,7 +17,7 @@ import { open, readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-export type CapabilityKind = "skill" | "tool" | "provider";
+type CapabilityKind = "skill" | "tool" | "provider";
 
 /** A tool the broker serves: its descriptor's name, description and read-only flag. `pack`: a pack layer's tool. */
 export interface ToolSource {
@@ -297,7 +297,7 @@ export async function lastUsed(
 }
 
 /** What the list is built from beside the sources: the grants in force, the roles, and the last-used times. */
-export interface CapabilityInputs {
+interface CapabilityInputs {
   skills: readonly Skill[];
   sources: Pick<CapabilitySources, "tools" | "providers">;
   /** The `tool_grants` in force: run kind → tool names. */

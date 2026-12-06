@@ -16,6 +16,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, recordingLog, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 
 /** FakeAuth, except that subject "404" maps to no user. */
@@ -439,7 +440,7 @@ describe("closing the source issue: close reason and the open PR", () => {
       id, expected_version: it.version, actor: { kind: "system", id: "system:test" }, reason: "test",
       patch: {}, enqueue: { kind: "update", idempotency_key: "u1" },
     });
-    const update = (await f.store.claimRun({ worker_id: "w2" as WorkerId, kinds: ["update"], lease_ms: config.lease_ms }))!;
+    const update = (await claimNext(f.store, f.clock, "w2", ["update"], { lease_ms: config.lease_ms }))!;
     expect(update.status).toBe("running");
     await intake(f, closed());
     expect(await f.store.getRun(update.id)).toMatchObject({ status: "cancelled", lease: null });

@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GoogleClient } from "../src/calendar/plugins/google-calendar/default-client.js";
@@ -24,6 +23,7 @@ import type { UiPauses } from "../src/ui/pause-api.js";
 import { type ApiDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
 import { FakeCalendarSource, calendarEvent } from "./calendar/fakes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The Settings page's Calendar section (design 08-settings, 2026-11-13; docs/plugins/calendar-source.md): GET
 // /api/v1/calendar lists the calendar plugins from the registry's connect hooks; POST /api/v1/calendar/connect and
@@ -120,7 +120,7 @@ interface Page {
  * and a build that carries `defaultClient` (DEFAULT when left out; null: none).
  */
 async function page(o: { secrets?: string; calendar?: string[]; as?: UserId; defaultClient?: GoogleClient | null } = {}): Promise<Page> {
-  const dir = mkdtempSync(join(tmpdir(), "sf-ui-calendar-"));
+  const dir = tempDir("sf-ui-calendar-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   const config: Record<string, unknown> = { ...REAL, store: { type: "sqlite" }, state_dir: "state", worktrees_dir: "wt" };

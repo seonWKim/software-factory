@@ -47,6 +47,13 @@ export const SCHEDULE_AGENT_TOOLS: readonly string[] = ["Read", "Glob", "Grep"];
 /** The most characters of an answer kept on the run row. */
 export const OUTPUT_CHARS = 20_000;
 
+/** How far back a closed item still counts as known to a feedback run: its topic was just handled. */
+export const KNOWN_CLOSED_DAYS = 14;
+/** The most known items listed, to keep a prompt small. */
+export const KNOWN_ITEMS_MAX = 200;
+/** The most items each store read takes before keeping the project's. */
+const KNOWN_ITEMS_READ = 1000;
+
 const SYSTEM_PROMPT = "You run a scheduled task on this repository. You can read files and search them (Read, Glob, Grep); you cannot change, run or send anything. Answer the task below.";
 
 type Ctx = Contexts["schedule_action"];
@@ -89,7 +96,27 @@ export class RoutedScheduleAction implements ScheduleAction {
       },
       ask: (i) => this.ask(schedule, occurrence_at, i),
       record: (r) => store.recordScheduleRunResult(schedule.id, occurrence_at, r),
+      knownItems: () => this.knownItems(occurrence_at),
+      addNote: async ({ work_item_id, key, body }) => {
+        if (!(await scanner.scan("comment", body)).clean) return null;
+        const { created } = await store.recordItemMessage({ work_item_id: work_item_id as WorkItemId, marker: key, body });
+        return { created };
+      },
     };
+  }
+
+  /** The project's items open, or closed within KNOWN_CLOSED_DAYS before `occurrence_at`, newest first, at most KNOWN_ITEMS_MAX. */
+  private async knownItems(occurrence_at: Timestamp): Promise<{ id: string; title: string }[]> {
+    const { store, project } = this.c;
+    const since = new Date(Date.parse(occurrence_at) - KNOWN_CLOSED_DAYS * 86_400_000).toISOString() as Timestamp;
+    // The store filters no project, so each read takes more than the cap and this keeps the project's.
+    const [open, closed] = await Promise.all([
+      store.listWorkItemsWhere({ exclude_closed: true, exclude_system: true, limit: KNOWN_ITEMS_READ }),
+      store.listWorkItemsWhere({ stage: "CLOSED", updated_since: since, exclude_system: true, limit: KNOWN_ITEMS_READ }),
+    ]);
+    return [...open, ...closed].filter((i) => i.project === project)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, KNOWN_ITEMS_MAX).map((i) => ({ id: i.id, title: i.title ?? "(untitled)" }));
   }
 
   private async ask(schedule: Schedule, occurrence_at: Timestamp, i: Parameters<ActionPorts["ask"]>[0]): Promise<AgentAnswer> {

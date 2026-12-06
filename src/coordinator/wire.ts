@@ -15,9 +15,9 @@ import { COORDINATOR_LEASE, Coordinator } from "./cycle.js";
 import { CoordinatorStore } from "./store.js";
 
 /** How long the cycle's lease outlasts one agent call. */
-export const LEASE_MARGIN_MS = 5 * 60_000;
+const LEASE_MARGIN_MS = 5 * 60_000;
 
-export interface WiringDeps extends Omit<AgentDeps, "prompt" | "config"> {
+interface WiringDeps extends Omit<AgentDeps, "prompt" | "config"> {
   store: FactoryStore;
   /** The injected Clock, as the lease takes it. */
   clock: ConstructorParameters<typeof StoreLease>[1];
