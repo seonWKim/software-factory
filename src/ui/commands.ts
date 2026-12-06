@@ -71,11 +71,11 @@ export interface UiCommands {
 }
 
 /** The longest note a command takes. */
-export const MAX_NOTE = 2000;
+const MAX_NOTE = 2000;
 /** The replies the item API lists: the newest this many of the item's requests. */
-export const REPLIES_LIMIT = 50;
+const REPLIES_LIMIT = 50;
 /** A command the page may send: an item command, the local merge or the restart, neither of which has a comment command. */
-export type AppCommand = CommandName | typeof MERGE_COMMAND | typeof RESTART_COMMAND;
+type AppCommand = CommandName | typeof MERGE_COMMAND | typeof RESTART_COMMAND;
 const COMMENT_NAMES: readonly string[] = COMMANDS.map((c) => c.name);
 /**
  * Commands the page may send: every item command but `/help` and the account command `/link`, then the command
@@ -91,7 +91,7 @@ const NO_NOTE: readonly AppCommand[] = [MERGE_COMMAND, RESTART_COMMAND];
 /** Commands that need text: the reason or the feedback. */
 const NEEDS_TEXT: readonly AppCommand[] = ["reject", "revise"];
 
-export interface CommandsResult {
+interface CommandsResult {
   status: number;
   value: unknown;
 }
@@ -110,7 +110,7 @@ export const staleCsrf = (): CommandsResult => ({ status: 403, value: { error: "
 const PROPOSAL_REQUESTS: readonly string[] = [CONFIRM_COMMAND, CANCEL_APP_COMMAND];
 
 /** What the page may send: an item command with its note, a sentence (its words as the note), or a proposal's request. */
-export type PageRequest = { command: AppCommand; note?: string } | { command: typeof SENTENCE_APP_COMMAND; note: string } | { command: string; proposal: string };
+type PageRequest = { command: AppCommand; note?: string } | { command: typeof SENTENCE_APP_COMMAND; note: string } | { command: string; proposal: string };
 
 /** The body as a request, or why it is not one. */
 export function parseCommand(body: unknown): PageRequest | { error: string } {
@@ -238,7 +238,7 @@ export type PageAction = "approve_spec" | "approve_merge";
  * The page actor's grant of one action: allowed, or refused with the controller's reply (refusalReply). `restart`:
  * the server offers Restart app (UiCommands.restart), carried here because the item API hands itemCommands the grant.
  */
-export type ActorGrant = ({ allow: true } | { allow: false; reason: string }) & {
+type ActorGrant = ({ allow: true } | { allow: false; reason: string }) & {
   restart?: boolean;
   /** The item's state changes, for the rows' `repeated_stop` (stopCount) and an Approve's one-time cap (overCapRow); carried here for the same reason. Absent: not read. */
   changes?: (id: WorkItemId) => Promise<readonly StateChange[]>;
@@ -289,7 +289,7 @@ export interface ItemCommandRow {
 }
 
 /** The identical stops from which an item's main action is Revise or Reject (design 09-dashboard-item-commands, 2026-11-20). */
-export const REPEATED_STOP = 3;
+const REPEATED_STOP = 3;
 
 /** How many state changes set the item's current blocked_reason, the current stop included (0 when it has none). */
 export function stopCount(it: Pick<WorkItem, "blocked_reason">, changes: readonly StateChange[]): number {
@@ -466,7 +466,7 @@ export type MergeReadiness = { enabled: true; reason: null } | { enabled: false;
 export const NOT_WAITING = "not waiting for a merge";
 
 /** What mergeReadiness reads of the item's merge check (the item API's `merge_check`). */
-export interface MergeCheckState {
+interface MergeCheckState {
   state: "mergeable" | "checking" | "conflicts";
   conflicts: readonly unknown[];
 }

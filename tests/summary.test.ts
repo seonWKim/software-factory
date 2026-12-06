@@ -76,6 +76,8 @@ function ports() {
     fileItem: async () => { throw new Error("a summary files no item"); },
     ask: async () => { throw new Error("a summary calls no model"); },
     record: async (r) => void outputs.push(r.output),
+    knownItems: async () => [],
+    addNote: async () => { throw new Error("adds no note"); },
   };
   return { outputs, p };
 }

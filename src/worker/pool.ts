@@ -9,7 +9,7 @@ import type { TickSource } from "../shared/ticks/tick-generator.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { KeepAwake } from "../shared/keep-awake.js";
 
-export interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "active" | "hostRuns"> {
+interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "active" | "hostRuns"> {
   /**
    * `<host>:<pid>`. Worker n's id is `<id_prefix>:<n>`. The pool has `config.max_workers` slots (absent:
    * `config.workers`); how many of them claim is the live `workers` setting, capped at that.
@@ -43,7 +43,7 @@ export interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "activ
 }
 
 /** Why the live slot count changed, as the `worker slots` line gives it. "drain" is any stop of the pool. */
-export type SlotChangeReason = "start" | "settings change" | "drain";
+type SlotChangeReason = "start" | "settings change" | "drain";
 
 /** One running slot: its own stop signal (a drop in `workers`) and the loop's promise. */
 interface Slot {
@@ -274,7 +274,7 @@ class SlotAwake implements KeepAwake {
 }
 
 /** `factory workers …` (design §5 Pause). */
-export type WorkersAction = { op: "pause"; count: number } | { op: "pause_all" } | { op: "resume" } | { op: "status" };
+type WorkersAction = { op: "pause"; count: number } | { op: "pause_all" } | { op: "resume" } | { op: "status" };
 
 export const WORKERS_USAGE = `factory workers pause <n>     pause the n workers whose runs started most recently
 factory workers pause --all   pause every worker loop, idle ones included
@@ -293,7 +293,7 @@ export function parseWorkersArgs(args: readonly string[]): WorkersAction | { err
   return { error: WORKERS_USAGE };
 }
 
-export interface WorkersDeps {
+interface WorkersDeps {
   store: Pick<FactoryStore, "pauseWorkers" | "resumeWorkers" | "listWorkerPauses">;
   /** Who pauses or resumes: the CLI identity's user, never a display name. */
   actor: UserId;

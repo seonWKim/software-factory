@@ -60,7 +60,7 @@ export function driverOf(store: ControllerRoleDeps["store"]): SqlDriver {
 }
 
 /** The controller role's deps, its live settings, and the sync lease's fence checks for synced writes. */
-export type OutboundRoleDeps = ControllerRoleDeps & { readonly settings: LiveSettings; readonly fences: SyncFences };
+type OutboundRoleDeps = ControllerRoleDeps & { readonly settings: LiveSettings; readonly fences: SyncFences };
 
 interface Wiring {
   readonly bus: ComponentBus;

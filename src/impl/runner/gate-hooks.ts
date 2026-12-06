@@ -26,10 +26,10 @@ import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";
 export const GATE_HOOKS_DIR = "gate-hooks";
 export const HOOK_SCRIPT = "hook.mjs";
 export const HOOK_SPEC = "spec.json";
-export const HOOK_BLOCKS = "blocks.jsonl";
+const HOOK_BLOCKS = "blocks.jsonl";
 
 /** The tools the PreToolUse hook checks. MultiEdit and NotebookEdit are not offered to the implement role. */
-export const PATH_TOOLS = ["Edit", "Write"] as const;
+const PATH_TOOLS = ["Edit", "Write"] as const;
 
 /** The refusal's fixed wording (approver's note on issue #302); `pathRefusal` adds the allowed paths. */
 export const PATH_REFUSAL =
@@ -38,7 +38,7 @@ export const PATH_REFUSAL =
 /** Seconds Claude Code gives the PreToolUse hook; past it the hook is killed and the edit goes ahead. */
 const PRE_TOOL_TIMEOUT_S = 30;
 /** The most the on_tool_call pack checks of one edit may take together, under PRE_TOOL_TIMEOUT_S; past it the edit is refused. */
-export const ON_TOOL_CALL_BUDGET_MS = 25_000;
+const ON_TOOL_CALL_BUDGET_MS = 25_000;
 /** What Claude Code waits for the Stop hook beyond its limit, so the host's own limit always ends it first. */
 export const STOP_HOOK_SLACK_MS = 30_000;
 /** A request line longer than this is refused and the connection closed (the script sends no file content). */
@@ -56,12 +56,12 @@ export function hookLimits(spec: Pick<GateHooksOptions["spec"], "stop_check_ms" 
   return { stopHookMs, maxCheckMs: (Math.max(0, g.stop_checks - g.stop_blocks_used) + 1) * stopHookMs };
 }
 
-export function pathRefusal(allowed: readonly string[]): string {
+function pathRefusal(allowed: readonly string[]): string {
   return `${PATH_REFUSAL} Allowed paths: ${allowed.length > 0 ? allowed.join(", ") : "(none)"}.`;
 }
 
 /** An on_tool_call pack check's refusal of an edit; `why` is the check's own reason (untrusted text). */
-export function packRefusal(check: string, why: string): string {
+function packRefusal(check: string, why: string): string {
   return `The pack check ${check} refused this edit: ${why}. Change the edit so the check passes, or stop and say why in your final message.`;
 }
 
@@ -129,7 +129,7 @@ function shellQuote(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
-export interface GateHooksOptions {
+interface GateHooksOptions {
   /** The run's hook folder: `<harness config dir>/gate-hooks/<run id>`. Made fresh, removed by `close`. */
   dir: string;
   /**
@@ -173,7 +173,7 @@ export function runDeadline(ms: number, held: () => boolean, after: After): { si
 
 
 /** A Stop check that ran out its limit: the check it was running, and the limit. */
-export interface StopTimeout {
+interface StopTimeout {
   check: string;
   ms: number;
 }

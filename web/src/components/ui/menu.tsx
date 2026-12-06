@@ -27,12 +27,12 @@ export interface MenuItem {
 }
 
 /** A line between two groups of items. */
-export interface MenuSeparator {
+interface MenuSeparator {
   separator: true;
 }
 
 /** A small heading over the items after it (such as "Appearance" over System, Light and Dark). */
-export interface MenuGroupLabel {
+interface MenuGroupLabel {
   group: string;
 }
 

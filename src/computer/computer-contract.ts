@@ -4,7 +4,7 @@
 
 import type { Computer } from "../interfaces/computer.js";
 
-export interface ContractCheck {
+interface ContractCheck {
   name: string;
   run(): Promise<void>;
 }

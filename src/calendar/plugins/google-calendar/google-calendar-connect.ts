@@ -21,7 +21,7 @@ import {
   CALENDAR_EVENTS_SCOPE, CALENDAR_READONLY_SCOPE, GOOGLE_HTTP_TIMEOUT_MS, type HttpClient, type SecretReader, TOKEN_URL, calendarScopes, fail, json,
 } from "./google-calendar-source.js";
 
-export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 /** How long the loopback listener waits for the browser's callback. */
 export const CONNECT_TIMEOUT_MS = 5 * 60_000;
 const CALLBACK_PATH = "/callback";
@@ -54,7 +54,7 @@ export interface ConnectCtx<N extends string> {
   ownClient?: boolean;
 }
 
-export interface GoogleConnectOptions<N extends string> {
+interface GoogleConnectOptions<N extends string> {
   http: HttpClient;
   /** The secret names the descriptor declares. */
   names: { refreshToken: N; clientId: N; clientSecret: N };
@@ -138,7 +138,7 @@ export function challengeOf(verifier: string): string {
 }
 
 /** The consent page: the one scope asked for (calendar.readonly by default), offline access (a refresh token), PKCE S256 and the state. */
-export function consentUrl(p: { clientId: string; redirectUri: string; challenge: string; state: string; scope?: string }): string {
+function consentUrl(p: { clientId: string; redirectUri: string; challenge: string; state: string; scope?: string }): string {
   const q = new URLSearchParams({
     client_id: p.clientId,
     redirect_uri: p.redirectUri,

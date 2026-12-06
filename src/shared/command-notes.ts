@@ -4,7 +4,7 @@
 // its own input types instead of the triage output's.
 
 /** A spec decision as the parser needs it: its question (`text`) and the proposed default, null when it has none. */
-export interface NoteDecision {
+interface NoteDecision {
   readonly text: string;
   readonly default: string | null;
 }

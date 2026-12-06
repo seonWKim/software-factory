@@ -85,7 +85,7 @@ export const V2 = "# Review helper\n\nRead the change.\nReview the diff, then th
 export const FLAGGING: EgressScanner = { scan: async (channel, t) => (t.includes("LEAK") ? { clean: false, findings: [{ rule: "test_rule", channel }] } : { clean: true }) };
 
 /** A judge that answers yes when the replay's output names the tests (V2) or the case is CASE-A, else no. */
-export class RubricLLM implements LLMProvider {
+class RubricLLM implements LLMProvider {
   async complete(req: LLMRequest): Promise<LLMResponse> {
     const said = req.messages.map((m) => m.content).join("\n");
     const answer = said.includes("then the tests") || said.includes("CASE-A") ? "yes" : "no";

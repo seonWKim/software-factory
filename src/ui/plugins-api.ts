@@ -81,7 +81,7 @@ export interface SkillRow {
   state?: SkillState;
 }
 
-export interface ToolRow {
+interface ToolRow {
   /** The name `tool_grants` gives it (`pack:tool:<name>` for a pack's); `mcp:<server>:<tool>` or `mcp:<server>` for an imported MCP server's. */
   name: string;
   description: string;
@@ -265,7 +265,7 @@ export async function skillVersionsOf(store: Pick<SkillEvalStore, "listSkillVers
 }
 
 /** src/core/skill-eval-compare.ts's version reads and evals-api.ts skillOf, passed in by the route table (read-routes.ts). */
-export type SkillVersionReads = Pick<typeof Compare, "skillVersionRows" | "unlinkedRuns" | "latestLinkedRun" | "lineDiff" | "caseResults"> & Pick<typeof Stats, "wilsonInterval"> & { skillOf: typeof skillOf };
+type SkillVersionReads = Pick<typeof Compare, "skillVersionRows" | "unlinkedRuns" | "latestLinkedRun" | "lineDiff" | "caseResults"> & Pick<typeof Stats, "wilsonInterval"> & { skillOf: typeof skillOf };
 
 type VersionsDeps = { store: Pick<FactoryStore, "listSkillEvalRuns" | "listSkillEvalReplays" | "listSkillVersions" | "getSkillVersionGate">; scanner: ApiDeps["scanner"] };
 

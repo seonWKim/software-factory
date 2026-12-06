@@ -21,7 +21,7 @@ export const DESCRIPTOR_PATTERNS = {
   signal: /\.signal\.(?:ts|js)$/,
 } as const;
 
-export type DescriptorKind = keyof typeof DESCRIPTOR_PATTERNS;
+type DescriptorKind = keyof typeof DESCRIPTOR_PATTERNS;
 
 export interface Located<D> {
   /** Path relative to the source root. */

@@ -11,10 +11,10 @@ export const TIER_RULE_SAMPLE = 50;
 export const TIER_RULE_MAX_BAD = 1;
 
 /** Tiers that never qualify, whatever their record. */
-export const NEVER_QUALIFY: readonly Tier[] = [4, 5];
+const NEVER_QUALIFY: readonly Tier[] = [4, 5];
 
 /** The merge figures the rule reads. */
-export type RuleMerge = Pick<MergeEvaluation, "reverted" | "fixed_forward" | "critical">;
+type RuleMerge = Pick<MergeEvaluation, "reverted" | "fixed_forward" | "critical">;
 
 /** A merge with a revert or a fix-forward. */
 export const bad = (m: RuleMerge): boolean => m.reverted > 0 || m.fixed_forward > 0;

@@ -6,7 +6,7 @@ import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { PushedEvent, StreamSource } from "../shared/source-adapter.js";
 
-export interface ListenerDeps {
+interface ListenerDeps {
   store: FactoryStore;
   source: StreamSource;
   clock: Clock;
@@ -19,7 +19,7 @@ export interface ListenerDeps {
   reconnect?: { base_ms: number; max_ms: number };
 }
 
-export const RECONNECT_DEFAULTS = { base_ms: 1_000, max_ms: 60_000 } as const;
+const RECONNECT_DEFAULTS = { base_ms: 1_000, max_ms: 60_000 } as const;
 
 type State = "waiting" | "leased" | "connected" | "disconnected" | "lease_lost" | "store_failed" | "stopped";
 

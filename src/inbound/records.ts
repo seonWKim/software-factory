@@ -12,7 +12,7 @@ import type { Dialect, Row, SqlExecutor } from "../state/index.js";
 export type InboundEvent = SourceEvent | ForgeEvent;
 
 /** A raw record's id, the claim check its messages carry: `rec_<seq>` (RFC 0015 §12, `inbound_raw_records`). */
-export function recordId(seq: number): string {
+function recordId(seq: number): string {
   return `rec_${seq}`;
 }
 
@@ -105,7 +105,7 @@ export async function pruneRecords(tx: SqlExecutor, before: string, streams: rea
 }
 
 /** A row of `inbound_commands` as the controller reads it. */
-export function commandOf(row: Row): CliCommand {
+function commandOf(row: Row): CliCommand {
   return {
     seq: Number(row.seq),
     id: String(row.id),

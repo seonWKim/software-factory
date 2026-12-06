@@ -4,7 +4,7 @@
 // budget, batch, tick.now): no clock, no I/O, so tests drive them with tick times alone.
 
 /** `auto`: the heuristics below. `commit`: every commit is its own batch, sent at once. `fixed`: always `debounce`. */
-export type BatchingMode = "auto" | "commit" | "fixed";
+type BatchingMode = "auto" | "commit" | "fixed";
 
 /** `outbound.batching.<destination kind>`: the policy of one kind of destination. */
 export interface BatchingPolicy {
@@ -31,7 +31,7 @@ export const NOTIFY_WINDOW_MS = 60_000;
 export const NOTIFY_BATCHING: BatchingPolicy = { mode: "fixed", debounce_ms: NOTIFY_WINDOW_MS, max_wait_ms: NOTIFY_WINDOW_MS, max_messages: Number.MAX_SAFE_INTEGER };
 
 /** What the aggregator knows about a destination when it decides. */
-export interface DestinationStats {
+interface DestinationStats {
   /** Batches sent to this destination in the last CHATTY_WINDOW_MS. */
   readonly recent_deliveries: number;
 }
@@ -43,7 +43,7 @@ export interface Budget {
 }
 
 /** The open batch the rule decides on. */
-export interface BatchView {
+interface BatchView {
   /** When its first intent arrived (ISO, a tick's or a message's time). */
   readonly opened_at: string;
   readonly intent_count: number;
@@ -52,12 +52,12 @@ export interface BatchView {
 }
 
 export const CHATTY_WINDOW_MS = 60_000;
-export const CHATTY_DELIVERIES = 3;
+const CHATTY_DELIVERIES = 3;
 /** Under this share of its limit the budget is low. */
-export const LOW_BUDGET = 0.2;
+const LOW_BUDGET = 0.2;
 
 /** Never delay a reply to a person. */
-export function replyNow(batch: BatchView): boolean {
+function replyNow(batch: BatchView): boolean {
   return batch.reply;
 }
 

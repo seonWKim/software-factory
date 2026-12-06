@@ -16,12 +16,12 @@ export function fitsSlot(used: number, count: number, kind: RunKind): boolean {
 /** The claim pause for a usage or rate limit: no claim of any kind until its time. */
 export const RATE_LIMIT_PAUSE: ClaimPauseName = "rate_limit";
 /** The claim pause for a forge 401/403: no implement-type claim. A second row of the same table (migration 4, both backends), so no schema change. */
-export const FORGE_AUTH_PAUSE: ClaimPauseName = "forge_auth";
+const FORGE_AUTH_PAUSE: ClaimPauseName = "forge_auth";
 /**
  * The claim pause for a push_access or pr_api preflight check that failed other than with a 401/403 (issue #216):
  * no implement-type claim, as for forge_auth. Its own row of the same table, so no schema change.
  */
-export const PREFLIGHT_ACCESS_PAUSE: ClaimPauseName = "preflight_access";
+const PREFLIGHT_ACCESS_PAUSE: ClaimPauseName = "preflight_access";
 /** The `worker_claim_pauses` rows the claim reads (pauseAllows). */
 export const CLAIM_PAUSES: readonly ClaimPauseName[] = [
   RATE_LIMIT_PAUSE, FORGE_AUTH_PAUSE, PREFLIGHT_ACCESS_PAUSE, GITHUB_RATE_LIMIT,

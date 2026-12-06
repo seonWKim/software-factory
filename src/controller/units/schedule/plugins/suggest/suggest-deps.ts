@@ -9,7 +9,7 @@ const SUGGEST_TIMEOUT_MS = 120_000;
 const SUGGEST_MAX_TOKENS = 4_000;
 
 /** The store calls a suggest run makes (FactoryStore's, by shape). */
-export interface SuggestStore {
+interface SuggestStore {
   listActivitySources(): Promise<readonly { enabled: boolean }[]>;
   listActivityEvents(limit: number): Promise<readonly SuggestEvent[]>;
   listFlowSteps(limit: number): Promise<readonly SuggestStep[]>;
@@ -18,7 +18,7 @@ export interface SuggestStore {
 }
 
 /** The LLM provider's call (LLMProvider's, by shape). */
-export interface SuggestLlm {
+interface SuggestLlm {
   complete(req: {
     model_class: "standard"; system: string; messages: readonly { role: "user"; content: string }[]; max_tokens: number;
     output_schema: Record<string, unknown>; data_env: "test"; signal: AbortSignal;
@@ -26,7 +26,7 @@ export interface SuggestLlm {
 }
 
 /** The egress scanner (EgressScanner's, by shape). */
-export interface SuggestScanner { scan(channel: "log", content: string): Promise<{ clean: true } | { clean: false; findings: readonly { rule: string }[] }> }
+interface SuggestScanner { scan(channel: "log", content: string): Promise<{ clean: true } | { clean: false; findings: readonly { rule: string }[] }> }
 
 /** The suggest action's ports over `d`; `llm` null (no provider could be built) leaves `model` null. */
 export const suggestDeps = (d: {

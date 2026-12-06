@@ -36,9 +36,9 @@ export interface TopicDescriptor {
   readonly requires: (m: Envelope) => readonly string[];
 }
 
-export const DEFAULT_BACKOFF: Backoff = { baseMs: 1_000, maxMs: 300_000, maxAttempts: 8 };
-export const DEFAULT_PARTITIONS = 16;
-export const TOPIC_NAME = /^[a-z]+(?:\.[a-z]+)+$/;
+const DEFAULT_BACKOFF: Backoff = { baseMs: 1_000, maxMs: 300_000, maxAttempts: 8 };
+const DEFAULT_PARTITIONS = 16;
+const TOPIC_NAME = /^[a-z]+(?:\.[a-z]+)+$/;
 /** A requirement or capability: `key=value` in lowercase, e.g. `sandbox=docker`. */
 export const CAPABILITY = /^[a-z][a-z0-9_]*=[a-z0-9_.:-]+$/;
 
