@@ -81,8 +81,8 @@ describe("design tokens", () => {
 
   it("tokens.json holds the two page widths, tokens.css declares them and index.css maps them to max-w-page-*", () => {
     const json = JSON.parse(readFileSync(join(ROOT, "design-system", "tokens.json"), "utf8")) as { page: Record<string, string> };
-    expect(json.page).toEqual({ wide: "77rem", read: "60rem" });
-    expect(readFileSync(join(WEB_SRC, "tokens.css"), "utf8")).toMatch(/:root \{[^}]*--page-wide: 77rem;[^}]*--page-read: 60rem;/);
+    expect(json.page).toEqual({ wide: "100%", read: "60rem" });
+    expect(readFileSync(join(WEB_SRC, "tokens.css"), "utf8")).toMatch(/:root \{[^}]*--page-wide: 100%;[^}]*--page-read: 60rem;/);
     const css = readFileSync(join(WEB_SRC, "index.css"), "utf8");
     expect(css).toContain("--container-page-wide: var(--page-wide);");
     expect(css).toContain("--container-page-read: var(--page-read);");

@@ -43,7 +43,7 @@ export interface PendingRun {
 }
 
 /** The cursor's value: the project, the last tip the full suite ran on, the untested merges, the run in flight. */
-export interface FullSuiteState {
+interface FullSuiteState {
   project: string | null;
   tested: string | null;
   merges: UntestedMerge[];

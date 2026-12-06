@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { it } from "vitest";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../../src/shared/types.js";
 import type { EgressScanner } from "../../src/shared/egress-scanner.js";

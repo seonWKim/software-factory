@@ -5,7 +5,7 @@ import { isRecord } from "../shared/is-record.js";
 // ones that import a changed module or assert on a list or count it shrinks or grows (2026-11-30).
 
 /** A double-quoted string of at least this many characters names text a base test may assert. */
-export const MIN_PIN_CHARS = 4;
+const MIN_PIN_CHARS = 4;
 
 // Every quoted string, short ones too, so a short one's closing quote never opens the next; the length is checked after.
 const QUOTED = /"([^"\n]*)"/g;

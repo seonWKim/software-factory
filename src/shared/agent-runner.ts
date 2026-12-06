@@ -10,7 +10,7 @@ import type { SandboxHandle } from "./sandbox.js";
  * The role an agent step runs as: its run's kind, or `review-confirm`, the review run's confirm step per finding
  * (design 04-agents), which runs inside a review run with its own role, prompt and tools.
  */
-export type AgentRole = RunKind | "review-confirm";
+type AgentRole = RunKind | "review-confirm";
 
 export interface AgentRunSpec {
   run_id: RunId;
@@ -157,7 +157,7 @@ export interface TestSlotHold {
 
 
 /** One image for the model: its type (png, jpeg, gif or webp) and its bytes, base64; the LLM call's image too. */
-export type AgentImage = LLMImage;
+type AgentImage = LLMImage;
 
 /**
  * A pack MCP server as a run gets it: its approved descriptor's `command` and `args`. It always starts with an

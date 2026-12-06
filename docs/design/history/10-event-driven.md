@@ -1,5 +1,9 @@
 ## History
 
+- **A check ran to the end on a moved base** (decision changed 2026-12-06, wi_d92f558f; changes "The merge queue").
+  Before: a check stored no base while it ran (`base_sha` was written only with its green result), so a base that
+  moved meanwhile was found only at the landing, after the full check, which then sent the entry back to be checked
+  again; on 2026-12-05 a hand push 2 min into a 2-hour check wasted the whole check.
 - **Legacy code moved into its component only when rewritten** (decision changed 2026-12-05, owner goal; changes the
   2026-11-08 rule). Before: `src/core/`, `src/impl/` and `src/interfaces/` stayed where they were until the
   milestone that rebuilt them (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9), to avoid

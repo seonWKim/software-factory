@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { API, type CalendarDay, type CalendarEvent, type CalendarEvents, type CalendarSync, type EventRow, type Session, postCalendarSync, useApi, useCalendarEvents } from "../api.js";
+import { API, type CalendarDay, type CalendarEvent, type CalendarEvents, type CalendarSync, type Session, postCalendarSync, useApi, useCalendarEvents } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";

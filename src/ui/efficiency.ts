@@ -9,7 +9,7 @@ import { EFFICIENCY_DEFAULT_RANGE, type EfficiencyStore, type ItemFigures, readE
 import { collectTierMerges } from "../core/stats.js";
 import { parseTimeRange } from "../core/time-range.js";
 
-export interface EfficiencyCtx {
+interface EfficiencyCtx {
   store: EfficiencyStore;
   /** The value, or the withheld marker. */
   text(value: string): Promise<string>;

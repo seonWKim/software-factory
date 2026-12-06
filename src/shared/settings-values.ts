@@ -5,9 +5,9 @@ import type { RunId, Timestamp } from "./types.js";
 import { DIFF_LIMIT_DEFAULTS } from "./diff-gate.js";
 
 /** Where an effective value came from, highest priority first. */
-export const SETTING_LAYERS = ["learned", "project", "defaults", "built-in"] as const;
+const SETTING_LAYERS = ["learned", "project", "defaults", "built-in"] as const;
 
-export type SettingLayer = (typeof SETTING_LAYERS)[number];
+type SettingLayer = (typeof SETTING_LAYERS)[number];
 
 export const BUILT_IN_SETTINGS: Readonly<ProjectSettings> = Object.freeze({
   max_attempts: 3,
@@ -35,7 +35,7 @@ export interface LearnedSettingsSource {
   record?(project: string, key: ProjectSettingKey): { evidence_run_ids: RunId[]; set_at: Timestamp } | undefined;
 }
 
-export type EffectiveSetting<K extends ProjectSettingKey> = { value: ProjectSettings[K]; layer: SettingLayer };
+type EffectiveSetting<K extends ProjectSettingKey> = { value: ProjectSettings[K]; layer: SettingLayer };
 
 export type EffectiveSettings = { [K in ProjectSettingKey]: EffectiveSetting<K> };
 

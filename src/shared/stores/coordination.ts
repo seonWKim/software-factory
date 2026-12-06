@@ -51,9 +51,9 @@ export function list(parts: readonly string[]): string {
 }
 
 /** A weight as written in a hold reason: 0.25, 1, 2.5. */
-export const weightText = (n: number) => String(Number(n.toFixed(2)));
+const weightText = (n: number) => String(Number(n.toFixed(2)));
 
-export function describePath(p: SharedPath): string {
+function describePath(p: SharedPath): string {
   if (p.mechanical) {
     const times = p.conflicts === 0 ? "" : `, conflicted ${p.conflicts === 1 ? "once" : `${p.conflicts} times`}`;
     return `${p.path} (mechanical, ${weightText(p.weight)}${times})`;
@@ -164,7 +164,7 @@ export function isDependencySource(x: object): x is DependencySource {
   return typeof d.dependencyLinks === "function" && typeof d.dependencyState === "function";
 }
 
-export const DEPENDS_LINE = /^\s*(?:[-*]\s*)?depends\s+on\b\s*:?(.*)$/i;
+const DEPENDS_LINE = /^\s*(?:[-*]\s*)?depends\s+on\b\s*:?(.*)$/i;
 
 /**
  * The text after `Depends on` on each such line of `text` (`Depends on: #12`, `depends on #12, #13`, `- Depends on

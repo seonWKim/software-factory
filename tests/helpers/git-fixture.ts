@@ -92,7 +92,7 @@ export function gitTemplate(build: (root: string) => void): { copy: () => string
 export const REPO_ROOT = join(import.meta.dirname, "../..");
 export const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
 /** A secret the fake GitHub login declares, so the scanner knows its value. */
-export const FAKE_GH_KEY = secretName("FAKE_GH_KEY");
+const FAKE_GH_KEY = secretName("FAKE_GH_KEY");
 
 /** The page's whole request handling without a socket (respond() is what startUi runs per request). */
 export async function get(d: UiDeps, path: string): Promise<UiResponse> {
@@ -100,7 +100,7 @@ export async function get(d: UiDeps, path: string): Promise<UiResponse> {
 }
 
 /** A store for the health path: every call is recorded and throws, so a test can show none is made. */
-export function untouchedStore(calls: string[]): FactoryStore {
+function untouchedStore(calls: string[]): FactoryStore {
   return new Proxy({} as FactoryStore, {
     get(_t, prop) {
       if (prop === "then") return undefined; // not a thenable
@@ -118,7 +118,7 @@ export function secret(value: string): Secret {
 }
 
 /** GitHub over a stubbed fetch: the repo (push allowed, no expiry header) and which labels exist. */
-export function stubGitHub(labels: Set<string>): void {
+function stubGitHub(labels: Set<string>): void {
   vi.stubGlobal("fetch", async (url: string) => {
     const path = new URL(url).pathname;
     const label = path.split("/labels/")[1];

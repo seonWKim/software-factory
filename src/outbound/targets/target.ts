@@ -39,7 +39,7 @@ export interface TargetDeps {
 }
 
 /** What the tacit target needs of the owner's ledger: whether there is one, and its capture. */
-export interface TacitCapture {
+interface TacitCapture {
   readonly enabled: boolean;
   capture(p: { session: string; proposal: string; pushback: string }): Promise<void>;
 }

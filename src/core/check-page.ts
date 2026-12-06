@@ -68,13 +68,13 @@ export async function addRoutine(store: Pick<RoutineStore, "addRoutine">, input:
 // next tick and afterSlot moves the slot on: there is no second path. A trigger routine has no next slot to move.
 
 /** The store methods managing routines reads and writes through. */
-export type RoutineAdminStore = Pick<RoutineStore, "addRoutine" | "getRoutine" | "updateRoutine" | "editRoutine" | "deleteRoutine">;
+type RoutineAdminStore = Pick<RoutineStore, "addRoutine" | "getRoutine" | "updateRoutine" | "editRoutine" | "deleteRoutine">;
 /** The writes, each the owner's only. */
 export type RoutineWrite = "add" | "edit" | "pause" | "resume" | "delete" | "run";
 /** A write's result: the routine as stored (as it was, for a delete), or why nothing was written. */
-export type RoutineResult = { ok: true; routine: Routine } | { ok: false; problem: string };
+type RoutineResult = { ok: true; routine: Routine } | { ok: false; problem: string };
 /** The refusal of a write whose condition was lost. */
-export const ROUTINE_LOST = "changed by another worker, try again";
+const ROUTINE_LOST = "changed by another worker, try again";
 /** The refusal of Run now on a trigger routine. */
 export const NO_NEXT_SLOT = "a trigger routine has no next slot: it runs on its trigger";
 
@@ -85,7 +85,7 @@ const slotAfter = (r: Pick<Routine, "schedule" | "zone" | "created_at">, now: Da
   r.schedule === null ? null : ((nextDue(r.schedule, r.zone, now, new Date(r.created_at))?.toISOString() ?? null) as Timestamp | null);
 
 /** Stores a new routine from `fields` (zone UTC when not given); refused when it is not a routine or its ID is already stored. */
-export async function createRoutine(store: RoutineAdminStore, id: string, f: RoutineFields, created_by: UserId, now: Date): Promise<RoutineResult> {
+async function createRoutine(store: RoutineAdminStore, id: string, f: RoutineFields, created_by: UserId, now: Date): Promise<RoutineResult> {
   const exists = `routine ${id} is already stored`;
   if (await store.getRoutine(id)) return refused(exists);
   const r = await addRoutine(store, {
@@ -162,7 +162,7 @@ export function afterSlot(r: Routine, now: Date): RoutineMarks {
 }
 
 /** The known cost of the routine runs among `runs` that finished on the UTC `day`. */
-export const spentOn = (runs: readonly Run[], day: string): number => spendTotals(runs.filter((r) => r.kind === "routine" && r.finished_at?.slice(0, 10) === day)).cost_usd;
+const spentOn = (runs: readonly Run[], day: string): number => spendTotals(runs.filter((r) => r.kind === "routine" && r.finished_at?.slice(0, 10) === day)).cost_usd;
 
 /** The daily cap of `r` on `day`: its cap plus what `/approve` added that day; null for no cap. */
 export function dailyCap(r: Pick<Routine, "daily_cap_usd" | "cap_raise">, day: string): number | null {
@@ -186,7 +186,7 @@ export const carrierItem = (r: Routine, project: string): NewWorkItem => ({
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** The hold item of `r`'s run for `slot`, which the daily cap held. */
-export function holdItem(r: Routine, project: string, slot: string, spent: number, last: number, cap: number): NewWorkItem {
+function holdItem(r: Routine, project: string, slot: string, spent: number, last: number, cap: number): NewWorkItem {
   const title = `Routine "${r.name}" reached its daily cap`;
   const problem = [
     title, "",
@@ -202,13 +202,13 @@ export function holdItem(r: Routine, project: string, slot: string, spent: numbe
  * its marks only (the owner rejected the held run). `hold`: file the hold item (over the daily cap, not yet asked).
  * `wait`: nothing (a run still going, or the hold item waits for its answer).
  */
-export type RoutinePlan =
+type RoutinePlan =
   | { kind: "fire" | "skip"; routine: Routine; slot: Timestamp; read: RoutineMarks; marks: RoutineMarks }
   | { kind: "hold"; routine: Routine; slot: Timestamp; item: NewWorkItem }
   | { kind: "wait"; routine: Routine; slot: Timestamp };
 
 /** What planRoutine reads: the routine due at `slot`, the routine runs on its carrier, and the slot's hold item if filed. */
-export interface PlanInput { routine: Routine; slot: Timestamp; now: Date; project: string; runs: readonly Run[]; hold: Pick<WorkItem, "stage" | "close_reason"> | null }
+interface PlanInput { routine: Routine; slot: Timestamp; now: Date; project: string; runs: readonly Run[]; hold: Pick<WorkItem, "stage" | "close_reason"> | null }
 
 /**
  * The plan for a due routine (see RoutinePlan). A held slot waits for its answer, a new day included; an approved
@@ -226,7 +226,7 @@ export function planRoutine(p: PlanInput): RoutinePlan {
 }
 
 /** A Check a page schedule row as the routine it is: its title the name, its action's settings the instruction and page. */
-export function routineOfSchedule(s: Schedule): Routine {
+function routineOfSchedule(s: Schedule): Routine {
   const settings = s.action?.settings ?? {};
   return {
     id: s.id, name: s.title, instruction: String(settings.instruction ?? ""), url: typeof settings.url === "string" ? settings.url : null, schedule: s.cadence,

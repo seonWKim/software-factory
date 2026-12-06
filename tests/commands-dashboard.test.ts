@@ -5,6 +5,7 @@ import type { UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/
 import type { AuthProvider } from "../src/shared/auth-provider.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { newStore, PROJECT_KEY, system, w1 } from "./helpers/store.js";
 
 describe("+paths from the dashboard on /retry and /resolve (design 09-dashboard-item-commands, 2026-11-26)", () => {
@@ -20,7 +21,7 @@ describe("+paths from the dashboard on /retry and /resolve (design 09-dashboard-
       const { item } = await store.createWorkItem({ source: issueRef(n), requester_id: "github:1" as never, project: PROJECT_KEY, problem: "p", resources: [] }, system);
       const queued = await store.transition({ id: item.id, expected_version: item.version, patch: {}, actor: system, reason: "setup", enqueue: { kind: failed, idempotency_key: `${failed}:${n}` } });
       if (!queued.ok) throw new Error("setup failed");
-      const run = (await store.claimRun({ worker_id: w1, kinds: [failed], lease_ms: 60_000 }))!;
+      const run = (await claimRequested(store, clock, queued.enqueued!, w1))!;
       await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "out_of_scope", detail: "x", infra: false });
       const r = await store.transition({ id: item.id, expected_version: queued.item.version, actor: system, reason: "setup", patch: { ...patch, tier: 2 } });
       if (!r.ok) throw new Error("setup failed");

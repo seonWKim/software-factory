@@ -37,7 +37,7 @@ function optionsOf(body: unknown): RunOptions | string {
 }
 
 /** What a run needs, passed in by the route table (write-routes.ts): UiEvals.run, the owner check (rules-api.ts ownerOf) and the log. */
-export interface EvalRunDeps {
+interface EvalRunDeps {
   run: NonNullable<UiEvals["run"]>;
   owner: (does: string) => Promise<{ user: UserId } | { error: string }>;
   log: Logger;

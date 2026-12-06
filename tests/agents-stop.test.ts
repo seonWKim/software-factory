@@ -27,6 +27,8 @@ import type { UiPauses } from "../src/ui/pause-api.js";
 import { type PauseDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { WorkerPool } from "../src/worker/index.js";
+import { BusClaim } from "../src/worker/claim.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -57,7 +59,7 @@ async function command(store: FactoryStore, name: "stop" | "resume", ...args: st
 async function queued() {
   const { store, clock } = await newStore();
   await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t1" } });
-  const claim = () => store.claimRun({ worker_id: W0, kinds: ["triage"], lease_ms: 60_000 });
+  const claim = () => claimNext(store, clock, W0, ["triage"]);
   return { store, clock, claim };
 }
 
@@ -224,7 +226,7 @@ describe("workers 0", () => {
       id_prefix: "host:42", store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
       clock, config: cfg, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(), settings,
     });
-    const claims = vi.spyOn(store, "claimRun");
+    const claims = vi.spyOn(BusClaim.prototype, "claim"); // every loop tick that claims asks its bus claim first
     const tick = async () => {
       clock.advance(cfg.tick_ms);
       for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
