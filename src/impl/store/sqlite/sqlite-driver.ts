@@ -144,11 +144,11 @@ export class SqliteDriver implements SqlDriver {
 }
 
 /** Why a store with a pending breaking migration refuses to open with no drain check; it names `npm run migrate`, as MySQL's does. */
-export function breakingPendingMessage(ids: readonly string[]): string {
+function breakingPendingMessage(ids: readonly string[]): string {
   return `SQLite: breaking migration${ids.length === 1 ? "" : "s"} pending (${ids.join(", ")}): run \`npm run migrate\` (it drains a running factory first)`;
 }
 
 /** One line for an open that found a breaking migration while a factory process runs: the supervisor drains, then applies it. */
-export function drainingMessage(ids: readonly string[]): string {
+function drainingMessage(ids: readonly string[]): string {
   return `The factory is draining or migrating: breaking migration${ids.length === 1 ? "" : "s"} ${ids.join(", ")} apply once every factory process has stopped; try again in a minute`;
 }

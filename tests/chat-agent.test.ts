@@ -4,14 +4,13 @@
 // read-only tools, the egress scan and a spend row per turn. No live model call: a fake provider, a stubbed fetch, a
 // CLI that never runs.
 
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, declare } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
-import type { ChatImage } from "../src/core/attachments.js";
+import type { ChatImage } from "../src/shared/stores/attachments.js";
 import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { type ChatTool, ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -24,6 +23,7 @@ import type { NewChatMessage } from "../src/interfaces/factory-store.js";
 import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool } from "../src/shared/llm-provider.js";
 import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../src/shared/tool-broker.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -38,7 +38,7 @@ const TOOL: LLMTool = {
 const REQ: LLMRequest = { model_class: "cheap", messages: [{ role: "user", content: "What features are there?" }], max_tokens: 64, data_env: "test", tools: [TOOL] };
 
 function dbFile(): string {
-  return join(mkdtempSync(join(tmpdir(), "sf-chat-")), "factory.db");
+  return join(tempDir("sf-chat-"), "factory.db");
 }
 
 async function open(file: string): Promise<SqlFactoryStore> {
@@ -204,7 +204,7 @@ describe("openai-compatible provider with tools", () => {
  * result, then the answer. `is_error` makes it answer like a CLI whose login has expired.
  */
 function fakeClaude(opts: { is_error?: boolean } = {}): { bin: string; dir: string; argv: () => string[][]; stdin: () => string[] } {
-  const dir = mkdtempSync(join(tmpdir(), "sf-chat-cli-"));
+  const dir = tempDir("sf-chat-cli-");
   const bin = join(dir, "claude");
   const asked = JSON.stringify({ is_error: false, result: "", structured_output: { answer: "", tool_calls: [{ name: "list_features", arguments: { area: "store" } }] }, usage: { input_tokens: 3, output_tokens: 2 }, total_cost_usd: 0.001 });
   const answered = JSON.stringify({ is_error: false, result: "", structured_output: { answer: "There is one: store.ping.", tool_calls: [] }, usage: { input_tokens: 4, output_tokens: 3 }, total_cost_usd: 0.001 });

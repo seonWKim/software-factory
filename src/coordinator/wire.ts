@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { StoreLease, syncLeaseOps } from "../core/lease.js";
 import type { Logger } from "../core/log.js";
-import type { FactoryConfig } from "../core/config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import { type AgentDeps, COORDINATOR_PROMPT, coordinatorAgent } from "./agent.js";
@@ -15,9 +15,9 @@ import { COORDINATOR_LEASE, Coordinator } from "./cycle.js";
 import { CoordinatorStore } from "./store.js";
 
 /** How long the cycle's lease outlasts one agent call. */
-export const LEASE_MARGIN_MS = 5 * 60_000;
+const LEASE_MARGIN_MS = 5 * 60_000;
 
-export interface WiringDeps extends Omit<AgentDeps, "prompt" | "config"> {
+interface WiringDeps extends Omit<AgentDeps, "prompt" | "config"> {
   store: FactoryStore;
   /** The injected Clock, as the lease takes it. */
   clock: ConstructorParameters<typeof StoreLease>[1];

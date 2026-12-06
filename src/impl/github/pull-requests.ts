@@ -1,7 +1,7 @@
 // The PR write of the forge's `openPr` (outbound's `github-change`, RFC 0015 M7): the branch's open PR updated,
 // or a new one opened, then its labels.
 
-import type { OpenPrInput } from "../../interfaces/forge.js";
+import type { OpenPrInput } from "../../shared/forge.js";
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
 import { GitHubError, type RepoRef } from "./github-client.js";
 

@@ -5,9 +5,9 @@
 import type { Envelope } from "../shared/envelope.js";
 import type { Claimed, EventBus, Inbox, NackError, Tx } from "./index.js";
 
-export type DeliverOutcome = "handled" | "duplicate" | "failed";
+type DeliverOutcome = "handled" | "duplicate" | "failed";
 
-export interface TransactionRunner {
+interface TransactionRunner {
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 

@@ -1,18 +1,17 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { Read } from "../src/core/tools/index.js";
+import { Read } from "../src/worker/tools/index.js";
 import type { RunId, RunKind, RunOutcome, RunUsage, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext, type ToolResult } from "../src/shared/tool-broker.js";
 import { api } from "../src/ui/api.js";
@@ -22,7 +21,9 @@ import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fake
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config as baseConfig, issueRef, prompts, silent, settingsWith, triageSpec } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Issue #136: every agent call's usage (input, output, cache read, cache write, cost, model) is recorded on
 // the run's outcome, failed runs included, and counted in token_cost, the budget and the dashboard's spend.
@@ -302,7 +303,7 @@ describe("controller: a succeeded run the item no longer expects still adds its 
       const { store } = await newStore(clock);
       const controller = new ControllerRole({ store, source: new FakeSource(), auth: new FakeAuth(), clock, config: baseConfig, log: silent, scanner: cleanScanner });
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind, idempotency_key: `ignored:${kind}` } });
-      const run = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 }))!;
+      const run = (await claimRequested(store, clock, (await store.listRuns(item.id))[0]!, w1))!;
       expect(run.kind).toBe(kind);
       await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "x", patch: { stage: "CLOSED", close_reason: "completed" } });
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { tokens: full(5), usage: usage(5, 0.05) } });
@@ -338,7 +339,7 @@ describe("worker: a run with several agent calls stores the sum", () => {
   it("implement + conflict step: usage is summed, cost summed, model from the last call", async () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-usage-")));
+    const root = tempDir("sf-usage-", { real: true });
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");
@@ -407,9 +408,10 @@ async function seedRun(
   outcome: RunOutcome,
 ) {
   const it = (await store.createWorkItem(issue(n), system)).item;
-  await store.transition({ id: it.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind, idempotency_key: `k${n}` } });
+  const t = await store.transition({ id: it.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind, idempotency_key: `k${n}` } });
+  if (!t.ok) throw new Error(t.reason);
   clock.set(finishedAt);
-  const r = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 }))!;
+  const r = (await claimRequested(store, clock, t.enqueued!, w1))!;
   await store.completeRun(r.id, r.lease!.token, outcome);
   return it;
 }

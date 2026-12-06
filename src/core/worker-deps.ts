@@ -3,19 +3,19 @@
 // its tick generators wait on, run timestamps), which src/worker/ may not import (no-clock). They move into the
 // worker as those waits move onto its ticks and the session's pushes and PR writes go to outbound (RFC 0015 M6/M7).
 
-import { LOCAL_SOURCE, threadDelivery } from "./local-merge.js";
+import { threadDelivery } from "./local-merge.js"; import { LOCAL_SOURCE } from "../shared/local-commands.js";
 import { MODEL_CREDENTIAL, MODEL_CREDENTIAL_UNTIL, SETUP_MISSING } from "../shared/policy.js";
 import { isModelRunKind } from "../shared/model-choice.js";
 
 export { threadDelivery };
-import type { FactoryConfig, Prompts } from "./config.js";
-import { type LearnedSettingsSource, LiveSettings } from "./settings.js";
+import type { FactoryConfig, Prompts } from "../shared/config-types.js";
+import { LiveSettings } from "./settings.js"; import { type LearnedSettingsSource } from "../shared/settings-values.js";
 import type { ModelNames, ModelTable } from "../shared/model-choice.js";
-import type { GoldenEvidence } from "./proposals.js";
+import type { GoldenEvidence } from "../shared/stores/proposals.js";
 import type { SkillImproveWiring } from "./skill-improve.js";
 import type { LogFields, Logger } from "./log.js";
 import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/types.js";
-import type { AgentRunner } from "../interfaces/agent-runner.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
 import type { CapabilitySearch } from "../interfaces/capability-search.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
@@ -262,7 +262,7 @@ export interface WorkerDeps {
 }
 
 /** The paused_by of an agent run requeued because its runner found no model credential (design §5 Restarts, setup state). */
-export const SETUP_MISSING_PAUSED_BY = "system:setup_missing";
+const SETUP_MISSING_PAUSED_BY = "system:setup_missing";
 const CREDENTIAL_MISSING_LOG = "model credential missing: no agent run starts until one is added (run: npm run setup)";
 
 /**

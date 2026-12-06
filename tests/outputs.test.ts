@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkTestFiles, parseTriage } from "../src/core/outputs.js";
-import { answersYes, dependencyQuestion, proposedDependency } from "../src/core/task-build.js";
+import { parseTriage } from "../src/shared/outputs.js"; import { checkTestFiles } from "../src/shared/done-checks.js";
+import { answersYes, dependencyQuestion, proposedDependency } from "../src/shared/dependency-proposal.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 
 // Triage's dependency proposal (design 04-triage, 2026-11-20): a request that says it runs after another local item is

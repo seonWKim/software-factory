@@ -1,8 +1,9 @@
 import { NETWORK_UNAVAILABLE, networkDetail, unreachableHost } from "../../shared/policy.js";
-import { type ToolContext, type ToolResult, type ToolSpec, guardPolicy } from "../../core/tools/index.js";
+import { type ToolContext, type ToolResult, type ToolSpec } from "../../shared/tools/types.js";
+import { guardPolicy } from "../../shared/tools/policy.js";
 import {
   type AgentRunResult, type AgentRunSpec, type AgentRunner, PROVIDER_SETUP, toolsNotExposedMessage,
-} from "../../interfaces/agent-runner.js";
+} from "../../shared/agent-runner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import type { SecretStore } from "../../shared/secret-store.js";
 import { OPENAI_COMPATIBLE_API_KEY } from "../llm/openai-compatible-llm-provider.js";
@@ -12,7 +13,7 @@ import { schemaMismatches, unsupportedKeyword } from "./output-schema.js";
 
 // An AgentRunner with no harness of its own: it runs a chat-completions tool loop against any OpenAI-style
 // endpoint (`openai_compatible.base_url`), through the shared client in src/impl/openai/. Every tool call goes
-// through `ToolSpec.run` from src/core/tools with `guardPolicy`, so the file guards (deny_paths, `.env`, the
+// through `ToolSpec.run` from src/worker/tools with `guardPolicy`, so the file guards (deny_paths, `.env`, the
 // workdir and writable_paths bounds) come from the shared tools; this runner never reads a file itself.
 //
 // The API key is read from the SecretStore once per run and given only to the chat client. It is scrubbed
@@ -35,7 +36,7 @@ export const INVALID_OUTPUT = "invalid_output";
 /** Prefix of `error` on a run that went past MAX_TOOL_ROUNDS (the worker records it as agent_failed). */
 export const AGENT_FAILED = "agent_failed";
 
-export interface OpenAICompatibleRunnerOptions {
+interface OpenAICompatibleRunnerOptions {
   sandbox: Sandbox;
   secrets: SecretStore;
   /** The checked `openai_compatible` block; undefined when config has none (a run then fails, naming it). */
@@ -51,7 +52,7 @@ function redact(text: string, key: string): string {
 }
 
 /** The tool list of the request: exactly `tools`, by name, in order. */
-export function requestTools(tools: readonly ToolSpec[]): unknown[] {
+function requestTools(tools: readonly ToolSpec[]): unknown[] {
   return tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
 }
 

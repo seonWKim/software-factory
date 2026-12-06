@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { runComments } from "./helpers/fakes/config.js";
 import { git } from "./helpers/git-fixture.js";
 import { CHECKS, LINT, SQLITE, TYPECHECK, commitFile, failsWhile, fixBy, removeFile, setup } from "./helpers/pre-push-harness.js";
@@ -64,15 +64,17 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
   });
 
   it("a second failure after the fix step fails the run with checks_failed: no push, no PR, no handoff rows, one comment", async () => {
+    let fixes = 0;
     const f = await setup({
       implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
-      fix: (wd) => commitFile(wd, "src/a.txt", "a tried\n", "a fix that does not fix"),
+      fix: (wd) => commitFile(wd, "src/a.txt", `a tried ${++fixes}\n`, "a fix that does not fix"),
     });
     const item = await f.approveAndImplement();
     const run = (await f.implementRuns(item.id))[0]!;
 
+    // The failing test file passes on the base, so the run grants it and fixes once more (design 04-pre-push-gates, 2026-12-05); the failure after that stays.
     expect(run.outcome).toMatchObject({ status: "failed", error_code: "checks_failed", infra: false });
-    expect(f.fixSteps).toHaveLength(1);
+    expect(f.fixSteps).toHaveLength(2);
     expect(f.remoteHas(`refs/heads/factory/${item.id}`)).toBe(false);
     expect(f.broker.names()).not.toContain("forge.open_change");
     expect(await f.store.listHandoffs(item.id)).toEqual([]);
@@ -82,8 +84,9 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     expect(comments[0]!.marker).toBe(`<!-- factory:checks:${run.id} -->`);
     expect(comments[0]!.body).toContain(`\`${SQLITE.join(" ")}\``);
     expect(comments[0]!.number).toBe(5);
-    // The failing test file ran again on the base commit, where it passed.
-    expect(f.checkExecs().filter((e) => e.cwd === ".factory-base").map((e) => e.cmd)).toEqual([`${SQLITE.join(" ")} tests/store-contract.test.ts`]);
+    // The failing test file ran again on the base commit after each failed round, and passed there.
+    const rerun = `${SQLITE.join(" ")} tests/store-contract.test.ts`;
+    expect(f.checkExecs().filter((e) => e.cwd === ".factory-base").map((e) => e.cmd)).toEqual([rerun, rerun]);
   });
 
   it("a test file that fails on the base commit too gives checks_env: rerun in a clean base worktree, removed after", async () => {
@@ -201,13 +204,13 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     let fixes = 0;
     const f = await setup({
       implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
-      // The first run's fix does not fix; the retry's does.
-      fix: (wd) => (++fixes === 1 ? commitFile(wd, "src/a.txt", "a tried\n", "a fix that does not fix") : fixBy("src/sqlite-fail.txt")(wd, {} as AgentRunSpec)),
+      // The first run's two fixes (the second after the in-run grant) do not fix; the retry's does.
+      fix: (wd) => (++fixes <= 2 ? commitFile(wd, "src/a.txt", `a tried ${fixes}\n`, "a fix that does not fix") : fixBy("src/sqlite-fail.txt")(wd, {} as AgentRunSpec)),
     });
     const item = await f.approveAndImplement();
     const [first] = await f.implementRuns(item.id);
     const wipBranch = `factory/wip/${item.id}/${first!.id}`;
-    expect(first!.outcome).toMatchObject({ status: "failed", error_code: "checks_failed", wip: { branch: wipBranch, commits: 3 } });
+    expect(first!.outcome).toMatchObject({ status: "failed", error_code: "checks_failed", wip: { branch: wipBranch, commits: 4 } });
     const wipHead = git(f.origin, "rev-parse", `refs/heads/${wipBranch}`);
     expect(first!.outcome).toMatchObject({ wip: { head: wipHead } });
     expect(f.broker.pushes()).toEqual([wipBranch]);
@@ -225,7 +228,7 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     git(f.origin, "merge-base", "--is-ancestor", wipHead, branch);
     expect(git(f.origin, "log", "-1", "--format=%s", branch)).toBe("fix: remove src/sqlite-fail.txt");
     expect((await f.store.listHandoffs(item.id)).map((h) => h.worked_on)).toEqual([
-      "implementer edits a (1)", "add a fault", "a fix that does not fix", "fix: remove src/sqlite-fail.txt",
+      "implementer edits a (1)", "add a fault", "a fix that does not fix", "a fix that does not fix", "fix: remove src/sqlite-fail.txt",
     ]);
   });
 

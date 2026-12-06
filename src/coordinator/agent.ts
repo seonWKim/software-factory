@@ -5,10 +5,10 @@
 // `transcripts/coordinator/<cycle>.json`; the link is null when the scan flagged it or no storage is given. The answer
 // carries the run's cost and tokens from the runner's own report (cost null when it gave none, design 06-spend).
 
-import type { FactoryConfig } from "../core/config.js";
-import type { ToolSpec } from "../core/tools/types.js";
+import type { FactoryConfig } from "../shared/config-types.js";
+import type { ToolSpec } from "../shared/tools/types.js";
 import type { RunId, WorkItem, WorkItemId } from "../shared/types.js";
-import type { AgentRunner } from "../interfaces/agent-runner.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { Sandbox } from "../shared/sandbox.js";
 import type { SharedStorage } from "../interfaces/shared-storage.js";
@@ -46,13 +46,13 @@ export interface AgentDeps {
 }
 
 /** The waiting items as the agent reads them: no problem text, only what a merge decision needs. */
-export function itemsPrompt(items: readonly WorkItem[]): string {
+function itemsPrompt(items: readonly WorkItem[]): string {
   const rows = items.map((it) => ({ id: it.id, title: it.title, source: it.source.type, tier: it.tier, stage: it.stage, blocked_reason: it.blocked_reason }));
   return `The work items waiting for a merge:\n\n${JSON.stringify(rows, null, 2)}\n\nAnswer with the actions to take.`;
 }
 
 /** The proposed actions in `output`; malformed entries are left out. */
-export function proposedActions(output: unknown): ProposedAction[] {
+function proposedActions(output: unknown): ProposedAction[] {
   const list = (output as { actions?: unknown } | null)?.actions;
   if (!Array.isArray(list)) return [];
   return list.flatMap((a: Record<string, unknown>) => typeof a?.command === "string"

@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CALENDAR_SYNC_MS, syncCalendars } from "../../src/calendar/index.js";
@@ -22,13 +21,14 @@ import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import type { Secret, SecretName, SecretStore } from "../../src/shared/secret-store.js";
 import { REGISTRY } from "../../src/plugins.js";
 import type { SqlDriver } from "../../src/state/index.js";
-import { toolchainEnvKeyRefusal } from "../../src/core/tools/policy.js";
+import { toolchainEnvKeyRefusal } from "../../src/shared/tools/policy.js";
 import { buildAgentEnv } from "../../src/impl/runner/claude-code-runner.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import { FakeAuth } from "../helpers/fakes/runner.js";
 import { FakeSource } from "../helpers/fakes/source.js";
 import { cleanScanner, config, fakeRepoLookup } from "../helpers/fakes/config.js";
 import { newStore } from "../helpers/store.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // The google-calendar CalendarSource (docs/plugins/calendar-source.md). No test calls Google: every request goes to
 // the fake HTTP client below, secrets come from a fake SecretStore that records each get, and time from FakeClock.
@@ -523,7 +523,7 @@ describe("google-calendar: startup", () => {
   const SQLITE = { ...(JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>), store: { type: "sqlite" } };
 
   function root(config: Record<string, unknown>): string {
-    const dir = mkdtempSync(join(tmpdir(), "sf-google-calendar-"));
+    const dir = tempDir("sf-google-calendar-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));

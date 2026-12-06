@@ -6,7 +6,7 @@
 
 import type { Logger } from "../core/log.js";
 import type { Timestamp, UserId } from "../shared/types.js";
-import type { AuthDecision, AuthProvider } from "../interfaces/auth-provider.js";
+import type { AuthDecision, AuthProvider } from "../shared/auth-provider.js";
 import { OWNER_PAUSE, RESUMABLE_PAUSES, RESUME_NAMES, type ResumablePause, endPause, isResumablePause, ownerPause, stopAgents } from "../resume-cmd.js";
 import type { ApiResult } from "./api.js";
 import type { UiDeps } from "./deps.js";
@@ -34,7 +34,7 @@ export interface UiPauses {
 /** The UI's dependencies with the pause routes. Absent `pauses`: the list is read-only and POST is a 405. */
 export type PauseDeps = UiDeps & { pauses?: UiPauses };
 
-export interface PauseView {
+interface PauseView {
   name: ResumablePause;
   /** When it ends by itself; for `model_stall`, the next probe time (it ends when a probe answers). Null for `owner`, which holds until resumed. */
   ends_at: Timestamp | null;

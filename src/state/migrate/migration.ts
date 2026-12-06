@@ -10,7 +10,7 @@ export interface MigrationDb extends SqlExecutor {
   readonly dialect: Dialect;
 }
 
-export interface MigrationSpec {
+interface MigrationSpec {
   /**
    * additive: safe while old code runs. breaking: needs drained writers and a backup first, and keeps the old
    * data until a contract migration (§12 D1, D3). contract: drops what a breaking migration left behind, only

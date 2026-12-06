@@ -5,9 +5,9 @@ import {
 } from "../src/core/local-cli.js";
 import { parseLocalCliArgs as parseArgs } from "../src/core/local-cli-parse.js";
 import type { WorkItemId } from "../src/shared/types.js";
-import { COMMAND_TABLE, SENTENCE_FORM, cliUsageOf } from "../src/core/command-table.js";
-import { VERDICT_USAGE } from "../src/core/verdict.js";
-import { PROJECT_KEY, issue, system, w1 } from "./helpers/store.js";
+import { COMMAND_TABLE, SENTENCE_FORM, cliUsageOf } from "../src/shared/command-table.js";
+import { VERDICT_USAGE } from "../src/shared/verdict.js";
+import { PROJECT_KEY, issue, system } from "./helpers/store.js";
 import { USER, at, setup, snapshot } from "./helpers/local-cli.js";
 
 // The writer side of local intake (issue #200): CLI commands that create local items, append item commands to
@@ -204,7 +204,8 @@ describe("task create --depends-on (design 05-dependencies, 2026-11-20)", () => 
     const second = (await run({ action: "create", title: "Third", bodyFile: "b.md", depends_on: first.slice(0, 11) })).lines[0] as WorkItemId;
     await at(store, second, { stage: "RUNNING", tier: 2, allowed_paths: ["lib/"], files_to_change: ["lib/a.ts"] });
     await store.enqueueRun({ work_item_id: second, kind: "implement", idempotency_key: `${second}:implement` });
-    expect(await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 })).toBeNull();
+    // The hold is the run scheduler's plan (planRunRequests): it requests no implement run for the bus claim to take.
+    expect((await store.planRunRequests({ workers: 4 })).request.filter((r) => r.run.kind === "implement")).toEqual([]);
   });
 
   it("a --project task's edge names the dependency's task source key; a tk_ ID still writes its line as given", async () => {

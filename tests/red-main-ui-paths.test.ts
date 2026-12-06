@@ -1,10 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
@@ -12,13 +11,20 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalForge } from "../src/impl/forge/local-forge.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
+import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
+import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
+import { Worker } from "../src/worker/index.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
-import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
-import { newStore } from "./helpers/store.js";
+import type { WorkerId } from "../src/shared/types.js";
+import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
+import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
+import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
-// The red-main check after an automatic merge (design 03-risk) runs the UI check by the merge check's rule: only when
-// the merge's own change, the diff from the tip's first parent to the tip, touches one of `repo.ui_check.paths`.
-// Each command appends its name to a log, so the test reads what ran and in what order.
+// The batched full suite on main (design 03-risk) runs the UI check by the merge check's rule: only when the batch's
+// change touches one of `repo.ui_check.paths`; with no tip tested before, the tip's own change, the diff from its
+// first parent to the tip. The controller decides it when it queues the run (its changed-files read); the worker runs
+// it. Each command appends its name to a log, so the test reads what ran and in what order.
 
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" };
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: GIT_ENV }).trim();
@@ -38,7 +44,7 @@ const commitIn = (dir: string, files: Record<string, string>, msg: string) => {
  * second parent.
  */
 function mergedRepo(onBranch: Record<string, string>, onMain: Record<string, string> = { "notes/main.md": "main\n" }) {
-  const root = mkdtempSync(join(tmpdir(), "sf-redmain-ui-"));
+  const root = tempDir("sf-redmain-ui-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commitIn(repo, { "README.md": "hi\n" }, "init");
@@ -59,18 +65,29 @@ async function redMain(repo: string, root: string, wrap: (s: NoOpSandbox) => San
     ...config,
     project: localProject({ owner: "o", name: "r" }),
     local_only: true,
-    repo: { ...config.repo, path: repo, install_command: step("install"), test_command: step("checks"), ui_check: { command: step("ui"), paths: ["web/", "src/ui/"] } },
+    repo: {
+      ...config.repo, path: repo, install_command: step("install"), test_command: step("checks"), ui_check: { command: step("ui"), paths: ["web/", "src/ui/"] }, full_suite_every_merges: 1,
+    },
   };
   const clock = new FakeClock();
   const { store } = await newStore(clock);
-  const sandbox = wrap(new NoOpSandbox(join(root, "wt"), undefined, undefined, { local: true }));
+  const sandbox = new NoOpSandbox(join(root, "wt"), undefined, undefined, { local: true });
   const controller = new ControllerRole({
     store, sources: [new LocalSource(store)], auth: new OwnerAuth(store), clock, config: cfg, log: silent, scanner: cleanScanner,
-    sandbox, repeated_failure_rule: false, settings: new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: store }),
+    sandbox: wrap(sandbox), repeated_failure_rule: false, settings: new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: store }),
     check_env: { PATH: process.env.PATH ?? "" }, links: new LocalForge(cfg.branch_prefix, null),
   });
-  // A passing round reads only the item's project (the green base it stores).
-  await (await controller.unit("local-merge")).redMainCheck({ id: "wi_1", project: cfg.project.key } as never);
+  const worker = new Worker({
+    id: "w1" as WorkerId, store, sandbox, runner: new FakeRunner({}), storage: new MemoryStorage(), clock, config: cfg, prompts, log: silent,
+    broker: new LocalToolBroker({ store, scanner: cleanScanner, branchPrefix: cfg.branch_prefix, repoPath: repo }),
+    scanner: cleanScanner, toolEnv: { PATH: process.env.PATH ?? "", HOME: root, GIT_CONFIG_GLOBAL: "/dev/null" }, awake: new NoKeepAwake(),
+  });
+  // One merge noted makes the batch due (full_suite_every_merges 1); the poll step queues the run, the worker runs it.
+  const { item } = await store.createWorkItem({ ...issue(1), source: { type: "local", id: "l1", link: "" }, project: cfg.project.key }, system);
+  const lm = await controller.unit("local-merge");
+  await lm.noteMerge(item, git(repo, "rev-parse", "main"));
+  await lm.fullSuiteStep();
+  while (await worker.tick()) await controller.tickRuns();
   return readFileSync(log, "utf8").split("\n").filter((l) => l !== "");
 }
 

@@ -12,7 +12,7 @@
 
 import { TextDecoder } from "node:util";
 import type { Loaded } from "../load-config.js";
-import { GRANT_RUN_KINDS, capabilitiesConfig } from "../core/config.js";
+import { capabilitiesConfig } from "../core/config.js"; import { GRANT_RUN_KINDS } from "../shared/config-types.js";
 import { MODEL_RUN_KINDS } from "../shared/model-choice.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
 import type { Run, RunKind } from "../shared/types.js";
@@ -46,7 +46,7 @@ const RUNNER_ROLES: readonly string[] = MODEL_RUN_KINDS;
 const LLM_ROLES: readonly string[] = ["improve"] satisfies readonly RunKind[];
 
 /** A provider entry before the read: `models` null means the `models` setting's names, resolved per request. */
-export type ProviderEntry = Omit<ProviderSource, "models"> & { models: Readonly<Record<string, string>> | null };
+type ProviderEntry = Omit<ProviderSource, "models"> & { models: Readonly<Record<string, string>> | null };
 
 /** What the registry is built from, as the loaded config gives it. */
 export type UiCapabilitySources = Omit<CapabilitySources, "providers"> & { providers: readonly ProviderEntry[] };

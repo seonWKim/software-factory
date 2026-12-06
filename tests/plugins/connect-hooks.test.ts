@@ -1,17 +1,17 @@
 // Plugin registry: connect hooks (factory setup <kind> <command>).
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PLUGIN_ROOT, connectHooks, loadRegistry, PLUGIN_KINDS, REGISTRY } from "../../src/plugins.js";
 import { REPO_ROOT } from "./support.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 describe("connect hooks (factory setup <kind> <command>)", () => {
   const API_URL = pathToFileURL(join(REPO_ROOT, "src", "plugin-api.ts")).href;
   /** A temp folder with one calendar (or `kind`) descriptor whose `connect` field is `connect`. */
   const descriptorDir = (connect: string, kind = "calendar", name = "fixture-cal"): string => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-connect-"));
+    const dir = tempDir("sf-connect-");
     writeFileSync(
       join(dir, `${name}.plugin.ts`),
       `import { definePlugin } from ${JSON.stringify(API_URL)};\n` +

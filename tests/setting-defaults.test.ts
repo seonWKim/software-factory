@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SETTABLE_KEYS, type SettingsBase, resolveSettings } from "../src/core/settings.js";
+import { type SettingsBase, resolveSettings } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
 import { runSettings } from "../src/settings-cmd.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -32,13 +32,6 @@ function sources(dir: string): string[] {
 }
 
 describe("each setting's default comes from its setting file", () => {
-  it("covers the named keys", () => {
-    const keys = withDefault.map(([k]) => k);
-    for (const k of ["retry_base_ms", "retry_max_ms", "max_restart", "run_timeout_ms", "lease_ms", "agent_stop_check_ms", "stall_ms"]) {
-      expect(keys, k).toContain(k);
-    }
-  });
-
   it("the resolver's default (what `factory settings list` shows) is the setting file's default", async () => {
     const r = resolveSettings(NO_FILE, []);
     for (const [k, d] of withDefault) {

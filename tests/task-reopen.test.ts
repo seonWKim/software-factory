@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import type { NewTask } from "../src/core/tasks.js";
+import type { NewTask } from "../src/shared/stores/tasks.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { issue, newStore, system } from "./helpers/store.js";

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { WorkItem, WorkerId } from "../src/shared/types.js";
 import { autoGrants } from "../src/controller/units/run-results/auto-grant.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
@@ -10,7 +10,7 @@ import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../src/shared/tool-broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FAKE_GITHUB_TOOLS } from "./helpers/fakes/broker.js";

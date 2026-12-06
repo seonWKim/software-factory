@@ -2,27 +2,41 @@
 // from what the store already holds. Finished: a factory item CLOSED as completed with a stored merge evaluation,
 // counted at its merged_at. Tokens are the same stored run usage as Spend (runTokenCount); a run with no stored usage
 // is found from its outcome, never from runTokenCount's 0, and leaves its item out of the token figures, counted
-// apart. Weeks are ISO weeks (Monday 00:00 UTC). Pure, apart from readEfficiency's store reads; no table of its own.
+// apart. Weeks are ISO weeks (Monday 00:00 UTC). Every figure covers a chosen period (a TimeRange, 7 days by default):
+// the per-item figures compare it with the period of the same length just before it, the charts end at its end. The
+// flow figures add lead time, time per stage and the waiting time by cause (src/core/flow-waits.ts). Pure, apart from
+// readEfficiency's store reads; no table of its own. The capacity, queued-run wait, failure and file blocks are
+// src/core/capacity.ts.
 
-import type { MergeEvaluation } from "./merge-evaluation.js";
+import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
+import { type CapacityBlocks, type WorkersBase, capacityBlocks } from "./capacity.js";
+import { type WaitInterval, type WaitSplit, waitCauses, waitSplit } from "./flow-waits.js";
 import { ownerAsks } from "./owner-asks.js";
-import { DAY_MS, SPEND_KINDS, dayStart, utcDay, weekStart } from "./spend.js";
-import { type Run, type StateChange, type Timestamp, type WorkItem, type WorkItemId, outcomeCost, runTokenCount } from "../shared/types.js";
+import { SPEND_KINDS, dayStart, weekStart } from "./spend.js"; import { DAY_MS } from "../shared/time.js";
+import { type TimeRange, previousRange } from "./time-range.js";
+import { type Run, type Stage, type StateChange, type Timestamp, type WorkItem, type WorkItemId, outcomeCost, runTokenCount } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 const HOUR_MS = 3_600_000;
 const WEEK_MS = 7 * DAY_MS;
 /** Bars of each chart: hours of the last day, days of the last two weeks, ISO weeks (the current one included). */
-export const EFFICIENCY_HOURS = 24;
-export const EFFICIENCY_DAYS = 14;
-export const EFFICIENCY_WEEKS = 8;
-/** The most slowest and costliest items a week lists. */
-export const EFFICIENCY_TOP = 5;
-/** The most closed items one read looks at for the left-out count. */
-export const EFFICIENCY_CLOSED_CAP = 10_000;
+const EFFICIENCY_HOURS = 24;
+const EFFICIENCY_DAYS = 14;
+const EFFICIENCY_WEEKS = 8;
+/** The most slowest and costliest items a period lists. */
+const EFFICIENCY_TOP = 5;
+/** The most closed items one read looks at (the finished items and the left-out count): a longest range and the one before it. */
+const EFFICIENCY_CLOSED_CAP = 50_000;
+/** The most `workers` setting changes and host sleeps one read looks at, newest first. */
+const EFFICIENCY_ROWS_CAP = 5_000;
+/** The period the figures cover when the query names none. */
+export const EFFICIENCY_DEFAULT_RANGE = "7d";
 
-/** The store reads efficiency needs: all existing read methods. */
-export type EfficiencyStore = Pick<FactoryStore, "listMergeEvaluations" | "getWorkItem" | "listRuns" | "listWorkItemsWhere" | "listStateChanges">;
+/** The store reads efficiency needs: one read each, never one per item. */
+export type EfficiencyStore = Pick<
+  FactoryStore,
+  "listMergeEvaluations" | "listWorkItemsWhere" | "listRunsOfItems" | "listStateChangesOfItems" | "listRunAttempts" | "listSettingChanges" | "listHostSleeps" | "listClaimDecisionsSince"
+>;
 
 /** A finished item: its merge time and every run it had; its state changes and whether its merge was reverted or fixed forward. */
 export interface FinishedItem {
@@ -35,8 +49,36 @@ export interface FinishedItem {
   reverted_or_fixed?: boolean;
 }
 
+/** An item with its runs and state changes, as the wait split reads it. */
+export interface TrackedItem {
+  item: WorkItem;
+  runs: readonly Run[];
+  changes: readonly StateChange[];
+}
+
+/** A median (p50) and nearest-rank 90th percentile; null: no data. */
+interface Percentiles {
+  p50: number | null;
+  p90: number | null;
+}
+
+/** The stages an item spends time in before it closes. */
+const FLOW_STAGES = ["NEW", "READY", "RUNNING", "REVIEW"] as const satisfies readonly Stage[];
+
+/**
+ * Where the period's time went. Lead time (created to merged) and time per stage are in ms, over the items finished in
+ * the period. The waits are hours and shares by cause: over the finished items' whole lives, and over every item open
+ * in the period, clipped to it. A cause with no interval is null: no data, never 0.
+ */
+interface FlowFigures {
+  lead: Percentiles;
+  /** An item's time in a stage; only the items that spent time in it count. */
+  cycle: Record<(typeof FLOW_STAGES)[number], Percentiles>;
+  waits: { finished: WaitSplit; open: WaitSplit };
+}
+
 /** A merged item as the owner figures read it: its state changes and whether its merge was reverted or fixed forward. */
-export interface MergedForOwner {
+interface MergedForOwner {
   changes: readonly StateChange[];
   reverted_or_fixed: boolean;
 }
@@ -91,8 +133,8 @@ export interface ItemFigures {
   runs_without_usage: number;
 }
 
-/** A weekly figure: median and 90th percentile (null: no data), their change from the week before, items not counted. */
-export interface Figure {
+/** A period's figure: median and 90th percentile (null: no data), their change from the period before, items not counted. */
+interface Figure {
   median: number | null;
   p90: number | null;
   median_change: number | null;
@@ -100,7 +142,7 @@ export interface Figure {
   not_counted: number;
 }
 
-export interface Bar {
+interface Bar {
   /** Start of the hour, day or week (ISO time). */
   start: string;
   count: number;
@@ -111,19 +153,34 @@ export interface Chart {
   total: number;
 }
 
-export interface EfficiencyWeek {
-  /** Monday of the ISO week (YYYY-MM-DD). */
+/** One step of a period's trend: the medians of the items finished in [start, start + step). Null: no data. */
+interface TrendPoint {
   start: string;
-  /** The week still running: its figures are so far. */
-  current: boolean;
+  finished: number;
+  tokens: number | null;
+  total: number | null;
+  agent: number | null;
+  waiting: number | null;
+}
+
+/** A period's medians step by step: by hour up to 2 days, by day up to 60 days, else by week; steps start at the period's start. */
+export interface Trend {
+  step: "hour" | "day" | "week";
+  points: TrendPoint[];
+}
+
+/** The figures of the items finished in a period; each change is from the period of the same length just before it. */
+export interface EfficiencyPeriod {
   finished: number;
   finished_change: number | null;
   tokens: Figure;
   total: Figure;
   agent: Figure;
   waiting: Figure;
-  /** What the week's finished items took from the owner. */
+  /** What the period's finished items took from the owner. */
   owner: OwnerFigures;
+  /** Absent on the period before, which only gives the changes. */
+  trend?: Trend;
   /** By total time, longest first. */
   slowest: ItemFigures[];
   /** By known USD cost, highest first; items with no known cost are not listed. */
@@ -134,11 +191,13 @@ export interface Efficiency {
   hours: Chart;
   days: Chart;
   weeks: Chart;
-  /** Oldest first, the current week last. */
-  week_figures: EfficiencyWeek[];
-  /** CLOSED factory items of the weeks shown that did not finish: cancelled (won't do, duplicate), rejected, failed. */
+  /** The period the figures cover, [from, to), and the start of the one before it (ISO times). */
+  range: { from: string; to: string; previous_from: string };
+  period: EfficiencyPeriod;
+  flow: FlowFigures;
+  /** CLOSED factory items of the period that did not finish: cancelled (won't do, duplicate), rejected, failed. */
   left_out: { total: number; cancelled: number; rejected: number; failed: number };
-  /** Runs of the weeks' finished items with no stored usage. */
+  /** Runs of the period's finished items with no stored usage. */
   runs_without_usage: number;
 }
 
@@ -219,48 +278,79 @@ function chart(at: readonly number[], last: number, size: number, n: number): Ch
   return { bars, total: bars.reduce((s, b) => s + b.count, 0) };
 }
 
-/** The figures of `finished` items and the `closed` ones left out, as of `now` (ms). */
-export function summarizeEfficiency(finished: readonly FinishedItem[], closed: readonly WorkItem[], now: number): Efficiency {
-  const thisWeek = weekStart(now);
+/** The figures of the finished items merged in [r.from, r.to); changes are set by the caller. */
+function periodFigures(figures: readonly ItemFigures[], merged: readonly FinishedItem[], r: TimeRange): EfficiencyPeriod {
+  const within = (f: { merged_at: Timestamp }) => Date.parse(f.merged_at) >= r.from && Date.parse(f.merged_at) < r.to;
+  const items = figures.filter(within);
+  const timed = items.filter((f) => f.agent_ms !== null);
+  const untimed = items.length - timed.length;
+  const time = (pick: (f: ItemFigures) => number | null): Figure => ({ ...figure(timed.map(pick)), not_counted: untimed });
+  return {
+    finished: items.length,
+    finished_change: null,
+    tokens: figure(items.map((f) => f.tokens)),
+    total: time((f) => f.total_ms),
+    agent: time((f) => f.agent_ms),
+    waiting: time((f) => f.waiting_ms),
+    owner: ownerFigures(merged.filter(within).map((f) => ({ changes: f.changes ?? [], reverted_or_fixed: f.reverted_or_fixed ?? false }))),
+    slowest: [...items].sort((a, b) => b.total_ms - a.total_ms || byId(a, b)).slice(0, EFFICIENCY_TOP),
+    costliest: items.filter((f) => f.cost_usd !== null).sort((a, b) => b.cost_usd! - a.cost_usd! || byId(a, b)).slice(0, EFFICIENCY_TOP),
+  };
+}
+
+/** The trend of `figures` over `r`: the step by the period's length, the last step cut at r.to. */
+export function trend(figures: readonly ItemFigures[], r: TimeRange): Trend {
+  const len = r.to - r.from;
+  const step = len <= 2 * DAY_MS ? "hour" : len <= 60 * DAY_MS ? "day" : "week";
+  const size = { hour: HOUR_MS, day: DAY_MS, week: WEEK_MS }[step];
+  const points: TrendPoint[] = [];
+  for (let start = r.from; start < r.to; start += size) {
+    const end = Math.min(start + size, r.to);
+    const items = figures.filter((f) => Date.parse(f.merged_at) >= start && Date.parse(f.merged_at) < end);
+    const med = (pick: (f: ItemFigures) => number | null) => median(items.map(pick).filter((v): v is number => v !== null));
+    points.push({ start: new Date(start).toISOString(), finished: items.length, tokens: med((f) => f.tokens), total: med((f) => f.agent_ms === null ? null : f.total_ms), agent: med((f) => f.agent_ms), waiting: med((f) => f.waiting_ms) });
+  }
+  return { step, points };
+}
+
+const percentiles = (xs: readonly number[]): Percentiles => ({ p50: median(xs), p90: p90(xs) });
+
+/** The flow figures of the items finished in `range` and of the `open` items (any open in it), as of `now` (ms). */
+export function flowFigures(finished: readonly FinishedItem[], open: readonly TrackedItem[], range: TimeRange, now: number): FlowFigures {
+  const done = finished.filter((f) => Date.parse(f.merged_at) >= range.from && Date.parse(f.merged_at) < range.to);
+  const lives = done.map((f) => waitCauses(f.changes ?? [], f.runs, Date.parse(f.item.created_at), Date.parse(f.merged_at)));
+  const inStage = (s: Stage) => lives.map((xs) => xs.filter((x) => x.stage === s).reduce((t, x) => t + x.to - x.from, 0)).filter((ms) => ms > 0);
+  const end = Math.min(range.to, now);
+  const openXs: WaitInterval[] = open.flatMap((t) => waitCauses(t.changes, t.runs, Math.max(range.from, Date.parse(t.item.created_at)), end));
+  return {
+    lead: percentiles(done.map((f) => Date.parse(f.merged_at) - Date.parse(f.item.created_at))),
+    cycle: Object.fromEntries(FLOW_STAGES.map((s) => [s, percentiles(inStage(s))])) as FlowFigures["cycle"],
+    waits: { finished: waitSplit(lives.flat()), open: waitSplit(openXs) },
+  };
+}
+
+/**
+ * The figures of `finished` items over `range`, the `closed` ones left out and the `open` ones' waits, as of `now`
+ * (ms). The charts end at the period's end.
+ */
+export function summarizeEfficiency(finished: readonly FinishedItem[], closed: readonly WorkItem[], now: number, range: TimeRange, open: readonly TrackedItem[] = []): Efficiency {
+  const end = Math.min(range.to, now);
+  const thisWeek = weekStart(end);
   const mergedAt = finished.map((f) => Date.parse(f.merged_at)).filter((t) => t <= now);
   const merged = finished.filter((f) => Date.parse(f.merged_at) <= now);
   const figures = merged.map(itemFigures);
 
-  // One week more than shown, so the oldest week shown has a change too.
-  const weeks: EfficiencyWeek[] = [];
-  for (let i = EFFICIENCY_WEEKS; i >= 0; i--) {
-    const start = thisWeek - i * WEEK_MS;
-    const inWeek = (f: { merged_at: Timestamp }) => Date.parse(f.merged_at) >= start && Date.parse(f.merged_at) < start + WEEK_MS;
-    const items = figures.filter(inWeek);
-    const timed = items.filter((f) => f.agent_ms !== null);
-    const untimed = items.length - timed.length;
-    const time = (pick: (f: ItemFigures) => number | null): Figure => ({ ...figure(timed.map(pick)), not_counted: untimed });
-    const week: EfficiencyWeek = {
-      start: utcDay(start),
-      current: i === 0,
-      finished: items.length,
-      finished_change: null,
-      tokens: figure(items.map((f) => f.tokens)),
-      total: time((f) => f.total_ms),
-      agent: time((f) => f.agent_ms),
-      waiting: time((f) => f.waiting_ms),
-      owner: ownerFigures(merged.filter(inWeek).map((f) => ({ changes: f.changes ?? [], reverted_or_fixed: f.reverted_or_fixed ?? false }))),
-      slowest: [...items].sort((a, b) => b.total_ms - a.total_ms || byId(a, b)).slice(0, EFFICIENCY_TOP),
-      costliest: items.filter((f) => f.cost_usd !== null).sort((a, b) => b.cost_usd! - a.cost_usd! || byId(a, b)).slice(0, EFFICIENCY_TOP),
-    };
-    const prev = weeks.at(-1);
-    if (prev) {
-      week.finished_change = change(week.finished, prev.finished);
-      for (const k of ["tokens", "total", "agent", "waiting"] as const) week[k] = withChange(week[k], prev[k]);
-    }
-    weeks.push(week);
-  }
-  const shown = weeks.slice(1);
-  const from = thisWeek - (EFFICIENCY_WEEKS - 1) * WEEK_MS;
+  const before = previousRange(range);
+  const prev = periodFigures(figures, merged, before);
+  const period = periodFigures(figures, merged, range);
+  period.finished_change = change(period.finished, prev.finished);
+  for (const k of ["tokens", "total", "agent", "waiting"] as const) period[k] = withChange(period[k], prev[k]);
+  period.trend = trend(figures, range);
+  const inRange = (at: string) => Date.parse(at) >= range.from && Date.parse(at) < range.to;
 
   const left_out = { total: 0, cancelled: 0, rejected: 0, failed: 0 };
   for (const it of closed) {
-    if (it.stage !== "CLOSED" || it.origin !== "factory" || Date.parse(it.updated_at) < from || Date.parse(it.updated_at) > now) continue;
+    if (it.stage !== "CLOSED" || it.origin !== "factory" || !inRange(it.updated_at)) continue;
     const r = it.close_reason;
     if (r === null || r === "completed") continue;
     left_out.total++;
@@ -269,38 +359,81 @@ export function summarizeEfficiency(finished: readonly FinishedItem[], closed: r
   }
 
   return {
-    hours: chart(mergedAt, Math.floor(now / HOUR_MS) * HOUR_MS, HOUR_MS, EFFICIENCY_HOURS),
-    days: chart(mergedAt, dayStart(now), DAY_MS, EFFICIENCY_DAYS),
+    hours: chart(mergedAt, Math.floor(end / HOUR_MS) * HOUR_MS, HOUR_MS, EFFICIENCY_HOURS),
+    days: chart(mergedAt, dayStart(end), DAY_MS, EFFICIENCY_DAYS),
     weeks: chart(mergedAt, thisWeek, WEEK_MS, EFFICIENCY_WEEKS),
-    week_figures: shown,
+    range: { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString(), previous_from: new Date(before.from).toISOString() },
+    period,
+    flow: flowFigures(merged, open, range, now),
     left_out,
-    runs_without_usage: figures.filter((f) => Date.parse(f.merged_at) >= from).reduce((s, f) => s + f.runs_without_usage, 0),
+    runs_without_usage: figures.filter((f) => inRange(f.merged_at)).reduce((s, f) => s + f.runs_without_usage, 0),
   };
 }
 
 /**
- * Efficiency as of `now`: one read of the merge evaluations of the weeks (and the week before them), one item, one
- * runs and one state changes read per merged item, one read of the closed items. Adopted items (a person's PR) are left out.
+ * Efficiency as of `now` over `range`: one read each of the merge evaluations, the closed items, the open items, and
+ * the runs and state changes of the finished items and of every item open in `range`, from the older of the charts'
+ * first week and the period before `range`. Adopted items (a person's PR) are left out. The capacity blocks add the
+ * run attempts of the items open in `range` (one read per item: the store has no window read of attempts), the newest
+ * setting changes and host sleeps, and the claim decisions since that first week; `workers` is the `workers` value
+ * with no override, absent when the caller has no settings (lane-hours available are then not recorded).
  */
-export async function readEfficiency(store: EfficiencyStore, now: Date): Promise<Efficiency> {
+export async function readEfficiency(store: EfficiencyStore, now: Date, range: TimeRange, workers?: WorkersBase): Promise<Efficiency & CapacityBlocks> {
   const ms = now.getTime();
-  const since = weekStart(ms) - EFFICIENCY_WEEKS * WEEK_MS;
+  const since = Math.min(weekStart(Math.min(range.to, ms)) - (EFFICIENCY_WEEKS - 1) * WEEK_MS, previousRange(range).from);
+  const sinceIso = new Date(since).toISOString() as Timestamp;
   // An item merged twice counts once, at its latest merge.
   const latest = new Map<WorkItemId, MergeEvaluation>();
-  for (const e of await store.listMergeEvaluations(new Date(since).toISOString() as Timestamp)) {
+  for (const e of await store.listMergeEvaluations(sinceIso)) {
     const seen = latest.get(e.work_item_id);
     if (!seen || e.merged_at > seen.merged_at) latest.set(e.work_item_id, e);
   }
-  const finished: FinishedItem[] = [];
-  for (const [id, e] of latest) {
-    const item = await store.getWorkItem(id);
-    if (!item || item.stage !== "CLOSED" || item.close_reason !== "completed" || item.origin !== "factory") continue;
-    finished.push({ item, merged_at: e.merged_at, runs: await store.listRuns(id), changes: await store.listStateChanges(id), reverted_or_fixed: e.reverted > 0 || e.fixed_forward > 0 });
-  }
-  const closed = await store.listWorkItemsWhere({
-    stage: "CLOSED",
-    updated_since: new Date(weekStart(ms) - (EFFICIENCY_WEEKS - 1) * WEEK_MS).toISOString() as Timestamp,
-    limit: EFFICIENCY_CLOSED_CAP,
+  // An item closes after its merge, so the closes since `since` hold every finished item.
+  const closed = await store.listWorkItemsWhere({ stage: "CLOSED", updated_since: sinceIso, limit: EFFICIENCY_CLOSED_CAP });
+  const items = new Map(closed.map((i) => [i.id, i]));
+  const done = [...latest.values()].filter((e) => {
+    const item = items.get(e.work_item_id);
+    return item !== undefined && item.close_reason === "completed" && item.origin === "factory";
   });
-  return summarizeEfficiency(finished, closed, ms);
+  // Every factory item open at some time in `range`: still open, or closed within or after it.
+  const notClosed = (await store.listWorkItemsWhere({ exclude_closed: true, exclude_system: true, limit: EFFICIENCY_CLOSED_CAP })).filter((i) => i.stage !== "CLOSED");
+  const openInRange = [...notClosed, ...closed.filter((i) => Date.parse(i.updated_at) >= range.from)]
+    .filter((i) => i.origin === "factory" && Date.parse(i.created_at) < range.to);
+  const ids = [...new Set([...done.map((e) => e.work_item_id), ...openInRange.map((i) => i.id)])];
+  const runs = groupBy(await store.listRunsOfItems(ids));
+  const changes = groupBy(await store.listStateChangesOfItems(ids));
+  const finished: FinishedItem[] = done.map((e) => ({
+    item: items.get(e.work_item_id)!,
+    merged_at: e.merged_at,
+    runs: runs.get(e.work_item_id) ?? [],
+    changes: changes.get(e.work_item_id) ?? [],
+    reverted_or_fixed: e.reverted > 0 || e.fixed_forward > 0,
+  }));
+  const open = openInRange.map((item) => ({ item, runs: runs.get(item.id) ?? [], changes: changes.get(item.id) ?? [] }));
+  const ran = open.filter((o) => o.runs.some((r) => r.started_at !== null)).map((o) => o.item.id);
+  const attempts = (await Promise.all(ran.map((id) => store.listRunAttempts(id)))).flat();
+  const merged = finished
+    .filter((f) => Date.parse(f.merged_at) >= range.from && Date.parse(f.merged_at) < Math.min(range.to, ms))
+    .map((f) => ({ work_item_id: f.item.id, pr_files: f.item.pr_files, asks: ownerAsks(f.changes ?? []).length, tokens: itemFigures(f).tokens }));
+  const blocks = capacityBlocks({
+    items: open,
+    attempts,
+    settings: await store.listSettingChanges(EFFICIENCY_ROWS_CAP),
+    sleeps: await store.listHostSleeps({ limit: EFFICIENCY_ROWS_CAP }),
+    decisions: await store.listClaimDecisionsSince(sinceIso),
+    merged,
+    ...(workers ? { workers } : {}),
+  }, range, ms);
+  return { ...summarizeEfficiency(finished, closed, ms, range, open), ...blocks };
+}
+
+/** Rows by their item, in the order read. */
+function groupBy<T extends { work_item_id: WorkItemId }>(rows: readonly T[]): Map<WorkItemId, T[]> {
+  const out = new Map<WorkItemId, T[]>();
+  for (const r of rows) {
+    const list = out.get(r.work_item_id);
+    if (list) list.push(r);
+    else out.set(r.work_item_id, [r]);
+  }
+  return out;
 }

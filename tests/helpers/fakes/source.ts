@@ -1,10 +1,10 @@
 // Source adapter fakes (RFC 0023 R4): poll and stream sources. Their registries are in ../harness.ts.
-import { WORK_STATUSES, type WorkStatus } from "../../../src/core/status-label.js";
+import { WORK_STATUSES, type WorkStatus } from "../../../src/shared/work-status.js";
 import type { SourceRef, SourceType } from "../../../src/shared/types.js";
-import type { ExternalIdentity } from "../../../src/interfaces/auth-provider.js";
+import type { ExternalIdentity } from "../../../src/shared/auth-provider.js";
 import type {
   PollResult, PollSource, PushedEvent, SourceCloseReason, SourceEvent, StreamSource, SubIssueInput,
-} from "../../../src/interfaces/source-adapter.js";
+} from "../../../src/shared/source-adapter.js";
 
 /**
  * Keeps the SourceAdapter replay contract like GitHubIssueSource does: the cursor holds a comment-id

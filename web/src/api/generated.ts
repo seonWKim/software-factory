@@ -171,10 +171,20 @@ export type ComputerGoalOutput = { "run_id": string; "status": "done" | "stopped
 /** Run the goal of a confirmed `computer run` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed, the goal already ran or another computer run is active. (POST /api/v1/computer/goal, permission owner) */
 export const computerGoal = (token: string, input: ComputerGoalInput, signal?: AbortSignal) => postJson<ComputerGoalOutput & { error?: string }>("/api/v1/computer/goal", token, input, signal);
 
+export type ComputerProgressInput = { "held_id": string };
+export type ComputerProgressOutput = { "status": "waiting" | "running" | "done" | "failed" | "cancelled"; "steps": Array<{ "step": number; "at": string; "words": string; "screenshot": boolean }>; "result": string | null; "end_screenshot": boolean };
+/** What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal. (GET /api/v1/computer/progress, permission owner) */
+export const computerProgress = (input: ComputerProgressInput): Promise<ComputerProgressOutput> => getJson<ComputerProgressOutput>("/api/v1/computer/progress" + query(input));
+
 export type ComputerRunInput = { "actions": Array<{ "kind": "screenshot" | "click" | "type" | "key" | "scroll" | "move" | "list_apps" | "focus_app"; "x"?: number; "y"?: number; "dx"?: number; "dy"?: number; "button"?: "left" | "right"; "text"?: string; "keys"?: string; "app"?: string }>; "confirm"?: boolean };
 export type ComputerRunOutput = { "status": "planned" | "done" | "stopped"; "plan": Array<string>; "observations": Array<{ "step": number; "kind": "screenshot" | "click" | "type" | "key" | "scroll" | "move" | "list_apps" | "focus_app"; "screenshot"?: { "image": string; "width": number; "height": number }; "apps"?: Array<{ "name": string; "front": boolean; "window_title": string }> }>; "reason": string | null };
 /** Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most 50). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out, 409 while another computer run is active. (POST /api/v1/computer/run, permission owner) */
 export const computerRun = (token: string, input: ComputerRunInput, signal?: AbortSignal) => postJson<ComputerRunOutput & { error?: string }>("/api/v1/computer/run", token, input, signal);
+
+export type ComputerScreenshotInput = { "held_id": string; "step"?: number };
+export type ComputerScreenshotOutput = { "image": string; "width": number; "height": number };
+/** One screenshot a desktop goal run saved (held_id of its `computer run` write): the one the model saw at step, or without step the last one the run ended with, as a base64 PNG with its size; every saved screenshot passed the egress scan. 404 when the held write is unknown or that screenshot was not saved, 400 for a held write that is not a goal. (GET /api/v1/computer/screenshot, permission owner) */
+export const computerScreenshot = (input: ComputerScreenshotInput): Promise<ComputerScreenshotOutput> => getJson<ComputerScreenshotOutput>("/api/v1/computer/screenshot" + query(input));
 
 export type ContextsListInput = { [key: string]: never };
 export type ContextsListOutput = { "source": "file" | "settings"; "contexts": Array<{ "name": string; "path": string; "enabled": boolean; "on": boolean }> };
@@ -235,6 +245,11 @@ export type DaySourcesInput = { [key: string]: never };
 export type DaySourcesOutput = { "sources": Array<{ "source": string; "enabled": boolean; "paired_at": string; "last_event_at": string | null }>; "skip_hosts": Array<string>; "allow_hosts": Array<string> };
 /** The paired activity sources (name, whether enabled, when paired, when one last posted), and the skip and allow host lists their events go through. An empty list while plugins.activity_source is left out. (GET /api/v1/activity/sources, permission read) */
 export const daySources = (input: DaySourcesInput): Promise<DaySourcesOutput> => getJson<DaySourcesOutput>("/api/v1/activity/sources" + query(input));
+
+export type EfficiencyReadInput = { "range"?: string; "from"?: string; "to"?: string };
+export type EfficiencyReadOutput = { [key: string]: unknown };
+/** How many items finished per hour, day and week, and per finished item the median and 90th percentile of tokens and of total, agent and waiting time over a period, compared with the period of the same length just before it; with the period's slowest and costliest items, what they took from the owner, and the per-tier merge record. The period is range (a duration such as 24h or 30d) or from and to (ISO times; to defaults to now and is never later than now); at most 365 days, 7d by default; 400 for a bad or too long period. (GET /api/v1/efficiency, permission read) */
+export const efficiencyRead = (input: EfficiencyReadInput): Promise<EfficiencyReadOutput> => getJson<EfficiencyReadOutput>("/api/v1/efficiency" + query(input));
 
 export type EvalsListInput = { [key: string]: never };
 export type EvalsListOutput = { [key: string]: unknown };
@@ -546,9 +561,9 @@ export type SettingsWriteOutput = { "ok": boolean; "lines": Array<string>; "item
 /** Set or reset a settable key (globally or for a project), file an edit of a file-only key, or store the project's label. (POST /api/v1/settings, permission owner) */
 export const settingsWrite = (token: string, input: SettingsWriteInput, signal?: AbortSignal) => postJson<SettingsWriteOutput & { error?: string }>("/api/v1/settings", token, input, signal);
 
-export type SpendReadInput = { "from"?: string; "to"?: string };
+export type SpendReadInput = { "from"?: string; "to"?: string; "limit"?: string; "offset"?: string };
 export type SpendReadOutput = { [key: string]: unknown };
-/** The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets; 400 for a bad day. (GET /api/v1/spend, permission read) */
+/** The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets, and one page of the items by cost: limit items (1 to 200, 20 by default) from offset (0 by default), with items_total and next_offset (null on the last page); 400 for a bad day, limit or offset. (GET /api/v1/spend, permission read) */
 export const spendRead = (input: SpendReadInput): Promise<SpendReadOutput> => getJson<SpendReadOutput>("/api/v1/spend" + query(input));
 
 export type StandingReadInput = { [key: string]: never };

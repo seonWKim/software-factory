@@ -172,7 +172,7 @@ describe("evals page", () => {
     const chart = await screen.findByRole("list", { name: "Pass rate by version" }, SLOW);
     expect(screen.getByRole("region", { name: "Versions" }).contains(chart)).toBe(true);
     expect(chart.closest("[data-chart]")).toBeTruthy();
-    expect([...chart.querySelectorAll("li")].map((li) => li.getAttribute("title"))).toEqual(["Version 2: 60%", "Version 3: 90%"]);
+    expect([...chart.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Version 2: 60%", "Version 3: 90%"]);
   });
 
   it("Versions shows the judge's agreement in a StatTile and a warn Notice below 80%", async () => {

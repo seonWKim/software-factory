@@ -2,17 +2,13 @@
 // (gate, tier), and the pure parts of acting on it: rule IDs, the `/standing` arguments, when a proposal is due and
 // which allowed paths a rule never approves. The controller does the reads, writes and posts.
 
-import { changesNoFile, latestSpec } from "./commands.js";
+import { changesNoFile, latestSpec } from "../shared/commands.js";
 import { type Floor, floorTier } from "../shared/policy.js";
-import type { SettingsLayers } from "./settings.js";
-import { droppedAnswers, droppedValues } from "./spec-comment.js";
+import type { SettingsLayers } from "../shared/settings-values.js";
+import { droppedAnswers, droppedValues } from "../shared/spec-comment.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type {
-  Actor, GateOutcome, SpecKind, StandingGate, StandingRule, StateChange, StateChangeDetail, Tier, Timestamp, UserId, WorkItem,
-} from "../shared/types.js";
-import { SPLIT_APPROVED } from "./split.js";
-
-export const SPEC_GATE: StandingGate = "spec";
+import type { GateOutcome, StandingGate, StandingRule, StateChange, Tier, WorkItem } from "../shared/types.js";
+import { SPLIT_APPROVED } from "../shared/split-rule.js"; import { SPEC_GATE, ruleId } from "../shared/standing-rules.js";
 
 /** The state-change reasons that record a human's spec decision, and the outcome of each. */
 export const SPEC_DECISIONS: Readonly<Record<string, GateOutcome>> = {
@@ -25,12 +21,6 @@ export const SPEC_DECISIONS: Readonly<Record<string, GateOutcome>> = {
 /** The reason whose rows count as a retry: it ends the run of its item's (gate, tier). No row of its own. */
 const RETRY = "retry_requested";
 
-/** A phase of a split, a spec that proposes phases, or a single spec. */
-export function specKind(it: Pick<WorkItem, "parent_id">, proposesPhases: boolean): SpecKind {
-  if (it.parent_id !== null) return "phase";
-  return proposesPhases ? "split" : "single";
-}
-
 /**
  * Whether the decision changed the spec: a revise always does, an approval only when it widened the allowed
  * paths (`+paths`), a reject never. The same rule reads a stored row (backfill), so old and new rows agree.
@@ -38,24 +28,6 @@ export function specKind(it: Pick<WorkItem, "parent_id">, proposesPhases: boolea
 export function specChanged(outcome: GateOutcome, patch: { allowed_paths?: unknown } | null | undefined): boolean {
   if (outcome === "revised") return true;
   return outcome === "approved" && patch?.allowed_paths !== undefined;
-}
-
-/** The detail fields of a spec decision. IDs and codes only: `owner_id` is a user ID, never a display name. */
-export function specDecisionDetail(input: {
-  tier: Tier | null;
-  kind: SpecKind;
-  outcome: GateOutcome;
-  spec_changed: boolean;
-  actor: Actor;
-}): StateChangeDetail {
-  return {
-    gate: SPEC_GATE,
-    tier: input.tier,
-    kind: input.kind,
-    outcome: input.outcome,
-    spec_changed: input.spec_changed,
-    owner_id: input.actor.kind === "user" ? input.actor.id : null,
-  };
 }
 
 /** One decision or retry at a gate, as the run check reads it. */
@@ -99,7 +71,7 @@ export function gateEvents(changes: readonly StateChange[]): GateEvent[] {
 }
 
 /** The run check's answer for one (gate, tier). */
-export interface RunCheck {
+interface RunCheck {
   gate: StandingGate;
   tier: Tier;
   /** Approvals in a row with the spec unchanged, since the last revise, reject, retry or changed approval. */
@@ -131,26 +103,13 @@ export function checkRuns(events: readonly GateEvent[], threshold: number): RunC
 /** The only tier a rule exists for: a rule never approves a spec above tier 1. */
 export const STANDING_TIER: Tier = 1;
 
-/** The state-change reason of a spec a rule approved. Not a human decision, so the run check does not read it. */
-export const STANDING_APPROVED = "standing_approved";
-
-/** The rule ID a person types: `<gate>-t<tier>`, e.g. `spec-t1`. */
-export function ruleId(gate: StandingGate, tier: Tier): string {
-  return `${gate}-t${tier}`;
-}
-
 /** The rule an ID names, or null when it names none a rule can exist for (only `spec-t1`). */
 export function parseRuleId(id: string): { gate: StandingGate; tier: Tier } | null {
   return id.trim().toLowerCase() === ruleId(SPEC_GATE, STANDING_TIER) ? { gate: SPEC_GATE, tier: STANDING_TIER } : null;
 }
 
-/** The actor of an approval by a rule: `standing:<rule-id>`. The owner who turned it on is in the detail. */
-export function standingActor(gate: StandingGate, tier: Tier): Actor {
-  return { kind: "system", id: `standing:${ruleId(gate, tier)}` };
-}
-
 /** What `/standing` asks for: the rules' state, or to accept or decline one rule. */
-export type StandingRequest = { action: "show" } | { action: "accept" | "decline"; gate: StandingGate; tier: Tier };
+type StandingRequest = { action: "show" } | { action: "accept" | "decline"; gate: StandingGate; tier: Tier };
 
 const STANDING_USAGE = "reply `/standing`, `/standing accept <rule>` or `/standing decline <rule>`";
 
@@ -208,26 +167,33 @@ function runStart(events: readonly GateEvent[], gate: StandingGate, tier: Tier):
  */
 export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
   gates: [
-    "src/controller/", "src/shared/policy.ts", "src/core/diff-gate.ts", "src/core/pre-push.ts", "src/core/checks.ts",
-    "src/core/merge-check.ts", "src/core/standing.ts", "src/runtime/hooks/",
-    // The G1 toolchain check and the PassportToolBroker around every broker; G5 and the passport before a delivery.
-    "src/compose.ts", "src/outbound/outbound.ts",
+    "src/controller/", "src/shared/policy.ts", "src/shared/diff-gate.ts", "src/shared/pre-push.ts", "src/core/checks.ts",
+    "src/shared/checks.ts", "src/shared/run-checks.ts",
+    "src/core/merge-check.ts", "src/core/standing.ts", "src/shared/standing-rules.ts", "src/runtime/hooks/",
+    // The G1 toolchain check and the PassportToolBroker around every broker.
+    "src/compose.ts",
+    // All of outbound (owner decision 2026-12-05): every forge write and its G5 scan, the passport before a delivery,
+    // and its setting descriptors.
+    "src/outbound/",
     // The architecture ratchets and their known-violations lists (owner decision 2026-11-09): a folder that holds
     // them (`tests/`) touches the gate list too, so a spec allowing all of `tests/` always needs the owner.
     "tests/architecture/",
   ],
   prompts: ["prompts/"],
   permissions: [
-    "src/core/authorize.ts", "src/impl/auth/", ".claude/",
+    "src/core/authorize.ts", "src/shared/owner-refusal.ts", "src/impl/auth/", ".claude/",
     "src/worker/roles/", "src/shared/role.ts", "src/identity/",
   ],
-  tools: ["src/core/tools/", "src/impl/broker/", "src/impl/github/github-tool-broker.ts", "src/impl/github/broker.plugin.ts"],
+  tools: ["src/worker/tools/", "src/shared/tools/", "src/impl/broker/", "src/impl/github/github-tool-broker.ts", "src/impl/github/broker.plugin.ts"],
   guard_settings: [
     "factory.config.json", "src/core/config.ts", "src/core/settings.ts", "src/config-keys.ts", "src/plugins.ts",
     "src/impl/egress/", "src/impl/secrets/",
+    // Their pure parts, moved to shared/ (RFC 0015 burn-down).
+    "src/shared/config-types.ts", "src/shared/config-errors.ts", "src/shared/cli-user-config.ts", "src/shared/ui-check.ts",
+    "src/shared/project-settings.ts", "src/shared/settings-values.ts", "src/shared/settings-keys.ts", "src/shared/setting-types.ts",
     // Setting descriptors (RFC 0015 M10): tests/architecture/settings-monotonic.test.ts fails on one outside these.
     "src/controller/settings/", "src/guards/settings/", "src/inbound/settings/",
-    "src/outbound/settings/", "src/runtime/settings/", "src/state/settings/", "src/worker/settings/",
+    "src/runtime/settings/", "src/state/settings/", "src/worker/settings/",
   ],
 };
 
@@ -249,7 +215,7 @@ export function protectedCategory(paths: readonly string[], floors: readonly Flo
  * held (dropped request values or owner answers, or no file changed), and its allowed paths touch no protected
  * category. The same conditions the triage outcome checks before it asks the rule (run-results.unit.ts).
  */
-export function ruleWouldApprove(
+function ruleWouldApprove(
   it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason" | "tier" | "allowed_paths">,
   spec: { split: boolean; held: boolean },
   floors: readonly Floor[],
@@ -295,32 +261,3 @@ export async function waitingForRule(
 
 // Changes to a rule (design 05-standing-approvals, 2026-11-22): one record per change, with who made it.
 
-/** Turned on (`add`, creating the row if none), turned off (`pause`), the threshold changed (`edit`), the row deleted (`remove`). */
-export type StandingChangeAction = "add" | "pause" | "edit" | "remove";
-/** The rule row's state, or the threshold, before or after a change. */
-export type StandingChangeValue = { enabled: boolean } | { threshold: number };
-
-/** One change as written: `actor` is the user ID of who made it, never a display name. `before` null: no row; `after` null: removed. */
-export interface NewStandingRuleChange {
-  gate: StandingGate;
-  tier: Tier;
-  action: StandingChangeAction;
-  before: StandingChangeValue | null;
-  after: StandingChangeValue | null;
-  actor: UserId;
-}
-
-export interface StandingRuleChange extends NewStandingRuleChange {
-  seq: number;
-  at: Timestamp;
-}
-
-/** The change-record methods of the store, part of FactoryStore; `putStandingRule` writes its own record too. */
-export interface StandingChangeStore {
-  /** Deletes the rule row of (gate, tier) and records `remove` in one transaction; false, with nothing written, when there is no row. */
-  deleteStandingRule(input: { gate: StandingGate; tier: Tier; actor: UserId }): Promise<boolean>;
-  /** Records one change that is not a rule-row write (the threshold edit). */
-  recordStandingRuleChange(input: NewStandingRuleChange): Promise<StandingRuleChange>;
-  /** Every change, oldest first. */
-  listStandingRuleChanges(): Promise<StandingRuleChange[]>;
-}

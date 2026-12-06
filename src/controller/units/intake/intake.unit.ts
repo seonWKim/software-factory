@@ -1,8 +1,8 @@
 // Takes a requested item in: authorize, create, status, edges, links.
 // Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
-import { PHASE_MARKER } from "../../../core/split.js";
-import { type SourceEvent, taskOfferMarker } from "../../../interfaces/source-adapter.js";
+import { PHASE_MARKER } from "../../../shared/split-rule.js";
+import { type SourceEvent, taskOfferMarker } from "../../../shared/source-adapter.js";
 import { scanClean } from "../commands/scan.js";
 import { SYSTEM } from "../support.js";
 import { attachRequestImages, fetchRequestImages } from "../request-images.js";

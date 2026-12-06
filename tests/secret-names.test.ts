@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeRepoLookup } from "./helpers/fakes/config.js";
@@ -10,7 +9,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { envExampleValueLines } from "../src/impl/egress/pattern-egress-scanner.js";
 import { EnvFileSecretStore } from "../src/impl/secrets/env-file-secret-store.js";
 import { type Secret, type SecretName, type SecretStore, secretName } from "../src/shared/secret-store.js";
-import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
+import type { SourceAdapter } from "../src/shared/source-adapter.js";
 import {
   PLUGIN_KINDS,
   REGISTRY,
@@ -22,6 +21,7 @@ import {
   withPlugin,
 } from "../src/plugins.js";
 import { doctorChecks, ensureSecretFile, neededSecrets, secretChecks, secretsToPrompt } from "../src/setup.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -34,11 +34,11 @@ afterEach(() => {
 
 /** A throwaway repo root with its own config, prompts, state dir and secret file (mode 600). */
 function root(config: Record<string, unknown>, secrets: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-secret-names-"));
+  const dir = tempDir("sf-secret-names-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));
-  const secretsDir = mkdtempSync(join(tmpdir(), "sf-secret-names-cfg-"));
+  const secretsDir = tempDir("sf-secret-names-cfg-");
   writeFileSync(join(secretsDir, ".env"), secrets, { mode: 0o600 });
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(secretsDir, ".env"));
   return dir;
@@ -160,7 +160,7 @@ describe("env-file store: only declared names", () => {
   });
 
   it("with no declared names it loads nothing", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-env-"));
+    const dir = tempDir("sf-env-");
     writeFileSync(join(dir, ".env"), FILE);
     const store = new EnvFileSecretStore(join(dir, ".env"));
     expect(await store.valuesForScan()).toEqual([]);
@@ -259,7 +259,7 @@ describe("doctor and setup follow the declared secrets", () => {
 
   it("setup adds every declared name the secret file lacks, empty, keeping values", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const dir = mkdtempSync(join(tmpdir(), "sf-setup-declared-"));
+    const dir = tempDir("sf-setup-declared-");
     writeFileSync(join(dir, "template"), "GITHUB_TOKEN=\n");
     const file = join(dir, "cfg", ".env");
     await ensureSecretFile(file, join(dir, "template"), [n("GITHUB_TOKEN"), n("SLACK_BOT_TOKEN")]);

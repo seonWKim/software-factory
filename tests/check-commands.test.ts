@@ -1,14 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import { checkCommands, redact } from "../src/core/checks.js";
+import { checkCommands } from "../src/shared/checks.js";
+import { redact } from "../src/shared/checks.js";
 import type { WorkItem } from "../src/shared/types.js";
 import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { config, runComments } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // repo.check_commands (design §4, decided 2026-11-03): one list of checks, run before every push, in the
 // implement, update and resolve runs. Absent: [repo.test_command].
@@ -59,7 +60,7 @@ describe("repo.check_commands follows .github/workflows/test.yml", () => {
 
 describe("repo.check_commands config", () => {
   function root(cfg: Record<string, unknown>): string {
-    const dir = mkdtempSync(join(tmpdir(), "sf-checks-cfg-"));
+    const dir = tempDir("sf-checks-cfg-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...cfg, store: { type: "sqlite" }, state_dir: "state" }));
@@ -99,7 +100,7 @@ describe("repo.check_commands config", () => {
 
 describe("repo.ui_check config (UI check at merge)", () => {
   function root(cfg: Record<string, unknown>): string {
-    const dir = mkdtempSync(join(tmpdir(), "sf-ui-check-cfg-"));
+    const dir = tempDir("sf-ui-check-cfg-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...cfg, store: { type: "sqlite" }, state_dir: "state" }));

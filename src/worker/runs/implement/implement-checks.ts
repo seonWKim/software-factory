@@ -1,7 +1,7 @@
 // The implement run's pre-push checks and gates (design §4): the check rounds and their fix step, the base rerun,
 // the agent's gate hooks, and the scope, size and floor gates. Split out of implement.run.ts so parallel items
 // that change different parts of the run do not share one file.
-import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, diffGates, scopeGate, BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkCommands, checkedLinesText, commandText, doneCheckRound, failingTestFiles, toolchainMissing, withTestFiles, IMPLEMENT_SCHEMA, type NeedsHuman, parseImplement, isCovered, sizeCaps, CHECKS_ENV, CHECKS_ENV_LIMIT, type Run, type WorkItem, type GateHooks, type PackRefusal, type StopSelection, type SandboxHandle } from "./legacy-imports.js";
+import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, diffGates, scopeGate, BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkCommands, checkedLinesText, commandText, doneCheckRound, failingTestFiles, toolchainMissing, withTestFiles, IMPLEMENT_SCHEMA, type NeedsHuman, parseImplement, isCovered, sizeCaps, CHECKS_ENV, CHECKS_ENV_LIMIT, type Run, type WorkItem, type GateHooks, type PackRefusal, type SandboxHandle } from "./legacy-imports.js";
 import { type FixContext, NO_HOOKS, RunFailure, failingTestNames, gitIdentity, renderWorkItem, scopeReply, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { outputLines } from "./conflict-ask.js";
@@ -21,12 +21,12 @@ import { outputLines } from "./conflict-ask.js";
  * gates again on the final diff.
  */
 export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, s: FixContext, sel: PrePushSelection): Promise<{ results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem }> {
-  // Each round selects the test files its own diff reaches; enforce mode runs only those, shadow mode notes misses (design §4).
+  // Each round runs the test command on the test files its own diff reaches, plus the always-run list (design §4).
   // The item's done checks run in the same round, after the check list (doneCheckRound); their failure is a failed check.
   // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.
   const done = doneCheckRound(w.cfg.repo, item.done_checks);
   const round = async () => {
-    const r = done.mark(sel.saw(await w.runCheckList(run, handle, signal, { ...SHRINK_ENV, slot: true, commands: await sel.commands(done.commands, (a) => w.git(handle, a), s.baseSha) })));
+    const r = done.mark(await w.runCheckList(run, handle, signal, { ...SHRINK_ENV, slot: true, commands: await sel.commands(done.commands, (a) => w.git(handle, a), s.baseSha) }));
     // A failed test file check whose file the branch does not have says so, not its exit code (design 04-pre-push-gates).
     return done.testFile(r) ? done.missing(r, (await w.git(handle, ["ls-files", "-z", "--", "tests"])).split("\0").filter(Boolean)) : r;
   };
@@ -59,7 +59,7 @@ export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, hand
 export async function alreadyDoneChecks(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, baseSha: string, sel: PrePushSelection): Promise<DoneCheckResult[] | undefined> {
   const done = doneCheckRound(w.cfg.repo, item.done_checks);
   await cleanTree(w, handle);
-  let r = done.mark(sel.saw(await w.runCheckList(run, handle, signal, { slot: true, commands: await sel.commands(done.commands, (a) => w.git(handle, a), baseSha) })));
+  let r = done.mark(await w.runCheckList(run, handle, signal, { slot: true, commands: await sel.commands(done.commands, (a) => w.git(handle, a), baseSha) }));
   if (done.testFile(r)) r = done.missing(r, (await w.git(handle, ["ls-files", "-z", "--", "tests"])).split("\0").filter(Boolean));
   if (!r.failed) return done.results(r);
   const missing = toolchainMissing(r.failed.tail);
@@ -147,7 +147,7 @@ export async function fixStep(
     output_schema: IMPLEMENT_SCHEMA,
     writable_paths: [s.gitDir],
     env_allowlist: gitIdentity(w.cfg.agent_git_identity),
-    gate_hooks: await gateHooks(w, run, item, s.start, s.baseSha, (await PrePushSelection.open(w.d.store, w.cfg.repo, item.project, () => {})).mode),
+    gate_hooks: await gateHooks(w, run, item, s.start, s.baseSha),
   }, "check" in failed ? `pack-${failed.check}` : "fix");
   const out = parseImplement(result.output);
   if (!out.ok) throw new RunFailure("invalid_output", out.error, false, { output_tail: tail(result.transcript) });
@@ -366,7 +366,7 @@ export const itemCaps = async (w: Worker, item: WorkItem) => sizeCaps(await w.d.
  * The gate hooks for an implement agent step (design §4, issue #302): the values the worker's gates use, the check list
  * with the check env (no test database), the Stop hook's cap with what earlier steps used, and the test selection.
  */
-export async function gateHooks(w: Worker, run: Run, item: WorkItem, start: string, baseSha: string, mode: StopSelection["mode"]): Promise<GateHooks> {
+export async function gateHooks(w: Worker, run: Run, item: WorkItem, start: string, baseSha: string): Promise<GateHooks> {
   return {
     allowed_paths: [...item.allowed_paths], start_sha: start, base_sha: baseSha,
     limits: await itemCaps(w, item),
@@ -374,7 +374,7 @@ export async function gateHooks(w: Worker, run: Run, item: WorkItem, start: stri
     check_env: { ...w.d.toolEnv, ...w.slotEnv() },
     stop_checks: w.cfg.agent_stop_checks ?? AGENT_STOP_CHECKS_DEFAULT,
     stop_blocks_used: w.scratch.get(run)?.stop_blocks ?? 0,
-    ...(w.cfg.repo.test_selection ? { selection: { mode, test_command: [...w.cfg.repo.test_command], test_selection: w.cfg.repo.test_selection } } : {}),
+    ...(w.cfg.repo.test_selection ? { selection: { test_command: [...w.cfg.repo.test_command], test_selection: w.cfg.repo.test_selection } } : {}),
   };
 }
 
@@ -417,7 +417,7 @@ export async function prePushGates(
 ): Promise<{ floor: FloorHit[] | null; paths: string[] }> {
   await scopeGateStep(w, run, item, handle, baseSha, conflicts);
   // The item's project's gate settings (design 2026-11-01), read only through settingValues, with its size caps. The
-  // gates themselves are src/core/pre-push.ts, shared with `session finish` (design §5, 2026-11-01).
+  // gates themselves are src/shared/pre-push.ts, shared with `session finish` (design §5, 2026-11-01).
   const s = settingValues(item.project, w.cfg.settings, w.d.learned);
   let gates;
   try {

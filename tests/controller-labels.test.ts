@@ -7,6 +7,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource, labelTarget } from "./helpers/fakes/source.js";
 import { alice, config, issueRef, recordingLog, silent, triageSpec, waitFor, cleanScanner } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 async function setup(log: Logger = silent) {
@@ -29,7 +30,7 @@ async function intake(f: F, n = 7): Promise<WorkItem> {
 
 /** Finishes the oldest queued run of `kind` with `data`, then lets the controller apply it. */
 async function finish(f: F, kind: "triage" | "implement" | "review", data: Record<string, unknown>): Promise<void> {
-  const run = await f.store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 });
+  const run = await claimNext(f.store, f.clock, w1, [kind]);
   expect(run?.kind).toBe(kind);
   await f.store.completeRun(run!.id, run!.lease!.token, { status: "succeeded", summary: "s", data });
   await f.controller.tickRuns();
@@ -146,7 +147,8 @@ describe("controller: start-up status catch-up", () => {
     };
 
     const ac = new AbortController();
-    const running = f.controller.run(ac.signal);
+    // Outbound is its own role: compose runs it beside the controller on the same signal.
+    const running = Promise.all([f.controller.run(ac.signal), f.controller.outbound.run(ac.signal)]);
     await waitFor(() => calls >= 2 && f.forge.statusCalls.length >= 1, "catch-up");
     ac.abort();
     await running;

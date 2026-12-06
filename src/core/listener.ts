@@ -1,12 +1,12 @@
-import type { FactoryConfig } from "./config.js";
+import type { FactoryConfig } from "../shared/config-types.js";
 import { StoreLease, listenerLeaseOps } from "./lease.js";
 import { errorText, type LogFields, type Logger } from "./log.js";
 import { retryDelayMs } from "../shared/policy.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { PushedEvent, StreamSource } from "../interfaces/source-adapter.js";
+import type { PushedEvent, StreamSource } from "../shared/source-adapter.js";
 
-export interface ListenerDeps {
+interface ListenerDeps {
   store: FactoryStore;
   source: StreamSource;
   clock: Clock;
@@ -19,7 +19,7 @@ export interface ListenerDeps {
   reconnect?: { base_ms: number; max_ms: number };
 }
 
-export const RECONNECT_DEFAULTS = { base_ms: 1_000, max_ms: 60_000 } as const;
+const RECONNECT_DEFAULTS = { base_ms: 1_000, max_ms: 60_000 } as const;
 
 type State = "waiting" | "leased" | "connected" | "disconnected" | "lease_lost" | "store_failed" | "stopped";
 

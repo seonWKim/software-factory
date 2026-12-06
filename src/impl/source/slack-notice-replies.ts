@@ -7,9 +7,9 @@
 // ID carries the notice's channel and ts (`noticeReplyId`), so the controller's answer, keyed on the stored command,
 // is posted there too (`noticeThreadOf`).
 
-import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
-import { THREAD_BARE_COMMANDS, chatForm, commandState, commandsFor, parseLink, withSlash } from "../../core/commands.js";
-import { LOCAL_SOURCE } from "../../core/local-merge.js";
+import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
+import { THREAD_BARE_COMMANDS, chatForm, commandState, commandsFor, parseLink, withSlash } from "../../shared/commands.js";
+import { LOCAL_SOURCE } from "../../shared/local-commands.js";
 import type { SourceRef, WorkItem, WorkItemId } from "../../shared/types.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import { type ChatAnswer, type ChatStore, UNLINKED } from "./slack-commands.js";
@@ -80,7 +80,7 @@ export interface NoticeDeps {
   notify_channel?: string | undefined;
   store: ChatStore & Pick<FactoryStore, "getNoticeMessage" | "recordNoticeQuestion" | "getNoticeQuestion">;
 }
-export interface NoticeHooks {
+interface NoticeHooks {
   /** Runs a chat command as the linked user on `item`, answering in `source` (SlackSource.chat). */
   chat(cmd: ChatCommand, source: SourceRef, user: string, id: string, item: WorkItem | null): Promise<null>;
   /** Posts `answer` in `source`, once per `id`. */

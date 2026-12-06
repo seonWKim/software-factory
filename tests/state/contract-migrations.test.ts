@@ -1,10 +1,10 @@
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyMigrations, discoverMigrations, dropTables, pendingMigrations, tableExists, type Migration, type MigrationDb } from "../../src/state/index.js";
 import { LEGACY_TABLES } from "../../src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.js";
 import { issue, newStore, system } from "../helpers/store.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // RFC 0015 §12 D2: a contract migration drops `legacy_*` only when the owner runs `migrate --contract`, and only
 // CONTRACT_MIN_DAYS after the breaking migrations it follows; until then the down path (D9) stays open. Opening a
@@ -41,7 +41,7 @@ async function legacyDecision(d: MigrationDb, runId: string, workItem: string, d
 
 async function contract(d: MigrationDb, extra: { dryRun?: boolean; backupDir?: string | null } = {}) {
   const lines: string[] = [];
-  const backupDir = extra.backupDir === undefined ? mkdtempSync(join(tmpdir(), "sf-contract-")) : extra.backupDir;
+  const backupDir = extra.backupDir === undefined ? tempDir("sf-contract-") : extra.backupDir;
   const done = await applyMigrations(d, { backupDir, now: later, contract: true, print: (l) => lines.push(l), ...(extra.dryRun ? { dryRun: true } : {}) });
   return { done, lines, backupDir };
 }
@@ -94,6 +94,7 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "controller_automation_pending_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_goal_screenshots")).toBe(true);
+    expect(await tableExists(d, "controller_computer_goal_steps")).toBe(true);
   });
 
   it("--waive-wait runs a contract 10 days after the migrations it follows and prints each waived wait; without it the same run refuses", async () => {
@@ -105,7 +106,7 @@ describe("contract migrations", () => {
     expect((await legacyLeft(d)).length).toBeGreaterThan(0);
 
     const lines: string[] = [];
-    const backupDir = mkdtempSync(join(tmpdir(), "sf-contract-"));
+    const backupDir = tempDir("sf-contract-");
     const done = await applyMigrations(d, { backupDir, now: tenDays, contract: true, waiveWait: true, print: (l) => lines.push(l) });
     expect(done).toEqual(expect.arrayContaining([LEGACY_DROP, BASE_PUSHES_DROP]));
     expect(lines).toContain(`waived the 14-day wait for 20261108T1300-state-prefix-tables (applied 10 days ago)`);

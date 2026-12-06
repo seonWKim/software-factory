@@ -3,15 +3,15 @@
 // shell. `repo.install_commands` lists several installs, run in order before the checks. A bad entry fails startup
 // naming its key.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import { gateEntryConfig } from "../src/core/checks.js";
+import { gateEntryConfig } from "../src/shared/checks.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown> & {
@@ -19,7 +19,7 @@ const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "ut
 };
 
 function root(repo: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-gate-folders-"));
+  const dir = tempDir("sf-gate-folders-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, repo: { ...REAL.repo, ...repo }, store: { type: "sqlite" }, state_dir: "state" }));

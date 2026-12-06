@@ -67,7 +67,7 @@ export async function windowRuns(
   return { status: 200, value: { as_of: c.now.toISOString(), ...(ms === null ? {} : { window }), runs } };
 }
 
-export interface GraphCtx {
+interface GraphCtx {
   store: Pick<FactoryStore, "listWorkItemsWhere" | "listDependencyEdges">;
   /** The value through the Withholder; null stays null. */
   text(value: string | null): Promise<string | null>;

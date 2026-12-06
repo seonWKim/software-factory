@@ -6,7 +6,7 @@ import { canonicalRestrictions } from "./restrictions.js";
 import type { Link } from "./token.js";
 import type { Action, Origin, PassportKind, Provider, ResourceRef, Restrictions } from "./types.js";
 
-export interface PassportRow {
+interface PassportRow {
   readonly id: string;
   readonly parent_id: string | null;
   readonly principal: string;
@@ -20,7 +20,7 @@ export interface PassportRow {
   readonly token_hash: string;
 }
 
-export interface AuditEntry {
+interface AuditEntry {
   readonly passport_id: string;
   readonly principal: string;
   readonly action: Action;

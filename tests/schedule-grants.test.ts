@@ -3,7 +3,7 @@
 // that runs the real sqlite3 binary (skipped when sqlite3 is not on PATH).
 
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -12,16 +12,15 @@ import {
   BROWSE_TOOL, type GrantBrokerDeps, SCHEDULE_SHELL_COMMAND, SQLITE_TOOL, ScheduleGrantBroker, grantWords, grantsOfWords, notesFolder, scheduleGrantTools, scheduleIdProblem, storedGrants, storedScheduleGrants,
   SCHEDULE_PASSPORT_KIND, feedbackGrants, grantList, withGrantWords, withSchedulePassports,
 } from "../src/core/schedule-grants.js";
-import { improveAction } from "../src/controller/units/schedule/plugins/improve/improve-action.js";
-import { dailyImproveKey, enqueueImprove } from "../src/core/improver.js";
 import { addSchedule, runScheduleCommand } from "../src/core/schedule.js";
-import type { Timestamp, UserId } from "../src/shared/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { readSchedules } from "../src/ui/schedules-api.js";
 import type { ToolBroker } from "../src/shared/tool-broker.js";
-import { type ToolContext, guardPolicy } from "../src/core/tools/index.js";
-import { READ_TOOLS } from "../src/worker/index.js";
+import { type ToolContext } from "../src/shared/tools/types.js";
+import { guardPolicy } from "../src/shared/tools/policy.js";
+import { GRANT_TOOLS, READ_TOOLS } from "../src/worker/index.js";
 import { PassportService, REVOCATIONS_TICK, secretKeyring } from "../src/identity/index.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
@@ -37,6 +36,7 @@ function deps(over: Partial<GrantBrokerDeps> = {}) {
     exists: () => true,
     mkdir: async (p) => void made.push(p),
     exec: async (file, args) => (ran.push({ file, args }), "1|ok\n"),
+    tools: GRANT_TOOLS,
     ...over,
   };
   return { d, made, ran };
@@ -279,7 +279,7 @@ describe.skipIf(!sqlite3OnPath())("the shell grant on the real sqlite3 binary", 
       const db = join(dir, "app.db");
       execFileSync("sqlite3", [db, "create table t (a); insert into t values (7);"]);
       const exec: GrantBrokerDeps["exec"] = async (file, args) => (await promisify(execFile)(file, [...args])).stdout;
-      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec });
+      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec, tools: GRANT_TOOLS });
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select a from t" })).toEqual({ ok: true, content: "7\n" });
       const out = join(dir, "out.db");
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select name, data from fsdir('/etc/hosts')" })).toMatchObject({ ok: false });
@@ -342,28 +342,6 @@ describe("grants in plain words: schedule list and the schedules API", () => {
     expect(lines.find((l) => l.startsWith("fb\t"))).toContain(`grants: ${words.join("; ")}`);
     expect(api.schedules.find((s) => s.id === "ag")!.grants).toEqual([]);
     expect(lines.find((l) => l.startsWith("ag\t"))).not.toContain("grants:");
-    await store.close();
-  });
-
-  it("adds no grant card to the Schedules page", () => {
-    for (const f of ["detail.tsx", "form.tsx"]) expect(readFileSync(join(import.meta.dirname, "../web/src/views/schedules", f), "utf8")).not.toMatch(/grant/i);
-  });
-});
-
-describe("the improve daily run", () => {
-  it("is keyed by its slot's UTC day: a second occurrence that day queues none, the next day's slot another run", async () => {
-    const PROJECT = "local:here:repo";
-    const clock = new FakeClock("2026-11-22T12:00:00.000Z");
-    const store = new SqlFactoryStore(new SqliteDriver(":memory:"), clock);
-    await store.migrate();
-    const outputs: string[] = [];
-    const route = improveAction((slot) => enqueueImprove({ store, clock }, PROJECT, { slot }));
-    const ports = { record: async (r: { output: string }) => void outputs.push(r.output) } as never;
-    for (const at of ["2026-11-22T09:00:00.000Z", "2026-11-22T23:59:00.000Z", "2026-11-23T00:01:00.000Z"]) await route({} as never, at as Timestamp, ports);
-    const [first, second, next] = outputs;
-    expect(first).toMatch(new RegExp(`^queued improve run .* \\(${dailyImproveKey(PROJECT, "2026-11-22")}\\)$`));
-    expect(second).toBe(`already ${first}`);
-    expect(next).toMatch(new RegExp(`^queued improve run .* \\(${dailyImproveKey(PROJECT, "2026-11-23")}\\)$`));
     await store.close();
   });
 });

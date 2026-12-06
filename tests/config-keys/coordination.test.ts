@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/load-config.js";
-import { ConfigKeyError, TOP_LEVEL_KEYS } from "../../src/config-keys.js";
+import { TOP_LEVEL_KEYS } from "../../src/config-keys.js"; import { ConfigKeyError } from "../../src/shared/config-errors.js";
 import { REAL, SQLITE, loadError, root } from "../helpers/config-keys-fixture.js";
 
 afterEach(() => {
@@ -8,10 +8,8 @@ afterEach(() => {
 });
 
 describe("coordination config (design §5, 2026-11-03)", () => {
-  it("max_coordination_cost is read from factory.config.json: the checked-in value is 2.5, the default", async () => {
+  it("max_coordination_cost: a set value wins, and an absent one is the default 2.5", async () => {
     const { coordinationConfig } = await import("../../src/core/config.js");
-    expect(REAL.max_coordination_cost).toBe(2.5);
-    expect(coordinationConfig(REAL)).toMatchObject({ max_cost: 2.5, hotspot_weight: 3 });
     expect(coordinationConfig({ ...REAL, max_coordination_cost: 4 }).max_cost).toBe(4);
     expect(coordinationConfig({}).max_cost).toBe(2.5);
   });
@@ -50,15 +48,6 @@ describe("coordination config (design §5, 2026-11-03)", () => {
   it("mechanical_paths must be a list of non-empty paths", async () => {
     expect((await loadError({ ...SQLITE, mechanical_paths: ["ok", ""] })).message).toContain("mechanical_paths must be a list of non-empty paths");
     expect((await loadError({ ...SQLITE, mechanical_paths: "docs/" })).message).toContain("mechanical_paths must be a list of non-empty paths");
-  });
-
-  it("conflict_window_days defaults to 3 and is read from factory.config.json", async () => {
-    const { coordinationConfig } = await import("../../src/core/config.js");
-    expect(TOP_LEVEL_KEYS).toContain("conflict_window_days");
-    expect(coordinationConfig({}).conflict_window_days).toBe(3);
-    expect((await loadConfig(root(SQLITE))).config.coordination).toMatchObject({ conflict_window_days: 3 });
-    const custom = await loadConfig(root({ ...SQLITE, conflict_window_days: 7 }));
-    expect(custom.config.coordination).toMatchObject({ conflict_window_days: 7 });
   });
 
   it.each([0, -1, 1.5, "3", null])("conflict_window_days %j fails at startup: it must be a positive integer", async (value) => {

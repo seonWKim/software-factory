@@ -4,10 +4,10 @@
 // The alert reaches Needs you through the alert record, and never stops, pauses or holds a run, in auto mode too.
 
 import { describe, expect, it } from "vitest";
-import { type FactoryConfig } from "../src/core/config.js";
+import { type FactoryConfig } from "../src/shared/config-types.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";
 import { LiveSettings, baseFromConfig, parseSettable, resolveSettings } from "../src/core/settings.js";
-import type { RunOutcome, WorkerId } from "../src/shared/types.js";
+import type { RunOutcome } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -16,6 +16,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, respond } from "../src/ui/server.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const HOUR = 3_600_000;
@@ -27,11 +28,11 @@ const cost = (usd: number | null): RunOutcome => ({
 });
 
 let n = 0;
-async function spend(store: FactoryStore, usd: number | null): Promise<void> {
+async function spend(store: FactoryStore, clock: FakeClock, usd: number | null): Promise<void> {
   const k = ++n;
   const { item } = await store.createWorkItem(issue(k), system);
-  await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: `b${k}` });
-  const r = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const { run } = await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: `b${k}` });
+  const r = (await claimRequested(store, clock, run, "w"))!;
   await store.completeRun(r.id, r.lease!.token, cost(usd));
 }
 
@@ -59,7 +60,7 @@ describe("spend budget settings", () => {
 describe("spend budget alerts", () => {
   it("no budget: no alert, however much is spent", async () => {
     const { store, clock } = await newStore();
-    await spend(store, 1000);
+    await spend(store, clock,1000);
     await controller(store, clock).tickAlarms();
     expect(await spendAlerts(store)).toEqual([]);
   });
@@ -68,14 +69,14 @@ describe("spend budget alerts", () => {
     const { store, clock } = await newStore(new FakeClock("2026-01-01T08:00:00.000Z"));
     await set(store, DAILY, "12.50");
     const c = controller(store, clock);
-    await spend(store, 9.99);
+    await spend(store, clock,9.99);
     await c.tickAlarms();
     expect(await spendAlerts(store)).toEqual([]);
-    await spend(store, 0.01); // $10.00: 80%
+    await spend(store, clock,0.01); // $10.00: 80%
     await c.tickAlarms();
     await c.tickAlarms();
     expect(await spendAlerts(store)).toEqual(["spend:daily:2026-01-01:80"]);
-    await spend(store, 2.5); // $12.50: 100%
+    await spend(store, clock,2.5); // $12.50: 100%
     await c.tickAlarms();
     await controller(store, clock).tickAlarms(); // a new controller on the same store
     await c.tickAlarms();
@@ -87,7 +88,7 @@ describe("spend budget alerts", () => {
     clock.advance(DAY);
     await controller(store, clock).tickAlarms();
     expect(await spendAlerts(store)).toHaveLength(2);
-    await spend(store, 11);
+    await spend(store, clock,11);
     await c.tickAlarms();
     expect(await spendAlerts(store)).toContain("spend:daily:2026-01-02:80");
     expect(await spendAlerts(store)).not.toContain("spend:daily:2026-01-02:100");
@@ -98,16 +99,16 @@ describe("spend budget alerts", () => {
     const { store, clock } = await newStore(new FakeClock("2026-01-01T08:00:00.000Z"));
     await set(store, WEEKLY, "20");
     const c = controller(store, clock);
-    await spend(store, 10);
+    await spend(store, clock,10);
     clock.advance(3 * DAY); // Sunday 2026-01-04, same week
-    await spend(store, 6); // $16: 80%
+    await spend(store, clock,6); // $16: 80%
     await c.tickAlarms();
     expect(await spendAlerts(store)).toEqual(["spend:weekly:2025-12-29:80"]);
     clock.advance(DAY); // Monday 2026-01-05: a new week, and last week's spend no longer counts
-    await spend(store, 4);
+    await spend(store, clock,4);
     await c.tickAlarms();
     expect(await spendAlerts(store)).toEqual(["spend:weekly:2025-12-29:80"]);
-    await spend(store, 12); // $16 this week
+    await spend(store, clock,12); // $16 this week
     await controller(store, clock).tickAlarms();
     await c.tickAlarms();
     expect(await spendAlerts(store)).toEqual(["spend:weekly:2025-12-29:80", "spend:weekly:2026-01-05:80"]);
@@ -116,10 +117,10 @@ describe("spend budget alerts", () => {
   it("runs with no stored cost add nothing toward a budget, and the alert names them", async () => {
     const { store, clock } = await newStore(new FakeClock("2026-01-01T08:00:00.000Z"));
     await set(store, DAILY, "1");
-    for (let i = 0; i < 5; i++) await spend(store, null);
+    for (let i = 0; i < 5; i++) await spend(store, clock,null);
     await controller(store, clock).tickAlarms();
     expect(await spendAlerts(store)).toEqual([]);
-    await spend(store, 0.8);
+    await spend(store, clock,0.8);
     await controller(store, clock).tickAlarms();
     const [a] = (await store.listAlerts({ limit: 10 })).filter((x) => x.pattern === "spend_budget");
     expect(a!.detail).toContain("5 runs with no stored cost not counted");
@@ -129,7 +130,7 @@ describe("spend budget alerts", () => {
     const { store, clock } = await newStore(new FakeClock("2026-01-01T08:00:00.000Z"));
     await set(store, "mode", '"auto"');
     await set(store, DAILY, "1");
-    await spend(store, 5);
+    await spend(store, clock,5);
     const { item } = await store.createWorkItem(issue(9_999), system);
     await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: "next" });
     const c = controller(store, clock);
@@ -140,7 +141,7 @@ describe("spend budget alerts", () => {
     expect((await store.listAlerts({ limit: 10 })).filter((a) => a.pattern === "auto_stopped")).toEqual([]);
     expect(await store.getClaimPause()).toBeNull();
     expect((await store.getWorkItem(item.id))!.blocked_on).toBe("none");
-    expect(await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 })).toMatchObject({ work_item_id: item.id });
+    expect(await claimNext(store, clock, "w", ["implement"])).toMatchObject({ work_item_id: item.id });
 
     const d: UiDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 60_000, health: new HealthMonitor(async () => [], clock) };
     const o = JSON.parse((await respond(d, { method: "GET", url: "/api/v1/overview", host: "127.0.0.1:4310" })).body) as { system_actions: { code: string; text: string; command: string }[] };

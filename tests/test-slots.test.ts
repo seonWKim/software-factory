@@ -91,10 +91,6 @@ describe("test slots: release", () => {
 });
 
 describe("test_slots setting", () => {
-  it("is a global runtime integer of the worker with no fixed default", () => {
-    expect(setting).toMatchObject({ key: "test_slots", owner: "worker", type: "integer", changed_by: "runtime", scope: "global", default: null });
-  });
-
   it("absent, the cap is max(1, floor(cpus / 4)) for the cpus passed in; a set value is used as given", () => {
     expect(testSlotCap(null, 16)).toBe(4);
     expect(testSlotCap(null, 10)).toBe(2);

@@ -27,7 +27,7 @@ import { sha256Hex } from "./shared/hash.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { codeVersion } from "./config-values.js";
-import { type ToolGrants, capabilitiesConfig, skillImproveConfig, toolGrantsConfig } from "./core/config.js";
+import { capabilitiesConfig, skillImproveConfig, toolGrantsConfig } from "./core/config.js"; import { type ToolGrants } from "./shared/config-types.js";
 import { type SkillImproveWiring, baselineVersion } from "./core/skill-improve.js";
 import { type SkillGateWiring, runSkillVersionGates } from "./core/skill-eval-gate.js";
 import type { UserId } from "./shared/types.js";
@@ -36,7 +36,7 @@ import { Plugins } from "./plugin-set.js";
 import { createPlugin } from "./plugins.js";
 import { judgeClass, skillJudge, skillPairwiseJudge, skillRubricJudge } from "./core/scorer.js";
 import { MODEL_CLASSES, type ModelClass } from "./shared/model-choice.js";
-import type { AgentRunner, PackMcpServer } from "./interfaces/agent-runner.js";
+import type { AgentRunner, PackMcpServer } from "./shared/agent-runner.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { LLMProvider } from "./shared/llm-provider.js";
@@ -49,7 +49,7 @@ import { PassportToolBroker } from "./impl/broker/passport-broker.js";
 import { packToolBrokers } from "./impl/broker/pack-tools.js";
 import { RunPassports } from "./worker/passports/run-passports.js";
 import { storeProjectResolver } from "./ui/settings-api.js";
-import type { SkillEvalRun, SkillEvalRunFigures, SkillEvalSplit, SkillEvalStore } from "./interfaces/skill-eval-store.js";
+import type { SkillEvalRun, SkillEvalRunFigures, SkillEvalSplit, SkillEvalStore } from "./shared/stores/skill-evals.js";
 import { frontMatterTools, skillFolderPath, skillVersion } from "./runtime/capabilities/capabilities.js";
 import { skillVersionsOf } from "./ui/plugins-api.js";
 import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";
@@ -59,14 +59,14 @@ import { type Authored, type CaseVerdict, type SkillEvalAuthoring, type SkillEva
 /** The most replays per case one run makes (`eval run --replays N`, design 06-measurement, repeats). */
 export const MAX_REPLAYS = 10;
 /** The class a skill-eval replay runs on when no --model is given; its judge runs on judgeClass of it. */
-export const SKILL_EVAL_CLASS: ModelClass = "standard";
+const SKILL_EVAL_CLASS: ModelClass = "standard";
 /** The role a replay runs as: no file or shell tools, no session, no writable path (skillEvalReplay). */
 const REPLAY_ROLE = "implement";
 /** The run kind a replay's passport is minted for: a kind the worker calls no tool for, so it names only the granted tools. */
 const REPLAY_PASSPORT_KIND = "skill_eval";
 
 /** One `eval run`: the skill's ref (its suite's `skill_ref`, a skill folder), who starts it, and its stop signal. */
-export interface SkillEvalRequest {
+interface SkillEvalRequest {
   skill: string;
   /** A user or agent ID, never a display name. */
   created_by: string;
@@ -84,10 +84,10 @@ export interface SkillEvalRequest {
 }
 
 /** The stored run with its figures, or why nothing was run (and no run written). */
-export type SkillEvalResult = { run: SkillEvalRun } | { refused: string };
+type SkillEvalResult = { run: SkillEvalRun } | { refused: string };
 
 /** What serves a replay's granted tools: the guarded broker the runner calls them through, and the run passports. */
-export interface ReplayTools {
+interface ReplayTools {
   /** The configured broker behind G2 (brokerGuard); its read-only tools are the ones a replay may be granted. */
   broker: ToolBroker;
   /** Each replay run mints its own passport here and drops it after the run. */
@@ -97,7 +97,7 @@ export interface ReplayTools {
 }
 
 /** The plugins a run calls, built only once the skill's suite and files are found. */
-export interface SkillEvalPlugins {
+interface SkillEvalPlugins {
   sandbox: Sandbox;
   /** The runner; when `tools` is set it was built with that guarded broker and the scanner, as work-item runs' is. */
   runner: AgentRunner;
@@ -192,7 +192,7 @@ export function runFigures(model_class: ModelClass, verdicts: readonly { verdict
 const isModelClass = (v: string): v is ModelClass => (MODEL_CLASSES as readonly string[]).includes(v);
 
 /** The replays' class from the request's options, or why the run is refused (nothing read or written yet). */
-export function runClass(r: Pick<SkillEvalRequest, "model_class" | "judge_model_class" | "replays">): { model_class: ModelClass } | { refused: string } {
+function runClass(r: Pick<SkillEvalRequest, "model_class" | "judge_model_class" | "replays">): { model_class: ModelClass } | { refused: string } {
   const model_class = r.model_class ?? SKILL_EVAL_CLASS;
   if (!isModelClass(model_class)) return { refused: `--model ${model_class}: no such model class; use one of ${MODEL_CLASSES.join(", ")}: nothing run` };
   const judge = judgeClass(model_class);
@@ -206,7 +206,7 @@ export function runClass(r: Pick<SkillEvalRequest, "model_class" | "judge_model_
 }
 
 /** The rule names `scanner` matched in `text`; none when it is clean. */
-export async function scanRules(scanner: EgressScanner, text: string): Promise<string[]> {
+async function scanRules(scanner: EgressScanner, text: string): Promise<string[]> {
   const r = await scanner.scan("log", text);
   return r.clean ? [] : r.findings.map((f) => f.rule);
 }
@@ -383,7 +383,7 @@ export function gateWiring(d: SkillEvalWiring, refPath: (ref_id: string) => Prom
 }
 
 /** What `gatedImport` hands the import's store step: the configured store (migrated), its Clock and egress scanner. */
-export interface GatedImportPlugins {
+interface GatedImportPlugins {
   store: FactoryStore;
   clock: { now(): Date };
   scanner: EgressScanner;
@@ -416,7 +416,7 @@ export async function gatedImport<T>(
 }
 
 /** One `eval case try <case>`: the case id, the class the replay runs on, and the stop signal. */
-export interface SkillEvalTryRequest {
+interface SkillEvalTryRequest {
   case_id: string;
   /** One of cheap, standard, strong; any other value is refused. */
   model_class: string;
@@ -464,7 +464,7 @@ async function approvedMcpServers(db: NonNullable<ReturnType<typeof storeSqlOrNu
 }
 
 /** G2 (RFC 0015 §8, M9; pack tool approvals #592): this process's run passports, and the guard every served broker sits behind. */
-export interface BrokerGuard {
+interface BrokerGuard {
   passports: RunPassports;
   /** `b` behind the pack tool approvals and the run passport check (PassportToolBroker). */
   guard(b: ToolBroker): ToolBroker;

@@ -3,7 +3,7 @@
 
 import type { SourceType, Timestamp } from "../../../shared/types.js";
 import type { AppendInboxResult, InboxRow, NewInboxEvent } from "../../../interfaces/factory-store.js";
-import type { SourceEvent } from "../../../interfaces/source-adapter.js";
+import type { SourceEvent } from "../../../shared/source-adapter.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { type StoreTime, insertOnce } from "./store-steps.js";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { canAutoMerge } from "../src/shared/policy.js";
 import { inShortParagraphs, lastPrNotes, prBody, splitSummary } from "../src/shared/pr-body.js";
 import type { Run } from "../src/shared/types.js";

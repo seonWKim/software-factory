@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import { PHASE_HOLD, PHASES_OPEN, SPLIT_FILING, phaseMarker } from "../src/core/split.js";
+import { SPLIT_FILING, phaseMarker } from "../src/shared/split-rule.js"; import { PHASE_HOLD, PHASES_OPEN } from "../src/shared/split-rule.js";
 import type { CloseReason, RunOutcome, SourceRef, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SubIssueInput } from "../src/interfaces/source-adapter.js";
+import type { SubIssueInput } from "../src/shared/source-adapter.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSlackPollSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
@@ -52,7 +53,7 @@ async function setup() {
   };
   const triaged = async () => {
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     const outcome: RunOutcome = { status: "succeeded", summary: "s", data: { spec: bigSpec } };
     await store.completeRun(run!.id, run!.lease!.token, outcome);
     await controller.tickRuns();
@@ -191,7 +192,7 @@ describe("a split of an item filed with --depends-on (design 05-dependencies, 20
     // Phase 1 is triaged and approved: its implement run is queued.
     const one = phases[0]!;
     f.clock.advance(DAY);
-    const triage = await f.store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const triage = await claimNext(f.store, f.clock, w1, ["triage"]);
     expect(triage?.work_item_id).toBe(one.id);
     await f.store.completeRun(triage!.id, triage!.lease!.token, { status: "succeeded", summary: "s", data: { spec: triageSpec } });
     await f.controller.tickRuns();
@@ -202,7 +203,7 @@ describe("a split of an item filed with --depends-on (design 05-dependencies, 20
     await f.controller.tickCoordination();
     expect(await f.get(one.id)).toMatchObject({ stage: "RUNNING", blocked_on: "dependency", blocked_reason: `waiting for ${dep.id} to merge` });
     expect(await f.store.listDependencyEdges({ work_item_id: one.id })).toEqual([expect.objectContaining({ depends_on: source.id, state: "open" })]);
-    const implement = () => f.store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 });
+    const implement = () => claimNext(f.store, f.clock, w1, ["implement"]);
     expect(await implement()).toBeNull();
 
     await f.store.transition({
@@ -251,7 +252,7 @@ describe("split spec on an item whose source cannot file sub-issues (a Slack thr
     slack.queue.push({ kind: "item_requested", source: slackRef(1), requester, title: "Big change", body: "do it all" });
     await controller.tickIntake();
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     await store.completeRun(run!.id, run!.lease!.token, { status: "succeeded", summary: "s", data: { spec: bigSpec } });
     await controller.tickRuns();
     const parent = (await store.getWorkItemBySource("slack_thread", slackRef(1).id))!;

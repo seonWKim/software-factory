@@ -11,11 +11,11 @@ import type { Ctx } from "../context.js";
 export const OWNER_NOTE = "owner_note";
 
 /** The refusal of a `/note` with no text. */
-export const NOTE_TEXT_REQUIRED = "`/note` needs text after it: `/note <text>`";
+const NOTE_TEXT_REQUIRED = "`/note` needs text after it: `/note <text>`";
 
 type Who = Parameters<UnitOperations["auth"]["authorize"]>[0];
 /** The commands unit's refusal wording (core): a refused command as every surface says it, and the closed-item reason. */
-export interface NoteSay { say: (command: string, reason: string) => string; closed: string }
+interface NoteSay { say: (command: string, reason: string) => string; closed: string }
 
 /** A source comment's `/note`: on the work item of the issue it was written on; on any other issue, nothing. */
 export async function noteOnSource(c: Ctx, source: WorkItem["source"], who: Who, comment_id: string, text: string, s: NoteSay): Promise<void> {

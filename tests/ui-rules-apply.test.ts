@@ -9,8 +9,7 @@
 // to its target and writes no file, then the route stores one task to build it (2026-11-20). The Rules page here talks to the real route (`respond`) over a stubbed fetch, and the
 // route to a temp agents home whose stub evolve takes only the real forms: no real home, no network.
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type FunctionComponent, createElement } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +18,7 @@ import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import type { UserId } from "../src/shared/types.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The route runs as on the server, so this file keeps the node environment (the jsdom one rewrites the server modules'
 // `new URL(…, import.meta.url)`); the page gets a DOM from jsdom set up here, before the DOM libraries load.
@@ -54,7 +54,7 @@ const AFTER = "# Review\n\nReview the change, then its tests.\n\nThen say what y
  * it outlast the timeout. `show P-0007` prints `<root>/show`.
  */
 function stubHome() {
-  const root = mkdtempSync(join(tmpdir(), "sf-apply-"));
+  const root = tempDir("sf-apply-");
   const home = join(root, "home");
   mkdirSync(join(home, "bin"), { recursive: true });
   mkdirSync(join(home, "prompts"));

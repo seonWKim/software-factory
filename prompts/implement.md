@@ -19,6 +19,13 @@ Diff budget:
 - The factory reads that diff on a fixed interval while you work. When it goes over either limit, the run stops at once and fails with `diff_too_large`: your commits are kept on a wip branch, but no change is opened for review. Exactly at a limit is fine.
 - Plan the change to fit before you start. If the done criteria cannot fit in the budget, do not start a change that will be stopped: return `needs_human` at once, say so, and propose how to split the work into smaller items.
 
+Context budget:
+- A session has a fixed context limit. Everything you read stays in it, and a session that reaches the limit before it commits anything fails the run.
+- Read narrowly. Never print a large file whole (over about 400 lines, `cat` included): `grep -n` for the symbol you need, then read that range (`sed -n 120,200p`). Read a design or topic file's current decision, not its history.
+- Bound every listing and search: `grep -l`, a path filter, or `| head -50`. Print one file per command.
+- Read each part once. Write down what you need from it instead of reading it again.
+- Explore only until you know the first change, then write its test and code and commit it. Commit each finished part before you start the next.
+
 Docs:
 - Follow the repository's agent instructions (AGENTS.md or CLAUDE.md) on where design and docs live.
 - When the docs are an index that links to topic files: read the index first, then open only the topic files your change touches.

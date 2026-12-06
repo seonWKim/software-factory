@@ -3,11 +3,13 @@
 // HEAD answer, a POST gets 405); titles through the Withholder.
 
 import { describe, expect, it } from "vitest";
-import type { RunKind, RunOutcome, WorkItem, WorkerId } from "../src/shared/types.js";
+import type { RunKind, RunOutcome, WorkItem } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, respond } from "../src/ui/server.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const HOUR = 3_600_000;
@@ -26,11 +28,11 @@ async function setup() {
 
 let n = 0;
 /** Finishes one run of `kind` on `item` (a new item when absent) with `outcome`, at the store clock's now. */
-async function run(store: FactoryStore, outcome: RunOutcome, item?: WorkItem, kind: RunKind = "implement", title?: string): Promise<WorkItem> {
+async function run(store: FactoryStore, clock: FakeClock, outcome: RunOutcome, item?: WorkItem, kind: RunKind = "implement", title?: string): Promise<WorkItem> {
   const k = ++n;
   const it = item ?? (await store.createWorkItem({ ...issue(k), ...(title ? { title } : {}) }, system)).item;
-  await store.enqueueRun({ work_item_id: it.id, kind, idempotency_key: `s${k}` });
-  const r = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: [kind], lease_ms: 60_000 }))!;
+  const { run: queued } = await store.enqueueRun({ work_item_id: it.id, kind, idempotency_key: `s${k}` });
+  const r = (await claimRequested(store, clock, queued, "w"))!;
   await store.completeRun(r.id, r.lease!.token, outcome);
   return it;
 }
@@ -50,11 +52,11 @@ describe("GET /api/v1/spend", () => {
   it("totals by UTC day and by item equal the sum of the stored costs", async () => {
     const { d, store, clock } = await setup();
     clock.advance(10 * HOUR); // 2026-01-01
-    const a = await run(store, succeeded(1.25, 1000));
-    const b = await run(store, failed(0.5, 200), undefined, "triage");
+    const a = await run(store, clock,succeeded(1.25, 1000));
+    const b = await run(store, clock,failed(0.5, 200), undefined, "triage");
     clock.advance(24 * HOUR); // 2026-01-02
-    await run(store, succeeded(2, 3000), a, "review");
-    await run(store, succeeded(0.25, 100), b);
+    await run(store, clock,succeeded(2, 3000), a, "review");
+    await run(store, clock,succeeded(0.25, 100), b);
 
     const body = (await get(d, "/api/v1/spend?from=2026-01-01&to=2026-01-02")).body!;
     expect(body.days.map((x: any) => [x.day, x.cost_usd, x.tokens, x.runs])).toEqual([
@@ -71,9 +73,9 @@ describe("GET /api/v1/spend", () => {
   it("counts runs with no stored cost apart as unknown, never adding them as 0", async () => {
     const { d, store, clock } = await setup();
     clock.advance(HOUR);
-    const a = await run(store, succeeded(1.5, 100));
-    await run(store, succeeded(null, 400), a);
-    await run(store, { status: "succeeded", summary: "old row", data: { tokens: 50 } }, a);
+    const a = await run(store, clock,succeeded(1.5, 100));
+    await run(store, clock,succeeded(null, 400), a);
+    await run(store, clock,{ status: "succeeded", summary: "old row", data: { tokens: 50 } }, a);
     const body = (await get(d, "/api/v1/spend?from=2026-01-01&to=2026-01-01")).body!;
     expect(body.total).toEqual({ cost_usd: 1.5, tokens: 550, runs: 3, unknown: 2 });
     expect(body.days[0]).toMatchObject({ cost_usd: 1.5, unknown: 2 });
@@ -83,15 +85,15 @@ describe("GET /api/v1/spend", () => {
   it("names each day's top items by known cost, at most 3, never counting a run with no stored cost as $0", async () => {
     const { d, store, clock } = await setup();
     clock.advance(HOUR); // 2026-01-01
-    const a = await run(store, succeeded(1, 10), undefined, "implement", "Item A");
-    const b = await run(store, succeeded(4, 10), undefined, "implement", "Item B");
-    const c = await run(store, succeeded(2, 10), undefined, "implement", "Item C");
-    await run(store, succeeded(1.5, 10), a, "review"); // A: 2.5 in all
-    const dd = await run(store, succeeded(0.5, 10), undefined, "implement", "Item D");
-    await run(store, succeeded(null, 99), dd); // unknown: adds nothing to D's cost
-    const u = await run(store, succeeded(null, 10), undefined, "implement", "Unknown only");
+    const a = await run(store, clock,succeeded(1, 10), undefined, "implement", "Item A");
+    const b = await run(store, clock,succeeded(4, 10), undefined, "implement", "Item B");
+    const c = await run(store, clock,succeeded(2, 10), undefined, "implement", "Item C");
+    await run(store, clock,succeeded(1.5, 10), a, "review"); // A: 2.5 in all
+    const dd = await run(store, clock,succeeded(0.5, 10), undefined, "implement", "Item D");
+    await run(store, clock,succeeded(null, 99), dd); // unknown: adds nothing to D's cost
+    const u = await run(store, clock,succeeded(null, 10), undefined, "implement", "Unknown only");
     clock.advance(24 * HOUR); // 2026-01-02
-    await run(store, succeeded(3, 10), dd);
+    await run(store, clock,succeeded(3, 10), dd);
 
     const body = (await get(d, "/api/v1/spend?from=2026-01-01&to=2026-01-03")).body!;
     const [d1, d2, d3] = body.days;
@@ -108,7 +110,7 @@ describe("GET /api/v1/spend", () => {
   it("passes the day's top item titles through the Withholder", async () => {
     const { d, store, clock } = await setup();
     clock.advance(HOUR);
-    await run(store, succeeded(1, 1), undefined, "implement", `fix token ${SECRET}`);
+    await run(store, clock,succeeded(1, 1), undefined, "implement", `fix token ${SECRET}`);
     const day = (await get(d, "/api/v1/spend?from=2026-01-01&to=2026-01-01")).body!.days[0];
     expect(day.top[0].title).toMatch(/\[withheld: [^\]]+\]/);
     expect(JSON.stringify(day)).not.toContain(SECRET);
@@ -117,9 +119,9 @@ describe("GET /api/v1/spend", () => {
   it("lists every day of the range, zero where nothing ran, and leaves out runs outside it", async () => {
     const { d, store, clock } = await setup();
     clock.advance(HOUR);
-    await run(store, succeeded(9, 9)); // 2026-01-01: before the range
+    await run(store, clock,succeeded(9, 9)); // 2026-01-01: before the range
     clock.advance(3 * 24 * HOUR); // 2026-01-04
-    await run(store, succeeded(1, 1));
+    await run(store, clock,succeeded(1, 1));
     const body = (await get(d, "/api/v1/spend?from=2026-01-02&to=2026-01-04")).body!;
     expect(body.days.map((x: any) => [x.day, x.cost_usd])).toEqual([["2026-01-02", 0], ["2026-01-03", 0], ["2026-01-04", 1]]);
     expect(body.total.cost_usd).toBe(1);
@@ -143,7 +145,7 @@ describe("GET /api/v1/spend", () => {
   it("is read-only: GET and HEAD answer, a POST gets 405, and nothing is written", async () => {
     const { d, store, clock } = await setup();
     clock.advance(HOUR);
-    await run(store, succeeded(1, 1));
+    await run(store, clock,succeeded(1, 1));
     const before = JSON.stringify(await store.listRunsFinishedWithin(24 * HOUR));
     expect((await get(d, "/api/v1/spend")).status).toBe(200);
     expect((await respond(d, { method: "HEAD", url: "/api/v1/spend", host: "127.0.0.1:4310" })).status).toBe(200);
@@ -151,10 +153,37 @@ describe("GET /api/v1/spend", () => {
     expect(JSON.stringify(await store.listRunsFinishedWithin(24 * HOUR))).toBe(before);
   });
 
+  it("lists the items one page at a time by cost: 20 by default with the total, and the next offset continues", async () => {
+    const { d, store, clock } = await setup();
+    clock.advance(HOUR);
+    // 25 items, item k costing k dollars: by cost the order is 25, 24, ... 1.
+    const ids: string[] = [];
+    for (let k = 1; k <= 25; k++) ids.unshift((await run(store, clock,succeeded(k, k))).id);
+    const first = (await get(d, "/api/v1/spend")).body!;
+    expect(first.items_total).toBe(25);
+    expect(first.items.map((x: any) => x.work_item_id)).toEqual(ids.slice(0, 20));
+    expect(first).toMatchObject({ limit: 20, offset: 0, next_offset: 20 });
+    // The totals still cover every item, not just the page.
+    expect(first.total.runs).toBe(25);
+    const second = (await get(d, `/api/v1/spend?offset=${first.next_offset}`)).body!;
+    expect(second.items.map((x: any) => x.work_item_id)).toEqual(ids.slice(20));
+    expect(second).toMatchObject({ items_total: 25, offset: 20, next_offset: null });
+    const small = (await get(d, "/api/v1/spend?limit=10&offset=10")).body!;
+    expect(small.items.map((x: any) => x.work_item_id)).toEqual(ids.slice(10, 20));
+    expect(small.next_offset).toBe(20);
+  });
+
+  it("answers 400 for a bad limit or offset", async () => {
+    const { d } = await setup();
+    for (const q of ["limit=0", "limit=201", "limit=ten", "offset=-1", "offset=1.5"]) {
+      expect((await get(d, `/api/v1/spend?${q}`)).status, q).toBe(400);
+    }
+  });
+
   it("passes item titles through the Withholder", async () => {
     const { d, store, clock } = await setup();
     clock.advance(HOUR);
-    await run(store, succeeded(1, 1), undefined, "implement", `fix token ${SECRET}`);
+    await run(store, clock,succeeded(1, 1), undefined, "implement", `fix token ${SECRET}`);
     const text = JSON.stringify((await get(d, "/api/v1/spend")).body);
     expect(text).not.toContain(SECRET);
     expect(text).toMatch(/\[withheld: [^\]]+\]/);

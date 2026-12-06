@@ -2577,6 +2577,115 @@
         }
       }
     },
+    "/api/v1/computer/progress": {
+      "get": {
+        "operationId": "computer.progress",
+        "summary": "What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "parameters": [
+          {
+            "name": "held_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting",
+                        "running",
+                        "done",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "integer"
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "words": {
+                            "type": "string"
+                          },
+                          "screenshot": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "at",
+                          "words",
+                          "screenshot"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "end_screenshot": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "steps",
+                    "result",
+                    "end_screenshot"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/computer/run": {
       "post": {
         "operationId": "computer.run",
@@ -2767,6 +2876,82 @@
                     "plan",
                     "observations",
                     "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/computer/screenshot": {
+      "get": {
+        "operationId": "computer.screenshot",
+        "summary": "One screenshot a desktop goal run saved (held_id of its `computer run` write): the one the model saw at step, or without step the last one the run ended with, as a base64 PNG with its size; every saved screenshot passed the egress scan. 404 when the held write is unknown or that screenshot was not saved, 400 for a held write that is not a goal.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "parameters": [
+          {
+            "name": "held_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image": {
+                      "type": "string",
+                      "contentEncoding": "base64"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "image",
+                    "width",
+                    "height"
                   ],
                   "additionalProperties": false
                 }
@@ -3726,6 +3911,72 @@
                     "allow_hosts"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/efficiency": {
+      "get": {
+        "operationId": "efficiency.read",
+        "summary": "How many items finished per hour, day and week, and per finished item the median and 90th percentile of tokens and of total, agent and waiting time over a period, compared with the period of the same length just before it; with the period's slowest and costliest items, what they took from the owner, and the per-tier merge record. The period is range (a duration such as 24h or 30d) or from and to (ISO times; to defaults to now and is never later than now); at most 365 days, 7d by default; 400 for a bad or too long period.",
+        "tags": [
+          "efficiency"
+        ],
+        "x-permission": "read",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -8131,7 +8382,7 @@
     "/api/v1/spend": {
       "get": {
         "operationId": "spend.read",
-        "summary": "The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets; 400 for a bad day.",
+        "summary": "The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets, and one page of the items by cost: limit items (1 to 200, 20 by default) from offset (0 by default), with items_total and next_offset (null on the last page); 400 for a bad day, limit or offset.",
         "tags": [
           "spend"
         ],
@@ -8147,6 +8398,22 @@
           },
           {
             "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
             "in": "query",
             "required": false,
             "schema": {

@@ -1,10 +1,10 @@
 // The Forge contract (RFC 0023 R2): what every Forge implementation does, the test fakes included, taken from the
-// port's doc comments (src/interfaces/forge.ts) and what the controller and outbound rely on. A case that needs a
+// port's doc comments (src/shared/forge.ts) and what the controller and outbound rely on. A case that needs a
 // PR, a check or a review runs only where the harness can set one up: the local forge has no PRs.
 import { describe, expect, it } from "vitest";
 import type { PrCheckResult, SourceRef } from "../../src/shared/types.js";
-import type { ExternalIdentity } from "../../src/interfaces/auth-provider.js";
-import type { Forge, ForgeEvent } from "../../src/interfaces/forge.js";
+import type { ExternalIdentity } from "../../src/shared/auth-provider.js";
+import type { Forge, ForgeEvent } from "../../src/shared/forge.js";
 
 /** One forge under test and the hooks that set up and read its world. */
 export interface ForgeHarness {

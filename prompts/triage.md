@@ -14,6 +14,8 @@ Produce:
   function names.
 - problem: the problem in two to five sentences, in your own words, grounded in the code you read.
   File paths and details belong here, not in in_short. It is the second section of the spec.
+  For each existing file the change edits, name the function, type or section to change, so the implementer
+  can grep for it instead of reading a large file whole: an implement session has a fixed context limit.
   When the request states exact values (tables, hex colours, numbers, names, commands, file paths), end the
   problem with a "Given values" section and copy each value into it verbatim: a table stays a table, with every
   row and cell. Never paraphrase, round, rename or drop a value; the implementer builds from the spec. The factory
@@ -74,7 +76,10 @@ Produce:
   at a path limit. The factory also adds the companions the repository declares (`path_companions` in
   factory.config.json) and says so in the spec.
   Find where each piece lives now: grep for the component, function or text you name, and use the file the
-  code is in today, not one an older spec or note names. When a repository rule decides which file a new
+  code is in today, not one an older spec or note names. Required: for each API, input type or store method the
+  spec relies on, grep its declaration and confirm it has the fields the spec needs; if not, allow the files that add
+  them, or split so a first phase adds them. New stored data also needs the store interface and its implementation.
+  When a repository rule decides which file a new
   entry goes in (for example a text key whose prefix picks its file), allow that file. When the change edits
   the source of a generated file, allow the generated file too. Leave out an index or generated file that
   the change does not alter: two items that list the same file wait for each other.

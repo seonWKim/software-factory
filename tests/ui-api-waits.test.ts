@@ -2,12 +2,12 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { type PageAction } from "../src/ui/commands.js";
-import type { AuthDecision } from "../src/interfaces/auth-provider.js";
+import type { AuthDecision } from "../src/shared/auth-provider.js";
 import type { Timestamp, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { ALERT_DEDUPE_MS } from "../src/core/alarms.js";
+import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { UNKNOWN_FAILURE } from "../src/ui/why.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiDeps } from "../src/ui/server.js";
@@ -17,6 +17,7 @@ import viteConfig from "../web/vite.config.js";
 import type { Why } from "../web/src/api.js";
 import { whyText } from "../web/src/lib/format.js";
 import { stateLabel } from "../src/shared/states.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { LEASE, SECRET, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
 
@@ -232,8 +233,7 @@ describe("ui api: pauses and Needs-you reasons (issue: floor banner)", () => {
     const failed = async (n: number, details: string[]) => {
       const it = await make(store, n, `Failed ${n}`);
       for (const [i, detail] of details.entries()) {
-        await enqueue(store, it, "implement", `f${n}:${i}`);
-        const r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+        const r = (await claimRequested(store, clock, await enqueue(store, it, "implement", `f${n}:${i}`), w1))!;
         clock.advance(1_000);
         await store.completeRun(r.id, r.lease!.token, { status: "failed", error_code: "exception", detail, infra: false });
       }
@@ -384,12 +384,12 @@ describe("ui api: items for the tree (issue #295)", () => {
     const { d, store, clock } = await seeded();
     const PATHS = { files_to_change: ["src/worker/runner.ts"], allowed_paths: ["src/worker/"] };
     const a = await make(store, 60, "Holder");
-    await enqueue(store, a, "implement", "h:a", { stage: "RUNNING", ...PATHS });
+    const holder = await enqueue(store, a, "implement", "h:a", { stage: "RUNNING", ...PATHS });
     clock.advance(1_000);
     const b = await make(store, 61, "Held");
     await enqueue(store, b, "implement", "h:b", { stage: "RUNNING", ...PATHS });
-    const first = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
-    expect(first.work_item_id).toBe(a.id);
+    expect((await claimRequested(store, clock, holder, w1))!.work_item_id).toBe(a.id);
+    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
     expect(await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE })).toBeNull();
     expect(await store.listLatestClaimDecisions([])).toEqual(new Map());
     const batched = vi.spyOn(store, "listLatestClaimDecisions");
@@ -403,15 +403,16 @@ describe("ui api: items for the tree (issue #295)", () => {
     const { d, store, clock } = await seeded();
     const PATHS = { files_to_change: ["src/worker/runner.ts"], allowed_paths: ["src/worker/"] };
     const a = await make(store, 70, "Holder");
-    await enqueue(store, a, "implement", "h:a", { stage: "RUNNING", ...PATHS });
+    const holder = await enqueue(store, a, "implement", "h:a", { stage: "RUNNING", ...PATHS });
     clock.advance(1_000);
     const b = await make(store, 71, "Held");
-    await enqueue(store, b, "implement", "h:b", { stage: "RUNNING", ...PATHS });
-    const first = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+    const heldRun = await enqueue(store, b, "implement", "h:b", { stage: "RUNNING", ...PATHS });
+    const first = (await claimRequested(store, clock, holder, w1))!;
+    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
     expect(await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE })).toBeNull();
     // The held run ends after the holder finishes; a new implement run (a fix) is queued for b.
     await store.completeRun(first.id, first.lease!.token, { status: "succeeded", summary: "ok", data: {} });
-    const held = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+    const held = (await claimRequested(store, clock, heldRun, w1))!;
     expect(held.work_item_id).toBe(b.id);
     await store.completeRun(held.id, held.lease!.token, { status: "failed", error_code: "agent_error", detail: "x", infra: false });
     await enqueue(store, b, "implement", "h:b2");
@@ -436,8 +437,7 @@ describe("ui api: open alarms in Needs you and the why sentence (design 09-statu
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const hit = await make(store, 1, "Failing item");
-    await enqueue(store, hit, "implement", "hit:i", { stage: "RUNNING" });
-    const r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+    const r = (await claimRequested(store, clock, await enqueue(store, hit, "implement", "hit:i", { stage: "RUNNING" }), w1))!;
     await store.completeRun(r.id, r.lease!.token, { status: "failed", error_code: "checks_failed", detail: "npm test exited 1", infra: false });
     await patch(store, hit, { blocked_on: "human", blocked_reason: "run_failed:implement:checks_failed" });
     const other = await make(store, 2, "Other item");

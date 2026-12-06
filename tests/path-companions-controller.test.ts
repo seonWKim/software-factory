@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { RunOutcome, WorkItem } from "../src/shared/types.js";
@@ -7,6 +7,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, w1 } from "./helpers/store.js";
 import { SCHEMA, answer } from "./helpers/classifier.js";
 
@@ -30,7 +31,7 @@ describe("the controller's triage branch", () => {
     };
     const triage = async (spec: unknown) => {
       clock.advance(DAY);
-      const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+      const run = await claimNext(store, clock, w1, ["triage"]);
       const outcome: RunOutcome = { status: "succeeded", summary: "s", data: { spec } };
       await store.completeRun(run!.id, run!.lease!.token, outcome);
       await controller.tickRuns();

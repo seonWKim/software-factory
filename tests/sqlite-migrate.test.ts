@@ -1,5 +1,3 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MIGRATION_PENDING } from "../src/shared/updater.js";
@@ -7,6 +5,7 @@ import { parseMigrateArgs } from "../src/cli/handlers/migrate/migrate-args.js";
 import { migrateSqlite, sqlitePendingSteps } from "../src/impl/store/sqlite/rehearse.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { discoverMigrations, MIGRATIONS_TABLE } from "../src/state/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // SQLite and breaking migrations (RFC 0015 §12 D1, design 08-self-update): only `npm run migrate` applies one to
 // a database that holds data, after its drain. --status, --dry-run, the supervisor's check and every other open
@@ -14,7 +13,7 @@ import { discoverMigrations, MIGRATIONS_TABLE } from "../src/state/index.js";
 
 /** A file database at the frozen baseline with one row: every timestamped migration is pending. */
 async function baselineDb(): Promise<string> {
-  const file = join(mkdtempSync(join(tmpdir(), "sf-sqlite-migrate-")), "factory.db");
+  const file = join(tempDir("sf-sqlite-migrate-"), "factory.db");
   const d = new SqliteDriver(file, { baselineOnly: true });
   await d.migrate();
   await d.run("INSERT INTO cursors (name, value) VALUES ('c1', 'v1')");
@@ -52,7 +51,7 @@ describe("SQLite: a pending breaking migration", () => {
     await d.close();
     expect(await schema(file)).toEqual(before);
 
-    const fresh = new SqliteDriver(join(mkdtempSync(join(tmpdir(), "sf-sqlite-fresh-")), "factory.db"));
+    const fresh = new SqliteDriver(join(tempDir("sf-sqlite-fresh-"), "factory.db"));
     await fresh.migrate();
     expect(await fresh.all(`SELECT COUNT(*) AS n FROM ${MIGRATIONS_TABLE}`)).not.toEqual([{ n: 0 }]);
     await fresh.close();

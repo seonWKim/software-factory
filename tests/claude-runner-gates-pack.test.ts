@@ -84,8 +84,9 @@ for (const mode of MODES) describe(`gate hooks: on_tool_call pack checks (${mode
   });
 
   it("fails closed: a check that crashes or runs past its timeout refuses the edit", async () => {
-    for (const [m, why] of [["crash", "pack_check_error: killed by SIGKILL"], ["hang", "pack_check_timeout: over its 300 ms timeout"]] as const) {
-      const f = packSetup(m, "src/", 300);
+    // The crash keeps the default timeout: a cold node start can take over 300 ms, which would time out before it crashes.
+    for (const [m, why, timeout] of [["crash", "pack_check_error: killed by SIGKILL", 5000], ["hang", "pack_check_timeout: over its 300 ms timeout", 300]] as const) {
+      const f = packSetup(m, "src/", timeout);
       let refusal: string | null = null;
       f.sandbox.agent = async (a) => {
         refusal = await a.write("Edit", join(a.workdir, "src", "a.ts"));

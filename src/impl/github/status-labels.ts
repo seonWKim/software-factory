@@ -1,5 +1,5 @@
 import { incompleteLabel } from "../../shared/pr-body.js";
-import { WORK_STATUSES, type WorkStatus } from "../../core/status-label.js";
+import { WORK_STATUSES, type WorkStatus } from "../../shared/work-status.js";
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
 import { GitHubError, type RepoRef } from "./github-client.js";
 
@@ -18,7 +18,7 @@ const STATUS_LABELS: Record<WorkStatus, { suffix: string; color: string; descrip
   rejected: { suffix: "rejected", color: "000000", description: "Factory: closed without a merge" },
 };
 
-export interface StatusLabel {
+interface StatusLabel {
   status: WorkStatus;
   name: string;
   color: string;
@@ -64,7 +64,7 @@ export async function ensureLabel(
 }
 
 /** The intake label's look on the repository; its name is `intake_label`. */
-export const INTAKE_LABEL = { color: "5319e7", description: "Work item for the software factory" };
+const INTAKE_LABEL = { color: "5319e7", description: "Work item for the software factory" };
 
 /** Creates each label, printing created / already exists / could not create per label. */
 export async function createLabels(

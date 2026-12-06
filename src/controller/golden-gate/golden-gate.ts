@@ -16,7 +16,7 @@ import { type FactoryStore, type GoldenFingerprint, type WorkItem, SYSTEM, foote
 export const EVAL_REGRESSION = "eval_regression";
 
 /** An entity a change touches: its id (`role:<name>` for a role's own cases) and its content, whose hash is its fingerprint. */
-export interface GoldenEntity { id: string; content: string }
+interface GoldenEntity { id: string; content: string }
 
 export interface GoldenGateDeps {
   /** `goldenConfig` of factory.config.json: null (no `golden` block) turns the gate off. */
@@ -30,7 +30,7 @@ export interface GoldenGateDeps {
   comment(it: WorkItem, key: string, body: string): Promise<unknown>;
 }
 
-export interface GoldenGateResult {
+interface GoldenGateResult {
   outcome: "off" | "pass" | "regression";
   /** The cases replayed, as `<role>/<case id>`: each once per change, however many changed entities list it. */
   ran: string[];
@@ -42,7 +42,7 @@ export interface GoldenGateResult {
 interface CaseRef { role: string; id: string; uses: string[] }
 
 /** One replay of a case (golden's CaseResult): it passed when its verdict is what it expects; an errored replay fails. */
-export interface ReplayResult { id: string; expect: "should_flag" | "should_pass"; verdict: "bug" | "pass" | "errored" }
+interface ReplayResult { id: string; expect: "should_flag" | "should_pass"; verdict: "bug" | "pass" | "errored" }
 const passed = (r: ReplayResult) => r.verdict === (r.expect === "should_flag" ? "bug" : "pass");
 
 export const fingerprint = (content: string): string => sha256Hex(content);

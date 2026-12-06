@@ -17,6 +17,25 @@ CREATE TABLE worker_host_sleeps (
     PRIMARY KEY (worker_id, woke_at)
   );
 
+CREATE TABLE worker_inbox (
+  consumer TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  processed_at TEXT NOT NULL,
+  expires_at TEXT,
+  PRIMARY KEY (consumer, idempotency_key)
+);
+
+CREATE TABLE worker_outbox (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  topic TEXT NOT NULL,
+  message_id TEXT NOT NULL UNIQUE,
+  envelope TEXT NOT NULL,
+  commit_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  published_at TEXT
+);
+
 CREATE TABLE worker_pauses (
     worker_id   TEXT PRIMARY KEY,
     paused_by   TEXT NOT NULL,
@@ -85,6 +104,10 @@ CREATE TABLE worker_test_slots (
 CREATE INDEX worker_host_sleeps_run ON worker_host_sleeps (run_id);
 
 CREATE INDEX worker_host_sleeps_woke ON worker_host_sleeps (woke_at);
+
+CREATE INDEX worker_inbox_expiry ON worker_inbox (expires_at);
+
+CREATE INDEX worker_outbox_pending ON worker_outbox (published_at, seq);
 
 CREATE INDEX worker_processes_reported ON worker_processes (reported_at);
 

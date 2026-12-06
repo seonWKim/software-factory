@@ -5,8 +5,8 @@
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { type FactoryConfig, cliUserConfig, toolGrantsConfig } from "./core/config.js";
-import type { ProjectRef } from "./core/project.js";
+import { toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
+import type { ProjectRef } from "./shared/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
 import { buildAction } from "./controller/units/schedule/plugins/build/build-action.js";
@@ -18,8 +18,8 @@ import { improveAction } from "./controller/units/schedule/plugins/improve/impro
 import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
 import { errorText, type Logger } from "./core/log.js";
-import type { CliEnvironment, CliIdentity } from "./core/local-cli.js";
-import { canMergeLocal, forgeRoles } from "./core/local-merge.js";
+import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
+import { forgeRoles } from "./core/local-merge.js"; import { canMergeLocal } from "./shared/local-merge-sandbox.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";
 import type { UserId } from "./shared/types.js";
 import { gitHost, hostId } from "./runtime/host-id.js";
@@ -30,17 +30,17 @@ import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-ev
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
 import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
 import { feedbackGrants } from "./core/schedule-grants.js";
-import { type LearnedSettingsSource, LiveSettings, maxWorkers, workerCount } from "./core/settings.js";
+import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
-import { type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js";
+import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js";
 import { type BrokerDeps, Plugins } from "./plugin-set.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
-import type { Forge } from "./interfaces/forge.js";
+import type { Forge } from "./shared/forge.js";
 import type { Sandbox } from "./shared/sandbox.js";
-import type { AuthAction, AuthDecision, AuthProvider } from "./interfaces/auth-provider.js";
+import type { AuthAction, AuthDecision, AuthProvider } from "./shared/auth-provider.js";
 import type { ToolBroker } from "./shared/tool-broker.js";
 import type { SecretStore } from "./shared/secret-store.js";
 import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
@@ -236,7 +236,7 @@ export async function build(
   const { guard, passports } = brokerGuard(loaded, { store, secrets, identity: identity.passports, tool_grants });
   const local = { ...unguardedLocal, broker: guard(unguardedLocal.broker) };
   const guarded = guard(broker);
-  const grants = feedbackGrants({ store, deps: nodeGrantDeps, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
+  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
   const runner = extraDenyRunner(loaded, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner })); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
   const granted = [...new Set(Object.values(tool_grants ?? {}).flat())];
   if (granted.length > 0 && !runner.exposes_tools) {
@@ -544,7 +544,7 @@ export function ownerRefusal(loaded: Loaded, store: FactoryStore, user: UserId, 
 }
 
 export type { CliEnvironment, CliIdentity, FactoryStore }; // for the CLI component (src/cli/command.ts)
-export { writeRoutine, type Routine, type RoutineFields, type RoutineWrite } from "./core/check-page.js"; // `factory routine`
+export { writeRoutine, type RoutineWrite } from "./core/check-page.js"; export type { Routine, RoutineFields } from "./shared/stores/routines.js"; // `factory routine`
 
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {

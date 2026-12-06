@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { PackMcpServer } from "../../interfaces/agent-runner.js";
+import type { PackMcpServer } from "../../shared/agent-runner.js";
 import type { ToolResult } from "../../shared/tool-broker.js";
 import type { HostTool } from "./tool-bridge-mcp.js";
 

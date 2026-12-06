@@ -1,75 +1,69 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import { ConfigKeyError, checkConfigKeys } from "../src/config-keys.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import { checkConfigKeys } from "../src/config-keys.js"; import { ConfigKeyError } from "../src/shared/config-errors.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { coordinationConfig } from "../src/core/config.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { runSettings } from "../src/settings-cmd.js";
-import type { RunKind, WorkerId } from "../src/shared/types.js";
-import { Worker } from "../src/worker/index.js";
-import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
+import type { Ctx } from "../src/controller/units/context.js";
+import type { ControllerReader } from "../src/controller/units/kernel.js";
+import { RunSchedulerUnit } from "../src/controller/units/run-scheduler/run-scheduler.unit.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import { FakeBroker } from "./helpers/fakes/broker.js";
-import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
-import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
-import { issue, newStore, system, w1 } from "./helpers/store.js";
+import { config } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
+import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
-type ClaimInput = Parameters<FactoryStore["claimRun"]>[0];
+type PlanInput = Parameters<FactoryStore["planRunRequests"]>[0];
 const HOTSPOT = "src/worker/runner.ts";
-const ALL: RunKind[] = ["triage", "implement", "review", "update", "resolve"];
 
-/** The claim input one worker tick sends, with `coordination` set from the config or left out. */
-async function claimInputOf(cfg: FactoryConfig): Promise<ClaimInput> {
-  const clock = new FakeClock();
-  const { store } = await newStore(clock);
-  let seen: ClaimInput | undefined;
-  const spy = new Proxy(store, {
-    get(target, prop, receiver) {
-      if (prop === "claimRun") {
-        return async (input: ClaimInput) => {
-          seen = input;
-          return null;
-        };
-      }
-      const v = Reflect.get(target, prop, receiver);
-      return typeof v === "function" ? v.bind(target) : v;
+/**
+ * The plan input one run scheduler step reads, with `coordination` set from the config or left out: the bus claim
+ * checks no cost hold, so the coordination settings reach the run scheduler's plan (planRunRequests).
+ */
+async function planInputOf(cfg: FactoryConfig): Promise<PlanInput> {
+  let seen: PlanInput | undefined;
+  const unit = new RunSchedulerUnit({ k: { live: { config: () => cfg, workers: () => 4 } } } as unknown as Ctx);
+  const reader = {
+    planRunRequests: async (input: PlanInput) => {
+      seen = input;
+      return { request: [], withdraw: [] };
     },
-  });
-  const worker = new Worker({
-    id: "w1" as WorkerId, store: spy, sandbox: new FakeSandbox(), runner: new FakeRunner({}), broker: new FakeBroker(),
-    storage: new MemoryStorage(), clock, config: cfg, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
-  });
-  expect(await worker.tick()).toBe(false);
+  };
+  await unit.load(reader as unknown as ControllerReader);
   return seen!;
 }
 
-describe("max_coordination_cost reaches the claim (design §5, 2026-11-03)", () => {
-  it("the worker passes config.coordination to claimRun, and leaves it out when the config has none", async () => {
+describe("max_coordination_cost reaches the run scheduler's plan (design §5, 2026-11-03)", () => {
+  it("the run scheduler passes config.coordination to planRunRequests, and leaves it out when the config has none", async () => {
     const coordination = coordinationConfig({ max_coordination_cost: 10 });
-    expect((await claimInputOf({ ...config, coordination })).coordination).toEqual(coordination);
-    expect((await claimInputOf(config)).coordination).toBeUndefined();
+    expect((await planInputOf({ ...config, coordination })).coordination).toEqual(coordination);
+    expect((await planInputOf(config)).coordination).toBeUndefined();
   });
 
-  it("a threshold read from the config changes the claim: two items sharing a hotspot run in parallel at 10, not at 2.5", async () => {
+  it("a threshold read from the config changes the plan: two items sharing a hotspot run in parallel at 10, not at 2.5", async () => {
     for (const [raw, both] of [[{}, false], [{ max_coordination_cost: 10 }, true]] as const) {
       const clock = new FakeClock();
       const { store } = await newStore(clock);
+      const runs = [];
       for (const n of [1, 2]) {
         const { item } = await store.createWorkItem(issue(n), system);
         await store.transition({
           id: item.id, expected_version: 1, actor: system, reason: "x",
           patch: { stage: "RUNNING", tier: 2, allowed_paths: ["src/"], files_to_change: [HOTSPOT] },
         });
-        await store.transition({ id: item.id, expected_version: 2, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: `${n}` } });
+        const t = await store.transition({ id: item.id, expected_version: 2, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: `${n}` } });
+        if (!t.ok) throw new Error(t.reason);
+        runs.push(t.enqueued!);
         clock.advance(1_000);
       }
-      const input = { worker_id: w1, kinds: ALL, lease_ms: 60_000, coordination: coordinationConfig(raw) };
-      expect(await store.claimRun(input)).not.toBeNull();
-      expect((await store.claimRun(input)) !== null).toBe(both);
+      // Item 1's run runs; the plan then requests item 2's only when the shared hotspot costs no more than the threshold.
+      expect(await claimRequested(store, clock, runs[0]!, "w1")).not.toBeNull();
+      const plan = await store.planRunRequests({ workers: 4, coordination: coordinationConfig(raw) });
+      expect(plan.request.map((r) => r.run.id)).toEqual(both ? [runs[1]!.id] : []);
     }
   });
 });
@@ -124,12 +118,12 @@ describe("hold_policy and hotspot_mode at config load (issue #314)", () => {
   });
 });
 
-describe("factory.config.json coordination keys reach the claim (issue #314)", () => {
+describe("factory.config.json coordination keys reach the run scheduler's plan (issue #314)", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("max_coordination_cost, hotspot_weight, hotspot_paths, hold_policy and hotspot_mode go from the file to claimRun", async () => {
+  it("max_coordination_cost, hotspot_weight, hotspot_paths, hold_policy and hotspot_mode go from the file to planRunRequests", async () => {
     const real = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
-    const dir = mkdtempSync(join(tmpdir(), "sf-coordination-"));
+    const dir = tempDir("sf-coordination-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const keys = {
@@ -145,6 +139,6 @@ describe("factory.config.json coordination keys reach the claim (issue #314)", (
       hold_policy: { mode: "run_after_minutes", minutes: 5 }, hotspot_mode: "hold",
     };
     expect(loaded.coordination).toEqual(expected);
-    expect((await claimInputOf({ ...config, coordination: loaded.coordination! })).coordination).toEqual(expected);
+    expect((await planInputOf({ ...config, coordination: loaded.coordination! })).coordination).toEqual(expected);
   });
 });

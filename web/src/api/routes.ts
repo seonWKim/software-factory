@@ -28,8 +28,8 @@ export const API = {
   health: "/api/v1/health",
   failures: (window: string) => `/api/v1/failures?window=${window}`,
   spend: "/api/v1/spend",
-  /** The spend of one UTC day (YYYY-MM-DD): its items only. */
-  spendDay: (day: string) => `/api/v1/spend?from=${day}&to=${day}`,
+  /** The spend of one UTC day (YYYY-MM-DD) or of the default range (null), its items from `offset` (one page). */
+  spendItems: (day: string | null, offset: number) => `/api/v1/spend?${new URLSearchParams({ ...(day ? { from: day, to: day } : {}), ...(offset > 0 ? { offset: String(offset) } : {}) }).toString()}`,
   unreviewedMerges: "/api/v1/unreviewed-merges",
   settings: "/api/v1/settings",
   capabilities: "/api/v1/settings/capabilities",

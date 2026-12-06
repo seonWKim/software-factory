@@ -1,21 +1,23 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { DependencyLink, DependencySource } from "../src/core/coordination.js";
+import type { DependencySource } from "../src/shared/stores/coordination.js";
+import type { DependencyLink } from "../src/shared/stores/coordination.js";
 import { DEPENDENCY_STATE_TTL_MS } from "../src/controller/units/coordination/coordination.unit.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { statusOf } from "../src/core/status-label.js";
+import { statusOf } from "../src/shared/status-label.js";
 import type { DependencyState, RunKind, SourceRef, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import type { ForgeEvent } from "../src/interfaces/forge.js";
-import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
+import type { ForgeEvent } from "../src/shared/forge.js";
+import type { SourceAdapter } from "../src/shared/source-adapter.js";
 import type { ExecResult } from "../src/shared/sandbox.js";
 import { FakeAuth, type FakeSandbox } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, silent, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
 
 const ALL: RunKind[] = ["triage", "implement", "review", "update", "resolve"];
@@ -53,10 +55,15 @@ async function setup(source: SourceAdapter = new DepSource()) {
     clock.advance(1_000);
     return item.id;
   };
-  const claim = () => store.claimRun({ worker_id: w1, kinds: ALL, lease_ms: 60_000 });
+  /** A worker's claim through the bus: the run scheduler's plan requests what may start, then the bus claim leases one. */
+  const claim = () => claimNext(store, clock, w1, ALL);
+  /** The runs the run scheduler's plan lets start: the dependency holds are checked here, not by the bus claim. */
+  const planned = async () => (await store.planRunRequests({ workers: 4 })).request.map((r) => r.run);
+  // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
+  const claimRun = () => store.claimRun({ worker_id: w1, kinds: ALL, lease_ms: 60_000 });
   const get = async (id: WorkItemId) => (await store.getWorkItem(id))!;
   const queued = async (id: WorkItemId) => (await store.listRuns(id)).filter((r) => r.status === "queued");
-  return { store, clock, controller, item, claim, get, queued };
+  return { store, clock, controller, item, claim, planned, claimRun, get, queued };
 }
 
 describe("dependency holds (design §5, 2026-11-03)", () => {
@@ -69,7 +76,7 @@ describe("dependency holds (design §5, 2026-11-03)", () => {
     expect(await f.get(a)).toMatchObject({ stage: "RUNNING", blocked_on: "dependency", blocked_reason: "waiting for #92 to merge" });
     expect(statusOf(await f.get(a))).toBe("implementing");
     expect(source.statusLabels(issue(1).source)).toEqual(["implementing"]);
-    expect(await f.claim()).toBeNull();
+    expect(await f.planned()).toEqual([]);
     expect(await f.queued(a)).toHaveLength(1);
     expect(source.comments.find((c) => c.marker === `<!-- factory:dependency-hold:${a}:o/r#92 -->`)!.body)
       .toContain("waiting for #92 to merge");
@@ -87,7 +94,7 @@ describe("dependency holds (design §5, 2026-11-03)", () => {
     source.links.set("o/r#1", [{ depends_on: "o/r#92", kind: "sub_issue" }]);
     const a = await f.item(1);
     await f.controller.tickCoordination();
-    expect(await f.claim()).toBeNull();
+    expect(await f.planned()).toEqual([]);
     // The merge lands on the base branch: the dependency closes with its merge sha, and its dependents move.
     const merged: ForgeEvent = { kind: "change_merged", change_ref: "192", head_branch: `factory/${dep}`, merge_sha: "m192", merger: alice };
     await f.controller.handleEvent(merged);
@@ -126,7 +133,7 @@ describe("dependency holds (design §5, 2026-11-03)", () => {
     await f.controller.handleEvent({ kind: "change_closed", change_ref: "192", head_branch: `factory/${dep}` });
     expect(await f.get(a)).toMatchObject({ stage: "RUNNING", blocked_on: "human", blocked_reason: "dependency_closed:#92" });
     expect(await f.queued(a)).toEqual([]);
-    expect(await f.claim()).toBeNull();
+    expect(await f.planned()).toEqual([]);
     const comment = source.comments.find((c) => c.marker === `<!-- factory:dependency-closed:${a}:o/r#92 -->`)!;
     expect(comment.body).toContain("#92, which this item depends on, was closed without a merge");
 
@@ -156,7 +163,7 @@ describe("dependency holds (design §5, 2026-11-03)", () => {
       expect(comments).toHaveLength(1);
     }
     expect(source.comments.find((c) => c.marker === `<!-- factory:dependency-cycle:${a} -->`)!.body).toContain("#10 → #11 → #10");
-    expect(await f.claim()).toBeNull();
+    expect(await f.planned()).toEqual([]);
   });
 
   it("/retry on a dependency closed unmerged reads the dependencies again: a PR closed unmerged still refuses, a fixed link releases", async () => {
@@ -184,7 +191,7 @@ describe("dependency holds (design §5, 2026-11-03)", () => {
     await f.controller.handleEvent({ kind: "retry_requested", source: issue(1).source, comment_id: "602", requester: alice });
     expect(await f.get(a)).toMatchObject({ blocked_on: "dependency", blocked_reason: "waiting for other/repo#5 to merge" });
     expect(await f.queued(a)).toHaveLength(1);
-    expect(await f.claim()).toBeNull();
+    expect(await f.planned()).toEqual([]);
     const retried = (await f.store.listStateChanges(a)).find((c) => c.reason === "retry_requested")!;
     expect(retried).toMatchObject({ actor: { kind: "user" }, detail: { released: "dependency_closed:#92" } });
 
@@ -207,7 +214,7 @@ describe("dependency holds (design §5, 2026-11-03)", () => {
     const reply = source.comments.find((c) => c.marker === "<!-- factory:refused:501 -->")!;
     expect(reply.body).toContain("waiting for a dependency to merge (waiting for #92 to merge)");
     expect(reply.body).toContain("does not lift a dependency hold");
-    expect(await f.claim()).toBeNull();
+    expect(await f.planned()).toEqual([]);
   });
 });
 
@@ -218,8 +225,8 @@ describe("coordination-cost holds (design §5, 2026-11-03)", () => {
     for (let i = 1; i <= 6; i++) await f.store.recordConflicts({ project: PROJECT_KEY, paths: [WORKER], event_key: `e${i}` });
     const running = await f.item(92, { files_to_change: [WORKER] });
     const waiting = await f.item(7, { files_to_change: [WORKER] });
-    expect((await f.claim())?.work_item_id).toBe(running);
-    expect(await f.claim()).toBeNull();
+    expect((await f.claimRun())?.work_item_id).toBe(running);
+    expect(await f.claimRun()).toBeNull();
     return { ...f, source, running, waiting };
   }
 
@@ -247,7 +254,7 @@ describe("coordination-cost holds (design §5, 2026-11-03)", () => {
       reason: "coordination_approved",
       actor: { kind: "user", id: "github:1" },
     });
-    expect(await f.claim()).toMatchObject({ work_item_id: f.waiting, kind: "implement" });
+    expect(await f.claimRun()).toMatchObject({ work_item_id: f.waiting, kind: "implement" });
   });
 
   it("/approve on an implementing item whose run is not held is refused, naming the state", async () => {
@@ -317,7 +324,7 @@ describe("GitHub source: dependency links (fake GitHub client)", () => {
       [["o/r#93", "blocked_by", "open"]],
     ]);
     for (const id of ids) expect(await f.get(id)).toMatchObject({ blocked_on: "dependency", blocked_reason: "waiting for #93 to merge" });
-    expect(await f.claim()).toBeNull();
+    expect(await f.planned()).toEqual([]);
   });
 
   it("reads the issue, its sub-issues and its blocked-by links, each id once; a list that is off gives nothing", async () => {

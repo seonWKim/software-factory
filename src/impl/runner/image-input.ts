@@ -2,7 +2,7 @@
 // stream-json user message on stdin, the prompt text first and each image after it as a base64 image block, so no
 // image is ever written to a file in the sandbox or the repository. A run without images keeps plain-text stdin.
 
-import type { AgentRunSpec } from "../../interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../../shared/agent-runner.js";
 
 /** The harness flags for the spec's stdin: stream-json input when it has images, else none. */
 export function inputArgs(spec: Pick<AgentRunSpec, "images">): string[] {

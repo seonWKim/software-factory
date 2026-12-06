@@ -9,7 +9,7 @@ import { inboxCursorName } from "../src/inbound/index.js";
 import { POLLED } from "../src/inbound/records.js";
 import { Listener } from "../src/core/listener.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";

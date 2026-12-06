@@ -4,7 +4,7 @@ import { uiCommandsActor } from "../src/config-values.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { SourceRef, UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
-import { parseVerdict } from "../src/core/verdict.js";
+import { parseVerdict } from "../src/shared/verdict.js";
 // TS6142: tsconfig.test.json has no JSX, so this .tsx view stays untyped here; web/tsconfig.json checks it.
 // @ts-expect-error -- see above
 import { oneTapNote, pendingFeedback, verdictNote } from "../web/src/views/item-commands.js";
@@ -14,7 +14,7 @@ import { parseProposalMarker } from "../src/core/interpret.js";
 import { type PageAction, stopCount } from "../src/ui/commands.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiDeps, respond } from "../src/ui/server.js";
-import { refusalText } from "../src/core/commands.js";
+import { refusalText } from "../src/shared/commands.js";
 import { REVISE_APPLIED } from "../src/controller/units/commands/queued-revise.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";

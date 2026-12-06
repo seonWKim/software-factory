@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECK_COMMANDS_PLACEHOLDER, FORGE_PLACEHOLDER, SPLIT_PLACEHOLDERS, UI_CHECK_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // These tests check the instruction text only. They cannot prove a model's reply starts with the section.
 
@@ -140,7 +140,7 @@ describe("owner defaults (issue #315)", () => {
     afterEach(() => vi.unstubAllEnvs());
     const REAL = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
     const root = (ownerDefaults?: string): string => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-defaults-"));
+      const dir = tempDir("sf-defaults-");
       mkdirSync(join(dir, "prompts"));
       for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
       if (ownerDefaults !== undefined) writeFileSync(join(dir, "prompts", "owner-defaults.md"), ownerDefaults);
@@ -289,6 +289,16 @@ describe.each(CORE)("prompts/%s.md is project-neutral", (name) => {
 describe("prompts/implement.md on generated files", () => {
   it("says to regenerate a generated file with the project script, never by hand", () => {
     expect(prompt("implement")).toMatch(/Regenerate a generated file with the project script that generates it, never by hand/);
+  });
+});
+
+// Sessions ended at the context ceiling after printing whole files with `cat` (design 04-agents, context budget).
+describe("prompts/implement.md: context budget (design 04-agents, 2026-12-05)", () => {
+  it("says to grep and read a range instead of printing a large file whole, `cat` included, and to commit early", () => {
+    const p = prompt("implement");
+    expect(p).toMatch(/Never print a large file whole \(over about 400 lines, `cat` included\): `grep -n` for the symbol/);
+    expect(p).toMatch(/Bound every listing and search/);
+    expect(p).toMatch(/Commit each finished part before you start the next/);
   });
 });
 

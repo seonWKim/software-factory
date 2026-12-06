@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { WorkerId } from "../src/shared/types.js";
-import type { ForgeEvent } from "../src/interfaces/forge.js";
+import type { ForgeEvent } from "../src/shared/forge.js";
 import { SKIP_LABEL } from "../src/shared/policy.js";
-import { projectLabelCursor } from "../src/core/project.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import { projectLabelCursor } from "../src/shared/project.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { alice, issueRef, mallory, recordingLog, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY } from "./helpers/store.js";
 import { bob, factory, prOpen, prRef } from "./helpers/classifier.js";
 
@@ -166,7 +166,7 @@ describe("a person's push to a factory or adopted PR", () => {
     });
     // Never claimed, whatever kinds a worker asks for.
     await f.work();
-    expect(await f.store.claimRun({ worker_id: "w9" as WorkerId, kinds: ["manual", "review"], lease_ms: 60_000 })).toBeNull();
+    expect(await claimNext(f.store, f.clock, "w9", ["manual", "review"])).toBeNull();
     expect((await f.store.getRun(manual[0]!.id))!).toMatchObject({ status: "succeeded", attempt: 0, lease: null });
   });
 
@@ -239,7 +239,7 @@ describe("a person's push to a factory or adopted PR", () => {
   it("is not looked at while a run of the item is running (the factory may be pushing)", async () => {
     const f = await factory();
     await f.poll(prOpen(50));
-    const run = await f.store.claimRun({ worker_id: "w9" as WorkerId, kinds: ["review"], lease_ms: 60_000 });
+    const run = await claimNext(f.store, f.clock, "w9", ["review"]);
     expect(run).not.toBeNull();
     await f.poll(prOpen(50, { head_sha: "h2" }));
     const it = (await f.item(50))!;

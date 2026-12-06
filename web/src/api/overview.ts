@@ -46,7 +46,7 @@ export interface SystemAction {
 }
 
 /** A failed daily chat check's result, read from its stored alert: Health's Chat check card shows it. */
-export interface ChatCheck {
+interface ChatCheck {
   /** The UTC day it ran, YYYY-MM-DD. */
   day: string;
   passed: number;

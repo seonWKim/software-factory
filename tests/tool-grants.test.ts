@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
-import { type FactoryConfig, GRANT_RUN_KINDS, toolGrantsConfig } from "../src/core/config.js";
+import { toolGrantsConfig } from "../src/core/config.js"; import { type FactoryConfig, GRANT_RUN_KINDS } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { LiveSettings } from "../src/core/settings.js";
 import type { WorkerId, WorkItemId } from "../src/shared/types.js";
@@ -14,7 +14,7 @@ import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
-import { type AgentRunner, TOOLS_NOT_EXPOSED } from "../src/interfaces/agent-runner.js";
+import { type AgentRunner, TOOLS_NOT_EXPOSED } from "../src/shared/agent-runner.js";
 import type { ToolBroker, ToolCallContext } from "../src/shared/tool-broker.js";
 import { REGISTRY, type Registry, withPlugin } from "../src/plugins.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -22,7 +22,9 @@ import { FakeBroker, FakeNoteBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, fakeRepoLookup, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // #164: `tool_grants` in factory.config.json grants read-only broker tools to a run kind. Checked at startup, when
 // the broker is built (its tools come from its plugin); absent, every run gets an empty grant list.
@@ -36,7 +38,7 @@ afterEach(() => {
 
 /** A throwaway repo root with its own config, prompts, state dir and secret file (as in plugins.test.ts). */
 function root(over: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-grants-"));
+  const dir = tempDir("sf-grants-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, store: { type: "sqlite" }, ...over, state_dir: "state", worktrees_dir: "wt" }));
@@ -165,9 +167,9 @@ describe("the GitHub broker's read_only flags", () => {
 describe("the old github.* tool names", () => {
   /** A broker call context of a claimed run, so the lease check passes and the call reaches the tool switch. */
   async function claimed() {
-    const { store } = await newStore(new FakeClock());
+    const { store, clock } = await newStore(new FakeClock());
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "w", ["implement"]))!;
     const ctx: ToolCallContext = { run_id: run.id, work_item_id: item.id as WorkItemId, lease_token: run.lease!.token };
     return { store, ctx };
   }

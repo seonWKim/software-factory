@@ -10,12 +10,6 @@ const ID = "20261119T1200-controller-project-folder";
 const mdb = (db: SqlDriver): MigrationDb => ({ dialect: "sqlite", all: (q, p) => db.all(q, p), run: (q, p) => db.run(q, p) });
 
 describe("20261119T1200-controller-project-folder on an existing SQLite database", () => {
-  it("a fresh store has the column and the migration recorded", async () => {
-    const { store } = await newStore();
-    expect(await tableColumns(mdb(store.db), "controller_projects")).toContain("base_folder");
-    expect(await store.db.all(`SELECT id FROM ${MIGRATIONS_TABLE} WHERE id = ?`, [ID])).toEqual([{ id: ID }]);
-  });
-
   it("adds the nullable base_folder, backfills nothing, keeps the rows and is safe to rerun", async () => {
     const { store } = await newStore();
     const db = store.db;

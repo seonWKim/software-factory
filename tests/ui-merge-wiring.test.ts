@@ -1,19 +1,19 @@
 // The Merge button's readiness facts in the running app (design §9): compose.ts buildUiParts fills in whether a
 // forge is selected and whether the selected sandbox can merge locally, so `no forge selected` and `no sandbox
 // that can merge` come from the real wiring, not only from fields a unit test sets by hand.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { buildUiParts } from "../src/compose.js";
-import type { CliIdentity } from "../src/core/local-cli.js";
+import type { CliIdentity } from "../src/shared/cli-identity.js";
 import type { UserId, WorkItem } from "../src/shared/types.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import { withPlugin } from "../src/plugins.js";
 import { mergeReadiness } from "../src/ui/commands.js";
 import type { UiDeps } from "../src/ui/deps.js";
 import { issue, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -27,7 +27,7 @@ afterEach(() => {
 
 /** A throwaway repo root with the real config on SQLite, its prompts and a secret file. */
 async function loaded(plugins: Record<string, unknown> = {}): Promise<Loaded> {
-  const dir = mkdtempSync(join(tmpdir(), "sf-ui-merge-"));
+  const dir = tempDir("sf-ui-merge-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), ...plugins } }));

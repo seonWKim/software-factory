@@ -1,5 +1,7 @@
 import { Plugins, build, settingsBase } from "../../../compose.js";
-import { modelStallLine } from "../../../ui/factory-status.js";
+import { join } from "node:path";
+import { SUPERVISOR_STATUS_FILE } from "../../../shared/updater.js";
+import { modelStallLine, readFactoryStatus, roleLines } from "../../../ui/factory-status.js";
 import { defineCommand } from "../../command.js";
 import { statusLines, trailLines } from "./lines.js";
 
@@ -25,6 +27,9 @@ export default defineCommand({
       // While a stall pause is in effect (design §5 Restarts), say so above the table.
       const stall = await modelStallLine(app.store);
       if (stall) console.log(stall);
+      // The running factory's own loops (outbound), from the status file; no git read for the update's changes.
+      const factory = await readFactoryStatus(join(app.loaded.stateDir, SUPERVISOR_STATUS_FILE), app.loaded.config.workers, undefined, async () => ({ count: null, subjects: [] }));
+      for (const line of roleLines(factory)) console.log(line);
       const items = await app.store.listWorkItems(50);
       const fields = items.map(({ id, source, stage, blocked_on, blocked_reason, tier, loop_count, change_ref, version }) =>
         ({ id, source: source.id, stage, blocked_on, blocked_reason, tier, loop_count, change_ref, version }));

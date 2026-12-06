@@ -1,11 +1,10 @@
 import { OwnerAuth } from "../src/core/authorize.js";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import { Sessions } from "../src/core/session.js";
@@ -24,6 +23,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, mallory, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // A local task end to end (issue #200): filed and approved from the CLI, read by the `local` source, applied by
 // the controller, built, reviewed, merged. Every command, local or a GitHub comment, takes the one owner check
@@ -104,7 +104,7 @@ const ADDED = ".github/workflows/scope.yml";
  * command logs the folder it ran in, and fails while the `fail` marker file exists.
  */
 async function gitFactory(o: { github: boolean }) {
-  const root = mkdtempSync(join(tmpdir(), "sf-local-flow-"));
+  const root = tempDir("sf-local-flow-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "--bare", "-b", "main", origin);
