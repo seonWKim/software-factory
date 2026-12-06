@@ -129,6 +129,8 @@ describe("GET /api/v1/efficiency", () => {
     expect(body.run_waits.causes.paused).toBe("not recorded");
     expect(body.failures).toMatchObject({ by_code: [], merged: 1, asks_per_merged: 0, retries_per_merged: 0, tokens_per_merged: { p50: 10, p90: 10 } });
     expect(body.files.other_outcomes).toBe("not recorded");
+    expect(body.hotspots).toMatchObject({ files: [] });
+    expect(typeof body.hotspots.threshold).toBe("number");
     // The existing fields stay.
     expect(body.period.finished).toBe(1);
     expect(body.hours.total).toBe(1);

@@ -7,8 +7,9 @@
 // `capacity`, `run_waits`, `failures` and `files` are src/core/capacity.ts's blocks over the same period; a figure
 // whose source rows are not kept reads "not recorded".
 
-import { EFFICIENCY_DEFAULT_RANGE, type EfficiencyStore, type ItemFigures, readEfficiency } from "../core/efficiency.js";
+import { EFFICIENCY_DEFAULT_RANGE, type EfficiencyStore, type ItemFigures, hotspotFiles, readEfficiency } from "../core/efficiency.js";
 import type { WorkersBase } from "../core/capacity.js";
+import { DEFAULT_HOTSPOT_THRESHOLD } from "../core/hotspots.js";
 import { collectTierMerges } from "../core/stats.js";
 import { parseTimeRange } from "../core/time-range.js";
 
@@ -29,5 +30,7 @@ export async function efficiency(c: EfficiencyCtx, params: URLSearchParams): Pro
   const titled = (list: readonly ItemFigures[]) => Promise.all(list.map(async (f) => ({ ...f, title: f.title ? await c.text(f.title) : null })));
   const period = { ...e.period, slowest: await titled(e.period.slowest), costliest: await titled(e.period.costliest) };
   const merges = await collectTierMerges(c.store);
-  return { status: 200, value: { as_of: c.now.toISOString(), ...e, period, merges } };
+  // The files at or over the hotspot threshold; the stored threshold is not passed in, so the default applies.
+  const hotspots = { threshold: DEFAULT_HOTSPOT_THRESHOLD, files: hotspotFiles(e.files, DEFAULT_HOTSPOT_THRESHOLD) };
+  return { status: 200, value: { as_of: c.now.toISOString(), ...e, period, merges, hotspots } };
 }
