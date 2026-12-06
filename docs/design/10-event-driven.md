@@ -33,21 +33,23 @@ force.
   name from its own DDL, verify every column of every row, and only then rename all old tables to
   `legacy_<old>` at once (one transaction). The legacy tables stay
   until a contract migration drops them after the owner confirms.
-- **One contract migration copies missing `legacy_*` rows, then drops every `legacy_*` table** (decision changed
-  2026-12-05: the owner may waive the 14-day wait with `--waive-wait`, owner approval of 2026-12-05; before that
-  2026-11-15: the legacy contract checks and copies before it drops, and `--contract --dry-run` exists; SQLite only;
-  replaces "two contract migrations drop M1's and M4's `legacy_*` tables without checking", see History).
-  Contract migrations run only on `npm run migrate -- --contract`: a `contract` migration names the breaking
-  migrations it follows (`after`) and is never pending for an open, a start or an update: SQLite's open skips it.
-  `--contract` applies each one whose `after` migrations were applied at least 14 days earlier (`CONTRACT_MIN_DAYS`,
-  the D9 down path's window) and prints why it skips the others; a table with rows is archived to `db/backups/`
-  first, and with no backup folder the drop is refused (D4). `--contract --dry-run` runs each ready one inside a
-  savepoint that is rolled back: it prints the same report and changes, backs up and records nothing.
-  `--contract --waive-wait` (also with `--dry-run`) is the owner's explicit waiver of that wait: a contract whose
-  `after` migrations are all applied runs even when one was applied less than 14 days ago, and it prints
-  `waived the 14-day wait for <id> (applied N days ago)` per such migration. It waives only the age: an `after`
-  migration that is not applied still holds the contract back, and archive before drop (D4) is unchanged. No setting
-  turns it on; it is a flag on one run.
+- **A contract migration runs on the owner's approval, at any age (decision changed 2026-12-07; replaces "the 14-day
+  wait and `--waive-wait`", see History).** One contract migration copies missing `legacy_*` rows, then drops every
+  `legacy_*` table; SQLite only. A `contract` migration names the breaking migrations it follows (`after`) and is never
+  pending for an open, a start or an update: SQLite's open skips it. It is pending for the owner once it is not applied
+  and every `after` migration is. There is no wait and no `--waive-wait` (an unknown argument): an `after` migration
+  that is not applied still holds a contract back, with or without approval.
+  **The checkpoint** is derived from the store, no new state: one Needs-you row (system action `contract_pending`) per
+  pending contract, with its tables, each table's row count, the archive note (`db/backups`), the window end (the newest
+  `after` migration's applied day plus 14 days, `CONTRACT_WINDOW_DAYS`) and the proposal to wait out that window.
+  **`/approve`** (chat with no item, the dashboard, or `factory migrate --contract`) is the capability
+  `migrate.contract` (`POST /api/v1/migrate/contract`, owner; without `confirm`, or with `dry_run`, the dry run): the dry
+  run prints, each table with rows is archived to `db/backups/` (manifest reason `before migration <id>, approved by
+  <approver>`: the caller's user id, on the CLI git `user.email`, then the OS user, then `anonymous`), then dropped; the
+  run's finish time is `finished_at` in `runtime_schema_migrations`. With no backup folder the drop is refused (D4). It
+  does not drain the factory: a contract drops only tables no live code uses. A busy database (`database is locked`)
+  retries the whole approval, three attempts in all, waiting on the injected `Clock`; a rerun after a partial run
+  changes nothing. **`/reject`** keeps every table and leaves the checkpoint pending.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
   merge and the change-ref rebuild (`20261112T1200`), finds every `legacy_*` table in `sqlite_master` and maps each
   to its current table (`LEGACY_TABLES`: the renames, both command tables into `inbound_commands` by `command_key`,

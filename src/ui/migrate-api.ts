@@ -9,6 +9,7 @@
 // confirm and the supervisor's state. Every refusal comes before any file is written. Nothing here works without a
 // live supervisor: it is the one reader of the request file.
 
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Logger } from "../core/log.js";
@@ -18,7 +19,9 @@ import type { SupervisorStatus } from "../shared/updater.js";
 import { ConsoleLogger } from "../impl/log/console-logger.js";
 import { type ResolveRepo, runProjectKeyStep } from "../impl/store/project-keys.js";
 import { type SqliteMigrateSteps, migrateSqlite, sqlitePendingSteps } from "../impl/store/sqlite/rehearse.js";
-import type { SqliteDriver } from "../impl/store/sqlite/sqlite-driver.js";
+import { SqliteDriver } from "../impl/store/sqlite/sqlite-driver.js";
+import type { MigrationDb } from "../state/migrate/migration.js";
+import { type ContractCheckpoint, applyMigrations, pendingContracts } from "../state/migrate/runner.js";
 import { DRAIN_MARGIN_MS } from "../shared/updater.js";
 import { type DrainDeps, fileSupervisorRequest, isLiveSupervisor, processAlive, readSupervisorStatus, withDrain } from "../migrate-drain.js";
 import { ensureDiscoveredTopicTables } from "../runtime/index.js";
@@ -193,4 +196,59 @@ export async function postSupervisor(m: UiMigrate, p: UiPauses, body: unknown): 
   await fileSupervisorRequest(m.stateDir, action, m.clock);
   p.log.info(`${what}: request filed for the supervisor's next poll`, { action });
   return { status: 202, value: { action, filed: true } };
+}
+
+/** Attempts in all at one approval when the database is busy (a dry run on the day this was built hit "database is locked"). */
+const CONTRACT_ATTEMPTS = 3;
+const BUSY_WAIT_MS = 1000;
+const isBusy = (err: unknown) => /database is locked|SQLITE_BUSY/i.test(message(err));
+
+/** One approval: the pending contracts, the dry run (printed), then archive and drop. `applied` is empty after a dry run only. */
+async function approveOnce(m: UiMigrate, approver: string, print: (line: string) => void, dryRunOnly: boolean): Promise<{ contracts: ContractCheckpoint[]; applied: string[] }> {
+  const driver = new SqliteDriver(dbFile(m));
+  try {
+    const db: MigrationDb = { dialect: "sqlite", all: (s, p) => driver.all(s, p), run: (s, p) => driver.run(s, p) };
+    const base = { backupDir: join(m.stateDir, "db", "backups"), now: () => m.clock.now().toISOString(), print, contract: true, approver };
+    const contracts = await pendingContracts(db);
+    await applyMigrations(db, { ...base, dryRun: true });
+    return { contracts, applied: dryRunOnly ? [] : await applyMigrations(db, base) };
+  } finally {
+    await driver.close();
+  }
+}
+
+/** The whole approval again after "database is locked", up to CONTRACT_ATTEMPTS in all, waiting on the injected clock between them. */
+async function approveWithRetry(m: UiMigrate, approver: string, print: (line: string) => void, dryRunOnly: boolean): ReturnType<typeof approveOnce> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await approveOnce(m, approver, print, dryRunOnly);
+    } catch (err) {
+      if (!isBusy(err) || attempt >= CONTRACT_ATTEMPTS) throw err;
+      print(`database is locked: trying again (attempt ${attempt + 1} of ${CONTRACT_ATTEMPTS})`);
+      await m.clock.sleep(BUSY_WAIT_MS * attempt);
+    }
+  }
+}
+
+/**
+ * POST /api/v1/migrate/contract (migrate.contract), after the request guards. Without `confirm` (or with `dry_run`):
+ * the checkpoint and the dry run, 200. With `confirm: true`: the dry run prints, then each pending contract's tables with
+ * rows are archived to db/backups and dropped, 200 with the ids applied. No drain: a contract drops only tables no live
+ * code uses. The approver (the caller's user id) goes into each archive's manifest reason.
+ */
+export async function postContract(m: UiMigrate, p: UiPauses, body: unknown): Promise<ApiResult> {
+  const refused = await ownerRefusal(p, "Approving a contract migration");
+  if (refused) return refused;
+  const approver = (await p.principal())!;
+  const lines: string[] = [];
+  const print = (line: string) => void lines.push(line);
+  const confirm = field(body, "confirm") === true && field(body, "dry_run") !== true;
+  try {
+    if (!existsSync(dbFile(m))) return { status: 200, value: confirm ? { applied: [], lines } : { dry_run: { contracts: [], lines } } };
+    const { contracts, applied } = await approveWithRetry(m, approver, print, !confirm);
+    return { status: 200, value: confirm ? { applied, lines } : { dry_run: { contracts, lines } } };
+  } catch (err) {
+    p.log.error("migrate contract: the approval failed", { error: message(err) });
+    return { status: 500, value: { error: `The contract migration failed and was not recorded: ${message(err)}`, lines } };
+  }
 }
