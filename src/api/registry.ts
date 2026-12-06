@@ -381,8 +381,10 @@ export async function callWrite(r: Registry, d: WriteCallDeps, id: string, input
   const m = byId(r, id, "POST");
   if (!("c" in m)) return m.answer;
   const { Withholder } = await import("../ui/withhold.js");
-  // The in-process caller has no page: the capabilities called here read only these, and the acting user.
-  const deps = { ...d, commands: { actor, source: "config", token: "" }, pauses: { principal: async () => actor } } as unknown as ServerDeps;
+  // The in-process caller has no page: the capabilities called here read only these, and the acting user. The caller
+  // made the owner check already, so the page's own check (pauses.authorize, as ownerOf reads it) allows; ownerOf
+  // still compares the actor with the store's owner.
+  const deps = { ...d, commands: { actor, source: "config", token: "" }, pauses: { principal: async () => actor, authorize: async () => ({ allow: true }) } } as unknown as ServerDeps;
   return serve(m, deps, input, new Withholder(d.scanner));
 }
 
