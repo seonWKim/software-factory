@@ -19,7 +19,7 @@ export type Ask = { named: readonly string[]; asked: readonly string[]; reply: s
 /** The state change detail key that marks a retry the controller applied itself. */
 export const AUTO_GRANT = "auto_grant";
 /** At most this many automatic grants per item, of any kind (the in-run grant too); a later ask waits on the owner. */
-export const MAX_AUTO_GRANTS = 1;
+const MAX_AUTO_GRANTS = 1;
 /** The state change reason of the worker's in-run grant (design 04-pre-push-gates, 2026-12-05), which widens a running item. */
 export const IN_RUN_GRANT = "paths_auto_granted";
 
