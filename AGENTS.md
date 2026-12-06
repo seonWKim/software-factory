@@ -21,7 +21,6 @@ Weigh every change against it: does it make the factory better at following and 
 | File | What |
 |---|---|
 | `ARCHITECTURE.md` | Overview for review: every component as a box, every connection labelled by how it talks (call, store queue, outbox/inbox, HTTP, tool RPC, exec, IPC, remote) |
-| `PLAN.md` | Phases (0 decisions, 1 MVP by hand, 2 self-build, 3 autonomy) and open decisions |
 | `docs/design.md` | Index of the living design: one line per topic file in `docs/design/` |
 | `docs/design/09-brand-and-tokens.md` | Dashboard design tokens: `design-system/tokens.json` is the source, `web/src/tokens.css` is generated (`npm run build:tokens`) |
 | `SET_UP.md` | One-time setup before using the factory (`npm run setup`) |
