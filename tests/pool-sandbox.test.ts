@@ -7,6 +7,7 @@ import { LEASES_DIR, pidAlive, readLease, reclaimLease, releaseLease, takeLease 
 import { sandboxPoolConfig, sandboxPoolProblems } from "../src/impl/sandbox/pool-config.js";
 import { POOL_DIR, PoolSandbox } from "../src/impl/sandbox/pool-sandbox.js";
 import { depsKept, lockHash } from "../src/shared/kept-deps.js";
+import { MERGE_QUEUE_LANE } from "../src/shared/sandbox.js";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
@@ -46,6 +47,8 @@ function install(dir: string) {
 }
 
 const spec = (repo: string, branch: string | null = null) => ({ repo, branch, base_ref: "main" });
+const laneSpec = (repo: string) => ({ ...spec(repo), lane: MERGE_QUEUE_LANE });
+const laneDir = (worktrees: string) => join(worktrees, POOL_DIR, `lane-${MERGE_QUEUE_LANE}-0`);
 
 describe("folder leases", () => {
   it("are exclusive: a second take fails, only the holder releases, and a second release does nothing", async () => {
@@ -225,5 +228,58 @@ describe("PoolSandbox", { timeout: 30_000 }, () => {
     const next = await sbx.create(spec(repo));
     expect(next.workdir).toBe(h.workdir);
     expect(git(next.workdir, "rev-parse", "HEAD").trim()).toBe(next.base_sha);
+  });
+
+  it("never leases a lane's slot to a run that names no lane: with every general slot held it gets a per-task folder", async () => {
+    const { repo, worktrees } = repoWithOrigin();
+    const sbx = new PoolSandbox(worktrees, { size: 1, lanes: { [MERGE_QUEUE_LANE]: 1 }, alive: () => true });
+    const general = await sbx.create(spec(repo));
+    expect(general.workdir).toBe(join(worktrees, POOL_DIR, "slot-0"));
+    const other = await sbx.create(spec(repo, "factory/wi_2"));
+    expect(other.workdir).toBe(join(worktrees, other.id)); // not the free lane slot
+    expect(existsSync(laneDir(worktrees))).toBe(false);
+    const check = await sbx.create(laneSpec(repo));
+    expect(check.workdir).toBe(laneDir(worktrees));
+    expect(await sbx.reattach(check.id)).toEqual({ id: check.id, workdir: check.workdir });
+    await sbx.destroy(check);
+    expect(await readLease(`${laneDir(worktrees)}.lease`)).toBeNull();
+    expect(existsSync(check.workdir)).toBe(true); // the lane's folder stays for the next check
+  });
+
+  it("two workers racing for the lane's one slot: exactly one gets it, the other a general slot", async () => {
+    const { repo, worktrees } = repoWithOrigin();
+    const lanes = { [MERGE_QUEUE_LANE]: 1 };
+    const a = new PoolSandbox(worktrees, { size: 1, lanes, pid: 1001, alive: () => true });
+    const b = new PoolSandbox(worktrees, { size: 1, lanes, pid: 1002, alive: () => true });
+    const got = await Promise.all([a.create(laneSpec(repo)), b.create(laneSpec(repo))]);
+    expect(got.map((h) => h.workdir).sort()).toEqual([laneDir(worktrees), join(worktrees, POOL_DIR, "slot-0")]);
+    const holder = got.find((h) => h.workdir === laneDir(worktrees))!;
+    expect((await readLease(`${laneDir(worktrees)}.lease`))?.id).toBe(holder.id);
+  });
+
+  it("keeps the lane's node_modules across checks; a run that changed the lock file keeps it only when its install passed on it", async () => {
+    const { repo, worktrees } = repoWithOrigin();
+    const sbx = new PoolSandbox(worktrees, { size: 1, lanes: { [MERGE_QUEUE_LANE]: 1 } });
+    const v2 = '{"lockfileVersion":3,"v":2}\n';
+
+    let h = await sbx.create(laneSpec(repo));
+    install(h.workdir);
+    await sbx.destroy(h, { failed: false, deps_installed: true });
+    h = await sbx.create(laneSpec(repo));
+    expect(h.kept_deps).toBe(lockHash('{"lockfileVersion":3,"v":1}\n')); // unchanged lock: kept, no install
+
+    // A check merged a branch that changes the lock file and installed on it: stamped with the new lock.
+    writeFileSync(join(h.workdir, "package-lock.json"), v2);
+    await sbx.destroy(h, { failed: false, deps_installed: true });
+    commitOnMain(repo, { "package-lock.json": v2 });
+    h = await sbx.create(laneSpec(repo));
+    expect(h.kept_deps).toBe(lockHash(v2));
+
+    // The same change without a passed install on it: dropped.
+    writeFileSync(join(h.workdir, "package-lock.json"), '{"lockfileVersion":3,"v":3}\n');
+    await sbx.destroy(h, { failed: false });
+    h = await sbx.create(laneSpec(repo));
+    expect(h.kept_deps).toBeUndefined();
+    expect(existsSync(join(h.workdir, "node_modules"))).toBe(false);
   });
 });

@@ -12,6 +12,7 @@ import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fake
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSlackPollSource, FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
@@ -60,7 +61,7 @@ async function setup(sources?: (store: FactoryStore) => SourceAdapter[]) {
   };
   /** Finishes the queued triage run and applies it with `c`, without its outbox step. */
   const finishTriage = async (c: ControllerRole) => {
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     await store.completeRun(run!.id, run!.lease!.token, { status: "succeeded", summary: "s", data: { spec: triageSpec } });
     await (await c.unit("run-results")).runsStep();
   };

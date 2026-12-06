@@ -8,12 +8,13 @@ import { nextSummaryAt, summaryAction, summaryKey } from "../src/controller/unit
 import { addSchedule, runDueSchedules, writeSchedule } from "../src/core/schedule.js";
 import { type SummaryReads, summaryDeps } from "../src/core/summary.js";
 import { parseSettable } from "../src/core/settings.js";
-import type { RunKind, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
+import type { RunKind, UserId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, system } from "./helpers/store.js";
 
 const ME = "local:owner" as UserId;
@@ -30,11 +31,11 @@ async function newStore() {
 }
 
 let n = 0;
-async function item(store: FactoryStore, title: string, patch: Parameters<FactoryStore["transition"]>[0]["patch"], enqueue?: RunKind) {
+async function item(store: FactoryStore, title: string, patch: Parameters<FactoryStore["transition"]>[0]["patch"], enqueue?: { kind: RunKind; clock: FakeClock }) {
   const i = ++n;
-  const { item } = await store.createWorkItem({ ...issue(i), title, source: { type: "local", id: `local-${i}`, link: "" } }, system, enqueue ? { enqueue: { kind: enqueue, idempotency_key: `k${i}` } } : undefined);
+  const { item } = await store.createWorkItem({ ...issue(i), title, source: { type: "local", id: `local-${i}`, link: "" } }, system, enqueue ? { enqueue: { kind: enqueue.kind, idempotency_key: `k${i}` } } : undefined);
   if (enqueue) {
-    const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: [enqueue], lease_ms: 60_000 }))!;
+    const run = (await claimRequested(store, enqueue.clock, (await store.listRuns(item.id))[0]!, "seed"))!;
     await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "checks_failed", detail: "failed", infra: false });
   }
   const now = (await store.getWorkItem(item.id))!;
@@ -44,10 +45,10 @@ async function item(store: FactoryStore, title: string, patch: Parameters<Factor
 }
 
 /** A day with a merge, a waiting spec, a failure waiting for /retry and a paused and a skipped schedule. */
-async function seedDay(store: SqlFactoryStore) {
+async function seedDay(store: SqlFactoryStore, clock: FakeClock) {
   const merged = await item(store, "Add the export button", { stage: "CLOSED", close_reason: "completed", merge_sha: "abc123", blocked_on: "none", blocked_reason: null });
   const spec = await item(store, "Rename the settings page", { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" });
-  const failed = await item(store, "Fix the login redirect", { stage: "RUNNING", blocked_on: "human", blocked_reason: "run_failed:implement:checks_failed" }, "implement");
+  const failed = await item(store, "Fix the login redirect", { stage: "RUNNING", blocked_on: "human", blocked_reason: "run_failed:implement:checks_failed" }, { kind: "implement", clock });
   await addSchedule(store, { id: "page", title: "Check the home page", cadence: { kind: "daily", spec: "09:00" }, zone: "UTC", created_by: ME, action: { kind: "build", settings: {} } }, local(25, 23));
   const page = (await store.listSchedules()).find((s) => s.id === "page")!;
   await store.updateSchedule("page", page.next_due_at, { paused: true }); // as a run over its run cap pauses it
@@ -95,8 +96,8 @@ const route = (store: SummaryReads, c: ReturnType<typeof chat>, scanner = new Pa
 
 describe("the summary action", () => {
   it("a seeded day gives one summary listing the merges, each waiting decision with its button and the failures with their retries", async () => {
-    const { store } = await newStore();
-    const ids = await seedDay(store);
+    const { store, clock } = await newStore();
+    const ids = await seedDay(store, clock);
     const c = chat(), { outputs, p } = ports();
     await route(store, c)(SCHEDULE, local(26, 8, 30).toISOString(), p);
     expect([...c.posts.keys()]).toEqual([summaryKey({ name: "morning", date: "2026-11-26" })]);
@@ -114,7 +115,7 @@ describe("the summary action", () => {
 
   it("an unusual item (a schedule paused by its run cap, a slot skipped or refused) is listed", async () => {
     const { store, clock } = await newStore();
-    await seedDay(store);
+    await seedDay(store, clock);
     await addSchedule(store, { id: "busy", title: "Nightly build", cadence: { kind: "daily", spec: "01:00" }, zone: "UTC", created_by: ME, action: { kind: "build", settings: {} }, missed_rule: "skip" }, local(25, 23));
     const due = (await store.listSchedules()).find((s) => s.id === "busy")!.next_due_at!;
     clock.set(new Date(new Date(due).getTime() + 3_600_000).toISOString());
@@ -140,8 +141,8 @@ describe("the summary action", () => {
   });
 
   it("is built only from store reads the dashboard makes, in fixed wording, with no model call", async () => {
-    const { store } = await newStore();
-    await seedDay(store);
+    const { store, clock } = await newStore();
+    await seedDay(store, clock);
     const { calls, reads } = counted(store);
     const c1 = chat(), c2 = chat();
     await route(reads, c1)(SCHEDULE, local(26, 8, 30).toISOString(), ports().p);
@@ -164,8 +165,8 @@ describe("the summary action", () => {
   });
 
   it("is keyed on its slot: a second run of the same slot posts nothing new", async () => {
-    const { store } = await newStore();
-    await seedDay(store);
+    const { store, clock } = await newStore();
+    await seedDay(store, clock);
     const c = chat(), { outputs, p } = ports();
     await route(store, c)(SCHEDULE, local(26, 8, 30).toISOString(), p);
     await route(store, c)(SCHEDULE, local(26, 9, 0).toISOString(), p);
@@ -175,8 +176,8 @@ describe("the summary action", () => {
   });
 
   it("with the chat channel down, the run still stores its summary and ends normally", async () => {
-    const { store } = await newStore();
-    await seedDay(store);
+    const { store, clock } = await newStore();
+    await seedDay(store, clock);
     const { outputs, p } = ports();
     await expect(route(store, chat(true))(SCHEDULE, local(26, 8, 30).toISOString(), p)).resolves.toBeUndefined();
     expect(outputs[0]).toContain("Merged (1)");
@@ -186,7 +187,7 @@ describe("the summary action", () => {
 
   it("lists the window's new suggestions by title, oldest first, and adds no section when there are none", async () => {
     const { store, clock } = await newStore();
-    await seedDay(store);
+    await seedDay(store, clock);
     const c0 = chat();
     await route(store, c0)(SCHEDULE, local(26, 8, 30).toISOString(), ports().p);
     expect(c0.posts.get("summary:2026-11-26:morning")!.text).not.toContain("New suggestions");
@@ -221,8 +222,8 @@ describe("the summary action", () => {
     expect(nextSummaryAt(now, { morning: "07:15", evening: "22:00" }).at).toEqual(local(26, 7, 15));
     expect(nextSummaryAt(local(26, 9, 0), { morning: "08:30", evening: "20:45" }).at).toEqual(local(26, 20, 45));
     // The route reads the settings on each run: a moved morning time makes 07:20 the morning slot's post.
-    const { store } = await newStore();
-    await seedDay(store);
+    const { store, clock } = await newStore();
+    await seedDay(store, clock);
     let times = TIMES;
     const c = chat();
     const r = route(store, c, undefined, () => times);
