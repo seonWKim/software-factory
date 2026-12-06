@@ -17,6 +17,7 @@ import { saveProjectLabel } from "../src/core/project-labels.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { PROJECT, alice, config, issueRef, silent, cleanScanner } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1, w2 } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -73,18 +74,18 @@ async function seeded() {
   // Finished runs: one succeeded with tokens, one failed carrying a secret-shaped string.
   const done = await setTitle(store, 3, "Done item");
   await store.transition({ id: done.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind: "triage", idempotency_key: "done:t" } });
-  let r = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+  let r = (await claimNext(store, clock, w1, ["triage"]))!;
   clock.advance(90_000);
   await store.completeRun(r.id, r.lease!.token, { status: "succeeded", summary: "ok", data: { tokens: 1234 } });
   await store.transition({ id: done.id, expected_version: 2, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "done:i" } });
-  r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+  r = (await claimNext(store, clock, w1, ["implement"]))!;
   await store.completeRun(r.id, r.lease!.token, { status: "failed", error_code: "agent_error", detail: `push failed: token ${SECRET} rejected`, infra: false });
   await patch(store, done, { stage: "CLOSED", close_reason: "completed", token_cost: 1234 });
 
   // Running: claimed, then its heartbeat goes stale.
   const running = await setTitle(store, 4, "Running item");
   await store.transition({ id: running.id, expected_version: 1, patch: { stage: "RUNNING" }, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "run:i" } });
-  const claimed = (await store.claimRun({ worker_id: w2, kinds: ["implement"], lease_ms: LEASE }))!;
+  const claimed = (await claimNext(store, clock, w2, ["implement"]))!;
 
   // Queued, with no title (an item from before titles existed shows its source id).
   const queued = await setTitle(store, 5, null);

@@ -5,9 +5,11 @@
 // apart. Weeks are ISO weeks (Monday 00:00 UTC). Every figure covers a chosen period (a TimeRange, 7 days by default):
 // the per-item figures compare it with the period of the same length just before it, the charts end at its end. The
 // flow figures add lead time, time per stage and the waiting time by cause (src/core/flow-waits.ts). Pure, apart from
-// readEfficiency's store reads; no table of its own.
+// readEfficiency's store reads; no table of its own. The capacity, queued-run wait, failure and file blocks are
+// src/core/capacity.ts.
 
 import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
+import { type CapacityBlocks, type WorkersBase, capacityBlocks } from "./capacity.js";
 import { type WaitInterval, type WaitSplit, waitCauses, waitSplit } from "./flow-waits.js";
 import { ownerAsks } from "./owner-asks.js";
 import { SPEND_KINDS, dayStart, weekStart } from "./spend.js"; import { DAY_MS } from "../shared/time.js";
@@ -25,11 +27,16 @@ const EFFICIENCY_WEEKS = 8;
 const EFFICIENCY_TOP = 5;
 /** The most closed items one read looks at (the finished items and the left-out count): a longest range and the one before it. */
 const EFFICIENCY_CLOSED_CAP = 50_000;
+/** The most `workers` setting changes and host sleeps one read looks at, newest first. */
+const EFFICIENCY_ROWS_CAP = 5_000;
 /** The period the figures cover when the query names none. */
 export const EFFICIENCY_DEFAULT_RANGE = "7d";
 
 /** The store reads efficiency needs: one read each, never one per item. */
-export type EfficiencyStore = Pick<FactoryStore, "listMergeEvaluations" | "listWorkItemsWhere" | "listRunsOfItems" | "listStateChangesOfItems">;
+export type EfficiencyStore = Pick<
+  FactoryStore,
+  "listMergeEvaluations" | "listWorkItemsWhere" | "listRunsOfItems" | "listStateChangesOfItems" | "listRunAttempts" | "listSettingChanges" | "listHostSleeps" | "listClaimDecisionsSince"
+>;
 
 /** A finished item: its merge time and every run it had; its state changes and whether its merge was reverted or fixed forward. */
 export interface FinishedItem {
@@ -366,9 +373,12 @@ export function summarizeEfficiency(finished: readonly FinishedItem[], closed: r
 /**
  * Efficiency as of `now` over `range`: one read each of the merge evaluations, the closed items, the open items, and
  * the runs and state changes of the finished items and of every item open in `range`, from the older of the charts'
- * first week and the period before `range`. Adopted items (a person's PR) are left out.
+ * first week and the period before `range`. Adopted items (a person's PR) are left out. The capacity blocks add the
+ * run attempts of the items open in `range` (one read per item: the store has no window read of attempts), the newest
+ * setting changes and host sleeps, and the claim decisions since that first week; `workers` is the `workers` value
+ * with no override, absent when the caller has no settings (lane-hours available are then not recorded).
  */
-export async function readEfficiency(store: EfficiencyStore, now: Date, range: TimeRange): Promise<Efficiency> {
+export async function readEfficiency(store: EfficiencyStore, now: Date, range: TimeRange, workers?: WorkersBase): Promise<Efficiency & CapacityBlocks> {
   const ms = now.getTime();
   const since = Math.min(weekStart(Math.min(range.to, ms)) - (EFFICIENCY_WEEKS - 1) * WEEK_MS, previousRange(range).from);
   const sinceIso = new Date(since).toISOString() as Timestamp;
@@ -400,7 +410,21 @@ export async function readEfficiency(store: EfficiencyStore, now: Date, range: T
     reverted_or_fixed: e.reverted > 0 || e.fixed_forward > 0,
   }));
   const open = openInRange.map((item) => ({ item, runs: runs.get(item.id) ?? [], changes: changes.get(item.id) ?? [] }));
-  return summarizeEfficiency(finished, closed, ms, range, open);
+  const ran = open.filter((o) => o.runs.some((r) => r.started_at !== null)).map((o) => o.item.id);
+  const attempts = (await Promise.all(ran.map((id) => store.listRunAttempts(id)))).flat();
+  const merged = finished
+    .filter((f) => Date.parse(f.merged_at) >= range.from && Date.parse(f.merged_at) < Math.min(range.to, ms))
+    .map((f) => ({ work_item_id: f.item.id, pr_files: f.item.pr_files, asks: ownerAsks(f.changes ?? []).length, tokens: itemFigures(f).tokens }));
+  const blocks = capacityBlocks({
+    items: open,
+    attempts,
+    settings: await store.listSettingChanges(EFFICIENCY_ROWS_CAP),
+    sleeps: await store.listHostSleeps({ limit: EFFICIENCY_ROWS_CAP }),
+    decisions: await store.listClaimDecisionsSince(sinceIso),
+    merged,
+    ...(workers ? { workers } : {}),
+  }, range, ms);
+  return { ...summarizeEfficiency(finished, closed, ms, range, open), ...blocks };
 }
 
 /** Rows by their item, in the order read. */

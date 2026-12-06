@@ -22,6 +22,7 @@ import { FakeBroker, FakeNoteBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, fakeRepoLookup, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -166,9 +167,9 @@ describe("the GitHub broker's read_only flags", () => {
 describe("the old github.* tool names", () => {
   /** A broker call context of a claimed run, so the lease check passes and the call reaches the tool switch. */
   async function claimed() {
-    const { store } = await newStore(new FakeClock());
+    const { store, clock } = await newStore(new FakeClock());
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "w", ["implement"]))!;
     const ctx: ToolCallContext = { run_id: run.id, work_item_id: item.id as WorkItemId, lease_token: run.lease!.token };
     return { store, ctx };
   }
