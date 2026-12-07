@@ -1,3 +1,4 @@
+// @companion-of component: wire a new component here, the only place that picks implementations.
 // Composition root: the only place that picks implementations and wires the factory. Reading factory.config.json
 // lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
 // Environment (local / cloud) is chosen here; core code never branches on it.

@@ -1,5 +1,6 @@
 ## History
 
+- **`path_companions` in `factory.config.json` was the way to declare companions** (decision changed 2026-12-07, "Companions are declared in the companion file"). Before, a pair of files was declared in a separate config list (`{ when, also, with, reason }`), which named no registry or wiring file and drifted from the code; 19 of 49 recent path stops were for such files. Now the companion file carries a `@companion-of` annotation, and the config key is deprecated with a removal plan.
 - **Every base test holding a quoted string pinned, with no cap** (decision changed 2026-12-05, "A quoted string more than `MAX_PIN_TESTS` tests hold pins none, and one answer pins at most `MAX_PIN_TESTS_TOTAL` (30) tests"). Before, `pinTests` added each tests/ file holding a quoted string of four or more characters however many held it, and the pinned tests of one answer had no total limit; only the module rules kept to `MAX_PIN_TESTS` each.
 - **Tool-call markup was refused, never repaired** (decision changed 2026-12-05, "A field leaked as a parameter tag"). Before, `parseTriage` refused any field holding a parameter, invoke or function_calls tag (issue #446), and the run spent its one re-prompt on it.
 - **A dependency stated in the request, moved out of the topic file for the size cap** (2026-12-05, no decision changed; still current). Kept as it was:
