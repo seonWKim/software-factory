@@ -8,6 +8,7 @@ import { alice } from "./helpers/fakes/config.js";
 import { issue, system } from "./helpers/store.js";
 import { setup } from "./helpers/coordination-setup.js";
 
+/** GET answers by exact path (query and page dropped; only page 1 of a list has entries). Records every call. */
 class FakeGitHub extends GitHubClient {
   calls: string[] = [];
   answers: Record<string, unknown> = {};

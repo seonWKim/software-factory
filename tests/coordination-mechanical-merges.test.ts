@@ -4,9 +4,9 @@ import type { RunKind } from "../src/shared/types.js";
 import type { ExecResult } from "../src/shared/sandbox.js";
 import { type FakeSandbox } from "./helpers/fakes/runner.js";
 import { pipeline } from "./helpers/harness.js";
-import { PROJECT_KEY, issue, w1 } from "./helpers/store.js";
-import {  } from "./helpers/coordination-setup.js";
+import { PROJECT_KEY } from "./helpers/store.js";
 
+/** One conflicted file's index stages: the common ancestor, the work branch (HEAD) and the merged-in base. */
 interface Stages {
   ancestor: string;
   branch: string;
