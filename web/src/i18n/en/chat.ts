@@ -1,12 +1,16 @@
 // English text, area: chat. A key's prefix (before its first dot) belongs to this file only.
 export const chat = {
   "chat.greeting": "What do you want to know?",
-  "chat.greetingBody": "Ask about your tasks, the work in progress or the factory itself. The chat answers questions. It can add a task when you ask, and runs no other command.",
+  "chat.greetingBody": "Ask about your tasks, the work in progress or the factory itself. It can also add a task, import plugins, answer a suggestion or run a goal on your desktop.",
+  "chat.greetingMode.ask_all": "Each of these waits for your confirm before it changes anything.",
+  "chat.greetingMode.ask_irreversible": "Each one that cannot be undone waits for your confirm. Running a goal on your desktop always waits.",
+  "chat.greetingMode.full": "Only running a goal on your desktop waits for your confirm. The rest runs when you ask.",
   "chat.examples": "Example questions",
   "chat.example.needs": "What needs me today?",
   "chat.example.working": "What is the factory working on?",
   "chat.example.failed": "What failed recently, and why?",
   "chat.example.cost": "How much has the factory spent this week?",
+  "chat.example.addTask": "Add a task: call the dentist on Monday",
   "chat.continue": "Continue your last chat",
   "chat.continueFailed": "The last chat could not be read. Try again.",
   "chat.newChat": "New chat",
