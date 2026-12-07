@@ -6,10 +6,11 @@ import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
+import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
-import { ChatDecision, ModeBadge } from "./chat-decision.js";
+import { ChatDecision, ModeBadge, useChatMode } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
 import { ChatHeld } from "./chat-held.js";
@@ -186,6 +187,7 @@ export function ChatPage() {
   };
 
   const empty = chat.said.length === 0;
+  const mode = useChatMode();
   return (
     <div data-page-fill className="mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
@@ -203,6 +205,7 @@ export function ChatPage() {
           <div className="space-y-2">
             <p className="text-lg font-semibold text-balance">{t("chat.greeting")}</p>
             <p className="mx-auto max-w-md text-sm text-pretty text-text-2">{t("chat.greetingBody")}</p>
+            {mode !== undefined && <p data-chat-greeting-mode={mode} className="mx-auto max-w-md text-sm text-pretty text-text-2">{t(`chat.greetingMode.${mode}` as MessageKey)}</p>}
           </div>
           {continuable && (
             <div className="space-y-2">
