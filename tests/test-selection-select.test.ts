@@ -35,6 +35,20 @@ describe("selectTests", () => {
     }
   });
 
+  it("with goWhole false a changed hub or full-list file is an ordinary changed file: its test importers plus the always-run list", async () => {
+    const hub = branch({ "src/hub.ts": "export const hub = 2;\n" });
+    expect(await selectTests(hub.read, hub.base, CFG, { goWhole: false })).toEqual({
+      full: false,
+      files: ["tests/hubbed.test.ts", "tests/arch/", "tests/always.test.ts"],
+      reason: "3 files, 1 reaching the 1 changed files, plus 2 always-run",
+      changed: ["src/hub.ts"],
+    });
+    const pkg = branch({ "package.json": "// changed\n" });
+    expect(await selectTests(pkg.read, pkg.base, CFG, { goWhole: false })).toMatchObject({
+      full: false, files: ["tests/arch/", "tests/always.test.ts"], changed: ["package.json"],
+    });
+  });
+
   it("a change to a helper under tests/helpers/ selects the tests importing it, directly or through another helper, not the full command", async () => {
     const b = branch({ "tests/helpers/fixture.ts": "export const f = 2;\n" });
     expect(await selectTests(b.read, b.base, CFG)).toMatchObject({
