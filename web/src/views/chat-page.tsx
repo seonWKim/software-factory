@@ -33,6 +33,9 @@ const itemOf = (): string | null => new URLSearchParams(location.search).get("it
  * The Chat page (design 09-dashboard-chat): a greeting and example questions while empty; your messages as bubbles on
  * the right, replies (and a failed send's error with Try again) as plain text on the left; the composer stays at the bottom while the conversation scrolls.
  */
+/** The greeting line per stored mode, as literal keys. */
+const GREETING_MODE: Readonly<Record<string, MessageKey>> = { ask_all: "chat.greetingMode.ask_all", ask_irreversible: "chat.greetingMode.ask_irreversible", full: "chat.greetingMode.full" };
+
 export function ChatPage() {
   const session = useApi<Session>(API.session, false);
   const token = session.data?.csrf_token;
@@ -205,7 +208,7 @@ export function ChatPage() {
           <div className="space-y-2">
             <p className="text-lg font-semibold text-balance">{t("chat.greeting")}</p>
             <p className="mx-auto max-w-md text-sm text-pretty text-text-2">{t("chat.greetingBody")}</p>
-            {mode !== undefined && <p data-chat-greeting-mode={mode} className="mx-auto max-w-md text-sm text-pretty text-text-2">{t(`chat.greetingMode.${mode}` as MessageKey)}</p>}
+            {mode !== undefined && <p data-chat-greeting-mode={mode} className="mx-auto max-w-md text-sm text-pretty text-text-2">{t(GREETING_MODE[mode])}</p>}
           </div>
           {continuable && (
             <div className="space-y-2">
