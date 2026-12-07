@@ -7,6 +7,9 @@ import { DepSource, setup } from "./helpers/coordination-setup.js";
 
 const WORKER = "src/worker/runner.ts";
 
+// claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
+// The tests below call f.claimRun from tests/helpers/coordination-setup.ts.
+
 describe("coordination-cost holds (design §5, 2026-11-03)", () => {
   async function held() {
     const source = new DepSource();
