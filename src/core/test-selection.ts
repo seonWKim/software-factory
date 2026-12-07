@@ -5,7 +5,8 @@ import type { TrustedGit } from "../shared/pre-push.js";
 // run's rounds, its Stop check and the interactive finish) and the merge check run the test command on the test files
 // that can reach the diff's changed files, plus the always-run list. A test that reads a file or folder by a literal
 // path reaches what it reads (the read rule, decided 2026-11-23). A changed file on the full list (`full`, global files
-// such as package.json) or a hub runs the whole command. The full suite runs on main after merges, in batches
+// such as package.json) or a hub runs the whole command, except at the Stop check, which never goes full (`goWhole:
+// false`, decided 2026-12-07): there such a file is walked like any other. The full suite runs on main after merges, in batches
 // (design 03-risk, batched full suite), so a test this graph cannot see is caught there.
 
 /** Full: the whole test command, and why. Otherwise the test files (and always-run prefixes) to run, why, and the diff's files. */
@@ -220,11 +221,12 @@ async function grepOrNone(git: TrustedGit, args: string[]): Promise<string> {
  * HEAD is the merged result). A changed hub or a changed file on the full list (`cfg.full`, matchesFull): full. Otherwise each
  * changed test file is picked, and each changed file's importers are walked: a test importer is picked, a hub is
  * neither picked nor walked, any other is walked further. Each changed file's readers under tests/ (readersOf) are
- * treated the same way, named in `reads`. The always-run list is added.
+ * treated the same way, named in `reads`. The always-run list is added. `goWhole: false` (the Stop check) turns off the
+ * full rule: a changed hub or full-list file is then an ordinary changed file, its importers walked.
  */
-export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSelectionConfig): Promise<TestSelection> {
+export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSelectionConfig, opts: { goWhole?: boolean } = {}): Promise<TestSelection> {
   const changed = (await git(["diff", "--name-only", "-z", "--no-renames", `${baseSha}...HEAD`])).split("\0").filter(Boolean).sort();
-  for (const p of changed) {
+  for (const p of opts.goWhole === false ? [] : changed) {
     const reason = fullReason(p, cfg);
     if (reason) return { full: true, reason };
   }
