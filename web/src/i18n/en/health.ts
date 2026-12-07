@@ -175,6 +175,7 @@ export const health = {
   "runners.lineDraining": "{host} · running {busy}",
   "runners.details": "pid {pid} · max slots {max}",
   "runners.started": "started {time}",
+  "runners.runLine": "started {time}",
   "runners.draining": "Finishing up before it stops",
   "runners.runsOf": "Runs of {host} {pid}",
   "runners.sourceOverride": "changed in Settings",
