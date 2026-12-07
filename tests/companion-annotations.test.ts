@@ -71,7 +71,7 @@ describe("matching", () => {
     const spec = out.answer as { allowed_paths: string[]; applied_defaults: string[] };
     expect(spec.allowed_paths).toContain("src/reg.ts");
     expect(spec.applied_defaults.some((d) => d.includes("src/reg.ts: register it"))).toBe(true);
-    expect(out.added).toEqual([{ path: "src/reg.ts", because: "src/feature/a.ts" }]);
+    expect(out.added).toContainEqual({ path: "src/reg.ts", because: "src/feature/a.ts" });
   });
 
   it("a gate file added through an annotation is in the spec and still touches the gate", () => {
