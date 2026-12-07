@@ -1,5 +1,5 @@
 // RFC 0015 M3 leftover: the worker's outbox and inbox (§5.2). The inbox dedupes what the worker consumed; the outbox
-// carries what it emits. Additive: no code reads or writes them yet.
+// carries what it emits: a run's intents, announced on the worker's bus (src/worker/bus.ts). Additive.
 
 import { ensureComponentTables } from "../../bus/index.js";
 import { defineMigration } from "../../state/index.js";
