@@ -208,7 +208,7 @@ export function ChatPage() {
           <div className="space-y-2">
             <p className="text-lg font-semibold text-balance">{t("chat.greeting")}</p>
             <p className="mx-auto max-w-md text-sm text-pretty text-text-2">{t("chat.greetingBody")}</p>
-            {mode !== undefined && <p data-chat-greeting-mode={mode} className="mx-auto max-w-md text-sm text-pretty text-text-2">{t(GREETING_MODE[mode])}</p>}
+            {mode !== undefined && GREETING_MODE[mode] !== undefined && <p data-chat-greeting-mode={mode} className="mx-auto max-w-md text-sm text-pretty text-text-2">{t(GREETING_MODE[mode]!)}</p>}
           </div>
           {continuable && (
             <div className="space-y-2">
