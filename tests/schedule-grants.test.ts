@@ -258,8 +258,9 @@ describe("the shell grant's tool inside the G2 guard", () => {
     await t.passports.begin({ run: "schedule_s1_x", lease_token: 0, kind: SCHEDULE_PASSPORT_KIND, item: "schedule:s1", project: "proj", branch: "schedule/schedule_s1_x", grants: ["forge.read"] });
     expect(await t.broker.call(ctxOf("s1"), SQLITE_TOOL, { sql: "select 1" })).toMatchObject({ ok: false, error_code: "passport_denied", message: `${SQLITE_TOOL}: outside_tools` });
     expect(t.ran).toEqual([]);
-    const rows = await t.audit() as { decision: string }[];
-    expect(rows.filter((r) => r.decision === "deny")).toHaveLength(2);
+    const rows = await t.audit() as { decision: string; reason: string }[];
+    // The call with no passport is audited too (design 05-interactive-sessions), then the two denied checks.
+    expect(rows.filter((r) => r.decision === "deny").map((r) => r.reason)).toEqual(["passport_missing", expect.any(String), "outside_tools"]);
     expect(rows.some((r) => r.decision === "allow")).toBe(false);
   });
 
