@@ -165,7 +165,7 @@ export const NETWORK_PAUSED_BY = "system:network";
 
 /**
  * `workers pause` stopped the run's agent (design §5 Pause). Not a failure: the run goes back to `queued` with no
- * outcome. Filled on its way up: the session the agent ran in, its last note, then the folder and resume point.
+ * outcome. Filled on its way up: the session, its last note and answer, then the folder and resume point.
  */
 export class RunPaused extends Error {
   resume: RunResume | null = null;
@@ -175,8 +175,7 @@ export class RunPaused extends Error {
     readonly by: string,
     readonly session_id: string | null,
     readonly last_note: string | null,
-    /** The agent's final answer when the aborted call carried one (not yet scanned); null otherwise. */
-    readonly answer: unknown = null,
+    readonly answer: unknown = null, // the aborted call's final answer, not yet scanned
   ) {
     super("paused");
   }
