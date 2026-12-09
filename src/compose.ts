@@ -546,14 +546,11 @@ export function ownerRefusal(loaded: Loaded, store: FactoryStore, user: UserId, 
 export type { CliEnvironment, CliIdentity, FactoryStore }; // for the CLI component (src/cli/command.ts)
 export { writeRoutine, type RoutineWrite } from "./core/check-page.js"; export type { Routine, RoutineFields } from "./shared/stores/routines.js"; // `factory routine`
 
-/** The run-side install cache folder: cloned node_modules per lock file; the updater's deps/ is its own (design 05-sandbox). */
-const runDepsDir = (stateDir: string): string => join(stateDir, "run-deps");
-
+const runDepsDir = (stateDir: string): string => join(stateDir, "run-deps"); // run-side install cache: node_modules per lock file (design 05-sandbox)
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {
   clock: Clock; store: FactoryStore; scanner: EgressScanner; sandbox: Sandbox; broker: ToolBroker; auth: AuthProvider; github: GitHubApi; config: FactoryConfig;
-  local: LocalRoute; learned: LearnedSettingsSource; install_cache: string;
-  close(): Promise<void>;
+  local: LocalRoute; learned: LearnedSettingsSource; install_cache: string; close(): Promise<void>;
 }
 
 /** build()'s parts a session uses, through the same registry; the broker is its only push and PR path. Live settings. */
