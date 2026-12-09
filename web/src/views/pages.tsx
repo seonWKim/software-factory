@@ -1,8 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView,
   type RulesView, type SystemAction, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
+import { healthRun } from "../api/generated.js";
+import type { Session } from "../api/overview.js";
 import { Button } from "../components/ui/button.js";
 import { CopyText } from "../components/ui/copy.js";
 import { DataTable } from "../components/ui/data-table.js";
@@ -21,7 +24,7 @@ import { cn } from "../lib/cn.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import { duration, groupedInteger, localClock, localDateTime, localShortDate, relativeTime, runStatusLabel, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
+import { duration, groupedInteger, localClock, localDateTime, localShortDate, relativeTime, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { BASE, WORK_PATH, itemPath } from "../pages.js";
 import { InteractiveBadge, MergeCheckNote, RawDetails, RawNames, When, byId, WhyText, WorkerName, isInteractiveRun, runKindLabel, runTitle, tryOf, useNow, useViewer } from "./common.js";
@@ -43,7 +46,7 @@ import { HostSleeps, sleptMinutes } from "./host-sleeps.js";
 import { ActivityTab } from "./activity/page.js";
 
 /** "host slept N min" for a host sleep's gap, on the item timeline. */
-export const sleptText = (gap_ms: number): string => t("host.slept", { min: sleptMinutes(gap_ms) });
+const sleptText = (gap_ms: number): string => t("host.slept", { min: sleptMinutes(gap_ms) });
 
 /** What the factory process is doing, in words: `text` is the status page's sentence. */
 interface FactoryView {
@@ -205,7 +208,6 @@ export function ItemPage({ id }: { id: string }) {
   entries.reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const transcripts = q.data.transcripts ?? {};
   const short = shortItemId(item.id);
-  const level = item.item_phase;
   const hasTabs = item.has_changes === true || q.data.screenshots != null;
   const tab: ItemTab = hasTabs && picked === "changes" ? "changes" : "overview";
   const tabs: { id: ItemTab; label: string }[] = [{ id: "overview", label: t("item.tabOverview") }, { id: "changes", label: t("item.tabChanges") }];
@@ -512,11 +514,12 @@ function ProcessRow({ p, local, items, now }: { p: WorkerProcess; local: boolean
       {p.runs.length > 0 && (
         <ul aria-label={t("runners.runsOf", { host: p.host, pid: p.pid })} className="mt-1 space-y-0.5 text-xs">
           {p.runs.map((r) => (
-            <li key={r.id} className="flex flex-wrap gap-x-3">
+            <li key={r.id} className="flex flex-wrap items-baseline gap-x-3">
               <Link href={itemPath(r.work_item_id)} data-row-title className={LINK_CLASS}>{items.get(r.work_item_id)?.title || r.work_item_id}</Link>
+              <span aria-hidden>·</span>
               <span>{runKindLabel(r.kind)}</span>
-              <WorkerName id={r.worker_id} />
-              <span className="tabular-nums"><When at={r.started_at} now={now} /></span>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums"><When at={r.started_at} now={now} label="runners.runLine" /></span>
             </li>
           ))}
         </ul>
@@ -669,6 +672,54 @@ function checksTitle(total: number, attention: number, ago: string): string {
 }
 
 /**
+ * The Checks card (design 09-health, 2026-12-05): the last stored run's checks and when it ran, or "Checks haven't run
+ * yet". Opening the page runs nothing; Run checks posts health.run, which runs them, and puts its report in the page's
+ * Health read. Warn and fail rows stay in view; ok rows fold behind their count ("22 ok"), or behind "Show the checks"
+ * when the title already counts them.
+ */
+function ChecksCard({ report, checks, now }: { report: Health & StoredFlags; checks: HealthCheck[]; now: number }) {
+  const client = useQueryClient();
+  const token = useApi<Session>(API.session, false).data?.csrf_token ?? null;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const running = busy || report.refreshing === true;
+  const open = checks.filter((c) => c.status !== "ok");
+  const fine = checks.filter((c) => c.status === "ok");
+  const run = async () => {
+    if (token === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await healthRun(token, {});
+      if (r.ok) client.setQueryData([API.health], r.value);
+      else setError(r.value.error ?? t("api.http", { status: r.status }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const never = report.checked_at === null;
+  const action = (
+    <Button variant="secondary" disabled={running || token === null} onClick={() => void run()}>
+      {t(running ? "health.runningChecks" : "health.runChecks")}
+    </Button>
+  );
+  return (
+    <Card title={never ? t("health.notRun") : checksTitle(checks.length, open.length, relativeTime(report.checked_at, now))} action={action}>
+      {error && <p role="alert" className="mb-2 text-xs text-pretty break-words text-pill-bad-fg">{error}</p>}
+      {never && <p className="text-sm text-text-2">{t("health.notRunHelp")}</p>}
+      <CheckList checks={open} />
+      {fine.length > 0 && (
+        <Disclosure data-testid="ok-checks" className={open.length > 0 ? "mt-2" : undefined} summary={open.length > 0 ? t("health.okCount", { count: fine.length }) : t("health.showChecks")}>
+          <CheckList checks={fine} />
+        </Disclosure>
+      )}
+    </Card>
+  );
+}
+
+/**
  * When the URL named a section (`?tab=sleeps`), scroll to it once it is drawn; the first section drawn in its tab needs
  * no scroll. The sections above it read their own data and grow when it arrives, so the scroll waits until none of
  * them shows its placeholder (`aria-busy`), at most 3 s. Looks after each render until the section is there, since the
@@ -703,10 +754,10 @@ function useScrollToSection(section: HealthSection | null) {
 
 export function HealthPage() {
   const now = useNow();
-  // Each read runs the checks: every 30 s, not every 3 s.
+  // A read never runs the checks (only Run checks does, design 09-health, 2026-12-05): every 30 s, and each second
+  // while a run someone asked for is going, so its report shows when it ends.
   const health = useApi<Health & StoredFlags>(API.health, 30_000);
-  // Pending: the server's first run has not ended (design 09-health, 2026-11-19); read again each second meanwhile.
-  useRefetchWhile(health.data?.pending === true, health.refetch);
+  useRefetchWhile(health.data?.refreshing === true, health.refetch);
   const merges = useApi<UnreviewedMerges>(API.unreviewedMerges, 30_000);
   const pauses = useApi<PausesView>(API.pauses);
   const overview = useApi<Overview>(API.overview);
@@ -724,12 +775,10 @@ export function HealthPage() {
   const [workersWindow, setWorkersWindow] = useState<WorkerWindow>("6h");
   const [highlight, setHighlight] = useState<string | null>(null);
   if (health.isError) return <><PageHeader title={t("page.health")} /><ErrorNote error={health.error} /></>;
-  if (!health.data || health.data.pending) return <><PageHeader title={t("page.health")} /><Loading rows={6} label="loading.health" onRetry={() => void health.refetch()} /></>;
+  if (!health.data) return <><PageHeader title={t("page.health")} /><Loading rows={6} label="loading.health" onRetry={() => void health.refetch()} /></>;
   const order = ["fail", "warn", "ok"];
   const checks = [...health.data.checks].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-  // Warn and fail rows stay in view; ok rows fold behind their count ("22 ok"), or behind "Show the checks" when the title already counts them.
   const open = checks.filter((c) => c.status !== "ok");
-  const fine = checks.filter((c) => c.status === "ok");
   const failing = checks.some((c) => c.status === "fail");
   const mergeList = merges.data?.merges;
   const budget = overview.data?.github_budget ?? null;
@@ -755,16 +804,7 @@ export function HealthPage() {
       </Card>
     ),
     chatcheck: () => chatAlarm && <ChatCheckCard alarm={chatAlarm} />,
-    checks: () => (
-      <Card title={checksTitle(checks.length, open.length, relativeTime(health.data!.checked_at, now))}>
-        <CheckList checks={open} />
-        {fine.length > 0 && (
-          <Disclosure data-testid="ok-checks" className={open.length > 0 ? "mt-2" : undefined} summary={open.length > 0 ? t("health.okCount", { count: fine.length }) : t("health.showChecks")}>
-            <CheckList checks={fine} />
-          </Disclosure>
-        )}
-      </Card>
-    ),
+    checks: () => <ChecksCard report={health.data!} checks={checks} now={now} />,
     runners: () => <RunnersTab />,
     timeline: () => <WorkersTimelineCard win={workersWindow} onWindow={setWorkersWindow} highlight={highlight} />,
     graph: () => <WorkersGraphCard win={workersWindow} highlight={highlight} onHighlight={setHighlight} />,

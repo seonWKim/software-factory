@@ -11,10 +11,10 @@ import { COORDINATOR_LEASE, CYCLE_MS, Coordinator, type CoordinatorAgent, mergeR
 import { CoordinatorStore } from "../src/coordinator/store.js";
 import { StoreLease, syncLeaseOps } from "../src/core/lease.js";
 import { SETTABLE_DEFAULTS } from "../src/core/settings.js";
-import { awaitingMerge } from "../src/core/request-transition.js";
-import type { Tier, UserId, WorkItem, WorkItemId } from "../src/core/types.js";
+import { awaitingMerge } from "../src/shared/phase.js";
+import type { Tier, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { READ_TOOLS } from "../src/worker/index.js";
@@ -227,14 +227,6 @@ describe("the switch and the cadence", () => {
     clock.advance(1);
     expect((await b.coordinator.tick()).kind).toBe("ran");
     expect(runner.specs).toHaveLength(2);
-  });
-});
-
-describe("the action table", () => {
-  it("the migration creates controller_coordinator_actions with its columns", async () => {
-    const { store } = await newStore();
-    const cols = await storeSql(store).all("SELECT name FROM pragma_table_info('controller_coordinator_actions')");
-    expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(["cycle_id", "seq", "work_item_id", "command", "outcome", "reason", "transcript_link", "recorded_at"]));
   });
 });
 

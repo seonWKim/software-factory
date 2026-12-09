@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { enqueueImprove, listImproveRuns } from "../src/core/improver.js";
-import type { RunId, Timestamp, UserId, WorkerId } from "../src/core/types.js";
+import type { RunId, Timestamp, UserId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -14,6 +14,7 @@ import type { UiPauses } from "../src/ui/pause-api.js";
 import { type PauseDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
 import { PROJECT } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 
 const HOST = "127.0.0.1:4310";
@@ -83,7 +84,7 @@ describe("POST /api/v1/improve/run", () => {
     expect(queued.status).toBe(409);
     expect(parse(queued)).toMatchObject({ run_id: run.id });
     expect(parse(queued).error).toContain("queued");
-    await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["improve"], lease_ms: 60_000 });
+    await claimRequested(store, clock, run, "w");
     const running = await respond(d, post(token));
     expect(running.status).toBe(409);
     expect(parse(running).error).toContain("running");

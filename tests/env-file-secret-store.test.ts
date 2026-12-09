@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { EnvFileSecretStore, RELOAD_MS } from "../src/impl/secrets/env-file-secret-store.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 
 const dirs: string[] = [];
 afterEach(() => {

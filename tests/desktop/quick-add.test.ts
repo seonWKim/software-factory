@@ -1,13 +1,11 @@
 // The quick-add box (docs/design/09-desktop-app.md): the shortcut over a fake globalShortcut, the box with a fake
 // window, Enter posting through the main process to the real POST /api/v1/tasks route (in-memory store, no socket),
 // Esc posting nothing, and the shortcut settings view. Nothing here starts Electron or calls a remote service.
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseQuickAdd } from "../../src/core/quick-add.js";
-import type { UserId } from "../../src/core/types.js";
+import type { UserId } from "../../src/shared/types.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../../src/ui/health.js";
@@ -22,6 +20,7 @@ import { SETTINGS, createSettingsView } from "../../desktop/electron/macos/setti
 import { silent } from "../helpers/fakes/config.js";
 import { newStore } from "../helpers/store.js";
 import { electronMock } from "./fakes.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 const PORT = 4310;
 const ACTOR = "local:owner@example.com" as UserId;
@@ -272,7 +271,7 @@ describe("shortcut settings view", () => {
     const m = electronMock();
     m.globalShortcut.taken.add("Command+Space");
     const shell = createMacosShell(m.electron, { preload: "/app/preload.cjs" });
-    const paths = appDataPaths(mkdtempSync(join(tmpdir(), "sf-desktop-home-")));
+    const paths = appDataPaths(tempDir("sf-desktop-home-"));
     loadShellConfig(paths, nodeFs, "/src/software-factory");
     const shortcut = quickAddShortcut({ shell, accelerator: "Alt+Space", onPress: () => {}, notify: () => {}, save: (a) => saveQuickAddShortcut(paths, nodeFs, a) });
     const view = createSettingsView(m.electron, { pageUrl: "file:///app/settings.html", preload: "/app/panel-preload.cjs", shortcut });

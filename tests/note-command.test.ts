@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/core/command-table.js";
+import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { helpReply, parseComment } from "../src/core/commands.js";
+import { helpReply, parseComment } from "../src/shared/commands.js";
 import { OWNER_NOTE } from "../src/controller/units/commands/note.js";
 import { parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import { parseReview } from "../src/core/outputs.js";
-import type { UserId, WorkItem, WorkerId } from "../src/core/types.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import { parseReview } from "../src/shared/outputs.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { threadRows } from "../src/ui/thread.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { alice, issueRef } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { pipeline } from "./helpers/harness.js";
 
 // `/note <text>` (design 04-gate-commands, 2026-11-23): the owner adds a note at any open stage; it is stored on the
@@ -204,7 +205,7 @@ describe("a note while a run is running says it reaches the next run", () => {
   async function running() {
     const h = await harness();
     const it = await h.approved();
-    const run = (await h.store.claimRun({ worker_id: "w-note" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(h.store, h.clock, "w-note", ["implement"]))!;
     expect(run).toMatchObject({ work_item_id: it.id, kind: "implement", status: "running" });
     return { h, it, run };
   }

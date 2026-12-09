@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Clock } from "../../interfaces/clock.js";
 import type { GitHubAccess, GitHubCredentials } from "../../interfaces/github-credentials.js";
-import { type Secret, type SecretStore, secretName } from "../../interfaces/secret-store.js";
+import { type Secret, type SecretStore, secretName } from "../../shared/secret-store.js";
 import type { Contexts } from "../../plugin-api.js";
 import { OpaqueSecret } from "../secrets/env-file-secret-store.js";
 import { GITHUB_APP_ID } from "./app.plugin.js";
@@ -23,7 +23,7 @@ interface Minted {
   permissions: Record<string, string>;
 }
 
-export interface AppCredentialsDeps {
+interface AppCredentialsDeps {
   secrets: SecretStore;
   /** `github-app.pem`, next to the secret file. Read only when a token is minted. */
   keyFile: string;

@@ -1,13 +1,13 @@
 // The CI gate: a reviewed PR waits for its checks; failed checks send it back or block it.
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
-import { prNumber } from "../../../core/change-ref.js";
-import { redact } from "../../../core/checks.js";
+import { prNumber } from "../../../shared/change-ref.js";
+import { redact } from "../../../shared/checks.js";
 import { errorText } from "../../../core/log.js";
-import { type ReviewOutput, parseReview } from "../../../core/outputs.js";
-import { failingTestDetails } from "../../../core/output-summary.js";
-import { lastPrNotes } from "../../../core/pr-body.js";
-import type { BaseChecks, PrChecks } from "../../../interfaces/forge.js";
+import { type ReviewOutput, parseReview } from "../../../shared/outputs.js";
+import { failingTestDetails } from "../../../shared/output-summary.js";
+import { lastPrNotes } from "../../../shared/pr-body.js";
+import type { BaseChecks, PrChecks } from "../../../shared/forge.js";
 import {
   type Decision, type Run, type RunId, type RunInput, type Tier, type WorkItem, type WorkItemId, SYSTEM, UNCHANGED_HEAD, CHECKS_FAILED, CHECKS_FAILED_UPDATE,
   branchFor, footerAfter, runKey, updateKey,
@@ -514,17 +514,14 @@ export class ChecksGateUnit {
       if (!review) continue;
       await this.c.k.guard("checks", () => this.c.unit("transitions").decide(w.id, (it) => (waitingOnCi(it) ? this.checkGate(it, review, {}, null) : null)).then(() => undefined));
     }
-    // Items stalled before failed checks on an unchanged head looped (PR #399): in REVIEW, unblocked, with no run.
+    // Items stalled after a passing verdict and an unchanged head (PR #399, 2026-12-06): in REVIEW, unblocked, with no
+    // run. They take the CI gate a passing review takes: wait on CI, wait for the merge, or the failed-checks rule.
     const unblocked = await this.c.k.reader.listWorkItemsWhere({ stage: "REVIEW", blocked_on: "none", limit: CHECKS_BATCH });
     for (const w of unblocked) {
       if (!(await this.stalled(w))) continue;
       const review = await this.c.unit("run-results").latestReview(w.id);
       if (!review || !(await this.lastVerdictPassed(w.id, review.id))) continue;
-      await this.c.k.guard("checks", () => this.c.unit("transitions").decide(w.id, async (it) => {
-        if (!(await this.stalled(it))) return null;
-        const checks = await this.readChecks(it);
-        return checks.state === "failed" ? this.checksFailed(it, review, checks, {}, {}) : null;
-      }).then(() => undefined));
+      await this.c.k.guard("checks", () => this.c.unit("transitions").decide(w.id, async (it) => ((await this.stalled(it)) ? this.checkGate(it, review, {}, null) : null)).then(() => undefined));
     }
   }
 

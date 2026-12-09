@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { autoResolveKey } from "../../src/core/policy.js";
-import type { WorkItem } from "../../src/core/types.js";
+import { autoResolveKey } from "../../src/shared/policy.js";
+import type { WorkItem } from "../../src/shared/types.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import { readApi } from "../../src/ui/read-routes.js";
 import { HealthMonitor } from "../../src/ui/health.js";
 import type { UiDeps } from "../../src/ui/deps.js";
+import { claimRequested } from "../helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "../helpers/store.js";
 
 // The dashboard shows each item's merge-conflict counts (design §5 Merge conflict, decided 2026-11-02):
@@ -25,11 +26,11 @@ function deps(store: FactoryStore, clock: FakeClock): UiDeps {
 }
 
 /** One run of `kind` under `key`, claimed and completed with `data` (succeeded) or failed. */
-async function runOnce(store: FactoryStore, item: WorkItem, kind: "resolve" | "implement", key: string, data: Record<string, unknown> | null) {
+async function runOnce(store: FactoryStore, clock: FakeClock, item: WorkItem, kind: "resolve" | "implement", key: string, data: Record<string, unknown> | null) {
   const cur = (await store.getWorkItem(item.id))!;
   const t = await store.transition({ id: item.id, expected_version: cur.version, patch: {}, actor: system, reason: "x", enqueue: { kind, idempotency_key: key } });
   if (!t.ok) throw new Error("enqueue failed");
-  const r = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: LEASE }))!;
+  const r = (await claimRequested(store, clock, t.enqueued!, w1))!;
   await store.completeRun(r.id, r.lease!.token, data
     ? { status: "succeeded", summary: "", data }
     : { status: "failed", error_code: "tests_failed", detail: "", infra: false });
@@ -56,9 +57,9 @@ describe("dashboard: merge-conflict counts per item", () => {
 
     // a: one automatic resolve pushed, one implement sync resolved a conflict, a failed automatic attempt,
     // then twice waiting on a person.
-    await runOnce(store, a, "resolve", autoResolveKey(a.id, "b1", 1), null);
-    await runOnce(store, a, "resolve", autoResolveKey(a.id, "b1", 2), { result: "pushed", conflicts: ["x.ts"] });
-    await runOnce(store, a, "implement", `${a.id}:implement:l0:r0`, { pr_number: 42, conflicts: ["y.ts"] });
+    await runOnce(store, clock, a, "resolve", autoResolveKey(a.id, "b1", 1), null);
+    await runOnce(store, clock, a, "resolve", autoResolveKey(a.id, "b1", 2), { result: "pushed", conflicts: ["x.ts"] });
+    await runOnce(store, clock, a, "implement", `${a.id}:implement:l0:r0`, { pr_number: 42, conflicts: ["y.ts"] });
     await block(store, a, "merge_conflict_pending");
     await block(store, a, "merge_pending");
     await block(store, a, "merge_conflict_pending");
@@ -73,7 +74,7 @@ describe("dashboard: merge-conflict counts per item", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const a = (await store.createWorkItem(issue(3), system)).item;
-    await runOnce(store, a, "resolve", autoResolveKey(a.id, "b1", 1), { result: "pushed", conflicts: ["x.ts"] });
+    await runOnce(store, clock, a, "resolve", autoResolveKey(a.id, "b1", 1), { result: "pushed", conflicts: ["x.ts"] });
     const { item } = (await get(store, clock, `/items/${a.id}`)) as { item: { conflicts: unknown } };
     expect(item.conflicts).toEqual({ automatic: 1, person: 0 });
   });

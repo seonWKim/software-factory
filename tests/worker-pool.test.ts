@@ -1,32 +1,36 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WORKER_INDEX_BASE_ENV } from "../src/interfaces/updater.js";
+import { WORKER_INDEX_BASE_ENV } from "../src/shared/updater.js";
 import { build } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
 import { maxWorkers, workerCount } from "../src/core/settings.js";
 import { workerIndexBase } from "../src/config-values.js";
-import { CODE_VERSION_ENV } from "../src/interfaces/updater.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import { CODE_VERSION_ENV } from "../src/shared/updater.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { Logger } from "../src/core/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { type RunKind, type Timestamp, type WorkerId, usageTokens } from "../src/core/types.js";
+import { type RunKind, type Timestamp, type WorkItem, usageTokens } from "../src/shared/types.js";
 import { CountedKeepAwake, WorkerPool } from "../src/worker/index.js";
+import { BusClaim } from "../src/worker/claim.js";
 import { testWorkerShare } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { KeepAwake } from "../src/interfaces/keep-awake.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import type { KeepAwake } from "../src/shared/keep-awake.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { runDevChild } from "../src/supervisor.js";
+import { claimRequested, request } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, recordingLog, silent, triageSpec, waitFor, fakeRepoLookup } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 /** Writes hold/release into a shared list, so the order against runs is visible. */
@@ -60,11 +64,12 @@ async function setup(opts: { workers: number; maxWorkers?: number; queued: numbe
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   for (let i = 1; i <= opts.queued; i++) {
-    await store.createWorkItem(issue(i), system, { enqueue: { kind: "triage", idempotency_key: `t${i}` } });
+    const { item } = await store.createWorkItem(issue(i), system, { enqueue: { kind: "triage", idempotency_key: `t${i}` } });
+    await request(store, clock, (await store.listRuns(item.id))[0]!);
   }
   const events: string[] = [];
   const { runner, gates, started } = gatedRunner(events);
-  const claimRun = vi.spyOn(store, "claimRun");
+  const claims = vi.spyOn(BusClaim.prototype, "claim"); // every loop tick that claims asks its bus claim first
   const completeRun = vi.spyOn(store, "completeRun");
   const cfg: FactoryConfig = { ...config, workers: opts.workers, ...(opts.maxWorkers !== undefined ? { max_workers: opts.maxWorkers } : {}) };
   const pool = new WorkerPool({
@@ -74,7 +79,7 @@ async function setup(opts: { workers: number; maxWorkers?: number; queued: numbe
     ...(opts.indexBase !== undefined ? { index_base: opts.indexBase } : {}),
   });
   const running = async () => store.listRunsByStatus(["running"], 100);
-  return { store, pool, runner, gates, started, events, running, claimRun, completeRun, clock };
+  return { store, pool, runner, gates, started, events, running, claims, completeRun, clock };
 }
 
 describe("workers config", () => {
@@ -94,7 +99,7 @@ describe("workers config", () => {
   /** A config dir like the checked-in one, on SQLite, without its max_workers (so slots = workers), with `over` merged in. */
   function root(over: Record<string, unknown>): string {
     const real = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
-    const dir = mkdtempSync(join(tmpdir(), "sf-pool-"));
+    const dir = tempDir("sf-pool-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const plugins = { ...(real.plugins as object), awake: "none" };
@@ -181,12 +186,19 @@ describe("workers config", () => {
   });
 });
 
-/** The kinds of the runs the pool's claims by `worker_id` returned, in order. */
+/** The worker id of a bus claim (its constructor's `id`). */
+const claimerId = (c: unknown) => (c as { o: { id: string } }).o.id;
+
+/** Requests the first run of the item `created` returned, as the run scheduler would. */
+const requestFirst = async (s: Awaited<ReturnType<typeof setup>>, created: { item: WorkItem }) =>
+  request(s.store, s.clock, (await s.store.listRuns(created.item.id))[0]!);
+
+/** The kinds of the runs the pool's bus claims by `worker_id` leased, in order. */
 async function claimedBy(s: Awaited<ReturnType<typeof setup>>, worker_id: string): Promise<string[]> {
   const out: string[] = [];
-  for (const [i, [input]] of s.claimRun.mock.calls.entries()) {
-    const run = await s.claimRun.mock.results[i]!.value;
-    if (input.worker_id === worker_id && run) out.push(run.kind);
+  for (const [i, c] of s.claims.mock.contexts.entries()) {
+    const run = await s.claims.mock.results[i]!.value;
+    if (claimerId(c) === worker_id && run) out.push(run.kind);
   }
   return out;
 }
@@ -223,26 +235,26 @@ describe("worker pool", () => {
   it("with every slot on an implement run, the first loop above `workers` claims a merge check, never a triage", async () => {
     const s = await setup({ workers: 1, maxWorkers: 3, queued: 2 });
     // Slot 0 holds an implement run (a 30-minute build): running in the store, held by its loop.
-    await s.store.createWorkItem(issue(100), system, { enqueue: { kind: "implement", idempotency_key: "100:implement" } });
-    expect((await s.store.claimRun({ worker_id: "host:42:0" as WorkerId, kinds: ["implement"], lease_ms: 3_600_000 }))?.kind).toBe("implement");
+    const { item: build } = await s.store.createWorkItem(issue(100), system, { enqueue: { kind: "implement", idempotency_key: "100:implement" } });
+    expect((await claimRequested(s.store, s.clock, (await s.store.listRuns(build.id))[0]!, "host:42:0", ["implement"], 3_600_000))?.kind).toBe("implement");
     s.pool.workers[0]!.holding = "implement";
     const stop = new AbortController();
     const loops = s.pool.run(stop.signal);
-    await waitFor(() => s.claimRun.mock.calls.some(([input]) => input.worker_id === "host:42:1"), "a claim from the loop above `workers`");
+    await waitFor(() => s.claims.mock.contexts.some((c) => claimerId(c) === "host:42:1"), "a claim from the loop above `workers`");
     for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
     // The two queued triage runs stay queued: the slot beyond takes a merge check only.
     expect(s.started()).toBe(0);
     expect(await s.store.listRunsByStatus(["queued"], 10)).toHaveLength(2);
-    await s.store.createWorkItem(issue(101), system, { enqueue: { kind: "merge-check", idempotency_key: "101:merge-check" } });
+    await requestFirst(s, await s.store.createWorkItem(issue(101), system, { enqueue: { kind: "merge-check", idempotency_key: "101:merge-check" } }));
     s.clock.advance(config.tick_ms); // the loops' next tick
     // Slot 0's loop is idle in this test (its implement run was claimed by hand), so either loop may take it.
     await waitFor(async () => [...await claimedBy(s, "host:42:0"), ...await claimedBy(s, "host:42:1")].includes("merge-check"), "a merge check in the slot beyond");
     expect(await s.store.listRunsByStatus(["queued"], 10)).toHaveLength(2);
-    const pooled = s.claimRun.mock.calls.slice(1).map(([input]) => input); // the first is this test's own claim
+    // The first claim is this test's own.
     // Every claim passes the live cap only: the store counts every process's running runs, not a list of owners.
-    expect(pooled.every((input) => JSON.stringify(input.workers) === JSON.stringify({ count: 1 }))).toBe(true);
+    expect(s.claims.mock.calls.slice(1).every(([input]) => input.workers === 1)).toBe(true);
     // The loop after the first one above `workers` never runs.
-    expect(pooled.map((input) => input.worker_id)).not.toContain("host:42:2");
+    expect(s.claims.mock.contexts.slice(1).map(claimerId)).not.toContain("host:42:2");
     stop.abort();
     s.gates.forEach((g) => g());
     await loops;
@@ -253,7 +265,7 @@ describe("worker pool", () => {
     const stop = new AbortController();
     const loops = s.pool.run(stop.signal);
     await waitFor(() => s.started() === 1, "a triage run in flight");
-    await s.store.createWorkItem(issue(101), system, { enqueue: { kind: "merge-check", idempotency_key: "101:merge-check" } });
+    await requestFirst(s, await s.store.createWorkItem(issue(101), system, { enqueue: { kind: "merge-check", idempotency_key: "101:merge-check" } }));
     s.clock.advance(config.tick_ms); // the loops' next tick
     await waitFor(async () => (await claimedBy(s, "host:42:1")).includes("merge-check"), "a merge check in the slot beyond");
     // The second triage run is not started beside the first: it waits for slot 0.
@@ -299,7 +311,7 @@ describe("worker pool", () => {
     const stop = new AbortController();
     const child = runDevChild({ controller, worker: s.pool }, channel, stop.signal);
     await waitFor(() => s.started() === 3, "three runs in flight");
-    const claims = s.claimRun.mock.calls.length;
+    const atDrain = s.claims.mock.calls.length;
 
     onDrain();
     s.gates[0]!();
@@ -313,11 +325,37 @@ describe("worker pool", () => {
     expect(await child).toBe("drained");
     expect(s.completeRun).toHaveBeenCalledTimes(3);
     for (const r of s.completeRun.mock.results) expect(await r.value).toMatchObject({ ok: true });
-    expect(s.claimRun.mock.calls.length).toBe(claims);
+    expect(s.claims.mock.calls.length).toBe(atDrain);
     expect(s.started()).toBe(3);
     expect(s.events.at(-1)).toBe("ack");
     expect(s.events.filter((e) => e === "ack")).toHaveLength(1);
     expect(await s.store.listRunsByStatus(["queued"], 10)).toHaveLength(2);
+  });
+
+  it("drain hands the running implement run over at once and still waits for the triage run (design 05-restart-pauses, 2026-12-05)", async () => {
+    const s = await setup({ workers: 2, queued: 1 });
+    const created = await s.store.createWorkItem(issue(9), system, { enqueue: { kind: "implement", idempotency_key: "i9" } });
+    const { item } = created;
+    await requestFirst(s, created);
+    let implementStarted = false;
+    s.runner.script.implement = (spec) => {
+      implementStarted = true;
+      return new Promise((resolve) => spec.signal.addEventListener("abort", () => resolve({ status: "aborted" }), { once: true }));
+    };
+    let onDrain: () => void = () => {};
+    const channel = { onDrain: (cb: () => void) => void (onDrain = cb), acknowledge: async () => void s.events.push("ack") };
+    const controller = { run: async (signal: AbortSignal) => new Promise<void>((r) => signal.addEventListener("abort", () => r())), tickRuns: async () => {} };
+    const child = runDevChild({ controller, worker: s.pool }, channel, new AbortController().signal);
+    await waitFor(() => s.started() === 1 && implementStarted, "a triage and an implement run in flight");
+
+    onDrain();
+    await waitFor(async () => (await s.store.listRuns(item.id))[0]!.status === "queued", "the implement run handed over");
+    expect((await s.store.listRuns(item.id))[0]).toMatchObject({ paused_by: "system:drain", outcome: null });
+    expect(s.events).not.toContain("ack");
+    s.gates[0]!();
+    expect(await child).toBe("drained");
+    expect(s.completeRun).toHaveBeenCalledTimes(1);
+    expect(s.events.at(-1)).toBe("ack");
   });
 
   it("run start and run done log lines include the worker id", async () => {

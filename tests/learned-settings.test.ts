@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { enqueueImprove } from "../src/core/improver.js";
 import { LEARN_MIN_FAILURES, StoredLearnedSettings, learnFromReport, tighterLimit } from "../src/core/learned-settings.js";
-import { diffGates } from "../src/core/pre-push.js";
-import { LiveSettings, type SettingsLayers, baseFromConfig, settingValues, settingsFor } from "../src/core/settings.js";
-import type { FactoryConfig } from "../src/core/config.js";
-import type { RunId, Timestamp, WorkerId } from "../src/core/types.js";
+import { diffGates } from "../src/shared/pre-push.js";
+import { LiveSettings, baseFromConfig } from "../src/core/settings.js"; import { type SettingsLayers, settingValues, settingsFor } from "../src/shared/settings-values.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import type { RunId, Timestamp, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { type SettingsDeps, parseSettingsArgs, runSettings } from "../src/settings-cmd.js";
 import { Worker } from "../src/worker/index.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT, cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { OTHER_PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 // Issue #497: the daily improve run learns a tighter max_diff_lines per project from its stored report.
@@ -22,9 +23,9 @@ const KEY = "max_diff_lines";
 const noRunner = { run: () => { throw new Error("the improve run called the agent runner"); } } as unknown as AgentRunner;
 
 /** Fails a triage run of a new item `n` (in `project`) with `code`. */
-async function failRun(store: FactoryStore, n: number, code: string, project = PROJECT.key): Promise<RunId> {
+async function failRun(store: FactoryStore, clock: FakeClock, n: number, code: string, project = PROJECT.key): Promise<RunId> {
   await store.createWorkItem({ ...issue(n), project }, system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["triage"]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail: "the diff changes 2000 lines", infra: false });
   return run.id;
 }
@@ -37,11 +38,11 @@ async function world(tooLarge: number, o: { other?: number; trigger?: "daily" | 
   let n = 0;
   for (let i = 0; i < tooLarge; i++) {
     clock.advance(1_000);
-    ids.push(await failRun(store, ++n, "diff_too_large"));
+    ids.push(await failRun(store, clock, ++n, "diff_too_large"));
   }
   for (let i = 0; i < (o.other ?? 0); i++) {
     clock.advance(1_000);
-    await failRun(store, ++n, "diff_too_large", OTHER_PROJECT_KEY);
+    await failRun(store, clock, ++n, "diff_too_large", OTHER_PROJECT_KEY);
   }
   clock.set("2026-03-05T06:00:00.000Z");
   const { run } = await enqueueImprove({ store, clock }, PROJECT.key, o.trigger ?? "daily");

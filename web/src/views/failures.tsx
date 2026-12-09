@@ -16,7 +16,7 @@ import { EmptyState } from "../components/ui/notice.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
 
 const WINDOWS = ["24h", "7d"] as const;
-export type FailuresWindow = (typeof WINDOWS)[number];
+type FailuresWindow = (typeof WINDOWS)[number];
 const WINDOW_LABELS = { "24h": "failures.window24h", "7d": "failures.window7d" } as const satisfies Record<FailuresWindow, MessageKey>;
 
 /**

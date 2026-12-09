@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { RunOutcome, WipRef } from "../src/core/types.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import type { RunOutcome, WipRef } from "../src/shared/types.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { pipeline } from "./helpers/harness.js";
 import { alice } from "./helpers/fakes/config.js";
 

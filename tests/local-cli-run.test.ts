@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 

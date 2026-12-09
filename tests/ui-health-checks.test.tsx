@@ -1,24 +1,43 @@
 // @vitest-environment jsdom
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 // Only modules with no store behind them: under jsdom on Node 22, node:sqlite (which src/setup.ts reaches) cannot load.
 import { SANDBOX_LINES } from "../src/impl/runner/os-sandbox.js";
 import { type Check, credentialPlain, sandboxChecks } from "../src/core/health-check.js";
 import { reportRows } from "../src/ui/health.js";
-import { FILE_PATH, RESET, SLOW, health, renderHealth, show, useHealthFetch, visibleText } from "./ui-health-helpers.js";
+import { FILE_PATH, RESET, SLOW, health, show, useHealthFetch, visibleText } from "./ui-health-helpers.js";
 
 useHealthFetch();
 
-describe("Health page: before the server's first health run ends", () => {
-  it("pending: keeps the Health checks placeholder and reads again until the stored report arrives", async () => {
-    health.healthBody = { checked_at: null, checks: [], pending: true };
-    history.replaceState(null, "", "/app/health");
-    renderHealth();
-    await waitFor(() => expect(screen.getByLabelText("Health checks").getAttribute("aria-busy")).toBe("true"));
-    health.healthBody = { checked_at: RESET, checks: [{ status: "ok", msg: "fine" }], pending: false };
-    await screen.findByRole("tablist", { name: "Health sections" }, SLOW);
+// The checks run only when the owner asks (design 09-health, 2026-12-05, owner: "make it run only when user triggers it").
+describe("Health page: the checks run only on Run checks", () => {
+  it("opening the page with no stored run says the checks have not run and posts no run, however long it stays open", async () => {
+    health.healthBody = { checked_at: null, checks: [], pending: true, refreshing: false };
+    await show();
+    const card = await screen.findByRole("region", { name: "Checks haven't run yet" }, SLOW);
+    expect(within(card).getByRole("button", { name: "Run checks" })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 1_200));
+    expect(health.runs).toBe(0);
+  });
+
+  it("opening the page with a stored run shows it and its time, and posts no run", async () => {
+    health.healthBody = { checked_at: new Date(Date.now() - 2 * 3_600_000).toISOString(), checks: [{ status: "ok", msg: "fine" }, { status: "ok", msg: "also fine" }], pending: false, refreshing: false };
+    await show();
+    await screen.findByRole("region", { name: "All 2 checks pass · 2h ago" }, SLOW);
+    expect(health.runs).toBe(0);
+  });
+
+  it("Run checks posts one run and the card shows its report", async () => {
+    health.healthBody = { checked_at: null, checks: [], pending: true, refreshing: false };
+    health.runBody = { checked_at: new Date().toISOString(), checks: [{ status: "ok", msg: "fine" }, { status: "warn", msg: "GitHub labels: 1 missing" }], pending: false, refreshing: false };
+    await show();
+    const card = await screen.findByRole("region", { name: "Checks haven't run yet" }, SLOW);
+    fireEvent.click(within(card).getByRole("button", { name: "Run checks" }));
+    const after = await screen.findByRole("region", { name: /^1 check needs attention · / }, SLOW);
+    expect(after.textContent).toContain("GitHub labels: 1 missing");
+    expect(health.runs).toBe(1);
   });
 });
 

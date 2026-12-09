@@ -42,6 +42,9 @@ const SPEND: SpendView = {
     { work_item_id: "wi_small", title: null, cost_usd: 1.5, tokens: 2500, runs: 3, unknown: 1, kinds: ["implement"] },
   ],
   items_total: 3,
+  limit: 20,
+  offset: 0,
+  next_offset: null,
 };
 
 const budget = (key: string): SettingRow => ({
@@ -58,12 +61,15 @@ let posts: { url: string; body: Record<string, unknown> }[];
 /** What GET /api/v1/spend answers, and the answers of its one-day reads by day. */
 let view: SpendView;
 let dayViews: Record<string, SpendView>;
+/** Other pages of the tasks, by URL. */
+let pages: Record<string, SpendView>;
 let gets: string[];
 
 beforeEach(() => {
   posts = [];
   view = SPEND;
   dayViews = {};
+  pages = {};
   gets = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
@@ -74,6 +80,7 @@ beforeEach(() => {
     if (url === "/api/v1/spend") return json(200, view);
     const one = /^\/api\/v1\/spend\?from=(\d{4}-\d{2}-\d{2})&to=\1$/.exec(url);
     if (one && dayViews[one[1]!]) return json(200, dayViews[one[1]!]);
+    if (pages[url]) return json(200, pages[url]);
     if (url === "/api/v1/settings") return json(200, SETTINGS);
     if (url === "/api/v1/session") return json(200, { as_of: "x", csrf_token: "tok", commands_enabled: false, actor: null, actor_source: null });
     return json(404, { error: "Not found." });
@@ -200,7 +207,7 @@ const NOV_ITEMS: SpendView["items"] = [
 ];
 const NOV_VIEW: SpendView = {
   as_of: "2026-11-15T12:00:00.000Z", today: "2026-11-15", week_start: "2026-11-09", budgets: { daily_usd: null, weekly_usd: null }, from: "2026-10-17", to: "2026-11-15",
-  total: { cost_usd: 588.79, tokens: 1_230_000, runs: 16, unknown: 1 }, chat: { cost_usd: 0, tokens: 0, turns: 0, unknown: 0 }, coordinator: { cost_usd: 0, tokens: 0, turns: 0, unknown: 0 }, days: NOV, items: NOV_ITEMS, items_total: 4,
+  total: { cost_usd: 588.79, tokens: 1_230_000, runs: 16, unknown: 1 }, chat: { cost_usd: 0, tokens: 0, turns: 0, unknown: 0 }, coordinator: { cost_usd: 0, tokens: 0, turns: 0, unknown: 0 }, days: NOV, items: NOV_ITEMS, items_total: 4, limit: 20, offset: 0, next_offset: null,
 };
 const NOV7_VIEW: SpendView = {
   ...NOV_VIEW, from: "2026-11-07", to: "2026-11-07", total: { cost_usd: 568.79, tokens: 1_200_000, runs: 14, unknown: 1 },
@@ -289,6 +296,34 @@ describe("Spend page: the daily chart", () => {
     await waitFor(() => expect(taskLinks()).not.toContain("Other day only"));
     fireEvent.click(screen.getByRole("button", { name: "Show all days" }));
     await waitFor(() => expect(taskLinks()).toContain("Other day only"));
+  });
+});
+
+describe("Spend page: the tasks a page at a time", () => {
+  const task = (k: number): SpendView["items"][number] => ({ work_item_id: `wi_${k}`, title: `Task ${k}`, cost_usd: 100 - k, tokens: 10, runs: 1, unknown: 0, kinds: ["implement"] });
+  const taskLinks = () => [...screen.getByRole("table", { name: "Tasks by cost" }).querySelectorAll("tbody a")].map((a) => a.textContent);
+
+  it("shows the first page of 20 with the total, and Next reads the page after it from offset 20", async () => {
+    view = { ...SPEND, items: Array.from({ length: 20 }, (_, i) => task(i + 1)), items_total: 25, next_offset: 20 };
+    pages = { "/api/v1/spend?offset=20": { ...view, items: Array.from({ length: 5 }, (_, i) => task(i + 21)), offset: 20, next_offset: null } };
+    show(SpendSection);
+    await screen.findByRole("table", { name: "Tasks by cost" });
+    expect(taskLinks()).toHaveLength(20);
+    expect(taskLinks()[0]).toBe("Task 1");
+    const pager = screen.getByRole("navigation", { name: "Pagination" });
+    expect(pager.textContent).toContain("Page 1 of 2");
+    fireEvent.click(within(pager).getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(taskLinks()).toEqual(["Task 21", "Task 22", "Task 23", "Task 24", "Task 25"]));
+    expect(gets).toContain("/api/v1/spend?offset=20");
+    expect(screen.getByRole("navigation", { name: "Pagination" }).textContent).toContain("Page 2 of 2");
+    // The totals stay those of the whole range.
+    expect(document.querySelector<HTMLElement>('[data-total="Last 30 days"]')!.textContent).toContain("$15.50");
+  });
+
+  it("shows no pager when one page holds every task", async () => {
+    show(SpendSection);
+    await screen.findByRole("table", { name: "Tasks by cost" });
+    expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
   });
 });
 

@@ -1,37 +1,19 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { alarmConfig } from "../src/config-values.js";
 import { loadConfig } from "../src/load-config.js";
-import { ConfigKeyError, unknownConfigKeys } from "../src/config-keys.js";
+import { unknownConfigKeys } from "../src/config-keys.js"; import { ConfigKeyError } from "../src/shared/config-errors.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
-import {
-  BUILT_IN_SETTINGS,
-  LiveSettings,
-  baseFromConfig,
-  type LearnedSettingsSource,
-  PROJECT_SETTING_KEYS,
-  SETTABLE_DEFAULTS,
-  SETTABLE_KEYS,
-  type ProjectSettingKey,
-  type ProjectSettings,
-  type SettingsLayers,
-  describeSettings,
-  isProjectSettableKey,
-  keyRefusal,
-  parseSettable,
-  resolveSettings,
-  settingsFor,
-  settingsLayers,
-} from "../src/core/settings.js";
-import type { UserId } from "../src/core/types.js";
+import { LiveSettings, baseFromConfig, SETTABLE_DEFAULTS, describeSettings, isProjectSettableKey, keyRefusal, parseSettable, resolveSettings, settingsLayers } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js"; import { BUILT_IN_SETTINGS, type LearnedSettingsSource, type SettingsLayers, settingsFor } from "../src/shared/settings-values.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings } from "../src/shared/project-settings.js";
+import type { UserId } from "../src/shared/types.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LiveIntakeLabel } from "../src/impl/github/intake-label.js";
 import { settingsChecks } from "../src/setup.js";
 import { config } from "./helpers/fakes/config.js";
 import { RecordingGitHubClient } from "./helpers/github.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Design 2026-11-01, "Settings resolve in layers": learned → project → defaults → built-in, and a project
 // may only tighten a gate.
@@ -46,7 +28,7 @@ afterEach(() => {
 
 /** A throwaway repo root with its own config, prompts and secret file. */
 function root(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-settings-"));
+  const dir = tempDir("sf-settings-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify(config));

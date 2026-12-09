@@ -7,12 +7,12 @@ import { describe, expect, it } from "vitest";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
-import { MAX_IMAGE_BYTES } from "../src/core/attachments.js";
-import type { UserId } from "../src/core/types.js";
+import { MAX_IMAGE_BYTES } from "../src/shared/attachments.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { ChatTurnRecord } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { respond, startUi } from "../src/ui/server.js";
@@ -60,8 +60,8 @@ async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
 }
 
 describe("the chat declarations", () => {
-  it("declares chat.send, chat.transcript, chat.image, chat.turns, chat.decision, chat.command and chat.mode, owner-only with schemas and a description, listed in src/api/index.ts", () => {
-    const ids = ["chat.send", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.mode"];
+  it("declares chat.send, chat.transcript, chat.image, chat.turns, chat.decision, chat.command, chat.held and chat.mode, owner-only with schemas and a description, listed in src/api/index.ts", () => {
+    const ids = ["chat.send", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.mode"];
     expect(CHAT.map((c) => c.id)).toEqual(ids);
     for (const c of CHAT) {
       expect(c.permission).toBe("owner");
@@ -70,7 +70,7 @@ describe("the chat declarations", () => {
       expect(c.output.json()).toMatchObject({ type: "object" });
       expect(DECLARATIONS).toContain(c);
     }
-    expect(CHAT.filter((c) => c.method === "POST").map((c) => c.id)).toEqual(["chat.send", "chat.command"]);
+    expect(CHAT.filter((c) => c.method === "POST").map((c) => c.id)).toEqual(["chat.send", "chat.command", "chat.held"]);
   });
 });
 

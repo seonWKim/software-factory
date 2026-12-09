@@ -1,9 +1,7 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { digestMerges, noVerdicts } from "../src/core/merge-evaluation.js";
-import type { Actor, Timestamp, UserId, WorkItem } from "../src/core/types.js";
+import type { Actor, Timestamp, UserId, WorkItem } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { recordMergeEvaluation } from "../src/impl/store/sql/merge-evaluations.js";
@@ -11,6 +9,7 @@ import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { MIGRATIONS } from "../src/impl/store/sqlite/schema.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { human, issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Per-merge evaluations (design 06-measurement): one row per merge, written by the merge's own
 // transition with a conditional insert, read back with what followed the merge, from store data only.
@@ -58,7 +57,7 @@ describe("merge evaluations: the write", () => {
   });
 
   it("two replicas on one database applying the same merge store one evaluation", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "sf-merge-eval-")), "factory.db");
+    const file = join(tempDir("sf-merge-eval-"), "factory.db");
     const clock = new FakeClock();
     const one = new SqlFactoryStore(new SqliteDriver(file), clock);
     await one.migrate();
@@ -82,7 +81,7 @@ describe("merge evaluations: the write", () => {
   it("merges from before the table existed get no row: the migration backfills nothing", async () => {
     const step = MIGRATIONS.findIndex((m) => m.includes("CREATE TABLE IF NOT EXISTS controller_merge_evaluations")) + 1;
     expect(step).toBeGreaterThan(0);
-    const file = join(mkdtempSync(join(tmpdir(), "sf-merge-eval-")), "factory.db");
+    const file = join(tempDir("sf-merge-eval-"), "factory.db");
     const old = new SqlFactoryStore(new SqliteDriver(file), new FakeClock());
     await old.migrate();
     const it = await merge(old, await item(old, 1), "sha-old", 10);

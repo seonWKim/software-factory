@@ -1,5 +1,5 @@
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { ToolCallContext, ToolDescriptor, ToolResult } from "../../interfaces/tool-broker.js";
+import type { ToolCallContext, ToolDescriptor, ToolResult } from "../../shared/tool-broker.js";
 import { holdsLease } from "./trusted-git.js";
 
 /** A broker's `listTools`: the tools of its table that the grants name, in table order. */

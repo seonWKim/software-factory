@@ -13,7 +13,7 @@ import { CHAT_FAILURE_WORDS, chatEvalFailedAlert, failuresOf } from "../src/core
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { newStore } from "./helpers/store.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { main } from "../scripts/chat-eval.js";
 
 const ROOT = join(import.meta.dirname, "..");

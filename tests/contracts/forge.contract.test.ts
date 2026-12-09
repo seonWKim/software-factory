@@ -1,7 +1,7 @@
 // The Forge contract (tests/contracts/forge.contract.ts) over every implementation: the local forge, the GitHub forge
 // on an in-memory GitHub, and the test fake the feature tests use (RFC 0023 R2).
-import type { WorkStatus } from "../../src/core/status-label.js";
-import type { ExternalIdentity } from "../../src/interfaces/auth-provider.js";
+import type { WorkStatus } from "../../src/shared/work-status.js";
+import type { ExternalIdentity } from "../../src/shared/auth-provider.js";
 import { LocalForge } from "../../src/impl/forge/local-forge.js";
 import { GitHubForge } from "../../src/impl/github/github-forge.js";
 import { GitHubIssueSource } from "../../src/impl/github/github-issue-source.js";

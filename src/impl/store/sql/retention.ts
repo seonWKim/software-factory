@@ -3,10 +3,10 @@
 // delete by key with the guards checked again, so a second pass on the same rows deletes nothing. Cutoffs come from
 // the store's clock, as timestamps. Also the pause history the deletes never touch (design 07-self-improvement).
 
-import type { Timestamp } from "../../../core/types.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { PauseInterval } from "../../../interfaces/factory-store.js";
-import { ALERT_DEDUPE_MS } from "../../../core/alarms.js";
-import { PROBE_PAUSES } from "../../../core/policy.js";
+import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js";
+import { PROBE_PAUSES } from "../../../shared/policy.js";
 import { COMMANDS_CURSOR } from "../../../inbound/index.js";
 import { ACTION_INTENT, THREAD_INTENT } from "../../../outbound/index.js";
 import type { SqlDriver, SqlExecutor, SqlValue } from "../../../state/index.js";
@@ -15,6 +15,16 @@ import { ACTIVITY_RETENTION_DAYS } from "./activity.js";
 /** `?, ?, ...` for `n` bound parameters (the store's lists use it too). */
 export function placeholders(n: number): string {
   return Array.from({ length: n }, () => "?").join(", ");
+}
+
+/** Ids one `IN (...)` list holds, below every dialect's bound-parameter limit. */
+export const IN_CHUNK = 500;
+
+/** The rows of `read` over `ids` in chunks of IN_CHUNK, in chunk order; no read for no ids. */
+export async function inChunks<T>(ids: readonly string[], read: (part: readonly string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) out.push(...(await read(ids.slice(i, i + IN_CHUNK))));
+  return out;
 }
 
 /** The newest push_base action of an item stays at any age: getBasePush reads it, and its batch's tries. */

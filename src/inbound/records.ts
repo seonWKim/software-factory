@@ -1,10 +1,10 @@
 // Inbound's own tables (RFC 0015 §6.3): raw records, commands, cursors and the sync lease's fence. Every write
 // here runs in the caller's transaction, beside the outbox rows that announce it.
 
-import type { SourceType } from "../core/types.js";
+import type { SourceType } from "../shared/types.js";
 import type { CliCommand, SyncFence } from "../interfaces/factory-store.js";
-import type { ForgeEvent } from "../interfaces/forge.js";
-import type { SourceEvent } from "../interfaces/source-adapter.js";
+import type { ForgeEvent } from "../shared/forge.js";
+import type { SourceEvent } from "../shared/source-adapter.js";
 import { insertOrSkip } from "../bus/index.js";
 import type { Dialect, Row, SqlExecutor } from "../state/index.js";
 
@@ -12,7 +12,7 @@ import type { Dialect, Row, SqlExecutor } from "../state/index.js";
 export type InboundEvent = SourceEvent | ForgeEvent;
 
 /** A raw record's id, the claim check its messages carry: `rec_<seq>` (RFC 0015 §12, `inbound_raw_records`). */
-export function recordId(seq: number): string {
+function recordId(seq: number): string {
   return `rec_${seq}`;
 }
 
@@ -105,7 +105,7 @@ export async function pruneRecords(tx: SqlExecutor, before: string, streams: rea
 }
 
 /** A row of `inbound_commands` as the controller reads it. */
-export function commandOf(row: Row): CliCommand {
+function commandOf(row: Row): CliCommand {
   return {
     seq: Number(row.seq),
     id: String(row.id),

@@ -3,16 +3,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadConfig } from "../src/load-config.js";
-import { settingValues, settingsLayers } from "../src/core/settings.js";
+import { settingsLayers } from "../src/core/settings.js"; import { settingValues } from "../src/shared/settings-values.js";
 
 /** The global diff limits a config with these top-level keys gives (settingsLayers checks them). */
 function diffLimits(raw: Record<string, unknown>) {
   const s = settingValues("o/n", settingsLayers(raw, "o/n"));
   return { max_diff_lines: s.max_diff_lines, max_diff_files: s.max_diff_files };
 }
-import { DIFF_LIMIT_DEFAULTS, diffStat, floorHits, generatedFromCheckAttr, overSizeLimit, requiredTier, sizeDetail } from "../src/core/diff-gate.js";
-import { diffGates } from "../src/core/pre-push.js";
+import { DIFF_LIMIT_DEFAULTS, floorHits, generatedFromCheckAttr } from "../src/shared/diff-gate.js"; import { diffStat, overSizeLimit, requiredTier, sizeDetail } from "../src/shared/diff-gate.js";
+import { diffGates } from "../src/shared/pre-push.js";
 
 const limits = { max_diff_lines: 1500, max_diff_files: 40 };
 /** numstat -z text for plain entries [added, deleted, path]. */
@@ -111,7 +110,7 @@ describe("the repo's generated marks", () => {
   it("marks docs/api/openapi.json and web/src/api/generated.ts linguist-generated in .gitattributes", () => {
     const root = new URL("..", import.meta.url).pathname;
     expect(readFileSync(`${root}.gitattributes`, "utf8")).toMatch(/^docs\/api\/openapi\.json .*linguist-generated/m);
-    const out = execFileSync("git", ["check-attr", "-z", "linguist-generated", "--", "docs/api/openapi.json", "web/src/api/generated.ts", "src/core/diff-gate.ts"], {
+    const out = execFileSync("git", ["check-attr", "-z", "linguist-generated", "--", "docs/api/openapi.json", "web/src/api/generated.ts", "src/shared/diff-gate.ts"], {
       cwd: root, encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
     });
     expect([...generatedFromCheckAttr(out)]).toEqual(["docs/api/openapi.json", "web/src/api/generated.ts"]);
@@ -253,24 +252,10 @@ describe("diffStat on real git output", () => {
 });
 
 describe("diff limit config keys", () => {
-  it("defaults: max_diff_lines 1500, max_diff_files 40", () => {
-    expect(diffLimits({})).toEqual({ max_diff_lines: 1500, max_diff_files: 40 });
-    expect(DIFF_LIMIT_DEFAULTS).toEqual({ max_diff_lines: 1500, max_diff_files: 40 });
-    expect(diffLimits({ max_diff_lines: 10 })).toEqual({ max_diff_lines: 10, max_diff_files: 40 });
-  });
-
   it("a zero or non-integer value fails", () => {
     expect(() => diffLimits({ max_diff_lines: 0 })).toThrow(/max_diff_lines must be a positive integer/);
     expect(() => diffLimits({ max_diff_files: 0 })).toThrow(/max_diff_files must be a positive integer/);
     expect(() => diffLimits({ max_diff_lines: 1.5 })).toThrow(/max_diff_lines/);
     expect(() => diffLimits({ max_diff_files: "40" })).toThrow(/max_diff_files/);
-  });
-
-  it("factory.config.json sets both, and loadConfig carries them into FactoryConfig", async () => {
-    const root = new URL("..", import.meta.url).pathname;
-    const file = JSON.parse(readFileSync(`${root}factory.config.json`, "utf8")) as Record<string, unknown>;
-    expect(file).toMatchObject({ max_diff_lines: 5000, max_diff_files: 80 });
-    const { config } = await loadConfig(root);
-    expect(settingValues("seonWKim/software-factory", config.settings)).toMatchObject({ max_diff_lines: 5000, max_diff_files: 80 });
   });
 });

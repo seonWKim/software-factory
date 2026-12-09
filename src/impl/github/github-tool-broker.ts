@@ -1,8 +1,9 @@
 import type { Clock } from "../../interfaces/clock.js";
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../interfaces/tool-broker.js";
-import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, PREFLIGHT_ACCESS, githubRateLimitMessage, networkDetail, unreachableHost } from "../../core/policy.js";
+import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../../shared/tool-broker.js";
+import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, PREFLIGHT_ACCESS, networkDetail, unreachableHost } from "../../shared/policy.js";
+import { githubRateLimitMessage } from "../../core/forge-rate-limit.js";
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
 import { GitHubError, GitHubRateLimitError, type RepoRef } from "./github-client.js";
 import { grantedTools, leaseLost } from "../broker/tool-broker-shared.js";
@@ -13,7 +14,7 @@ import { branchAllowed, storeBranch } from "../broker/trusted-git.js";
  * `github-push` pushes from, outside `refs/heads/`, so no person's branch is ever written. Forced: only runs write it,
  * and each push intent names its sha.
  */
-export function stagingRef(branch: string): string {
+function stagingRef(branch: string): string {
   return `refs/factory/outbound/${branch}`;
 }
 

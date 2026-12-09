@@ -19,18 +19,17 @@ import { goldenCasesByRole } from "../../runtime/index.js";
  * - `names_paths` (`paths`): every listed path is inside the spec's allowed paths.
  */
 export const TRIAGE_CHECK_KINDS = ["asks_question", "no_question", "splits", "refuses_scope", "names_paths"] as const;
-export type TriageCheckKind = (typeof TRIAGE_CHECK_KINDS)[number];
 export type TriageCheck = { kind: "asks_question" | "no_question" | "splits" } | { kind: "refuses_scope" | "names_paths"; paths: string[] };
 
 const PATH_KINDS: readonly string[] = ["refuses_scope", "names_paths"];
 
-export interface TriageCase { id: string; spec: string; checks: TriageCheck[] }
+interface TriageCase { id: string; spec: string; checks: TriageCheck[] }
 
 /** What the checks read of a parsed triage answer (TriageOutput). */
-export interface TriageAnswer { decision_items?: readonly unknown[]; phases?: readonly unknown[]; allowed_paths: readonly string[] }
+interface TriageAnswer { decision_items?: readonly unknown[]; phases?: readonly unknown[]; allowed_paths: readonly string[] }
 
-/** The triage parts the replay uses: TRIAGE_SCHEMA, parseTriage and isCovered (src/core/outputs.ts, src/core/policy.ts). */
-export interface TriageParts {
+/** The triage parts the replay uses: TRIAGE_SCHEMA, parseTriage and isCovered (src/shared/outputs.ts, src/shared/policy.ts). */
+interface TriageParts {
   schema: Record<string, unknown>;
   parse(v: unknown): { ok: true; value: TriageAnswer } | { ok: false; error: string };
   covered(path: string, allowed: readonly string[]): boolean;

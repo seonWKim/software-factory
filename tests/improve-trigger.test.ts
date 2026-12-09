@@ -4,9 +4,10 @@ import {
   TRIGGER_AGE_MS, TRIGGER_FAILURES, TRIGGER_WINDOW_MS, dailyImproveKey, enqueueImprove, improveTriggerDue, listImproveRuns, triggerImprove, triggerImproveKey,
 } from "../src/core/improver.js";
 import { IMPROVER_DEFAULTS } from "../src/core/proposals.js";
-import type { Run, RunId, RunKind, Timestamp, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Run, RunId, RunKind, Timestamp, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { PROJECT, cleanScanner, config, silent } from "./helpers/fakes/config.js";
@@ -25,7 +26,7 @@ async function failRun(store: FactoryStore, clock: FakeClock, kind: RunKind = "t
   clock.advance(500);
   const i = ++n;
   await store.createWorkItem({ ...issue(i), source: { type: "local", id: `local-${i}`, link: "" } }, system, { enqueue: { kind, idempotency_key: `f${i}` } });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: [kind], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", [kind]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "checks_failed", detail: `failure ${i}`, infra: false });
   clock.advance(500);
   return run.id;
@@ -36,8 +37,8 @@ async function failMany(store: FactoryStore, clock: FakeClock, count: number, ki
 }
 
 /** Claims and finishes the queued improve run, as a worker would. */
-async function finishImprove(store: FactoryStore): Promise<Run> {
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["improve"], lease_ms: 60_000 }))!;
+async function finishImprove(store: FactoryStore, clock: FakeClock): Promise<Run> {
+  const run = (await claimNext(store, clock, "seed", ["improve"]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "reported", data: {} });
   return run;
 }
@@ -47,7 +48,7 @@ async function settled() {
   const clock = new FakeClock("2026-03-04T08:00:00.000Z");
   const { store } = await newStore(clock);
   await controller(store, clock).tickImprove();
-  const daily = await finishImprove(store);
+  const daily = await finishImprove(store, clock);
   expect(daily.idempotency_key).toBe(dailyImproveKey(PROJECT.key, "2026-03-04"));
   return { clock, store, daily };
 }
@@ -130,7 +131,7 @@ describe("improve trigger: the controller tick", () => {
     const manual = await enqueueImprove({ store, clock }, PROJECT.key, "manual");
     await controller(store, clock).tickImprove();
     expect(await triggered(store)).toEqual([]);
-    const claimed = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["improve"], lease_ms: 60_000 }))!;
+    const claimed = (await claimNext(store, clock, "seed", ["improve"]))!;
     expect(claimed.id).toBe(manual.run.id);
     await controller(store, clock).tickImprove();
     expect(await triggered(store)).toEqual([]);
@@ -142,7 +143,7 @@ describe("improve trigger: the controller tick", () => {
     const c = controller(store, clock);
     await c.tickImprove();
     const [first] = await triggered(store);
-    await finishImprove(store);
+    await finishImprove(store, clock);
     clock.advance(1_000);
     await c.tickImprove();
     expect((await triggered(store)).map((r) => r.id)).toEqual([first!.id]);

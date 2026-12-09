@@ -1,23 +1,29 @@
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
-import type { WorkerId } from "../src/core/types.js";
+import { BusClaim } from "../src/worker/claim.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { runDevChild } from "../src/supervisor.js";
+import { request } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, prompts, recordingLog, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
 
-/** A worker over a real (in-memory) store with two queued triage runs; the first blocks until released. */
+afterEach(() => vi.restoreAllMocks());
+
+/** A worker over a real (in-memory) store with two requested triage runs; the first blocks until released. */
 async function setup() {
   const clock = new FakeClock();
   const { store } = await newStore(clock);
-  await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t1" } });
-  await store.createWorkItem(issue(2), system, { enqueue: { kind: "triage", idempotency_key: "t2" } });
+  for (const n of [1, 2]) {
+    const { item } = await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
+    await request(store, clock, (await store.listRuns(item.id))[0]!);
+  }
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   let started = 0;
@@ -28,22 +34,22 @@ async function setup() {
       return { output: triageSpec };
     },
   });
-  const claimRun = vi.spyOn(store, "claimRun");
+  const claims = vi.spyOn(BusClaim.prototype, "claim"); // every loop tick that claims asks its bus claim first
   const completeRun = vi.spyOn(store, "completeRun");
   const worker = new Worker({
     id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
     clock, config, prompts, log: silent, scanner: new PatternEgressScanner(async () => []), toolEnv: {}, awake: new NoKeepAwake(),
   });
-  return { clock, store, worker, release, started: () => started, claimRun, completeRun };
+  return { clock, store, worker, release, started: () => started, claims, completeRun };
 }
 
 describe("worker drain", () => {
   it("a drain during a run lets it finish, completes it with its outcome, and claims nothing after", async () => {
-    const { worker, release, started, claimRun, completeRun } = await setup();
+    const { worker, release, started, claims, completeRun } = await setup();
     const drain = new AbortController();
     const running = worker.run(drain.signal);
     await waitFor(() => started() === 1, "run in flight");
-    const claimsAtDrain = claimRun.mock.calls.length;
+    const claimsAtDrain = claims.mock.calls.length;
     drain.abort();
     release();
     await running;
@@ -52,16 +58,16 @@ describe("worker drain", () => {
     const outcome = completeRun.mock.calls[0]![2];
     expect(outcome).toMatchObject({ status: "succeeded", data: { spec: triageSpec } });
     expect(await completeRun.mock.results[0]!.value).toMatchObject({ ok: true, run: { status: "succeeded" } });
-    expect(claimRun.mock.calls.length).toBe(claimsAtDrain);
+    expect(claims.mock.calls.length).toBe(claimsAtDrain);
     expect(started()).toBe(1);
   });
 
   it("a drain before a tick claims nothing", async () => {
-    const { worker, claimRun } = await setup();
+    const { worker, claims } = await setup();
     const drain = new AbortController();
     drain.abort();
     await worker.run(drain.signal);
-    expect(claimRun).not.toHaveBeenCalled();
+    expect(claims).not.toHaveBeenCalled();
   });
 });
 
@@ -84,7 +90,7 @@ describe("dev child: drain over IPC", () => {
   }
 
   it("a drain stops the controller at once, lets the in-flight run finish, then acknowledges, with no final pass", async () => {
-    const { worker, release, started, completeRun, claimRun } = await setup();
+    const { worker, release, started, completeRun, claims } = await setup();
     let controllerStopped = false;
     const finalPass: number[] = [];
     const controller = {
@@ -97,7 +103,7 @@ describe("dev child: drain over IPC", () => {
     const log = recordingLog();
     const child = runDevChild({ controller, worker }, c.ch, stop.signal, log);
     await waitFor(() => started() === 1, "run in flight");
-    const claims = claimRun.mock.calls.length;
+    const atDrain = claims.mock.calls.length;
 
     c.drain();
     for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
@@ -111,7 +117,7 @@ describe("dev child: drain over IPC", () => {
     expect(completeRun).toHaveBeenCalledTimes(1);
     expect(finalPass).toEqual([]);
     expect(c.acks).toHaveLength(1);
-    expect(claimRun.mock.calls.length).toBe(claims);
+    expect(claims.mock.calls.length).toBe(atDrain);
     expect(log.lines.filter((l) => l.msg.startsWith("controller stopped on drain"))).toHaveLength(1);
   });
 
@@ -197,9 +203,9 @@ describe("dev child: two children through a swap", () => {
     expect(oldSteps()).toEqual(atDrain);
     expect((await store.getWorkItem(item.id))!.stage).toBe(before);
 
-    // The new child's next pass applies the outcome.
+    // The new child's next poll pass applies the outcome: the unacknowledged-runs sweep runs each poll interval.
     const passes = newSteps().runsStep;
-    clock.advance(config.tick_ms);
+    clock.advance(config.poll_interval_ms);
     await waitFor(() => newSteps().runsStep > passes, "new controller's next pass");
     await waitFor(async () => (await store.getWorkItem(item.id))!.stage !== before, "outcome applied");
     expect(oldSteps()).toEqual(atDrain);

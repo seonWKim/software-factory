@@ -353,14 +353,16 @@ export function checkLayout(limits) {
     }
   }
 
-  // page-width: each token resolved to px (a rem value at the root's font size).
+  // page-width: each token resolved to px (a rem value at the root's font size); a percentage (--page-wide, 100%: the
+  // content area) is compared as written, since the computed max-width keeps it as a percentage.
   const main = document.querySelector("main");
   const rootPx = parseFloat(style(document.documentElement).fontSize);
   const toPx = (v) => (v.trim().endsWith("rem") ? parseFloat(v) * rootPx : parseFloat(v));
-  const widths = limits.pageWidths.map((name) => toPx(style(document.documentElement).getPropertyValue(name)));
+  const tokens = limits.pageWidths.map((name) => style(document.documentElement).getPropertyValue(name).trim());
+  const same = (v, token) => (token.endsWith("%") ? v === token : Math.abs(toPx(v) - toPx(token)) < 0.5);
   if (!main) fail("page-width", document.body, "no <main>");
-  else if (!widths.some((w) => Math.abs(toPx(style(main).maxWidth) - w) < 0.5)) {
-    fail("page-width", main, `max-width ${style(main).maxWidth}, not ${limits.pageWidths.map((n, i) => `${n} (${widths[i]}px)`).join(" or ")}`);
+  else if (!tokens.some((token) => same(style(main).maxWidth, token))) {
+    fail("page-width", main, `max-width ${style(main).maxWidth}, not ${limits.pageWidths.map((n, i) => `${n} (${tokens[i]})`).join(" or ")}`);
   }
 
   // prose-width: characters per rendered line of About's paragraphs, counted character by character.

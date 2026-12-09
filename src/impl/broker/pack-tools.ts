@@ -10,9 +10,9 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PACK_GRANT, type ToolGrants } from "../../core/config.js";
-import { type Secret, type SecretName, secretName } from "../../interfaces/secret-store.js";
-import type { ToolBroker, ToolResult } from "../../interfaces/tool-broker.js";
+import { PACK_GRANT } from "../../core/config.js"; import { type ToolGrants } from "../../shared/config-types.js";
+import { type Secret, type SecretName, secretName } from "../../shared/secret-store.js";
+import type { ToolBroker, ToolResult } from "../../shared/tool-broker.js";
 import { PACK_TOOL_MODULE, descriptionHash, moduleHash } from "../../packs/pack-entries.store.js";
 import type { Json } from "../../packs/pack-scans.js";
 import type { Pack } from "../../packs/packs.js";
@@ -44,7 +44,7 @@ export interface PackTool {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Each secret name a built-in plugin declares, with the plugin that declares it (`<kind> <name>`). */
-export type ReservedSecrets = ReadonlyMap<string, string>;
+type ReservedSecrets = ReadonlyMap<string, string>;
 
 /** The secrets of `builtin` (the registry before any pack plugin joins): no pack tool may take one as its credential. */
 function reservedSecrets(builtin: Registry): ReservedSecrets {
@@ -102,7 +102,7 @@ async function loadOne(dir: string, module: string, reserved: ReservedSecrets): 
 }
 
 /** Every layer's pack tools, in layer order. A name in two layers fails startup, naming both files. */
-export async function loadPackTools(packs: readonly Pack[], reserved: ReservedSecrets): Promise<PackTool[]> {
+async function loadPackTools(packs: readonly Pack[], reserved: ReservedSecrets): Promise<PackTool[]> {
   const out: PackTool[] = [];
   const where = new Map<string, string>();
   for (const p of packs) {

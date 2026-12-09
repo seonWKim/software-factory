@@ -16,11 +16,11 @@ import { GOAL_TOOL } from "../src/computer/computer-run.js";
 import { type PluginSelectionInput, addTaskTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
 import { chatPluginImport } from "../src/import/import-plugins.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { FakeComputer } from "./helpers/fake-computer.js";
@@ -65,7 +65,7 @@ async function harness(extra: Partial<ConstructorParameters<typeof ControllerRol
   const status = async (id: string) => (await store.getHeldWrite(id))?.status;
   /** The confirm rows' stored replies (their refusal), in order. */
   const replies = async () => (await storeSql(store).all("SELECT refusal FROM inbound_commands WHERE refusal IS NOT NULL ORDER BY seq")).map((r) => r.refusal as string);
-  return { store, confirm, status, replies };
+  return { store, clock, confirm, status, replies, tick: () => controller.tickCommands() };
 }
 
 /** The chat's add_task in a turn under ask_all: held, its `confirm <id>`. */
@@ -235,5 +235,54 @@ describe("confirm <id> runs a held chat write through its capability", () => {
     expect(await h.status(id)).toBe("refused");
     expect(await h.replies()).toEqual([expect.stringMatching(/computer\.goal refused it \(404\).*plugins\.computer/)]);
     expect(await h.store.getComputerGoal(`cg_${id}`)).toBeNull();
+  });
+});
+
+// The Chat page's Cancel and Confirm under a reply (design 09-dashboard-chat): chat.held answers a held write by its id
+// as the page's acting user. Confirm stores the same confirm row as `factory confirm <id>`; Cancel marks it refused.
+describe("chat.held: the chat page's Confirm and Cancel of a held write", () => {
+  const goalModel = (seen: LLMRequest[]): LLMProvider => ({
+    async complete(req) {
+      seen.push(req);
+      return { text: "", stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null }, tool_calls: [{ id: "c1", name: GOAL_TOOL, arguments: JSON.stringify({ kind: "done" }) }] };
+    },
+  });
+  const heldGoal = async (store: FactoryStore, turn: string) =>
+    ((await computerGoalTool({ store, scanner: cleanScanner }, turn).call({ goal: "open Chrome and load the extension" })) as { content: { held_write: string } }).content.held_write;
+  const answer = (h: { store: FactoryStore; clock: FakeClock }, id: string, a: "confirm" | "cancel") =>
+    callWrite(REGISTRY, { store: h.store, scanner: cleanScanner, clock: h.clock } as never, "chat.held", { id, answer: a }, OWNER);
+
+  it("Confirm stores the owner's confirm: the controller then runs the desktop goal once; a second answer is 409", async () => {
+    const seen: LLMRequest[] = [];
+    const computer = new FakeComputer();
+    const h = await harness({ llm: goalModel(seen), computer: { computer, banks: [] } });
+    const id = await heldGoal(h.store, "turn00000005");
+    expect(await answer(h, id, "confirm")).toMatchObject({ status: 200, value: { state: "confirmed" } });
+    expect(seen).toEqual([]);
+    await h.tick();
+    expect(await h.status(id)).toBe("confirmed");
+    expect(seen).toHaveLength(1);
+    expect(await h.store.getComputerGoal(`cg_${id}`)).toMatchObject({ status: "done" });
+    expect(await answer(h, id, "confirm")).toMatchObject({ status: 409 });
+    expect(await answer(h, id, "cancel")).toMatchObject({ status: 409 });
+  });
+
+  it("Cancel marks it refused and nothing runs, also after the controller's next step; a later Confirm is 409", async () => {
+    const seen: LLMRequest[] = [];
+    const computer = new FakeComputer();
+    const h = await harness({ llm: goalModel(seen), computer: { computer, banks: [] } });
+    const id = await heldGoal(h.store, "turn00000006");
+    expect(await answer(h, id, "cancel")).toMatchObject({ status: 200, value: { state: "cancelled" } });
+    await h.tick();
+    expect(await h.status(id)).toBe("refused");
+    expect([seen, computer.calls, await h.store.getComputerGoal(`cg_${id}`)]).toEqual([[], [], null]);
+    expect(await answer(h, id, "confirm")).toMatchObject({ status: 409 });
+    await h.tick();
+    expect(seen).toEqual([]);
+  });
+
+  it("answers 404 for a held write that is not stored", async () => {
+    const h = await harness();
+    expect(await answer(h, "hw_00000000000000000000000000000000", "confirm")).toMatchObject({ status: 404 });
   });
 });

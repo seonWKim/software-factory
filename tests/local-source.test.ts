@@ -1,22 +1,22 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
-import type { SourceRef, UserId, WorkItemId } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItemId } from "../src/shared/types.js";
 import { REGISTRY } from "../src/plugins.js";
 import { GitHubClient } from "../src/impl/github/github-client.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { commandEvent } from "../src/core/command-inbox.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
 import type { CliCommand, FactoryStore, NewWorkItem } from "../src/interfaces/factory-store.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { fakeRepoLookup } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The `local` poll source (issues #199, #282): the controller reads CLI commands from the command inbox through
 // the shared reader (src/core/command-inbox.ts), and local replies live in the item thread. No GitHub call at all.
@@ -168,7 +168,7 @@ describe("local source plugin", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   function root(source: unknown): string {
-    const dir = mkdtempSync(join(tmpdir(), "sf-local-"));
+    const dir = tempDir("sf-local-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none", source }, state_dir: "state", worktrees_dir: "wt" };

@@ -1,5 +1,5 @@
 // Why an item waits (design §9, issue #310): one reason for the Floor, Items, Queue and item page, from the
-// item's phase (core/phase.ts), its active run, the run's latest claim decision, the claim pauses, the run's
+// item's phase (shared/phase.ts), its active run, the run's latest claim decision, the claim pauses, the run's
 // not_before and its phases. Pure: no store, no clock, no I/O. The reason is a code with its values; the web app
 // words it (web/src/i18n/en.ts, one text per reason code), so no reason text is written here. The caller passes
 // each value through the Withholder before it leaves (api.ts); `refs` are the same-repo issue numbers it names.
@@ -9,14 +9,14 @@
 // (`worker_kinds`: it waits for a session), a retry's not_before, the queue position, and last nothing (no run moves it). An open alarm that affects the item is named after the
 // reason (withAlarms), whichever rule gave it.
 
-import { DEPENDENCY_CLOSED, DEPENDENCY_CYCLE, FAILED_PHASES, type ItemPhase, PERSON_PHASES, isClosedPhase, phaseOf } from "../core/phase.js";
-import { isModelRunKind } from "../core/model-choice.js";
-import { AGENT_STALLED, failureClass, IMPLEMENT_KINDS, REPEATED_FAILURE, retryClears } from "../core/policy.js";
-import type { BlockedOn, ClaimDecision, CloseReason, RunKind, RunOutcome, Stage } from "../core/types.js";
+import { DEPENDENCY_CLOSED, DEPENDENCY_CYCLE, FAILED_PHASES, type ItemPhase, PERSON_PHASES, isClosedPhase, phaseOf } from "../shared/phase.js";
+import { isModelRunKind } from "../shared/model-choice.js";
+import { AGENT_STALLED, failureClass, IMPLEMENT_KINDS, REPEATED_FAILURE, retryClears } from "../shared/policy.js";
+import type { BlockedOn, ClaimDecision, CloseReason, RunKind, RunOutcome, Stage } from "../shared/types.js";
 import { FAILURE_DESCRIPTIONS } from "./failures.js";
 
 /** Which rule gave the sentence. */
-export type WhyCode =
+type WhyCode =
   | "closed"
   | "human"
   | "deadlock"
@@ -30,7 +30,7 @@ export type WhyCode =
   | "idle";
 
 /** Who moves the item next: a person, the factory on its own, another item (its merge), or nobody (closed). */
-export type NextActor = "human" | "factory" | "other_item" | "none";
+type NextActor = "human" | "factory" | "other_item" | "none";
 
 /** The reason in words: one web/src/i18n/en.ts text per code (`why.reason.<code>`). */
 export type ReasonCode =

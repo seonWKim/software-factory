@@ -13,13 +13,13 @@ import { errorText, type Logger } from "../core/log.js";
 import type { CoordinatorPorts } from "../core/controller-deps.js";
 import type { StoreLease } from "../core/lease.js";
 import { COORDINATOR_LIMIT_KEY, usd, utcDay } from "../core/spend.js";
-import type { WorkItem, WorkItemId } from "../core/types.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 import { type ActionOutcome, type CoordinatorAction, type CoordinatorStore, type DaySpend } from "./store.js";
 
 /** How often a cycle is due (owner answer 3). */
 export const CYCLE_MS = 15 * 60_000;
 /** The tiers the coordinator may merge (owner answer 2), whatever the agent answers. */
-export const MERGE_TIERS: readonly number[] = [1, 2];
+const MERGE_TIERS: readonly number[] = [1, 2];
 /** The store lease of the cycle: a row in the sync leases, so no new lease table. */
 export const COORDINATOR_LEASE = "coordinator";
 /** The one command the cycle carries out; `skip` records a decision to leave an item as it is. */
@@ -38,7 +38,7 @@ export interface ProposedAction {
 }
 
 /** What one agent call answered: its status, its proposed actions and where its transcript is stored. */
-export interface AgentCycle {
+interface AgentCycle {
   status: string;
   actions: readonly ProposedAction[];
   transcript_link: string | null;
@@ -53,7 +53,7 @@ export interface AgentCycle {
 export type CoordinatorAgent = (i: { cycle_id: string; items: readonly WorkItem[] }) => Promise<AgentCycle>;
 
 /** What compose builds: the tables, the lease and the agent. */
-export interface CoordinatorParts {
+interface CoordinatorParts {
   store: CoordinatorStore;
   lease: StoreLease;
   agent: CoordinatorAgent;
@@ -191,7 +191,7 @@ export function costReason(cost_usd: number | null, day: string, limit_usd: numb
 const LIMIT_REACHED = "the coordinator daily limit is reached";
 
 /** The skipped record's reason at the daily limit: the limit, today's spend, and how cycles resume. */
-export function limitReason(day: string, limit_usd: number, today: DaySpend): string {
+function limitReason(day: string, limit_usd: number, today: DaySpend): string {
   return `${LIMIT_REACHED}: ${usd(today.cost_usd)} spent of ${COORDINATOR_LIMIT_KEY} ${usd(limit_usd)} (UTC day ${day})${uncountedCycles(today.unknown)}; `
     + "no agent call until the owner raises the limit (approve <usd>) or the UTC day ends";
 }

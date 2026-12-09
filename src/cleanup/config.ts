@@ -1,7 +1,7 @@
 // The `cleanup` block of factory.config.json (design 08-cleanup): file-only, like `retention`, so a shorter keep
 // changes only by a reviewed PR. config-keys.ts checks it at load; compose and the CLI read it with cleanupConfig.
 
-import { isRecord } from "../core/is-record.js";
+import { isRecord } from "../shared/is-record.js";
 
 /** What the cleanup reads from the config. */
 export interface CleanupConfig {
@@ -11,7 +11,7 @@ export interface CleanupConfig {
   keep_hours: number;
 }
 
-export const CLEANUP_DEFAULTS: CleanupConfig = { enabled: true, keep_hours: 24 };
+const CLEANUP_DEFAULTS: CleanupConfig = { enabled: true, keep_hours: 24 };
 export const CLEANUP_KEYS = ["enabled", "keep_hours"] as const satisfies readonly (keyof CleanupConfig)[];
 
 /** Each problem of the file's `cleanup` block, naming its key; [] when it is absent or well formed. */

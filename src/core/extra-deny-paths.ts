@@ -4,8 +4,8 @@
 // state folder or a declared toolchain cache. It only adds. Core does no I/O: the loader passes `real`.
 // A run with entries set needs the OS sandbox: `osSandboxRunner` refuses it before its agent starts when there is none.
 
-import type { AgentRunResult, AgentRunner } from "../interfaces/agent-runner.js";
-import { isAbsolute, isUnder, normalize } from "./tools/paths.js";
+import type { AgentRunResult, AgentRunner } from "../shared/agent-runner.js";
+import { isAbsolute, isUnder, normalize } from "../shared/tools/paths.js";
 
 export const EXTRA_DENY_PATHS_KEY = "extra_deny_paths";
 
@@ -24,7 +24,7 @@ export interface ExtraDenyContext {
 }
 
 /** `p` with its longest existing part's symlinks resolved; the parts that do not exist yet are kept as written. */
-export function resolveExisting(p: string, real: ExtraDenyContext["real"]): string {
+function resolveExisting(p: string, real: ExtraDenyContext["real"]): string {
   const found = real(p);
   if (found !== null) return found;
   const cut = p.lastIndexOf("/");
@@ -91,5 +91,7 @@ export function osSandboxRunner(file: { extra_deny_paths?: unknown }, runner: Ag
     ...(runner.supports_tool_hooks === undefined ? {} : { supports_tool_hooks: runner.supports_tool_hooks }),
     ...(runner.hasSession ? { hasSession: (id: string) => runner.hasSession!(id) } : {}),
     ...(runner.removeSession ? { removeSession: (id: string) => runner.removeSession!(id) } : {}),
+    ...(runner.listRunFiles ? { listRunFiles: () => runner.listRunFiles!() } : {}),
+    ...(runner.removeRunFiles ? { removeRunFiles: (run_id: string) => runner.removeRunFiles!(run_id) } : {}),
   };
 }

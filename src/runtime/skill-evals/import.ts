@@ -15,13 +15,13 @@ export interface ImportSource {
 }
 
 /** The egress scanner as import calls it: rule names on a finding, never the matched text. */
-export interface ImportScanner {
+interface ImportScanner {
   scan(channel: "log", content: string): Promise<{ clean: true } | { clean: false; findings: readonly { rule: string }[] }>;
 }
 
 export type SkillEvalImportStore = Pick<SkillEvalAuthoringStore, "listSkillEvalSuites" | "getSkillEvalCase" | "addSkillEvalCase">;
 
-export interface SkillEvalImportDeps {
+interface SkillEvalImportDeps {
   store: SkillEvalImportStore;
   /** `plugins.eval_source`; absent when config selects none. */
   selected: string | undefined;
@@ -47,7 +47,7 @@ export interface ImportedCases {
 }
 
 /** The id of an imported case's local copy. */
-export const importedCaseId = (source: string, skill: string, sourceId: string): string => `import:${source}:${skill}:${sourceId}`;
+const importedCaseId = (source: string, skill: string, sourceId: string): string => `import:${source}:${skill}:${sourceId}`;
 
 export async function importSkillEvalCases(d: SkillEvalImportDeps, r: SkillEvalImportRequest): Promise<Authored<ImportedCases>> {
   const name = r.source ?? d.selected;

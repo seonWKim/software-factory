@@ -12,7 +12,7 @@ export const RULE_VERDICTS = ["promote", "reject", "hold", "retire"] as const;
 export type RuleVerdict = (typeof RULE_VERDICTS)[number];
 
 /** The cap on learned rules text per prompt (fixed): about 1000 tokens. Text past it is dropped with a warning. */
-export const LEARNED_RULES_MAX = 4000;
+const LEARNED_RULES_MAX = 4000;
 
 const HEADING = "## Learned rules";
 const INTRO = "Rules the owner promoted from their own pushbacks. Follow them unless the work item says otherwise.";

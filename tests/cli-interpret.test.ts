@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { TYPO_MAX_EDITS, TYPO_MIN_LENGTH, editDistance, loadCommands, mistypedName, resolveCommand } from "../src/cli/index.js";
 import { defineCommand } from "../src/cli/command.js";
-import { SENTENCE_FORM } from "../src/core/command-table.js";
+import { SENTENCE_FORM } from "../src/shared/command-table.js";
 import { type SentenceDeps, parseSentence, runSentence } from "../src/core/local-cli.js";
 import { isProposalId } from "../src/core/interpret.js";
-import type { UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";

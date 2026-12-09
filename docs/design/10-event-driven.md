@@ -18,6 +18,12 @@ force.
   it no longer produces; `tests/architecture/schema-snapshot.test.ts` fails when one is stale, missing or extra.
   Reason: the one file was a path companion of every migration, so items for different owners held each other on
   it (5 held items in a week, no conflict runs). One file per table (about 104) would pass the file cap.
+- **ARCHITECTURE.md's unit, plugin and topic tables are generated** (since 2026-12-05, owner goal "keep the
+  codebase cheap for agents to change"). Only the text between `<!-- generated:<units|plugins|topics> -->` and
+  its closing marker is generated, from the discovered `*.unit.ts`, `*.plugin.ts` and `*.topic.ts` descriptors,
+  sorted, with their counts; the rest stays hand-written and names no count. `npm run gen:architecture` rewrites
+  the blocks; `tests/architecture/architecture-doc.test.ts` fails while one is stale. Reason: the hand-written
+  "23 units" had drifted to 34, and agents read this file first.
 - **Schema changes are timestamped migrations** (since 2026-11-08): `<yyyymmddThhmm>-<component>-<slug>.migration.ts`
   in the owning component's `migrations/` folder, found by discovery, recorded in `runtime_schema_migrations`.
   They run after the frozen numbered baseline (the list in `src/impl/store/sqlite/schema.ts`), which gets no
@@ -28,6 +34,7 @@ force.
   `legacy_<old>` at once (one transaction). The legacy tables stay
   until a contract migration drops them after the owner confirms.
 - **One contract migration copies missing `legacy_*` rows, then drops every `legacy_*` table** (decision changed
+  2026-12-05: the owner may waive the 14-day wait with `--waive-wait`, owner approval of 2026-12-05; before that
   2026-11-15: the legacy contract checks and copies before it drops, and `--contract --dry-run` exists; SQLite only;
   replaces "two contract migrations drop M1's and M4's `legacy_*` tables without checking", see History).
   Contract migrations run only on `npm run migrate -- --contract`: a `contract` migration names the breaking
@@ -36,6 +43,11 @@ force.
   the D9 down path's window) and prints why it skips the others; a table with rows is archived to `db/backups/`
   first, and with no backup folder the drop is refused (D4). `--contract --dry-run` runs each ready one inside a
   savepoint that is rolled back: it prints the same report and changes, backs up and records nothing.
+  `--contract --waive-wait` (also with `--dry-run`) is the owner's explicit waiver of that wait: a contract whose
+  `after` migrations are all applied runs even when one was applied less than 14 days ago, and it prints
+  `waived the 14-day wait for <id> (applied N days ago)` per such migration. It waives only the age: an `after`
+  migration that is not applied still holds the contract back, and archive before drop (D4) is unchanged. No setting
+  turns it on; it is a flag on one run.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
   merge and the change-ref rebuild (`20261112T1200`), finds every `legacy_*` table in `sqlite_master` and maps each
   to its current table (`LEGACY_TABLES`: the renames, both command tables into `inbound_commands` by `command_key`,
@@ -58,12 +70,24 @@ force.
   commands by file order (alphabetical).
 - **Plugins are found anywhere under `src/`** (since 2026-11-08): `src/plugins.ts` walks the whole code root for
   `*.plugin.ts` and `*.grant.ts`, so a component keeps its plugins in its own `plugins/` folder.
-- **Legacy code moves into its component when it is rewritten** (since 2026-11-08, RFC 0015 M2 re-planned):
-  `src/core/`, `src/impl/` and `src/interfaces/` stay where they are until the milestone that rebuilds them
-  (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9). Moving them first would rewrite
-  every import twice. New component code that still calls legacy code is listed by
-  `tests/architecture/dependency-direction.test.ts` as `component-imports-legacy`; those entries go as the
-  legacy code goes.
+- **Legacy code moves out leaf first, now** (decision changed 2026-12-05, owner goal; replaces "legacy code moves
+  into its component when it is rewritten", see History). A legacy module whose imports are all `node:`, `shared/`
+  or moved modules moves with `git mv`, importers re-pointed in the same commit: to `src/shared/` when several
+  components use it, else into its one component. `core/` and `interfaces/` may import `shared/`. `src/shared/` has
+  a tier-3 floor, so moved core code keeps it. Plugin contracts used by two or more components live in `shared/`; one used
+  by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
+  `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
+  bus replaces them): the worker's claim path and its FactoryStore methods.
+  - Log (`component-imports-legacy`), 2026-12-05: 299 → 125 by moving what components import from legacy files:
+    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
+    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
+    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
+    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
+    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
+    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
+    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
+  - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
   and each run kind is one discovered folder `src/worker/runs/<kind>/<kind>.run.ts` (`defineRunKind`: its named
@@ -73,17 +97,17 @@ force.
   run skips finished steps; results are JSON, and a step can save a partial result for the attempt that resumes it.
   Writes are fenced by `worker_runs.lease_token`.
   - Steps today: triage `run-agent`; review `run-agent`, `post-review`; implement `run-agent` (an interrupted agent
-    step starts a new session, since its retry has a new folder without the old session's commits; result: the work and a G5-scanned git bundle of its
-    commits in shared storage), `record-handoffs`, `push-branch`, `open-pr`. A run taken over after its agent step
-    restores the commits from the bundle and runs no agent (`tests/worker-crash-resume.test.ts`);
-    with no bundle (the commits did not scan clean) it fails `resume_lost` (infra) and is retried afresh. The local
-    phases between steps (folder, preflight, sync, gates, checks) run again on a resume; they are safe to repeat.
+    step starts a new session, as its retry's new folder lacks the old session's commits; result: the work and a
+    G5-scanned git bundle of its commits in shared storage), `post-agent` (sync, gates,
+    checks; result: what the push needs and a bundle of any merge or fix commits), `record-handoffs`, `push-branch`, `open-pr`. A run taken over after a step restores that
+    step's commits from its bundle and runs no agent (`tests/worker-crash-resume.test.ts`);
+    with no bundle (commits not scanned clean) it fails `resume_lost` (infra) and is retried afresh. Folder and
+    preflight run again on a resume; both are safe to repeat.
     Resolve: one `resolve` step (merge, agent, scope and marker gates, the merge commit, install and checks; three
     hours) whose result carries a G5-scanned bundle of the merge commit (`src/worker/bundle.ts`, shared with
     implement): a run taken over before its push restores that exact commit and pushes it, with no agent and no
     gate again; with no bundle it fails `resume_lost`. Update and improve runs have no journaled step yet and run
-    again from the start: update's only effects are its push and PR comments, whose steps come with the worker half
-    of M7 (outbound).
+    again from the start (update's push and PR comment steps come with M7's worker half).
   - Claims still go through the store's `claimRun` (coordination, claim pauses, one branch writer per item): the
     runner hands the leased run to the engine (`adopt`, which stamps `code_version` and `deadline_at`), and the
     engine renews the lease on each heartbeat with the live `lease_ms` and aborts the run when it is lost. A run
@@ -91,18 +115,19 @@ force.
     to run from the start: `adopt` answers `foreign_journal` and leaves the run and its journal as they are, and
     the runner ends it as `code_version_restart` (infra), so the controller's retry is a new run with a new journal
     that counts as an infra restart (05-restarts). It no longer fails `not_resumable`, and a lease lost before
-    `adopt` holds the run fails `lease_lost` (decision changed 2026-11-21, issue #718; replaces "fails
-    `not_resumable`", see History). The finished step's result is not reused. The engine's own `claim` still
+    `adopt` holds the run fails `lease_lost` (decision changed 2026-11-21, issue #718; see History). The finished step's result is not reused. The engine's own `claim` still
     leaves such a run for a worker on its revision. Failed or running rows hold only a partial, so a paused or
-    requeued run whose steps all failed keeps its journal and survives a deploy with its WIP (decision changed
+    requeued run whose steps all failed keeps its journal and WIP across a deploy (decision changed
     2026-11-09, worker review finding 4; see History). Each process
     stamps the revision its supervisor built it from (`SF_CODE_VERSION`, 08-self-update), or `dev` unsupervised.
   - Named timeouts per run kind (`timeouts` in the kind file): `start_to_close` one hour per step by default; the
     implement kind's `run-agent` step gets two hours (7,200,000 ms), above twice `run_timeout_ms`, since it holds
-    the toolchain warm-up and the agent, each with its own `run_timeout_ms`, then the pack checks and the bundle
-    save; the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see
+    the toolchain warm-up and the agent (each `run_timeout_ms`), then the answer and the bundle save;
+    its `post-agent` step (sync, pack checks, gates, checks, fix turns) gets two hours too, so a hung check fails
+    `start_to_close` on time, its commits kept on the wip branch (decision changed 2026-12-05, wi_c49f8bfa; see
+    History); the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see
     History). `heartbeat` the default `lease_ms`, `schedule_to_close` a week from
-    the run's creation (runs wait in claim pauses and coordination holds). A step over its timeout fails
+    the run's creation (runs wait in claim pauses, holds). A step over its timeout fails
     `start_to_close` (infra); a run past its deadline fails `schedule_to_close`. Either one stops the step's work:
     the step's abort also aborts the signal the runner hands the run kind, and a failed step settles only after its
     work has, so the run's folder is never removed under a running agent (decision changed 2026-11-09, worker review
@@ -135,8 +160,8 @@ force.
   and checked by the ToolBroker on every call. The controller decides a command under its passport (Identity checks
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
-- **The merge queue** (decision changed 2026-12-01, wi_51b0bb50, a failed Gradle test counts in `failing_tests` and
-  gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
+- **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; before that
+  2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
   merged result that fails its checks is sent back to implement; before that 2026-11-09, the landing is an outbound
   delivery; see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
@@ -173,7 +198,10 @@ force.
   the commit the last entry ahead landed as, which that landing writes on every entry checked with it ahead) and the
   branch is still at the head its check merged. So the tree that lands is the tree that was checked and no check
   runs again; a moved base or a commit on the branch meanwhile sends the entry and every entry checked with it ahead
-  back to be checked. Red main runs after the landing, once the queue is given back.
+  back to be checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
+  another tip (a hand push) cancels the entry's runs, moves it back to queued at its place (conditional on its run),
+  rebuilds the entries behind it, and checks it again on the new tip in the same step. Not while the head has passed
+  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
   - The landing as an outbound delivery (decision changed 2026-11-09, RFC 0015 M7/M8). `LocalMergeUnit.requestMerge`
     writes one `merge` action in the unit's commit (the kernel's `intent` write), keyed `merge:<entry>:<check run
     key>` (one per check, so an entry checked again after a moved base lands anew), to the destination

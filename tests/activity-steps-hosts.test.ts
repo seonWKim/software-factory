@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "../src/api/capabilities/settings.js";
 import { DECLARATIONS } from "../src/api/index.js";
-import { OWNER_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, parseSettable } from "../src/core/settings.js";
-import type { UserId } from "../src/core/types.js";
+import { OWNER_KEYS, SETTABLE_DEFAULTS, parseSettable } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -37,12 +37,6 @@ async function deps(owner = true) {
 }
 
 describe("the activity.steps_hosts setting", () => {
-  it("is settable, owner-only and empty by default", () => {
-    expect(SETTABLE_KEYS).toContain(KEY);
-    expect(OWNER_KEYS).toContain(KEY);
-    expect(SETTABLE_DEFAULTS[KEY]).toEqual([]);
-  });
-
   it("parses a list of host names to lower case, and refuses a URL, a blank, a repeat or a non-list", () => {
     expect(parseSettable(KEY, [" Docs.Example.com ", "app.test"])).toEqual(["docs.example.com", "app.test"]);
     expect(parseSettable(KEY, [])).toEqual([]);

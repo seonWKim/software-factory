@@ -1,10 +1,9 @@
-// Red main after an automatic merge (design 03-risk): the checks on the new base tip, the last green base they store,
-// and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
+// Red main after merges (design 03-risk): what the batched full suite's runs (full-suite.ts) found on the base tip,
+// the last green base they store, and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 
-import { LOCAL_SOURCE, canReadChangedFiles, canRevertLocal, checkCommands, missingToolchain, runChecks, runKey } from "../../../core/local-merge.js";
-import { touchesUi } from "../../../shared/screenshots.js";
-import { failingTestNames } from "../../../worker/index.js";
+import { checkCommands, missingToolchain } from "../../../shared/checks.js"; import { failureClass, runKey } from "../../../shared/policy.js"; import { canRevertLocal } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
+import type { Run } from "../../../shared/types.js";
 import { AUTO, SYSTEM } from "../support.js";
 import type { Ctx } from "../context.js";
 import { newestModeChange } from "../kernel.js";
@@ -42,7 +41,7 @@ const SHA = /^[0-9a-f]{40,64}$/;
 const ANCESTRY_TIMEOUT_MS = 60_000;
 
 /** One round of checks on the base tip: the tip checked, and what failed (null: all passed). */
-interface Round {
+export interface Round {
   tip: string | null;
   failed: string | null;
   /** The failing command and how it failed; null when the checks could not run at all. */
@@ -51,7 +50,8 @@ interface Round {
   output?: RedMainOutput;
   /**
    * Why the failure is the host's, not the merge's (design 03-risk): the output line that shows a missing toolchain
-   * (`missingToolchain`), or the command's "could not run: …"; absent for a plain failure.
+   * (`missingToolchain`), the command's "could not run: …", or a run that failed `checks_env` (its detail); absent for
+   * a plain failure.
    */
   env?: { tool: string | null; line: string };
 }
@@ -62,56 +62,27 @@ function greenBases(c: Ctx): GreenBaseStore | null {
 }
 
 /**
- * Whether the UI check runs on `tip` (design 03-risk), by the merge check's rule: the tip's own change (the diff from
- * its first parent, `localChangedFiles`) touches one of `repo.ui_check.paths`. Changed files that cannot be read (no
- * such read on the sandbox, a failed read) run it.
+ * The round a finished full-suite run (a merge-check run with `full_suite`, full-suite.ts) found on its tip; `where`
+ * names the tip in the text. The tip is the one the run checked, else the one it was pinned to. A failed run is a
+ * round whose checks could not run: the host's (`env`) when it failed `checks_env` (no Node or JDK of the project's
+ * version), else a failure with no command, so no revert.
  */
-async function runsUiCheck(c: Ctx, tip: string | null): Promise<boolean> {
-  const { repo } = c.k.cfg;
-  const ui = repo.ui_check;
-  if (!ui) return false;
-  const sandbox = c.k.d.sandbox;
-  if (tip === null || !canReadChangedFiles(sandbox)) return true;
-  const changed = await sandbox.localChangedFiles({ repo: repo.path, to: tip }).catch(() => null);
-  return changed === null || touchesUi(changed, ui.paths);
-}
-
-/**
- * The install step (`repo.install_commands`, else `repo.install_command`), the checks and, when the tip's change
- * touches its paths (`runsUiCheck`), the UI check (`repo.ui_check`) on the base tip in a fresh detached checkout, each
- * entry in its folder (design 04-gate-commands), through the merge check's runner (`runChecks`: its tail, at most
- * CHECK_TAIL_CHARS). `where` names the tip in the text.
- */
-async function checkTip(c: Ctx, where: string): Promise<Round> {
-  const sandbox = c.k.d.sandbox!;
-  const { repo } = c.k.cfg;
-  let tip: string | null = null;
-  try {
-    const handle = await sandbox.create({ repo: repo.path, branch: null, base_ref: repo.base_branch });
-    tip = handle.base_sha ?? null;
-    try {
-      const ui = repo.ui_check && (await runsUiCheck(c, tip)) ? [repo.ui_check.command] : [];
-      const round = await runChecks({
-        sandbox, handle, commands: [...(repo.install_commands ?? [repo.install_command]), ...checkCommands(repo), ...ui],
-        env: { ...c.k.d.check_env }, timeout_ms: c.k.cfg.run_timeout_ms, signal: new AbortController().signal, redact: [],
-      });
-      if (!round.failed) return { tip, failed: null, command: null, how: null };
-      // Named as core/checks.ts commandText names a folder entry; this unit reaches core only through core/local-merge.js.
-      const { dir } = round.failed;
-      const command = `${round.failed.command.join(" ")}${dir === undefined ? "" : ` (in ${dir}/)`}`;
-      const missing = missingToolchain(round.failed.tail);
-      const env = round.failed.how.startsWith("could not run") ? { tool: null, line: round.failed.how } : (missing ?? undefined);
-      return {
-        tip, command, how: round.failed.how, failed: `\`${command}\` ${round.failed.how} on ${where} of \`${repo.base_branch}\``,
-        output: { failing_tests: failingTestNames(round.failed.tail), output_tail: round.failed.tail }, ...(env ? { env } : {}),
-      };
-    } finally {
-      await sandbox.destroy(handle);
-    }
-  } catch (err) {
-    const why = err instanceof Error ? err.message.slice(0, 200) : "unknown error";
-    return { tip, failed: `the checks could not run on ${where} of \`${repo.base_branch}\`: ${why}`, command: null, how: null };
+export function roundOf(c: Ctx, run: Run, where: string): Round {
+  const base = c.k.cfg.repo.base_branch;
+  const o = run.outcome;
+  const data = o?.status === "succeeded" ? o.data : {};
+  const tip = typeof data.base_sha === "string" ? data.base_sha : (run.input?.merge_check?.full_suite?.tip ?? null);
+  if (o?.status !== "succeeded") {
+    const why = o?.status === "failed" ? `${o.error_code}: ${o.detail.slice(0, 200)}` : run.status;
+    const env = failureClass(o ?? null) === "checks_env" ? { env: { tool: null, line: why } } : {};
+    return { tip, failed: `the checks could not run on ${where} of \`${base}\`: ${why}`, command: null, how: null, ...env };
   }
+  if (data.result === "green") return { tip, failed: null, command: null, how: null };
+  const command = String(data.command), how = String(data.how);
+  const tail = typeof data.output_tail === "string" ? data.output_tail : "";
+  const failing_tests = Array.isArray(data.failing_tests) ? data.failing_tests.map(String) : [];
+  const env = how.startsWith("could not run") ? { tool: null, line: how } : (missingToolchain(tail) ?? undefined);
+  return { tip, command, how, failed: `\`${command}\` ${how} on ${where} of \`${base}\``, output: { failing_tests, output_tail: tail }, ...(env ? { env } : {}) };
 }
 
 /**
@@ -121,7 +92,8 @@ async function checkTip(c: Ctx, where: string): Promise<Round> {
  * command. Safe to run twice: the alert's conditional insert stores it once.
  */
 async function environment(c: Ctx, tip: string | null, r: Round): Promise<void> {
-  const what = r.env!.tool === null ? `\`${r.command}\` ${r.how}` : `\`${r.command}\` could not start its tools: ${r.env!.tool} is missing (\`${r.env!.line}\`)`;
+  const what = r.command === null ? `the checks could not run (\`${r.env!.line}\`)`
+    : r.env!.tool === null ? `\`${r.command}\` ${r.how}` : `\`${r.command}\` could not start its tools: ${r.env!.tool} is missing (\`${r.env!.line}\`)`;
   const text = `${what} on the new tip of \`${c.k.cfg.repo.base_branch}\`. This is a problem with the host, not a red main: the merge is kept, nothing is reverted or reopened.`;
   c.k.d.log.warn("red main: the checks could not run on the host; merge kept", { base_sha: tip, command: r.command });
   if (tip === null) return;
@@ -133,33 +105,59 @@ async function environment(c: Ctx, tip: string | null, r: Round): Promise<void> 
   }] });
 }
 
+/** The revert the first round made (`firstRound`): the reverted item, its merge and the revert commit. */
+export interface Reverted {
+  item: string;
+  merge_sha: string;
+  revert_sha: string;
+}
+
 /**
- * Red main (design 03-risk): after an automatic merge, the checks run again on the new base tip. A pass stores that
- * tip as the project's green base. A check the host could not run (`environment`) is not red main. A failure of a check reverts the merge when it may (`revert`), and the checks run
- * again on the reverted tip: green raises the `red_main` alert with a note that the merge was reverted, files no fix
- * item and keeps auto mode; still red, or no revert, is today's red main (`redMain`: its alert, its fix item, auto
- * mode set back to manual). The revert is never undone. Safe to run twice: a repeat finds the merge reverted or the
- * item reopened, so it changes nothing.
+ * Red main (design 03-risk), the first round of the batched full suite (full-suite.ts) on the base tip. A pass stores
+ * that tip as the project's green base and resolves the red mains below it. A check the host could not run
+ * (`environment`) is not red main. A failure of a check reverts the merge when the batch is one automatic merge,
+ * `sole` (`revert`), reopens its item and returns the revert, so the checks run again on the reverted tip
+ * (`revertedRound`); no revert is red main (`redMain`: its alert, its fix item, auto mode set back to manual), its text
+ * naming the batch's untested merges (`batch`). The revert is never undone. Safe to run twice: a repeat finds the
+ * merge reverted or the item reopened.
  */
-export async function redMainCheck(c: Ctx, it: WorkItem): Promise<void> {
-  if (!c.k.d.sandbox) return;
+export async function firstRound(c: Ctx, project: string, sole: WorkItem | null, batch: string, first: Round): Promise<Reverted | null> {
   const lm = c.unit("local-merge");
-  const first = await checkTip(c, "the new tip");
   if (first.failed === null) {
-    if (first.tip === null) return;
-    await greenBases(c)?.set(it.project, first.tip);
-    return redMainPassed(c, first.tip, `the red-main check after the merge of ${it.id}`);
+    if (first.tip === null) return null;
+    await greenBases(c)?.set(project, first.tip);
+    await redMainPassed(c, first.tip, "the full suite on the base tip");
+    return null;
   }
-  if (first.env) return environment(c, first.tip ?? (await lm.baseTip()), first);
-  const merge = first.command !== null ? await revertable(c, it, first.tip) : null;
+  if (first.env) {
+    await environment(c, first.tip ?? (await lm.baseTip()), first);
+    return null;
+  }
+  const merge = first.command !== null && sole ? await revertable(c, sole, first.tip) : null;
   const done = merge ? await revert(c, merge.item, merge.parent) : null;
-  if (!merge || !done) return lm.redMain(it.project, first.tip ?? (await lm.baseTip()), first.failed, first.output);
-  const again = await checkTip(c, "the reverted tip");
-  if (again.failed === null && again.tip !== null) await greenBases(c)?.set(it.project, again.tip);
+  if (!merge || !done) {
+    await lm.redMain(project, first.tip ?? (await lm.baseTip()), `${first.failed}; ${batch}`, first.output);
+    return null;
+  }
   await reopen(c, merge.item, done.sha, first);
-  const reverted = `the factory reverted the merge of ${it.id} (\`${merge.item.merge_sha}\`) as \`${done.sha}\``;
-  if (again.failed === null) return lm.redMain(it.project, first.tip, `${first.failed}; ${reverted}, and the checks pass on it`, first.output, done.sha);
-  await lm.redMain(it.project, again.tip ?? done.sha, `${again.failed}; ${reverted} after \`${first.command}\` ${first.how} on the merge`, again.output);
+  return { item: merge.item.id, merge_sha: merge.item.merge_sha!, revert_sha: done.sha };
+}
+
+/**
+ * The second round, on the tip `r` reverted to: green stores it as the green base and raises the `red_main` alert
+ * with a note that the merge was reverted, files no fix item and keeps auto mode; still red is red main.
+ */
+export async function revertedRound(c: Ctx, project: string, first: Round, r: Reverted, again: Round): Promise<void> {
+  const lm = c.unit("local-merge");
+  if (again.failed === null && again.tip !== null) await greenBases(c)?.set(project, again.tip);
+  const reverted = `the factory reverted the merge of ${r.item} (\`${r.merge_sha}\`) as \`${r.revert_sha}\``;
+  if (again.failed === null) await lm.redMain(project, first.tip, `${first.failed}; ${reverted}, and the checks pass on it`, first.output, r.revert_sha);
+  else await lm.redMain(project, again.tip ?? r.revert_sha, `${again.failed}; ${reverted} after \`${first.command}\` ${first.how} on the merge`, again.output);
+}
+
+/** Whether a red main is open (openRedMains): the full suite then runs after any merge, so a fix turns it green soon. */
+export async function hasOpenRedMain(c: Ctx): Promise<boolean> {
+  return (await openRedMains(c)).length > 0;
 }
 
 /**
@@ -168,7 +166,7 @@ export async function redMainCheck(c: Ctx, it: WorkItem): Promise<void> {
  * `resolveRedMain`. A red tip that `tip` does not descend from stays open. Called after a red-main check and a merge
  * check that pass.
  */
-export async function redMainPassed(c: Ctx, tip: string, check: string): Promise<void> {
+async function redMainPassed(c: Ctx, tip: string, check: string): Promise<void> {
   const open = await openRedMains(c);
   if (open.length === 0) return;
   const below = await ancestorsOf(c, open.map(redSha), tip);
@@ -199,7 +197,7 @@ export async function redMainFixedStep(c: Ctx): Promise<void> {
 /** The base sha of a red_main alert, from its key `red_main:<sha>`. */
 const redSha = (a: Alert): string => a.pattern_key.slice("red_main:".length).split(":")[0]!;
 
-/** The check list as a note names it, each entry as core/checks.ts commandText names it (`npm test`, `npm test (in web/)`). */
+/** The check list as a note names it, each entry as shared/checks.ts commandText names it (`npm test`, `npm test (in web/)`). */
 function checksText(c: Ctx): string {
   return checkCommands(c.k.cfg.repo).map((e) => `\`${"argv" in e ? `${e.argv.join(" ")} (in ${e.dir}/)` : e.join(" ")}\``).join(", ");
 }

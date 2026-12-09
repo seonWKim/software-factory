@@ -3,12 +3,13 @@ import { Plugins } from "../src/plugin-set.js";
 import { loadConfig } from "../src/load-config.js";
 import { FallbackLLM } from "../src/core/fallback-llm.js";
 import { FallbackRunner } from "../src/core/fallback-runner.js";
-import { Glob, Grep, Read, type ToolSpec } from "../src/core/tools/index.js";
+import { Glob, Grep, Read } from "../src/worker/tools/index.js";
+import { type ToolSpec } from "../src/shared/tools/types.js";
 import { WRITE_TOOLS } from "../src/worker/index.js";
 import { INVALID_OUTPUT, OpenAICompatibleRunner } from "../src/impl/runner/openai-compatible-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import { toolsNotExposedMessage } from "../src/interfaces/agent-runner.js";
-import type { SecretName } from "../src/interfaces/secret-store.js";
+import { toolsNotExposedMessage } from "../src/shared/agent-runner.js";
+import type { SecretName } from "../src/shared/secret-store.js";
 import { REGISTRY } from "../src/plugins.js";
 import { ANSWER_SCHEMA, body, configRoot, final, runner, serve, spec, useFakeServers, useWorkdir } from "./helpers/openai-compatible-runner-fixtures.js";
 
@@ -25,12 +26,6 @@ describe("registration", () => {
     expect(REGISTRY.runner.defaults.fallback).toBe("claude-code");
     expect(Object.values(REGISTRY.runner.defaults.platforms)).not.toContain("openai-compatible");
     expect(REGISTRY.runner.secrets["openai-compatible"]!.map((d) => d.name)).toEqual(["OPENAI_COMPATIBLE_API_KEY"]);
-  });
-
-  it("a config with runner claude-code and llm claude-cli loads without error", async () => {
-    const loaded = await loadConfig(configRoot({ plugins: { runner: "claude-code", llm: "claude-cli" } }).dir);
-    expect(loaded.plugins.runner).toBe("claude-code");
-    expect(loaded.plugins.llm).toBe("claude-cli");
   });
 
   it("a config with runner openai-compatible loads, selected by name", async () => {

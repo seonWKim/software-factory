@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";

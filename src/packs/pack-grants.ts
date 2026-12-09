@@ -11,7 +11,7 @@
 // hashes to the stored description_hash is `not_approved`, so the old hash's approval no longer applies.
 
 import { PACK_GRANT } from "../core/config.js";
-import type { PackMcpServer } from "../interfaces/agent-runner.js";
+import type { PackMcpServer } from "../shared/agent-runner.js";
 import type { SqlDriver } from "../state/index.js";
 import { PackApprovalsStore } from "./pack-approvals.store.js";
 import { PackEntriesStore, type PackEntryKind, type StoredEntry } from "./pack-entries.store.js";
@@ -25,7 +25,7 @@ export const PACK_TOOL_REFUSED = "pack_tool_refused";
  * `not_started`: an approved MCP server the factory does not start: it names a credential, is not a stdio server
  * with a `command`, or the run's runner cannot run MCP servers.
  */
-export type PackRefusalReason = "no_entry" | "not_approved" | "missing" | "not_started";
+type PackRefusalReason = "no_entry" | "not_approved" | "missing" | "not_started";
 
 export interface PackRefusal {
   readonly grant: string;
@@ -33,7 +33,7 @@ export interface PackRefusal {
 }
 
 /** The auto-approve rule: only with the setting on, and only a read-only entry that reads no credential. */
-export function autoApproved(entry: Pick<StoredEntry, "read_only" | "credential_name">, autoApproveReadOnly: boolean): boolean {
+function autoApproved(entry: Pick<StoredEntry, "read_only" | "credential_name">, autoApproveReadOnly: boolean): boolean {
   return autoApproveReadOnly && entry.read_only && entry.credential_name === null;
 }
 

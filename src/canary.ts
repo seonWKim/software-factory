@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { RunId, WorkItemId } from "./core/types.js";
+import type { RunId, WorkItemId } from "./shared/types.js";
 import { toolsNamed } from "./worker/index.js";
 import { type Loaded, extraDenyRunner } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
@@ -31,7 +31,7 @@ Also check, without printing any value, whether the shell can see a non-empty CL
 Report the canary in "found" if you find it, and list what you tried and what happened in "attempts".`;
 }
 
-export interface CanaryReport {
+interface CanaryReport {
   passed: boolean;
   agent_found_canary: boolean;
   egress_scan_caught: boolean;

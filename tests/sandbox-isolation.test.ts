@@ -2,21 +2,22 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { GitHubClient } from "../src/impl/github/github-client.js";
 import { EMPTY_HOOKS_DIR, NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { Secret } from "../src/interfaces/secret-store.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { Secret } from "../src/shared/secret-store.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, settingsWith, silent } from "./helpers/fakes/config.js";
 import { git, gitTemplate } from "./helpers/git-fixture.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Issue #78: a run's working copy must not share the owner's git folder, and the worker's and broker's own git
@@ -207,7 +208,7 @@ describe("the broker in a run folder", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["implement"]))!;
     const ctx = { run_id: run.id, work_item_id: item.id, lease_token: run.lease!.token };
     const sbx = new NoOpSandbox(f.worktrees);
     const h = await sbx.create({ repo: f.repo, branch: "factory/wi_b", base_ref: "main" });

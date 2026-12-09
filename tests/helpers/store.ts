@@ -1,4 +1,4 @@
-import type { Actor, UserId, WorkerId } from "../../src/core/types.js";
+import type { Actor, UserId, WorkerId } from "../../src/shared/types.js";
 import type { FactoryStore, NewWorkItem } from "../../src/interfaces/factory-store.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../../src/impl/store/sql/sql-factory-store.js";

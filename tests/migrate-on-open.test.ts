@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -7,8 +6,9 @@ import { migrateSqlite, sqlitePendingSteps } from "../src/impl/store/sqlite/rehe
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import sqlitePlugin from "../src/impl/store/sqlite/sqlite.plugin.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import { MIGRATION_PENDING, SUPERVISOR_STATUS_FILE } from "../src/interfaces/updater.js";
+import { MIGRATION_PENDING, SUPERVISOR_STATUS_FILE } from "../src/shared/updater.js";
 import { MIGRATIONS_TABLE, discoverMigrations } from "../src/state/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // A breaking migration pending after an update (design 08-self-update): the store's open applies it once no factory
 // process runs (the drain is done); while one runs it refuses in one line that says the factory is draining or
@@ -16,7 +16,7 @@ import { MIGRATIONS_TABLE, discoverMigrations } from "../src/state/index.js";
 
 /** A state dir whose db/factory.db is at the frozen baseline with one row: every timestamped migration is pending. */
 async function baselineState(): Promise<{ stateDir: string; file: string }> {
-  const stateDir = mkdtempSync(join(tmpdir(), "sf-migrate-on-open-"));
+  const stateDir = tempDir("sf-migrate-on-open-");
   mkdirSync(join(stateDir, "db"));
   const file = join(stateDir, "db", "factory.db");
   const d = new SqliteDriver(file, { baselineOnly: true });

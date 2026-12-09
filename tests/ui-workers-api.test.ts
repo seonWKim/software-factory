@@ -3,7 +3,7 @@
 // GET /api/v1/items/graph's nodes and edges for the window, the Withholder on titles and blocked reasons, and 400s.
 
 import { describe, expect, it } from "vitest";
-import type { DependencyEdge, Run, RunOutcome, Timestamp, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { DependencyEdge, Run, RunOutcome, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

@@ -13,7 +13,7 @@ import { LOCAL_EVENTS_PATH, LOCAL_EVENT_DELETE_PATH, LOCAL_EVENT_EDIT_PATH } fro
 import { HealthMonitor } from "../../src/ui/health.js";
 import { newCsrfToken, type UiSettings } from "../../src/ui/settings-api.js";
 import { type ApiDeps, respond } from "../../src/ui/server.js";
-import type { UserId } from "../../src/core/types.js";
+import type { UserId } from "../../src/shared/types.js";
 import { FakeCalendarSource, calendarEvent } from "./fakes.js";
 import { newStore } from "../helpers/store.js";
 

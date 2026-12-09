@@ -10,7 +10,7 @@ import { TOPIC_TABLE_DOCS, TABLE_DOCS as BUS } from "../bus/table-docs.js";
 import { TABLE_DOCS as CALENDAR } from "../calendar/table-docs.js";
 import { TABLE_DOCS as CONTROLLER } from "../controller/table-docs.js";
 import { collectAutonomy } from "../core/stats.js";
-import type { RunId } from "../core/types.js";
+import type { RunId } from "../shared/types.js";
 import { TABLE_DOCS as IDENTITY } from "../identity/table-docs.js";
 import { TABLE_DOCS as INBOUND } from "../inbound/table-docs.js";
 import { type FactoryStore, type StoreTable, TABLE_PAGE_DEFAULT, TABLE_PAGE_MAX, type TableCell } from "../interfaces/factory-store.js";
@@ -25,7 +25,7 @@ export const TABLE_DOCS: Readonly<Record<string, Readonly<Record<string, string>
 };
 
 /** What a table holds: its owning component, one line, and the meaning of the columns whose name does not say. */
-export interface TableDoc {
+interface TableDoc {
   owner: string;
   description: string;
   columns: Record<string, string>;
@@ -60,7 +60,7 @@ export const HIDDEN = "[hidden]";
  * A listed column, or any column of a table no component describes: a `legacy_` copy left until the contract
  * migration (RFC 0015 §12) can hold the same tokens under its old name, so none of its values leave.
  */
-export function isHidden(table: string, column: string): boolean {
+function isHidden(table: string, column: string): boolean {
   return HIDDEN_COLUMNS[table]?.includes(column) ?? tableDoc(table) === null;
 }
 

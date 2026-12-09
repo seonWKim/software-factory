@@ -14,15 +14,16 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { IMPROVER, SYSTEM_ITEM, patternKey, systemSource } from "../src/core/improver.js";
 import { DEFAULT_HOTSPOT_THRESHOLD, HOTSPOT, conflictFiles, hotspotGroups } from "../src/core/hotspots.js";
-import { SETTABLE_DEFAULTS, SETTABLE_KEYS, parseSettable } from "../src/core/settings.js";
+import { SETTABLE_DEFAULTS, parseSettable } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { Worker } from "../src/worker/index.js";
-import type { ClaimDecision, ImproveReport, ImproveWindow, Run, RunId, RunKind, RunOutcome, Timestamp, UserId, WorkerId, WorkItemId } from "../src/core/types.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
-import type { EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { ClaimDecision, ImproveReport, ImproveWindow, Run, RunId, RunKind, RunOutcome, Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
+import type { EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -74,18 +75,19 @@ async function setup() {
   const scanner = new RecordingScanner();
   const repo = factoryRepo();
   const controller = new ControllerRole({ store, sources: [new LocalSource(store)], auth: new FakeAuth(), clock, config, log: silent, scanner });
+  // hold_policy hold: the held runs stay held across the days the tests skip, instead of timing out and starting.
+  const coordination = { ...DEFAULT_COORDINATION, hold_policy: { mode: "hold" as const } };
   const worker = new Worker({
     id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner: noRunner, broker: new FakeBroker(), storage: new MemoryStorage(),
     // The improve run claims while other runs are left running: the slot cap counts them, so allow a few.
-    // hold_policy hold: the held runs stay held across the days the tests skip, instead of timing out and starting.
-    clock, config: { ...config, workers: 4, repo: { ...config.repo, path: repo.dir }, coordination: { ...DEFAULT_COORDINATION, hold_policy: { mode: "hold" } } }, prompts, log: silent, scanner, toolEnv: {}, awake: new NoKeepAwake(),
+    clock, config: { ...config, workers: 4, repo: { ...config.repo, path: repo.dir }, coordination }, prompts, log: silent, scanner, toolEnv: {}, awake: new NoKeepAwake(),
   });
   let n = 0;
   /** A finished run of a new item: `kind` with `outcome`, finished now (then the clock moves a second). */
   const finish = async (kind: RunKind, outcome: RunOutcome): Promise<RunId> => {
     n++;
     await store.createWorkItem(issue(n), system, { enqueue: { kind, idempotency_key: `${kind}${n}` } });
-    const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: [kind], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "seed", [kind]))!;
     await store.completeRun(run.id, run.lease!.token, outcome);
     clock.advance(1_000);
     return run.id;
@@ -109,6 +111,7 @@ async function setup() {
       clock.advance(1_000);
       ids.push(item.id);
     }
+    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
     expect((await store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["implement"], lease_ms: 1e12 }))!.work_item_id).toBe(ids[0]);
     expect(await store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["implement"], lease_ms: 1e12 })).toBeNull();
     expect((await store.listClaimDecisions(ids[1]!)).map((d) => d.decision)).toEqual(["held"]);
@@ -129,13 +132,13 @@ async function setup() {
   let k = 0;
   /** One improve run over `window`, worked and applied; the filed items' triage runs are parked first. */
   const improve = async (window: ImproveWindow): Promise<ImproveReport> => {
-    while (await store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["triage"], lease_ms: 1e12 }));
+    while (await claimNext(store, clock, "parked", ["triage"], { lease_ms: 1e12, coordination }));
     const { run } = await store.enqueueRun({ work_item_id: sys.id, kind: "improve", idempotency_key: `improve-${++k}`, input: { improve: window } });
     expect(await worker.tick()).toBe(true);
     await controller.applyRun((await store.getRun(run.id))!);
     return (await store.getImproveReport(run.id))!;
   };
-  return { clock, store, scanner, repo, worker, finish, conflict, held, merge, improve, sys };
+  return { clock, store, scanner, repo, worker, coordination, finish, conflict, held, merge, improve, sys };
 }
 
 /** The local work items the improver filed. */
@@ -288,7 +291,7 @@ describe("conflict hotspots: a file split, moved or deleted", () => {
     await w.merge(0, "0123456789abcdef0123456789abcdef01234567");
     w.clock.set("2026-03-05T06:00:00.000Z");
     const { run } = await w.store.enqueueRun({ work_item_id: w.sys.id, kind: "improve", idempotency_key: "improve-git", input: { improve: DAY } });
-    while (await w.store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["triage"], lease_ms: 1e12 }));
+    while (await claimNext(w.store, w.clock, "parked", ["triage"], { lease_ms: 1e12, coordination: w.coordination }));
     expect(await w.worker.tick()).toBe(true);
     expect((await w.store.getRun(run.id))!.outcome).toMatchObject({ status: "failed" });
     expect(await w.store.getImproveReport(run.id)).toBeNull();

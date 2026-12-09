@@ -1,14 +1,14 @@
 // The dashboard process builds the skill wiring (design 09-dashboard-rules-waiting): compose.ts buildUiParts returns
 // it for the UI deps with the core verdicts, so Promote runs from the Rules page; without capabilities.skill_folders there is no wiring.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildUiParts } from "../src/compose.js";
-import type { CliIdentity } from "../src/core/local-cli.js";
+import type { CliIdentity } from "../src/shared/cli-identity.js";
 import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft } from "../src/core/skill-improve.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REAL = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
 const ME: CliIdentity = { user: "local:me@example.com" as UserId, from: "git user.email" };
@@ -19,7 +19,7 @@ afterEach(() => {
 
 /** A throwaway repo root with the real config on SQLite, its prompts, a secret file and `capabilities` when given. */
 async function loaded(capabilities?: Record<string, unknown>): Promise<Loaded> {
-  const dir = mkdtempSync(join(tmpdir(), "sf-ui-skill-"));
+  const dir = tempDir("sf-ui-skill-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   mkdirSync(join(dir, "skills", "a"), { recursive: true });

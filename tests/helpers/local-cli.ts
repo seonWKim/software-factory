@@ -1,6 +1,6 @@
 import { splitAnswers, answersDetail } from "../../src/shared/command-notes.js";
-import { type CliAction, type CliIdentity, type LocalCliDeps, runLocalCli } from "../../src/core/local-cli.js";
-import type { UserId, WorkItemId } from "../../src/core/types.js";
+import { type CliAction, type LocalCliDeps, runLocalCli } from "../../src/core/local-cli.js"; import { type CliIdentity } from "../../src/shared/cli-identity.js";
+import type { UserId, WorkItemId } from "../../src/shared/types.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import { PROJECT_KEY, newStore, system } from "./store.js";
 

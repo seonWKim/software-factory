@@ -4,7 +4,7 @@
 // - credential-leak: a secret value in the descriptor, or a `credential` that is not an environment variable name.
 // - tool-poisoning: instructions to the model hidden in any string field (the description and every other one).
 
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 

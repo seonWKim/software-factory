@@ -3,10 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { parseLocalCliArgs } from "../src/core/local-cli.js";
 import { machineZone } from "../src/core/schedule-draft.js";
-import type { ScheduleStore } from "../src/core/schedule.js";
-import type { UserId } from "../src/core/types.js";
+import type { ScheduleStore } from "../src/shared/stores/schedule.js";
+import type { UserId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { ADD, OWNER, setup, stored } from "./helpers/schedule-cli.js";
 
 const WORDS = "review the design of software-factory every day at 9am";

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { COMMANDS, approveRefusal, chatHelpReply, commandSpec, helpReply, parseComment, refusalText, withSlash } from "../src/core/commands.js";
+import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { approveRefusal, chatHelpReply, commandState, commandsFor, helpReply, parseComment, refusalText, withSlash } from "../src/shared/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { UserId, WorkItem, WorkItemPatch } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { githubCommand } from "../src/core/command-inbox.js";
-import type { AuthProvider } from "../src/interfaces/auth-provider.js";
+import type { AuthProvider } from "../src/shared/auth-provider.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
@@ -74,6 +74,14 @@ describe("one refusal and help text on every surface (issue #528)", () => {
       { stage: "RUNNING", blocked_on: "none", blocked_reason: null, change_ref: null },
     ];
     for (const s of states) expect(approveRefusal(s), s.blocked_reason ?? "held").toBeNull();
+  });
+
+  it("approve and reject apply to a goal split waiting for the owner (goal_question, goal_limit), on every client's table", () => {
+    for (const blocked_reason of ["goal_question", "goal_limit"]) {
+      const it = { stage: "READY", blocked_on: "human", blocked_reason, change_ref: null } as const;
+      expect(approveRefusal(it), blocked_reason).toBeNull();
+      expect(commandsFor(commandState(it)).map((c) => c.name), blocked_reason).toEqual(expect.arrayContaining(["approve", "reject"]));
+    }
   });
 
   it("`factory help <id>` prints the issue's /help reply for the item's state; `factory help` the same list with nothing marked", async () => {

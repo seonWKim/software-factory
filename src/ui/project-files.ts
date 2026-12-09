@@ -14,7 +14,8 @@
 
 import { open, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { isProjectSlug, type Project } from "../core/projects.js";
+import { isProjectSlug } from "../core/projects.js";
+import { type Project } from "../shared/stores/projects.js";
 import { projectRefusal } from "../core/tasks.js";
 import type { ApiResult } from "./api.js";
 import type { UiDeps } from "./deps.js";

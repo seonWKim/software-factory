@@ -2,7 +2,7 @@
 // github-labels, slack-thread, local, tacit (the owner's ledger), and source for any other configured adapter. A process delivers only what one of its targets accepts; the rest
 // waits for a process that has the adapter.
 
-import type { SourceRef } from "../../core/types.js";
+import type { SourceRef } from "../../shared/types.js";
 import { GIT_TARGET, TACIT_TARGET, type ActionRow } from "../intents.js";
 import { deliverGit, gitAccepts } from "./local-git.js";
 import { act, sourceNotice, type Delivery, type DeliveryTarget, type TargetDeps } from "./target.js";

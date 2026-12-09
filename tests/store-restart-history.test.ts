@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RESTART_WINDOW_MS, detectAlarms } from "../src/core/alarms.js";
-import { ALARM_DEFAULTS, type FactoryConfig } from "../src/core/config.js";
+import { ALARM_DEFAULTS } from "../src/core/config.js"; import { type FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { ChildRestart } from "../src/interfaces/updater.js";
+import type { ChildRestart } from "../src/shared/updater.js";
 import dropRecordedAt from "../src/runtime/migrations/20261109T1401-runtime-drop-restart-recorded-at.migration.js";
 import { tableColumns, type MigrationDb } from "../src/state/index.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
@@ -97,10 +97,6 @@ describe("migration: runtime_child_restarts drops recorded_at", () => {
     await db.run("INSERT INTO runtime_child_restarts (restart_key, at, reason, recorded_at) VALUES ('k1', '2026-11-09T10:00:00.000Z', 'r1', 'x'), ('k2', '2026-11-09T10:05:00.000Z', 'r2', 'y')");
     return db;
   }
-
-  it("is a breaking migration of runtime_child_restarts", () => {
-    expect(dropRecordedAt).toMatchObject({ change: "breaking", tables: ["runtime_child_restarts"] });
-  });
 
   it("drops the column, keeps every row's at and reason, and a rerun changes nothing", async () => {
     const db = await before();

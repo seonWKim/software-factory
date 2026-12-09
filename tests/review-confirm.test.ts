@@ -3,17 +3,17 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { type ReviewOutput, parseReviewConfirm } from "../src/core/outputs.js";
-import type { Run, WorkerId, WorkItem } from "../src/core/types.js";
+import { type ReviewOutput, parseReviewConfirm } from "../src/shared/outputs.js";
+import type { Run, WorkerId, WorkItem } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { type GoldenRunDeps, runCases } from "../src/golden.js";
 import { ROLES_DIR, loadRoles } from "../src/runtime/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { type AgentRunResult, type AgentRunSpec, SESSION_ROLES } from "../src/interfaces/agent-runner.js";
+import { type AgentRunResult, type AgentRunSpec, SESSION_ROLES } from "../src/shared/agent-runner.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -111,11 +111,11 @@ describe("review confirm runs", () => {
   });
 
   it("an unconfirmed spec finding starts no spec revision", async () => {
-    const f = await factory({ reviews: [bug([spec("criterion 2 needs src/core/policy.ts")])], confirms: [no] });
+    const f = await factory({ reviews: [bug([spec("criterion 2 needs src/shared/policy.ts")])], confirms: [no] });
     const it0 = await f.start();
     expect(it0).toMatchObject({ stage: "REVIEW", blocked_reason: "merge_pending", revision_count: 0, spec_feedback: null });
     expect(await f.runs("triage")).toHaveLength(1);
-    expect((await f.stored()).unconfirmed).toEqual([{ kind: "spec", text: "criterion 2 needs src/core/policy.ts" }]);
+    expect((await f.stored()).unconfirmed).toEqual([{ kind: "spec", text: "criterion 2 needs src/shared/policy.ts" }]);
   });
 
   it("a confirmed finding still sends the item back, as before", async () => {

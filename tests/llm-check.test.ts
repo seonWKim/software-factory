@@ -1,15 +1,14 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Plugins } from "../src/plugin-set.js";
 import { loadConfig } from "../src/load-config.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { EgressChannel, EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import { OpenAICompatibleLLMProvider } from "../src/impl/llm/openai-compatible-llm-provider.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
-import type { SecretStore } from "../src/interfaces/secret-store.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
+import type { SecretStore } from "../src/shared/secret-store.js";
 import {
   OUTPUT_SCHEMA,
   PLAIN_PROMPT,
@@ -22,6 +21,7 @@ import { REGISTRY, type Registry, withPlugin } from "../src/plugins.js";
 import { doctor } from "../src/setup.js";
 import { buildStatsStore } from "../src/compose.js";
 import { type FakeOpenAIServer, startFakeOpenAIServer } from "./helpers/fake-openai-server.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const FAKE_KEY = `sk-ant-api03-${"A".repeat(40)}`;
 
@@ -228,7 +228,7 @@ afterEach(() => {
 });
 
 function root(llm: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-llm-check-"));
+  const dir = tempDir("sf-llm-check-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   const plugins = { ...(REAL.plugins as Record<string, unknown>), llm, egress: "recording", updater: "none" };
@@ -236,11 +236,11 @@ function root(llm: string): string {
     join(dir, "factory.config.json"),
     JSON.stringify({ ...REAL, store: { type: "sqlite" }, plugins, state_dir: "state", worktrees_dir: "wt" }),
   );
-  const secrets = mkdtempSync(join(tmpdir(), "sf-llm-check-secrets-"));
+  const secrets = tempDir("sf-llm-check-secrets-");
   writeFileSync(join(secrets, ".env"), "CLAUDE_CODE_OAUTH_TOKEN=\n", { mode: 0o600 });
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(secrets, ".env"));
   // doctor's `claude --version` finds nothing: no process is started by these tests.
-  vi.stubEnv("PATH", mkdtempSync(join(tmpdir(), "sf-empty-path-")));
+  vi.stubEnv("PATH", tempDir("sf-empty-path-"));
   return dir;
 }
 

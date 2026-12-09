@@ -1,13 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
-import { parseReview, REVIEW_SCHEMA, type ReviewOutput } from "../src/core/outputs.js";
-import type { UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import { parseReview, REVIEW_SCHEMA, type ReviewOutput } from "../src/shared/outputs.js";
+import type { UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
@@ -22,6 +21,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { seedMergeRecord } from "./helpers/merge-record.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // A UI change the review could not check (design 04-agents, 2026-11-19): the reviewer sets `ui_unverified`, the
 // review header reads "needs a human look", and auto mode never merges it; it waits for a person's merge. A review
@@ -74,7 +74,7 @@ describe("parseReview: ui_unverified", () => {
 
 /** A local factory over a real git repo (as in auto-mode.test.ts) whose review answers `answer`. */
 async function factory(answer: Record<string, unknown>) {
-  const root = mkdtempSync(join(tmpdir(), "sf-ui-unverified-"));
+  const root = tempDir("sf-ui-unverified-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   writeFileSync(join(repo, "README.md"), "hi\n");

@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { stallConfig } from "../src/config-values.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { AGENT_STALLED, failureClass, retryClears, retryDelayMs, retryKey } from "../src/core/policy.js";
-import { RECURRING_FAILURE, type RunKind, type RunOutcome, type Timestamp } from "../src/core/types.js";
-import type { LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import { AGENT_STALLED, failureClass, retryClears, retryDelayMs, retryKey } from "../src/shared/policy.js";
+import { RECURRING_FAILURE, type RunKind, type RunOutcome, type Timestamp } from "../src/shared/types.js";
+import type { LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { localWithOffset, modelStallChecks, modelStallLine } from "../src/ui/factory-status.js";
 import { HealthMonitor } from "../src/ui/health.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { TAIL_CHARS } from "../src/worker/support.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system, w1, w2 } from "./helpers/store.js";
 
@@ -112,18 +113,18 @@ describe("stalled runs", () => {
     expect((await f.store.listStateChanges(f.a.id)).map((c) => c.reason)).not.toContain("retry_requested");
   });
 
-  it("while the stall pause is in effect, claimRun returns null for every run kind", async () => {
+  it("while the stall pause is in effect, a claim returns null for every run kind", async () => {
     const f = await stalled();
     expect(await f.store.getClaimPause("model_stall")).toBe(iso(f.stalledAt + PROBE_MS));
     const kinds: RunKind[] = ["triage", "implement", "review", "update", "resolve"];
     for (const [i, kind] of kinds.entries()) {
       await f.store.createWorkItem(issue(100 + i), system, { enqueue: { kind, idempotency_key: `k-${kind}` } });
     }
-    for (const kind of kinds) expect(await f.store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 })).toBeNull();
-    expect(await f.store.claimRun({ worker_id: w1, kinds, lease_ms: 60_000 })).toBeNull();
+    for (const kind of kinds) expect(await claimNext(f.store, f.clock, w1, [kind])).toBeNull();
+    expect(await claimNext(f.store, f.clock, w1, kinds)).toBeNull();
     // Still paused once the probe time has passed but no probe has answered.
     f.clock.advance(PROBE_MS + 1);
-    expect(await f.store.claimRun({ worker_id: w1, kinds, lease_ms: 60_000 })).toBeNull();
+    expect(await claimNext(f.store, f.clock, w1, kinds)).toBeNull();
     expect(await f.w2.tick()).toBe(false);
   });
 
@@ -206,8 +207,8 @@ describe("one silent run or a silent model (decision of 2026-11-20)", () => {
     const a = await f.submit();
     await f.w1.tick(); // triage
     await f.controller.tickRuns();
-    await f.store.createWorkItem(issue(300), system, { enqueue: { kind: "review", idempotency_key: "other-review" } });
-    const other = (await f.store.claimRun({ worker_id: w2, kinds: ["review"], lease_ms: 3_600_000 }))!;
+    const { item: reviewed } = await f.store.createWorkItem(issue(300), system, { enqueue: { kind: "review", idempotency_key: "other-review" } });
+    const other = (await claimRequested(f.store, f.clock, (await f.store.listRuns(reviewed.id))[0]!, w2, ["review"], 3_600_000))!;
     if (outputAgo !== null) {
       expect(await f.store.recordRunOutput(other.id, other.lease!.token)).toBe(true);
       f.clock.advance(outputAgo);
@@ -259,11 +260,11 @@ describe("one silent run or a silent model (decision of 2026-11-20)", () => {
 
     // Other items are claimed at once; the retry once its backoff passed. No probe was asked.
     await f.store.createWorkItem(issue(301), system, { enqueue: { kind: "triage", idempotency_key: "next-triage" } });
-    const next = await f.store.claimRun({ worker_id: w1, kinds: ["triage", "implement"], lease_ms: 60_000 });
+    const next = await claimNext(f.store, f.clock, w1, ["triage", "implement"]);
     expect(next).toMatchObject({ kind: "triage", status: "running" });
     expect(next!.work_item_id).not.toBe(f.a.id);
     f.clock.set(retry!.not_before!);
-    expect((await f.store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))?.id).toBe(retry!.id);
+    expect((await claimNext(f.store, f.clock, w1, ["implement"]))?.id).toBe(retry!.id);
     await f.prober.tickModelProbe();
     expect(f.llm.requests).toHaveLength(0);
   });
@@ -272,7 +273,7 @@ describe("one silent run or a silent model (decision of 2026-11-20)", () => {
     const f = await stallBeside(STALL_MS + 1, [true]);
     expect(await f.store.getClaimPause("model_stall")).toBe(iso(f.stalledAt + PROBE_MS));
     expect(await f.item(f.a)).toMatchObject({ blocked_on: "none" });
-    expect(await f.store.claimRun({ worker_id: w1, kinds: ["triage", "implement", "review"], lease_ms: 60_000 })).toBeNull();
+    expect(await claimNext(f.store, f.clock, w1, ["triage", "implement", "review"])).toBeNull();
     f.clock.advance(PROBE_MS);
     await f.prober.tickModelProbe();
     expect(f.llm.requests).toHaveLength(1);
@@ -379,7 +380,7 @@ describe("who probes a due stall pause", () => {
     expect(llm.requests).toHaveLength(2);
   });
 
-  it("an answered probe writes model_answered and claimRun takes the queued retry at once", async () => {
+  it("an answered probe writes model_answered and a claim takes the queued retry at once", async () => {
     const f = await stalled([true]);
     f.clock.advance(PROBE_MS);
     await f.prober.tickModelProbe();
@@ -388,7 +389,7 @@ describe("who probes a due stall pause", () => {
     // The stalled run's retry waits only for its backoff, shorter than the probe interval.
     const [, retry] = await f.runs(f.a, "implement");
     expect(retry!.not_before! <= f.clock.now().toISOString()).toBe(true);
-    expect((await f.store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))?.id).toBe(retry!.id);
+    expect((await claimNext(f.store, f.clock, w1, ["implement"]))?.id).toBe(retry!.id);
   });
 
   it("with no LLM provider the pause ends at its probe time", async () => {
@@ -497,7 +498,7 @@ describe("stalls in a row on one item (decision of 2026-11-23)", () => {
     f.clock.advance(3_600_000);
     await f.controller.tickAlarms();
     expect(await f.item(f.a)).toMatchObject({ blocked_reason: RECURRING_FAILURE });
-    expect(await f.store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 })).toBeNull();
+    expect(await claimNext(f.store, f.clock, w1, ["implement"])).toBeNull();
 
     // /retry lifts the hold and the queued retry runs once the stall pause ended.
     await f.prober.tickModelProbe();

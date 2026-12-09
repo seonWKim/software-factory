@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubIssueSource, commentBackoffMs } from "../src/impl/github/github-issue-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";

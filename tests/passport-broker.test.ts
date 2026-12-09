@@ -3,13 +3,13 @@ import { NotAuthenticated, PassportService, REVOCATIONS_TICK, localKeyFile, secr
 import { controllerServiceAuth } from "../src/impl/auth/audited-auth.js";
 import { PassportToolBroker, type HeldRunPassport } from "../src/impl/broker/passport-broker.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { ToolBroker, ToolCallContext } from "../src/interfaces/tool-broker.js";
-import type { RunId, WorkItemId } from "../src/core/types.js";
+import type { ToolBroker, ToolCallContext } from "../src/shared/tool-broker.js";
+import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { ManualTickGenerator } from "../src/shared/ticks/plugins/manual/manual-tick-generator.js";
 import { RunPassports } from "../src/worker/passports/run-passports.js";
-import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // RFC 0015 §8 "Tools" (M9): the ToolBroker checks the run passport on every call (G2). It refuses a run with no
 // passport, a tool, run or branch the passport does not name, and a revoked passport from the next check on.
@@ -168,7 +168,7 @@ describe("controller service auth", () => {
 
 describe("local passport key", () => {
   it("is made once with mode 0600 and read back by every process", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "sf-key-"));
+    const dir = tempDir("sf-key-");
     const path = join(dir, "passport.key");
     const a = await localKeyFile(path, "K").get("K");
     const b = await localKeyFile(path, "K").get("K");
@@ -182,7 +182,7 @@ describe("local passport key", () => {
   it("processes that start together on a fresh state folder all read the same whole key", async () => {
     // Create-then-write let a loser read an empty file (timing-dependent, not forced here); every start agrees on one
     // key and the temporary files are gone.
-    const dir = await mkdtemp(join(tmpdir(), "sf-key-"));
+    const dir = tempDir("sf-key-");
     const path = join(dir, "passport.key");
     const keys = await Promise.all(Array.from({ length: 8 }, () => localKeyFile(path, "K").get("K")));
     expect(new Set(keys.map((k) => k!.reveal())).size).toBe(1);

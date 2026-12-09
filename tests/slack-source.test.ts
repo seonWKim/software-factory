@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Listener } from "../src/core/listener.js";
 import type { Logger } from "../src/core/log.js";
-import type { UserId, WorkItem } from "../src/core/types.js";
-import type { AuthAction, AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/interfaces/auth-provider.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
+import type { AuthAction, AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/shared/auth-provider.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
-import type { Secret, SecretName } from "../src/interfaces/secret-store.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
+import type { Secret, SecretName } from "../src/shared/secret-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HttpSlackApi, SLACK_BOT_TOKEN, type DownloadFn, type FetchFn } from "../src/impl/source/slack-api.js";
@@ -18,9 +18,9 @@ import { ACTION_MAKE_TASK, cutNote, escapeSlack, proposalButtons, renderSpecMess
 import { runLocalCli } from "../src/core/local-cli.js";
 import { TOP_LEVEL_FACT } from "../src/core/interpret.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { chatForm, commandFooter, commandState, commandsFor, helpReply, refusalText, specNotWaiting } from "../src/core/commands.js";
-import { parseTriage } from "../src/core/outputs.js";
-import { autoApprovedFooter, renderSpec, utcMinute } from "../src/core/spec-comment.js";
+import { chatForm, commandFooter, commandState, commandsFor, helpReply, refusalText, specNotWaiting } from "../src/shared/commands.js";
+import { parseTriage } from "../src/shared/outputs.js";
+import { autoApprovedFooter, renderSpec, utcMinute } from "../src/shared/spec-comment.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";
 import { plainRefusal } from "../web/src/api.js";
@@ -34,6 +34,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { config, issueRef, recordingLog, triageSpec, waitFor } from "./helpers/fakes/config.js";
 import { BOT, CHANNEL, FakeSlackApi, FakeSocket, OTHER_CHANNEL, PNG, TEAM, eventEnvelope, mention, message, modalPress, press, slackFile, submission } from "./helpers/slack.js";
 import { itemModal } from "../src/impl/source/slack-modals.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
 
@@ -150,7 +151,7 @@ const itemOf = (f: F, ts: string) => f.store.getWorkItemBySource("slack_thread",
 /** Finishes every queued run of `kind` with `data`, then lets the controller apply them. */
 async function finishAll(f: F, kind: "triage" | "implement" | "review", data: Record<string, unknown>): Promise<void> {
   for (;;) {
-    const run = await f.store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 });
+    const run = await claimNext(f.store, f.clock, w1, [kind]);
     if (!run) break;
     await f.store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data });
   }

@@ -8,8 +8,9 @@
 // `attach`, so this route imports no core module.
 
 import { randomUUID } from "node:crypto";
-import type { AttachDeps, AttachInput, Attachment } from "../core/attachments.js";
-import type { UserId, WorkItem, WorkItemId } from "../core/types.js";
+import type { AttachDeps, AttachInput } from "../shared/attachments.js";
+import type { Attachment } from "../shared/stores/attachments.js";
+import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ApiResult } from "./api.js";
 import type { UiDeps } from "./deps.js";
 
@@ -18,7 +19,7 @@ export const ATTACH_PATH = "/api/v1/attachments";
 export const MAX_ATTACH_BODY = 7 * 1024 * 1024;
 
 /** core/attachments.ts `attach`, as the route table hands it in. */
-export type AttachFn = (d: AttachDeps, item: WorkItem, input: AttachInput, by: UserId) => Promise<{ attachment: Attachment } | { refuse: string }>;
+type AttachFn = (d: AttachDeps, item: WorkItem, input: AttachInput, by: UserId) => Promise<{ attachment: Attachment } | { refuse: string }>;
 
 const refused = (status: 400 | 403 | 404 | 409 | 503, error: string): ApiResult => ({ status, value: { error } });
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);

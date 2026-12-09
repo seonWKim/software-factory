@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoneUpdater } from "../src/impl/updater/none.js";
-import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/interfaces/updater.js";
+import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/shared/updater.js";
 import { factoryRunning, supervisorLive, withDrain } from "../src/migrate-drain.js";
 import { waitFor } from "./helpers/fakes/config.js";
 

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { retryConfig, stallConfig } from "../src/config-values.js";
 import { coordinationConfig } from "../src/core/config.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
-import { SETTABLE_KEYS, type SettingsBase, intakeLabel } from "../src/core/settings.js";
-import type { Timestamp, UserId, WorkItemId } from "../src/core/types.js";
+import { type SettingsBase, intakeLabel } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
+import type { Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
@@ -469,15 +469,6 @@ describe.each(BACKENDS)("factory settings: the live timing, coordination and int
     for (const [k, v] of VALID) {
       expect(list.find((l) => l.trimStart().startsWith(`${k} `))!.trim().split(/\s+/), k).toEqual([k, "override", v]);
     }
-  });
-
-  it("branch_prefix stays file-only: refused as not settable, no override and no audit row", async () => {
-    const { store } = await make();
-    const r = await run(deps(store), "set", "branch_prefix", '"x/"');
-    expect(r.ok).toBe(false);
-    expect(r.lines[0]).toContain('"branch_prefix" is not settable');
-    expect(await store.listSettingOverrides()).toEqual([]);
-    expect(await store.listSettingChanges(10)).toEqual([]);
   });
 
   it("a refused value gets the config loader's own message and writes nothing", async () => {

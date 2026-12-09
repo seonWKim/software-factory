@@ -1,22 +1,21 @@
 import { describe, expect, it } from "vitest";
-import {
-  SNOOZE_MS, type Routine, type RoutineInput, addRoutine, afterSlot, carrierSource, dailyCap, dueSlot, fingerprint, firstDue, overDailyCap,
-  overRunCap, queueRoutineRun, routineFindings, routineProblem,
-} from "../src/core/check-page.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import { type RoutineInput, addRoutine, afterSlot, dailyCap, dueSlot, firstDue, overDailyCap, queueRoutineRun, routineProblem } from "../src/core/check-page.js"; import { SNOOZE_MS, carrierSource, fingerprint, overRunCap, routineFindings } from "../src/shared/check-page.js";
+import { type Routine } from "../src/shared/stores/routines.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { config, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, w1 } from "./helpers/store.js";
 import type { Ctx } from "../src/controller/units/context.js";
 import { RoutinesUnit } from "../src/controller/units/routines/routines.unit.js";
-import type { AutomationPost } from "../src/interfaces/step-browser.js";
+import type { AutomationPost } from "../src/shared/step-browser.js";
 import { AUTOMATION_COMMAND, stepLine, stepsOfArgs } from "../src/shared/step-browser.js";
 
 // Routines (src/core/check-page.ts). The schedule and trigger math runs on times read from a FakeClock;
@@ -136,7 +135,7 @@ async function harness(over: Partial<RoutineInput> = {}) {
   const routineRuns = async () => (await store.listRuns((await carrier()).id)).filter((r) => r.kind === "routine");
   /** The queued routine run, claimed and finished with `findings` at `cost_usd`; then the controller applies it. */
   const finish = async (findings: string[], cost_usd: number | null = 0.1) => {
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["routine"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["routine"]))!;
     const usage = { input_tokens: 10, output_tokens: 5, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd, model: null };
     const routine = { verdict: findings.length > 0 ? "bug" : "pass", findings: findings.map((text) => ({ text })), summary: "s" };
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { routine, usage } });

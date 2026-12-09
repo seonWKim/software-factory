@@ -1,20 +1,21 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
-import { Write, guardPolicy } from "../src/core/tools/index.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { Write } from "../src/worker/tools/index.js";
+import { guardPolicy } from "../src/shared/tools/policy.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, recordingLog } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The owner's live checkout (repo.path) must not gain files from an agent run (design §5 Sandbox). Writes are
 // stopped by the harness rules and the shared tools; the worker's check reports any file that still appears.
@@ -24,7 +25,7 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 
 /** A bare origin and the live checkout cloned from it, with main pushed; run folders go inside it, like `.worktrees/`. */
 function liveCheckout() {
-  const root = mkdtempSync(join(tmpdir(), "sf-live-"));
+  const root = tempDir("sf-live-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "--bare", "-b", "main", origin);

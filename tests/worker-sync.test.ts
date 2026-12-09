@@ -1,16 +1,16 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { Run, WorkItem, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { Run, WorkItem, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
-import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../src/interfaces/tool-broker.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
+import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../src/shared/tool-broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FAKE_GITHUB_TOOLS } from "./helpers/fakes/broker.js";
 import { FakeAuth, FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -19,9 +19,9 @@ import { alice, cleanScanner, config, gates, issueRef, runComments, silent } fro
 import { git, gitTemplate } from "./helpers/git-fixture.js";
 import { conflictAsk } from "../src/worker/runs/implement/conflict-ask.js";
 import { testPathsOnly } from "../src/core/auto-grant.js";
-import { failingTestFiles } from "../src/core/checks.js";
-import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/core/outputs.js";
-import { isCovered } from "../src/core/policy.js";
+import { failingTestFiles } from "../src/shared/checks.js";
+import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/shared/outputs.js";
+import { isCovered } from "../src/shared/policy.js";
 import { newStore } from "./helpers/store.js";
 
 // Sync before push (design §4, decided 2026-11-01): an implement run merges the freshly fetched

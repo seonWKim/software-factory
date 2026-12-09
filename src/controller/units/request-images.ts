@@ -3,7 +3,8 @@
 // the unit reaches core/attachments through its engine (RFC 0023 R1: a feature imports only kernel and its engine).
 
 import { createHash } from "node:crypto";
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, attach, imageRefusal } from "../../core/attachments.js";
+import { MAX_IMAGE_BYTES, attach, imageRefusal } from "../../shared/attachments.js";
+import { IMAGE_TYPES } from "../../shared/stores/attachments.js";
 import type { ControllerEvent, Ctx } from "./context.js";
 
 type ItemRequested = Extract<ControllerEvent, { kind: "item_requested" }>;
@@ -12,10 +13,10 @@ type Store = Ctx["k"]["d"]["store"];
 type Item = Awaited<ReturnType<Store["createWorkItem"]>>["item"];
 type UserId = Parameters<Store["createWorkItem"]>[0]["requester_id"];
 /** A work request's image, fetched and checked (png, jpeg, gif or webp, at most 5 MB), not yet stored. */
-export type Fetched = { file: SourceFile; bytes: Uint8Array };
+type Fetched = { file: SourceFile; bytes: Uint8Array };
 
 /** The most image files of one message fetched (design 05-slack-intake); any beyond are not attached. */
-export const MAX_REQUEST_IMAGES = 5;
+const MAX_REQUEST_IMAGES = 5;
 
 /**
  * The image files of a top-level work request, each fetched once through its source's `downloadFile`, which holds

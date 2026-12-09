@@ -2,17 +2,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Clock } from "../../interfaces/clock.js";
 import { CodeOrigin, type CodeOriginOptions } from "./code-origin.js";
-import type { ExecResult } from "../../interfaces/sandbox.js";
+import type { ExecResult } from "../../shared/sandbox.js";
 import {
   CODE_ROOT_ENV, CODE_VERSION_ENV, CONFIG_ENV, type ChildHandle, MIGRATION_PENDING,
-  type ChildLauncher, type CommandRunner, SUPERVISED_ENV, type SupervisorStatus, type Updater, WORKER_INDEX_BASE_ENV,
-} from "../../interfaces/updater.js";
+  type ChildLauncher, type CommandRunner, type RoleStates, SUPERVISED_ENV, type SupervisorStatus, type Updater, WORKER_INDEX_BASE_ENV,
+} from "../../shared/updater.js";
 import { BUILT_MARKER, PID_FILE, VersionFolders, tail } from "./version-folders.js";
 import { SupervisorIo } from "./supervisor-io.js";
-import { type Migration, MigrationPhases } from "./migration-phases.js";
-
-/** Added to run_timeout_ms before a draining child is hard-stopped. */
-export const DRAIN_MARGIN_MS = 60_000;
+import { type Migration, MigrationPhases } from "./migration-phases.js"; import { DRAIN_MARGIN_MS } from "../../shared/updater.js";
 
 /**
  * Files whose change needs a build and a restart. Anything else (docs) only moves the newest folder.
@@ -83,6 +80,8 @@ interface Live {
   draining: boolean;
   /** Cancels the drain's hard-stop timer when the child exits. */
   timer: AbortController | null;
+  /** The child's loop states as it last reported them (ROLE_MESSAGE). */
+  roles: RoleStates | null;
 }
 
 /**
@@ -420,7 +419,11 @@ export class GitWorktreeUpdater implements Updater {
         ...(this.o.configFile ? { [CONFIG_ENV]: this.o.configFile } : {}),
       },
     });
-    const started: Live = { child, dir, rev, base, size, draining: false, timer: null };
+    const started: Live = { child, dir, rev, base, size, draining: false, timer: null, roles: null };
+    child.onRoles?.((roles) => {
+      started.roles = roles;
+      if (this.current === started && !this.closed) void this.io.rolesChanged((state, target, error) => this.report(state, target, error));
+    });
     const older = this.live.filter((l) => !l.draining);
     this.live.push(started);
     this.current = started;
@@ -507,6 +510,7 @@ export class GitWorktreeUpdater implements Updater {
     await this.io.report(state, target, error, {
       now: this.o.clock.now().toISOString(), rev: this.runningRev, previousRev: this.previousRev, childPid: this.childPid(),
       drainingPids: this.live.filter((l) => l.draining).map((l) => l.child.pid), pending: this.migration?.steps ?? null,
+      roles: this.current?.roles ?? null,
     });
   }
 

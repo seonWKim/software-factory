@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MODEL_CLASSES } from "../src/core/model-choice.js";
+import { MODEL_CLASSES } from "../src/shared/model-choice.js";
 import { NO_SCORER, SCORER_HEADING, improvePrompts, judgeClass, scoreRun, scorerFor, type Judge } from "../src/core/scorer.js";
-import type { WorkerId } from "../src/core/types.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { WorkerId } from "../src/shared/types.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

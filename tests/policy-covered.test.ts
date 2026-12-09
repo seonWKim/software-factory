@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCovered, pathsOverlap } from "../src/core/policy.js";
+import { isCovered, pathsOverlap } from "../src/shared/policy.js";
 import { gatePathTouched } from "../src/core/improver.js";
 
 // Migration timestamps (design 04-pre-push-gates): a migration or migration test of any timestamp with an allowed
@@ -24,7 +24,7 @@ describe("isCovered: a same-slug migration at any timestamp", () => {
       expect(isCovered("tests/20261122T1201-worker-new-thing.test.ts", allowed)).toBe(false);
     }
     expect(isCovered("src/controller/migrations/20261122T1201-controller-new-thing.migration.ts", [placeholder[1]!])).toBe(false);
-    expect(isCovered("src/controller/migrations/20261122T1201-controller-new-thing.migration.ts", ["src/core/policy.ts"])).toBe(false);
+    expect(isCovered("src/controller/migrations/20261122T1201-controller-new-thing.migration.ts", ["src/shared/policy.ts"])).toBe(false);
   });
 });
 
@@ -69,16 +69,16 @@ describe("isCovered: the ratchet lists", () => {
       "tests/architecture/known-violations-x/a.json",
       "./tests/architecture/known-violations/file-budget-core.json",
       "src/tests/architecture/known-violations/file-budget-core.json",
-      "src/core/policy.ts",
+      "src/shared/policy.ts",
     ]) {
       expect(isCovered(p, []), p).toBe(false);
     }
-    expect(isCovered("src/core/policy.ts", ["src/"])).toBe(true);
+    expect(isCovered("src/shared/policy.ts", ["src/"])).toBe(true);
   });
 
   it("does not make a ratchet list overlap other paths, and leaves it on the gate list", () => {
     const list = "tests/architecture/known-violations/file-budget-core.json";
-    expect(pathsOverlap([list], ["src/core/policy.ts"])).toEqual([]);
+    expect(pathsOverlap([list], ["src/shared/policy.ts"])).toEqual([]);
     expect(pathsOverlap([list], ["tests/architecture/"])).toEqual([list]);
     expect(gatePathTouched([list])).toBe(list);
   });

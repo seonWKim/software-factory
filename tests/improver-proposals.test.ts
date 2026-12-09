@@ -2,21 +2,20 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dailyImproveKey, patternKey, systemSource } from "../src/core/improver.js";
-import {
-  IMPROVER_DEFAULTS, PROPOSAL_CAP, PROPOSAL_FILE, type GoldenEvidence, type ProposeDeps, applyEdits, fileProposals, improverConfig, proposalMarker,
-  proposeChanges, proposesIn,
-} from "../src/core/proposals.js";
-import type { FailureGroup, ImproveReport, RunId, WorkItemId, WorkerId } from "../src/core/types.js";
+import { IMPROVER_DEFAULTS, PROPOSAL_CAP, PROPOSAL_FILE, type ProposeDeps, applyEdits, fileProposals, improverConfig, proposalMarker, proposeChanges, proposesIn } from "../src/core/proposals.js";
+import { type GoldenEvidence } from "../src/shared/stores/proposals.js";
+import type { FailureGroup, ImproveReport, RunId, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { checkConfigKeys } from "../src/config-keys.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { EgressChannel, EgressScanner, ScanResult } from "../src/interfaces/egress-scanner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { IssueInput } from "../src/interfaces/source-adapter.js";
-import type { LLMProvider, LLMRequest } from "../src/interfaces/llm-provider.js";
+import type { IssueInput } from "../src/shared/source-adapter.js";
+import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { PROJECT, cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
@@ -252,7 +251,7 @@ describe("improve proposals: the daily improve run", () => {
     const { store } = await newStore(clock);
     for (const n of [1, 2]) {
       await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-      const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const run = (await claimNext(store, clock, "seed", ["triage"]))!;
       await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "checks_failed", detail: "npm test exited 1", infra: false });
       clock.advance(60_000);
     }

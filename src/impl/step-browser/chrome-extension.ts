@@ -7,14 +7,14 @@
 // second call changes nothing; an aborted wait stops at once, posting nothing and changing no run.
 
 import { PENDING_RUN_CLAIM_MS, PENDING_RUN_EXPIRED, type PendingRun, type PendingRunStore } from "../../interfaces/factory-store.js";
-import type { StepBrowser } from "../../interfaces/step-browser.js";
+import type { StepBrowser } from "../../shared/step-browser.js";
 import type { Contexts } from "../../plugin-api.js";
 
 /** How often the wait reads the pending run back. */
 const CLAIM_POLL_MS = 1_000;
 
 /** What the plugin reads from its context: the pending run, the injected clock it waits on, and the owner's chat. */
-export type ChromeExtensionDeps = Pick<Contexts["step_browser"], "clock" | "chat"> & { store: Pick<PendingRunStore, "getPendingRun" | "failPendingRun"> };
+type ChromeExtensionDeps = Pick<Contexts["step_browser"], "clock" | "chat"> & { store: Pick<PendingRunStore, "getPendingRun" | "failPendingRun"> };
 
 /** The result post of a run nothing claimed: keyed on its held write, with the reason and no buttons. */
 const resultPost = (run: Pick<PendingRun, "held_id">, reason: string) => ({

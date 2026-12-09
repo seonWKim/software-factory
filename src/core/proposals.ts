@@ -7,30 +7,17 @@ import { PUSHBACK } from "./failure-groups.js";
 import { IMPROVER, isGatePath, patternKey } from "./improver.js";
 import { parseJson } from "./scorer.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { EgressScanner, ScanResult } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
-import type { IssueInput } from "../interfaces/source-adapter.js";
-import type { FailureGroup, ImproveReport, Run, SourceRef, Timestamp, UserId } from "./types.js";
-import { isRecord } from "./is-record.js";
+import type { EgressScanner, ScanResult } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
+import type { IssueInput } from "../shared/source-adapter.js";
+import type { FailureGroup, ImproveReport, Run, SourceRef, UserId } from "../shared/types.js";
+import { isRecord } from "../shared/is-record.js";
+import type { GoldenEvidence, NewProposal, Proposal, ProposalVerdict } from "../shared/stores/proposals.js";
+import { PROPOSAL_VERDICTS } from "../shared/stores/proposals.js"; import { IMPROVER_SCHEDULES, type ImproverConfig, type ImproverSchedule } from "../shared/config-types.js";
 
 // ---------------------------------------------------------------------------------------------------------
 // Settings: `improver.max_proposals`, `improver.schedule`, `improver.daily_trigger`, `distill.min_cases` in factory.config.json.
 
-/** When the improve run proposes: only in the daily run, in every improve run, or never (default: each proposal costs two golden replays). */
-export const IMPROVER_SCHEDULES = ["daily", "every_run", "off"] as const;
-export type ImproverSchedule = (typeof IMPROVER_SCHEDULES)[number];
-export interface ImproverConfig {
-  /** At most this many proposals per improve run (largest groups first); the rest are skipped with `proposal_cap`. */
-  max_proposals: number;
-  schedule: ImproverSchedule;
-  /** A group with fewer failed runs than this stays `watching`: recorded, no draft, no replay. */
-  min_cases: number;
-  /**
-   * Whether the controller queues the daily improve run itself (design 07-self-improvement); unset means on. Off
-   * turns off only that daily step, so an `improve` schedule owns the daily run; the failure-count trigger stays.
-   */
-  daily_trigger?: boolean;
-}
 /** The defaults when factory.config.json sets none: no proposals (opt in with `improver.schedule`), then one per run from a pattern of 2 or more runs. */
 export const IMPROVER_DEFAULTS: ImproverConfig = { max_proposals: 1, schedule: "off", min_cases: 2 };
 export const IMPROVER_KEYS = ["max_proposals", "schedule", "daily_trigger"] as const;
@@ -76,70 +63,13 @@ export const PROPOSAL_FILE = "prompts/review.md";
 /** The skip reason of a group past `improver.max_proposals`. */
 export const PROPOSAL_CAP = "proposal_cap";
 
-/**
- * `watching`: under `distill.min_cases`. `skipped`: past the cap, or its draft or replay failed (`reason`). `withheld`: the
- * G5 scan flagged its item body or record, kept with its rules only. `pending` waits for a verdict; `held` was held
- * and may still be promoted or rejected; `promoted` and `rejected` are decided for good.
- */
-export type ProposalState = "watching" | "skipped" | "withheld" | "pending" | "held" | "promoted" | "rejected";
-export const PROPOSAL_VERDICTS = ["promote", "reject", "hold"] as const;
-export type ProposalVerdict = (typeof PROPOSAL_VERDICTS)[number];
-
-/** One golden replay of the review cases: each case's verdict, and the rates (null: no completed case of that kind). */
-export interface GoldenEvidence {
-  cases: { id: string; expect: "should_flag" | "should_pass"; verdict: "bug" | "pass" | "errored" }[];
-  catch_rate: number | null;
-  false_alarm_rate: number | null;
-}
-
-export interface NewProposal {
-  project: string;
-  report_id: string;
-  pattern_key: string;
-  error_code: string;
-  run_count: number;
-  file: string;
-  state: ProposalState;
-  reason?: string | null;
-  /** The model's one-line reason for the change (unverified). */
-  why?: string | null;
-  diff?: string | null;
-  before?: GoldenEvidence | null;
-  after?: GoldenEvidence | null;
-  rules?: string[] | null;
-  /** The diff touches a GATE_PATHS path: its fix waits for a person's merge. */
-  needs_human_merge: boolean;
-}
-
-export interface Proposal extends Required<NewProposal> {
-  id: string;
-  decided_by: UserId | null;
-  decided_at: Timestamp | null;
-  filed_ref: SourceRef | null;
-  created_at: Timestamp;
-}
-
-/** The proposals table (SQLite only). Each write is conditional, so a retry or a second replica changes nothing more. */
-export interface ProposalStore {
-  /** Inserts the proposal of (report, pattern key) unless it is stored; returns the stored one either way. */
-  recordProposal(p: NewProposal): Promise<{ proposal: Proposal; created: boolean }>;
-  getProposal(id: string): Promise<Proposal | null>;
-  /** Newest first. `unfiled`: only those with no filed item. */
-  listProposals(q: { project?: string; report_id?: string; state?: ProposalState; unfiled?: boolean; limit?: number }): Promise<Proposal[]>;
-  /** The verdict, only on a `pending` proposal (or a `held` one, by promote or reject); false: nothing changed. */
-  decideProposal(id: string, verdict: ProposalVerdict, by: UserId): Promise<boolean>;
-  /** Takes the filing of a promoted, unfiled proposal unless another caller took it under `wait_ms` ago. */
-  claimProposalFiling(id: string, wait_ms: number): Promise<boolean>;
-  setProposalFiledRef(id: string, ref: SourceRef): Promise<void>;
-}
-
 // ---------------------------------------------------------------------------------------------------------
 // Drafting
 
 const DRAFT_TIMEOUT_MS = 120_000, DRAFT_MAX_TOKENS = 4_000;
 
 /** The draft's output schema: a reason and up to five exact find-and-replace edits. */
-export const PROPOSAL_SCHEMA: Record<string, unknown> = {
+const PROPOSAL_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["why", "edits"],
@@ -161,7 +91,7 @@ const SYSTEM = [
 type Edit = { find: string; replace: string };
 
 /** The model's answer, checked against PROPOSAL_SCHEMA; null when it does not fit. */
-export function parseProposal(v: unknown): { why: string; edits: Edit[] } | null {
+function parseProposal(v: unknown): { why: string; edits: Edit[] } | null {
   if (!isRecord(v) || Object.keys(v).some((k) => k !== "why" && k !== "edits")) return null;
   if (typeof v.why !== "string" || v.why.trim() === "" || v.why.length > 2000) return null;
   const edit = (e: unknown): e is Edit => isRecord(e) && Object.keys(e).length === 2 && typeof e.find === "string" && e.find !== "" && e.find.length <= 4000 && typeof e.replace === "string" && e.replace.length <= 4000;
@@ -272,7 +202,7 @@ function draftMessage(g: FailureGroup, text: string): string {
 const pct = (v: number | null) => (v === null ? "n/a" : `${Math.round(v * 100)}%`);
 
 /** The filed item's text: what the proposal is, the diff as an unverified draft, and the golden evidence. Scanned (G5 `comment`) before the proposal is stored. */
-export function proposalBody(p: Pick<NewProposal, "file" | "error_code" | "run_count" | "why" | "diff" | "before" | "after">): string {
+function proposalBody(p: Pick<NewProposal, "file" | "error_code" | "run_count" | "why" | "diff" | "before" | "after">): string {
   const rate = (name: string, k: "catch_rate" | "false_alarm_rate") => `- ${name}: ${pct(p.before?.[k] ?? null)} before, ${pct(p.after?.[k] ?? null)} after`;
   return [
     `The factory's improve run proposed a change to \`${p.file}\` for a recurring failure (\`${p.error_code}\`, ${p.run_count} runs), and the owner promoted it.`,
@@ -298,7 +228,7 @@ const FILING_WAIT_MS = 10 * 60_000;
 /** The marker of a promoted proposal's item: filing again finds it instead of filing another. */
 export const proposalMarker = (id: string) => `<!-- factory:proposal:${id} -->`;
 
-export interface ProposalFilingDeps {
+interface ProposalFilingDeps {
   store: Pick<FactoryStore, "listProposals" | "claimProposalFiling" | "setProposalFiledRef">;
   /** The first source that can file (`plugins.source` order), null when none can. */
   file: ((input: IssueInput) => Promise<SourceRef>) | null;

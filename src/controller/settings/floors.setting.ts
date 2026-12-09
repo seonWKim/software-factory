@@ -1,6 +1,7 @@
 // Ported from src/core/settings.ts (RFC 0015 M10). Changes by a reviewed PR to factory.config.json only.
 
-import { type Floor, loosening } from "../../core/settings.js";
+import type { Floor } from "../../shared/policy.js";
+import { loosening } from "../../shared/project-settings.js";
 import { defineSetting } from "../../shared/setting.js";
 
 export default defineSetting({

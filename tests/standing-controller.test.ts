@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { PROTECTED_PATHS, protectedCategory } from "../src/core/standing.js";
-import type { Tier, UserId, WorkItem, WorkerId } from "../src/core/types.js";
+import type { Tier, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -31,7 +32,8 @@ async function factory() {
   });
   let n = 0;
   let comment = 1000;
-  const claimTriage = () => store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["triage"], lease_ms: 60_000 });
+  // A cap above the approved items' queued implement runs, which the scheduler requests too and nothing here claims.
+  const claimTriage = () => claimNext(store, clock, "w1", ["triage"], { workers: 100 });
   const send = async (e: SourceEvent) => {
     clock.advance(1000);
     source.queue.push(e);
@@ -207,11 +209,11 @@ describe("standing approvals: the rule at the spec gate", () => {
   });
 
   const protectedCases: [string, string][] = [
-    ["gates", "src/core/policy.ts"],
+    ["gates", "src/shared/policy.ts"],
     ["gates", "tests/architecture/known-violations/unit-purity.json"],
     ["prompts", "prompts/triage.md"],
     ["permissions", "src/impl/auth/link-code.ts"],
-    ["tools", "src/core/tools/bash.ts"],
+    ["tools", "src/worker/tools/bash.ts"],
     ["guard_settings", "factory.config.json"],
     ["floor_paths", `${LOW_FLOOR}x.md`],
   ];
@@ -236,7 +238,7 @@ describe("standing approvals: the owner turns a rule off", () => {
   /** A tier 1 item the rule approved, whose implement run failed too large, so `/revise` and `/reject` apply. */
   async function approvedByRule(f: F): Promise<WorkItem> {
     const it = await f.triaged(1);
-    const run = (await f.store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(f.store, f.clock, "w1", ["implement"]))!;
     await f.store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "diff_too_large", detail: "too big", infra: false });
     await f.controller.tickRuns();
     expect(await f.get(it)).toMatchObject({ blocked_on: "human" });

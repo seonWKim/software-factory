@@ -3,19 +3,20 @@
 // are the CLI's. The write route's guards (Host, Origin, Content-Type, CSRF token) refuse before any store write.
 // Everything goes through respond(), the server's request handling without a socket, except one real-socket test.
 
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProjectLabel, saveProject, saveProjectLabel } from "../src/core/project-labels.js";
-import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase } from "../src/core/settings.js";
+import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type SettingsBase } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const catalog = await loadSettingCatalog();
 const SETTING_DESCRIPTIONS = Object.fromEntries(catalog.all().map((s) => [s.key, s.description])) as Record<string, string>;
 const PR_ONLY_DESCRIPTIONS = SETTING_DESCRIPTIONS;
 const SETTING_APPLIES = Object.fromEntries(catalog.all().map((s) => [s.key, s.applies])) as Record<string, string>;
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -117,13 +118,14 @@ async function nothingStored(store: FactoryStore) {
 }
 
 describe("GET /api/v1/settings", () => {
-  it("gives each key the kind of its default's type: a number box only for a number default or a spend budget", async () => {
+  // test_slots (default null: a quarter of the cores) showed "null" in a text box and saved a string.
+  it("gives each key the kind of its default's type: a number box only for a number default, a spend budget or test_slots", async () => {
     const { d } = await setup();
     const v = await view(d);
     const kinds = new Map<string, string>(v.keys.map((k: { key: string; kind: string }) => [k.key, k.kind]));
     for (const k of SETTABLE_KEYS) {
       const def = SETTABLE_DEFAULTS[k];
-      if (typeof def === "number" || k.startsWith("spend.")) expect(kinds.get(k), k).toBe("number");
+      if (typeof def === "number" || k.startsWith("spend.") || k === "test_slots") expect(kinds.get(k), k).toBe("number");
       else expect(kinds.get(k), k).not.toBe("number");
     }
     expect(kinds.get("auto_grant_test_paths")).toBe("boolean");
@@ -498,7 +500,7 @@ describe("the mode and the auto-merge tier on the Settings page (design 09)", ()
 
 describe("the CSRF token stays in memory", () => {
   it("is not in the store or on disk after reads and writes", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-ui-settings-"));
+    const dir = tempDir("sf-ui-settings-");
     const store = new SqlFactoryStore(new SqliteDriver(join(dir, "factory.db")), new FakeClock());
     await store.migrate();
     const { d, settings } = await setup({ store });

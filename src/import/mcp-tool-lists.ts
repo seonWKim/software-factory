@@ -11,16 +11,16 @@
 import { sha256Hex } from "../shared/hash.js";
 import { tmpdir } from "node:os";
 import { insertOrSkip } from "../bus/index.js";
-import type { PackMcpServer } from "../interfaces/agent-runner.js";
+import type { PackMcpServer } from "../shared/agent-runner.js";
 import { packGrantName } from "../packs/pack-approvals.store.js";
 import { PackEntriesStore, type PackEntryRef, type StoredEntry } from "../packs/pack-entries.store.js";
 import { type PackRefusal, approvedEntry, packMcpServer } from "../packs/pack-grants.js";
 import type { SqlDriver } from "../state/index.js";
 
-export type McpToolListStatus = "requested" | "running" | "listed" | "not_stdio" | "did_not_start" | "not_approved";
+type McpToolListStatus = "requested" | "running" | "listed" | "not_stdio" | "did_not_start" | "not_approved";
 
 /** One stored listing: the description it lists and its result (tool names only when `listed`). */
-export interface McpToolList extends PackEntryRef {
+interface McpToolList extends PackEntryRef {
   readonly status: McpToolListStatus;
   readonly tools: readonly string[];
 }

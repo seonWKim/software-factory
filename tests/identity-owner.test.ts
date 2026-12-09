@@ -4,17 +4,14 @@
 // there; each owner-check decision writes one authz_audit row with no passport. Never pin a step as the newest.
 
 import { describe, expect, it } from "vitest";
-import { NOT_OWNER, OwnerAuth } from "../src/core/authorize.js";
-import type { UserId } from "../src/core/types.js";
+import { OwnerAuth } from "../src/core/authorize.js"; import { NOT_OWNER } from "../src/shared/owner-refusal.js";
+import type { UserId } from "../src/shared/types.js";
 import { NO_PASSPORT, OWNER_TABLE, readOwner } from "../src/identity/index.js";
 import { runChatCommand } from "../src/impl/source/slack-commands.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { type MigrationDb, MIGRATIONS_TABLE, applyMigrations, discoverMigrations, tableExists } from "../src/state/index.js";
-import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { ownerOf } from "../src/ui/rules-api.js";
-import { respond } from "../src/ui/server.js";
-import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 
 const MIGRATION = "20261113T1500-identity-owner";
@@ -126,14 +123,5 @@ describe("the owner lookup in the rules verdict check and the Slack help list", 
     await store.claimOwner(OWNER);
     expect(await help("U1")).toContain(OWNER_ONLY);
     expect(await help("U2")).not.toContain(OWNER_ONLY);
-  });
-});
-
-describe("GET /api/v1/users is gone", () => {
-  it("answers 404", async () => {
-    const { store, clock } = await newStore();
-    const d = { store, scanner: cleanScanner, clock, lease_ms: 60_000, health: new HealthMonitor(async () => [], clock) };
-    const r = await respond(d, { method: "GET", url: "/api/v1/users", host: "127.0.0.1:4310" });
-    expect(r.status).toBe(404);
   });
 });

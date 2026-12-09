@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { chmod, copyFile, mkdir, readdir, realpath, stat, symlink } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { readOnlyOverlaps } from "../../core/config.js";
-import { isUnder } from "../../core/tools/paths.js";
+import { isUnder } from "../../shared/tools/paths.js";
 
 type Warn = (message: string) => void;
 

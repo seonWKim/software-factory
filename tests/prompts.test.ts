@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECK_COMMANDS_PLACEHOLDER, FORGE_PLACEHOLDER, SPLIT_PLACEHOLDERS, UI_CHECK_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // These tests check the instruction text only. They cannot prove a model's reply starts with the section.
 
@@ -140,7 +140,7 @@ describe("owner defaults (issue #315)", () => {
     afterEach(() => vi.unstubAllEnvs());
     const REAL = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
     const root = (ownerDefaults?: string): string => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-defaults-"));
+      const dir = tempDir("sf-defaults-");
       mkdirSync(join(dir, "prompts"));
       for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
       if (ownerDefaults !== undefined) writeFileSync(join(dir, "prompts", "owner-defaults.md"), ownerDefaults);
@@ -241,6 +241,21 @@ describe("prompts/implement.md: checks before finishing (design 04-pre-push-gate
   });
 });
 
+describe("prompts/implement.md: test per part, edit with Edit (docs/improvements/2026-12-07-implement-prompt.md)", () => {
+  const lines = prompt("implement").split("\n");
+
+  it("asks for one test run per finished part, not after each edit, since the Stop hook runs them", () => {
+    const rule = lines.find((l) => l.includes("once per finished part")) ?? "";
+    expect(rule).toMatch(/Run the related tests once per finished part, not after each edit/);
+    expect(rule).toMatch(/Stop hook runs them too/);
+  });
+
+  it("asks to edit files with the Edit tool, not with Python or heredoc shell commands", () => {
+    const rule = lines.find((l) => l.includes("Edit tool")) ?? "";
+    expect(rule).toMatch(/Edit files with the Edit tool, not with Python or heredoc shell commands/);
+  });
+});
+
 describe("prompts/improve.md (issue #307)", () => {
   const text = prompt("improve");
   const produce = text.slice(text.indexOf("Produce:"));
@@ -289,6 +304,16 @@ describe.each(CORE)("prompts/%s.md is project-neutral", (name) => {
 describe("prompts/implement.md on generated files", () => {
   it("says to regenerate a generated file with the project script, never by hand", () => {
     expect(prompt("implement")).toMatch(/Regenerate a generated file with the project script that generates it, never by hand/);
+  });
+});
+
+// Sessions ended at the context ceiling after printing whole files with `cat` (design 04-agents, context budget).
+describe("prompts/implement.md: context budget (design 04-agents, 2026-12-05)", () => {
+  it("says to grep and read a range instead of printing a large file whole, `cat` included, and to commit early", () => {
+    const p = prompt("implement");
+    expect(p).toMatch(/Never print a large file whole \(over about 400 lines, `cat` included\): `grep -n` for the symbol/);
+    expect(p).toMatch(/Bound every listing and search/);
+    expect(p).toMatch(/Commit each finished part before you start the next/);
   });
 });
 

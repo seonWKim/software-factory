@@ -28,7 +28,7 @@ const WRITE_PATH = "/api/v1/projects/files/write";
 const FOLDER_PATH = "/api/v1/projects/folder";
 
 /** How long after the last keystroke a save is sent. */
-export const SAVE_DELAY_MS = 1000;
+const SAVE_DELAY_MS = 1000;
 
 interface Entry {
   name: string;
@@ -214,7 +214,7 @@ function Editor({ project, token, path, canWrite }: { project: string; token: st
 }
 
 /** The Set folder dialog: one absolute path; the server stores its resolved real path, and a refusal stays in the dialog. */
-export function SetFolderDialog({ project, name, current, token, returnFocusTo, onSaved, onClose }: {
+function SetFolderDialog({ project, name, current, token, returnFocusTo, onSaved, onClose }: {
   project: string; name: string; current: string | null; token: string; returnFocusTo: RefObject<HTMLElement | null>; onSaved: (folder: string) => void; onClose: () => void;
 }) {
   const [folder, setFolder] = useState(current ?? "");

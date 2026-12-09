@@ -1,20 +1,21 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CheckRound } from "../src/core/checks.js";
-import type { Run, RunId } from "../src/core/types.js";
+import type { CheckRound } from "../src/shared/checks.js";
+import type { Run, RunId } from "../src/shared/types.js";
 import { GATE_HOOKS_DIR, STOP_HOOK_SLACK_MS, gateAnswerer, hookLimits, runDeadline } from "../src/impl/runner/gate-hooks.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { readTestSlots, recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
-import type { AgentRunSpec, GateHooks } from "../src/interfaces/agent-runner.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
+import type { AgentRunSpec, GateHooks } from "../src/shared/agent-runner.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { testSlotCap } from "../src/worker/settings/test-slots.setting.js";
 import { TEST_SLOT_POLL_MS, TEST_SLOT_WAIT_CEILING_MS, TestSlot, isFullTestRun } from "../src/worker/test-slot.js";
 import { config } from "./helpers/fakes/config.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Host test slots in the test runs (design 04-pre-push-gates; phase 2 of 3 of local-28caa30d): a full test command
 // (argv equal to repo.test_command, no test files added) in a pre-push check, a merge check or a Stop check runs under
@@ -251,7 +252,7 @@ describe("the Stop check", () => {
       ran.push({ cmd: cmd.join(" "), held: (await f.slots()).held });
       return cmd.join(" ") === "npm test" ? exit(o) : ok();
     };
-    const workdir = mkdtempSync(join(tmpdir(), "sf-slot-stop-"));
+    const workdir = tempDir("sf-slot-stop-");
     const dir = join(workdir, GATE_HOOKS_DIR, "r");
     mkdirSync(dir, { recursive: true });
     const gates: GateHooks = {

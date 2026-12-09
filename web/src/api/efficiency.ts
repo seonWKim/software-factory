@@ -1,11 +1,12 @@
-// Health's Efficiency tab (design 06-efficiency): GET /api/v1/efficiency, finished items per hour, day and week, and
-// each week's token and time figures per finished item, and the per-tier merge record. Null figures mean no data, never 0.
+// Health's Efficiency tab (design 06-efficiency): GET /api/v1/efficiency?range= | ?from=&to=, finished items per hour,
+// day and week, the token and time figures per finished item over the chosen period against the period before it, and
+// the per-tier merge record. Null figures mean no data, never 0.
 
 import { useApi } from "./client.js";
 
-export const EFFICIENCY_API = "/api/v1/efficiency";
+const EFFICIENCY_API = "/api/v1/efficiency";
 
-export interface EfficiencyBar { start: string; count: number }
+interface EfficiencyBar { start: string; count: number }
 export interface EfficiencyChart { bars: EfficiencyBar[]; total: number }
 
 /** Median and 90th percentile (null: no data), their change in whole percent (null: none), items not counted. */
@@ -29,19 +30,38 @@ export interface EfficiencyItem {
   runs_without_usage: number;
 }
 
-export interface EfficiencyWeek {
-  /** Monday of the week (YYYY-MM-DD). */
+/** One step of the period's trend: the medians of the items finished in it (null: no data). */
+export interface EfficiencyTrendPoint {
   start: string;
-  /** The week still running. */
-  current: boolean;
+  finished: number;
+  tokens: number | null;
+  total: number | null;
+  agent: number | null;
+  waiting: number | null;
+}
+
+/** What a period's finished items took from the owner. Null: no data. */
+export interface EfficiencyOwner {
+  merged: number;
+  asks: number;
+  touches_per_merged: number | null;
+  wait_hours_median: number | null;
+  revert_rate: number | null;
+  reverted_or_fixed: number;
+}
+
+/** The figures of the items finished in the period; each change is from the period of the same length before it. */
+export interface EfficiencyPeriod {
   finished: number;
   finished_change: number | null;
   tokens: EfficiencyFigure;
   total: EfficiencyFigure;
   agent: EfficiencyFigure;
   waiting: EfficiencyFigure;
+  owner: EfficiencyOwner;
   slowest: EfficiencyItem[];
   costliest: EfficiencyItem[];
+  trend: { step: "hour" | "day" | "week"; points: EfficiencyTrendPoint[] };
 }
 
 /** One tier's merge record (tier null: untiered) and the auto-merge rule's result; read-only, nothing merges on it. */
@@ -65,13 +85,18 @@ export interface EfficiencyView {
   hours: EfficiencyChart;
   days: EfficiencyChart;
   weeks: EfficiencyChart;
-  /** Oldest first; the current week last. */
-  week_figures: EfficiencyWeek[];
+  /** The period the figures cover, [from, to), and the start of the one before it (ISO times). */
+  range: { from: string; to: string; previous_from: string };
+  period: EfficiencyPeriod;
   left_out: { total: number; cancelled: number; rejected: number; failed: number };
   runs_without_usage: number;
   /** Tiers 1–5, then untiered. */
   merges: EfficiencyTierMerges[];
 }
 
-/** The figures, read again every minute while the tab is open. */
-export const useEfficiency = () => useApi<EfficiencyView>(EFFICIENCY_API, 60_000);
+/** The period asked for: a duration ending now ("24h", "7d") or explicit ISO times. */
+export type EfficiencyRange = { range: string } | { from: string; to: string };
+
+/** The figures over `r`, read again every minute while the tab is open. */
+export const useEfficiency = (r: EfficiencyRange) =>
+  useApi<EfficiencyView>(`${EFFICIENCY_API}?${new URLSearchParams("range" in r ? { range: r.range } : { from: r.from, to: r.to }).toString()}`, 60_000);

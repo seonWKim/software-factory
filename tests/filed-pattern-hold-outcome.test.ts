@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FILED_INTAKE_MS } from "../src/core/alarms.js";
 import { OUTCOME_WAIT_MS, enqueueImprove, manualWindow, patternKey, settleOutcomes } from "../src/core/improver.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";
-import { RECURRING_FAILURE, type CloseReason, type RunOutcome, type WipRef, type WorkerId, type WorkItemId } from "../src/core/types.js";
+import { RECURRING_FAILURE, type CloseReason, type RunOutcome, type WipRef, type WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
@@ -11,6 +11,7 @@ import { tableColumns, type MigrationDb } from "../src/state/index.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 // Issue #511: a failed run of a filed pattern holds its item for a person at once (design 05-alarms), and a filed
@@ -28,8 +29,8 @@ async function finish(store: FactoryStore, clock: FakeClock, outcome: RunOutcome
   clock.advance(MIN);
   const n = next++;
   const { item } = await store.createWorkItem(issue(n), system);
-  await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: `k${n}` });
-  const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: `k${n}` });
+  const run = (await claimRequested(store, clock, queued, "w"))!;
   await store.completeRun(run.id, run.lease!.token, outcome);
   return run;
 }
@@ -147,9 +148,10 @@ describe("filed pattern: a filed item that is no longer open, and /retry", () =>
     // A triage run, so `finish` (which claims implement runs) leaves it queued.
     await store.enqueueRun({ work_item_id: r.work_item_id, kind: "triage", idempotency_key: `${r.id}:retry` });
     await c.tickAlarms();
-    const claim = () => store.claimRun({ worker_id: "w2" as WorkerId, kinds: ["triage"], lease_ms: 60_000 });
+    // The hold is the run scheduler's: its plan requests none of the held item's runs.
+    const planned = async () => (await store.planRunRequests({ workers: 4 })).request.map((q) => q.run.work_item_id);
     expect(await store.getWorkItem(r.work_item_id)).toMatchObject({ blocked_on: "human", blocked_reason: RECURRING_FAILURE });
-    expect(await claim()).toBeNull();
+    expect(await planned()).not.toContain(r.work_item_id);
 
     clock.advance(MIN);
     await retry(store, c, r.work_item_id);
@@ -165,7 +167,8 @@ describe("filed pattern: a filed item that is no longer open, and /retry", () =>
     for (const m of more) expect(await store.getWorkItem(m.work_item_id)).toMatchObject({ blocked_reason: RECURRING_FAILURE });
     expect(await store.getWorkItem(r.work_item_id)).toMatchObject({ blocked_on: "none" });
     expect(await holds(store, r.work_item_id)).toHaveLength(1);
-    expect((await claim())?.work_item_id).toBe(r.work_item_id);
+    expect(await planned()).toContain(r.work_item_id);
+    expect((await claimNext(store, clock, "w2", ["triage"]))?.work_item_id).toBe(r.work_item_id);
   });
   it("/retry +paths on a recurring_failure hold widens the allowed paths and queues a fresh implement run from the kept wip branch; the held retry is cancelled and not retried", async () => {
     const { store, clock } = await newStore();
@@ -175,8 +178,8 @@ describe("filed pattern: a filed item that is no longer open, and /retry", () =>
     const { item } = await store.createWorkItem(issue(next++), system);
     const running = await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "approved", patch: { stage: "RUNNING", allowed_paths: ["src/x.ts"] } });
     if (!running.ok) throw new Error("transition failed");
-    await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: `${item.id}:implement:0` });
-    const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const { run: first } = await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: `${item.id}:implement:0` });
+    const run = (await claimRequested(store, clock, first, "w"))!;
     const wip: WipRef = { branch: `factory/wip/${item.id}/${run.id}`, head: "abc1234", commits: 2, summary: "", next_steps: "", conflicts: [] };
     await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "checks_failed", detail: "npm test exited 1: boom", infra: false, wip });
     // The controller acked the failure with its retry queued (behind a backoff), then the alarm step held the item.

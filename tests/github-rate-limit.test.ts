@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, failureClass, githubRateLimitMessage, githubRateLimitReset, retryNotBefore,
-} from "../src/core/policy.js";
-import type { Run, RunOutcome, Timestamp, WorkItemId, WorkerId } from "../src/core/types.js";
+  GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, failureClass, retryNotBefore,
+} from "../src/shared/policy.js";
+import { githubRateLimitMessage, githubRateLimitReset } from "../src/core/forge-rate-limit.js";
+import type { Run, RunOutcome, Timestamp, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { GitHubClient, GitHubError, GitHubRateLimitError } from "../src/impl/github/github-client.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import { secretName } from "../src/interfaces/secret-store.js";
-import type { ToolResult } from "../src/interfaces/tool-broker.js";
+import { secretName } from "../src/shared/secret-store.js";
+import type { ToolResult } from "../src/shared/tool-broker.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Design §5 Restarts: a GitHub rate limit (a 403 or 429 that says so, or the client's own refusal with no calls
@@ -121,7 +123,7 @@ describe("broker and forge: github_rate_limited", () => {
   async function brokerWith(answer: (method: string, path: string) => Answer | null) {
     const { store, clock } = await newStore();
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "w", ["implement"]))!;
     const fake = new FakeClock(clock.now());
     const { client } = clientWith(fake, answer);
     const broker = new GitHubToolBroker({
@@ -242,7 +244,7 @@ describe("worker and controller: the github_rate_limit pause", () => {
   });
 });
 
-describe("store: claimRun honours github_rate_limit (SQLite)", () => {
+describe("bus claim: honours github_rate_limit (SQLite)", () => {
   it("skips implement, update and review runs and still claims triage and resolve runs", async () => {
     const { store, clock } = await newStore();
     const kinds = ["implement", "update", "review", "triage", "resolve"] as const;
@@ -254,10 +256,11 @@ describe("store: claimRun honours github_rate_limit (SQLite)", () => {
     await store.pauseClaims(iso(clock.now().getTime() + 60_000) as Timestamp, GITHUB_RATE_LIMIT);
     const claimed: string[] = [];
     let r: Run | null;
-    while ((r = await store.claimRun({ worker_id: w1, kinds: [...kinds], lease_ms: 60_000 }))) claimed.push(r.kind);
+    const next = () => claimNext(store, clock, w1, kinds, { workers: kinds.length });
+    while ((r = await next())) claimed.push(r.kind);
     expect(claimed.sort()).toEqual(["resolve", "triage"]);
     clock.advance(60_000);
-    while ((r = await store.claimRun({ worker_id: w1, kinds: [...kinds], lease_ms: 60_000 }))) claimed.push(r.kind);
+    while ((r = await next())) claimed.push(r.kind);
     expect(claimed.sort()).toEqual([...kinds].sort());
   });
 });

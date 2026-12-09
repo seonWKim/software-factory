@@ -2,14 +2,12 @@
 // a fake LLMProvider that records its request and answers with a query, and the read-only query on a SQLite file
 // store. Everything goes through respond(), without a socket.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LogFields, Logger } from "../src/core/log.js";
-import type { UserId, WorkerId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
@@ -21,7 +19,11 @@ import { HealthMonitor } from "../src/ui/health.js";
 import type { UiPauses } from "../src/ui/pause-api.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
+import { ensureTopicTables } from "../src/bus/index.js";
+import { roleRegistry } from "../src/runtime/roles/outbound-role.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const HOST = "127.0.0.1:4310";
 const ORIGIN = `http://${HOST}`;
@@ -69,7 +71,7 @@ afterEach(async () => {
 
 async function page(o: { model?: string | Error | Partial<LLMResponse> | null; as?: UserId; store?: (s: FactoryStore) => FactoryStore } = {}) {
   const clock = new FakeClock(NOW);
-  const driver = new SqliteDriver(join(mkdtempSync(join(tmpdir(), "sf-data-ask-")), "factory.db"));
+  const driver = new SqliteDriver(join(tempDir("sf-data-ask-"), "factory.db"));
   const raw = new SqlFactoryStore(driver, clock);
   await raw.migrate();
   open.push(raw);
@@ -78,8 +80,12 @@ async function page(o: { model?: string | Error | Partial<LLMResponse> | null; a
   await raw.createWorkItem({ ...issue(2), title: `Leaky ${SECRET}` }, system);
   const t = await raw.transition({ id: item.id, expected_version: item.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "i:1" } });
   if (!t.ok) throw new Error(t.reason);
-  const run = (await raw.claimRun({ worker_id: "host:1:0" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const run = (await claimRequested(raw, clock, t.enqueued!, "host:1:0"))!;
   await driver.run("UPDATE worker_runs SET status = 'failed', finished_at = ?, lease_token = ? WHERE id = ?", ["2026-11-14T08:00:00.000Z", LEASE_TOKEN, run.id]);
+
+  // Every registered topic's tables, as a controller has them: the schema sent must not carry their internals.
+  const topics = (await roleRegistry([])).topics.map((t) => t.descriptor);
+  await ensureTopicTables({ dialect: driver.dialect.name, all: (q, a) => driver.all(q, a), run: (q, a) => driver.run(q, a) }, topics);
 
   const model = o.model === null ? null : new FakeModel(o.model ?? "SELECT 1 AS one");
   const log = new MemLog();
@@ -196,6 +202,9 @@ describe("POST /api/v1/data/ask: the model", () => {
     // inbound_commands' own legacy_table and legacy_seq columns stay.
     expect(content).not.toMatch(/^legacy_/m);
     expect(sent).not.toContain("legacy_runs");
+    // Bus topic cursor tables (and their lease_token) are left out; the other bus tables stay.
+    expect(content).not.toMatch(/^bus_\w+_cursors:/m);
+    expect(content).toMatch(/^bus_\w+:/m);
   });
 
   it("writes one cost record per model call, with its tokens and cost", async () => {

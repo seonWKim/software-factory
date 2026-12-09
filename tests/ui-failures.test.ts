@@ -3,7 +3,7 @@
 // factory.workers, which reports the effective setting rather than the status file's value.
 
 import { describe, expect, it } from "vitest";
-import type { WorkItem, WorkerId } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { type SettingsBase } from "../src/core/settings.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -13,6 +13,7 @@ import { en } from "../web/src/i18n/en.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const LEASE = 60_000;
@@ -38,12 +39,12 @@ async function get(d: UiDeps, path: string) {
 }
 
 /** Enqueues, claims and fails one run of a fresh item (or of `item`). */
-async function fail(store: FactoryStore, n: number, code: string, detail: string, worker = "host:1:0", item?: WorkItem): Promise<WorkItem> {
+async function fail(store: FactoryStore, clock: FakeClock, n: number, code: string, detail: string, worker = "host:1:0", item?: WorkItem): Promise<WorkItem> {
   const it = item ?? (await store.createWorkItem(issue(n), system)).item;
   const cur = (await store.getWorkItem(it.id))!;
   const t = await store.transition({ id: it.id, expected_version: cur.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: `f${n}:${code}:${cur.version}` } });
   if (!t.ok) throw new Error(t.reason);
-  const run = (await store.claimRun({ worker_id: worker as WorkerId, kinds: ["implement"], lease_ms: LEASE }))!;
+  const run = (await claimRequested(store, clock, t.enqueued!, worker))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail, infra: false });
   return it;
 }
@@ -52,14 +53,14 @@ describe("GET /api/v1/failures", () => {
   it("groups failed runs by code with count, last seen and distinct items, for each window", async () => {
     const { d, store, clock } = await setup();
     // Two old failures (3 days ago), then three in the last day: two tests_failed on one item, one git_failed.
-    const a = await fail(store, 1, "tests_failed", "old a");
-    await fail(store, 2, "git_failed", "old b");
+    const a = await fail(store, clock, 1, "tests_failed", "old a");
+    await fail(store, clock, 2, "git_failed", "old b");
     clock.advance(3 * 24 * HOUR);
-    await fail(store, 3, "tests_failed", "first", "host:2:1", a);
+    await fail(store, clock, 3, "tests_failed", "first", "host:2:1", a);
     clock.advance(HOUR);
-    await fail(store, 4, "tests_failed", "second", "host:2:1", a);
+    await fail(store, clock, 4, "tests_failed", "second", "host:2:1", a);
     clock.advance(HOUR);
-    await fail(store, 5, "git_failed", "third");
+    await fail(store, clock, 5, "git_failed", "third");
 
     const day = (await get(d, "/api/v1/failures?window=24h")).body;
     expect(day.window).toBe("24h");
@@ -73,8 +74,8 @@ describe("GET /api/v1/failures", () => {
   });
 
   it("lists a group's runs with item, attempt, detail, worker and time", async () => {
-    const { d, store } = await setup();
-    const it = await fail(store, 1, "tests_failed", "npm test failed", "host:9:3");
+    const { d, store, clock } = await setup();
+    const it = await fail(store, clock, 1, "tests_failed", "npm test failed", "host:9:3");
     const g = (await get(d, "/api/v1/failures")).body.groups[0];
     expect(g.runs).toHaveLength(1);
     expect(g.runs[0]).toMatchObject({ work_item_id: it.id, attempt: 1, detail: "npm test failed", worker: "host:9:3" });
@@ -82,8 +83,8 @@ describe("GET /api/v1/failures", () => {
   });
 
   it("sends no description: the page's plain copy lives in the web catalog", async () => {
-    const { d, store } = await setup();
-    await fail(store, 1, "tests_failed", "x");
+    const { d, store, clock } = await setup();
+    await fail(store, clock, 1, "tests_failed", "x");
     const groups = (await get(d, "/api/v1/failures")).body.groups as Record<string, unknown>[];
     expect(groups[0]).not.toHaveProperty("description");
   });
@@ -101,23 +102,23 @@ describe("GET /api/v1/failures", () => {
   });
 
   it("passes details and codes through the Withholder", async () => {
-    const { d, store } = await setup();
-    await fail(store, 1, "tests_failed", `token ${SECRET} rejected`);
+    const { d, store, clock } = await setup();
+    await fail(store, clock, 1, "tests_failed", `token ${SECRET} rejected`);
     const body = JSON.stringify((await get(d, "/api/v1/failures")).body);
     expect(body).not.toContain(SECRET);
     expect(body).toMatch(/\[withheld: [^\]]+\]/);
   });
 
   it("states when it read only the newest failures of a window", async () => {
-    const { d, store } = await setup();
-    await fail(store, 1, "tests_failed", "x");
+    const { d, store, clock } = await setup();
+    await fail(store, clock, 1, "tests_failed", "x");
     const body = (await get(d, "/api/v1/failures")).body;
     expect(body).toMatchObject({ cap: FAILURES_CAP, total: 1, capped: false });
   });
 
   it("writes nothing", async () => {
-    const { d, store } = await setup();
-    await fail(store, 1, "tests_failed", "x");
+    const { d, store, clock } = await setup();
+    await fail(store, clock, 1, "tests_failed", "x");
     const before = (await store.listRunsFinishedWithin(7 * 24 * HOUR)).map((r) => r.updated_at);
     await get(d, "/api/v1/failures?window=7d");
     expect((await store.listRunsFinishedWithin(7 * 24 * HOUR)).map((r) => r.updated_at)).toEqual(before);

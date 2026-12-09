@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { SIZE_CAP_APPROVED } from "../src/core/size-cap.js";
-import type { RunOutcome, SourceRef, WorkItem } from "../src/core/types.js";
-import type { SourceCloseReason } from "../src/interfaces/source-adapter.js";
+import { SIZE_CAP_APPROVED } from "../src/shared/size-caps.js";
+import type { RunOutcome, SourceRef, WorkItem } from "../src/shared/types.js";
+import type { SourceCloseReason } from "../src/shared/source-adapter.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // phases_auto_approve (src/controller/units/phases/phases.unit.ts): approvedByParent at triage and the phase tick.
@@ -37,7 +38,7 @@ async function setup(cfg: FactoryConfig = config) {
   /** Claims the next run of `kind` (any item), completes it with `outcome`, applies it. */
   const finish = async (kind: "triage" | "implement", outcome: RunOutcome) => {
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, [kind]);
     expect(run?.kind).toBe(kind);
     await store.completeRun(run!.id, run!.lease!.token, outcome);
     await controller.tickRuns();

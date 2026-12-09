@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ALREADY_DONE_MAX_CHARS, parseImplement } from "../src/core/outputs.js";
-import { PHASE_HOLD, PHASES_OPEN } from "../src/core/split.js";
-import type { RunOutcome, UserId, WorkItem, WorkItemId } from "../src/core/types.js";
+import { ALREADY_DONE_MAX_CHARS, parseImplement } from "../src/shared/outputs.js";
+import { PHASE_HOLD, PHASES_OPEN } from "../src/shared/split-rule.js";
+import type { RunOutcome, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -10,6 +10,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { cleanScanner, config, silent, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./helpers/store.js";
 
 // An already-done phase (design 04-pre-push-gates and 04-split-specs, decided 2026-11-28): an implement run with no
@@ -100,7 +101,7 @@ async function split() {
   const id = (await cli({ action: "create", title: "Big change", bodyFile: "b" })).lines[0] as WorkItemId;
   await controller.tickIntake();
   clock.advance(24 * 3_600_000);
-  const triage = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+  const triage = await claimNext(store, clock, w1, ["triage"]);
   await store.completeRun(triage!.id, triage!.lease!.token, { status: "succeeded", summary: "s", data: { spec: twoPhases } });
   await controller.tickRuns();
   await cli({ action: "command", command: "approve", id, text: "" });
@@ -112,7 +113,7 @@ async function split() {
     const cur = await get(it.id);
     const t = await store.transition({ id: it.id, expected_version: cur.version, actor: system, reason: "setup", patch: { stage: "RUNNING", blocked_on: "none", blocked_reason: null }, enqueue: { kind: "implement", idempotency_key: `${it.id}:implement` } });
     expect(t.ok).toBe(true);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["implement"]);
     expect(run!.work_item_id).toBe(it.id);
     await store.completeRun(run!.id, run!.lease!.token, outcome);
     await controller.tickRuns();

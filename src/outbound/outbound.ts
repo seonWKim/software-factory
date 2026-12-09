@@ -6,9 +6,9 @@
 // (`<type>:notify`, design 12-notification-channels) go out as one call per batch, at most one batch per 60 s.
 
 import { DEAD_LETTERED, type EventBus } from "../bus/index.js";
-import { retryDelayMs } from "../core/policy.js";
+import { retryDelayMs } from "../shared/policy.js";
 import { errorText, type Logger } from "../core/log.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, SyncFence } from "../interfaces/factory-store.js";
 import { envelope, type Envelope } from "../shared/envelope.js";
 import type { Tick } from "../shared/ticks/tick-generator.js";
@@ -20,7 +20,7 @@ import type { Delivery, DeliveryTarget } from "./targets/target.js";
 import DELIVERIES_REQUESTS from "./topics/deliveries-requests.topic.js";
 import { DELIVERY_COMPLETED } from "./topics/deliveries-results.topic.js";
 
-export interface OutboundDeps {
+interface OutboundDeps {
   readonly db: SqlDriver;
   /** Outbound's bus: DeliveryCompleted goes to its outbox. */
   readonly bus: EventBus;

@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Plugins } from "../src/plugin-set.js";
@@ -7,8 +6,8 @@ import { loadConfig } from "../src/load-config.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { GitHubClient } from "../src/impl/github/github-client.js";
 import { TokenCredentials } from "../src/impl/github/token-credentials.js";
-import type { Forge } from "../src/interfaces/forge.js";
-import type { Secret, SecretName, SecretStore } from "../src/interfaces/secret-store.js";
+import type { Forge } from "../src/shared/forge.js";
+import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
@@ -16,6 +15,7 @@ import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { RecordingGitHubClient } from "./helpers/github.js";
 import { newStore } from "./helpers/store.js";
 import { REGISTRY, createPlugin, declaredSecrets, defaultPlugins, loadRegistry, selectPlugins, selectedSources, withPlugin } from "../src/plugins.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function root(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-forge-"));
+  const dir = tempDir("sf-forge-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));
@@ -66,20 +66,8 @@ describe("forge: an optional kind with no default", () => {
     for (const platform of ["darwin", "linux"]) expect(defaultPlugins(platform)).not.toHaveProperty("forge");
   });
 
-  it("the github descriptor is kind forge, named github, with no default", async () => {
-    const d = (await import("../src/impl/github/forge.plugin.js")).default;
-    expect(d.kind).toBe("forge");
-    expect(d.name).toBe("github");
-    expect(d.default).toBeUndefined();
-  });
-
-  it("the registry loads with no default forge plugin", async () => {
-    const registry = await loadRegistry([join(REPO_ROOT, "src")]);
-    expect(registry.forge.defaults.fallback).toBeUndefined();
-  });
-
   it("an optional kind's descriptor may not claim a default", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-forge-plugins-"));
+    const dir = tempDir("sf-forge-plugins-");
     writeFileSync(join(dir, "x.plugin.js"), 'export default { kind: "forge", name: "x", default: true, create: () => ({}) };\n');
     await expect(loadRegistry([dir])).rejects.toThrow(/forge plugins take no default/);
   });

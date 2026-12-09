@@ -7,8 +7,8 @@
 // display name) and is logged with it; the answer is the run's ID and status only, each through the Withholder.
 // <skill> is the suite's skill_ref, URL-encoded; the GET of the same path (evals-api.ts) is the runs read.
 
-import type { Logger } from "../core/log.js";
-import type { UserId } from "../core/types.js";
+import type { Logger } from "../shared/log.js";
+import type { UserId } from "../shared/types.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { EvalsWriteDeps, UiEvals } from "./evals-api.js";
 import { Withholder } from "./withhold.js";
@@ -37,7 +37,7 @@ function optionsOf(body: unknown): RunOptions | string {
 }
 
 /** What a run needs, passed in by the route table (write-routes.ts): UiEvals.run, the owner check (rules-api.ts ownerOf) and the log. */
-export interface EvalRunDeps {
+interface EvalRunDeps {
   run: NonNullable<UiEvals["run"]>;
   owner: (does: string) => Promise<{ user: UserId } | { error: string }>;
   log: Logger;

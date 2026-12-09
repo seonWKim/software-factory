@@ -13,12 +13,12 @@ import { type Loaded } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 import { folderUnsafe, mergedRule } from "./cleanup/index.js";
 import { baseEnv, runProcess } from "./impl/process/run-process.js";
-import { DRAIN_MARGIN_MS } from "./impl/updater/git-worktree.js";
+import { DRAIN_MARGIN_MS } from "./shared/updater.js";
 import { PID_FILE } from "./impl/updater/version-folders.js";
-import { SUPERVISOR_STATUS_FILE, type CommandRunner, type SupervisorStatus } from "./interfaces/updater.js";
+import { SUPERVISOR_STATUS_FILE, type CommandRunner, type SupervisorStatus } from "./shared/updater.js";
 import { type DrainDeps, supervisorLive, withDrain } from "./migrate-drain.js";
 import { keysOf } from "./setup.js";
-import { REF_PREFIXES, RUN_FOLDER, VERSIONS_DIR, isScratchFolder, statePath } from "./setup-paths.js";
+import { POOL_DIR, REF_PREFIXES, RUN_FOLDER, SLOT_FOLDER, VERSIONS_DIR, isScratchFolder, statePath } from "./setup-paths.js";
 
 export interface TeardownOptions {
   /** Skip the "type teardown" question (not the `--secrets` one). */
@@ -170,7 +170,7 @@ async function readStatus(stateDir: string): Promise<SupervisorStatus | null> {
  * The live factory processes this machine's state folder names: the supervisor, its children (claiming and
  * draining) from supervisor.json unless it says stopped, and any version copy's pid file.
  */
-export async function livePids(stateDir: string, alive: (pid: number) => boolean): Promise<number[]> {
+async function livePids(stateDir: string, alive: (pid: number) => boolean): Promise<number[]> {
   const pids = new Set<number>();
   const s = await readStatus(stateDir);
   if (s && s.state !== "stopped") for (const p of [s.supervisor_pid, s.child_pid, ...(s.draining_pids ?? [])]) if (typeof p === "number") pids.add(p);
@@ -241,6 +241,21 @@ async function worktreeList(d: TeardownDeps, repo: string): Promise<GitWorktree[
   return out;
 }
 
+/**
+ * The pool sandbox's folder: each slot goes like a run folder, when safe; with every slot gone, the folder with its
+ * lease and stamp files goes too. An unsafe slot is kept and listed, and so is the folder around it.
+ */
+async function planPool(run: TeardownDeps["run"], repo: string, pool: string, plan: Plan): Promise<void> {
+  let kept = false;
+  for (const name of (await readdir(pool).catch(() => [] as string[])).filter((n) => SLOT_FOLDER.test(n)).sort()) {
+    const why = await folderUnsafe(run, repo, join(pool, name), true);
+    if (why) plan.kept.push(`run folder ${join(pool, name)}: ${why}`);
+    else plan.removals.push({ kind: "clone", path: join(pool, name) });
+    kept ||= why !== null;
+  }
+  if (!kept) plan.removals.push({ kind: "folder", path: pool });
+}
+
 async function makePlan(loaded: Loaded, o: TeardownOptions, d: TeardownDeps): Promise<Plan> {
   const repo = loaded.config.repo.path;
   const stateDir = await real(loaded.stateDir);
@@ -271,6 +286,7 @@ async function makePlan(loaded: Loaded, o: TeardownOptions, d: TeardownDeps): Pr
     const path = join(worktreesDir, name);
     if (registered.has(path)) continue;
     if (isScratchFolder(name)) plan.removals.push({ kind: "folder", path });
+    else if (name === POOL_DIR) await planPool(d.run, repo, path, plan);
     else if (!RUN_FOLDER.test(name)) plan.kept.push(`folder ${path}: not made by the factory`);
     else {
       const why = await folderUnsafe(d.run, repo, path, true);
@@ -395,7 +411,7 @@ async function removeExcept(dir: string, keep: readonly string[]): Promise<void>
 }
 
 /** Drops each line that sets one of `names`; every other line stays as written. Atomic, mode 600. */
-export async function removeSecretEntries(file: string, names: readonly string[]): Promise<void> {
+async function removeSecretEntries(file: string, names: readonly string[]): Promise<void> {
   const drop = new Set(names);
   const lines = (await readFile(file, "utf8")).split("\n").filter((l) => !drop.has(keysOf(l)[0] ?? ""));
   const tmp = `${file}.tmp-${process.pid}`;

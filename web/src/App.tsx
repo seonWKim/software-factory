@@ -7,7 +7,7 @@ import { Button } from "./components/ui/button.js";
 import { Tooltip } from "./components/ui/menu.js";
 import { t } from "./i18n/index.js";
 import { useShortcuts } from "./keys.js";
-import { Link, NavProvider, useLocationPath } from "./nav.js";
+import { NavProvider, useLocationPath } from "./nav.js";
 import { BASE, evalsRoute, pagesIn, redirectFor, routeFor } from "./pages.js";
 import { HelpDialog, SearchDialog } from "./search.js";
 import { ShortcutsLink, SideLinks, pageLabel } from "./shell/sidebar.js";

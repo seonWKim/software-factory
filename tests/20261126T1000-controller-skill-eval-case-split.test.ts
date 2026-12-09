@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261126T1000-controller-skill-eval-case-split.migration.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
 import { newStore } from "./helpers/store.js";
 

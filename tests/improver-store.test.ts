@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { RunId, Timestamp, WorkerId } from "../src/core/types.js";
+import type { RunId, Timestamp } from "../src/shared/types.js";
 import { MIGRATIONS } from "../src/impl/store/sqlite/schema.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 /** The schema step that adds the improve tables (issue #306): SQLite migration 31. */
@@ -47,7 +48,7 @@ describe("improve: store methods", () => {
     const { store, clock } = await newStore();
     const finish = async (n: number) => {
       await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-      const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const run = (await claimNext(store, clock, "w", ["triage"]))!;
       await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "x", detail: "", infra: false });
       clock.advance(1_000);
       return run.id;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { runComments } from "./helpers/fakes/config.js";
 import { git } from "./helpers/git-fixture.js";
 import { CHECKS, LINT, SQLITE, TYPECHECK, commitFile, failsWhile, fixBy, removeFile, setup } from "./helpers/pre-push-harness.js";

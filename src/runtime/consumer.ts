@@ -5,7 +5,7 @@
 // the effect runs first and the inbox row follows, so a crash in between runs the effect again, which those
 // handlers are safe to.
 
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { deliver, type EventBus, type Inbox, type NackError } from "../bus/index.js";
 import { causeOf, envelope, type Draft, type Envelope } from "../shared/envelope.js";
 import type { HandlerContext, HandlerDescriptor } from "../shared/handler.js";
@@ -13,7 +13,7 @@ import type { TopicDescriptor } from "../shared/topic.js";
 import type { SqlDriver, SqlExecutor } from "../state/index.js";
 import type { Registry } from "./registry/registry.js";
 
-export interface ConsumerOptions<C extends HandlerContext> {
+interface ConsumerOptions<C extends HandlerContext> {
   readonly db: SqlDriver;
   /** The component's bus: it publishes to the component's outbox and dedupes in its inbox. */
   readonly bus: EventBus & Inbox;

@@ -5,15 +5,15 @@
 // merge check row (FactoryStore.clearMergeCheck): no git, no forge call and no item change in the request; the controller's
 // next merge check stores a new result (design 05-merge-conflict). The overlap note reads only the stored pr_files.
 
-import { phaseOf } from "../core/phase.js";
-import type { WorkItem, WorkItemId } from "../core/types.js";
+import { phaseOf } from "../shared/phase.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { MergeCheck } from "../interfaces/factory-store.js";
-import type { ChangesRead, ChangesSpec } from "../interfaces/sandbox.js";
+import type { ChangesRead, ChangesSpec } from "../shared/sandbox.js";
 import type { UiDeps } from "./deps.js";
 import { Withholder } from "./withhold.js";
 
 /** Decision 1: a file's diff loads up to 256 KiB, then a `truncated` note. */
-export const DIFF_MAX_BYTES = 256 * 1024;
+const DIFF_MAX_BYTES = 256 * 1024;
 
 /** The sandbox's readChanges with the factory repo and its base branch bound (compose.ts). */
 export type UiChanges = (spec: Pick<ChangesSpec, "head_sha" | "path" | "max_bytes">) => Promise<ChangesRead>;
@@ -100,7 +100,7 @@ export async function baseCommittedAt(d: UiDeps): Promise<string | null> {
  * factory last recorded. File names pass `text`, each on its own.
  */
 export async function mergeCheckRow(text: (v: string) => Promise<string | null>, it: WorkItem, m: MergeCheck | null) {
-  // Waiting for a person's merge (core/phase.ts): the only state the local merge check runs on (design §5 Merge check).
+  // Waiting for a person's merge (shared/phase.ts): the only state the local merge check runs on (design §5 Merge check).
   if (phaseOf(it) !== "merge_pending") return null;
   const current = m !== null && (it.last_head_sha === null || it.last_head_sha === m.head_sha);
   const conflicts: string[] = [];

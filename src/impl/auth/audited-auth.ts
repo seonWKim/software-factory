@@ -1,5 +1,5 @@
 import type { PassportService } from "../../identity/index.js";
-import type { AuthAction, AuthDecision } from "../../interfaces/auth-provider.js";
+import type { AuthAction, AuthDecision } from "../../shared/auth-provider.js";
 
 /**
  * Outbound's deliveries under its service passport (RFC 0015 §8, M9): each target's write is `use_tool` on that

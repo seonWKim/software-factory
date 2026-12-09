@@ -6,14 +6,14 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { syncLeaseName } from "../src/core/lease.js";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { FORGE_BUDGET_PLUGIN, GitHubClient } from "../src/impl/github/github-client.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import { secretName } from "../src/shared/secret-store.js";
 import { syncChecks } from "../src/ui/health.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, recordingLog } from "./helpers/fakes/config.js";

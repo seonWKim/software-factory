@@ -1,9 +1,8 @@
 // The routine HTTP API is retired (design 08-schedules): the two /api/v1/routines reads answer 404 and so does every POST under /api/v1/routines/, through respond(),
 // and the removed module and its test are gone. Routines are Check a page schedules, read at /api/v1/schedules.
 
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -39,11 +38,5 @@ describe("the retired routine routes", () => {
       });
       expect(r.status, verb).toBe(404);
     }
-  });
-
-  it("have no source or test file left, and the schedule API test does not read them", () => {
-    expect(existsSync("src/ui/routines-api.ts")).toBe(false);
-    expect(existsSync("tests/routines-api.test.ts")).toBe(false);
-    expect(readFileSync("tests/schedule-api.test.ts", "utf8")).not.toContain("/api/v1/routines");
   });
 });

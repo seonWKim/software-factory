@@ -37,7 +37,7 @@
 import { type LocalEvents, type SyncOutcome, localEvents, rangeError, readSyncStates, requestCalendarSync } from "../calendar/index.js";
 import type { Loaded } from "../load-config.js";
 import type { connectCalendar } from "../setup.js";
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
@@ -57,7 +57,7 @@ const MAX_VALUE = 4096;
 const NOT_GIVEN = "not-given";
 
 /** How the flow asks and opens the consent page for the dashboard; it never prints. */
-export interface CalendarIo {
+interface CalendarIo {
   hidden(prompt: string): Promise<string>;
   openBrowser(url: string): Promise<void>;
   /** Called before the flow writes a secret: throws to stop the write. */
@@ -69,7 +69,7 @@ export interface CalendarIo {
 }
 
 /** The connect flow as the UI composition gives it (compose.ts buildUiParts over src/setup.ts connectCalendar). */
-export interface CalendarFlow {
+interface CalendarFlow {
   /**
    * Each calendar plugin with a connect hook, in registry order, with the secret names it declares and whether this
    * build carries the default sign-in its plain connect takes (absent, as on the ConnectHook: it does).

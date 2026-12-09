@@ -1,10 +1,10 @@
-import type { WorkItemId } from "./types.js";
-import { MERGE_COMMAND } from "./local-merge.js";
-import { COMMAND_TABLE, cliUsageOf, commandLine } from "./command-table.js";
-import { VERDICT_USAGE, parseVerdict } from "./verdict.js";
+import type { WorkItemId } from "../shared/types.js";
+import { MERGE_COMMAND } from "../shared/local-commands.js";
+import { COMMAND_TABLE, cliUsageOf, commandLine } from "../shared/command-table.js";
+import { VERDICT_USAGE, parseVerdict } from "../shared/verdict.js";
 import { isProposalId } from "./interpret.js";
 import { parseQuickAdd, parseQuickEdit } from "./quick-add.js"; import { projectSlug } from "./projects.js";
-import type { TaskEdit, TaskFields } from "./tasks.js";
+import type { TaskEdit, TaskFields } from "../shared/stores/tasks.js";
 import { CREATE_HELP, LOCAL_ID } from "./task-build.js";
 import { type ScheduleWords, parseScheduleWords } from "./schedule-draft.js";
 import { CLI_TOP_WORDS, CONFIRM_WORD, HELP_WORD } from "./local-cli-identity.js";
@@ -41,15 +41,13 @@ export type CliAction =
   | { action: "confirm_held"; held: string }
   | { action: "schedule"; command: ScheduleWords };
 
-/** The command a held write's `confirm <id>` stores in the command inbox: args `held`, the held write's ID. */
-export const HELD_CONFIRM_COMMAND = "held_write_confirm";
 /** A held write's ID as the store writes it (`hw_` and 32 hex characters). */
-export const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
+const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
 
-/** This module's commands, from the command table (src/core/command-table.ts). */
+/** This module's commands, from the command table (src/shared/command-table.ts). */
 const LOCAL_COMMANDS = COMMAND_TABLE.filter((c) => (CLI_TOP_WORDS as readonly string[]).includes(c.name.split(" ")[0]!));
 
-export function cliUsage(): string {
+function cliUsage(): string {
   return ["usage: npm run factory -- <command>", ...LOCAL_COMMANDS.map((c) => `  ${cliUsageOf(c)}`)].join("\n");
 }
 

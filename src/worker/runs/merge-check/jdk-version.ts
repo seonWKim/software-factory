@@ -12,11 +12,11 @@ import type { RunCall } from "../../run-kind.js";
 import type { Worker } from "../../runner.js";
 
 type SandboxHandle = NonNullable<RunCall["handle"]>;
-/** core/policy.ts CHECKS_ENV, spelled out so this component adds no import from a legacy folder. */
+/** shared/policy.ts CHECKS_ENV, spelled out so this component adds no import from a legacy folder. */
 const CHECKS_ENV = "checks_env";
 
 /** Where the project's JDK major came from: `.java-version` or a build file's path, such as `backend/build.gradle.kts`. */
-export interface JdkWant {
+interface JdkWant {
   major: string;
   from: string;
 }

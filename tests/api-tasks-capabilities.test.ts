@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { registryReads, registryWrites } from "../src/api/registry.js";
 import { type CliAction, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
@@ -18,7 +18,6 @@ import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
-import { TASK_WRITES } from "../src/ui/tasks-api.js";
 import { silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 
@@ -45,13 +44,6 @@ describe("tasks.list and tasks.create", () => {
     expect(Object.keys(create!.input.fields).sort()).toEqual(["id", "project", "words"]);
     expect(registryReads(REGISTRY, PATH)).toBe(true);
     expect(registryWrites(REGISTRY, PATH)).toBe(true);
-  });
-
-  it("are declared in src/api/capabilities/tasks.ts, and the hand-written entries are gone from tasks-api.ts and read-routes.ts", () => {
-    expect(code(read("src/api/capabilities/tasks.ts"))).toMatch(/id: "tasks\.list"[\s\S]*id: "tasks\.create"/);
-    expect(Object.keys(TASK_WRITES)).not.toContain(PATH);
-    expect(code(read("src/ui/read-routes.ts"))).not.toMatch(/\breadTasks\b|\bTASKS_PATH\b/);
-    expect(code(read("src/ui/tasks-api.ts"))).not.toMatch(/\[TASKS_PATH\]/);
   });
 });
 

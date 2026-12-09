@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { FactoryConfig } from "../src/core/config.js";
-import { SPLIT_APPROVED } from "../src/core/split.js";
-import type { RunOutcome, SourceRef, WorkItem } from "../src/core/types.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { SPLIT_APPROVED } from "../src/shared/split-rule.js";
+import type { RunOutcome, SourceRef, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSlackPollSource, FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
-import { newStore, w1 } from "./helpers/store.js";
+import { claimNext } from "./helpers/bus-claim.js";
+import { newStore, PROJECT_KEY, w1 } from "./helpers/store.js";
+import { runLocalCli } from "../src/core/local-cli.js";
+import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { requestTransition } from "../src/core/request-transition.js";
 
 // Goal lines of a split (design 04-split-specs, 2026-11-22): triage's optional goal_done_when, read only on a split
 // spec, is stored on the parent's split_approved detail as a JSON array in order and listed in the split comment
@@ -34,7 +38,7 @@ async function setup(cfg: Partial<FactoryConfig> = {}) {
   };
   const finishTriage = async (outcome: RunOutcome) => {
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     await store.completeRun(run!.id, run!.lease!.token, outcome);
     await controller.tickRuns();
   };
@@ -102,7 +106,7 @@ describe("goal lines of a split spec", () => {
     slack.queue.push({ kind: "item_requested", source: slackRef(1), requester, title: "Big change", body: "do it all" });
     await controller.tickIntake();
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     await store.completeRun(run!.id, run!.lease!.token, triaged(bigSpec({ goal_done_when: GOAL })));
     await controller.tickRuns();
     slack.queue.push({ kind: "spec_approved", source: slackRef(1), comment_id: "600", approver: requester });
@@ -147,7 +151,7 @@ async function goalSplit(n: number, opts: { goal?: string[] | null; phases?: num
   /** Claims the queued judge run and completes it with `outcome`, then applies it. */
   const finishJudge = async (outcome: RunOutcome) => {
     f.clock.advance(DAY); // past a retry's backoff
-    const run = await f.store.claimRun({ worker_id: w1, kinds: ["judge"], lease_ms: 60_000 });
+    const run = await claimNext(f.store, f.clock, w1, ["judge"]);
     expect(run).not.toBeNull();
     await f.store.completeRun(run!.id, run!.lease!.token, outcome);
     await f.controller.tickRuns();
@@ -362,6 +366,35 @@ describe("the judge of a goal split", () => {
     expect(g.source.comments.slice(before).some((c) => c.body.includes("/reject"))).toBe(true);
     await g.command("spec_rejected");
     expect(await g.get(g.parent)).toMatchObject({ stage: "CLOSED", close_reason: "rejected" });
+  });
+
+  it("`factory approve <id>` at a goal question reaches the goal's answer, as a comment does (the shared command table)", async () => {
+    const g = await goalSplit(326);
+    const [p1, p2] = g.phases;
+    await g.judgePhase(p1!, "sha-1", { verdict: "ask", reason: "only the owner can say" });
+    expect(await g.get(g.parent)).toMatchObject({ stage: "READY", blocked_on: "human", blocked_reason: "goal_question" });
+    // The CLI's identity `local:1`: FakeAuth resolves subject 1 to the owner, github:1.
+    const cli = { answers: { split: splitAnswers, detail: answersDetail }, store: g.store, identity: { user: "local:1" as UserId, from: "cli_user" as const }, project: async () => PROJECT_KEY, read: async () => "", newId: () => "cli-goal-1" };
+    const typed = await runLocalCli(cli, { action: "command", command: "approve", id: g.parent.id, text: "" });
+    expect(typed.code, typed.lines.join("\n")).toBe(0);
+    await g.controller.tickCommands();
+    await g.controller.tickPhases();
+    expect(await g.get(g.parent)).toMatchObject({ blocked_on: "upstream", blocked_reason: "phases_open" });
+    expect((await g.verdicts()).at(-1)!.detail).toMatchObject({ phase: 1, applied: "next" });
+    expect(await g.get(p2!)).toMatchObject({ blocked_on: "none" });
+  });
+
+  it("the dashboard's Approve at a goal question is left to the controller, which answers it as a comment", async () => {
+    const g = await goalSplit(327);
+    const [p1, p2] = g.phases;
+    await g.judgePhase(p1!, "sha-1", { verdict: "ask", reason: "only the owner can say" });
+    const { request } = await g.store.recordAppCommandRequest({ key: "app:goal-1", actor: "github:1" as UserId, command: "approve", args: { work_item_id: g.parent.id } });
+    const deps = { store: g.store, scanner: cleanScanner, allowed: async () => ({ allow: true as const }), answers: { split: splitAnswers, detail: answersDetail }, changeName: String };
+    expect(await requestTransition(deps, request, await g.get(g.parent))).toMatchObject({ outcome: "queued" });
+    await g.controller.tickCommands();
+    await g.controller.tickPhases();
+    expect(await g.get(g.parent)).toMatchObject({ blocked_on: "upstream", blocked_reason: "phases_open" });
+    expect(await g.get(p2!)).toMatchObject({ blocked_on: "none" });
   });
 
   it("ask on a phase, and next on the last recorded phase, stop the goal for the owner", async () => {

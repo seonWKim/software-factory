@@ -9,8 +9,8 @@
 // the item's non-factory thread entries (a GitHub or Slack message, already stored once) and its verdicts are the
 // owner's too. The factory's own entries have role `factory`.
 
-import { MERGE_COMMAND } from "../core/local-merge.js";
-import type { StateChange, Verdict, WorkItemId } from "../core/types.js";
+import { MERGE_COMMAND } from "../shared/local-commands.js";
+import type { StateChange, Verdict, WorkItemId } from "../shared/types.js";
 import type { FactoryStore, ItemMessage } from "../interfaces/factory-store.js";
 
 const FACTORY_MARKER = "<!-- factory:";
@@ -20,12 +20,12 @@ const OWNER_COMMANDS: readonly string[] = ["approve", "revise", "retry", "reject
 const COMMANDS_LIMIT = 200;
 
 /** The page anchor of a thread entry: `msg-<seq>`, the id the item page gives the entry. */
-export const threadAnchor = (seq: number): string => `msg-${seq}`;
+const threadAnchor = (seq: number): string => `msg-${seq}`;
 /** The page anchor of a verdict in the thread: `verdict-<id>`. */
 const verdictAnchor = (v: Verdict): string => `verdict-${v.id}`;
 
 /** One thread entry as the item API returns it. */
-export interface ThreadRow {
+interface ThreadRow {
   /** The store's thread entry's seq; 0 for a verdict, which is no thread entry (its `anchor` is its key). */
   seq: number;
   at: string;

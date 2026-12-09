@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe } from "vitest";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";
-import type { Sandbox } from "../../src/interfaces/sandbox.js";
+import type { Sandbox } from "../../src/shared/sandbox.js";
 import { FakeSandbox } from "../helpers/fakes/runner.js";
 import { git, gitTemplate } from "../helpers/git-fixture.js";
 import { type SandboxUnderTest, sandboxContract } from "./sandbox.contract.js";

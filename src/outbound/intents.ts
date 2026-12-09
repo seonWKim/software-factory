@@ -5,7 +5,7 @@
 // in the producer's bus transaction: the payload carries ids only.
 
 import { insertOrSkip, type EventBus } from "../bus/index.js";
-import type { SourceRef } from "../core/types.js";
+import type { SourceRef } from "../shared/types.js";
 import { envelope, newMessageId, type Envelope } from "../shared/envelope.js";
 import type { SqlDriver, SqlExecutor } from "../state/index.js";
 import { DELIVERY_REQUESTED } from "./topics/deliveries-requests.topic.js";
@@ -87,7 +87,7 @@ export const THREAD_INTENT = "int_";
 export const ACTION_INTENT = "act_";
 
 /** Where an intent goes: `<target type>:<target id>`; one partition, one batch order per destination. */
-export function destinationOf(target: SourceRef): string {
+function destinationOf(target: SourceRef): string {
   return `${target.type}:${target.id}`;
 }
 
