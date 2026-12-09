@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyNameCallers, MAX_NAME_CALLERS, nameCallers, PHASES_FEEDBACK_MARK, phasesFeedback } from "../src/core/name-callers.js";
+import { applyNameCallers, importsName, MAX_NAME_CALLERS, nameCallers, PHASES_FEEDBACK_MARK, phasesFeedback } from "../src/core/name-callers.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { parseTriage } from "../src/shared/outputs.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
@@ -68,7 +68,7 @@ describe("name callers", () => {
 });
 
 describe("NoOpSandbox.grepLocalFiles", { timeout: 30_000 }, () => {
-  it("finds the files whose import statements name the name, on the base branch", async () => {
+  it("finds the files that hold the name as a word, on the base branch", async () => {
     const repo = tempDir("sf-grep-");
     const g = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
     const put = (p: string, text: string) => { mkdirSync(dirname(join(repo, p)), { recursive: true }); writeFileSync(join(repo, p), text); };
@@ -87,9 +87,11 @@ describe("NoOpSandbox.grepLocalFiles", { timeout: 30_000 }, () => {
     g("commit", "--quiet", "-m", "init");
     put("src/late.ts", 'import { parse } from "./def.js";\n'); // not committed: the base branch objects only
     const sbx = new NoOpSandbox(join(repo, "wt"));
-    expect(await sbx.grepLocalFiles({ repo, ref: "main", path: "src/", name: "parse" })).toEqual(["src/one.ts", "src/three.ts", "src/two.ts"]);
+    expect(await sbx.grepLocalFiles({ repo, ref: "main", path: "src/", name: "parse" })).toEqual(["src/mention.ts", "src/ns.ts", "src/reexport.ts", "src/three.ts", "src/two.ts", "src/def.ts", "src/one.ts"].sort());
+    // The import statements of those files decide: a namespace import, a re-export and a mention do not count.
+    const texts = Object.fromEntries(["one", "two", "three", "ns", "mention", "reexport"].map((n) => [n, readFileSync(join(repo, `src/${n}.ts`), "utf8")]));
+    expect(Object.keys(texts).filter((n) => importsName(texts[n]!, "parse")).sort()).toEqual(["one", "three", "two"]);
     expect(await sbx.grepLocalFiles({ repo, ref: "main", path: "src/", name: "absent" })).toEqual([]);
     expect(await sbx.grepLocalFiles({ repo, ref: "nope", path: "src/", name: "parse" })).toBeNull();
-    await expect(sbx.grepLocalFiles({ repo, ref: "main", path: "src/", name: "a b" })).rejects.toThrow();
   });
 });

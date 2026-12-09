@@ -29,9 +29,7 @@ export interface TriageOutput {
   applied_defaults?: string[];
   allowed_paths: string[];
   /** Every file or directory the done criteria create or edit; each must be covered by `allowed_paths`. `pinned_tests`: those of them a base test file the spec quotes (design 04-triage, 2026-11-25); absent when none. */
-  files_to_change: string[]; pinned_tests?: string[];
-  /** Exported names whose signature or type the spec changes (design 04-triage, 2026-12-10); absent when it changes none. */
-  changed_names?: string[];
+  files_to_change: string[]; pinned_tests?: string[]; changed_names?: string[]; // changed_names: exported names whose signature or type the spec changes (design 04-triage, 2026-12-10)
   tier: Tier;
   tier_reason: string;
   /** Triage's estimate of the diff, before any code change (design 2026-11-01): added plus deleted lines. */
@@ -469,8 +467,7 @@ export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_
   });
   if (markup) return { ok: false, error: markup };
   if (!isStrs(allowed_paths) || allowed_paths.length === 0 || !allowed_paths.every(isSafePath)) return { ok: false, error: "allowed_paths" };
-  const pinned = v.pinned_tests ?? []; // the base tests that pin the answer (design 04-triage, 2026-11-25)
-  const changedNames = v.changed_names === undefined ? [] : v.changed_names;
+  const pinned = v.pinned_tests ?? [], changedNames = v.changed_names ?? []; // pinned: the base tests that pin the answer (design 04-triage, 2026-11-25)
   if (!isStrs(changedNames) || !changedNames.every((n) => /^[A-Za-z_$][\w$]*$/.test(n))) return { ok: false, error: "changed_names" };
   if (!isStrs(files_to_change) || !files_to_change.every(isSafePath) || !isStrs(pinned) || !pinned.every((p) => files_to_change.includes(p))) return { ok: false, error: isStrs(files_to_change) && files_to_change.every(isSafePath) ? "pinned_tests: each must be in files_to_change" : "files_to_change" };
   const ownerOnly = ownerOnlyError("allowed_paths", allowed_paths) ?? ownerOnlyError("files_to_change", files_to_change);
@@ -494,8 +491,7 @@ export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_
     value: {
       in_short, problem, done_criteria, desired_output, ...scoped, allowed_paths, files_to_change, tier, tier_reason, estimated_lines,
       estimated_files, decisions, decision_items, applied_defaults, ...(phases.value ? { phases: phases.value } : {}), ...(goal.value ? { goal_done_when: goal.value } : {}),
-      ...(checks.value ? { done_checks: checks.value } : {}), ...(pinned.length > 0 ? { pinned_tests: pinned } : {}),
-      ...(changedNames.length > 0 ? { changed_names: changedNames } : {}),
+      ...(checks.value ? { done_checks: checks.value } : {}), ...(pinned.length > 0 ? { pinned_tests: pinned } : {}), ...(changedNames.length > 0 ? { changed_names: changedNames } : {}),
     },
   };
 }

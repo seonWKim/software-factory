@@ -70,3 +70,11 @@ export function phasesFeedback(over: readonly OverCapName[], cap: number = MAX_N
     "Split the change into phases: add the new form, move the callers in a later phase, then remove the old one.",
   ].join("\n");
 }
+
+/** Whether `text` has an `import { … name … }` or `import type { … }` statement naming `name` (`a as b` names `a`); not `import * as` or a re-export. */
+export function importsName(text: string, name: string): boolean {
+  for (const m of text.matchAll(/\bimport\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'][^"']+["']/g)) {
+    for (const part of m[1]!.split(",")) if (part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!.trim() === name) return true;
+  }
+  return false;
+}

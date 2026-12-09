@@ -108,9 +108,8 @@ export interface Sandbox {
    */
   listLocalFiles?(spec: { repo: string; ref: string; path: string }): Promise<string[] | null>;
   /**
-   * The files under the folder `path` in the local branch `ref` whose import statements name `name`
-   * (`import { name }`, `import type { name }`; a namespace import or a re-export is not matched), by `git grep` over
-   * objects (no clone, no fetch); null when the branch is missing.
+   * The files under the folder `path` in the local branch `ref` that hold `name` as a whole word, by `git grep` over
+   * objects (no clone, no fetch); null when the branch is missing. The caller reads their import statements.
    */
   grepLocalFiles?(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null>;
   /**

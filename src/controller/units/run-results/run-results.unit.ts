@@ -13,7 +13,6 @@ import { conflictCounts, conflictCountsLine } from "../../../shared/resolve.js";
 import { autoApprovedFooter, closingAnswer, closingNote, droppedAnswers, droppedValues, heldNote, renderSpec } from "../../../shared/spec-comment.js";
 import { STANDING_APPROVED, ruleId, specKind, standingActor } from "../../../shared/standing-rules.js";
 import { applyCompanions } from "../../../core/companions.js";
-import { applyNameCallers, changedNamesOf, PHASES_FEEDBACK_MARK, phasesFeedback } from "../../../core/name-callers.js";
 import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint, sizeCheckpointNote, suggestedSplit } from "../../../shared/split-rule.js";
 import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
 import { failingTests, firstErrorLine, stripAnsi } from "../../../shared/output-summary.js"; import { doneChecksDetail } from "../../../shared/checks.js";
@@ -177,14 +176,14 @@ export class RunResultsUnit {
           // Migration timestamps, then path companions (design 04-triage.md): a new migration on a base branch's timestamp moves to the next free minute; companions on that answer, so one named only in
           // files_to_change is covered, and before the floor, which raises the tier or refuses a built-in rule's path.
           const companioned = applyCompanions(freeMigrationStamps(data.spec, takenStamps((await this.c.k.reader.baseFiles("src/")) ?? [])).answer, this.c.k.cfg.path_companions ?? [], floors);
-          const callers = await this.nameCallersOf(companioned.answer);
+          const callers = await this.c.k.reader.nameCallers(companioned.answer, it.spec_feedback);
           const answer = callers.answer;
           const added = [...companioned.added, ...callers.added];
           // Over the cap, once: back to triage with the count and the cap, asking for phases (design 04-triage, 2026-12-10).
-          if (callers.over.length > 0 && !it.spec_feedback?.startsWith(PHASES_FEEDBACK_MARK) && it.revision_count < this.c.k.cfg.max_loops) {
+          if (callers.phases !== null && it.revision_count < this.c.k.cfg.max_loops) {
             const n = it.revision_count + 1;
             return {
-              patch: { stage: "NEW", blocked_on: "none", blocked_reason: null, revision_count: n, spec_feedback: phasesFeedback(callers.over), token_cost: tokens },
+              patch: { stage: "NEW", blocked_on: "none", blocked_reason: null, revision_count: n, spec_feedback: callers.phases, token_cost: tokens },
               actor: SYSTEM, reason: "name_callers_over_cap", ack_run: run.id,
               enqueue: { kind: "triage", idempotency_key: `${runKey(it, "triage")}:v${n}` },
             };
@@ -466,13 +465,6 @@ export class RunResultsUnit {
   }
 
   /** A failed triage, implement, review or judge run: a retry under its limits, else a block (retry.ts). */
-  /** The importers of each name the answer changes, read from the base branch, applied to its `allowed_paths` (core/name-callers.ts). */
-  private async nameCallersOf(answer: unknown): Promise<ReturnType<typeof applyNameCallers>> {
-    const importers = new Map<string, readonly string[]>();
-    for (const name of changedNamesOf(answer)) importers.set(name, (await this.c.k.reader.baseImporters("src/", name)) ?? []);
-    return applyNameCallers(answer, importers);
-  }
-
   async retryOrBlock(it: WorkItem, run: Run, cls: FailureClass, code: string, stop?: (limit: string, detail: StateChangeDetail) => Promise<Decision>): Promise<Decision> {
     return retryOrBlock(this.c, it, run, cls, code, stop);
   }
