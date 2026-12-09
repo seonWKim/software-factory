@@ -11,7 +11,7 @@ What it does and does not do:
   filters again on its side.
 - Queues events in `chrome.storage.local` and posts them in batches to `POST /api/v1/activity/ingest` with the pairing
   token. While the factory is down it keeps up to 500 events (the oldest dropped first) and retries later, backing off.
-- Asks for the `tabs`, `storage`, `alarms` and `scripting` permissions and the `http://localhost/*` host permission.
+- Asks for the `tabs`, `tabGroups`, `storage`, `alarms` and `scripting` permissions and the `http://localhost/*` host permission.
   Every other `http` and `https` site is an optional permission: the extension has none until you press **Allow** for an
   opted-in site in the popup. It has no static content script; it runs code inside a page only on the sites you opted
   in and allowed (see Steps).
@@ -60,6 +60,16 @@ sent like the pages, to `POST /api/v1/activity/steps`.
 Remove a site from the opt-in list and it loses the content script at the next list refresh (a tab already open on it
 stops being recorded at once and loses the script when it reloads). To take back the site access itself, use the
 extension's **Site access** in `chrome://extensions`.
+
+## Agent tab group
+
+While a desktop (computer-use) run works in Chrome, the tabs it creates or focuses sit in a blue tab group titled
+**Gongbang**, so you can tell which tab the agent uses. When the run ends (done, failed or cancelled), or once its end
+time passes, the tabs are ungrouped and stay open. The extension reads `POST /api/v1/computer/agent-active` with its
+pairing token every 30 seconds (Chrome's shortest alarm); a tab event groups a tab at once. The answer holds only
+`since` and `ends_at`, no ids and no goal text, and is active only while Google Chrome is the run's front app. This
+needs the `tabGroups` permission and only the tabs of a run: tabs you open by hand outside a run are never grouped. It is
+off while the extension is not paired: nothing is read and the run works as before.
 
 ## Pause
 
