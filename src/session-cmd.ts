@@ -6,7 +6,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Loaded, SessionParts } from "./compose.js";
 import { cliUserConfig } from "./shared/cli-user-config.js";
-import { type Logger, errorText } from "./core/log.js";
+import { type Logger, errorText } from "./shared/log.js";
 import { Plugins } from "./plugin-set.js";
 import { createPlugin, selectedSources } from "./plugins.js";
 import { hostId } from "./runtime/host-id.js";

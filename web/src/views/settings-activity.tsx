@@ -17,6 +17,7 @@ import { Switch } from "../components/ui/switch.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { When, useNow } from "./common.js";
+import { RawDetails } from "./display.js";
 import { SETTINGS_INTRO, SETTINGS_ROW, SETTINGS_ROWS } from "./settings/rows.js";
 import { withNodes } from "./standing.js";
 
@@ -77,7 +78,10 @@ export function ActivitySection({ token }: { token: string }) {
     >
       <p className={SETTINGS_INTRO}>{t("settings.activityHint")}</p>
       {sources.length === 0 ? (
-        <p className="text-sm text-text-2">{withNodes("settings.activityNone", { key: <code>{"plugins.activity_source"}</code>, file: <code>{"factory.config.json"}</code> })}</p>
+        <>
+          <p className="text-sm text-text-2">{t("settings.activityNone")}</p>
+          <RawDetails>{withNodes("settings.activityNoneKey", { key: <code>{"plugins.activity_source"}</code>, file: <code>{"factory.config.json"}</code> })}</RawDetails>
+        </>
       ) : (
         <ul className={SETTINGS_ROWS}>
           {sources.map((s) => (
@@ -109,7 +113,8 @@ export function ActivitySection({ token }: { token: string }) {
           { key: "allow", term: t("settings.activityAllow"), value: allow.length > 0 ? allow.join(", ") : t("settings.activityAllowAll") },
         ]}
       />
-      <p className="mt-2 text-xs text-text-2">{withNodes("settings.activityListsHint", { skip: <code>{"activity.skip_hosts"}</code>, allow: <code>{"activity.allow_hosts"}</code> })}</p>
+      <p className="mt-2 text-xs text-text-2">{t("settings.activityListsHint")}</p>
+      <RawDetails>{withNodes("settings.activityListsKeys", { skip: <code>{"activity.skip_hosts"}</code>, allow: <code>{"activity.allow_hosts"}</code> })}</RawDetails>
       <StepsHosts token={token} />
       <RecentEvents events={recent.data?.events} error={recent.error} now={now} onRetry={() => void recent.refetch()} />
       <div className="mt-4 flex flex-wrap items-center gap-2">
