@@ -4,9 +4,8 @@
 // section reads (src/worker/runner.ts approverNotes, by this reason).
 
 import type { UnitOperations } from "../../router/unit.js";
-import type { Actor, WorkItem } from "../support.js";
+import { type Actor, type WorkItem, noteNextRunLine } from "../support.js";
 import type { Ctx } from "../context.js";
-import { noteNextRunLine } from "../../../core/local-cli-run.js";
 
 /** The state change reason of an owner's `/note`; its detail holds `comment_id` and `note`. */
 export const OWNER_NOTE = "owner_note";

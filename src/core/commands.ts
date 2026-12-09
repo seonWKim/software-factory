@@ -439,3 +439,13 @@ export function latestSpec(runs: readonly Run[]): TriageOutput | null {
   const parsed = parseTriage(run.outcome.data.spec);
   return parsed.ok ? parsed.value : null;
 }
+
+/**
+ * What a note stored now reaches (`task note` and a source comment's `/note`): a running implement or review run read
+ * its "Notes from the approver" when it started, so the sentence names it and says the note reaches the next run;
+ * null when no such run is running.
+ */
+export function noteNextRunLine(runs: readonly Pick<Run, "id" | "kind" | "status">[]): string | null {
+  const run = runs.find((r) => r.status === "running" && (r.kind === "implement" || r.kind === "review"));
+  return run ? `noted; the running ${run.kind} run (${run.id}) will not see it, it reaches the next run. To act on it now, use \`/revise <feedback>\`.` : null;
+}

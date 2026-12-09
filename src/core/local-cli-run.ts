@@ -1,7 +1,7 @@
-import type { Run, WorkItem, WorkItemId } from "./types.js";
+import type { WorkItem, WorkItemId } from "./types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "./local-merge.js";
-import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, settleHeldSkillVersion, helpReply, itemCommandState, latestSpec, overCap, overCapApproval, refusalText } from "./commands.js";
+import { CLOSED_REFUSAL, approveRefusal, noteNextRunLine, approvedRefusal, settleHeldSkillVersion, helpReply, itemCommandState, latestSpec, overCap, overCapApproval, refusalText } from "./commands.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
 import { verdictRefusal } from "./verdict.js";
@@ -73,16 +73,6 @@ export async function resolveItem(store: Pick<FactoryStore, "findWorkItemIds" | 
   const ids = /[0-9a-f]/.test(rest) ? await store.findWorkItemIds(`wi_${rest}`) : [];
   const item = ids.length === 1 ? await store.getWorkItem(ids[0]!) : null;
   return item ?? { code: 1, lines: ids.length > 1 ? [`${token} names ${ids.length} work items; give more of its ID:`, ...ids.map((id) => `  ${id}\t${shortItemId(id)}`)] : [`no work item ${token}`] };
-}
-
-/**
- * What a note stored now reaches (`task note` and a source comment's `/note`): a running implement or review run read
- * its "Notes from the approver" when it started, so the sentence names it and says the note reaches the next run;
- * null when no such run is running.
- */
-export function noteNextRunLine(runs: readonly Pick<Run, "id" | "kind" | "status">[]): string | null {
-  const run = runs.find((r) => r.status === "running" && (r.kind === "implement" || r.kind === "review"));
-  return run ? `noted; the running ${run.kind} run (${run.id}) will not see it, it reaches the next run. To act on it now, use \`/revise <feedback>\`.` : null;
 }
 
 /** The most items, and the most open tasks, `task list` reads. */ export const TASK_LIST_LIMIT = 200;
