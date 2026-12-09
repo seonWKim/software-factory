@@ -7,12 +7,12 @@ import { TimeBasedTicks } from "../shared/ticks/plugins/time-based/time-based-ti
 import type { HookDescriptor } from "../shared/hook.js";
 import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "../runtime/index.js";
 import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
-import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js";
+import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
-import { errorText, type LogFields } from "../core/log.js";
+import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js"; import { CODE_VERSION_RESTART } from "../core/policy.js";
 import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
@@ -83,9 +83,7 @@ export class Worker {
     checkWrapperSource(this.cfg, d.toolEnv, readOnlyOverlaps); // design 05-sandbox.md: fails startup on a deny_paths overlap
   }
 
-  get id(): WorkerId {
-    return this.d.id;
-  }
+  get id(): WorkerId { return this.d.id; }
 
   get host(): string {
     return this.d.host ?? this.d.id.split(":")[0]!;
@@ -805,10 +803,11 @@ export class Worker {
    * The head this run just pushed, as the item's last recorded head (design 2026-11-01), so the next poll does
    * not take the factory's own push for a person's. Written while the run still holds its lease: the controller leaves a PR's head alone while any run of its item is running.
    */
-  /** A run's push and PR (`runPushIntents`) recorded through the store; returns the intents' keys. */
+  /** A run's push and PR (`runPushIntents`) recorded through the store, then announced on the worker's bus (bus.ts); returns the intents' keys. */
   async recordPush(item: WorkItem, run: Run, p: { branch: string; sha: string }, pr: PrText | null): Promise<{ push: string; pr: string | null }> {
     const r = runPushIntents({ host: this.host, work_item_id: item.id, run_id: run.id, ...p, base_ref: this.cfg.repo.base_branch, pr });
     for (const intent of r.intents) await this.d.store.recordRunIntent(intent);
+    await this.plugins.bus?.announceIntents(this.cfg.project.key, this.d.clock.now().toISOString(), this.d.log);
     return { push: r.push, pr: r.pr };
   }
 
@@ -919,7 +918,7 @@ export interface WorkerPlugins {
   ticks?: TickSource;
   roles?: RoleCatalog;
   hooks?: readonly HookDescriptor[];
-  pack_checks?: PackChecks;
+  pack_checks?: PackChecks; /** The process's worker bus (bus.ts): a run's intents are announced on it; absent: the controller's outbox step announces them. */ bus?: WorkerBus;
   /** Refuses each imported MCP server a run is granted as `not_started` (design 11-plugin-import, owner answer 1); absent: none. */ imported_mcp_refusals?: (servers: readonly PackMcpServer[]) => Promise<readonly PackGrantRefusal[]>;
 }
 

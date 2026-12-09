@@ -19,6 +19,8 @@ import { HealthMonitor } from "../src/ui/health.js";
 import type { UiPauses } from "../src/ui/pause-api.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
+import { ensureTopicTables } from "../src/bus/index.js";
+import { roleRegistry } from "../src/runtime/roles/outbound-role.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
@@ -80,6 +82,10 @@ async function page(o: { model?: string | Error | Partial<LLMResponse> | null; a
   if (!t.ok) throw new Error(t.reason);
   const run = (await claimRequested(raw, clock, t.enqueued!, "host:1:0"))!;
   await driver.run("UPDATE worker_runs SET status = 'failed', finished_at = ?, lease_token = ? WHERE id = ?", ["2026-11-14T08:00:00.000Z", LEASE_TOKEN, run.id]);
+
+  // Every registered topic's tables, as a controller has them: the schema sent must not carry their internals.
+  const topics = (await roleRegistry([])).topics.map((t) => t.descriptor);
+  await ensureTopicTables({ dialect: driver.dialect.name, all: (q, a) => driver.all(q, a), run: (q, a) => driver.run(q, a) }, topics);
 
   const model = o.model === null ? null : new FakeModel(o.model ?? "SELECT 1 AS one");
   const log = new MemLog();
@@ -196,6 +202,9 @@ describe("POST /api/v1/data/ask: the model", () => {
     // inbound_commands' own legacy_table and legacy_seq columns stay.
     expect(content).not.toMatch(/^legacy_/m);
     expect(sent).not.toContain("legacy_runs");
+    // Bus topic cursor tables (and their lease_token) are left out; the other bus tables stay.
+    expect(content).not.toMatch(/^bus_\w+_cursors:/m);
+    expect(content).toMatch(/^bus_\w+:/m);
   });
 
   it("writes one cost record per model call, with its tokens and cost", async () => {

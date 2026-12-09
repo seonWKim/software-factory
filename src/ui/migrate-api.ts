@@ -11,7 +11,7 @@
 
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { Logger } from "../core/log.js";
+import type { Logger } from "../shared/log.js";
 import type { ProjectRef } from "../shared/project.js";
 import type { GitHubApi } from "../interfaces/github-credentials.js";
 import type { SupervisorStatus } from "../shared/updater.js";

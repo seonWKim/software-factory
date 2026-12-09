@@ -1,0 +1,44 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { Plugins, buildStatsStore, localAuth, ownerRefusal, writeRoutine } from "../src/compose.js";
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const COMPOSE = /from\s+["'][^"']*\/compose\.js["']/;
+
+describe("CLI wiring", () => {
+  it("returns the compose values", () => {
+    expect(buildCliWiring()).toEqual({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
+  });
+
+  it("command.ts imports nothing from compose, re-exports no value, and opens the store through the wiring", () => {
+    const src = read("src/cli/command.ts");
+    expect(src).not.toMatch(COMPOSE);
+    expect(src).not.toMatch(/^export \{[^}]*\b(Plugins|localAuth|ownerRefusal|writeRoutine)\b/m);
+    expect(src).toMatch(/readonly wiring: CliWiring/);
+    expect(src).toContain("call.openStore ?? call.wiring.buildStatsStore");
+  });
+
+  it("main.ts builds the wiring once and passes it to the call", () => {
+    const src = read("src/main.ts");
+    expect(src.match(/buildCliWiring\(\)/g)).toHaveLength(1);
+    expect(src).toMatch(/\bwiring,/);
+  });
+
+  it("attach, alarm, routine and local take the root values from ctx.wiring, not command.ts", () => {
+    for (const p of ["attach/attach.command.ts", "alarm/alarm.command.ts", "routine/routine.command.ts", "routine/routine.ts", "local/local.command.ts", "local/deps.ts"]) {
+      const src = read(`src/cli/handlers/${p}`);
+      const fromCommand = [...src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*["']\.\.\/\.\.\/command\.js["']/g)].map((m) => m[1]).join(",");
+      expect(fromCommand, p).not.toMatch(/\b(Plugins|localAuth|ownerRefusal|writeRoutine)\b/);
+      expect(src, p).not.toMatch(COMPOSE);
+    }
+    expect(read("src/cli/handlers/attach/attach.command.ts")).toContain("ctx.wiring.localAuth");
+    expect(read("src/cli/handlers/alarm/alarm.command.ts")).toContain("ctx.wiring.ownerRefusal");
+    expect(read("src/cli/handlers/routine/routine.command.ts")).toContain("ctx.wiring.writeRoutine");
+  });
+
+  it("command.ts imports one legacy module (the plugin registry type), so the legacy-import budget does not grow", () => {
+    const targets = [...read("src/cli/command.ts").matchAll(/from\s+"(\.\.\/[^"/]+\.js)"/g)].map((m) => m[1]);
+    expect(targets).toEqual(["../plugin-set.js"]);
+  });
+});

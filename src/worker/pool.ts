@@ -1,4 +1,4 @@
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { LiveSettings, WORKER_KINDS } from "../core/settings.js";
 import type { Timestamp, UserId, WorkerId } from "../shared/types.js";
 import { loadRunKinds, runKindProblems } from "./run-kind.js";
@@ -27,6 +27,11 @@ interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "active" | "h
   ticks?: TickSource;
   /** The enabled pack checks (design §4, issue #494), loaded and checked at startup; absent: none. Each Worker runs them in its implement runs. */
   pack_checks?: WorkerPlugins["pack_checks"];
+  /**
+   * The worker's bus (bus.ts), built by compose with outbound's announce: each Worker announces its runs' intents on
+   * it, and `run` relays it on its own ticks. Absent: nothing is announced or relayed here.
+   */
+  bus?: WorkerPlugins["bus"];
   /** Refuses each imported MCP server a run is granted (design 11-plugin-import, owner answer 1); injected from compose. */
   imported_mcp_refusals?: WorkerPlugins["imported_mcp_refusals"];
   /**
@@ -80,7 +85,7 @@ export class WorkerPool {
   private listing: Promise<void> | null = null;
 
   constructor(private readonly d: WorkerPoolDeps) {
-    const { id_prefix, index_base = 0, engines, ticks, pack_checks, imported_mcp_refusals, list_mcp_tools: _list, ...shared } = d;
+    const { id_prefix, index_base = 0, engines, ticks, pack_checks, imported_mcp_refusals, list_mcp_tools: _list, bus, ...shared } = d;
     const awake = new CountedKeepAwake(d.awake);
     this.live = d.settings ?? LiveSettings.fixed(d.config, d.models);
     const settings = this.live;
@@ -92,6 +97,7 @@ export class WorkerPool {
       const slotAwake = this.slotAwake[i]!;
       return new Worker({ ...shared, settings, id, index, awake: slotAwake, active: () => this.claims(i), hostRuns: () => this.hostRuns() }, {
         ...(engines ? { engines } : {}), ...(ticks ? { ticks } : {}), ...(pack_checks ? { pack_checks } : {}), ...(imported_mcp_refusals ? { imported_mcp_refusals } : {}),
+        ...(bus ? { bus } : {}),
       });
     });
     // id_prefix is `<host>:<pid>`.
@@ -160,6 +166,10 @@ export class WorkerPool {
     const slots = new Map<number, Slot>();
     const all = new Set<Promise<void>>();
     const started_at = this.d.clock.now().toISOString() as Timestamp;
+    // The worker bus's relay on its own ticks, stopped only after the last run ended, so its announces go out too.
+    const relayStop = new AbortController();
+    const relay = this.d.bus?.run(relayStop.signal, (schedule, err) =>
+      this.d.log.error("worker bus tick failed", { schedule, error: errorText(err) }), this.d.ticks, this.d.clock);
     let current: number | null = null;
     while (!signal.aborted) {
       await this.live.refresh();
@@ -200,6 +210,8 @@ export class WorkerPool {
       wake.abort();
     }
     await this.listing;
+    relayStop.abort();
+    await relay?.catch((err: unknown) => this.d.log.error("worker bus relay stopped", { error: errorText(err) }));
     await this.d.store.removeWorkerProcess(this.process_id).catch((err: unknown) => this.reportFailed(err));
   }
 
