@@ -25,23 +25,21 @@
 // marker of the replies in its thread. This process makes no model call and applies none of them.
 
 import { randomUUID } from "node:crypto";
-import { COMMAND_TABLE } from "../core/command-table.js";
-import {
-  COMMANDS, type CommandName, ROW_LABELS, commandPhase, commandSpec, commandsFor, itemCommandState, latestSpec, mergeQueued, mergeQueuedLabel, mergeRoute, noFilesRefusal,
-  parseCommandPaths, phaseLabel, refusalText, requestTransition,
-} from "../core/commands.js";
-import { refusalReply } from "../core/authorize.js";
+import { COMMAND_TABLE } from "../shared/command-table.js";
+import { COMMANDS, ROW_LABELS, commandSpec, mergeQueuedLabel, mergeRoute, requestTransition } from "../core/commands.js"; import { mergeQueued } from "../shared/phase.js"; import { commandPhase, commandsFor, itemCommandState, latestSpec, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText } from "../shared/commands.js";
+import { type CommandName } from "../shared/stores/command-specs.js";
+import { refusalReply } from "../shared/owner-refusal.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";
 import { CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND } from "../core/local-cli.js";
-import { MERGE_COMMAND } from "../core/local-merge.js";
-import { RESTART_COMMAND, mergedIntoBase } from "../core/restart.js";
-import { parseNeedsHuman } from "../core/outputs.js";
-import { phaseOf } from "../core/phase.js";
-import { isCovered } from "../core/policy.js";
+import { MERGE_COMMAND } from "../shared/local-commands.js";
+import { RESTART_COMMAND } from "../core/restart.js"; import { mergedIntoBase } from "../shared/restart.js";
+import { parseNeedsHuman } from "../shared/outputs.js";
+import { phaseOf } from "../shared/phase.js";
+import { isCovered } from "../shared/policy.js";
 import { type OverCapSizes, storedProjectCaps } from "../core/size-cap.js";
-import { type SplitLimits, overCap } from "../core/split.js";
-import type { Run, StateChange, UserId, WorkItem, WorkItemId } from "../core/types.js";
-import type { AuthDecision } from "../interfaces/auth-provider.js";
+import { overCap } from "../core/split.js"; import { type SplitLimits } from "../shared/split-rule.js";
+import type { Run, StateChange, UserId, WorkItem, WorkItemId } from "../shared/types.js";
+import type { AuthDecision } from "../shared/auth-provider.js";
 import type { AppCommandRequest } from "../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../shared/command-notes.js";
 import type { UiDeps } from "./deps.js";
@@ -73,11 +71,11 @@ export interface UiCommands {
 }
 
 /** The longest note a command takes. */
-export const MAX_NOTE = 2000;
+const MAX_NOTE = 2000;
 /** The replies the item API lists: the newest this many of the item's requests. */
-export const REPLIES_LIMIT = 50;
+const REPLIES_LIMIT = 50;
 /** A command the page may send: an item command, the local merge or the restart, neither of which has a comment command. */
-export type AppCommand = CommandName | typeof MERGE_COMMAND | typeof RESTART_COMMAND;
+type AppCommand = CommandName | typeof MERGE_COMMAND | typeof RESTART_COMMAND;
 const COMMENT_NAMES: readonly string[] = COMMANDS.map((c) => c.name);
 /**
  * Commands the page may send: every item command but `/help` and the account command `/link`, then the command
@@ -93,7 +91,7 @@ const NO_NOTE: readonly AppCommand[] = [MERGE_COMMAND, RESTART_COMMAND];
 /** Commands that need text: the reason or the feedback. */
 const NEEDS_TEXT: readonly AppCommand[] = ["reject", "revise"];
 
-export interface CommandsResult {
+interface CommandsResult {
   status: number;
   value: unknown;
 }
@@ -112,7 +110,7 @@ export const staleCsrf = (): CommandsResult => ({ status: 403, value: { error: "
 const PROPOSAL_REQUESTS: readonly string[] = [CONFIRM_COMMAND, CANCEL_APP_COMMAND];
 
 /** What the page may send: an item command with its note, a sentence (its words as the note), or a proposal's request. */
-export type PageRequest = { command: AppCommand; note?: string } | { command: typeof SENTENCE_APP_COMMAND; note: string } | { command: string; proposal: string };
+type PageRequest = { command: AppCommand; note?: string } | { command: typeof SENTENCE_APP_COMMAND; note: string } | { command: string; proposal: string };
 
 /** The body as a request, or why it is not one. */
 export function parseCommand(body: unknown): PageRequest | { error: string } {
@@ -240,7 +238,7 @@ export type PageAction = "approve_spec" | "approve_merge";
  * The page actor's grant of one action: allowed, or refused with the controller's reply (refusalReply). `restart`:
  * the server offers Restart app (UiCommands.restart), carried here because the item API hands itemCommands the grant.
  */
-export type ActorGrant = ({ allow: true } | { allow: false; reason: string }) & {
+type ActorGrant = ({ allow: true } | { allow: false; reason: string }) & {
   restart?: boolean;
   /** The item's state changes, for the rows' `repeated_stop` (stopCount) and an Approve's one-time cap (overCapRow); carried here for the same reason. Absent: not read. */
   changes?: (id: WorkItemId) => Promise<readonly StateChange[]>;
@@ -291,7 +289,7 @@ export interface ItemCommandRow {
 }
 
 /** The identical stops from which an item's main action is Revise or Reject (design 09-dashboard-item-commands, 2026-11-20). */
-export const REPEATED_STOP = 3;
+const REPEATED_STOP = 3;
 
 /** How many state changes set the item's current blocked_reason, the current stop included (0 when it has none). */
 export function stopCount(it: Pick<WorkItem, "blocked_reason">, changes: readonly StateChange[]): number {
@@ -468,7 +466,7 @@ export type MergeReadiness = { enabled: true; reason: null } | { enabled: false;
 export const NOT_WAITING = "not waiting for a merge";
 
 /** What mergeReadiness reads of the item's merge check (the item API's `merge_check`). */
-export interface MergeCheckState {
+interface MergeCheckState {
   state: "mergeable" | "checking" | "conflicts";
   conflicts: readonly unknown[];
 }

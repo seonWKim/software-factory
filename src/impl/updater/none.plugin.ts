@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { SUPERVISOR_STATUS_FILE } from "../../interfaces/updater.js";
+import { SUPERVISOR_STATUS_FILE } from "../../shared/updater.js";
 import { definePlugin } from "../../plugin-api.js";
 import { baseEnv } from "../process/run-process.js";
 import { NoneUpdater } from "./none.js";

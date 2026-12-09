@@ -12,7 +12,15 @@ A local-first software factory: agents take a work item from intake to a reviewe
 - **Guards:** agents never see secrets; credentialed writes go through outbound and the tool broker; every outgoing text is scanned for secrets; size, scope and protected-path gates run before a push.
 - **One owner, local first:** one person runs the factory on one machine with SQLite and no accounts; several worker processes of that owner share the SQLite file.
 
-Status: Phase 2 (the factory builds itself), with parts of Phase 3. Details: [`PLAN.md`](PLAN.md); the event-driven refactor (RFC 0015) landed on main on 2026-11-09; its progress record is kept in the RFC repo with the RFCs, outside this repository, and its open items are in [`docs/architecture-open-items.md`](docs/architecture-open-items.md).
+Status: the factory builds itself and runs in auto mode; the roadmap lives in the factory's projects and tasks. The event-driven refactor (RFC 0015) landed on main on 2026-11-09; its progress record is kept in the RFC repo with the RFCs, outside this repository, and its open items are in [`docs/architecture-open-items.md`](docs/architecture-open-items.md).
+
+## Architecture at a glance
+
+![The factory's components as blocks in 3D: inbound, controller and outbound in a row above the bus and the SQLite store, the worker pool and the sandboxed agent in front, the supervisor above](docs/architecture-3d.png)
+
+Components talk through topics on a bus kept in the factory's own SQLite file. The controller decides, workers run the agents, and outbound is the only writer to the outside world.
+
+For the interactive view, open [`docs/architecture-3d.html`](docs/architecture-3d.html) in a browser from your clone (GitHub shows its source, not the page): click a block for its internals, play a work item's path from intake to merge, or colour the scene by trust zone. It loads three.js from a CDN. The reviewed map, with every connection labelled, is [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Start
 
@@ -25,8 +33,8 @@ Status: Phase 2 (the factory builds itself), with parts of Phase 3. Details: [`P
 | File | What |
 |---|---|
 | [`SET_UP.md`](SET_UP.md) | Setup, commands, auto mode, settings, the dashboard, Slack |
-| [`PLAN.md`](PLAN.md) | Phases and what each one has delivered |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Every component and how they talk |
+| [`docs/architecture-3d.html`](docs/architecture-3d.html) | The same components as an interactive 3D scene (open it in a browser) |
 | [`docs/design.md`](docs/design.md) | Index of the living design, one topic file per decision |
 | [`docs/plugins.md`](docs/plugins.md) | Every plugin, how to enable, switch or disable it |
 | [`docs/setup.md`](docs/setup.md) | Where secrets live and how to create them |

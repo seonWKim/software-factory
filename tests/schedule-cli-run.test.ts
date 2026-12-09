@@ -1,8 +1,9 @@
 // `factory schedule pause`, `resume`, `run`, `runs` and `delete` (design 08-schedules), the owner-only writes, a stale write, and the Check a page forms.
 
 import { describe, expect, it } from "vitest";
-import { SCHEDULE_LOST, type ScheduleStore, pauseSchedule, runDueSchedules } from "../src/core/schedule.js";
-import type { UserId } from "../src/core/types.js";
+import { SCHEDULE_LOST, pauseSchedule, runDueSchedules } from "../src/core/schedule.js";
+import { type ScheduleStore } from "../src/shared/stores/schedule.js";
+import type { UserId } from "../src/shared/types.js";
 import { ADD, DAILY_PAGE, FIRST, HOUR, MERGE_PAGE, OWNER, page, setup, stored } from "./helpers/schedule-cli.js";
 describe("factory schedule pause and resume", () => {
   it("pause clears the next due time and its slots do not fire; resume sets the first slot after now", async () => {

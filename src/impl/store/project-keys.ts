@@ -7,25 +7,25 @@
 // be resolved the step stops with an error naming it and writes nothing. A key never contains '/', and an
 // `owner/name` never contains ':', so a second run finds nothing to change.
 
-import { type ProjectRef, isLegacyProject, projectLabelCursor } from "../../core/project.js";
+import { type ProjectRef, isLegacyProject, projectLabelCursor } from "../../shared/project.js";
 import type { Row, SqlExecutor } from "../../state/index.js";
 
 /** Every table with a project column. A new one must be added here (tests/project-migration.test.ts checks). */
 export const PROJECT_TABLES = ["controller_work_items", "controller_unreviewed_merges", "controller_improve_proposals"] as const;
-export type ProjectTable = (typeof PROJECT_TABLES)[number];
+type ProjectTable = (typeof PROJECT_TABLES)[number];
 
 /** A project value that is not a key: `owner/name` before this step. Keys always contain ':'. */
 const LEGACY_WHERE = "project NOT LIKE '%:%'";
 
 /** One row the step would change. */
-export interface ProjectKeyChange {
+interface ProjectKeyChange {
   table: ProjectTable;
   id: string;
   from: string;
   to: string;
 }
 
-export interface ProjectKeyPlan {
+interface ProjectKeyPlan {
   changes: ProjectKeyChange[];
   /** The resolved project of each `owner/name` found, whose label the step stores. */
   projects: ProjectRef[];

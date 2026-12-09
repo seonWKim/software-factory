@@ -3,13 +3,13 @@
 // CLI still runs; with tools offered, the pieces come from the structured reply's answer field. The final text is
 // unchanged, and without a callback the call is as before. A fake claude CLI (a shell script); no live model call.
 
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ClaudeCliLLMProvider, replySoFar, textPieces } from "../src/impl/llm/claude-cli-llm-provider.js";
-import type { LLMRequest } from "../src/interfaces/llm-provider.js";
-import type { SecretStore } from "../src/interfaces/secret-store.js";
+import type { LLMRequest } from "../src/shared/llm-provider.js";
+import type { SecretStore } from "../src/shared/secret-store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 /** One credential: the provider puts it in the CLI's environment; the fake CLI ignores it. */
 const secrets = {
@@ -30,7 +30,7 @@ const start = JSON.stringify({ type: "stream_event", event: { type: "message_sta
  * marks that it waited and prints `rest`; it keeps its argv. So a piece the callback gets before the CLI ends proves it came as it arrived.
  */
 function fakeClaude(first: string[], rest: string[]): { bin: string; dir: string; marker: string; argv: () => string[][] } {
-  const dir = mkdtempSync(join(tmpdir(), "sf-cli-stream-"));
+  const dir = tempDir("sf-cli-stream-");
   const bin = join(dir, "claude");
   const marker = join(dir, "seen");
   const echo = (lines: string[]) => lines.map((l) => `printf '%s\\n' '${l.replace(/'/g, "'\\''")}'`);

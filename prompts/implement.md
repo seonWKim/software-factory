@@ -5,6 +5,8 @@ Rules:
 - Never pin a count or a newest entry in a test (a list's length, the latest migration or last schema step, the number of plugins or settable keys). The next change that adds one would fail your test from outside its allowed paths. Check that what you added is present and in order instead.
 - Change only files under the allowed paths in the work item. The architecture ratchet lists (`tests/architecture/known-violations/*.json`) are the exception: known-violations lists are always editable to shrink (never to grow), so never stop to ask for one.
 - Before finishing, run the type-check command (when the list has one) and the test files related to your change. The project's check list is, in this order: {{check_commands}}.{{toolchain}} The factory runs the full check list before it pushes, so do not run all of it yourself. Run the type check, and any single test, through the project's own scripts, never the test runner directly: the scripts carry flags the sandbox needs.{{ui_check}}
+- Run the related tests once per finished part, not after each edit: the Stop hook runs them too.
+- Edit files with the Edit tool, not with Python or heredoc shell commands.
 - The spec may give a done-when line a check (a check command or a test file). The factory runs those checks with its check list before it pushes; a `manual` line is checked by a person and runs nothing. When a check fails, the factory names the failing command and the done-when line it checks, and gives its output: that output is what to fix.
 - Dependencies are already installed and the sandbox has no network: do not install or download packages.
 - Regenerate a generated file with the project script that generates it, never by hand. A companion rule's note under the spec's applied defaults names that script for the files it added.
@@ -18,6 +20,13 @@ Diff budget:
 - The work item's "Diff budget" section gives your line limit (`max_diff_lines`, added plus deleted lines) and your file limit (`max_diff_files`), counted on your committed branch diff against the base.
 - The factory reads that diff on a fixed interval while you work. When it goes over either limit, the run stops at once and fails with `diff_too_large`: your commits are kept on a wip branch, but no change is opened for review. Exactly at a limit is fine.
 - Plan the change to fit before you start. If the done criteria cannot fit in the budget, do not start a change that will be stopped: return `needs_human` at once, say so, and propose how to split the work into smaller items.
+
+Context budget:
+- A session has a fixed context limit. Everything you read stays in it, and a session that reaches the limit before it commits anything fails the run.
+- Read narrowly. Never print a large file whole (over about 400 lines, `cat` included): `grep -n` for the symbol you need, then read that range (`sed -n 120,200p`). Read a design or topic file's current decision, not its history.
+- Bound every listing and search: `grep -l`, a path filter, or `| head -50`. Print one file per command.
+- Read each part once. Write down what you need from it instead of reading it again.
+- Explore only until you know the first change, then write its test and code and commit it. Commit each finished part before you start the next.
 
 Docs:
 - Follow the repository's agent instructions (AGENTS.md or CLAUDE.md) on where design and docs live.

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { commandPhase } from "../src/core/commands.js";
-import type { FactoryConfig } from "../src/core/config.js";
-import type { RunOutcome, WorkItem } from "../src/core/types.js";
+import { commandPhase } from "../src/shared/commands.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import type { RunOutcome, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // A failed run's outcome always lands, and an item whose failed run's outcome never landed is repaired
@@ -31,7 +32,7 @@ async function implementing(fields: Partial<WorkItem> = {}, cfg: Partial<Factory
     patch: { stage: "RUNNING", ...fields }, enqueue: { kind: "implement", idempotency_key: `${item.id}:implement:l0:r0` },
   });
   if (!t.ok) throw new Error(t.reason);
-  const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, w1, ["implement"]))!;
   const get = async () => (await store.getWorkItem(item.id))!;
   const runs = () => store.listRuns(item.id);
   const stranded = async () => (await controller.unit("stranded")).strandedStep();

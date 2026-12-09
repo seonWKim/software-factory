@@ -1,17 +1,17 @@
 // Split specs: the approval that files one phase per sub-issue through outbound, phase holds and releases, closing a
 // finished split. Moved out of the legacy controller (RFC 0015 M5); its store I/O is still inline (unit-purity ratchet).
 
-import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../core/outputs.js";
-import { failureClass, runKey, sameStep, takenOver } from "../../../core/policy.js";
-import { specDecisionDetail } from "../../../core/standing.js";
-import { PHASE_HOLD, PHASES_OPEN, SPLIT_APPROVED, SPLIT_FILING, atSizeCheckpoint, goalLinesText, itemSizeCaps, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle, withParentDependsOn } from "../../../core/split.js";
-import { dependsOnIds, localItemOf, recordDependsOnIds } from "../../../core/task-build.js";
-import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../core/types.js";
+import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../shared/outputs.js";
+import { failureClass, runKey, sameStep, takenOver } from "../../../shared/policy.js";
+import { specDecisionDetail } from "../../../shared/standing-rules.js";
+import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { GOAL_LIMIT, GOAL_QUESTION, PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
+import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
+import { LOCAL_ID, dependsOnIds } from "../../../shared/stores/coordination.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { type Decision, DELIVERY_FAILED, type Refusal, SYSTEM, completed, splitFiling, splitOpen, footerAfter } from "../support.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { FIX_PHASE_CAP, GOAL_LIMIT, GOAL_PHASE_ADDED, GOAL_QUESTION, JUDGE_FAILED, JUDGE_QUEUED, JUDGE_SKIPPED, JUDGE_VERDICT, fixPhases, goalLines, judgeKey, judgeable, jsonStrings } from "./goal.js";
+import { FIX_PHASE_CAP, GOAL_PHASE_ADDED, JUDGE_FAILED, JUDGE_QUEUED, JUDGE_SKIPPED, JUDGE_VERDICT, fixPhases, goalLines, judgeKey, judgeable, jsonStrings } from "./goal.js";
 
 /** Held phases and open split parents looked at per intake tick (design 2026-11-01). */
 const PHASE_BATCH = 50;
@@ -249,8 +249,21 @@ export class PhasesUnit {
   /** The edges of local phase `item` to each local item a wi_ or tk_ id on its `Depends on:` lines names, by source id. */
   private async recordPhaseDependsOn(item: WorkItem, body: string): Promise<void> {
     const store = this.c.k.d.store;
-    const deps = await Promise.all(dependsOnIds(body).map((id) => localItemOf(store, id)));
-    await recordDependsOnIds(store, item, deps.flatMap((d) => (d && d.id !== item.id ? [d.source.id] : [])));
+    const found = await Promise.all(dependsOnIds(body).filter((id) => LOCAL_ID.test(id)).map(async (id) => {
+      let dep: WorkItem | null;
+      if (id.startsWith("tk_")) {
+        const wi = (await store.getTask(id))?.work_item_id ?? null;
+        dep = wi ? await store.getWorkItem(wi) : null;
+      } else {
+        dep = await store.getWorkItem(id as WorkItemId);
+        const ids = dep || !/^wi_[0-9a-f]+$/.test(id) ? [] : await store.findWorkItemIds(id);
+        if (ids.length === 1) dep = await store.getWorkItem(ids[0]!);
+      }
+      return dep?.source.type === "local" && dep.id !== item.id ? dep.source.id : null;
+    }));
+    const sourceIds = [...new Set(found.filter((x): x is string => x !== null))];
+    // Written here, not through core/task-build's recordDependsOnIds: a controller unit may not add a legacy import (ratchet).
+    if (sourceIds.length > 0) await store.replaceDependencyEdges(item.id, sourceIds.map((depends_on) => ({ depends_on, kind: "depends_on" as const })));
   }
 
   /**
@@ -553,11 +566,6 @@ export class PhasesUnit {
         `(fix phase ${filed} of this goal; the cap is ${FIX_PHASE_CAP} before the owner decides).`, "", footerAfter(it, open),
     ].join("\n"));
     return { patch: splitOpen(it) ? {} : open, actor, reason: GOAL_PHASE_ADDED, detail: { ...verdict, applied: "fix", added_phase: index, sub_issue: ref.id } };
-  }
-
-  /** Whether goal split `it` waits for the owner's answer on its goal: a goal question or the fix cap. */
-  waitsOnGoal(it: WorkItem): boolean {
-    return it.stage === "READY" && it.blocked_on === "human" && (it.blocked_reason === GOAL_QUESTION || it.blocked_reason === GOAL_LIMIT);
   }
 
   /**

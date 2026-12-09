@@ -1,5 +1,5 @@
-import { secretName, type SecretName, type SecretStore } from "../../interfaces/secret-store.js";
-import type { SourceFile } from "../../interfaces/source-adapter.js";
+import { secretName, type SecretName, type SecretStore } from "../../shared/secret-store.js";
+import type { SourceFile } from "../../shared/source-adapter.js";
 import { retryAfterResetAt } from "../../shared/retry-after.js";
 
 // The Slack Web API calls the `slack` source makes (issue #109), behind a small interface so tests use a fake.
@@ -12,7 +12,7 @@ export const SLACK_BOT_TOKEN: SecretName = secretName("SLACK_BOT_TOKEN");
 export const SLACK_APP_TOKEN: SecretName = secretName("SLACK_APP_TOKEN");
 
 /** What the factory attaches to its own messages, so it can find them again (Slack message metadata). */
-export interface SlackMetadata {
+interface SlackMetadata {
   event_type: string;
   event_payload: Record<string, string>;
 }

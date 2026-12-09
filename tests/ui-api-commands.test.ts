@@ -1,17 +1,19 @@
 // The JSON API under /api/v1: item commands on POST and GET, the In short and decisions, the merge field and the unreviewed merges.
 
 import { describe, expect, it, vi } from "vitest";
-import { commandState, commandsFor } from "../src/core/commands.js";
+import { commandState, commandsFor } from "../src/shared/commands.js";
 import { APP_COMMANDS, type PageAction } from "../src/ui/commands.js";
-import type { AuthDecision } from "../src/interfaces/auth-provider.js";
-import type { UserId, WorkItemId } from "../src/core/types.js";
+import type { AuthDecision } from "../src/shared/auth-provider.js";
+import type { UserId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
 import { type UiDeps, type UiResponse, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { silent } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, system, w1 } from "./helpers/store.js";
-import { LEASE, SECRET, ROUTES, get, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
+import { SECRET, ROUTES, get, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
 
 describe("ui api: item commands POST (issue #227)", () => {
   const HOST = "127.0.0.1:4310";
@@ -275,12 +277,9 @@ describe("ui api: the waiting spec's In short and decisions on GET /api/v1/items
   };
 
   /** An item whose triage run wrote `spec`, applied (acknowledged) with `patch`. */
-  async function triaged(store: FactoryStore, n: number, spec: object, p: Parameters<FactoryStore["transition"]>[0]["patch"]) {
+  async function triaged(store: FactoryStore, clock: FakeClock, n: number, spec: object, p: Parameters<FactoryStore["transition"]>[0]["patch"]) {
     const it = await make(store, n, `Item ${n}`);
-    await enqueue(store, it, "triage", `t:${n}`);
-    // The seeded store has other triage runs queued: claim until this item's.
-    let run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
-    while (run.work_item_id !== it.id) run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+    const run = (await claimRequested(store, clock, await enqueue(store, it, "triage", `t:${n}`), w1))!;
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec } });
     const cur = (await store.getWorkItem(it.id))!;
     const r = await store.transition({ id: it.id, expected_version: cur.version, patch: p, actor: system, reason: "triaged", ack_run: run.id });
@@ -289,8 +288,8 @@ describe("ui api: the waiting spec's In short and decisions on GET /api/v1/items
   }
 
   it("returns in_short and each decision's question, options, default, reason and owner_only, every text through the Withholder", async () => {
-    const { d, store } = await seeded();
-    const it = await triaged(store, 50, SPEC, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" });
+    const { d, store, clock } = await seeded();
+    const it = await triaged(store, clock, 50, SPEC, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" });
     const r = await get(d, `/api/v1/items/${encodeURIComponent(it.id)}`);
     expect(r.body).not.toContain(SECRET);
     expect((JSON.parse(r.body) as Detail).spec).toEqual({
@@ -303,24 +302,24 @@ describe("ui api: the waiting spec's In short and decisions on GET /api/v1/items
   });
 
   it("a layout decision carries its layout marker; the others have none", async () => {
-    const { d, store } = await seeded();
+    const { d, store, clock } = await seeded();
     const layout = { question: "Which layout?", reason: "The page shape.", options: ["[Header]\n[Cards]", "[Header]\n[List]"], default: "[Header]\n[List]", owner_only: false, layout: true };
-    const it = await triaged(store, 53, { ...SPEC, decisions: [...SPEC.decisions, layout] }, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" });
+    const it = await triaged(store, clock, 53, { ...SPEC, decisions: [...SPEC.decisions, layout] }, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" });
     const body = await json<Detail>(d, `/api/v1/items/${encodeURIComponent(it.id)}`);
     expect(body.spec!.decisions.map((x) => x.layout)).toEqual([undefined, undefined, true]);
     expect(body.spec!.decisions[2]).toMatchObject({ question: "Which layout?", options: layout.options, default: layout.default });
   });
 
   it("a stored plain-text decision from an older triage is a question with no options, default or reason", async () => {
-    const { d, store } = await seeded();
-    const it = await triaged(store, 51, { ...SPEC, decisions: ["Ship behind a flag?"] }, { stage: "READY", blocked_on: "human", blocked_reason: "max_revisions" });
+    const { d, store, clock } = await seeded();
+    const it = await triaged(store, clock, 51, { ...SPEC, decisions: ["Ship behind a flag?"] }, { stage: "READY", blocked_on: "human", blocked_reason: "max_revisions" });
     const body = await json<Detail>(d, `/api/v1/items/${encodeURIComponent(it.id)}`);
     expect(body.spec!.decisions).toEqual([{ question: "Ship behind a flag?", options: [], default: null, reason: null, owner_only: true, option_changes: [] }]);
   });
 
   it("is null for an item whose spec is not waiting for approval, or with no applied triage run", async () => {
-    const { d, store, items } = await seeded();
-    const it = await triaged(store, 52, SPEC, { stage: "RUNNING" });
+    const { d, store, items, clock } = await seeded();
+    const it = await triaged(store, clock, 52, SPEC, { stage: "RUNNING" });
     expect((await json<Detail>(d, `/api/v1/items/${encodeURIComponent(it.id)}`)).spec).toBeNull();
     expect((await json<Detail>(d, `/api/v1/items/${encodeURIComponent(items.approve.id)}`)).spec).toBeNull();
   });

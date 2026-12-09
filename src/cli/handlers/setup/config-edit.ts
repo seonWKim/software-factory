@@ -2,10 +2,10 @@
 // plugins (GitHub, Slack) are on. Pure: it reads and returns the file's text, and changes only the top-level keys
 // a choice touches, leaving every other line as it was written.
 
-import { type Json, type JsonObject as Obj, formatValue, isJsonObject as isObj, removeConfigKey, setConfigKey } from "../../../core/config-text.js";
+import { type Json, type JsonObject as Obj, formatValue, isJsonObject as isObj, removeConfigKey, setConfigKey } from "../../../shared/config-text.js";
 
 /** What setup asks for the whole team. Per-person choices (the display name) never go to the file. */
-export interface SharedChoices {
+interface SharedChoices {
   github: boolean;
   slack: boolean;
   /** Slack channel IDs (`C…`, `G…`); read only when `slack` is on. */

@@ -3,7 +3,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubError } from "../src/impl/github/github-client.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import type { PollContext } from "../src/impl/github/github-issue-source.js";
-import type { ForgeEvent } from "../src/interfaces/forge.js";
+import type { ForgeEvent } from "../src/shared/forge.js";
 import { issueRef, recordingLog } from "./helpers/fakes/config.js";
 import { RecordingGitHubClient as FakeClient, pollContext } from "./helpers/github.js";
 

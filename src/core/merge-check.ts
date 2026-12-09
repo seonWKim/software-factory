@@ -5,20 +5,20 @@
 
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore, NewMergeCheck } from "../interfaces/factory-store.js";
-import type { Sandbox } from "../interfaces/sandbox.js";
-import type { WorkItem, WorkItemId } from "./types.js";
+import type { Sandbox } from "../shared/sandbox.js";
+import type { WorkItem, WorkItemId } from "../shared/types.js";
 
 /** Ready-to-merge items one merge check step looks at. */
 export const MERGE_CHECK_BATCH = 50;
 
-export interface MergeCheckDeps {
+interface MergeCheckDeps {
   store: FactoryStore;
   sandbox: MergeCheckSandbox;
   clock: Clock;
 }
 
 /** Where to check: the factory repo, its base branch, the factory branch prefix, and how often to fetch. */
-export interface MergeCheckTarget {
+interface MergeCheckTarget {
   repo: string;
   base_ref: string;
   branch_prefix: string;
@@ -29,7 +29,7 @@ export interface MergeCheckTarget {
 export type OnConflict = (item: WorkItem, check: NewMergeCheck) => Promise<void>;
 
 /** A sandbox that can run the check. */
-export type MergeCheckSandbox = Sandbox & Required<Pick<Sandbox, "fetchBranch" | "mergeCheck">>;
+type MergeCheckSandbox = Sandbox & Required<Pick<Sandbox, "fetchBranch" | "mergeCheck">>;
 
 /** Whether the sandbox can run the check: it has fetchBranch and mergeCheck. */
 export function canMergeCheck(sandbox: Sandbox | undefined): sandbox is MergeCheckSandbox {

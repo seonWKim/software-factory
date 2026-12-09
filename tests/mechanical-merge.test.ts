@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type MergeIO, appendMerge, mergeAppendedConflicts } from "../src/core/mechanical.js";
+import { type MergeIO, appendMerge, mergeAppendedConflicts } from "../src/worker/mechanical.js";
 
 const lines = (...xs: string[]) => xs.map((x) => `${x}\n`).join("");
 

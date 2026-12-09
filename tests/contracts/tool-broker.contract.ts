@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../../src/interfaces/tool-broker.js";
+import { STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../../src/shared/tool-broker.js";
 
-// RFC 0023 R2: the ToolBroker contract (src/interfaces/tool-broker.ts), run over every implementation by
+// RFC 0023 R2: the ToolBroker contract (src/shared/tool-broker.ts), run over every implementation by
 // tool-broker.contract.test.ts. G2: the worker grants tools from listTools, startup checks `tool_grants` against
 // allTools, and every call is fenced on the run's lease. Tool-specific results (a store's sha, a preflight's checks)
 // are each broker's own tests; this suite holds what every broker, real or fake, shares.

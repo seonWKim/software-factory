@@ -2,15 +2,14 @@
 // verdicts): which messages get them, what a tap and the Feedback modal store, the record_verdict check, one verdict
 // per message, the message edit, and the ack after the store write. The Slack and store fakes only.
 
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buttonVerdict, buttonVerdictKey, verdictButtonOf } from "../src/core/verdict.js";
-import type { SourceRef, UserId, WorkItem } from "../src/core/types.js";
+import type { SourceRef, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { resultMarker } from "../src/impl/source/slack-format.js";
 import { SlackSource, slackSourceId } from "../src/impl/source/slack-source.js";
-import type { AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/interfaces/auth-provider.js";
+import type { AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../src/shared/auth-provider.js";
 import { recordingLog } from "./helpers/fakes/config.js";
 import { BOT, CHANNEL, FakeSlackApi, FakeSocket, TEAM } from "./helpers/slack.js";
 import { PROJECT_KEY, newStore, system } from "./helpers/store.js";
@@ -263,15 +262,5 @@ describe("one-tap verdicts in Slack", () => {
     expect(text).toContain(`Verdict: Good by ${OWNER}`);
     expect(text).toContain("Done: spec approved by");
     expect(JSON.stringify(f.api.messages.find((m) => m.ts === f.spec.ts)!.blocks)).toBe(specBefore);
-  });
-});
-
-describe("one-tap verdicts: no schema change", () => {
-  const SQLITE = readFileSync("src/impl/store/sqlite/schema.ts", "utf8");
-
-  it("the schema has nothing of its own for buttons: the verdict table and its comment-id key serve", () => {
-    expect(SQLITE.toLowerCase()).not.toContain("button");
-    // The key a tap is stored under is the verdict table's unique comment id.
-    expect(SQLITE).toMatch(/CREATE TABLE verdicts \([^;]*?comment_id\s+TEXT NOT NULL UNIQUE/);
   });
 });

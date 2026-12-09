@@ -1,25 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { commandPhase, refusalText } from "../src/core/commands.js";
+import { commandPhase, refusalText } from "../src/shared/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { itemCommands } from "../src/ui/commands.js";
-import type { UserId, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { githubCommand } from "../src/core/command-inbox.js";
-import type { AuthProvider } from "../src/interfaces/auth-provider.js";
+import type { AuthProvider } from "../src/shared/auth-provider.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
-import { overCapNoteRequired, sizeCaps } from "../src/core/size-cap.js";
-import { sizeDetail } from "../src/core/diff-gate.js";
-import { runKey } from "../src/core/policy.js";
+import { overCapNoteRequired } from "../src/core/size-cap.js"; import { sizeCaps } from "../src/shared/size-caps.js";
+import { sizeDetail } from "../src/shared/diff-gate.js";
+import { runKey } from "../src/shared/policy.js";
 import { retry } from "../src/controller/units/support.js";
 import { runKindLabel } from "../src/controller/units/run-results/run-kind-label.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
-import { ROUTINE_CAP, addRoutine, carrierSource, holdSource, queueRoutineRun } from "../src/core/check-page.js";
+import { addRoutine, holdSource, queueRoutineRun } from "../src/core/check-page.js"; import { ROUTINE_CAP, carrierSource } from "../src/shared/check-page.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { newStore, PROJECT_KEY, system, w1 } from "./helpers/store.js";
 
 // An over-cap /approve at too_large (design 04-split-specs, 2026-11-24): the too_large comment names it; with no note one
@@ -37,7 +38,7 @@ describe("/approve over the cap at too_large", () => {
     const { item } = await store.createWorkItem({ source: issueRef(n), requester_id: ME, project: PROJECT_KEY, problem: "p", resources: [] }, system);
     const t = await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "setup", patch: { stage: "RUNNING", tier: 2, allowed_paths: ["src/a/", "src/b/"] }, enqueue: { kind: "implement", idempotency_key: runKey(item, "implement") } });
     if (!t.ok) throw new Error("setup");
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimRequested(store, clock, t.enqueued!, w1))!;
     await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "diff_too_large", detail: sizeDetail({ lines: 5000, files: 60 }, CAPS), infra: false });
     await controller.tickRuns();
     let comments = 0;
@@ -138,7 +139,7 @@ describe("/approve and /reject at a routine's daily cap", () => {
     };
     const queued = async () => (await runs()).filter((r) => r.status === "queued").map((r) => r.idempotency_key);
     const finish = async () => {
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["routine"], lease_ms: 60_000 }))!;
+      const run = (await claimNext(store, clock, w1, ["routine"]))!;
       const usage = { input_tokens: 10, output_tokens: 5, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: 0.6, model: null };
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { routine: { verdict: "pass", findings: [], summary: "s" }, usage } });
       await controller.tickRuns();

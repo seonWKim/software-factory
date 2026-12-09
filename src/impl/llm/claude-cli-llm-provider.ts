@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool, LLMToolCall } from "../../interfaces/llm-provider.js";
-import type { SecretStore } from "../../interfaces/secret-store.js";
+import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool, LLMToolCall } from "../../shared/llm-provider.js";
+import type { SecretStore } from "../../shared/secret-store.js";
 import { runProcess } from "../process/run-process.js";
 import { buildAgentEnv, harnessCredential, parseJsonResult } from "../runner/claude-code-runner.js";
 
@@ -205,7 +205,7 @@ function readString(json: string, start: number): { text: string; end: number } 
  * The messages as one stream-json user message: the prompt text of each message, joined as the plain prompt joins
  * them, and right after a message's text its images, in order, each a base64 image block.
  */
-export function imageInput(messages: readonly LLMMessage[]): string {
+function imageInput(messages: readonly LLMMessage[]): string {
   const content: Record<string, unknown>[] = [];
   let text = "";
   for (const m of messages) {
@@ -238,7 +238,7 @@ const parsedOr = (text: string): unknown => {
 };
 
 /** The system prompt's part that names the tools and how to ask for them in the reply's shape. */
-export function toolsSection(tools: readonly LLMTool[]): string {
+function toolsSection(tools: readonly LLMTool[]): string {
   return [
     "## Tools",
     "The caller runs these tools for you. They are not in your own tool list: calling one by name fails with \"No such tool available\", so never do that.",
@@ -249,7 +249,7 @@ export function toolsSection(tools: readonly LLMTool[]): string {
 }
 
 /** The reply's shape when tools are offered: an answer, or tool calls naming only offered tools. */
-export function toolReplySchema(tools: readonly LLMTool[]): Record<string, unknown> {
+function toolReplySchema(tools: readonly LLMTool[]): Record<string, unknown> {
   return {
     type: "object",
     properties: {

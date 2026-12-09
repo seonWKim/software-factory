@@ -1,16 +1,15 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { SkillEvalRunFn as RunFn } from "../src/cli/command.js";
 import { compareSkillEvalRuns, skillEvalGrid } from "../src/core/skill-eval-compare.js";
 import { runStats } from "../src/core/skill-eval-stats.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Loaded } from "../src/load-config.js";
 import { skillEvalAuthoring } from "../src/skill-evals.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `factory eval run <skill>` and `factory eval results <skill> --json` over a test store. The run function is the
 // command call's (main.ts passes src/skill-evals.ts skillEvalRun); here it is a fake that stores a run as the wiring
@@ -26,7 +25,7 @@ afterEach(() => vi.restoreAllMocks());
 
 /** Runs the real `eval` command over `store` (kept open after it), with `runSkillEval` (and the grid and compare) on the call. */
 async function evalCommand(store: FactoryStore, args: string[], runSkillEval?: RunFn, reads: typeof READS | null = READS) {
-  const dir = mkdtempSync(join(tmpdir(), "sf-eval-"));
+  const dir = tempDir("sf-eval-");
   const loaded = { root: dir, stateDir: dir, file: {}, config: {} } as unknown as Loaded;
   const kept = new Proxy(store, { get: (t, k) => (k === "close" ? async () => {} : Reflect.get(t, k, t)) });
   const out: string[] = [], err: string[] = [];

@@ -7,11 +7,10 @@
 // false for rubric and pairwise). The engine (engine.ts) runs the checks and applies caseVerdict; authoring refuses a
 // case parseCaseChecks refuses. Pure: no I/O, no clock.
 
-export const DETERMINISTIC_KINDS = ["contains", "does-not-contain", "regex", "max length", "valid JSON", "JSON schema subset"] as const;
-export type DeterministicKind = (typeof DETERMINISTIC_KINDS)[number];
+const DETERMINISTIC_KINDS = ["contains", "does-not-contain", "regex", "max length", "valid JSON", "JSON schema subset"] as const;
 /** A rubric's levels: one anchor sentence each. */
-export const RUBRIC_LEVELS = ["1", "2", "3", "4", "5"] as const;
-export type RubricLevel = (typeof RUBRIC_LEVELS)[number];
+const RUBRIC_LEVELS = ["1", "2", "3", "4", "5"] as const;
+type RubricLevel = (typeof RUBRIC_LEVELS)[number];
 
 /** The pass score when a case gives no threshold and has a rubric or pairwise check (decision 1). */
 export const JUDGED_THRESHOLD = 0.8;
@@ -20,16 +19,16 @@ interface Weighted {
   weight: number;
   must: boolean;
 }
-export type YesNoCheck = Weighted & { kind: "yes/no"; check: string };
-export type DeterministicCheck = Weighted & (
+type YesNoCheck = Weighted & { kind: "yes/no"; check: string };
+type DeterministicCheck = Weighted & (
   | { kind: "contains" | "does-not-contain"; value: string }
   | { kind: "regex"; pattern: string; flags: string }
   | { kind: "max length"; max: number }
   | { kind: "valid JSON" }
   | { kind: "JSON schema subset"; schema: Record<string, unknown> }
 );
-export type RubricCheck = Weighted & { kind: "rubric"; criterion: string; anchors: Record<RubricLevel, string> };
-export type PairwiseCheck = Weighted & { kind: "pairwise"; criterion: string };
+type RubricCheck = Weighted & { kind: "rubric"; criterion: string; anchors: Record<RubricLevel, string> };
+type PairwiseCheck = Weighted & { kind: "pairwise"; criterion: string };
 export type Check = YesNoCheck | DeterministicCheck | RubricCheck | PairwiseCheck;
 
 /** A case's checks in their given order, and the score it must reach. */
@@ -39,7 +38,7 @@ export interface CaseChecks {
 }
 
 /** One rubric criterion as the judge reads it. */
-export interface RubricCriterion {
+interface RubricCriterion {
   criterion: string;
   anchors: Record<RubricLevel, string>;
 }

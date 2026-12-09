@@ -1,10 +1,10 @@
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyMigrations, discoverMigrations, dropTables, pendingMigrations, tableExists, type MigrationDb } from "../../src/state/index.js";
+import { applyMigrations, discoverMigrations, dropTables, pendingMigrations, tableExists, type Migration, type MigrationDb } from "../../src/state/index.js";
 import { LEGACY_TABLES } from "../../src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.js";
 import { issue, newStore, system } from "../helpers/store.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // RFC 0015 §12 D2: a contract migration drops `legacy_*` only when the owner runs `migrate --contract`, and only
 // CONTRACT_MIN_DAYS after the breaking migrations it follows; until then the down path (D9) stays open. Opening a
@@ -41,7 +41,7 @@ async function legacyDecision(d: MigrationDb, runId: string, workItem: string, d
 
 async function contract(d: MigrationDb, extra: { dryRun?: boolean; backupDir?: string | null } = {}) {
   const lines: string[] = [];
-  const backupDir = extra.backupDir === undefined ? mkdtempSync(join(tmpdir(), "sf-contract-")) : extra.backupDir;
+  const backupDir = extra.backupDir === undefined ? tempDir("sf-contract-") : extra.backupDir;
   const done = await applyMigrations(d, { backupDir, now: later, contract: true, print: (l) => lines.push(l), ...(extra.dryRun ? { dryRun: true } : {}) });
   return { done, lines, backupDir };
 }
@@ -94,6 +94,39 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "controller_automation_pending_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_goal_screenshots")).toBe(true);
+    expect(await tableExists(d, "controller_computer_goal_steps")).toBe(true);
+  });
+
+  it("--waive-wait runs a contract 10 days after the migrations it follows and prints each waived wait; without it the same run refuses", async () => {
+    const { d } = await fresh();
+    const tenDays = () => new Date(Date.now() + 10 * DAY).toISOString();
+    const refused: string[] = [];
+    expect(await applyMigrations(d, { backupDir: null, now: tenDays, contract: true, print: (l) => refused.push(l) })).toEqual([]);
+    expect(refused).toContainEqual(expect.stringMatching(new RegExp(`^skipping ${LEGACY_DROP}: .* was applied 10 days ago; contract waits 14`)));
+    expect((await legacyLeft(d)).length).toBeGreaterThan(0);
+
+    const lines: string[] = [];
+    const backupDir = tempDir("sf-contract-");
+    const done = await applyMigrations(d, { backupDir, now: tenDays, contract: true, waiveWait: true, print: (l) => lines.push(l) });
+    expect(done).toEqual(expect.arrayContaining([LEGACY_DROP, BASE_PUSHES_DROP]));
+    expect(lines).toContain(`waived the 14-day wait for 20261108T1300-state-prefix-tables (applied 10 days ago)`);
+    expect(lines.filter((l) => l.startsWith("skipping"))).toEqual([]);
+    expect(await legacyLeft(d)).toEqual([]);
+    expect(readdirSync(backupDir).find((f) => f.endsWith(LEGACY_DROP))).toBeDefined();
+  });
+
+  it("--waive-wait never runs a contract whose `after` migration is not applied", async () => {
+    const { d } = await fresh();
+    let ran = false;
+    const m: Migration = {
+      kind: "migration", id: "20991231T0000-state-drop-ghost", component: "state", change: "contract", tables: [],
+      after: ["20261108T1300-state-prefix-tables", "20991230T0000-state-never-applied"],
+      up: async () => { ran = true; },
+    };
+    const lines: string[] = [];
+    expect(await applyMigrations(d, { backupDir: null, now: later, contract: true, waiveWait: true, migrations: [m], print: (l) => lines.push(l) })).toEqual([]);
+    expect(lines).toEqual([`skipping ${m.id}: 20991230T0000-state-never-applied is not applied`]);
+    expect(ran).toBe(false);
   });
 
   it("copies a row that is only in legacy_claim_decisions to its current table with the same key and values, then drops the legacy table", async () => {

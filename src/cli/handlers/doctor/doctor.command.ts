@@ -1,5 +1,5 @@
 import { type Loaded, buildStatsStore } from "../../../compose.js";
-import { configFailLines } from "../../../config-keys.js";
+import { configFailLines } from "../../../shared/config-errors.js";
 import { doctor } from "../../../setup.js";
 import { defineCommand } from "../../command.js";
 

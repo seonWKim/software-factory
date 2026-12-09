@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { applyCompanions } from "../src/core/companions.js";
 import { REPO_ROOT, answer } from "./helpers/classifier.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Path companions (design 04-triage.md, issue #224): a change to one path also needs others. The controller
 // adds them to a triage answer's allowed_paths before the answer is checked.
@@ -15,7 +15,7 @@ describe("path_companions load check", () => {
   describe("at startup", () => {
     afterEach(() => vi.unstubAllEnvs());
     const root = (cfg: Record<string, unknown>): string => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-companions-"));
+      const dir = tempDir("sf-companions-");
       mkdirSync(join(dir, "prompts"));
       for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
       writeFileSync(join(dir, "factory.config.json"), JSON.stringify(cfg));
@@ -43,10 +43,10 @@ describe("path_companions load check", () => {
       return (out.answer as { allowed_paths: string[] }).allowed_paths;
     };
 
-    it("naming the store interface adds the SQL store, the SQLite schema and the contract test", async () => {
+    it("naming the store interface adds the SQL store folder (a new store file goes there), the SQLite schema and the contract test", async () => {
       const paths = await allowedFor("src/interfaces/factory-store.ts");
       expect(paths).toEqual(expect.arrayContaining([
-        "src/impl/store/sql/sql-factory-store.ts",
+        "src/impl/store/sql/",
         "src/impl/store/sqlite/schema.ts",
         "tests/store-contract.test.ts",
       ]));
@@ -95,21 +95,21 @@ describe("path_companions load check", () => {
     ];
     it("a new run kind (the RunKind union and a run folder) adds WORKER_KINDS, the worker_kinds setting, its catalog page, the catalog test and the two tests that pin the kind and role lists", async () => {
       const loaded = await loadConfig(root(SQLITE));
-      const files = ["src/core/types.ts", "src/worker/runs/judge/judge.run.ts"];
+      const files = ["src/shared/types.ts", "src/worker/runs/judge/judge.run.ts"];
       const a = applyCompanions(answer({ allowed_paths: files, files_to_change: files }), loaded.config.path_companions ?? [], []).answer as { allowed_paths: string[]; applied_defaults: string[] };
       expect(a.allowed_paths).toEqual(expect.arrayContaining(KIND_FILES));
       expect(a.applied_defaults.some((d) => d.startsWith("Added by companion rule: a new run kind"))).toBe(true);
     });
 
     it("an edit to one existing run, or to the types alone, adds none of the run-kind files (they are gate paths)", async () => {
-      for (const file of ["src/worker/runs/review/review.run.ts", "src/core/types.ts"]) {
+      for (const file of ["src/worker/runs/review/review.run.ts", "src/shared/types.ts"]) {
         const paths = await allowedFor(file);
         expect(paths.filter((p) => KIND_FILES.includes(p))).toEqual([]);
       }
     });
 
     it("naming neither adds no generated file", async () => {
-      const paths = await allowedFor("src/core/policy.ts");
+      const paths = await allowedFor("src/shared/policy.ts");
       expect(paths).not.toContain("schema/sqlite/");
       expect(paths).not.toContain("docs/settings.md");
       expect(paths.filter((p) => p.startsWith("docs/settings/"))).toEqual([]);

@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
@@ -22,6 +21,7 @@ import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { BACKENDS } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The merge queue (RFC 0015 M8), end to end over a real git repo: a change whose merged result is red never lands.
 // Two local changes each pass their own checks (a.yml alone, b.yml alone), but together they break the test command
@@ -47,7 +47,7 @@ interface Options {
 }
 
 async function factory(backend: (typeof BACKENDS)[number], o: Options = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-merge-queue-"));
+  const root = tempDir("sf-merge-queue-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   writeFileSync(join(repo, "README.md"), "hi\n");
@@ -426,6 +426,60 @@ for (const backend of BACKENDS) {
       await f.step();
       expect(await checks(f, a)).toEqual([{ branches: 1, result: "green" }, { branches: 1, result: "green" }]);
       expect(git(f.repo, "ls-tree", "-r", "--name-only", "main").split("\n")).toContain("c.yml");
+      expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
+    });
+
+    it("main moving during a check stops that check on the next step and checks the entry again on the new main, once", async () => {
+      const f = await factory(backend, { test: ["sh", "-c", "exit 0"] });
+      const a = await f.toMergePending("Add a");
+      await f.cli({ action: "command", command: "merge", id: a, text: "" });
+      await f.controller.tickCommands();
+      const queue = await f.controller.unit("merge-queue");
+      const started = git(f.repo, "rev-parse", "main");
+      const [first] = await queue.entries(a);
+      expect(first).toMatchObject({ state: "checking", base_sha: started });
+
+      // A person pushes one file to main while the check runs.
+      const wt = join(f.repo, "..", "hand");
+      git(f.repo, "worktree", "add", "--quiet", wt, "main");
+      writeFileSync(join(wt, "hand.txt"), "hand\n");
+      git(wt, "add", "-A");
+      git(wt, ...ident, "commit", "--quiet", "-m", "hand push");
+      git(f.repo, "worktree", "remove", wt);
+      const moved = git(f.repo, "rev-parse", "main");
+
+      // One controller step: the stale check's run is cancelled and a fresh check starts at the head on the new main.
+      await tickQueue(f);
+      const [again] = await queue.entries(a);
+      expect(again).toMatchObject({ entry_id: first!.entry_id, state: "checking", base_sha: moved });
+      expect(again!.run_key).not.toBe(first!.run_key);
+      expect(await checks(f, a)).toEqual([{ branches: 1, result: "cancelled" }, { branches: 1, result: "queued" }]);
+      expect((await f.store.listStateChanges(a)).filter((c) => c.reason === "merge_check_queued" && c.detail?.["restarted"] === true)).toHaveLength(1);
+
+      // A second step on the same main restarts nothing; the fresh check lands on top of the hand push.
+      await tickQueue(f);
+      expect((await queue.entries(a))[0]!.run_key).toBe(again!.run_key);
+      await f.step();
+      expect(await checks(f, a)).toEqual([{ branches: 1, result: "cancelled" }, { branches: 1, result: "green" }]);
+      const main = git(f.repo, "rev-parse", "main");
+      expect(git(f.repo, "rev-list", "--parents", "-n", "1", main).split(" ")[1]).toBe(moved);
+      expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed", merge_sha: main });
+    });
+
+    it("a check on an unchanged main runs to the end: steps while it runs restart nothing", async () => {
+      const f = await factory(backend, { test: ["sh", "-c", "exit 0"] });
+      const a = await f.toMergePending("Add a");
+      const mainBefore = git(f.repo, "rev-parse", "main");
+      await f.cli({ action: "command", command: "merge", id: a, text: "" });
+      await f.controller.tickCommands();
+      const queue = await f.controller.unit("merge-queue");
+      const [first] = await queue.entries(a);
+      await tickQueue(f);
+      await tickQueue(f);
+      expect(await queue.entries(a)).toEqual([expect.objectContaining({ state: "checking", run_key: first!.run_key, base_sha: mainBefore })]);
+      await f.step();
+      expect(await checks(f, a)).toEqual([{ branches: 1, result: "green" }]);
+      expect((await f.store.listStateChanges(a)).some((c) => c.detail?.["restarted"] === true)).toBe(false);
       expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
     });
 

@@ -1,22 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { ALERT_DEDUPE_MS, GRANT_REFUSED_PREFIX, RERAISE_WINDOW_MS, RESTART_WINDOW_MS, alarmStep, chatEvalFailedAlert, coordinatorLimitAlert, detectAlarms, uncountedCycles } from "../src/core/alarms.js";
+import { GRANT_REFUSED_PREFIX, RERAISE_WINDOW_MS, RESTART_WINDOW_MS, alarmStep, chatEvalFailedAlert, coordinatorLimitAlert, detectAlarms, uncountedCycles } from "../src/core/alarms.js"; import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { usd } from "../src/core/spend.js";
-import { ALARM_DEFAULTS, type FactoryConfig, STALL_DEFAULTS } from "../src/core/config.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js"; import { type FactoryConfig } from "../src/shared/config-types.js";
 import { type ControllerDeps } from "../src/core/controller-deps.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { enqueueImprove, manualWindow, normalizeDetail, patternKey } from "../src/core/improver.js";
-import { AGENT_STALLED, INTERACTIVE, SESSION_ABANDONED } from "../src/core/policy.js";
-import { RECURRING_FAILURE, type Run, type RunKind, type RunOutcome, type Timestamp, type UserId, type WorkerId } from "../src/core/types.js";
-import type { EgressScanner } from "../src/interfaces/egress-scanner.js";
+import { AGENT_STALLED, INTERACTIVE, SESSION_ABANDONED } from "../src/shared/policy.js";
+import { CODE_VERSION_RESTART } from "../src/core/policy.js";
+import { RECURRING_FAILURE, type Run, type RunKind, type RunOutcome, type Timestamp, type UserId, type WorkerId } from "../src/shared/types.js";
+import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { ChildRestart } from "../src/interfaces/updater.js";
+import type { ChildRestart } from "../src/shared/updater.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { alarmCommand, alarmDetail, alarmFullText, chatCheckResult, alarmText, alarmUntil, alarmsFor, openAlarms } from "../src/ui/alarms.js";
 import { UNKNOWN_FAILURE } from "../src/ui/why.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 // Design 05-alarms: a look across items on each poll; one alert per pattern per 6 hours.
@@ -27,11 +29,15 @@ const failedWith = (detail: string, usage = true): RunOutcome => ({ status: "fai
 
 let next = 1;
 /** Finishes one run of `kind` on a new item with `outcome`. */
-async function finish(store: FactoryStore, outcome: RunOutcome, kind: RunKind = "implement") {
+/** The items whose queued runs of `kinds` the run scheduler's plan lets start: the hold check (planRunRequests), not a claim. */
+const planned = async (store: FactoryStore, kinds: RunKind[] = ["implement"]) =>
+  (await store.planRunRequests({ workers: 100 })).request.filter((r) => kinds.includes(r.run.kind)).map((r) => r.run.work_item_id);
+
+async function finish(store: FactoryStore, clock: FakeClock, outcome: RunOutcome, kind: RunKind = "implement") {
   const n = next++;
   const { item } = await store.createWorkItem(issue(n), system);
-  await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `k${n}` });
-  const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: [kind], lease_ms: 60_000 }))!;
+  const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `k${n}` });
+  const run = (await claimRequested(store, clock, queued, "w"))!;
   await store.completeRun(run.id, run.lease!.token, outcome);
   return run;
 }
@@ -50,13 +56,13 @@ describe("alarms: repeated error", () => {
   it("3 matching runs on 3 items within 60 minutes store one alert; a 4th inside 6 hours stores none", async () => {
     const { store, clock } = await newStore();
     const c = controller(store, clock);
-    await finish(store, failedWith("npm test exited 1: 3 failing tests"));
+    await finish(store, clock, failedWith("npm test exited 1: 3 failing tests"));
     clock.advance(20 * MIN);
-    await finish(store, failedWith("npm test exited 2: 15 failing tests"));
+    await finish(store, clock, failedWith("npm test exited 2: 15 failing tests"));
     await c.tickAlarms();
     expect(await store.listAlerts({ limit: 10 })).toEqual([]);
     clock.advance(20 * MIN);
-    await finish(store, failedWith("npm test exited 1: 7 failing tests"));
+    await finish(store, clock, failedWith("npm test exited 1: 7 failing tests"));
     await c.tickAlarms();
     const [alert, ...rest] = await store.listAlerts({ limit: 10 });
     expect(rest).toEqual([]);
@@ -64,7 +70,7 @@ describe("alarms: repeated error", () => {
     expect(alert!.pattern_key).not.toContain("npm");
 
     clock.advance(10 * MIN);
-    await finish(store, failedWith("npm test exited 9: 1 failing tests"));
+    await finish(store, clock, failedWith("npm test exited 9: 1 failing tests"));
     await c.tickAlarms();
     expect((await store.listAlerts({ limit: 10 })).map((a) => a.id)).toEqual([alert!.id]);
   });
@@ -82,7 +88,7 @@ describe("alarms: repeated error", () => {
     const { store, clock } = await newStore();
     const c = controller(store, clock);
     const burst = async () => {
-      for (let i = 0; i < 3; i++) await finish(store, failedWith("boom"));
+      for (let i = 0; i < 3; i++) await finish(store, clock, failedWith("boom"));
       await c.tickAlarms();
     };
     // The pattern's own alerts; its re-raises (key `recurring:`) are tested below.
@@ -101,7 +107,7 @@ describe("alarms: repeated error", () => {
 
   it("two alarm steps at once on one store leave one alert row for the pattern", async () => {
     const { store, clock } = await newStore();
-    for (let i = 0; i < 3; i++) await finish(store, failedWith("boom"));
+    for (let i = 0; i < 3; i++) await finish(store, clock, failedWith("boom"));
     const deps = { store, scanner: cleanScanner, clock, log: silent, project: PROJECT_KEY };
     const settings = { ...ALARM_DEFAULTS, probe_interval_ms: STALL_DEFAULTS.probe_interval_ms };
     const [a, b] = await Promise.all([alarmStep(deps, settings), alarmStep(deps, settings)]);
@@ -114,12 +120,12 @@ describe("alarms: zero-token runs", () => {
   it("3 finished agent runs in a row with no tokens store one alert and start the model_stall pause", async () => {
     const { store, clock } = await newStore();
     const c = controller(store, clock);
-    await finish(store, { status: "succeeded", summary: "ok", data: { tokens: 0 } }, "triage");
-    await finish(store, { status: "failed", error_code: "a", detail: "one", infra: false });
+    await finish(store, clock, { status: "succeeded", summary: "ok", data: { tokens: 0 } }, "triage");
+    await finish(store, clock, { status: "failed", error_code: "a", detail: "one", infra: false });
     await c.tickAlarms();
     expect(await store.listAlerts({ limit: 10 })).toEqual([]);
     expect(await store.getClaimPause("model_stall")).toBeNull();
-    await finish(store, { status: "failed", error_code: "b", detail: "two", infra: false }, "review");
+    await finish(store, clock, { status: "failed", error_code: "b", detail: "two", infra: false }, "review");
     await c.tickAlarms();
     const alerts = await store.listAlerts({ limit: 10 });
     expect(alerts).toHaveLength(1);
@@ -136,11 +142,11 @@ describe("alarms: zero-token runs", () => {
 
   it("a run with tokens breaks the streak; runs that are not agent runs do not count", async () => {
     const { store, clock } = await newStore();
-    await finish(store, { status: "failed", error_code: "a", detail: "x", infra: false });
-    await finish(store, { status: "failed", error_code: "a", detail: "y", infra: false });
-    await finish(store, { status: "succeeded", summary: "ok", data: { tokens: 10 } });
-    await finish(store, { status: "failed", error_code: "u", detail: "z", infra: false }, "update");
-    await finish(store, { status: "failed", error_code: "a", detail: "w", infra: false });
+    await finish(store, clock, { status: "failed", error_code: "a", detail: "x", infra: false });
+    await finish(store, clock, { status: "failed", error_code: "a", detail: "y", infra: false });
+    await finish(store, clock, { status: "succeeded", summary: "ok", data: { tokens: 10 } });
+    await finish(store, clock, { status: "failed", error_code: "u", detail: "z", infra: false }, "update");
+    await finish(store, clock, { status: "failed", error_code: "a", detail: "w", infra: false });
     await controller(store, clock).tickAlarms();
     expect(await store.listAlerts({ limit: 10 })).toEqual([]);
   });
@@ -168,7 +174,7 @@ describe("alarms: child restarts", () => {
 describe("alarms: guards", () => {
   it("makes no forge, LLM or sandbox call", async () => {
     const { store, clock } = await newStore();
-    for (let i = 0; i < 3; i++) await finish(store, failedWith("boom", false));
+    for (let i = 0; i < 3; i++) await finish(store, clock, failedWith("boom", false));
     const calls: string[] = [];
     // Every method throws; `then` stays undefined so an await of the object itself never calls it.
     const throwing = <T extends object>(name: string, own: Record<string, unknown> = {}): T =>
@@ -191,7 +197,7 @@ describe("alarms: guards", () => {
 
   it("a detail the egress scanner flags is dropped; the code and count stay, and nothing is stored unscanned", async () => {
     const { store, clock } = await newStore();
-    for (let i = 0; i < 3; i++) await finish(store, failedWith("token ghp_SECRET leaked"));
+    for (let i = 0; i < 3; i++) await finish(store, clock, failedWith("token ghp_SECRET leaked"));
     const scanned: string[] = [];
     const scanner: EgressScanner = {
       async scan(channel, content) {
@@ -206,7 +212,7 @@ describe("alarms: guards", () => {
 
     const failing: EgressScanner = { scan: async () => { throw new Error("scanner down"); } };
     const other = await newStore();
-    for (let i = 0; i < 3; i++) await finish(other.store, failedWith("boom"));
+    for (let i = 0; i < 3; i++) await finish(other.store, other.clock, failedWith("boom"));
     await expect(controller(other.store, other.clock, { scanner: failing }).tickAlarms()).rejects.toThrow("scanner down");
     expect(await other.store.listAlerts({ limit: 10 })).toEqual([]);
   });
@@ -220,8 +226,8 @@ describe("alarms: settings", () => {
     const settings = new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: store, log: silent });
     const list = restarts(clock, 2);
     const c = controller(store, clock, { settings, restarts: async () => list });
-    await finish(store, failedWith("boom"));
-    await finish(store, failedWith("boom"));
+    await finish(store, clock, failedWith("boom"));
+    await finish(store, clock, failedWith("boom"));
     await c.tickAlarms();
     expect(settings.values()).toMatchObject(ALARM_DEFAULTS);
     expect(await store.listAlerts({ limit: 10 })).toEqual([]);
@@ -236,7 +242,7 @@ describe("alarms: settings", () => {
     const fresh = await newStore();
     const s2 = new LiveSettings({ config: cfg, base: baseFromConfig(cfg), source: fresh.store, log: silent });
     const c2 = controller(fresh.store, fresh.clock, { settings: s2 });
-    for (let i = 0; i < 3; i++) await finish(fresh.store, failedWith("boom"));
+    for (let i = 0; i < 3; i++) await finish(fresh.store, fresh.clock, failedWith("boom"));
     fresh.clock.advance(2 * MIN);
     await fresh.store.setSettingOverride({ key: "alarm_window_minutes", project: "", value: "1", actor: "local:test" });
     await c2.tickAlarms();
@@ -251,7 +257,7 @@ describe("alarms: recurring patterns", () => {
     const runs = [];
     for (let i = 0; i < n; i++) {
       clock.advance(MIN);
-      runs.push(await finish(store, boom()));
+      runs.push(await finish(store, clock, boom()));
     }
     return runs;
   };
@@ -352,9 +358,7 @@ describe("alarms: recurring patterns", () => {
       expect(await store.getWorkItem(r.work_item_id)).toMatchObject({ blocked_on: "human", blocked_reason: RECURRING_FAILURE });
       expect((await store.listStateChanges(r.work_item_id)).at(-1)).toMatchObject({ reason: RECURRING_FAILURE, detail: { pattern_key: key() } });
     }
-    const claimed = await store.claimRun({ worker_id: "w2" as WorkerId, kinds: ["triage", "implement"], lease_ms: 60_000 });
-    expect(claimed?.work_item_id).toBe(other.id);
-    expect(await store.claimRun({ worker_id: "w2" as WorkerId, kinds: ["triage", "implement"], lease_ms: 60_000 })).toBeNull();
+    expect(await planned(store, ["triage", "implement"])).toEqual([other.id]);
   });
 
   it("when the fix item merges, its held items return to the queue for retry", async () => {
@@ -364,13 +368,12 @@ describe("alarms: recurring patterns", () => {
     const hit = await burst(store, clock, 3);
     for (const r of hit) await store.enqueueRun({ work_item_id: r.work_item_id, kind: "implement", idempotency_key: `${r.id}:retry` });
     await c.tickAlarms();
-    const claim = () => store.claimRun({ worker_id: "w2" as WorkerId, kinds: ["implement"], lease_ms: 60_000 });
-    expect(await claim()).toBeNull();
+    expect(await planned(store)).toEqual([]);
 
     // The fix item is open: nothing is released.
     const { item: fix } = await store.createWorkItem({ ...issue(100), source: issueRef(100) }, system);
     await c.tickAlarms();
-    expect(await claim()).toBeNull();
+    expect(await planned(store)).toEqual([]);
     await store.transition({
       id: fix.id, expected_version: fix.version, actor: system, reason: "merged",
       patch: { stage: "CLOSED", close_reason: "completed", merge_sha: "abc1234" },
@@ -381,9 +384,7 @@ describe("alarms: recurring patterns", () => {
       expect(await store.getWorkItem(r.work_item_id)).toMatchObject({ blocked_on: "none", blocked_reason: null });
       expect((await store.listStateChanges(r.work_item_id)).filter((s) => s.reason === "recurring_failure_released")).toHaveLength(1);
     }
-    const retried = new Set<string>();
-    for (let r = await claim(); r; r = await claim()) retried.add(r.work_item_id);
-    expect(retried).toEqual(new Set(hit.map((r) => r.work_item_id)));
+    expect(new Set(await planned(store))).toEqual(new Set(hit.map((r) => r.work_item_id)));
   });
 
 });
@@ -397,26 +398,21 @@ describe("alarms: stall patterns", () => {
     const runs = [];
     for (let i = 0; i < n; i++) {
       clock.advance(MIN);
-      runs.push(await finish(store, stalled));
+      runs.push(await finish(store, clock, stalled));
     }
     return runs;
   };
-  /** Queues a retry of each of `runs`, then claims every implement run it can: the items whose retry was claimed. */
-  const claimAll = async (store: FactoryStore, runs: readonly Run[]) => {
+  /** Queues a retry of each of `runs`: the items whose retry the run scheduler's plan lets start (no hold on them). */
+  const retriesPlanned = async (store: FactoryStore, runs: readonly Run[]) => {
     for (const r of runs) await store.enqueueRun({ work_item_id: r.work_item_id, kind: "implement", idempotency_key: `${r.id}:a1` });
-    const claimed = new Set<string>();
-    for (let w = 2; ; w++) {
-      const r = await store.claimRun({ worker_id: `w${w}` as WorkerId, kinds: ["implement"], lease_ms: 60_000 });
-      if (!r) return claimed;
-      claimed.add(r.work_item_id);
-    }
+    return new Set(await planned(store));
   };
 
   it("one stall each on 6 items, matching one pattern, holds none of them; one alert names the pattern and the rate", async () => {
     const { store, clock } = await newStore();
     const c = controller(store, clock, { source: new FakeSource() });
     // 14 agent runs finish in the window: 8 succeed, 6 stall with one pattern.
-    for (let i = 0; i < 8; i++) await finish(store, { status: "succeeded", summary: "ok", data: { tokens: 10 } }, "review");
+    for (let i = 0; i < 8; i++) await finish(store, clock, { status: "succeeded", summary: "ok", data: { tokens: 10 } }, "review");
     const hit = await stalls(store, clock, 6);
     await c.tickAlarms();
     await c.tickAlarms();
@@ -428,8 +424,8 @@ describe("alarms: stall patterns", () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ pattern: "repeated_error", pattern_key: `repeated_error:${stallKey()}`, count: 6 });
     expect(alerts[0]!.detail).toBe("no model output for # ms; stall rate: 6 of 14 agent runs in the last 60 minutes stalled");
-    // Each stalled run's retry is claimed.
-    expect(await claimAll(store, hit)).toEqual(new Set(hit.map((r) => r.work_item_id)));
+    // No stalled run's retry is held.
+    expect(await retriesPlanned(store, hit)).toEqual(new Set(hit.map((r) => r.work_item_id)));
   });
 
   it("the re-raise and the filed-pattern hold hold no item for stall runs", async () => {
@@ -445,7 +441,7 @@ describe("alarms: stall patterns", () => {
     await c.tickAlarms();
     expect((await store.listAlerts({ limit: 50 })).map((a) => a.pattern_key)).toContain(`recurring:${stallKey()}`);
     for (const r of hit) expect(await store.getWorkItem(r.work_item_id)).toMatchObject({ blocked_on: "none" });
-    expect(await claimAll(store, hit)).toEqual(new Set(hit.map((r) => r.work_item_id)));
+    expect(await retriesPlanned(store, hit)).toEqual(new Set(hit.map((r) => r.work_item_id)));
   });
 });
 
@@ -459,7 +455,7 @@ describe("alarms: runs that are not failures a person must act on", () => {
     const runs = [];
     for (let i = 0; i < n; i++) {
       clock.advance(MIN);
-      const run = await finish(store, stalled);
+      const run = await finish(store, clock, stalled);
       if (i < slept) await store.recordHostSleep({ worker_id: "w" as WorkerId, woke_at: clock.now().toISOString() as Timestamp, gap_ms: 600_000, run_id: run.id });
       runs.push(run);
     }
@@ -511,12 +507,56 @@ describe("alarms: runs that are not failures a person must act on", () => {
     await c.tickAlarms();
     expect(await repeated(store)).toEqual([]);
     // Runs of another kind with the same code count as before; the abandoned interactive runs do not add to them.
-    for (let i = 0; i < 2; i++) await finish(store, abandon);
+    for (let i = 0; i < 2; i++) await finish(store, clock, abandon);
     await c.tickAlarms();
     expect(await repeated(store)).toEqual([]);
-    await finish(store, abandon);
+    await finish(store, clock, abandon);
     await c.tickAlarms();
     expect((await repeated(store)).map((a) => [a.error_code, a.count])).toEqual([[SESSION_ABANDONED, 3]]);
+  });
+
+  // Decision of 2026-12-05: a run the factory stopped itself on a version switch is no failure either.
+  const restarted: RunOutcome = { status: "failed", error_code: CODE_VERSION_RESTART, detail: "the run was journaled by another code_version; its retry starts over", infra: true };
+  const zeroTokenAlerts = async (store: FactoryStore) => (await store.listAlerts({ limit: 50 })).filter((a) => a.pattern === "zero_tokens");
+
+  it("runs stopped by a version switch on several items raise no repeated-error alert and hold no item", async () => {
+    const { store, clock } = await newStore();
+    const c = controller(store, clock, { source: new FakeSource() });
+    const runs = [];
+    for (let i = 0; i < 4; i++) runs.push(await finish(store, clock, restarted));
+    await c.tickAlarms();
+    clock.advance(MIN);
+    await c.tickAlarms();
+    expect(await repeated(store)).toEqual([]);
+    for (const r of runs) {
+      expect(await store.getWorkItem(r.work_item_id)).toMatchObject({ blocked_on: "none", blocked_reason: null });
+      expect((await store.listStateChanges(r.work_item_id)).map((ch) => ch.reason)).not.toContain(RECURRING_FAILURE);
+    }
+  });
+
+  it("the newest agent runs all stopped by a version switch with no tokens start no zero-token alert or pause", async () => {
+    const { store, clock } = await newStore();
+    const c = controller(store, clock);
+    for (let i = 0; i < 4; i++) await finish(store, clock, restarted);
+    await c.tickAlarms();
+    expect(await zeroTokenAlerts(store)).toEqual([]);
+    expect(await store.getClaimPause("model_stall")).toBeNull();
+  });
+
+  it("real zero-token runs still alert and pause, with runs stopped by a version switch between them", async () => {
+    const { store, clock } = await newStore();
+    const c = controller(store, clock);
+    await finish(store, clock, failedWith("one", false));
+    await finish(store, clock, restarted);
+    await finish(store, clock, failedWith("two", false));
+    await finish(store, clock, restarted);
+    await c.tickAlarms();
+    expect(await zeroTokenAlerts(store)).toEqual([]);
+    await finish(store, clock, failedWith("three", false));
+    await finish(store, clock, restarted);
+    await c.tickAlarms();
+    expect((await zeroTokenAlerts(store)).map((a) => [a.count, a.detail])).toEqual([[3, "the last failed with checks_failed"]]);
+    expect(await store.getClaimPause("model_stall")).not.toBeNull();
   });
 });
 
@@ -528,8 +568,8 @@ describe("alarms: a run refused by the pack grant check", () => {
   const own = async (store: FactoryStore) => (await store.listAlerts({ limit: 10 })).filter((a) => a.pattern_key.startsWith(GRANT_REFUSED_PREFIX));
 
   it("the stored run ends failed with pack_tool_refused and its message names each refused grant", async () => {
-    const { store } = await newStore();
-    const run = await finish(store, refused());
+    const { store, clock } = await newStore();
+    const run = await finish(store, clock, refused());
     const stored = await store.getRun(run.id);
     expect(stored?.status).toBe("failed");
     expect(stored?.outcome).toMatchObject({ status: "failed", error_code: "pack_tool_refused" });
@@ -540,7 +580,7 @@ describe("alarms: a run refused by the pack grant check", () => {
 
   it("holds its item for a person at the first refusal, with the pattern key, and stores one alert that names the refused grants", async () => {
     const { store, clock } = await newStore();
-    const run = await finish(store, refused());
+    const run = await finish(store, clock, refused());
     await controller(store, clock, { source: new FakeSource() }).tickAlarms();
     const key = patternKey({ error_code: "pack_tool_refused", detail: normalizeDetail(DETAIL) });
     expect(await store.getWorkItem(run.work_item_id)).toMatchObject({ blocked_on: "human", blocked_reason: RECURRING_FAILURE });
@@ -556,7 +596,7 @@ describe("alarms: a run refused by the pack grant check", () => {
   it("a second step writes no second hold, and with no merged fix item the release leaves the item held", async () => {
     const { store, clock } = await newStore();
     const c = controller(store, clock, { source: new FakeSource() });
-    const run = await finish(store, refused());
+    const run = await finish(store, clock, refused());
     await c.tickAlarms();
     clock.advance(MIN);
     await c.tickAlarms();
@@ -568,14 +608,14 @@ describe("alarms: a run refused by the pack grant check", () => {
 
   it("two alarm steps store one alert; the pattern alerts again only after the one-hour re-raise window", async () => {
     const { store, clock } = await newStore();
-    await finish(store, refused());
+    await finish(store, clock, refused());
     const deps = { store, scanner: cleanScanner, clock, log: silent, project: PROJECT_KEY };
     const settings = { ...ALARM_DEFAULTS, probe_interval_ms: STALL_DEFAULTS.probe_interval_ms };
     const [a, b] = await Promise.all([alarmStep(deps, settings), alarmStep(deps, settings)]);
     expect([...a, ...b].filter((x) => x.pattern_key.startsWith(GRANT_REFUSED_PREFIX))).toHaveLength(1);
     expect(await own(store)).toHaveLength(1);
     clock.advance(RERAISE_WINDOW_MS - MIN);
-    await finish(store, refused());
+    await finish(store, clock, refused());
     await alarmStep(deps, settings);
     expect(await own(store)).toHaveLength(1);
     clock.advance(MIN);
@@ -587,7 +627,7 @@ describe("alarms: a run refused by the pack grant check", () => {
 
   it("the alert detail is scanned on the ui channel first; a flagged detail is stored as NULL", async () => {
     const { store, clock } = await newStore();
-    await finish(store, refused(`pack tools refused: ${GRANT} secret_value`));
+    await finish(store, clock, refused(`pack tools refused: ${GRANT} secret_value`));
     const scanned: { channel: string; content: string }[] = [];
     const scanner: EgressScanner = {
       async scan(channel, content) {
@@ -604,7 +644,7 @@ describe("alarms: a run refused by the pack grant check", () => {
   it("a hold a person lifted is not put back by the same refused run", async () => {
     const { store, clock } = await newStore();
     const c = controller(store, clock, { source: new FakeSource() });
-    const run = await finish(store, refused());
+    const run = await finish(store, clock, refused());
     await c.tickAlarms();
     const held = (await store.getWorkItem(run.work_item_id))!;
     await store.transition({ id: held.id, expected_version: held.version, actor: system, reason: "retry_requested", patch: { blocked_on: "none", blocked_reason: null } });

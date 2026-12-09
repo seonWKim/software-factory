@@ -5,14 +5,15 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "../src/api/capabilities/settings.js";
 import { DECLARATIONS } from "../src/api/index.js";
-import { OWNER_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, parseSettable } from "../src/core/settings.js";
-import type { UserId } from "../src/core/types.js";
+import { OWNER_KEYS, SETTABLE_DEFAULTS, parseSettable } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { respond } from "../src/ui/server.js";
-import { newCsrfToken } from "../src/ui/settings-api.js";
+import { effectiveGlobal, newCsrfToken } from "../src/ui/settings-api.js";
+import { GROUP_KEYS } from "../web/src/views/settings/advanced-groups.js";
 import { silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 
@@ -36,16 +37,33 @@ async function deps(owner = true) {
 }
 
 describe("the activity.steps_hosts setting", () => {
-  it("is settable, owner-only and empty by default", () => {
-    expect(SETTABLE_KEYS).toContain(KEY);
-    expect(OWNER_KEYS).toContain(KEY);
-    expect(SETTABLE_DEFAULTS[KEY]).toEqual([]);
-  });
-
   it("parses a list of host names to lower case, and refuses a URL, a blank, a repeat or a non-list", () => {
     expect(parseSettable(KEY, [" Docs.Example.com ", "app.test"])).toEqual(["docs.example.com", "app.test"]);
     expect(parseSettable(KEY, [])).toEqual([]);
     for (const bad of [["https://a.com/x"], [""], ["a.com", "A.com"], ["a b"], "a.com", [1]]) expect(() => parseSettable(KEY, bad), JSON.stringify(bad)).toThrow(/activity\.steps_hosts/);
+  });
+});
+
+describe("the activity.steps_scope setting", () => {
+  const SCOPE = "activity.steps_scope";
+  it("is settable, owner-only, listed by default, and an unset key reads as listed", async () => {
+    expect(SETTABLE_KEYS).toContain(SCOPE);
+    expect(SETTABLE_KEYS.indexOf(SCOPE)).toBeGreaterThan(SETTABLE_KEYS.indexOf(KEY));
+    expect(OWNER_KEYS).toContain(SCOPE);
+    expect(SETTABLE_DEFAULTS[SCOPE]).toBe("listed");
+    const { store } = await deps();
+    expect((await effectiveGlobal({ store } as never, SCOPE)).value).toBe("listed");
+  });
+
+  it("takes all or listed and refuses any other value, naming the key", () => {
+    expect(parseSettable(SCOPE, "all")).toBe("all");
+    expect(parseSettable(SCOPE, "listed")).toBe("listed");
+    for (const bad of ["ALL", "", "none", null, 1, ["all"]]) expect(() => parseSettable(SCOPE, bad), JSON.stringify(bad)).toThrow(/activity\.steps_scope/);
+  });
+
+  it("is listed in the Settings group that holds activity.steps_hosts", () => {
+    const group = Object.values(GROUP_KEYS).find((keys) => keys.includes(KEY));
+    expect(group).toContain(SCOPE);
   });
 });
 

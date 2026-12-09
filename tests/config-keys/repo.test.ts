@@ -55,6 +55,23 @@ describe("config keys: unknown keys fail at load", () => {
   });
 });
 
+describe("repo.full_suite_every_merges and repo.full_suite_max_wait_minutes (design 03-risk, batched full suite)", () => {
+  const REPO = REAL.repo as Record<string, unknown>;
+
+  it("absent are 5 and 60; positive integers load; any other value fails startup naming the key", async () => {
+    const { full_suite_every_merges: _e, full_suite_max_wait_minutes: _w, ...repo } = REPO;
+    expect((await loadConfig(root({ ...REAL, repo }))).config.repo).toMatchObject({ full_suite_every_merges: 10, full_suite_max_wait_minutes: 60 });
+    expect((await loadConfig(root({ ...REAL, repo: { ...repo, full_suite_every_merges: 3, full_suite_max_wait_minutes: 15 } }))).config.repo)
+      .toMatchObject({ full_suite_every_merges: 3, full_suite_max_wait_minutes: 15 });
+    for (const key of ["full_suite_every_merges", "full_suite_max_wait_minutes"]) {
+      for (const bad of [0, -1, 1.5, "5", null]) {
+        const err = await loadError({ ...REAL, repo: { ...repo, [key]: bad } });
+        expect(err.message, `${key} ${JSON.stringify(bad)}`).toContain(`repo.${key} must be a positive integer`);
+      }
+    }
+  });
+});
+
 describe("repo.check_tz (design §4, the merge check's time zone)", () => {
   const REPO = REAL.repo as Record<string, unknown>;
   const withTz = (value: unknown) => ({ ...SQLITE, repo: { ...REPO, check_tz: value } });

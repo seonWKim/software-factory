@@ -1,6 +1,5 @@
 // Shared setup for the plugin registry tests: fixtures, the descriptor list, the expected-implementation map and helpers.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, vi } from "vitest";
@@ -16,6 +15,7 @@ import { GitHubClient } from "../../src/impl/github/github-client.js";
 import { ClaudeCliLLMProvider } from "../../src/impl/llm/claude-cli-llm-provider.js";
 import { ClaudeCodeRunner } from "../../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";
+import { PoolSandbox } from "../../src/impl/sandbox/pool-sandbox.js";
 import { EnvFileSecretStore } from "../../src/impl/secrets/env-file-secret-store.js";
 import { GitHubIssueSource } from "../../src/impl/github/github-issue-source.js";
 import { GitHubForge } from "../../src/impl/github/github-forge.js";
@@ -28,9 +28,10 @@ import { TimeBasedTicks } from "../../src/shared/ticks/plugins/time-based/time-b
 import { JournalEngines } from "../../src/worker/engine/plugins/journal/journal-engine.js";
 import { NoTacitLedger } from "../../src/impl/tacit/no-tacit-ledger.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
-import type { Secret, SecretName, SecretStore } from "../../src/interfaces/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../../src/shared/secret-store.js";
 import { type Contexts, PLUGIN_ROOT, type PluginDescriptor, findPluginFiles, type PluginKind, createPlugin } from "../../src/plugins.js";
 import { TokenCredentials } from "../../src/impl/github/token-credentials.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 export const REPO_ROOT = join(import.meta.dirname, "..", "..");
 export const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -42,7 +43,7 @@ export type Ctor = abstract new (...args: never[]) => unknown;
  */
 export const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   store: { sqlite: SqlFactoryStore },
-  sandbox: { noop: NoOpSandbox },
+  sandbox: { noop: NoOpSandbox, pool: PoolSandbox },
   runner: { "claude-code": ClaudeCodeRunner },
   llm: { "claude-cli": ClaudeCliLLMProvider },
   secrets: { "env-file": EnvFileSecretStore },
@@ -98,7 +99,7 @@ afterEach(() => {
 
 /** A PATH whose first entry holds a fake `caffeinate`, so the caffeinate plugin builds on any OS. */
 export function pathWithFakeCaffeinate(): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-bin-"));
+  const dir = tempDir("sf-bin-");
   writeFileSync(join(dir, "caffeinate"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(dir, "caffeinate"), 0o755);
   return [dir, process.env.PATH ?? ""].join(delimiter);
@@ -106,7 +107,7 @@ export function pathWithFakeCaffeinate(): string {
 
 /** A throwaway repo root with its own config, prompts, state dir and secret file. */
 export function root(config: Record<string, unknown>, secrets = "GITHUB_TOKEN=gh\n"): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-plugins-"));
+  const dir = tempDir("sf-plugins-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));

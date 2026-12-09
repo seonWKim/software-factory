@@ -3,18 +3,15 @@
 // that finished after the dismissal, and a new alert of it is stored at once. `factory alarm dismiss <id>` and POST
 // /api/v1/alarms/dismiss both pass the owner check of POST /api/v1/pauses/resume. Holds are not lifted.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
-import { ALERT_DEDUPE_MS, alarmStep, detectAlarms } from "../src/core/alarms.js";
+import { alarmStep, detectAlarms } from "../src/core/alarms.js"; import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js";
-import type { CliEnvironment } from "../src/core/local-cli.js";
+import type { CliEnvironment } from "../src/shared/cli-identity.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import { patternKey } from "../src/core/improver.js";
-import { RECURRING_FAILURE, type RunKind, type RunOutcome, type UserId, type WorkerId } from "../src/core/types.js";
+import { RECURRING_FAILURE, type RunKind, type RunOutcome, type UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { Alert, FactoryStore } from "../src/interfaces/factory-store.js";
@@ -32,7 +29,9 @@ import { systemActions } from "../src/ui/system-actions.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const MIN = 60_000;
 const OWNER = "local:me@example.com" as UserId;
@@ -56,8 +55,8 @@ async function burst(store: FactoryStore, clock: FakeClock, n: number) {
     const k = next++;
     const kind: RunKind = "implement";
     const { item } = await store.createWorkItem(issue(1000 + k), system);
-    await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `d${k}` });
-    const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: [kind], lease_ms: 60_000 }))!;
+    const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `d${k}` });
+    const run = (await claimRequested(store, clock, queued, "w"))!;
     await store.completeRun(run.id, run.lease!.token, boom());
     items.push(item.id);
   }
@@ -195,7 +194,7 @@ describe("factory alarm dismiss", () => {
   const FIXED: CliEnvironment = { gitEmail: "Me@Example.com", osUser: "os-login" };
 
   async function command(store: FactoryStore, ...args: string[]) {
-    const dir = mkdtempSync(join(tmpdir(), "sf-alarm-"));
+    const dir = tempDir("sf-alarm-");
     const loaded = {
       root: dir, stateDir: dir, file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true }, registry: REGISTRY, plugins: { clock: "system" },
     } as unknown as Loaded;

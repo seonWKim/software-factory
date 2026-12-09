@@ -42,13 +42,13 @@ import { fileURLToPath } from "node:url";
 import { RULE_VERDICTS, type RuleVerdict } from "../core/learned-rules.js";
 import type { SkillVerdict } from "../core/skill-improve.js";
 import { isHotspot } from "../core/hotspots.js";
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { type RetireRule, retireSuggestions } from "../core/rule-retirement.js";
 import { LiveSettings } from "../core/settings.js";
 import { type AgentsHomeCheck, checkAgentsHome } from "../impl/tacit/agents-home-tacit-ledger.js";
 import { LiveTacit } from "../runtime/live-tacit.js";
 import type { AskRow, ProposalRow } from "../core/owner-asks.js";
-import type { FailureGroup, ImproveReport, UserId } from "../core/types.js";
+import type { FailureGroup, ImproveReport, UserId } from "../shared/types.js";
 import {
   type TacitEntryDetail, type TacitEvidence, type TacitLedger, type TacitPendingEntry, type TacitPromotion, TacitRefusal, TacitSyncFailed,
   type TacitVerdictRecord, proposalTaskId, tacitIdKind,

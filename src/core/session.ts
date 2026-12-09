@@ -1,21 +1,22 @@
-import { refusalReply } from "./authorize.js";
-import { PrePushSelection, checkedLines, commandText, failingTestFiles, runChecks } from "./checks.js";
-import type { FactoryConfig } from "./config.js";
-import { requiredTier } from "./diff-gate.js";
+import { refusalReply } from "../shared/owner-refusal.js";
+import { PrePushSelection } from "./checks.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { checkedLines, commandText } from "../shared/checks.js";
+import type { FactoryConfig } from "../shared/config-types.js";
+import { requiredTier } from "../shared/diff-gate.js";
 import type { Logger } from "./log.js";
-import { parseTriage } from "./outputs.js";
-import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, branchFor, effectiveTier, floorTier } from "./policy.js";
-import { NumstatError, diffGates, scopeGate } from "./pre-push.js";
-import { type LearnedSettingsSource, settingValues } from "./settings.js";
-import { itemSizeCaps } from "./size-cap.js";
-import type { Run, RunId, SourceRef, SourceType, Timestamp, WorkItem, WorkItemId, WorkItemPatch } from "./types.js";
+import { parseTriage } from "../shared/outputs.js";
+import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, branchFor, effectiveTier, floorTier } from "../shared/policy.js";
+import { NumstatError, diffGates, scopeGate } from "../shared/pre-push.js";
+import { type LearnedSettingsSource, settingValues } from "../shared/settings-values.js";
+import { itemSizeCaps } from "../shared/size-caps.js";
+import type { Run, RunId, SourceRef, SourceType, WorkItem, WorkItemId, WorkItemPatch } from "../shared/types.js";
 import { type LocalRoute, TRUSTED_GIT_ENV, baseRefspec, hasTool, prTitle, routeFor, runPushIntents } from "./worker-deps.js";
-import type { AuthProvider, ExternalIdentity } from "../interfaces/auth-provider.js";
+import type { AuthProvider, ExternalIdentity } from "../shared/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult } from "../interfaces/factory-store.js";
-import type { Sandbox, SandboxHandle } from "../interfaces/sandbox.js";
-import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../interfaces/tool-broker.js";
+import type { Sandbox, SandboxHandle } from "../shared/sandbox.js";
+import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../shared/tool-broker.js";
+import type { SessionReservation } from "../shared/stores/sessions.js";
 
 // `factory session` (design §5, 2026-11-01): the owner's own LLM session on an item, as one `interactive` run. `finish`
 // runs the worker's pre-push gates and `repo.test_command`, then stores the branch through the broker and records the
@@ -37,37 +38,18 @@ export interface IssueLookup { type: SourceType; issue(number: number): Promise<
  * `toolEnv`: non-secret env for git and the test command. `owner`: the lease owner, `session:<host>:<pid>`, never a worker id.
  * `local`: the local broker and sandbox for local items, as the worker's (routeFor); absent: `broker` and `sandbox` serve every item.
  */
-export interface SessionDeps {
+interface SessionDeps {
   store: FactoryStore; sandbox: Sandbox; broker: ToolBroker; scanner: EgressScanner; auth: AuthProvider; clock: Clock; config: FactoryConfig; log: Logger;
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
 }
 
-/**
- * A waiting `session start --spec <file> --wait` on a NEW item (design 05-interactive-sessions, 2026-11-21): while it
- * holds, no claim takes the item's runs and only `owner` (the waiting session's lease owner) starts a session on it.
- */
-export interface SessionReservation { work_item_id: WorkItemId; owner: string; expires_at: Timestamp }
-export type ReserveResult =
-  | { ok: true; reservation: SessionReservation }
-  | { ok: false; reason: "not_found" | "not_new" }
-  | { ok: false; reason: "reserved"; reservation: SessionReservation };
 /** How long a reservation holds: a constant, no setting. Past it the item goes to triage as usual. */
 export const RESERVATION_MS = 2 * 60 * 60 * 1000;
-
-/** Every method one transaction under the claim lock; an expired reservation counts as none and is deleted when met. */
-export interface SessionReservationStore {
-  /** Reserves a NEW item nothing blocks for `owner`, until `ttl_ms` from now. `owner`'s own reservation is kept as it is (no renewal). */
-  reserveItem(input: { id: WorkItemId; owner: string; ttl_ms: number }): Promise<ReserveResult>;
-  /** The item's reservation in effect, or null. */
-  getReservation(id: WorkItemId): Promise<SessionReservation | null>;
-  /** Ends `owner`'s reservation of the item; false when `owner` held none in effect. */
-  releaseReservation(id: WorkItemId, owner: string): Promise<boolean>;
-}
 
 /** `ok: false`: refused, and nothing the command would write was written (a finish records its reasons only). */
 export interface SessionResult { ok: boolean; lines: string[] }
 
-export const SESSION_STARTED = "session_started";
+const SESSION_STARTED = "session_started";
 const MAX_PR_FILES = 500;
 const refused = (...lines: string[]): SessionResult => ({ ok: false, lines });
 const LOCAL_NEEDS_LOCAL_BROKER = "a local item is committed only through the local broker, and this session was given only the forge's; nothing goes to the forge for it";
@@ -332,14 +314,12 @@ export class Sessions {
     const test = commandText(cfg.repo.test_command);
     if (reasons.length > 0) return this.refuseFinish(file, reasons, [`tests: \`${test}\` not run (an earlier gate failed)`]);
     const signal = o.signal ?? new AbortController().signal;
-    // The test command on the test files the branch's diff reaches in enforce mode, whole in shadow mode (design §4,
-    // test selection); no `repo.test_selection`: the whole command. A finish counts toward the mode switch when it
-    // passes, or at once when it shows a miss; a refused finish without one is not counted, so a retry counts once.
-    const sel = await PrePushSelection.open(this.d.store, cfg.repo, item.project, (line) => this.d.log.info(line, { work_item_id: item.id, run_id: file.run_id }));
+    // The test command on the test files the branch's diff reaches, plus the always-run list (design §4, test
+    // selection); a change to a global file, or no `repo.test_selection`: the whole command.
+    const sel = new PrePushSelection(cfg.repo, (line) => this.d.log.info(line, { work_item_id: item.id, run_id: file.run_id }));
     const commands = await sel.commands([cfg.repo.test_command], git, base);
-    const checked = sel.saw(await runChecks({ sandbox: this.d.sandbox, handle, commands, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal, redact: [] }));
+    const checked = await runChecks({ sandbox: this.d.sandbox, handle, commands, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal, redact: [] });
     if (o.signal?.aborted) return this.refuseFinish(file, ["tests: stopped before they finished"]);
-    if (!checked.failed || sel.misses.length > 0) await sel.note(this.d, item.project, file.run_id);
     if (checked.failed) {
       const shown = await this.failureLines(checked.failed.tail);
       return this.refuseFinish(file, [`tests: \`${test}\` ${checked.failed.how}`], shown.before, shown.after);
@@ -522,10 +502,9 @@ export function parseTarget(s: string): { kind: "issue"; number: number } | { ki
   return /^wi_[A-Za-z0-9]+$/.test(t) ? { kind: "item", id: t as WorkItemId } : null;
 }
 
-export function isTokenCount(n: number): boolean {
+function isTokenCount(n: number): boolean {
   return Number.isSafeInteger(n) && n >= 0;
 }
-
 
 function prBody(item: WorkItem, run: Run, checked: string[]): string {
   const issue = item.source.id.split("#")[1];

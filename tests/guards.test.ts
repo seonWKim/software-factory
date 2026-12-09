@@ -6,9 +6,11 @@ import { inspect } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
-import { Edit, Glob, Grep, Read, type ToolContext, Write, guardPolicy } from "../src/core/tools/index.js";
+import { Edit, Glob, Grep, Read, Write } from "../src/worker/tools/index.js";
+import { type ToolContext } from "../src/shared/tools/types.js";
+import { guardPolicy } from "../src/shared/tools/policy.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { WorkerId } from "../src/core/types.js";
+import type { WorkerId } from "../src/shared/types.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -16,14 +18,15 @@ import { PatternEgressScanner, envExampleValueLines } from "../src/impl/egress/p
 import type { GitHubClient } from "../src/impl/github/github-client.js";
 import { buildAgentEnv, buildClaudeArgs, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { EnvFileSecretStore, parseEnvFile } from "../src/impl/secrets/env-file-secret-store.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import { secretName } from "../src/interfaces/secret-store.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import { secretName } from "../src/shared/secret-store.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, issueRef, prompts, silent, cleanScanner } from "./helpers/fakes/config.js";
-import { STORE_BRANCH } from "../src/interfaces/tool-broker.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 
 const cred = { name: "CLAUDE_CODE_OAUTH_TOKEN" as const, value: "oauth-value-123456" };
 const paths = { home: "/tmp/h", claudeConfigDir: "/tmp/c", path: "/usr/bin" };
@@ -331,7 +334,7 @@ describe("Tool broker", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["implement"]))!;
     const requests: string[] = [];
     const client = {
       request: async (method: string, path: string) => {
@@ -367,7 +370,7 @@ describe("Tool broker", () => {
     expect(await store.expireLeases(3)).toEqual([ctx.run_id]);
     expect(await broker.call(ctx, "forge.preflight", preflight)).toMatchObject({ ok: false, error_code: "lease_lost" });
 
-    const again = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const again = (await claimNext(store, clock, w1, ["implement"]))!;
     expect(again.lease!.token).toBe(ctx.lease_token + 1);
     expect(await broker.call(ctx, "forge.preflight", preflight)).toMatchObject({ ok: false, error_code: "lease_lost" });
     expect(await broker.call({ ...ctx, lease_token: again.lease!.token }, "forge.preflight", preflight)).toMatchObject({ ok: true });
@@ -410,7 +413,7 @@ describe("Tool broker store: .env.example at HEAD must hold no values", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["implement"]))!;
     const ctx = { run_id: run.id, work_item_id: item.id, lease_token: run.lease!.token };
     const broker = new GitHubToolBroker({
       client: {} as GitHubClient, store, clock, repo: { owner: "o", name: "r" }, branchPrefix: "factory/", repoPath: repo,

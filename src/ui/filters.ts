@@ -1,7 +1,7 @@
 // Filters for the status page (design §9). Pure: parses query values, applies them to ranked rows, and
 // counts what each option would show. An unknown value is an error (the server answers 400).
 
-import type { BlockedOn, RunKind, Stage, Tier } from "../core/types.js";
+import type { BlockedOn, RunKind, Stage, Tier } from "../shared/types.js";
 import { STATE_GROUPS, type StateGroup, filterShowsFinished, groupOf, inStateFilter } from "../shared/states.js";
 import { LEVELS, type Level } from "./priority.js";
 

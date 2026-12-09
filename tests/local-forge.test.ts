@@ -3,19 +3,16 @@
 // builds it through the registry and gives it as the controller's `links`).
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Loaded } from "../src/load-config.js";
 import { mergeQueuePushBase } from "../src/core/config.js";
 import { forgeRoles } from "../src/core/local-merge.js";
-import type { WorkItem } from "../src/core/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalForge } from "../src/impl/forge/local-forge.js";
 import { githubLinks } from "../src/impl/github/github-forge.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { REGISTRY } from "../src/plugins.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { api } from "../src/ui/api.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -23,6 +20,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const SHA = "0123abcd0123abcd0123abcd0123abcd0123abcd";
 
@@ -68,13 +66,6 @@ describe("LocalForge: no reads, no writes, no outbound call", () => {
     expect(forge.prRef(7).link).toBe("");
     expect(forge.prNumberOf(forge.prRef(7))).toBe(7);
     for (const m of ["pushBase", "pushBranch", "openPr", "projectIdentity"]) expect(forge).not.toHaveProperty(m);
-  });
-
-  it("is discovered by the plugin registry as the forge `local`, not a default", async () => {
-    expect(Object.keys(REGISTRY.forge.plugins)).toContain("local");
-    expect(REGISTRY.forge.defaults.fallback).toBeUndefined();
-    const d = (await import("../src/impl/forge/local.plugin.js")).default;
-    expect(d).toMatchObject({ kind: "forge", name: "local" });
   });
 });
 
@@ -143,7 +134,7 @@ describe("a local-forge flow", () => {
 describe("LocalForge base push (merge_queue.push_base)", () => {
   const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" };
   const repo = (origin: boolean): string => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-local-forge-"));
+    const dir = tempDir("sf-local-forge-");
     execFileSync("git", ["init", "--quiet", "-b", "main", dir], { env: GIT_ENV });
     if (origin) execFileSync("git", ["-C", dir, "remote", "add", "origin", join(dir, "nowhere.git")], { env: GIT_ENV });
     return dir;

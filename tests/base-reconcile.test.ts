@@ -1,14 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { type BaseSyncResult, type BaseSyncSpec, type LocalMergeResult, type LocalMergeSpec, reconcileOf, reconcileSourceId } from "../src/core/local-merge.js";
+import { reconcileOf, reconcileSourceId } from "../src/shared/sandbox.js"; import { type BaseSyncResult, type BaseSyncSpec, type LocalMergeResult, type LocalMergeSpec } from "../src/shared/local-merge-sandbox.js";
 import { runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkItem, WorkItemId, WorkerId } from "../src/core/types.js";
+import type { UserId, WorkItem, WorkItemId, WorkerId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
@@ -17,15 +16,17 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { BasePushInput, Forge } from "../src/interfaces/forge.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { BasePushInput, Forge } from "../src/shared/forge.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import type { ActionRow } from "../src/outbound/index.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The base reconcile (design 05-sources, Base reconcile): a base push that conflicts with origin files one local
 // reconcile item keyed on origin's sha. It starts at its resolve run (no triage, no spec approval), which merges
@@ -90,7 +91,7 @@ async function setup(opts: { forge?: Forge } = {}) {
   };
   /** The queued merge-check run, completed with `data`, and applied. */
   const checkResult = async (data: Record<string, unknown>) => {
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["merge-check"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["merge-check"]))!;
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data });
     await (await controller.unit("run-results")).apply((await store.listRuns(run.work_item_id)).find((r) => r.id === run.id)!);
     return run;
@@ -103,7 +104,7 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 
 /** The reconcile item's resolve run, claimed and completed with `outcome`, and applied. */
 async function resolveResult(f: Setup, id: WorkItemId, outcome: Parameters<FactoryStore["completeRun"]>[2]) {
-  const run = (await f.store.claimRun({ worker_id: w1, kinds: ["resolve"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(f.store, f.clock, w1, ["resolve"]))!;
   expect(run.work_item_id).toBe(id);
   await f.store.completeRun(run.id, run.lease!.token, outcome);
   await (await f.controller.unit("run-results")).apply((await f.store.listRuns(id)).find((r) => r.id === run.id)!);
@@ -203,7 +204,7 @@ const commitIn = (dir: string, files: Record<string, string>, msg: string) => {
 
 /** A factory repo whose local main and origin's main each changed `shared.txt` since they split. */
 function diverged() {
-  const root = mkdtempSync(join(tmpdir(), "sf-reconcile-"));
+  const root = tempDir("sf-reconcile-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   const dev = join(root, "dev");

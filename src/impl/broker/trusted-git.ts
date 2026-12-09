@@ -5,21 +5,21 @@
 
 import { lstat, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { ENV_EXAMPLE } from "../../core/tools/guard.js";
+import { ENV_EXAMPLE } from "../../shared/tools/policy.js";
 import { untrustedGitConfig } from "../../shared/git-trust.js";
 import { TRUSTED_GIT_ENV } from "../../core/worker-deps.js";
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { ExecResult } from "../../interfaces/sandbox.js";
-import type { ToolCallContext, ToolResult } from "../../interfaces/tool-broker.js";
+import type { ExecResult } from "../../shared/sandbox.js";
+import type { ToolCallContext, ToolResult } from "../../shared/tool-broker.js";
 import { envExampleValueLines } from "../egress/pattern-egress-scanner.js";
 import { baseEnv, runProcess } from "../process/run-process.js";
 
 /** A failed tool result. */
-export type ToolFailure = Extract<ToolResult, { ok: false }>;
+type ToolFailure = Extract<ToolResult, { ok: false }>;
 
 /** Git in a checked run folder: its own git folder, TRUSTED_GIT_ENV, `extra` env added (a push credential). */
-export type RunFolderGit = (args: string[], extra?: Record<string, string>) => Promise<ExecResult>;
+type RunFolderGit = (args: string[], extra?: Record<string, string>) => Promise<ExecResult>;
 
 /**
  * Lease fencing, the store's rule: status and token fence the caller, not the clock. A run whose lease ran out
@@ -41,7 +41,7 @@ export function factoryGit(repo: string, args: string[], extra: Record<string, s
 }
 
 /** The commit `ref` names in the factory repo (e.g. `origin/main`, `refs/heads/main`), or a git_failed result. */
-export async function factoryCommit(repo: string, ref: string): Promise<{ sha: string } | ToolFailure> {
+async function factoryCommit(repo: string, ref: string): Promise<{ sha: string } | ToolFailure> {
   const r = await factoryGit(repo, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`]);
   if (r.exit_code !== 0) return { ok: false, error_code: "git_failed", message: r.stderr.trim().slice(0, 500) };
   return { sha: r.stdout.trim() };
@@ -75,7 +75,7 @@ async function runFolderGitDir(workdir: string): Promise<string | null> {
  * (hooks, fsmonitor, textconv, URL rewrites, credential helpers): `untrusted_git_dir` or `untrusted_git_config`
  * otherwise.
  */
-export async function trustedRunFolder(workdir: string): Promise<{ git: RunFolderGit; gitDir: string } | ToolFailure> {
+async function trustedRunFolder(workdir: string): Promise<{ git: RunFolderGit; gitDir: string } | ToolFailure> {
   const gitDir = await runFolderGitDir(workdir);
   if (!gitDir) return { ok: false, error_code: "untrusted_git_dir", message: "the run folder's .git is not its own git folder" };
   const git: RunFolderGit = (args, extra = {}) =>
@@ -91,7 +91,7 @@ export async function trustedRunFolder(workdir: string): Promise<{ git: RunFolde
 }
 
 /** Where `storeBranch` writes a run's branch in the factory repo, and the trusted base its scan diffs from. */
-export interface StoreTarget {
+interface StoreTarget {
   readonly repo: string;
   /** The base the branch's scan starts from, as the factory repo names it (`refs/heads/main`, `origin/main`). */
   readonly base: string;
@@ -125,7 +125,7 @@ export async function storeBranch(workdir: string, to: StoreTarget, scanner: Egr
  * to HEAD (`commit` channel), then every `.env.example` in HEAD's tree. Null when all are clean; else the result
  * to return (`egress_blocked`, or `git_failed`).
  */
-export async function scanBranch(git: RunFolderGit, base: string, scanner: EgressScanner): Promise<ToolFailure | null> {
+async function scanBranch(git: RunFolderGit, base: string, scanner: EgressScanner): Promise<ToolFailure | null> {
   const range = `${base}...HEAD`;
   const [log, diff] = await Promise.all([
     git(["log", "--no-textconv", "--format=%B", range]),

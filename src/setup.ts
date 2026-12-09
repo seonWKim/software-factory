@@ -9,8 +9,8 @@ import { Plugins } from "./plugin-set.js";
 import { settingsBase } from "./core/settings-base.js";
 import { runCanary } from "./canary.js";
 import { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus } from "./core/health-check.js";
-import { type LoadedConfig, readOnlyOverlaps } from "./core/config.js";
-import { describeSettings, resolveSettings, settingsFor } from "./core/settings.js";
+import { readOnlyOverlaps } from "./core/config.js"; import { type LoadedConfig } from "./shared/config-types.js";
+import { describeSettings, resolveSettings } from "./core/settings.js"; import { settingsFor } from "./shared/settings-values.js";
 import { llmCheckFromPlugins } from "./llm-check.js";
 import { GitHubError } from "./impl/github/github-client.js";
 import { prFlagLabels, statusLabels } from "./impl/github/status-labels.js";
@@ -19,7 +19,7 @@ import { SANDBOX_LINES, type SandboxEnforcement, probeOsSandbox } from "./impl/r
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
 import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";
-import type { SecretName, SecretStore } from "./interfaces/secret-store.js";
+import type { SecretName, SecretStore } from "./shared/secret-store.js";
 import { type ConnectContext, selectedRunners } from "./plugin-api.js";
 import { REGISTRY, type SecretDeclaration, connectHooks, createPlugin, declaredSecrets, selectedSetups } from "./plugins.js";
 import type { Ask } from "./cli/handlers/setup/ask.js";
@@ -45,7 +45,7 @@ export function neededSecrets(
 
 // doctor
 
-export { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus } from "./core/health-check.js";
+export { type Check, checkStatus } from "./core/health-check.js";
 import { credentialPlain, sandboxChecks } from "./core/health-check.js";
 
 const STATUS_WORD: Record<CheckStatus, string> = { ok: "ok  ", warn: "warn", fail: "FAIL" };
@@ -208,7 +208,7 @@ export async function tokenExpiryCheck(
 }
 
 /** The one line that names the config file in use: `--config` / FACTORY_CONFIG, or the checked-in file. */
-export function configFileCheck(loaded: Pick<Loaded, "configFile" | "externalConfig">): Check {
+function configFileCheck(loaded: Pick<Loaded, "configFile" | "externalConfig">): Check {
   const external = loaded.externalConfig !== null;
   return { ok: true, msg: `config file: ${loaded.configFile} (${external ? "--config / FACTORY_CONFIG" : "checked-in"})`, plain: external ? "Config file: the one --config or FACTORY_CONFIG names" : "Config file: the repository's own" };
 }
@@ -489,7 +489,7 @@ export function keysOf(text: string): string[] {
 }
 
 /** Appends `KEY=` for each key the file lacks. Existing lines and values are untouched; nothing is printed. */
-export async function addMissingKeys(file: string, keys: readonly string[]): Promise<string[]> {
+async function addMissingKeys(file: string, keys: readonly string[]): Promise<string[]> {
   const current = await readFile(file, "utf8");
   const have = new Set(keysOf(current));
   const missing = keys.filter((k) => !have.has(k));
@@ -522,7 +522,7 @@ export { connectHooks }; export { restoreOverrides, teardownSaveDir } from "./te
 export const CONNECT_COMMANDS = connectHooks(REGISTRY).map((h) => ({ kind: h.kind, name: h.name, command: h.hook.command, configKey: REGISTRY[h.kind].configKey }));
 
 /** One connect or disconnect of calendar plugin `name`: `factory setup calendar <command>`, or the dashboard's Calendar section. */
-export interface CalendarConnectRun {
+interface CalendarConnectRun {
   loaded: Loaded;
   store: FactoryStore; // where the live `calendar` setting and the one sync write
   actor: string; // who connects, as an ID: the setting's audit row

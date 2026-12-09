@@ -3,8 +3,8 @@
 // the pack approvals are, so the legacy SqlFactoryStore does not grow.
 
 import type { ConfigFileChange, ConfigFileChangeStore, NewConfigFileChange } from "../../../core/config-writer.js";
-import { assertProjectKey } from "../../../core/project.js";
-import type { StateChangeId, Timestamp, UserId, WorkItem, WorkItemId } from "../../../core/types.js";
+import { assertProjectKey } from "../../../shared/project.js";
+import type { StateChangeId, Timestamp, UserId, WorkItem, WorkItemId } from "../../../shared/types.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { placeholders } from "./retention.js";
 import { newId, newWorkItem, rowToWorkItem, workItemInsert } from "./rows.js";

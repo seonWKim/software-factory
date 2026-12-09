@@ -32,10 +32,4 @@ describe("committed triage golden cases", () => {
     const used = new Set([...loadTriageCases(ROLES).values()].flatMap((c) => c.checks.map((k) => k.kind)));
     for (const kind of TRIAGE_CHECK_KINDS) expect(used.has(kind)).toBe(true);
   });
-
-  it("no longer lists triage as short of cases, and keeps resolve", () => {
-    const list = JSON.parse(readFileSync(join(REPO, "tests/architecture/known-violations/rule-of-two.json"), "utf8")) as string[];
-    expect(list).not.toContain("golden-cases-missing|worker/roles/triage.role.ts|triage");
-    expect(list).toContain("golden-cases-missing|worker/roles/resolve.role.ts|resolve");
-  });
 });

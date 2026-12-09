@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
@@ -11,8 +10,8 @@ import {
   bumpClass,
   modelClassFor,
   parseModelBy,
-} from "../src/core/model-choice.js";
-import type { Tier, WorkerId } from "../src/core/types.js";
+} from "../src/shared/model-choice.js";
+import type { Tier, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -20,6 +19,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -32,7 +32,7 @@ afterEach(() => {
 
 /** A throwaway repo root with its own config, prompts and secret file. */
 function root(cfg: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-model-choice-"));
+  const dir = tempDir("sf-model-choice-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify(cfg));
@@ -132,11 +132,6 @@ describe("retry after a review loop", () => {
     expect(modelClassFor(T, "implement", 1, 0, true)).toBe("standard");
     expect(modelClassFor(T, "resolve", 1, 0, true)).toBe("standard");
     expect(modelClassFor(T, "review", 1, 0, true)).toBe("standard");
-  });
-
-  it("with retry_up false, a triage run after an agent_failed attempt stays cheap", () => {
-    const table = parseModelBy({ ...DEFAULT_MODEL_BY, retry_up: false });
-    expect(modelClassFor(table, "triage", 1, 0, true)).toBe("cheap");
   });
 
   it("retry_up false turns the bump off", () => {

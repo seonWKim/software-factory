@@ -1,12 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "Software factory: My day",
+  "name": "Gongbang",
+  "short_name": "Gongbang",
   "version": "0.1.0",
-  "description": "Sends the pages you visit, and the controls you use on sites you opt in (never what you type), to your factory on localhost.",
-  "permissions": ["tabs", "storage", "alarms", "scripting"],
+  "description": "Gongbang: sends the pages you visit, and the controls you use on sites you opt in (never what you type), to your factory on localhost.",
+  "permissions": ["tabs", "storage", "alarms", "scripting", "tabGroups"],
   "host_permissions": ["http://localhost/*"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "incognito": "not_allowed",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "128": "icons/icon-128.png" },
   "background": { "service_worker": "background.js", "type": "module" },
-  "action": { "default_title": "My day", "default_popup": "popup.html" }
+  "action": {
+    "default_title": "Gongbang",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  }
 }

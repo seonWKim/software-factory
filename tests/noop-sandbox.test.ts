@@ -1,21 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { WRITE_TOOLS } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ExecResult } from "../src/interfaces/sandbox.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
 import { EMPTY_HOOKS_DIR, NoOpSandbox, type ProcessRunner } from "../src/impl/sandbox/noop-sandbox.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
 }
 
 function repoWithOrigin() {
-  const root = mkdtempSync(join(tmpdir(), "sf-sbx-"));
+  const root = tempDir("sf-sbx-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "--bare", "-b", "main", origin);

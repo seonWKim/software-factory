@@ -1,8 +1,8 @@
 // Mirrors CLI commands to their item's issue. A pure step (RFC 0015 §6.2): it loads the unmirrored commands, their
 // items and their mirror's delivery, and decides the thread entries and marks the router commits.
 
-import { LOCAL_SOURCE } from "../../../core/local-merge.js";
-import { type WorkItem, type WorkItemId } from "../../../core/types.js";
+import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
+import { type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { CliCommand } from "../../../interfaces/factory-store.js";
 import { QUOTABLE_COMMAND } from "../support.js";
 import { type ControllerReader, threadEntry } from "../kernel.js";

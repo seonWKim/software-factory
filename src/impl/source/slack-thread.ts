@@ -1,7 +1,7 @@
 // A Slack thread as a source: its source id `slack:<team>:<channel>:<thread ts>`, its link, and its SourceRef. Kept
 // apart from slack-source.ts so the modules it uses (slack-notice-replies.ts) build thread refs with no import cycle.
 
-import type { SourceRef } from "../../core/types.js";
+import type { SourceRef } from "../../shared/types.js";
 
 /** The parts of a Slack source id `slack:<team>:<channel>:<thread ts>`. */
 export interface SlackThread {

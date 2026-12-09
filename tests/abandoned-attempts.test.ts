@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { WorkerId } from "../src/core/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { AbandonedAttempt } from "../src/interfaces/factory-store.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
@@ -31,7 +31,7 @@ async function setup(max_attempts = 3) {
 describe("abandoned attempts", () => {
   it("a run whose process died gets one abandoned line with its start, last heartbeat and duration", async () => {
     const f = await setup();
-    const run = (await f.store.claimRun({ worker_id: "gone" as WorkerId, kinds: ["triage"], lease_ms: f.cfg.lease_ms }))!;
+    const run = (await claimNext(f.store, f.clock, "gone", ["triage"], { lease_ms: f.cfg.lease_ms }))!;
     const start = f.clock.now().getTime();
     // Two heartbeats, then the process is killed: no more heartbeats.
     f.clock.advance(f.cfg.heartbeat_ms);
@@ -68,14 +68,14 @@ describe("abandoned attempts", () => {
 
   it("is logged when attempts are used up (failed) and when the item is closed (cancelled)", async () => {
     const f = await setup(1);
-    const run = (await f.store.claimRun({ worker_id: "gone" as WorkerId, kinds: ["triage"], lease_ms: f.cfg.lease_ms }))!;
+    const run = (await claimNext(f.store, f.clock, "gone", ["triage"], { lease_ms: f.cfg.lease_ms }))!;
     f.clock.advance(f.cfg.lease_ms + 1);
     await f.controller.tickReaper();
     expect((await f.store.getRun(run.id))!.status).toBe("failed");
     expect(f.abandoned().map((l) => l.fields)).toMatchObject([{ run_id: run.id, status: "abandoned", duration_ms: 0 }]);
 
     const g = await setup();
-    const r2 = (await g.store.claimRun({ worker_id: "gone" as WorkerId, kinds: ["triage"], lease_ms: g.cfg.lease_ms }))!;
+    const r2 = (await claimNext(g.store, g.clock, "gone", ["triage"], { lease_ms: g.cfg.lease_ms }))!;
     const closed = await g.store.transition({
       id: g.item.id, expected_version: (await g.store.getWorkItem(g.item.id))!.version, patch: { stage: "CLOSED" },
       actor: { kind: "agent", id: "controller" }, reason: "test",
@@ -89,7 +89,7 @@ describe("abandoned attempts", () => {
 
   it("the store reports each attempt it closes only once, with a null duration when started_at is missing", async () => {
     const f = await setup();
-    const run = (await f.store.claimRun({ worker_id: "gone" as WorkerId, kinds: ["triage"], lease_ms: f.cfg.lease_ms }))!;
+    const run = (await claimNext(f.store, f.clock, "gone", ["triage"], { lease_ms: f.cfg.lease_ms }))!;
     f.clock.advance(f.cfg.lease_ms + 1);
     const seen: AbandonedAttempt[] = [];
     // A row with no started_at (older rows): the line is still written, duration null.

@@ -12,15 +12,15 @@
 
 import { TextDecoder } from "node:util";
 import type { Loaded } from "../load-config.js";
-import { GRANT_RUN_KINDS, capabilitiesConfig } from "../core/config.js";
-import { MODEL_RUN_KINDS } from "../core/model-choice.js";
+import { capabilitiesConfig } from "../core/config.js"; import { GRANT_RUN_KINDS } from "../shared/config-types.js";
+import { MODEL_RUN_KINDS } from "../shared/model-choice.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
-import type { Run, RunKind } from "../core/types.js";
+import type { Run, RunKind } from "../shared/types.js";
 import { harnessToolName } from "../impl/runner/tool-bridge.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
-import type { ToolBroker } from "../interfaces/tool-broker.js";
+import type { ToolBroker } from "../shared/tool-broker.js";
 import {
   type Capability, type CapabilitySources, type ProviderSource, type Skill, type SkillRef, type StoredRun, type ToolSource,
   capabilityList, grantName, lastUsed, providerId, providerRoles, readSkillRefs, readSkills, skillFolderPath, toolId,
@@ -46,7 +46,7 @@ const RUNNER_ROLES: readonly string[] = MODEL_RUN_KINDS;
 const LLM_ROLES: readonly string[] = ["improve"] satisfies readonly RunKind[];
 
 /** A provider entry before the read: `models` null means the `models` setting's names, resolved per request. */
-export type ProviderEntry = Omit<ProviderSource, "models"> & { models: Readonly<Record<string, string>> | null };
+type ProviderEntry = Omit<ProviderSource, "models"> & { models: Readonly<Record<string, string>> | null };
 
 /** What the registry is built from, as the loaded config gives it. */
 export type UiCapabilitySources = Omit<CapabilitySources, "providers"> & { providers: readonly ProviderEntry[] };

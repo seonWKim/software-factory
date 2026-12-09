@@ -6,13 +6,15 @@ import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
+import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
-import { ChatDecision, ModeBadge } from "./chat-decision.js";
+import { ChatDecision, ModeBadge, useChatMode } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
-import { ChatReply, CopyConversation, EXAMPLES, Elapsed } from "./chat-parts.js";
+import { ChatHeld } from "./chat-held.js";
+import { ChatReply, EXAMPLES, Elapsed } from "./chat-parts.js";
 import { ChatSuggestionsCard } from "./chat-suggestions-card.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
@@ -31,6 +33,9 @@ const itemOf = (): string | null => new URLSearchParams(location.search).get("it
  * The Chat page (design 09-dashboard-chat): a greeting and example questions while empty; your messages as bubbles on
  * the right, replies (and a failed send's error with Try again) as plain text on the left; the composer stays at the bottom while the conversation scrolls.
  */
+/** The greeting line per stored mode, as literal keys. */
+const GREETING_MODE: Readonly<Record<string, MessageKey>> = { ask_all: "chat.greetingMode.ask_all", ask_irreversible: "chat.greetingMode.ask_irreversible", full: "chat.greetingMode.full" };
+
 export function ChatPage() {
   const session = useApi<Session>(API.session, false);
   const token = session.data?.csrf_token;
@@ -42,7 +47,7 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate } = useChatConversation({
+  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
     token,
     itemId,
     onSend: () => {
@@ -185,6 +190,7 @@ export function ChatPage() {
   };
 
   const empty = chat.said.length === 0;
+  const mode = useChatMode();
   return (
     <div data-page-fill className="mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
@@ -193,10 +199,7 @@ export function ChatPage() {
       {/* The mode Badge sits at the start of the row, above the conversation (decision 2); New chat stays at the end. */}
       <div data-chat-actions className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
         <ModeBadge />
-        <div className="flex items-center gap-2">
-          {!empty && <CopyConversation said={chat.said} />}
-          <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>
-        </div>
+        <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
       {itemId === null ? null : <ChatDecision item={itemId} token={token} />}
@@ -205,6 +208,7 @@ export function ChatPage() {
           <div className="space-y-2">
             <p className="text-lg font-semibold text-balance">{t("chat.greeting")}</p>
             <p className="mx-auto max-w-md text-sm text-pretty text-text-2">{t("chat.greetingBody")}</p>
+            {mode !== undefined && GREETING_MODE[mode] !== undefined && <p data-chat-greeting-mode={mode} className="mx-auto max-w-md text-sm text-pretty text-text-2">{t(GREETING_MODE[mode]!)}</p>}
           </div>
           {continuable && (
             <div className="space-y-2">
@@ -268,6 +272,8 @@ export function ChatPage() {
                   />
                   {/* The suggestions the turn read, under its reply: answered from their own rows, never by a chat turn. */}
                   {m.suggestions && <ChatSuggestionsCard rows={m.suggestions} token={token ?? null} />}
+                  {/* The writes the turn held: Cancel and Confirm under the reply, never the held write's id. */}
+                  {m.held && <ChatHeld held={m.held} token={token} onAnswered={(id, state) => answerHeld(m.id, id, state)} />}
                 </li>
                 {m.partial && !(chat.said[at + 1] as { partial?: true } | undefined)?.partial && keptSend(at) !== undefined && errorRow(keptSend(at)!)}
               </Fragment>

@@ -1,15 +1,15 @@
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { LiveSettings, WORKER_KINDS } from "../core/settings.js";
-import type { Timestamp, UserId, WorkerId } from "../core/types.js";
+import type { Timestamp, UserId, WorkerId } from "../shared/types.js";
 import { loadRunKinds, runKindProblems } from "./run-kind.js";
 import { Worker, type WorkerPlugins } from "./runner.js";
 import type { WorkerDeps } from "./support.js";
 import type { ExecutionEngines } from "./engine/index.js";
 import type { TickSource } from "../shared/ticks/tick-generator.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { KeepAwake } from "../interfaces/keep-awake.js";
+import type { KeepAwake } from "../shared/keep-awake.js";
 
-export interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "active" | "hostRuns"> {
+interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "active" | "hostRuns"> {
   /**
    * `<host>:<pid>`. Worker n's id is `<id_prefix>:<n>`. The pool has `config.max_workers` slots (absent:
    * `config.workers`); how many of them claim is the live `workers` setting, capped at that.
@@ -27,6 +27,11 @@ export interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "activ
   ticks?: TickSource;
   /** The enabled pack checks (design §4, issue #494), loaded and checked at startup; absent: none. Each Worker runs them in its implement runs. */
   pack_checks?: WorkerPlugins["pack_checks"];
+  /**
+   * The worker's bus (bus.ts), built by compose with outbound's announce: each Worker announces its runs' intents on
+   * it, and `run` relays it on its own ticks. Absent: nothing is announced or relayed here.
+   */
+  bus?: WorkerPlugins["bus"];
   /** Refuses each imported MCP server a run is granted (design 11-plugin-import, owner answer 1); injected from compose. */
   imported_mcp_refusals?: WorkerPlugins["imported_mcp_refusals"];
   /**
@@ -38,7 +43,7 @@ export interface WorkerPoolDeps extends Omit<WorkerDeps, "id" | "index" | "activ
 }
 
 /** Why the live slot count changed, as the `worker slots` line gives it. "drain" is any stop of the pool. */
-export type SlotChangeReason = "start" | "settings change" | "drain";
+type SlotChangeReason = "start" | "settings change" | "drain";
 
 /** One running slot: its own stop signal (a drop in `workers`) and the loop's promise. */
 interface Slot {
@@ -80,7 +85,7 @@ export class WorkerPool {
   private listing: Promise<void> | null = null;
 
   constructor(private readonly d: WorkerPoolDeps) {
-    const { id_prefix, index_base = 0, engines, ticks, pack_checks, imported_mcp_refusals, list_mcp_tools: _list, ...shared } = d;
+    const { id_prefix, index_base = 0, engines, ticks, pack_checks, imported_mcp_refusals, list_mcp_tools: _list, bus, ...shared } = d;
     const awake = new CountedKeepAwake(d.awake);
     this.live = d.settings ?? LiveSettings.fixed(d.config, d.models);
     const settings = this.live;
@@ -92,6 +97,7 @@ export class WorkerPool {
       const slotAwake = this.slotAwake[i]!;
       return new Worker({ ...shared, settings, id, index, awake: slotAwake, active: () => this.claims(i), hostRuns: () => this.hostRuns() }, {
         ...(engines ? { engines } : {}), ...(ticks ? { ticks } : {}), ...(pack_checks ? { pack_checks } : {}), ...(imported_mcp_refusals ? { imported_mcp_refusals } : {}),
+        ...(bus ? { bus } : {}),
       });
     });
     // id_prefix is `<host>:<pid>`.
@@ -151,14 +157,19 @@ export class WorkerPool {
 
   /**
    * Runs the slots until `signal` aborts, starting and stopping them as `workers` changes; resolves after the
-   * last in-flight run is done.
+   * last in-flight run is done. `handOver` (a drain): each slot hands its running implement or review run over
+   * through the pause path instead of finishing it (design 05-restart-pauses, 2026-12-05).
    */
-  async run(signal: AbortSignal): Promise<void> {
+  async run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> {
     const problems = runKindProblems(WORKER_KINDS, await loadRunKinds());
     if (problems.length > 0) throw new Error(`run kinds are broken: ${problems.join("; ")}`);
     const slots = new Map<number, Slot>();
     const all = new Set<Promise<void>>();
     const started_at = this.d.clock.now().toISOString() as Timestamp;
+    // The worker bus's relay on its own ticks, stopped only after the last run ended, so its announces go out too.
+    const relayStop = new AbortController();
+    const relay = this.d.bus?.run(relayStop.signal, (schedule, err) =>
+      this.d.log.error("worker bus tick failed", { schedule, error: errorText(err) }), this.d.ticks, this.d.clock);
     let current: number | null = null;
     while (!signal.aborted) {
       await this.live.refresh();
@@ -174,7 +185,7 @@ export class WorkerPool {
           const stop = new AbortController();
           const onAbort = () => stop.abort();
           signal.addEventListener("abort", onAbort, { once: true });
-          const done: Promise<void> = w.run(stop.signal).finally(() => {
+          const done: Promise<void> = w.run(stop.signal, handOver).finally(() => {
             signal.removeEventListener("abort", onAbort);
             all.delete(done);
             if (slots.get(i)?.done === done) slots.delete(i);
@@ -199,6 +210,8 @@ export class WorkerPool {
       wake.abort();
     }
     await this.listing;
+    relayStop.abort();
+    await relay?.catch((err: unknown) => this.d.log.error("worker bus relay stopped", { error: errorText(err) }));
     await this.d.store.removeWorkerProcess(this.process_id).catch((err: unknown) => this.reportFailed(err));
   }
 
@@ -261,7 +274,7 @@ class SlotAwake implements KeepAwake {
 }
 
 /** `factory workers …` (design §5 Pause). */
-export type WorkersAction = { op: "pause"; count: number } | { op: "pause_all" } | { op: "resume" } | { op: "status" };
+type WorkersAction = { op: "pause"; count: number } | { op: "pause_all" } | { op: "resume" } | { op: "status" };
 
 export const WORKERS_USAGE = `factory workers pause <n>     pause the n workers whose runs started most recently
 factory workers pause --all   pause every worker loop, idle ones included
@@ -280,7 +293,7 @@ export function parseWorkersArgs(args: readonly string[]): WorkersAction | { err
   return { error: WORKERS_USAGE };
 }
 
-export interface WorkersDeps {
+interface WorkersDeps {
   store: Pick<FactoryStore, "pauseWorkers" | "resumeWorkers" | "listWorkerPauses">;
   /** Who pauses or resumes: the CLI identity's user, never a display name. */
   actor: UserId;

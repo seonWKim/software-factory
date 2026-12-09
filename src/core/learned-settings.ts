@@ -7,9 +7,10 @@
 
 import { IMPROVER, dailyImproveKey } from "./improver.js";
 import { errorText, type Logger } from "./log.js";
-import { type LearnedSettingsSource, PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings, type SettingsLayers, parseSetting, settingsFor } from "./settings.js";
-import type { ImproveReport, Run, RunId, Timestamp } from "./types.js";
-import type { ResetSettingInput } from "../interfaces/factory-store.js";
+import { parseSetting } from "./settings.js"; import { type LearnedSettingsSource, type SettingsLayers, settingsFor } from "../shared/settings-values.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings } from "../shared/project-settings.js";
+import type { ImproveReport, Run, RunId } from "../shared/types.js";
+
+import type { LearnedSetting, LearnedSettingChange, LearnedSettingsStore } from "../shared/stores/learned-settings.js";
 
 /** The one key the factory learns. */
 export const LEARNED_KEY = "max_diff_lines" satisfies ProjectSettingKey;
@@ -19,58 +20,6 @@ export const LEARNED_FROM_ERROR = "diff_too_large";
 export const LEARN_MIN_FAILURES = 3;
 /** A learned value is this share of the value in force (decision 1 of issue #497: 80%), rounded down. */
 export const LEARN_SHARE = { num: 4, den: 5 } as const;
-
-/** One learned value. `value` is JSON text. */
-export interface LearnedSetting {
-  project: string;
-  key: string;
-  value: string;
-  updated_at: Timestamp;
-}
-
-/** One audit row of a learned write or reset. `old_value` null: none was stored. `new_value` null: a reset. */
-export interface LearnedSettingChange {
-  seq: number;
-  project: string;
-  key: string;
-  old_value: string | null;
-  new_value: string | null;
-  /** The failed runs the value was learned from; empty for a reset. */
-  evidence_run_ids: RunId[];
-  /** The end of the improve window it was learned from; null for a reset. */
-  window_end: Timestamp | null;
-  actor: string;
-  at: Timestamp;
-}
-
-export interface SetLearnedSettingInput {
-  project: string;
-  key: string;
-  /** The stored value (JSON text) the write expects to replace; null: none. */
-  expected: string | null;
-  /** JSON text. */
-  value: string;
-  evidence_run_ids: RunId[];
-  window_end: Timestamp;
-  actor: string;
-}
-
-/** The store's learned-settings methods; part of FactoryStore. */
-export interface LearnedSettingsStore {
-  /** The learned value of (project, key), or null. Read-only. */
-  getLearnedSetting(project: string, key: string): Promise<LearnedSetting | null>;
-  /** Every learned value, ordered by project, then key. Read-only. */
-  listLearnedSettings(): Promise<LearnedSetting[]>;
-  /**
-   * Stores a learned value when the stored one is still `expected` (null: none) and no audit row exists for
-   * (project, key, window_end), with one audit row in the same transaction. Null, with nothing written, otherwise.
-   */
-  setLearnedSetting(input: SetLearnedSettingInput): Promise<LearnedSettingChange | null>;
-  /** Deletes the learned value of (project, key) with one audit row (`new_value` null, no window). Null when none. */
-  resetLearnedSetting(input: ResetSettingInput): Promise<LearnedSettingChange | null>;
-  /** Audit rows, newest first, at most `limit`. Read-only. */
-  listLearnedSettingChanges(limit: number): Promise<LearnedSettingChange[]>;
-}
 
 /** The learned layer from stored rows. A row whose key is not per-project or whose value fails its check is left out. */
 export function learnedFromRows(rows: readonly LearnedSetting[]): LearnedSettingsSource {

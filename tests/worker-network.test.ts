@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import type { GitHubClient } from "../src/impl/github/github-client.js";
 import { GitHubError } from "../src/impl/github/github-client.js";
-import { NETWORK_UNAVAILABLE, classifyNetwork, unreachableHost } from "../src/core/policy.js";
-import type { WorkItemId, WorkerId } from "../src/core/types.js";
+import { NETWORK_UNAVAILABLE, classifyNetwork, unreachableHost } from "../src/shared/policy.js";
+import type { WorkItemId } from "../src/shared/types.js";
 import { NETWORK_PAUSED_BY } from "../src/worker/index.js";
-import type { ToolCallContext } from "../src/interfaces/tool-broker.js";
+import type { ToolCallContext } from "../src/shared/tool-broker.js";
 import { FakeNetworkProbe } from "./helpers/fakes/runner.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 // Design §5 Restarts, network pause: a git call, push, preflight or model request that cannot reach its host is
@@ -207,9 +208,9 @@ describe("network_unavailable classification", () => {
 
 describe("the GitHub preflight in the broker", () => {
   async function brokerThrowing(err: unknown) {
-    const { store } = await newStore();
+    const { store, clock } = await newStore();
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "w", ["implement"]))!;
     const client = { request: async () => { throw err; } } as unknown as GitHubClient;
     const broker = new GitHubToolBroker({
       client, store, scanner: cleanScanner,

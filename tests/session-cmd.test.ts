@@ -1,22 +1,21 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Loaded, SessionParts } from "../src/compose.js";
 import { StoredLearnedSettings } from "../src/core/learned-settings.js";
-import { settingValues } from "../src/core/settings.js";
-import { splitThresholds } from "../src/core/split.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import { settingValues } from "../src/shared/settings-values.js";
+import { splitThresholds } from "../src/shared/split-rule.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import type { KeepAwake } from "../src/interfaces/keep-awake.js";
+import type { KeepAwake } from "../src/shared/keep-awake.js";
 import { REGISTRY, withPlugin } from "../src/plugins.js";
 import { SESSION_USAGE, type SessionWho, runSession, sessionAwake, sessionDeps } from "../src/session-cmd.js";
 import { FakeAuth, FakeSandbox } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { PROJECT, cleanScanner, config, waitFor } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // A session built through sessionDeps reads the learned layer (design 08-settings) as a run does.
 
@@ -47,7 +46,7 @@ const NOBODY: SessionWho = { cliUser: null, env: { gitEmail: null, osUser: null 
 
 async function start(p: SessionParts): Promise<string[]> {
   const lines: string[] = [];
-  const d = { ...sessionDeps(p, mkdtempSync(join(tmpdir(), "session-cmd-")), new AbortController().signal, { ...NOBODY, cliUser: "github:1" as UserId }, new NoKeepAwake()), readSpec: async () => JSON.stringify(SPEC), print: (l: string) => lines.push(l) };
+  const d = { ...sessionDeps(p, tempDir("session-cmd-"), new AbortController().signal, { ...NOBODY, cliUser: "github:1" as UserId }, new NoKeepAwake()), readSpec: async () => JSON.stringify(SPEC), print: (l: string) => lines.push(l) };
   await runSession(d, { cmd: "start", target: "7", spec: "spec.json" });
   return lines;
 }
@@ -78,7 +77,7 @@ describe("factory session through sessionDeps", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { parts: p } = await parts(store, clock);
-    const deps = sessionDeps(p, mkdtempSync(join(tmpdir(), "session-cmd-")), new AbortController().signal, NOBODY, new NoKeepAwake());
+    const deps = sessionDeps(p, tempDir("session-cmd-"), new AbortController().signal, NOBODY, new NoKeepAwake());
     // Without it, Sessions.forgeForLocal refuses every local item (a local item is committed only through the local broker).
     expect((deps.sessions as unknown as { d: { local?: unknown } }).d.local).toBe(p.local);
   });
@@ -105,7 +104,7 @@ async function startAs(who: SessionWho, as?: string, users: Record<string, numbe
   const persons: unknown[] = [];
   const lines: string[] = [];
   const d = {
-    ...sessionDeps({ ...p, github }, mkdtempSync(join(tmpdir(), "session-cmd-")), new AbortController().signal, who, new NoKeepAwake()),
+    ...sessionDeps({ ...p, github }, tempDir("session-cmd-"), new AbortController().signal, who, new NoKeepAwake()),
     sessions: { start: async (o: { person: unknown }) => (persons.push(o.person), { ok: true, lines: [] }) } as never, print: (l: string) => lines.push(l),
   };
   const code = await runSession(d, { cmd: "start", target: "7", ...(as === undefined ? {} : { as }) });
@@ -182,7 +181,7 @@ async function keptAwake(awake: CountingAwake, started = true) {
     }),
   } as never;
   const d = {
-    ...sessionDeps(p, mkdtempSync(join(tmpdir(), "session-cmd-")), stop.signal, NOBODY, awake),
+    ...sessionDeps(p, tempDir("session-cmd-"), stop.signal, NOBODY, awake),
     sessions, print: () => {}, log: { info() {}, error() {}, warn: (m: string) => warnings.push(m) },
   };
   const run = runSession(d, { cmd: "start", target: "7" });

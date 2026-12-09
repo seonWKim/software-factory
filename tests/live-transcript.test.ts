@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { RunId, WorkItemId } from "../src/core/types.js";
+import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { FallbackRunner } from "../src/core/fallback-runner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
-import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../src/interfaces/agent-runner.js";
-import type { EgressChannel, EgressScanner } from "../src/interfaces/egress-scanner.js";
-import type { ExecResult, Sandbox } from "../src/interfaces/sandbox.js";
+import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../src/shared/agent-runner.js";
+import type { EgressChannel, EgressScanner } from "../src/shared/egress-scanner.js";
+import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import { LIVE_WRITE_MS, LiveTranscript } from "../src/worker/live-transcript.js";
 import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { pipeline } from "./helpers/harness.js";

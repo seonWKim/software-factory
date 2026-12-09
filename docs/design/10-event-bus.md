@@ -1,5 +1,31 @@
 # 10. Event-driven factory: the bus, inbound and the controller
 
+- **Workers claim runs from runs.requests** (since 2026-12-06, wi_358e4ea4, phase 1 of 3; decision changed: workers
+  no longer claim only from the store, see History). The run scheduler stays the only publisher: after its holds,
+  run order and slot cap decision it publishes one RunRequested per run and attempt through `controller_outbox`;
+  nothing publishes at queue time. runs.requests stays a competing topic in `src/worker/topics/`, and its message
+  lists the run's `requires` (`requiresOf`, `key=value`). The worker tick claims through `BusClaim`
+  (`src/worker/claim.ts`) first: it subscribes as a competing consumer (group `worker`) whose capabilities are
+  `capabilitiesOf` its claimable kinds, offering only the kinds the claim checks let start now, so a paused worker or
+  a full cap takes no request. The lease is one conditional update of `worker_runs` (the request's run, at the
+  request's attempt, still queued) in one transaction under the claim lock, after the checks are read again there:
+  the claim pauses and `workers pause` as claimRun reads them, the slot cap (a merge check one slot beyond), and one
+  branch writer per item. Two workers, or a request published twice, so lease the run once; the conditional update
+  is the dedupe, so the claim writes no `worker_inbox` row. A request the checks refuse in that transaction stays
+  unacked and is handed out again when its bus claim runs out; one whose run is no longer queued at its attempt is
+  acked, and so is one the run scheduler withdrew: a withdrawal (a hold, a session, the cost rule) publishes nothing,
+  so the lease reads the request's `controller_run_requests` row through the controller's `runRequestLive`
+  (`src/controller/index.ts`, the controller's own table) and leases only a live one; a request brought back is
+  published again. The pause, the extra-slot kinds and the slot-cap rule are pure functions in `src/shared/claim-rules.ts`
+  (`pauseAllows`, `EXTRA_SLOT_KINDS`, `fitsSlot`) that claimRun, the run scheduler and the bus claim all call; each
+  caller reads the rows in its own transaction. The claim's SQL names only worker tables, and `src/worker/` may not
+  import the store, so its lock read, lease update and attempt record mirror claimRun's until phase 2 removes
+  claimRun. Until then the tick falls back to claimRun when no request is claimable: tests tick with no controller
+  to publish, and a paused run's resume keeps its attempt so it is not requested again; both still start, with
+  claimRun's full checks. Phases 2 and 3 remove the fallback. `RunRequested` stays an
+  event: the bus claim is the worker loop's own consumer, not a registry handler, and a command needs exactly one.
+  No backfill. The worker offers `sandbox=default` and no model or tool until its deps name them; no request
+  requires one yet.
 - **The sql bus** (since 2026-11-08, RFC 0015 M3; `src/bus/`, contract in `tests/bus-contract.test.ts`). A component publishes by writing its `<component>_outbox` in its own transaction; the relay moves
   the rows to the topic on the component's `relay` tick. Each topic has its own tables (`bus_<topic>`,
   `_cursors`, `_retries`, `_dead_letters`), created from the discovered topic descriptor by `ensureTopicTables`

@@ -3,24 +3,25 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { WorkItemId, WorkerId } from "../src/core/types.js";
+import type { WorkItemId, WorkerId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/sandbox.js";
-import type { ForgeEvent } from "../src/interfaces/forge.js";
-import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../src/interfaces/tool-broker.js";
+import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
+import type { ForgeEvent } from "../src/shared/forge.js";
+import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../src/shared/tool-broker.js";
 import { FAKE_GITHUB_TOOLS } from "./helpers/fakes/broker.js";
 import { FakeAuth, FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { GitForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, silent, cleanScanner, fakePrRef, runComments } from "./helpers/fakes/config.js";
 import { git, gitTemplate } from "./helpers/git-fixture.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 function commitFile(repo: string, path: string, content: string, msg: string): void {
@@ -289,7 +290,7 @@ describe("update run: worker", () => {
       enqueue: { kind: "implement", idempotency_key: "impl-notes" },
     });
     if (!queued.ok) throw new Error("transition failed");
-    const impl = (await f.store.claimRun({ worker_id: "w0" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const impl = (await claimRequested(f.store, f.clock, queued.enqueued!, "w0"))!;
     await f.store.completeRun(impl.id, impl.lease!.token, {
       status: "succeeded", summary: "", data: { pr_summary: "## In short\n\nthe change", missing: ["the MySQL step"], deviations: [] },
     });

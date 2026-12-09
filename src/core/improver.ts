@@ -3,28 +3,30 @@
 // normalized words (code `pushback`); each group of 2+ gets one plain model call (no tools) for a draft; one report is stored for the learner (learnFromReport); the controller files its groups (fileReport).
 // The flaky tests merge checks named in the window are listed with the patterns (code `flaky_test`), never drafted or filed.
 // So are the files that conflicted or held items back often in 7 days (code `hotspot`, src/core/hotspots.ts), filed, never drafted.
-export { learnFromReport } from "./learned-settings.js"; export { type DesignLearningSource, LEARNINGS_HEAD, LEARNINGS_PATH, captureDesignLearning, captureKey, isDesignFinding, learnDesign, renderLine } from "./design-learnings.js";
-export { FLAKY_TEST, PUSHBACK, type Pushback, groupFailures, normalizeDetail } from "./failure-groups.js";
-export { NO_SCORER, type Grade, type GradeSubject, type Scorer, improvePrompts, scoreRun, scorerFor } from "./scorer.js";
-export { type SkillImproveResult, improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
-export { IMPROVER_DEFAULTS, type GoldenEvidence, type Proposal, dailyTriggerOn, fileProposals, parseProposalVerdict, proposeChanges, proposesIn } from "./proposals.js"; // entity proposals
-import { cyrb53 } from "./hash.js";
+export { learnFromReport } from "./learned-settings.js"; export { LEARNINGS_HEAD, LEARNINGS_PATH, captureDesignLearning, captureKey, isDesignFinding, learnDesign, renderLine } from "./design-learnings.js";
+export { type DesignLearningSource } from "../shared/stores/design-learnings.js";
+export { FLAKY_TEST, PUSHBACK, groupFailures, normalizeDetail } from "./failure-groups.js";
+export { type Grade, type GradeSubject, improvePrompts, scoreRun, scorerFor } from "./scorer.js";
+export { improveSkills } from "./skill-improve.js"; // skill drafts (design 07-self-improvement)
+export { IMPROVER_DEFAULTS, dailyTriggerOn, fileProposals, parseProposalVerdict, proposeChanges, proposesIn } from "./proposals.js";
+export { type Proposal } from "../shared/stores/proposals.js"; // entity proposals
+import { cyrb53 } from "../shared/hash.js";
 import { PUSHBACK, flakyTests, groupFailures, pushbacksIn, reviewable } from "./failure-groups.js";
 import { type MergeGit, hotspotBody, hotspotSince, hotspotsIn, isHotspot, ofProject } from "./hotspots.js";
 import { readAskRows } from "./owner-asks.js";
-import { AGENT_STALLED } from "./policy.js";
+import { AGENT_STALLED } from "../shared/policy.js";
 import { parseJson } from "./scorer.js";
 import { PROTECTED_PATHS } from "./standing.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { Clock } from "../interfaces/clock.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../interfaces/llm-provider.js";
-import type { IssueInput } from "../interfaces/source-adapter.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../shared/llm-provider.js";
+import type { IssueInput } from "../shared/source-adapter.js";
 import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
 import type {
   Actor, FailureGroup, FiledPattern, ImproveDraft, ImproveFiling, ImproveReport, ImproveTail, ImproveWindow, Run, RunId, SourceRef,
   Timestamp, UserId, WorkItem, WorkItemId,
-} from "./types.js";
+} from "../shared/types.js";
 
 /** Who queues improve runs and owns the system work items. */
 export const IMPROVER: Actor = { kind: "system", id: "system:improver" };
@@ -53,7 +55,7 @@ export function dailyImproveKey(project: string, day: string): string {
 }
 
 /** A manual run's key (`factory improve`): its own time, never a day's slot. */
-export function manualImproveKey(project: string, at: Date): string {
+function manualImproveKey(project: string, at: Date): string {
   return `improve:${project}:manual:${at.toISOString()}`;
 }
 
@@ -77,7 +79,7 @@ export function triggerImproveKey(project: string, after: RunId | null): string 
 }
 
 /** A trigger run: queued after the improve run `after` (null: none yet), reporting from `since` to now. */
-export interface ImproveTriggerInput {
+interface ImproveTriggerInput {
   after: RunId | null;
   since: Timestamp;
 }
@@ -123,7 +125,7 @@ export const TRIGGER_WINDOW_MS = DAY_MS;
 export const TRIGGER_AGE_MS = 3 * DAY_MS;
 
 /** Why the trigger fires: TRIGGER_FAILURES failures in the last TRIGGER_WINDOW_MS, or a failure older than TRIGGER_AGE_MS. */
-export type TriggerReason = { reason: "count"; failures: number } | { reason: "age"; oldest: Timestamp };
+type TriggerReason = { reason: "count"; failures: number } | { reason: "age"; oldest: Timestamp };
 
 /**
  * The trigger rule (design §7), pure: given the project's unreviewed runs (finished since its last improve run
@@ -179,12 +181,12 @@ export async function triggerImprove(
 /**
  * The owner-only paths (design §7 and 03-risk): a change to any of them needs a human merge, and auto mode never
  * approves or merges one. One list, the merge check's and auto mode's: these paths, widened with every standing-rule
- * protected path (`PROTECTED_PATHS`, which holds `src/identity/` and `src/core/tools/`). A path ending in `/`
+ * protected path (`PROTECTED_PATHS`, which holds `src/identity/`, `src/worker/tools/` and `src/shared/tools/`). A path ending in `/`
  * covers everything under it; any other names one file.
  */
 export const GATE_PATHS: readonly string[] = [...new Set([
   "prompts/", "src/impl/broker/", "src/impl/egress/", "src/impl/secrets/", "src/impl/sandbox/", "src/impl/auth/",
-  "src/core/checks.ts", "src/core/policy.ts", ".claude/", "factory.config.json",
+  "src/core/checks.ts", "src/shared/policy.ts", ".claude/", "factory.config.json",
   ...Object.values(PROTECTED_PATHS).flat(),
 ])];
 
@@ -199,7 +201,7 @@ export function isGatePath(path: string): boolean {
 
 /**
  * The first allowed path or changed file that touches the gate list, or null: one on it or under it, or a folder
- * (ending in `/`) that holds a gate path (`src/` holds `src/core/policy.ts`). What auto mode refuses (design 03-risk).
+ * (ending in `/`) that holds a gate path (`src/` holds `src/shared/policy.ts`). What auto mode refuses (design 03-risk).
  */
 export function gatePathTouched(paths: readonly string[]): string | null {
   for (const raw of paths) {
@@ -361,7 +363,7 @@ export const MAX_FILED_ISSUES = 3, MAX_NEW_ITEMS = 2;
 /** A filed item closed this recently matches its pattern, a rejected one until its evidence doubles. A claim with no item yet is in flight this long. */
 const RECENT_MS = 30 * DAY_MS, FILING_WAIT_MS = 10 * 60_000;
 /** A candidate's estimate and evidence (design §7): its runs, plus its held items for a hot file. */
-export const evidenceOf = (g: Pick<FailureGroup, "run_ids" | "held_item_ids">): number => g.run_ids.length + (g.held_item_ids?.length ?? 0);
+const evidenceOf = (g: Pick<FailureGroup, "run_ids" | "held_item_ids">): number => g.run_ids.length + (g.held_item_ids?.length ?? 0);
 
 /** What filing needs. `file`: the first source that can file, null when none can. `comment`: once per marker. */
 export interface FilingDeps {

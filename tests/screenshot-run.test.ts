@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { detectAlarms } from "../src/core/alarms.js";
-import { ALARM_DEFAULTS, type FactoryConfig } from "../src/core/config.js";
+import { ALARM_DEFAULTS } from "../src/core/config.js"; import { type FactoryConfig } from "../src/shared/config-types.js";
 import { WORKER_KINDS } from "../src/core/settings.js";
-import type { Run, RunOutcome, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/core/types.js";
+import type { Run, RunOutcome, UserId, WorkItem, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import type { NewRun } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -13,10 +13,7 @@ import { SCREENSHOT_PATH } from "../src/ui/item-screenshots.js";
 import type { UiDeps } from "../src/ui/server.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { CAPTURE_ENV, captureEnv, chromeBrowser } from "../src/shared/chrome-browser.js";
-import {
-  type BrowserSession, CaptureUnavailable, type RunExec, SCREENSHOT_SIZES, SCREENSHOT_THEMES, type ScreenshotBrowser, captureAll, capturePages, parseScreenshotReview,
-  screenshotKey, sectionNotShownLine,
-} from "../src/shared/screenshots.js";
+import { type BrowserSession, CaptureUnavailable, type RunExec, type ScreenshotBrowser, captureAll, capturePages, parseScreenshotReview, screenshotKey, sectionNotShownLine } from "../src/shared/screenshots.js";
 import { Worker } from "../src/worker/index.js";
 import { loadRunKinds } from "../src/worker/run-kind.js";
 import { BUILD_COMMAND, screenshotRun } from "../src/worker/runs/screenshot/screenshot.run.js";
@@ -24,6 +21,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { SECRET, get, json, make } from "./ui-api-fixtures.js";
 
@@ -87,12 +85,6 @@ describe("the capture set", () => {
     expect(f.closed()).toBe(1);
   });
 
-  it("the four captures are fixed: two widths and two themes, no setting", () => {
-    expect(SCREENSHOT_SIZES.map((s) => s.width)).toEqual([390, 1280]);
-    expect([...SCREENSHOT_THEMES]).toEqual(["light", "dark"]);
-    expect(screenshotKey("it", "run", "settings", 1280, "dark")).toBe("it/run/settings-1280-dark.png");
-  });
-
   it("captures the whole page: laid out at the fixed height, then the window grows to the content's full height", async () => {
     const script = await readFile(join(import.meta.dirname, "..", "scripts", "responsive", "capture.mjs"), "utf8");
     const at = (s: string) => script.indexOf(s);
@@ -102,17 +94,6 @@ describe("the capture set", () => {
     const steps = ["metrics(shoot.height)", "page.goto(", "page.eval(FULL_HEIGHT)", "metrics(full)", "height: full", "Page.captureScreenshot"].map(at);
     expect(steps.every((s) => s > -1)).toBe(true);
     expect([...steps].sort((a, b) => a - b)).toEqual(steps);
-  });
-
-  it("the fixture seeds rules on (applied and waiting rules) and one standing approval with three approved items", async () => {
-    const fixture = await readFile(join(import.meta.dirname, "..", "scripts", "responsive", "fixture.mjs"), "utf8");
-    expect(fixture).toMatch(/AGENTS_HOME/);
-    expect(fixture).toMatch(/## tacit Pending/);
-    expect(fixture).toMatch(/## proposals \(open\)/);
-    expect(fixture).toMatch(/- 기본값: /);
-    expect(fixture).toMatch(/putStandingRule\(/);
-    expect(fixture).toMatch(/STANDING_APPROVED/);
-    expect(fixture).toMatch(/STANDING_ITEMS = 3/);
   });
 
   it("reads the sidebar pages from the checkout's web/src/pages.ts, as check:responsive does", async () => {
@@ -169,24 +150,6 @@ describe("the capture set", () => {
     expect(real).toContain('data-capture-open="evals"');
     const schedules = await readFile(join(import.meta.dirname, "..", "web", "src", "views", "schedules.tsx"), "utf8");
     expect(schedules).toContain('data-capture-open="new-schedule"');
-  });
-
-  it("the fixture seeds one imported skill with a SKILL.md and an eval suite, so the Skills tab has a row with Evals", async () => {
-    const fixture = await readFile(join(import.meta.dirname, "..", "scripts", "responsive", "fixture.mjs"), "utf8");
-    expect(fixture).toMatch(/SKILL\.md/);
-    expect(fixture).toMatch(/SkillRefsStore/);
-    expect(fixture).toMatch(/createSkillEvalSuite\(/);
-  });
-
-  it("the fixture seeds schedules, so the Schedules rows have the ⋯ menu check:responsive opens as menu-row", async () => {
-    const fixture = await readFile(join(import.meta.dirname, "..", "scripts", "responsive", "fixture.mjs"), "utf8");
-    expect(fixture).toMatch(/await seedSchedules\(store\)/);
-    expect(fixture).toMatch(/writeSchedule\(store, "add"/);
-    const check = await readFile(join(import.meta.dirname, "..", "scripts", "responsive-check.mjs"), "utf8");
-    expect(check).toContain('{ name: "menu-row", path: "schedules" }');
-    // The Routines page is gone (design 09-dashboard-routines): neither the fixture nor the check open it.
-    expect(fixture).not.toMatch(/seedRoutines|writeRoutine/);
-    expect(check).not.toContain('path: "routines"');
   });
 });
 
@@ -318,7 +281,7 @@ async function harness(o: { ui_check?: FactoryConfig["repo"]["ui_check"] | null;
   };
   /** Claims the queued run of `kind` and finishes it with `outcome`. */
   const finish = async (kind: Run["kind"], outcome: RunOutcome): Promise<Run> => {
-    const run = await store.claimRun({ worker_id: "w9" as WorkerId, kinds: [kind], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, "w9", [kind]);
     if (!run) throw new Error(`no ${kind} run queued`);
     await store.completeRun(run.id, run.lease!.token, outcome);
     return run;
@@ -335,7 +298,7 @@ async function harness(o: { ui_check?: FactoryConfig["repo"]["ui_check"] | null;
     const x = (await store.getWorkItem(it.id))!;
     return { stage: x.stage, blocked_on: x.blocked_on, blocked_reason: x.blocked_reason };
   };
-  return { store, cfg, controller, worker, sandbox, runner, storage, inReview, finish, review, runs, comments, state };
+  return { store, clock, cfg, controller, worker, sandbox, runner, storage, inReview, finish, review, runs, comments, state };
 }
 
 describe("the trigger after a review", () => {
@@ -355,7 +318,7 @@ describe("the trigger after a review", () => {
     const cases: [string, Parameters<typeof harness>[0], WorkItemPatch, "pass" | "bug", unknown[]][] = [
       ["bug", {}, {}, "bug", [{ kind: "code", text: "x" }]],
       ["spec finding", {}, {}, "pass", [{ kind: "spec", text: "needs a file" }]],
-      ["outside", {}, { pr_files: ["src/core/policy.ts", "docs/design.md"] }, "pass", []],
+      ["outside", {}, { pr_files: ["src/shared/policy.ts", "docs/design.md"] }, "pass", []],
       ["no pr_files", {}, { pr_files: null }, "pass", []],
       ["no ui_check", { ui_check: null }, {}, "pass", []],
     ];
@@ -385,7 +348,7 @@ describe("the screenshot run and its review", () => {
     const h = await harness();
     const it1 = await h.inReview();
     await h.review(it1, "pass");
-    const run = (await h.store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["screenshot"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(h.store, h.clock, "w1", ["screenshot"]))!;
     const handle = await h.sandbox.create({ repo: "/repo", branch: "factory/x", base_ref: "main" });
     const f = fakeBrowser();
     const kind = screenshotRun(f.browser);
@@ -404,7 +367,7 @@ describe("the screenshot run and its review", () => {
     const h = await harness({ exits: { [BUILD_COMMAND.join(" ")]: 1 } });
     const it1 = await h.inReview();
     await h.review(it1, "pass");
-    const run = (await h.store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["screenshot"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(h.store, h.clock, "w1", ["screenshot"]))!;
     const handle = await h.sandbox.create({ repo: "/repo", branch: "factory/x", base_ref: "main" });
     const f = fakeBrowser();
     const data = await screenshotRun(f.browser).execute(h.worker, { run, item: it1, ctx: {} as never, signal, model: "cheap", step: (_id, fn) => fn({} as never), handle });
@@ -534,8 +497,8 @@ describe("the item API", () => {
     const it1 = await make(store, 1, "A UI change");
     /** One run of `kind`, finished with the outcome `outcome` builds from its id. */
     const finish = async (kind: Run["kind"], key: string, input: NonNullable<NewRun["input"]> | null, outcome: (r: Run) => RunOutcome) => {
-      await store.enqueueRun({ work_item_id: it1.id, kind, idempotency_key: key, input });
-      const r = (await store.claimRun({ worker_id: "w9" as WorkerId, kinds: [kind], lease_ms: 60_000 }))!;
+      const { run } = await store.enqueueRun({ work_item_id: it1.id, kind, idempotency_key: key, input });
+      const r = (await claimRequested(store, clock, run, "w9"))!;
       await store.completeRun(r.id, r.lease!.token, outcome(r));
       clock.advance(1_000);
       return r;

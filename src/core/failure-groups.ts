@@ -3,8 +3,8 @@
 // checks named (a failing test that passed its one rerun).
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { EgressScanner } from "../interfaces/egress-scanner.js";
-import type { FailureGroup, ImproveWindow, Run, RunId, Timestamp, WorkItemId } from "./types.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { FailureGroup, ImproveWindow, Run, RunId, Timestamp, WorkItemId } from "../shared/types.js";
 
 /** Characters of a normalized detail kept as a group's key. */
 const DETAIL_CHARS = 200;
@@ -100,7 +100,7 @@ function cmp(a: string, b: string): number {
 }
 
 /** What reading pushbacks needs: three store reads and the G5 scanner. */
-export interface PushbackDeps {
+interface PushbackDeps {
   store: Pick<FactoryStore, "listStateChangesSince" | "listVerdictsSince" | "getWorkItem" | "listRuns">;
   scanner: EgressScanner;
 }

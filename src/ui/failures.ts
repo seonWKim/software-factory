@@ -4,9 +4,9 @@
 // and worker ids pass the Withholder with the run-outcome channel, as on the item route. At most FAILURES_CAP
 // runs (the newest) are read per window, and the answer says when it left some out.
 
-import { AGENT_STALLED, FORGE_AUTH, PREFLIGHT_ACCESS, RATE_LIMITED, SESSION_ABANDONED, SESSION_LOST, SETUP_MISSING } from "../core/policy.js";
-import type { Run, RunId, WorkItemId } from "../core/types.js";
-import { PROVIDER_SETUP } from "../interfaces/agent-runner.js";
+import { AGENT_STALLED, FORGE_AUTH, PREFLIGHT_ACCESS, RATE_LIMITED, SESSION_ABANDONED, SESSION_LOST, SETUP_MISSING } from "../shared/policy.js";
+import type { Run, RunId, WorkItemId } from "../shared/types.js";
+import { PROVIDER_SETUP } from "../shared/agent-runner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -55,7 +55,7 @@ export const FAILURE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   tool_error: "A tool call failed.",
 };
 
-export interface FailuresCtx {
+interface FailuresCtx {
   store: Pick<FactoryStore, "listRunsFinishedWithin" | "listRunAttempts">;
   /** The value, or the withheld marker (Withholder, run-outcome channel). */
   text(value: string): Promise<string>;

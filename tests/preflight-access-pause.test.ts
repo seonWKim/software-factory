@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Timestamp, WorkerId } from "../src/core/types.js";
-import type { ToolResult } from "../src/interfaces/tool-broker.js";
+import type { Timestamp } from "../src/shared/types.js";
+import type { ToolResult } from "../src/shared/tool-broker.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
@@ -39,9 +40,9 @@ describe("preflight-access pause", () => {
     const { item: c } = await f.store.createWorkItem(issue(90), system, { enqueue: { kind: "update", idempotency_key: "u" } });
     const { item: d } = await f.store.createWorkItem(issue(91), system, { enqueue: { kind: "review", idempotency_key: "r" } });
     const { item: e } = await f.store.createWorkItem(issue(92), system, { enqueue: { kind: "resolve", idempotency_key: "s" } });
-    expect(await f.store.claimRun({ worker_id: w1, kinds: ["update", "implement"], lease_ms: 60_000 })).toBeNull();
-    expect((await f.store.claimRun({ worker_id: w1, kinds: ["update", "review"], lease_ms: 60_000 }))?.work_item_id).toBe(d.id);
-    expect((await f.store.claimRun({ worker_id: "w9" as WorkerId, kinds: ["update", "resolve"], lease_ms: 60_000 }))?.work_item_id).toBe(e.id);
+    expect(await claimNext(f.store, f.clock, w1, ["update", "implement"])).toBeNull();
+    expect((await claimNext(f.store, f.clock, w1, ["update", "review"]))?.work_item_id).toBe(d.id);
+    expect((await claimNext(f.store, f.clock, "w9", ["update", "resolve"]))?.work_item_id).toBe(e.id);
     expect((await f.store.listRuns(c.id))[0]!.status).toBe("queued");
 
     // The retry waits for the pause end, the later of it and its backoff.

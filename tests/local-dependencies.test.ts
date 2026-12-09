@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { OwnerAuth } from "../src/core/authorize.js";
-import { type DependencyLink, type DependencySource, parseDependsOn } from "../src/core/coordination.js";
-import { commandFooter, itemCommandState } from "../src/core/commands.js";
-import { buildTask, createLocalItem, dependencyQuestion } from "../src/core/task-build.js";
+import { parseDependsOn } from "../src/core/coordination.js"; import { type DependencySource } from "../src/shared/stores/coordination.js";
+import { type DependencyLink } from "../src/shared/stores/coordination.js";
+import { commandFooter, itemCommandState } from "../src/shared/commands.js";
+import { buildTask, createLocalItem } from "../src/core/task-build.js"; import { dependencyQuestion } from "../src/shared/dependency-proposal.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
-import type { DependencyState, SourceRef, UserId, WorkItemId, WorkItemPatch } from "../src/core/types.js";
+import type { DependencyState, SourceRef, UserId, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { SourceAdapter } from "../src/interfaces/source-adapter.js";
+import type { SourceAdapter } from "../src/shared/source-adapter.js";
 import { whyWaiting } from "../src/ui/why.js";
 import { whyText } from "../web/src/lib/format.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./helpers/store.js";
 
 // Local items honour `Depends on:` lines naming wi_ or tk_ ids (design 05-dependencies): the local source resolves
@@ -56,7 +58,8 @@ async function setup(extra: SourceAdapter[] = []) {
   };
   /** A local item waiting for its merge: what `factory merge` lands. */
   const mergeable = () => item("the first part", { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending" }, false);
-  const claim = () => store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 });
+  /** A worker's claim through the bus: the run scheduler's plan requests what may start (dependency holds), then the bus claim leases one. */
+  const claim = () => claimNext(store, clock, w1, ["implement"]);
   const get = async (id: WorkItemId) => (await store.getWorkItem(id))!;
   const reasons = async (id: WorkItemId) => (await store.listStateChanges(id)).map((c) => c.reason);
   const merge = async (id: WorkItemId) =>

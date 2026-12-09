@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { lastRefusedLines } from "../src/cli/handlers/local/refused.js";
 import { MergeQueueStore } from "../src/controller/actors/merge-queue/merge-queue.store.js";
 import { runLocalCli } from "../src/core/local-cli.js";
-import type { RunKind, SourceRef, UserId, WorkItem, WorkItemId, WorkItemPatch, WorkerId } from "../src/core/types.js";
+import type { RunKind, SourceRef, UserId, WorkItem, WorkItemId, WorkItemPatch, WorkerId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { SqlDriver } from "../src/state/index.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
@@ -45,7 +46,7 @@ async function harness() {
     clock.advance(1_000);
     return r.item;
   };
-  const claim = (worker = "w1") => store.claimRun({ worker_id: worker as WorkerId, kinds: ["triage", "implement", "review"], lease_ms: 60_000 });
+  const claim = () => claimNext(store, clock, "w1", ["triage", "implement", "review"]);
   const reject = async (it: WorkItem, reason: string, comment_id = `c-${it.id}`) => {
     await controller.handleEvent({ kind: "spec_rejected", source: it.source, comment_id, approver: alice, reason });
     await controller.tickOutbox();
@@ -82,7 +83,8 @@ describe("/reject at any open phase", () => {
     const holder = await h.itemIn(issueRef(1), { stage: "RUNNING", files_to_change: [HOTSPOT], allowed_paths: ["src/worker/"] }, ["implement"]);
     const held = await h.itemIn(issueRef(2), { stage: "RUNNING", files_to_change: [HOTSPOT], allowed_paths: ["src/worker/"] }, ["implement"]);
     expect(await h.claim()).toMatchObject({ work_item_id: holder.id });
-    expect(await h.claim("w2")).toBeNull();
+    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
+    expect(await h.store.claimRun({ worker_id: "w2" as WorkerId, kinds: ["implement"], lease_ms: 60_000 })).toBeNull();
     expect(await h.store.listClaimDecisions(held.id)).toEqual([expect.objectContaining({ decision: "held", approved_by: null })]);
     await h.reject(held, "duplicate of #1");
     await expectRejected(h, held, "duplicate of #1");

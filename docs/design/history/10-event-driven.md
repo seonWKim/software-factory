@@ -1,5 +1,17 @@
 ## History
 
+- **A check ran to the end on a moved base** (decision changed 2026-12-06, wi_d92f558f; changes "The merge queue").
+  Before: a check stored no base while it ran (`base_sha` was written only with its green result), so a base that
+  moved meanwhile was found only at the landing, after the full check, which then sent the entry back to be checked
+  again; on 2026-12-05 a hand push 2 min into a 2-hour check wasted the whole check.
+- **Legacy code moved into its component only when rewritten** (decision changed 2026-12-05, owner goal; changes the
+  2026-11-08 rule). Before: `src/core/`, `src/impl/` and `src/interfaces/` stayed where they were until the
+  milestone that rebuilt them (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9), to avoid
+  rewriting every import twice; 299 `component-imports-legacy` imports were left when those milestones had shipped.
+- **The contract wait had no override** (decision changed 2026-12-05, owner approval to drop the `legacy_*` tables
+  before 2026-12-09; changes "One contract migration copies missing `legacy_*` rows"). Before: `--contract` applied a
+  contract only when every `after` migration was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, with no way
+  for the owner to run it sooner. Now `--waive-wait` skips that age check only.
 - **`failing_tests` read vitest lines only** (decision changed 2026-12-01, wi_51b0bb50; changes "The merge queue").
   Before: only vitest `FAIL  <file> > <name>` lines were parsed, so a failing `./gradlew test` gave `failing_tests: []`,
   no flaky rerun (a failure naming no test file returned at once) and an implement prompt with the command and its exit
@@ -23,6 +35,11 @@
   its current table, missed the change-ref rebuild's two legacy tables, and `--contract` had no dry run; the table
   docs and `HIDDEN_COLUMNS` listed every `legacy_*` copy.
 - **Current text names SQLite only** (decision changed 2026-11-11, issue #567). Before: the current decisions named MySQL beside SQLite in schema changes (MySQL steps up to `0041` in `migrations/mysql/`, applied by `npm run migrate`), backups, renames, contract migrations, rehearsal (a snapshot into `<database>_rehearsal`), the worker-crash and bus contract tests, the sql bus (enterprise: MySQL), the seq cursors (MySQL assigns AUTO_INCREMENT at insert, not at commit, so a reader's `seq > cursor` could pass a lower seq whose transaction commits later), `insertOrSkip` (a plain INSERT whose duplicate-key error was caught on MySQL), the topic tables an enterprise MySQL user needed no DDL rights for, and the merge-queue id length that fits MySQL's key.
+- **Implement post-agent work had no step budget** (decision changed 2026-12-05, wi_c49f8bfa; changes "Named
+  timeouts per run kind"). Before: only the implement kind's `run-agent` step had a limit (two hours, its comment
+  saying it held the pack checks too); the base sync, the before_finish pack checks, the pre-push gates, the
+  pre-push checks and their fix turns ran after it, outside any named step, so only the run's seven-day
+  `deadline_at` bounded them, checked when the next step (`record-handoffs`) started.
 - **Implement run-agent step budget** (decision changed 2026-11-13, issue #671). Before: the implement kind's
   `run-agent` step had the shared `start_to_close` of one hour per step (above the agent's own `run_timeout_ms`,
   which fires first); warm-up plus agent could pass one hour, so the step failed `start_to_close`.

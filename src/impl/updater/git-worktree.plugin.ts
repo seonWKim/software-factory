@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { updaterConfig } from "./config.js";
-import { CODE_ROOT_ENV, CONFIG_ENV, type CommandRunner, SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../../interfaces/updater.js";
+import { CODE_ROOT_ENV, CONFIG_ENV, type CommandRunner, SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../../shared/updater.js";
 import { definePlugin } from "../../plugin-api.js";
 import { baseEnv } from "../process/run-process.js";
 import { CODE_BASE_BRANCH } from "./code-origin.js";

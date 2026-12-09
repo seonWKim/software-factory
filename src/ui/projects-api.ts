@@ -7,7 +7,8 @@
 // capability (src/api/capabilities/tasks.ts), the API registry's route, with its input schema. The request guards
 // (Host, Origin, Content-Type, CSRF token, body size, JSON) run first, and every refusal here comes before the store write.
 
-import { isProjectSlug, projectName, type Project } from "../core/projects.js";
+import { isProjectSlug, projectName } from "../core/projects.js";
+import { type Project } from "../shared/stores/projects.js";
 import { projectRefusal } from "../core/tasks.js";
 import type { ApiResult } from "./api.js";
 import type { UiDeps } from "./deps.js";

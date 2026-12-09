@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { parseRubricAnswers, skillPairwiseJudge, skillRubricJudge } from "../src/core/scorer.js";
-import type { LLMProvider, LLMRequest, LLMResponse } from "../src/interfaces/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { type CheckResult, JUDGED_THRESHOLD, caseScore, caseVerdict, parseCaseChecks, runDeterministic } from "../src/runtime/skill-evals/checks.js";
 import { type SkillEvalEngineDeps, judgeCase } from "../src/runtime/skill-evals/engine.js";
 import type { PairwiseJudgeFn, RubricJudgeFn } from "../src/runtime/skill-evals/checks.js";

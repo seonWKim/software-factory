@@ -4,14 +4,14 @@ import { createServer } from "node:net";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RunKind } from "../../src/core/types.js";
+import type { RunKind } from "../../src/shared/types.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner } from "../../src/impl/runner/claude-code-runner.js";
 import { GATE_HOOKS_DIR, gateAnswerer } from "../../src/impl/runner/gate-hooks.js";
-import type { AgentRunResult, AgentRunSpec, GateHooks } from "../../src/interfaces/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec, GateHooks } from "../../src/shared/agent-runner.js";
 import agentStopCheck from "../../src/worker/settings/agent-stop-check-ms.setting.js";
-import type { ExecOptions, ExecResult, Sandbox, SandboxHandle } from "../../src/interfaces/sandbox.js";
-import type { SecretName, SecretStore } from "../../src/interfaces/secret-store.js";
+import type { ExecOptions, ExecResult, Sandbox, SandboxHandle } from "../../src/shared/sandbox.js";
+import type { SecretName, SecretStore } from "../../src/shared/secret-store.js";
 
 // The gate hooks (design §4 Pre-push gates, issue #302): a fake `claude` reads the --settings the runner passes and
 // runs the hook commands it finds there, as Claude Code would, against a fake git and fake check commands.
@@ -92,7 +92,7 @@ interface Agent {
 }
 
 /** A fake `git check-attr -z linguist-generated -- <paths>` reply for `cmd`: `set` for the paths in `generated`. */
-export function checkAttrOut(cmd: readonly string[], generated: readonly string[]): string {
+function checkAttrOut(cmd: readonly string[], generated: readonly string[]): string {
   return cmd.slice(cmd.indexOf("--") + 1).map((p) => `${p}\0linguist-generated\0${generated.includes(p) ? "set" : "unspecified"}\0`).join("");
 }
 

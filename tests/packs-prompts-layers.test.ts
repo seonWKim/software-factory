@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fillPrompt, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { build } from "../src/compose.js";
-import { settingValues } from "../src/core/settings.js";
+import { settingValues } from "../src/shared/settings-values.js";
 import type { WorkerDeps } from "../src/worker/index.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { Bm25CapabilitySearch } from "../src/impl/capability/bm25-capability-search.js";

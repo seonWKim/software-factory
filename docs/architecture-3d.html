@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gongbang architecture in 3D</title>
+<!-- An interactive companion to ARCHITECTURE.md: every component as a block, click one for its internals, play a
+     work item's path. Open this file in a browser. It loads three.js from a CDN and nothing else.
+     Colours are the dashboard tokens (design-system/tokens.json). When this page and the code disagree, the code wins. -->
+<style>
+:root{--bg:#F7F9F7;--surface:#FFFFFF;--surface-2:#EEF2EF;--border:#DDE3DF;--border-strong:#BAC3BE;--text:#1A1F1D;--text-2:#59625E;--accent:#2C6A5C;--ember:#B8661A;--ok:#15803D;--bad:#B91C1C;--agent:#0369A1;--person:#B45309;--code:#59625E;--display:system-ui,-apple-system,"Segoe UI",sans-serif;--body:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#151917;--surface:#1E2321;--surface-2:#29302D;--border:#323A36;--border-strong:#56605B;--text:#EFF3F1;--text-2:#9FA8A4;--accent:#8CCDBB;--ember:#F2A55F;--ok:#4ADE80;--bad:#F87171;--agent:#38BDF8;--person:#FBBF24;--code:#9FA8A4}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#151917;--surface:#1E2321;--surface-2:#29302D;--border:#323A36;--border-strong:#56605B;--text:#EFF3F1;--text-2:#9FA8A4;--accent:#8CCDBB;--ember:#F2A55F;--ok:#4ADE80;--bad:#F87171;--agent:#38BDF8;--person:#FBBF24;--code:#9FA8A4}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 22px 28px;background:var(--bg);color:var(--text);font:15px/1.55 var(--body)}
+h1{font:700 24px/1.2 var(--display);margin:0 0 4px;text-wrap:balance}
+header p{margin:0 0 14px;color:var(--text-2);max-width:80ch}
+code,.mono{font-family:var(--mono);font-size:.86em}code{background:var(--surface-2);padding:.08em .35em;border-radius:4px}
+a{color:var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+footer{color:var(--text-2);font-size:13px;max-width:90ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  .lab{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;margin:0 0 8px;max-width:none}
+  .stage{position:relative;height:max(460px,calc(100vh - 230px));background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+  .stage .lbls{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  .lbl{position:absolute;transform:translate(-50%,-100%);font:500 11px var(--mono);line-height:1.3;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:1px 6px;white-space:nowrap}
+  .lbl.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+  .stage .hint{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--text-2);pointer-events:none}
+  .modes{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+  .btn{font:500 13px var(--body);color:var(--text);background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;padding:6px 11px;cursor:pointer}
+  .btn:hover{background:var(--surface-2)}.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+  .side{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;height:max(460px,calc(100vh - 230px));overflow:auto;font-size:14px}
+  .side h4{font:700 18px var(--display);margin:0 0 2px}.side .path{font:500 12px var(--mono);color:var(--text-2);margin:0 0 8px}
+  .side h5{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-2);margin:12px 0 4px}
+  .side ul{margin:0;padding-left:17px}.side li{margin-bottom:4px}.side p{margin:0 0 8px}
+  .steps{list-style:none;margin:8px 0 0;padding:0;counter-reset:f}
+  .steps li{counter-increment:f;margin:0 0 3px}
+  .steps button{width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:7px;padding:6px 8px 6px 30px;font:14px/1.4 var(--body);color:var(--text-2);cursor:pointer;position:relative}
+  .steps button::before{content:counter(f);position:absolute;left:8px;top:6px;font:500 11px var(--mono)}
+  .steps button:hover{background:var(--surface-2)}.steps button[aria-current="step"]{border-color:var(--accent);color:var(--text);background:var(--surface-2)}
+  .ctl{display:flex;gap:6px;position:sticky;top:-14px;background:var(--surface);padding:6px 0 8px;margin-top:-6px}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 26px}
+  .chips button{font:500 12px var(--mono);background:none;border:1px solid var(--border);border-radius:99px;padding:3px 9px;color:var(--text-2);cursor:pointer}
+  .chips button:hover{border-color:var(--accent);color:var(--accent)}
+  .zone{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+  @media (max-width:900px){.lab{grid-template-columns:1fr}.stage{height:420px}.side{height:auto;max-height:480px}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Gongbang architecture in 3D</h1>
+  <p>The running factory as sixteen blocks. Drag to orbit, scroll to zoom. Click a block for what it does, what is inside it, how it talks and which tables it owns, or play a flow to follow one work item from intake to merge.</p>
+</header>
+<div class="modes" role="group" aria-label="View">
+  <button class="btn" id="m-explore" aria-pressed="true">Explore</button>
+  <button class="btn" id="m-github" aria-pressed="false">Play: GitHub item</button>
+  <button class="btn" id="m-local" aria-pressed="false">Play: local item</button>
+  <button class="btn" id="m-trust" aria-pressed="false">Trust zones</button>
+  <button class="btn" id="m-reset">Reset camera</button>
+</div>
+<div class="lab">
+  <div class="stage" id="stage"><div class="lbls" id="lbls"></div><div class="hint" id="hint">Drag to orbit · scroll to zoom · click a block</div></div>
+  <div class="side" id="side" aria-live="polite"></div>
+</div>
+<div class="chips" id="chips" aria-label="Jump to a component"></div>
+<footer>Written against <span class="mono">main</span> on 2026-12-05. The flat diagrams, the bus topics and the trust boundaries are in <a href="../ARCHITECTURE.md">ARCHITECTURE.md</a>; the open gaps named in the panels are rows of <a href="architecture-open-items.md">architecture-open-items.md</a>.</footer>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+var stage=document.getElementById('stage'),side=document.getElementById('side'),lbls=document.getElementById('lbls'),chips=document.getElementById('chips');
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function code(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>')}
+// zone: control (trusted, decides), work (trusted, runs), agent (untrusted), infra, ext (outside), cred (holds credentials)
+var N=[
+{id:'edges',label:'Owner and sources',p:[-10,1,0],s:[2.2,1,2.2],zone:'ext',path:'outside the process',
+ what:'Where work and decisions come from. Nothing here is trusted by itself: every command is checked by the one owner check before it changes anything.',
+ inside:['GitHub issues labelled `factory`, and comment commands on them','Slack threads that mention the bot (Socket Mode)','The CLI: `factory task create`, `approve`, `merge`, `revise`, `reject`, `resolve`','The dashboard, the Gongbang desktop app and the Chrome extension'],
+ talks:['GitHub is polled by inbound; Slack is streamed under a listener lease','CLI and dashboard commands are written as rows in `inbound_commands`, with the actor ID and no passport'],
+ tables:'none of its own'},
+{id:'inbound',label:'inbound',p:[-5.2,1,0],s:[2.4,1.1,2.4],zone:'control',path:'src/inbound/',
+ what:'The only door in. It is the single caller of a source\'s or the forge\'s poll, so rate limits and cursors live in one place.',
+ inside:['`intake.ts`: the polls, the stream relay and the command relay','`records.ts`: stores each raw record','`handlers/normalize-source`: turns a raw record into the controller\'s message','Settings: `intake_label`, `poll_interval_ms`','Prunes old records'],
+ talks:['Stores the record and moves its cursor in the same transaction, so nothing is taken twice or lost','Publishes `InboundReceived` on `inbound.records`, then `CommandReceived` or `SourceEventReceived` on `controller.commands`','Holds the forge sync lease: one poller per project across replicas'],
+ tables:'inbound_raw_records, inbound_commands, inbound_cursors, inbound_sync_leases, inbound_listener_leases, inbound_sequence_locks'},
+{id:'controller',label:'controller',p:[0,1.15,0],s:[3.4,1.4,3],zone:'control',path:'src/controller/',
+ what:'The brain. Deterministic code with no agent loop: it decides every state transition, gate, hold, budget and merge. It never runs an agent.',
+ inside:['`router/`: hands each event kind to the one unit that accepts it, and runs the units\' tick steps in order','`units/`: 34 unit files. The busiest are `commands` (gate commands from any source), `transitions` (every item transition, the Rule of Two and budget holds), `run-results` (applies finished runs), `merge-queue`, `local-merge` (auto mode, red main), `reaper` (requeues runs whose lease lapsed), `coordination` (dependency edges and holds), `alarms`, `improve`, `standing`, `verdicts`, `signals`, `schedule`','`actors/`: state tables for WorkItem, MergeQueue and its entries. Every transition is checked against them','`Kernel`: a unit returns a list of writes; `commit` applies each as a keyed or conditional store write','`handlers/`: `legacy-controller`, `unit-messages`, `delivery-results`, `dead-letter-alarm`'],
+ talks:['Consumes `controller.commands`, `controller.events`, `deliveries.results`, `system.alerts`','Enqueues runs as rows in `worker_runs`; reads finished ones back','Writes intents; its outbox step announces them on `deliveries.requests`','Calls identity for the owner check, the sandbox for a conflict probe, the LLM provider for small helper calls'],
+ tables:'controller_work_items, controller_state_changes, controller_verdicts, controller_item_thread, controller_merge_queues, controller_merge_checks, controller_alerts, controller_standing_rules, controller_signals, controller_tasks and about 20 more',
+ gaps:'10 units still do their own I/O (24 purity violations). A decision\'s writes are applied in order but not in one transaction.'},
+{id:'outbound',label:'outbound',p:[5.2,1,0],s:[2.4,1.1,2.4],zone:'cred',path:'src/outbound/',
+ what:'The only door out. Every write to the outside world is an intent that outbound batches, scans and delivers. An architecture test keeps forge writes from appearing anywhere else.',
+ inside:['`intents.ts`: thread entries and actions (`push`, `pr`, `close_pr`, `merge`, `push_base`, `file_sub_issue`, `tacit_capture`)','`aggregator/`: joins each request into a batch for its destination','`outbound-flush` tick: sends each destination\'s oldest due batch','`targets/`: github-push, github-change, github-issue, github-comment, github-labels, slack-thread, local (git merge on the base), tacit, source'],
+ talks:['Consumes `deliveries.requests`; publishes `DeliveryCompleted` on `deliveries.results`','Every text passes the egress scanner (G5); a flagged text is delivered once as a withheld notice','Delivers under the `service:outbound` passport; a denial retries the batch','One destination keeps its order: a push, its PR and the base push never overtake each other'],
+ tables:'outbound_intents, outbound_actions, outbound_requests, outbound_batches, outbound_batch_intents, outbound_deliveries, outbound_label_states, outbound_forge_budget',
+ gaps:'Not on the gate list, and cannot be restarted apart from the controller yet.'},
+{id:'outside',label:'GitHub · Slack',p:[10,1,0],s:[2.2,1,2.2],zone:'ext',path:'remote services',
+ what:'Sync plugins, never the core. With none selected the factory still takes tasks, writes specs, reviews and merges locally.',
+ inside:['GitHub as a source (issues, comments) and as a forge (PRs, checks)','Slack threads as a source and a reply surface','The owner\'s tacit ledger, when the `agents-home` plugin is on'],
+ talks:['REST with conditional GETs and a shared request budget','`git push` from the factory repo, with the token only in that child process\'s environment','The factory never merges a GitHub PR itself: the owner does'],
+ tables:'none'},
+{id:'bus',label:'bus',p:[0,-0.55,0],s:[13.6,0.3,3.6],zone:'infra',path:'src/bus/',
+ what:'How components talk. A bus made of tables in the factory\'s own database, so there is no broker to install or keep alive.',
+ inside:['A publisher writes into its own `<component>_outbox` inside its business transaction','A `relay` tick moves outbox rows into the topic\'s `bus_<topic>` table','A consumer group reads each partition in order under a lease, and dedupes in its `<component>_inbox`','`RetryScheduler`: backoff, delayed messages and dead letters, which are announced on `system.alerts`'],
+ talks:['`inbound.records` (7 days) · `controller.commands` (30 days, backoff 1 s to 60 s, 1,000 attempts) · `controller.events` · `deliveries.requests` · `deliveries.results` · `system.alerts` (90 days)','Partitioned by stream or by destination, which is what keeps ordering'],
+ tables:'bus_topics, bus_scheduler; per topic bus_<topic> with _cursors, _retries, _dead_letters; per component an _outbox and an _inbox',
+ gaps:'Runs are not on the bus. No CLI replays a dead letter yet.'},
+{id:'store',label:'SQLite store',p:[0,-2.6,0],s:[2.6,1,2.6],shape:'cyl',zone:'infra',path:'src/state/ · src/impl/store/',
+ what:'All state. Processes share nothing in memory and coordinate only here, through leases, claim tokens and conditional updates at a row\'s version.',
+ inside:['140 tables, each owned by one component through its name prefix (a test enforces it)','105 timestamped migrations after a frozen baseline; backup, verify and rehearse before a risky step','`schema/sqlite/`: the generated schema, snapshot-tested','The legacy `FactoryStore` interface still fronts much of it'],
+ talks:['Every state change is a conditional update with a version check, so two controllers cannot apply one transition twice','Run transcripts and step bundles go to SharedStorage on the filesystem, not the database'],
+ tables:'everything',
+ gaps:'45 `legacy_*` tables wait for the contract drop.'},
+{id:'worker',label:'worker pool',p:[0,1,5],s:[3,1.1,2.2],zone:'work',path:'src/worker/',
+ what:'The hands. N slots (5 here) that each claim a run, execute its steps and write an outcome. A worker never decides a transition.',
+ inside:['`pool.ts`: claims from `worker_runs` with a lease token and heartbeats it','`engine/` (plugin `journal`): each step is recorded in `worker_run_steps`, so a restarted run skips what is done','`runs/<kind>/`: triage, implement, review, update, resolve, merge-check, screenshot, judge, routine, improve, restart','`roles/`: the prompt and tool list for each agent step','Named steps include `run-agent`, `store-branch`, `record-push`, `record-handoffs`, `post-review`','`passports/`: mints a narrowed run passport at the start of a run','Pre-push gates: scope, diff size (5,000 lines, 80 files), protected paths, checks'],
+ talks:['Claims and reports through the store, not the bus','Calls the Sandbox for a run folder and the AgentRunner for the agent loop','Its comments are thread entries and its pushes are intents; the controller\'s next outbox step announces them'],
+ tables:'worker_runs, worker_run_attempts, worker_run_steps, worker_claim_locks, worker_claim_pauses, worker_pauses, worker_processes, worker_host_sleeps',
+ gaps:'No outbox or inbox of its own; 81 imports still reach into the legacy layer.'},
+{id:'agent',label:'agent in sandbox',p:[0,1,9],s:[2.4,1.1,2.2],zone:'agent',cage:true,path:'plugins: runner claude-code, sandbox noop',
+ what:'The only untrusted part. An LLM tool loop (`claude -p`) working in a git worktree run folder with an allowlisted environment and no credentials.',
+ inside:['Roles: triage (cheap model, no tools), implement and resolve (standard at tier 1 to 2, strong at 3 to 5), review (blind: the item and the diff, never the transcript), review-confirm, judge, routine','A retry after a review loop goes one model class up','Prompts in `prompts/` are generic; pack layers, learned rules and design learnings are appended at run start'],
+ talks:['Writes only inside its run folder','Reaches credentialed tools only by tool RPC: MCP over a per-run local socket to the worker\'s ToolGate','Tool results are egress-scanned before the agent sees them'],
+ tables:'none',
+ gaps:'The sandbox is a host worktree, so isolation relies on the runner\'s deny rules until containers arrive.'},
+{id:'broker',label:'ToolBroker',p:[4.4,1,7],s:[2,1,2],zone:'cred',path:'src/impl/broker/ · src/impl/github/',
+ what:'Guard G2. A run\'s credentialed tools, kept outside the sandbox and wrapped by a passport check on every call.',
+ inside:['`git.store_branch`: copies the run\'s HEAD to a ref in the factory repo. No remote, no credential','`github.preflight`: a read-only check','`PassportToolBroker`: verifies the run passport against the item, the branch and the tool','`ToolGate`: grants, lease and egress scan on the socket'],
+ talks:['Scans the branch for secrets before storing it','A local item takes the `local` broker whatever plugins are selected'],
+ tables:'none'},
+{id:'repo',label:'factory repo',p:[7.6,1,4.2],s:[2,1,2],zone:'infra',path:'git · .worktrees/ · .factory/versions/',
+ what:'The git repository the factory works on, which for this project is the factory itself.',
+ inside:['Item branches under `factory/`, staging refs, the local base branch','One run folder (worktree) per run','`.factory/versions/<rev>`: each built revision the supervisor runs'],
+ talks:['The broker writes staging refs; outbound\'s `local` target lands merges with a conditional update of the base ref','The merge queue checks the merged result here before anything moves'],
+ tables:'none'},
+{id:'llm',label:'model provider',p:[-4.4,1,9],s:[2,1,2],zone:'ext',path:'plugins: llm claude-cli, openai-compatible',
+ what:'Where model calls go. Two interfaces: AgentRunner for tool loops and LLMProvider for single calls. A list of plugins is a fallback chain.',
+ inside:['Model classes `cheap`, `standard`, `strong` map to haiku, sonnet, opus in this config','Token budgets with checkpoints; a model stall pauses every claim until a probe passes'],
+ talks:['Locally through the Claude Code CLI on the subscription login; an API or gateway transport is the later path'],
+ tables:'none'},
+{id:'identity',label:'identity',p:[-3.4,1,-4.6],s:[2.2,1,2],zone:'control',path:'src/identity/',
+ what:'Who may do what. One owner check for every person\'s command, and passports for every service and run.',
+ inside:['`owner/`: OwnerAuth, identity from git `user.email`, then the OS user','`passport/`: an HMAC chain with expiry and revocations; `narrow` makes a run passport that can only do less','`profiles/`: display names, kept apart from the IDs that are stored everywhere else'],
+ talks:['Called only through its `index.ts`','Writes one `authz_audit` row per decision, allowed or denied'],
+ tables:'identity_passports, identity_revocations, authz_audit, identity_profiles, identity_owner',
+ gaps:'The signing key is a file in the state folder; not on the gate list.'},
+{id:'runtime',label:'runtime · shared',p:[3.4,1,-4.6],s:[2.2,1,2],zone:'control',path:'src/runtime/ · src/shared/',
+ what:'The frame everything plugs into. Discovery by file suffix, the settings catalog, hooks, and the process roles.',
+ inside:['`registry/`: finds `*.unit.ts`, `*.run.ts`, `*.topic.ts`, `*.handler.ts`, `*.setting.ts`, `*.plugin.ts` and refuses to start on a gap','`settings/`: 75 layered live settings; a project may only tighten a gate','`hooks/`: `before_run`, `before_merge`. They may only veto, they fail closed, and each decision is audited','`roles/controller-role.ts`: wires inbound, controller, outbound and the retry scheduler onto ticks','`src/shared/`: envelope, `defineTopic`, `defineHandler`, `defineSetting`. No I/O'],
+ talks:['Time reaches components from the TickGenerator, which is what makes them testable with a manual clock'],
+ tables:'runtime_hook_decisions, runtime_learned_settings'},
+{id:'sup',label:'supervisor',p:[0,4.6,2.4],s:[2.6,0.8,1.8],zone:'control',path:'src/supervisor.ts',
+ what:'What `factory dev` starts. It keeps the running factory on the newest base commit, so a merged change to the factory deploys itself.',
+ inside:['Builds each new base commit into `.factory/versions/<rev>`','Forks a child on it, then asks the old child to drain over IPC (start, then drain)','Runs the UI server as a child and swaps it per revision','Stops for a schema step until `npm run migrate`, unless `updater.auto_migrate` is on'],
+ talks:['Fork and IPC to children: `factory:drain`, `factory:drained`, `factory:error`','Files: `supervisor.json`, `supervisor-request.json`'],
+ tables:'none'},
+{id:'ui',label:'UI server :4310',p:[-7.4,1,4.4],s:[2.2,1,2],zone:'control',path:'src/ui/ · src/api/ · web/',
+ what:'The local JSON API and the dashboard, on 127.0.0.1 only. Headless first: a feature is declared once as an API capability and the dashboard, chat and CLI all call it.',
+ inside:['`src/api/capabilities/`: 22 files, among them items, tasks, chat, calendar, schedules, suggestions, rules, evals, settings, computer','`web/`: React 19, Tailwind 4, react-aria; pages for Needs you, tasks, items, runners, workers, rules, proposals, evals, spend, data, settings','Chat agent with streamed replies and held writes that wait for a Confirm'],
+ talks:['Reads the store directly','Its writes are command rows applied by the controller, plus settings, pause resumes and standing rules, each audited'],
+ tables:'reads all; owns none'}
+];
+var L=[['edges','inbound'],['inbound','bus'],['bus','controller'],['bus','outbound'],['outbound','outside'],['controller','store'],['worker','store'],['worker','agent'],['agent','broker'],['broker','repo'],['outbound','repo'],['agent','llm'],['controller','identity'],['controller','runtime'],['sup','controller'],['sup','worker'],['sup','ui'],['ui','store'],['edges','ui']];
+var FLOWS={github:{title:'A GitHub issue, end to end',steps:[
+ [['edges','outside'],'The owner labels an issue `factory` on GitHub.'],
+ [['outside','inbound'],'inbound polls GitHub under the sync lease, stores the record and moves its cursor in one transaction.'],
+ [['inbound','bus','controller'],'`inbound.records` is normalised into `controller.commands`. The intake unit takes the event.'],
+ [['controller','store'],'Commit: the item is NEW and a triage run is enqueued in `worker_runs`.'],
+ [['store','worker','agent'],'A worker claims the run with a lease. The triage agent, with no tools, returns a spec as validated JSON.'],
+ [['worker','store','controller'],'The outcome lands. The controller marks the item READY, blocked on the owner, and writes the spec as a thread entry.'],
+ [['controller','bus','outbound','outside'],'The outbox step announces the intent. outbound batches it, scans it and posts the spec comment.'],
+ [['edges','outside','inbound'],'The owner comments `/approve`. The next poll stores it as a command row.'],
+ [['inbound','bus','controller','identity'],'The commands unit asks identity for the owner check, which writes an audit row. An implement run is enqueued.'],
+ [['store','worker','agent'],'The worker mints a run passport and starts the implementer in a run folder. It writes tests first.'],
+ [['agent','broker'],'The agent can reach only the read-only tools it was granted, over the per-run socket.'],
+ [['worker','broker','repo'],'Pre-push gates pass: scope, size, protected paths, checks. The broker scans the branch and stores it as a staging ref.'],
+ [['worker','store','controller','bus','outbound','outside'],'Push and PR intents travel to outbound, which runs `git push` and opens the PR. The item moves to REVIEW.'],
+ [['store','worker','agent'],'The reviewer reads the item and the diff blind. A finding sends the item back to implement, at most 3 loops.'],
+ [['outside','controller'],'The controller reads CI checks and runs a merge check. The item waits: `merge_pending`.'],
+ [['edges','outside','inbound','bus','controller'],'The owner merges the PR. The merge event closes the item, closes the issue and releases dependents.']]},
+local:{title:'A local task, no GitHub needed',steps:[
+ [['edges','ui','store'],'`factory task create`, or the dashboard, writes the item and its triage run straight to the store.'],
+ [['store','worker','agent'],'Triage writes the spec. It appears in the item\'s thread; nothing leaves the machine.'],
+ [['edges','inbound','bus','controller','identity'],'`factory approve <id>` becomes a command row. The owner check passes and implement is enqueued.'],
+ [['worker','agent'],'The implementer works in a run folder.'],
+ [['worker','broker','repo'],'The local broker stores the branch as `refs/heads/factory/<item>`. There is no push and no intent.'],
+ [['store','worker','agent'],'Review runs against the local base. The item waits: `merge_pending`.'],
+ [['edges','inbound','bus','controller'],'`factory merge <id>`. The merge-queue unit probes for a conflict and adds a queue entry.'],
+ [['controller','store','worker','repo'],'A merge-check run builds the merged result, installs and runs the checks on it.'],
+ [['controller','bus','outbound','repo'],'Green: outbound\'s local target merges with a conditional update of the base ref. The item is CLOSED.'],
+ [['repo','sup'],'The supervisor sees the new base commit, builds it and drains the old child. The factory now runs the change it just merged.']]}};
+var ZONES={control:['--accent','Trusted: decides'],work:['--agent','Trusted: runs'],cred:['--person','Holds credentials'],agent:['--bad','Untrusted'],infra:['--border-strong','Infrastructure'],ext:['--text-2','Outside']};
+
+var byId={};N.forEach(function(n){byId[n.id]=n});
+N.forEach(function(n){var b=document.createElement('button');b.textContent=n.label;b.onclick=function(){select(n.id,true)};chips.appendChild(b)});
+var mode='explore',sel=null,flow=null,fi=0,playing=false;
+
+function detail(n){var h='<h4>'+esc(n.label)+'</h4><p class="path">'+esc(n.path)+'</p><p>'+code(n.what)+'</p>';
+ h+='<h5>Inside</h5><ul>'+n.inside.map(function(x){return '<li>'+code(x)+'</li>'}).join('')+'</ul>';
+ h+='<h5>How it talks</h5><ul>'+n.talks.map(function(x){return '<li>'+code(x)+'</li>'}).join('')+'</ul>';
+ h+='<h5>Tables</h5><p class="mono" style="font-size:12px">'+esc(n.tables)+'</p>';
+ if(n.gaps)h+='<h5>Open edges</h5><p>'+code(n.gaps)+'</p>';
+ h+='<h5>Zone</h5><p><span class="zone" style="background:var('+ZONES[n.zone][0]+')"></span>'+ZONES[n.zone][1]+'</p>';return h}
+function intro(){return '<h4>Pick a block</h4><p>Sixteen parts of the running factory. The long slab is the bus; the cylinder under it is the SQLite store that every process shares.</p><h5>Reading the scene</h5><ul><li>Left to right on the top row: work comes in, is decided, goes out</li><li>Toward you: the worker pool, then the caged agent it runs</li><li>Above: the supervisor that redeploys the factory</li><li>Behind: identity and the runtime frame</li></ul><p style="margin-top:10px">Use the chips under the scene if you prefer the keyboard.</p>'}
+function trustPanel(){var h='<h4>Trust zones</h4><p>Colour now shows how far each part is trusted. The agent is the only untrusted part, and no line from it reaches a credential.</p><ul style="list-style:none;padding:0">';
+ Object.keys(ZONES).forEach(function(z){h+='<li><span class="zone" style="background:var('+ZONES[z][0]+')"></span>'+ZONES[z][1]+'</li>'});
+ return h+'</ul><h5>The guards</h5><ul><li><b>G1</b> allowlisted agent environment; secrets read only inside plugins</li><li><b>G2</b> credentialed tools behind the broker, outside the sandbox</li><li><b>G3, G4</b> sandbox file view and runner deny rules</li><li><b>G5</b> every outgoing text is scanned at outbound, the broker and the tool gate</li><li><b>G6</b> the canary run that hunts a planted secret</li></ul><p style="margin-top:8px">Click a block for its details.</p>'}
+function flowPanel(){var h='<h4>'+esc(flow.title)+'</h4><div class="ctl"><button class="btn" id="f-prev">Back</button><button class="btn" id="f-play">'+(playing?'Pause':'Play')+'</button><button class="btn" id="f-next">Next</button></div><ol class="steps">';
+ flow.steps.forEach(function(s,i){h+='<li><button data-i="'+i+'"'+(i===fi?' aria-current="step"':'')+'>'+code(s[1])+'</button></li>'});return h+'</ol>'}
+function paint(){
+ if(mode==='flow'){side.innerHTML=flowPanel();
+  document.getElementById('f-prev').onclick=function(){playing=false;go(fi-1)};
+  document.getElementById('f-next').onclick=function(){playing=false;go(fi+1)};
+  document.getElementById('f-play').onclick=function(){playing=!playing;if(playing&&fi>=flow.steps.length-1)go(0);else{paint();if(playing&&!anim)go(fi)}};
+  side.querySelectorAll('.steps button').forEach(function(b){b.onclick=function(){playing=false;go(+b.dataset.i)}});
+  var cur=side.querySelector('[aria-current]');if(cur&&cur.scrollIntoView)cur.scrollIntoView({block:'nearest'});
+ }else if(sel)side.innerHTML=(mode==='trust'?'<p><button class="btn" id="back">Back to zones</button></p>':'')+detail(byId[sel]);
+ else side.innerHTML=mode==='trust'?trustPanel():intro();
+ var bk=document.getElementById('back');if(bk)bk.onclick=function(){sel=null;paint();mark()};
+ side.scrollTop=mode==='flow'?side.scrollTop:0}
+function setMode(m,f){mode=m;flow=f?FLOWS[f]:null;sel=null;playing=!!f;fi=0;
+ [['m-explore',m==='explore'],['m-github',f==='github'],['m-local',f==='local'],['m-trust',m==='trust']].forEach(function(x){document.getElementById(x[0]).setAttribute('aria-pressed',x[1])});
+ if(window.__scene)window.__scene.recolor();if(f)go(0);else{clearPath();paint();mark()}}
+document.getElementById('m-explore').onclick=function(){setMode('explore')};
+document.getElementById('m-github').onclick=function(){setMode('flow','github')};
+document.getElementById('m-local').onclick=function(){setMode('flow','local')};
+document.getElementById('m-trust').onclick=function(){setMode('trust')};
+function select(id,scroll){if(mode==='flow'){setMode('explore')}sel=id;paint();mark();if(scroll)stage.scrollIntoView({block:'nearest'})}
+var anim=null,clearPath=function(){anim=null},mark=function(){},go=function(i){fi=Math.max(0,Math.min(flow.steps.length-1,i));paint()};
+paint();
+
+// ---- 3D scene ----
+if(!window.THREE){document.getElementById('hint').textContent='The 3D library did not load. The panel still works; ARCHITECTURE.md has the flat diagrams.';return}
+var T=THREE,renderer;
+try{renderer=new T.WebGLRenderer({antialias:true,alpha:true})}catch(e){document.getElementById('hint').textContent='WebGL is not available here. The panel still works; ARCHITECTURE.md has the flat diagrams.';return}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));stage.insertBefore(renderer.domElement,lbls);
+var scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,0.1,300);
+var ctl=new T.OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;ctl.dampingFactor=0.08;ctl.maxPolarAngle=Math.PI*0.49;ctl.minDistance=8;ctl.maxDistance=70;
+function home(){var a=stage.clientWidth/stage.clientHeight,k=Math.max(1,1.05/a);ctl.target.set(0,0.2,2.2);cam.position.set(-3*k,13.5*k,22*k);ctl.update()}
+document.getElementById('m-reset').onclick=home;
+scene.add(new T.AmbientLight(0xffffff,0.78));var sun=new T.DirectionalLight(0xffffff,0.55);sun.position.set(6,14,10);scene.add(sun);
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#888'}
+var meshes=[],lines=new T.Group();scene.add(lines);
+N.forEach(function(n){var g=n.shape==='cyl'?new T.CylinderGeometry(n.s[0]/2,n.s[0]/2,n.s[1],40):new T.BoxGeometry(n.s[0],n.s[1],n.s[2]);
+ var m=new T.Mesh(g,new T.MeshLambertMaterial({transparent:!!n.cage,opacity:n.cage?0.55:1}));m.position.set(n.p[0],n.p[1],n.p[2]);m.userData.n=n;
+ var e=new T.LineSegments(new T.EdgesGeometry(g),new T.LineBasicMaterial());m.add(e);m.userData.edge=e;
+ if(n.cage){var c=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(n.s[0]+0.9,n.s[1]+0.9,n.s[2]+0.9,1,1,1)),new T.LineDashedMaterial({dashSize:0.25,gapSize:0.18}));c.computeLineDistances();m.add(c);m.userData.cage=c}
+ scene.add(m);meshes.push(m);n.mesh=m;
+ var d=document.createElement('div');d.className='lbl';d.textContent=n.label;lbls.appendChild(d);n.el=d});
+function top(n){return new T.Vector3(n.p[0],n.p[1]+n.s[1]/2,n.p[2])}
+function mid(n){return new T.Vector3(n.p[0],n.p[1],n.p[2])}
+var linkMat=new T.LineBasicMaterial({transparent:true,opacity:0.55});
+L.forEach(function(l){lines.add(new T.Line(new T.BufferGeometry().setFromPoints([mid(byId[l[0]]),mid(byId[l[1]])]),linkMat))});
+var grid=new T.GridHelper(36,18);grid.position.y=-3.15;grid.material.transparent=true;grid.material.opacity=0.35;scene.add(grid);
+var ball=new T.Mesh(new T.SphereGeometry(0.28,20,20),new T.MeshBasicMaterial());ball.visible=false;scene.add(ball);
+var trail=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial());trail.visible=false;scene.add(trail);
+var active={};
+function recolor(){var surf=css('--border-strong'),bord=css('--text-2'),acc=css('--accent');
+ meshes.forEach(function(m){var n=m.userData.n,z=css(ZONES[n.zone][0]),on=active[n.id]||sel===n.id;
+  var base=mode==='trust'?z:(n.id==='controller'?acc:(n.zone==='agent'?css('--bad'):surf));
+  m.material.color.set(on?css('--ember'):base);m.userData.edge.material.color.set(on?acc:(mode==='trust'?css('--bg'):bord));
+  if(m.userData.cage)m.userData.cage.material.color.set(css('--bad'));
+  n.el.classList.toggle('on',!!on)});
+ linkMat.color.set(css('--border-strong'));grid.material.color.set(css('--border'));ball.material.color.set(css('--ember'));trail.material.color.set(css('--ember'))}
+mark=recolor;window.__scene={recolor:recolor};
+var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+function pathPoints(ids){var pts=[];for(var i=0;i<ids.length-1;i++){var a=top(byId[ids[i]]),b=top(byId[ids[i+1]]),h=1.2+a.distanceTo(b)*0.12;for(var k=0;k<=24;k++){var u=k/24,p=a.clone().lerp(b,u);p.y+=Math.sin(Math.PI*u)*h;pts.push(p)}}return pts}
+clearPath=function(){anim=null;active={};ball.visible=false;trail.visible=false};
+go=function(i){fi=Math.max(0,Math.min(flow.steps.length-1,i));var ids=flow.steps[fi][0],pts=pathPoints(ids);
+ active={};ids.forEach(function(x){active[x]=1});trail.geometry.dispose();trail.geometry=new T.BufferGeometry().setFromPoints(pts);trail.visible=true;ball.visible=true;
+ anim={pts:pts,t0:performance.now(),dur:reduce?1:700*(ids.length-1)+500,done:false,wait:0};paint();recolor()};
+var ray=new T.Raycaster(),ptr=new T.Vector2(),down=null,cv=renderer.domElement;
+function pick(ev){var r=cv.getBoundingClientRect();ptr.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,cam);var h=ray.intersectObjects(meshes,false);return h.length?h[0].object.userData.n:null}
+cv.addEventListener('pointerdown',function(e){down=[e.clientX,e.clientY]});
+cv.addEventListener('pointerup',function(e){if(!down)return;var moved=Math.abs(e.clientX-down[0])+Math.abs(e.clientY-down[1]);down=null;if(moved>6)return;var n=pick(e);if(n){if(mode==='flow'){playing=false;clearPath();setMode('explore')}sel=n.id;paint();recolor()}});
+cv.addEventListener('pointermove',function(e){if(e.buttons)return;cv.style.cursor=pick(e)?'pointer':'grab'});
+function size(){var w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+if(window.ResizeObserver)new ResizeObserver(size).observe(stage);else window.addEventListener('resize',size);
+size();home();recolor();
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener&&matchMedia('(prefers-color-scheme: dark)').addEventListener('change',recolor);
+new MutationObserver(recolor).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+var v=new T.Vector3();
+function frame(now){requestAnimationFrame(frame);ctl.update();
+ if(anim){var u=Math.min(1,(now-anim.t0)/anim.dur),e=u<0.5?2*u*u:1-Math.pow(-2*u+2,2)/2,x=e*(anim.pts.length-1),i0=Math.floor(x),i1=Math.min(anim.pts.length-1,i0+1);
+  ball.position.copy(anim.pts[i0]).lerp(anim.pts[i1],x-i0);
+  if(u>=1&&!anim.done){anim.done=true;anim.wait=now+2600}
+  if(anim.done&&playing&&now>anim.wait){if(fi<flow.steps.length-1)go(fi+1);else{playing=false;paint()}}}
+ renderer.render(scene,cam);
+ var w=stage.clientWidth,h=stage.clientHeight;
+ N.forEach(function(n){v.set(n.p[0],n.p[1]+n.s[1]/2+0.25,n.p[2]).project(cam);var show=v.z<1&&Math.abs(v.x)<1.05&&Math.abs(v.y)<1.05;n.el.style.display=show?'':'none';if(show){n.el.style.left=((v.x+1)/2*w)+'px';n.el.style.top=((1-v.y)/2*h)+'px'}})}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

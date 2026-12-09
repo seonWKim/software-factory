@@ -1,8 +1,7 @@
 // `factory teardown` (design 08-teardown.md, issue #538): undoes setup on this machine. Real git and the solo
 // setup under --yes, no model and no network; the running check and `--stop` use fake pids.
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultsAsk } from "../src/cli/handlers/setup/ask.js";
@@ -10,13 +9,14 @@ import { type GuidedState, SETUP_STEPS, runSetup } from "../src/cli/handlers/set
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { runProcess } from "../src/impl/process/run-process.js";
-import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/interfaces/updater.js";
+import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "../src/shared/updater.js";
 import { hostId } from "../src/runtime/host-id.js";
 import type { SetupIo } from "../src/setup.js";
 import { STATE_PATHS, statePath } from "../src/setup-paths.js";
 import { buildStatsStore } from "../src/compose.js";
 import { type TeardownDeps, type TeardownOptions, OVERRIDES_FILE, teardown, teardownSaveDir } from "../src/teardown.js";
 import { git } from "./helpers/git-fixture.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -48,7 +48,7 @@ interface Machine {
 
 /** A git repository on `main` with the factory's config, prompts and template, and a secret file in its own folder. */
 async function machine(config: Record<string, unknown> = SOLO): Promise<Machine> {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-teardown-")));
+  const dir = tempDir("sf-teardown-", { real: true });
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   copyFileSync(join(REPO_ROOT, ".env.example"), join(dir, ".env.example"));
@@ -57,7 +57,7 @@ async function machine(config: Record<string, unknown> = SOLO): Promise<Machine>
   git(dir, "init", "--quiet", "--initial-branch=main");
   git(dir, "add", ".");
   git(dir, "commit", "--quiet", "-m", "init");
-  const cfg = realpathSync(mkdtempSync(join(tmpdir(), "sf-teardown-cfg-")));
+  const cfg = tempDir("sf-teardown-cfg-", { real: true });
   const secretsFile = join(cfg, "software-factory", ".env");
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", secretsFile);
   vi.stubEnv("ANTHROPIC_API_KEY", "");

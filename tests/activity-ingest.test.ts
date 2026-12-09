@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { ACTIVITY } from "../src/api/capabilities/activity.js";
 import { callCapability, callWrite, registryWrites } from "../src/api/registry.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { tokenHash } from "../src/identity/passport/token.js";
 import { INGEST_PATH, STEPS_PATH } from "../src/ui/activity-ingest.js";
@@ -55,7 +55,7 @@ describe("activity.ingest", () => {
     const token = await pair(d);
     const r = await post(d, JSON.stringify({ token, events: EVENTS }));
     expect(r.status).toBe(200);
-    expect(answer(r)).toEqual({ stored: 2, skipped: 1, ...LISTS, steps_hosts: [] });
+    expect(answer(r)).toEqual({ stored: 2, skipped: 1, ...LISTS, steps_hosts: [], steps_scope: "listed" });
     const stored = await store.listActivityEvents(10);
     expect(stored.map((e) => e.host)).toEqual(["b.com", "a.com"]);
     expect(stored.find((e) => e.host === "a.com")).toMatchObject({ source: SOURCE, url: "https://a.com/x", title: "A" });
@@ -68,8 +68,16 @@ describe("activity.ingest", () => {
     const token = await pair(d);
     const r = await post(d, JSON.stringify({ token, events: [] }));
     expect(r.status).toBe(200);
-    expect(answer(r)).toEqual({ stored: 0, skipped: 0, skip_hosts: ["mail.example.com"], allow_hosts: [], steps_hosts: ["docs.example.com"] });
+    expect(answer(r)).toEqual({ stored: 0, skipped: 0, skip_hosts: ["mail.example.com"], allow_hosts: [], steps_hosts: ["docs.example.com"], steps_scope: "listed" });
     expect(await store.listActivityEvents(10)).toEqual([]);
+  });
+
+  it("carries steps_scope all once the owner sets it, also for a post with no events", async () => {
+    const { store, d } = await setup();
+    await store.setSettingOverride({ key: "activity.steps_scope", project: "", value: JSON.stringify("all"), actor: OWNER });
+    const token = await pair(d);
+    expect(answer(await post(d, JSON.stringify({ token, events: [] })))).toMatchObject({ stored: 0, skipped: 0, steps_scope: "all" });
+    expect(answer(await post(d, JSON.stringify({ token, events: EVENTS })))).toMatchObject({ stored: 2, skipped: 1, steps_scope: "all" });
   });
 
   it("answers 401 for an unknown token posting no events", async () => {
@@ -280,4 +288,54 @@ describe("activity.steps", () => {
     const { d: none } = await setup(null);
     expect((await steps(none, { token, steps: [STEP] })).status).toBe(404);
   });
+});
+
+// activity.steps_scope (design 08-activity, phase 1 of 3 of local-task-tk_3d9a04e5): with scope all, a step is stored
+// on any host the skip list and a non-empty allow list let through, without the host on activity.steps_hosts.
+describe("activity.steps with activity.steps_scope", () => {
+  const STEP = { url: "https://docs.example.com/form", at: "2026-12-04T09:00:00.000Z", action: "click", role: "button", name: "Save", order: 0 };
+  const steps = (d: ServerDeps, body: unknown) => callWrite(REGISTRY, d, "activity.steps", body, OWNER);
+  async function scoped(scope: "all" | "listed", hosts: string[] = [], allow: string[] = []) {
+    const { store, clock } = await newStore(new FakeClock("2026-12-04T10:00:00.000Z"));
+    const d = { store, scanner: cleanScanner, clock, activity: { source: SOURCE, skip_hosts: ["mail.example.com"], allow_hosts: allow } } as unknown as ServerDeps;
+    await store.setSettingOverride({ key: "activity.steps_scope", project: "", value: JSON.stringify(scope), actor: OWNER });
+    if (hosts.length > 0) await store.setSettingOverride({ key: "activity.steps_hosts", project: "", value: JSON.stringify(hosts), actor: OWNER });
+    return { store, d, token: await pair(d) };
+  }
+
+  it("with all, stores a step on a host that is not opted in, and drops one on a skip-listed host or a domain it is under", async () => {
+    const { store, d, token } = await scoped("all");
+    const r = await steps(d, { token, steps: [STEP, { ...STEP, url: "https://other.test/a", order: 1 }, { ...STEP, url: "https://mail.example.com/inbox", order: 2 }, { ...STEP, url: "https://x.mail.example.com/", order: 3 }] });
+    expect(r).toMatchObject({ status: 200, value: { stored: 2, skipped: 2 } });
+    expect((await store.listFlowSteps(10)).map((s) => s.url).sort()).toEqual(["https://docs.example.com/form", "https://other.test/a"]);
+  });
+
+  it("with all, drops a step on a skip-listed host even when the host is opted in", async () => {
+    const { store, d, token } = await scoped("all", ["mail.example.com"]);
+    expect(await steps(d, { token, steps: [{ ...STEP, url: "https://mail.example.com/inbox" }] })).toMatchObject({ status: 200, value: { stored: 0, skipped: 1 } });
+    expect(await store.listFlowSteps(10)).toEqual([]);
+  });
+
+  it("with all, drops a step outside a non-empty allow list", async () => {
+    const { store, d, token } = await scoped("all", [], ["example.com"]);
+    expect(await steps(d, { token, steps: [STEP, { ...STEP, url: "https://other.test/a", order: 1 }] })).toMatchObject({ status: 200, value: { stored: 1, skipped: 1 } });
+    expect((await store.listFlowSteps(10)).map((s) => s.url)).toEqual([STEP.url]);
+  });
+
+  it("with listed, stores only on an opted-in host, and none with an empty opt-in list", async () => {
+    const listed = await scoped("listed", ["docs.example.com"]);
+    expect(await steps(listed.d, { token: listed.token, steps: [STEP, { ...STEP, url: "https://other.test/a", order: 1 }] })).toMatchObject({ status: 200, value: { stored: 1, skipped: 1 } });
+    const empty = await scoped("listed");
+    expect(await steps(empty.d, { token: empty.token, steps: [STEP] })).toMatchObject({ status: 200, value: { stored: 0, skipped: 1 } });
+    expect(await empty.store.listFlowSteps(10)).toEqual([]);
+  });
+
+  for (const scope of ["all", "listed"] as const) {
+    it(`with ${scope}, drops a step with no page host or an unparseable time, and answers 400 for typed text`, async () => {
+      const { store, d, token } = await scoped(scope, ["docs.example.com"]);
+      expect(await steps(d, { token, steps: [{ ...STEP, url: "not a url" }, { ...STEP, at: "not a time", order: 1 }] })).toMatchObject({ status: 200, value: { stored: 0, skipped: 2 } });
+      expect((await steps(d, { token, steps: [{ ...STEP, value: "typed secret" }] })).status).toBe(400);
+      expect(await store.listFlowSteps(10)).toEqual([]);
+    });
+  }
 });

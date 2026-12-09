@@ -5,30 +5,15 @@
 
 import { SPEC_DECISIONS, specChanged } from "./standing.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { BlockedOn, FailureGroup, ImproveWindow, StateChange, StateChangeDetail, Tier, Timestamp, WorkItemId } from "./types.js";
+import type { FailureGroup, ImproveWindow, StateChange, Tier, Timestamp, WorkItemId } from "../shared/types.js"; import { ASK_REASON, ASK_TIER } from "../shared/owner-asks.js";
 
-/** The detail keys an owner entry carries. */
-export const ASK_REASON = "ask_reason";
-export const ASK_TIER = "ask_tier";
 /** The most ask reasons a report lists. */
 export const ASK_TOP = 5;
 /** Approvals in a row, unchanged, that propose a standing approval for a reason. */
 export const ASK_PROPOSAL_RUN = 10;
 
 /** What the owner did with an ask: read from the item's next state change. */
-export type OwnerAction = "approved_unchanged" | "changed" | "rejected" | "other";
-
-/** The reason code of a `blocked_reason`: the text before its first `:`, trimmed; `unknown` when there is none. */
-export function reasonCode(blocked_reason: string | null | undefined): string {
-  const code = (blocked_reason ?? "").split(":", 1)[0]!.trim();
-  return code === "" ? "unknown" : code;
-}
-
-/** The detail an entry into an owner state adds (reason code and tier); null for a patch that does not block on the owner. */
-export function askDetail(patch: { blocked_on?: BlockedOn; blocked_reason?: string | null }, tier: Tier | null): StateChangeDetail | null {
-  if (patch.blocked_on !== "human") return null;
-  return { [ASK_REASON]: reasonCode(patch.blocked_reason), [ASK_TIER]: tier };
-}
+type OwnerAction = "approved_unchanged" | "changed" | "rejected" | "other";
 
 /**
  * The owner's action in `next`, the state change after an ask: approved unchanged (spec approved, not changed),
@@ -82,7 +67,7 @@ export function ownerAsks(changes: readonly StateChange[]): OwnerAsk[] {
 }
 
 /** One reason's asks: how many, how many were answered, and the share of those approved unchanged (null: none answered). */
-export interface AskReason {
+interface AskReason {
   reason: string;
   asks: number;
   answered: number;
@@ -108,7 +93,7 @@ export function topAskReasons(asks: readonly OwnerAsk[], n: number = ASK_TOP): A
 }
 
 /** A reason whose latest answers were approved unchanged `run_length` times in a row: proposed as a standing approval. */
-export interface AskProposal {
+interface AskProposal {
   reason: string;
   run_length: number;
 }
@@ -144,7 +129,7 @@ export type ProposalRow = FailureGroup & { error_code: typeof ASK_PROPOSAL; run_
  * The report rows of `asks`: the top reasons of the asks made inside `window`, then a proposal for each reason whose
  * answers, up to the window's end, end in an unchanged run long enough. An answer after the window's end is not read.
  */
-export function askRows(asks: readonly OwnerAsk[], window: ImproveWindow): FailureGroup[] {
+function askRows(asks: readonly OwnerAsk[], window: ImproveWindow): FailureGroup[] {
   const end = Date.parse(window.window_end);
   const asOfEnd = asks
     .filter((a) => Date.parse(a.at) < end)
@@ -160,7 +145,7 @@ export function askRows(asks: readonly OwnerAsk[], window: ImproveWindow): Failu
 }
 
 /** How far back the improve report reads the project's asks for the proposal (design 07-improve-report). */
-export const ASK_LOOKBACK_MS = 30 * 86_400_000;
+const ASK_LOOKBACK_MS = 30 * 86_400_000;
 /** The most items one read looks at for asks. */
 const ASK_ITEMS_CAP = 10_000;
 

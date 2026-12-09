@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Sandbox } from "../../src/interfaces/sandbox.js";
+import type { Sandbox } from "../../src/shared/sandbox.js";
 
-// RFC 0023 R2: the Sandbox contract (src/interfaces/sandbox.ts), run over every implementation by
+// RFC 0023 R2: the Sandbox contract (src/shared/sandbox.ts), run over every implementation by
 // sandbox.contract.test.ts. The worker creates a run folder per run, resolves its base, reattaches a paused run's
 // folder and destroys it at every end; feature tests do all of that on FakeSandbox, so it must keep the same
 // promises as NoOpSandbox. What a command prints is scripted in FakeSandbox, so command output is not part of the

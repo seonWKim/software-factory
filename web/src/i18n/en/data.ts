@@ -20,7 +20,6 @@ export const data = {
   "spend.dayEmpty": "No agent run finished on {day}.",
   "spend.tasks": "Tasks by cost",
   "spend.tasksEmpty": "No agent run finished in the last 30 days.",
-  "spend.tasksCapped": "Showing the {shown} most expensive of {total} tasks.",
   "spend.budgetToday": "{spent} of {budget} today",
   "spend.budgetWeek": "{spent} of {budget} this week",
   "spend.noBudget": "No budget set.",

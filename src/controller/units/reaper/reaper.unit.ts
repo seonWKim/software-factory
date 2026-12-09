@@ -2,7 +2,7 @@
 // and the settings, and the router commits the lease expiry. The store's expiry writes one `lease_expiry` Activity row
 // per run it moved, with the reason and the run's transcript, in the expiry's transaction (design 08-schedules-actions).
 
-import { retryDelayMs } from "../../../core/policy.js";
+import { retryDelayMs } from "../../../shared/policy.js";
 import type { ControllerDecision, Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import type { ControllerWrite, ExpiredLeases } from "../kernel.js";

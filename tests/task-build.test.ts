@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261112T1500-controller-tasks-work-item.migration.js";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import { buildTask, dependsOnIds, dependsOnLine, localItemOf, recordDependsOnIds, withDependsOn } from "../src/core/task-build.js";
-import type { UserId, WorkItemId } from "../src/core/types.js";
+import { buildTask, localItemOf, recordDependsOnIds } from "../src/core/task-build.js"; import { dependsOnIds, dependsOnLine, withDependsOn } from "../src/shared/stores/coordination.js";
+import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver, tableColumns } from "../src/state/index.js";

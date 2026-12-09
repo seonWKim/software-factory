@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TRIGGER_FAILURES, systemSource, triggerImprove, triggerImproveKey } from "../src/core/improver.js";
-import type { Actor, Run, RunId, Timestamp, WorkItem, WorkItemId } from "../src/core/types.js";
+import type { Actor, Run, RunId, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore, NewRun, NewWorkItem } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PROJECT } from "./helpers/fakes/config.js";

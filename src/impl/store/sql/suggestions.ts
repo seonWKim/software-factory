@@ -3,7 +3,7 @@
 // stays within its line budget. An insert stores a new suggestion; the list is newest first; the owner's answer is one
 // conditional update that applies only while the suggestion is new, so a second answer changes nothing.
 
-import type { Timestamp, UserId } from "../../../core/types.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { NewSuggestion, Suggestion, SuggestionAnswer, SuggestionStore } from "../../../interfaces/factory-store.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { newId } from "./rows.js";

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { callCapability } from "../src/api/registry.js";
 import { callFeatureTool } from "../src/core/chat-agent-tools.js";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { ServerDeps } from "../src/ui/server.js";

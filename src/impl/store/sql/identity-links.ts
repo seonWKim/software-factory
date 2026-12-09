@@ -2,8 +2,8 @@
 // stays within its line budget. Link codes are stored only as a hash.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import type { Timestamp, UserId } from "../../../core/types.js";
-import type { LinkedAccount } from "../../../interfaces/auth-provider.js";
+import type { Timestamp, UserId } from "../../../shared/types.js";
+import type { LinkedAccount } from "../../../shared/auth-provider.js";
 import type { OwnerDecision, RedeemLinkResult } from "../../../interfaces/factory-store.js";
 import { LINK_CODE_MAX_FAILURES, LINK_CODE_TTL_MS } from "../../../interfaces/factory-store.js";
 import * as owner from "../../../identity/index.js";

@@ -1,14 +1,13 @@
 import { OwnerAuth } from "../src/core/authorize.js";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
@@ -18,12 +17,13 @@ import { HealthMonitor } from "../src/ui/health.js";
 import type { UiDeps } from "../src/ui/deps.js";
 import { api } from "../src/ui/api.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
-import { autoResolveKey } from "../src/core/policy.js";
+import { autoResolveKey } from "../src/shared/policy.js";
 import { requestTransition } from "../src/core/request-transition.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // A local task from create to merge with no GitHub plugin (design 05-sources, Local startup): the local source,
 // local auth, the local broker and the local sandbox over a real git repo. The branch stays local, the review
@@ -51,7 +51,7 @@ const gateCommand = (root: string, name: string) => ["sh", "-c", `echo "${name} 
  * the worker commits the checked tree). The install and test commands append the HEAD they ran on to `gates.log`.
  */
 async function localFactory(opts: { resolve?: ConstructorParameters<typeof FakeRunner>[0]["resolve"] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-local-merge-"));
+  const root = tempDir("sf-local-merge-");
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "--bare", "-b", "main", origin);

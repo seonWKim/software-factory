@@ -1,15 +1,16 @@
 import { sha256Hex } from "../../shared/hash.js";
-import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
-import { type CommandName, commandFooter, commandState, parseComment, parseLink } from "../../core/commands.js";
+import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
+import { commandFooter, commandState, parseComment, parseLink } from "../../shared/commands.js";
+import { type CommandName } from "../../shared/stores/command-specs.js";
 import type { Logger } from "../../core/log.js";
 import { inReactionWindow, reactionEvent, verdictReaction } from "../../core/reaction-verdict.js";
-import type { WorkStatus } from "../../core/status-label.js";
-import type { SourceRef, WorkItem } from "../../core/types.js";
+import type { WorkStatus } from "../../shared/work-status.js";
+import type { SourceRef, WorkItem } from "../../shared/types.js";
 import { buttonVerdictKey } from "../../core/verdict.js";
-import type { AuthProvider, ExternalIdentity } from "../../interfaces/auth-provider.js";
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import type { AuthProvider, ExternalIdentity } from "../../shared/auth-provider.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { PushedEvent, SourceCloseReason, SourceEvent, SourceFile, SourceNotice, StreamSource } from "../../interfaces/source-adapter.js";
+import type { PushedEvent, SourceCloseReason, SourceEvent, SourceFile, SourceNotice, StreamSource } from "../../shared/source-adapter.js";
 import type { RepoRef } from "../github/github-client.js";
 import { SlackApiError, type SlackApi, type SlackMessage, slackImageFiles } from "./slack-api.js";
 import { SlackModals, isModalPress } from "./slack-modals.js";
@@ -41,7 +42,7 @@ const doneMarker = (ts: string, keep: readonly CommandName[]) => `slack:done:${t
 const TITLE_MAX = 120;
 /** A Slack message timestamp, the comment id of a typed command. */
 const MESSAGE_TS = /^\d+\.\d+$/;
-export { type SlackThread, parseSlackSourceId, slackLink, slackSourceId } from "./slack-thread.js";
+export { parseSlackSourceId, slackLink, slackSourceId } from "./slack-thread.js";
 
 /** One envelope's event and its dedupe key. */
 type Mapped = { event: SourceEvent; key: string };
@@ -235,7 +236,7 @@ export class SlackSource implements StreamSource {
       const e = commentEvent(source, ts, who, said);
       return e ? { event: e, key } : null;
     }
-    // app_mention: a chat command (the command table's forms, src/core/command-table.ts) runs as the linked user;
+    // app_mention: a chat command (the command table's forms, src/shared/command-table.ts) runs as the linked user;
     // `/link` or another command after the mention is that command; else a request from the thread. In an item's
     // thread the reply is kept first, whatever it is; the mention that starts an item (the thread root) is not.
     // There a command word with no slash is that command (THREAD_BARE_COMMANDS, issues #528 and #541), read as if

@@ -1,16 +1,16 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prNumber } from "../../../core/change-ref.js";
-import type { ModelClass } from "../../../core/model-choice.js";
+import { prNumber } from "../../../shared/change-ref.js";
+import type { ModelClass } from "../../../shared/model-choice.js";
 import {
   BUILT_DIFFERENTLY_FINDING, REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, type ReviewFinding, type ReviewOutput, builtDifferentlyOf, findingLine, parseReview,
   parseReviewConfirm, unverifiedOf,
-} from "../../../core/outputs.js";
-import { branchFor } from "../../../core/policy.js";
-import type { Run, WorkItem } from "../../../core/types.js";
-import type { SandboxHandle } from "../../../interfaces/sandbox.js";
-import { PREFLIGHT, type ToolCallContext } from "../../../interfaces/tool-broker.js";
+} from "../../../shared/outputs.js";
+import { branchFor } from "../../../shared/policy.js";
+import type { Run, WorkItem } from "../../../shared/types.js";
+import type { SandboxHandle } from "../../../shared/sandbox.js";
+import { PREFLIGHT, type ToolCallContext } from "../../../shared/tool-broker.js";
 import { type ResumePlan, RunFailure, ciResults, fenced, gitIdentity, hasTool, lastVerdictHead, renderAdoptedPr, renderSessionResume, renderWorkItem, reviewComment, specQuery, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { decisionsSection } from "../../../shared/command-notes.js";

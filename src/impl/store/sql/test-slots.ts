@@ -4,7 +4,7 @@
 // for a slot is a row too, its holder `waiting:<run id>` (phase 2): it counts against no cap, expires with its lease,
 // and goes with the run's take or release, so the display reads who holds and who waits (readTestSlots). Store data only.
 
-import type { RunId } from "../../../core/types.js";
+import type { RunId } from "../../../shared/types.js";
 import type { FactoryStore, TestSlotStore } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { claimLock } from "./reservations.js";

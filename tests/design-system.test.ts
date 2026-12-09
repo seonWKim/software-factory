@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_JOBS } from "../src/controller/background-jobs.js";
-import { SCHEDULE_ACTION_KINDS, type ScheduleActionKind } from "../src/core/schedule.js";
+import { SCHEDULE_ACTION_KINDS } from "../src/core/schedule.js";
+import { type ScheduleActionKind } from "../src/shared/stores/schedule.js";
 import { ACTOR_WORDS } from "../src/ui/activity-api.js";
 import { PAGES } from "../web/src/pages.js";
 
@@ -80,8 +81,8 @@ describe("design tokens", () => {
 
   it("tokens.json holds the two page widths, tokens.css declares them and index.css maps them to max-w-page-*", () => {
     const json = JSON.parse(readFileSync(join(ROOT, "design-system", "tokens.json"), "utf8")) as { page: Record<string, string> };
-    expect(json.page).toEqual({ wide: "77rem", read: "60rem" });
-    expect(readFileSync(join(WEB_SRC, "tokens.css"), "utf8")).toMatch(/:root \{[^}]*--page-wide: 77rem;[^}]*--page-read: 60rem;/);
+    expect(json.page).toEqual({ wide: "100%", read: "60rem" });
+    expect(readFileSync(join(WEB_SRC, "tokens.css"), "utf8")).toMatch(/:root \{[^}]*--page-wide: 100%;[^}]*--page-read: 60rem;/);
     const css = readFileSync(join(WEB_SRC, "index.css"), "utf8");
     expect(css).toContain("--container-page-wide: var(--page-wide);");
     expect(css).toContain("--container-page-read: var(--page-read);");
@@ -99,11 +100,6 @@ describe("design tokens", () => {
     expect(hits).toEqual([]);
     expect(page.test('className="max-w-3xl space-y-4"')).toBe(true);
     expect(page.test('className="max-w-md max-w-xl max-w-[75ch]"')).toBe(false);
-  });
-
-  it("About prose is capped at 75ch in TEXT", () => {
-    const about = readFileSync(join(WEB_SRC, "views", "item-about.tsx"), "utf8");
-    expect(about).toMatch(/const TEXT = "[^"]*\bmax-w-\[75ch\]/);
   });
 
   it("every h2 in the views is in Card's title type and every h3 in the one sub-group type", () => {

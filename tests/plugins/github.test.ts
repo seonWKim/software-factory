@@ -7,7 +7,7 @@ import { Plugins } from "../../src/plugin-set.js";
 import { build } from "../../src/compose.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import type { GitHubApi } from "../../src/interfaces/github-credentials.js";
-import type { ToolBroker } from "../../src/interfaces/tool-broker.js";
+import type { ToolBroker } from "../../src/shared/tool-broker.js";
 import { PLUGIN_ROOT, findPluginFiles, REGISTRY, selectedSetups, withPlugin } from "../../src/plugins.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
 import { REPO_ROOT, REAL, root } from "./support.js";

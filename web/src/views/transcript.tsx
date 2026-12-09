@@ -25,7 +25,7 @@ import { Badge } from "../components/ui/badge.js";
 // next page on its own, so new steps appear without a reload; once the run ends it stops polling.
 
 /** Lines of assistant text shown before "Show all". */
-export const TEXT_LINES = 5;
+const TEXT_LINES = 5;
 /** Filtered pages read in a row while they match nothing, before "Load more" asks. */
 const AUTO_PAGES = 20;
 
@@ -104,7 +104,7 @@ const KIND_LABEL: Record<TranscriptStep["kind"], MessageKey> = {
   oversize: "transcript.kindOversize",
 };
 
-export function StepView({ step }: { step: TranscriptStep }) {
+function StepView({ step }: { step: TranscriptStep }) {
   const body = step.withheld ? (
     <p className="text-sm font-medium">{step.text}</p>
   ) : step.kind === "tool_result" ? (

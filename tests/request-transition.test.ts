@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MERGE_CHECK_AGAIN, conflictParked, localMergeRefusal, mergeCheckAgain, mergeCheckStopped } from "../src/core/request-transition.js";
-import type { StateChange, WorkItem } from "../src/core/types.js";
+import type { StateChange, WorkItem } from "../src/shared/types.js";
 
 // The local merge gate (design §5 Merge conflict, 2026-11-20): a local item parked on its merge conflict passes, so
 // the controller probes its branch as it is; every other state keeps its refusal.

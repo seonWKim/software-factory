@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveCalendars } from "../../src/calendar/index.js";
@@ -11,6 +10,7 @@ import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { REGISTRY, withPlugin } from "../../src/plugins.js";
 import { fakeRepoLookup } from "../helpers/fakes/config.js";
 import { FakeCalendarSource } from "./fakes.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // The live `calendar` setting (design 08-settings, 2026-11-13): an owner-only list of calendar plugin names over the
 // file's `calendar` key, handed by each process's LiveSettings to its LiveCalendars after every refresh, so a calendar
@@ -81,7 +81,7 @@ describe("LiveCalendars", () => {
   });
 
   it("build(): the controller's list follows a stored override after the next settings refresh, with no restart", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-live-calendar-"));
+    const dir = tempDir("sf-live-calendar-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, store: { type: "sqlite" }, state_dir: "state", worktrees_dir: "wt" }));

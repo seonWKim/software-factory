@@ -3,7 +3,7 @@
 // (self-hosting with GitHub), or origin/main of a separate code checkout fetched once per code update interval.
 
 import type { Logger } from "../../core/log.js";
-import type { ExecResult } from "../../interfaces/sandbox.js";
+import type { ExecResult } from "../../shared/sandbox.js";
 
 /** The branch a separate code checkout follows on its origin: the factory's own, never the project's repo.base_branch. */
 export const CODE_BASE_BRANCH = "main";

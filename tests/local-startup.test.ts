@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../src/compose.js";
@@ -12,8 +11,9 @@ import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { runProcess } from "../src/impl/process/run-process.js";
 import { REGISTRY, type Registry, withPlugin } from "../src/plugins.js";
 import type { Selection } from "../src/plugin-api.js";
-import type { ToolBroker } from "../src/interfaces/tool-broker.js";
+import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { fakeGitHubAccess } from "./helpers/fakes/github.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Startup with no GitHub plugin selected (design 05-sources, Local startup): no GitHub credential is read, no
 // repository lookup is made, the broker is the local one, and nothing fetches origin.
@@ -28,7 +28,7 @@ const SOLO = {
 };
 
 function root(overrides: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-local-start-"));
+  const dir = tempDir("sf-local-start-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, store: { type: "sqlite" }, state_dir: "state", worktrees_dir: "wt", ...overrides }));
@@ -160,7 +160,7 @@ describe("NoOpSandbox with no GitHub plugin selected (local)", { timeout: 30_000
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: GIT_ENV }).trim();
 
   it("makes no fetch of origin: the base and the factory branches are the factory repo's local branches", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-local-sbx-"));
+    const dir = tempDir("sf-local-sbx-");
     const repo = join(dir, "repo");
     git(dir, "init", "--quiet", "-b", "main", repo);
     // A remote that cannot be reached: any fetch of it would fail the test.

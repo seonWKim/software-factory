@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Secret, SecretName, SecretStore } from "../../interfaces/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../../shared/secret-store.js";
 
 /** `${XDG_CONFIG_HOME:-~/.config}/software-factory/.env`, or SOFTWARE_FACTORY_SECRETS_FILE. */
 export function defaultSecretsFile(env: NodeJS.ProcessEnv = process.env): string {
@@ -100,7 +100,7 @@ export function parseEnvFile(text: string, names: Iterable<SecretName>): Map<Sec
 }
 
 /** Every non-empty `KEY=value` line, comments and blanks skipped, surrounding quotes removed. */
-export function parseEnvLines(text: string): Map<string, string> {
+function parseEnvLines(text: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();

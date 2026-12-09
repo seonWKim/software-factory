@@ -17,7 +17,7 @@ export function calendarSql(store: object): SqlDriver {
 }
 
 /** One stored event, keyed by its source's name and the source's own ID. */
-export interface StoredEvent {
+interface StoredEvent {
   readonly source: string;
   readonly id: string;
   readonly title: string;
@@ -42,7 +42,7 @@ export interface SyncedRange {
   readonly to: string;
 }
 
-export interface StoredCalendar {
+interface StoredCalendar {
   readonly events: readonly StoredEvent[];
   readonly sources: readonly SourceSync[];
   readonly ranges: readonly SyncedRange[];
@@ -70,7 +70,7 @@ export async function readCalendar(db: SqlDriver): Promise<StoredCalendar> {
 }
 
 /** A source's sync state for the Settings page's Calendar section: its last success and its last error's text. */
-export interface SourceSyncState {
+interface SourceSyncState {
   readonly source: string;
   readonly synced_at: string | null;
   /** The last read's error, as the sync stored it (it never holds a secret value); null after a success. */

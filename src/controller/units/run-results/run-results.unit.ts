@@ -3,20 +3,20 @@
 // The decisions by area live beside it: retry.ts (retries and blocks), delivery.ts (PR and push waits), resolve.ts
 // (conflict resolve) and notices.ts (needs-human, floor, empty diff, pauses, spec revision, unchanged head).
 
-import { prNumber } from "../../../core/change-ref.js";
-import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, retryPathsReply, withholdReplyLines } from "../../../core/commands.js";
-import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, doneCheckCommands, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../core/outputs.js";
-import { AGENT_NEEDS_HUMAN, AUTO_ACTOR, AUTO_RESOLVE_LIMIT, autoApproveRefusal, REPEATED_FAILURE, type FailureClass, failureLine, repeatsFastInfraFailure, repeatsLastFailure, preflightCheck, PREFLIGHT_ACCESS, autoResolveAttempts, autoResolveKey, effectiveTier, failureClass, floorTier, isCovered, needsSpecApproval, nextAutoResolveAttempt, parseAutoResolveKey, retryDelayMs, retryKey, retryNotBefore, GITHUB_RATE_LIMITED, runKey, sameStep, STALL_STREAK_HOLD, stallStreak, takenOver, FORGE_AUTH, NO_AUTO_RETRY, CHECKS_ENV, CHECKS_ENV_LIMIT, SESSION_RELEASED, freeMigrationStamps, takenStamps } from "../../../core/policy.js";
+import { prNumber } from "../../../shared/change-ref.js";
+import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, withholdReplyLines } from "../../../shared/commands.js"; import { retryPathsReply } from "../../../shared/command-paths.js";
+import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../shared/outputs.js"; import { doneCheckCommands } from "../../../shared/checks.js";
+import { AGENT_NEEDS_HUMAN, AUTO_ACTOR, AUTO_RESOLVE_LIMIT, autoApproveRefusal, REPEATED_FAILURE, type FailureClass, failureLine, repeatsFastInfraFailure, repeatsLastFailure, preflightCheck, PREFLIGHT_ACCESS, autoResolveAttempts, autoResolveKey, effectiveTier, failureClass, floorTier, isCovered, needsSpecApproval, nextAutoResolveAttempt, parseAutoResolveKey, retryDelayMs, retryKey, retryNotBefore, GITHUB_RATE_LIMITED, runKey, sameStep, STALL_STREAK_HOLD, stallStreak, takenOver, FORGE_AUTH, NO_AUTO_RETRY, CHECKS_ENV, CHECKS_ENV_LIMIT, SESSION_RELEASED, freeMigrationStamps, takenStamps } from "../../../shared/policy.js";
 import { FIX_SPEC_APPROVED, gatePathTouched } from "../../../core/improver.js"; import { autoApprovalDetail, defaultAnswers, ownerAnswersFor } from "../../../shared/command-notes.js";
 import { isScreenshotStep, queueScreenshots, screenshotStep } from "./screenshots.js";
-import { conflictCounts, conflictCountsLine } from "../../../core/resolve.js";
-import { autoApprovedFooter, closingAnswer, closingNote, droppedAnswers, droppedValues, heldNote, renderSpec } from "../../../core/spec-comment.js";
-import { STANDING_APPROVED, ruleId, specKind, standingActor } from "../../../core/standing.js";
+import { conflictCounts, conflictCountsLine } from "../../../shared/resolve.js";
+import { autoApprovedFooter, closingAnswer, closingNote, droppedAnswers, droppedValues, heldNote, renderSpec } from "../../../shared/spec-comment.js";
+import { STANDING_APPROVED, ruleId, specKind, standingActor } from "../../../shared/standing-rules.js";
 import { applyCompanions } from "../../../core/companions.js";
-import { atSizeCheckpoint, itemSizeCaps, sizeCheckpointNote, suggestedSplit } from "../../../core/split.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../core/types.js";
-import { failingTests, firstErrorLine, stripAnsi } from "../../../core/output-summary.js"; import { doneChecksDetail } from "../../../core/checks.js";
-import { PROVIDER_SETUP } from "../../../interfaces/agent-runner.js";
+import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint, sizeCheckpointNote, suggestedSplit } from "../../../shared/split-rule.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
+import { failingTests, firstErrorLine, stripAnsi } from "../../../shared/output-summary.js"; import { doneChecksDetail } from "../../../shared/checks.js";
+import { PROVIDER_SETUP } from "../../../shared/agent-runner.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { AUTO, DELIVERY_FAILED, type Decision, SYSTEM, UNCHANGED_HEAD, MAX_FEEDBACK_CHARS, FLOOR_TIER, CONFLICT_PENDING, quote, footerAfter, fenced, iso, keptWip, updatingForChecks } from "../support.js";
 import type { Ctx } from "../context.js";
@@ -105,17 +105,41 @@ async function alreadyDone(c: Ctx, it: WorkItem, run: Run, text: string, tokens:
 export class RunResultsUnit {
   constructor(private readonly c: Ctx) {}
 
+  /**
+   * The sweep, each poll interval: the runs whose end sent no runs.results message (or whose message failed), applied
+   * one by one through `applyRun`, as a message applies them.
+   */
   async runsStep(): Promise<void> {
-    for (const run of await this.c.k.reader.listUnacknowledgedRuns(20)) {
-      await this.c.k.guard(`run:${run.kind}`, () => this.apply(run));
-    }
-    // A store read only in auto mode: the items the runs just moved to merge_pending merge in the same tick.
+    for (const run of await this.c.k.reader.listUnacknowledgedRuns(20)) await this.applyRun(run.id);
+    await this.autoMerge();
+  }
+
+  /** A run's end arrived on runs.results (RunCompleted or RunFailed): that one run applied at once. */
+  async runFinished(run_id: Run["id"]): Promise<void> {
+    await this.applyRun(run_id);
+    await this.autoMerge();
+  }
+
+  /**
+   * One run applied by id: read again, so an unknown run or one already acknowledged (a second message, the sweep
+   * after a message, another replica) changes nothing.
+   */
+  async applyRun(run_id: Run["id"]): Promise<void> {
+    const run = await this.c.k.reader.getRun(run_id);
+    if (!run || run.acknowledged_at) return;
+    await this.c.k.guard(`run:${run.kind}`, () => this.apply(run));
+  }
+
+  /** A store read only in auto mode: the items the runs just moved to merge_pending merge in the same step. */
+  private async autoMerge(): Promise<void> {
     await this.c.k.guard("auto merge", () => this.c.unit("local-merge").autoMergeStep());
   }
 
   async apply(run: Run): Promise<void> {
     // A merge-check run changes no item stage: the merge queue decides on its entry and acks it (RFC 0015 M8); a restart run's result is posted and acked (local-merge unit); a judge run's applies to its goal split (phases unit).
     // Screenshot runs and screenshot reviews post and ack, changing no item state; a passing review on a UI change queues a screenshot run first (design 04-screenshots).
+    // A merge-check run with `full_suite` is the batched full suite on main (design 03-risk): the local-merge unit applies and acks it.
+    if (run.kind === "merge-check" && run.input?.merge_check?.full_suite) return this.c.unit("local-merge").fullSuiteChecked(run);
     if (run.kind === "merge-check" || run.kind === "restart" || run.kind === "judge") return run.kind === "restart" ? this.c.unit("local-merge").restarted(run) : run.kind === "judge" ? this.c.unit("phases").judgeResult(run) : this.c.unit("merge-queue").checked(run);
     if (isScreenshotStep(run)) return screenshotStep(this.c, run, runTokenCount(run)); else await this.c.k.guard("screenshots", () => queueScreenshots(this.c, run));
     // A succeeded improve run's groups are filed before its ack (design §7); a fault is logged and the run acked.
@@ -474,6 +498,7 @@ export default controllerUnit({
   name: "run-results",
   create: (c: Ctx) => new RunResultsUnit(c),
   steps: [
-    { name: "runs", every: "tick", order: 90, run: (u) => u.runsStep() },
+    // A run's end applies on its runs.results message (the run-results handler); the sweep catches the rest.
+    { name: "runs", every: "poll", order: 89, run: (u) => u.runsStep() },
   ],
 });

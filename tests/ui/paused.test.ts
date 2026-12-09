@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { WorkerId } from "../../src/core/types.js";
 import { api } from "../../src/ui/api.js";
 import { readApi } from "../../src/ui/read-routes.js";
 import { HealthMonitor } from "../../src/ui/health.js";
 import { type PriorityInput, badgesOf, levelOf } from "../../src/ui/priority.js";
 import { cleanScanner } from "../helpers/fakes/config.js";
+import { claimRequested } from "../helpers/bus-claim.js";
 import { issue, newStore, system } from "../helpers/store.js";
 
 // Design §5 Pause: the dashboard shows a paused run as queued, never as stuck, however long it waits. Read
@@ -28,8 +28,8 @@ describe("dashboard: paused runs", () => {
       enqueue: { kind: "implement", idempotency_key: "i" },
     });
     await store.transition({ id: item.id, expected_version: item.version, patch: { stage: "RUNNING" }, actor: system, reason: "seed" });
-    const worker = "hostA:1:0" as WorkerId;
-    const run = (await store.claimRun({ worker_id: worker, kinds: ["implement"], lease_ms: LEASE }))!;
+    const worker = "hostA:1:0";
+    const run = (await claimRequested(store, clock, (await store.listRuns(item.id))[0]!, worker))!;
     await store.pauseWorkers({ count: 1 }, BY);
     const resume = { host: "hostA", folder: "sbx_1", base_sha: null, start_sha: "a", head: "b", bundle: null };
     await store.pauseRun(run.id, run.lease!.token, { paused_by: BY, session_id: null, resume });
@@ -47,7 +47,7 @@ describe("dashboard: paused runs", () => {
 
     // Resumed and claimed again: running, still not stuck.
     await store.resumeWorkers();
-    await store.claimRun({ worker_id: worker, kinds: ["implement"], lease_ms: LEASE });
+    await claimRequested(store, clock, (await store.listRuns(item.id))[0]!, worker);
     expect((await rows(deps))[0]).toMatchObject({ item_phase: "running", run: { status: "running" } });
   });
 

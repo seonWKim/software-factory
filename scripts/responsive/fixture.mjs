@@ -9,12 +9,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requestCalendarSync, runSyncRequests, syncCalendars } from "../../dist/calendar/index.js";
-import { ALERT_DEDUPE_MS } from "../../dist/core/alarms.js";
+import { ALERT_DEDUPE_MS } from "../../dist/shared/alerts.js";
 import { SkillRefsStore, skillRefId } from "../../dist/import/import-plugins.js";
 import { skillVersion } from "../../dist/runtime/capabilities/capabilities.js";
 import { saveProject } from "../../dist/core/project-labels.js";
 import { writeSchedule } from "../../dist/core/schedule.js";
-import { SPEC_GATE, STANDING_APPROVED, STANDING_TIER, ruleId, standingActor } from "../../dist/core/standing.js";
+import { STANDING_TIER } from "../../dist/core/standing.js";
+import { SPEC_GATE, STANDING_APPROVED, ruleId, standingActor } from "../../dist/shared/standing-rules.js";
 import { SystemClock } from "../../dist/impl/clock/system-clock.js";
 import { PatternEgressScanner } from "../../dist/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../../dist/impl/store/sql/sql-factory-store.js";
@@ -26,6 +27,12 @@ import { UiCalendar } from "../../dist/ui/calendar-api.js";
 import { HealthMonitor } from "../../dist/ui/health.js";
 import { newCsrfToken, storeProjectResolver } from "../../dist/ui/settings-api.js";
 import { startUi } from "../../dist/ui/server.js";
+import { SqlBus, ensureTopicTables } from "../../dist/bus/index.js";
+import { envelope } from "../../dist/shared/envelope.js";
+import { tickAt } from "../../dist/shared/ticks/tick-generator.js";
+import { RUN_REQUESTED, requiresOf } from "../../dist/worker/index.js";
+import { BusClaim } from "../../dist/worker/claim.js";
+import RUNS_REQUESTS from "../../dist/worker/topics/runs-requests.topic.js";
 
 const REPO = { owner: "acme-platform-infrastructure", name: "very-long-repository-name-for-layout-checks" };
 const PROJECT = { key: "github:github.com:R_kgDOresponsive0000000000001", label: `github.com/${REPO.owner}/${REPO.name}` };
@@ -131,11 +138,33 @@ async function patch(store, item, p, reason = "responsive_fixture") {
   if (!r.ok) throw new Error(`fixture transition ${reason} failed: ${r.reason}`);
 }
 
-/** Enqueues one run of `kind` for `item`, claims it and finishes it with `outcome` (null: leaves it running). */
+/**
+ * Requests `run` on runs.requests as the run scheduler does (design 10-event-bus): its request row, then the
+ * RunRequested through controller_outbox and the relay.
+ */
+async function requestRun(store, run) {
+  const { db } = store;
+  await store.recordRunRequest({ run_id: run.id, attempt: run.attempt });
+  await ensureTopicTables({ dialect: db.dialect.name, all: (s, p) => db.all(s, p), run: (s, p) => db.run(s, p) }, [RUNS_REQUESTS]);
+  const bus = new SqlBus().component({ db, component: "controller", topics: [RUNS_REQUESTS], consumerId: "controller" });
+  const at = new Date().toISOString();
+  const m = envelope({
+    type: RUN_REQUESTED, subject: run.id, idempotency_key: `run-requested:${run.id}:${run.attempt}`, idempotency_key_ttl_ms: null,
+    payload: { run_id: run.id, attempt: run.attempt, kind: run.kind, work_item_id: run.work_item_id, requires: requiresOf(run) },
+  }, { id: "responsive-fixture", correlation_id: "responsive-fixture", project_id: PROJECT.key, passport_id: null, occurred_at: at }, "controller");
+  await db.transaction((tx) => bus.publish(tx, [m]));
+  await bus.relay(tickAt("relay", 1, Date.now()));
+}
+
+/** Enqueues one run of `kind` for `item`, requests it, leases it through the worker's bus claim and finishes it with `outcome` (null: leaves it running). */
 async function runOnce(store, item, kind, key, outcome, worker = "host-with-a-long-name.example.internal:4242:3") {
   const cur = await store.getWorkItem(item.id);
-  await store.transition({ id: item.id, expected_version: cur.version, patch: {}, actor: system, reason: `enqueue_${kind}`, enqueue: { kind, idempotency_key: key } });
-  const run = await store.claimRun({ worker_id: worker, kinds: [kind], lease_ms: LEASE });
+  const t = await store.transition({ id: item.id, expected_version: cur.version, patch: {}, actor: system, reason: `enqueue_${kind}`, enqueue: { kind, idempotency_key: key } });
+  if (!t.ok) throw new Error(`fixture could not enqueue the ${kind} run ${key}: ${t.reason}`);
+  await requestRun(store, t.enqueued);
+  // The cap is the fixture's own: it leaves runs running by hand, so no slot limit applies.
+  const claim = new BusClaim({ db: store.db, id: worker, clock: new SystemClock(), getRun: (id) => store.getRun(id) });
+  const run = await claim.claim({ kinds: [kind], lease_ms: LEASE, workers: Number.MAX_SAFE_INTEGER });
   if (run === null) throw new Error(`fixture could not claim the ${kind} run ${key}`);
   if (outcome) await store.completeRun(run.id, run.lease.token, outcome);
   return run;

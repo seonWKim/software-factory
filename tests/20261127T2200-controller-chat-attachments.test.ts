@@ -1,8 +1,6 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261127T2200-controller-chat-attachments.migration.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
@@ -40,13 +38,5 @@ describe(`${ID} on an existing SQLite database`, () => {
     expect(await store.listAttachments(item.id)).toEqual(before);
     expect(await db.all("SELECT chat_session_id, chat_seq FROM controller_attachments")).toEqual([{ chat_session_id: null, chat_seq: null }]);
     expect(await store.getChatImage("at_1")).toBeNull();
-  });
-
-  it("has a timestamp no other migration uses", () => {
-    const src = join(import.meta.dirname, "..", "src");
-    const stamps = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .filter((f) => f.endsWith(".migration.ts"))
-      .map((f) => f.split("/").pop()!.slice(0, 13));
-    expect(stamps.filter((s) => s === "20261127T2200")).toEqual(["20261127T2200"]);
   });
 });

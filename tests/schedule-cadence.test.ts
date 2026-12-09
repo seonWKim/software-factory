@@ -2,7 +2,8 @@
 // across daylight-saving changes, and the hand-written 5-field cron parser follows cron's rules.
 
 import { describe, expect, it } from "vitest";
-import { type Cadence, cadenceProblem, nextDue } from "../src/core/schedule-cadence.js";
+import { cadenceProblem, nextDue } from "../src/core/schedule-cadence.js";
+import { type Cadence } from "../src/shared/stores/schedule-cadence.js";
 
 const ANCHOR = new Date("2026-01-01T00:00:00.000Z");
 const next = (c: Cadence, zone: string, after: string, anchor = ANCHOR) => nextDue(c, zone, new Date(after), anchor)?.toISOString() ?? null;

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { HOST_SLEEP_MS, Worker } from "../src/worker/index.js";
-import type { RunId, WorkerId } from "../src/core/types.js";
+import type { RunId, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -56,7 +57,7 @@ describe("host sleep: controller reaper grace", () => {
     const { store } = await newStore(clock);
     const controller = new ControllerRole({ store, source: new FakeSource(), auth: new FakeAuth(), clock, config, log: silent, scanner: cleanScanner });
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms }))!;
+    const run = (await claimNext(store, clock, w1, ["triage"], { lease_ms }))!;
     const status = async (id: RunId = run.id) => (await store.getRun(id))!.status;
     return { clock, store, controller, item, run, status };
   }

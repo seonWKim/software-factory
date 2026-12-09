@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { DoneCheck } from "../src/core/done-checks.js";
-import type { RunOutcome, WorkItem } from "../src/core/types.js";
+import type { DoneCheck } from "../src/shared/types.js";
+import type { RunOutcome, WorkItem } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { UiDeps } from "../src/ui/server.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, w1 } from "./helpers/store.js";
 import { LEASE, SECRET, enqueue, json, make, patch } from "./ui-api-fixtures.js";
 
@@ -31,7 +32,7 @@ async function setup() {
 /** One implement run on the item, finished with `outcome`. */
 async function implement(store: FactoryStore, clock: FakeClock, item: WorkItem, key: string, outcome: RunOutcome) {
   await enqueue(store, item, "implement", key);
-  const r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+  const r = (await claimNext(store, clock, w1, ["implement"], { lease_ms: LEASE }))!;
   await store.completeRun(r.id, r.lease!.token, outcome);
   clock.advance(1_000);
 }

@@ -2,7 +2,7 @@
 // the Slack source's notifyOwner stores its channel and ts with the work item IDs its lines name. Fakes only.
 
 import { describe, expect, it } from "vitest";
-import type { SourceNotice } from "../src/interfaces/source-adapter.js";
+import type { SourceNotice } from "../src/shared/source-adapter.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { postNotices } from "../src/impl/source/slack-notify.js";

@@ -8,8 +8,8 @@ import { promisify } from "node:util";
 import { readStoredProject } from "../core/project-labels.js";
 import { type UpdateChanges, updateChanges } from "../impl/updater/code-origin.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import type { ExecResult } from "../interfaces/sandbox.js";
-import { CODE_ROOT_ENV, type SupervisorStatus } from "../interfaces/updater.js";
+import type { ExecResult } from "../shared/sandbox.js";
+import { CODE_ROOT_ENV, type SupervisorStatus } from "../shared/updater.js";
 import type { Check } from "../core/health-check.js";
 
 /** What the page shows: the file's status, or null when there is none (not started with `factory dev`). */
@@ -47,9 +47,23 @@ export async function readFactoryStatus(file: string, workers: number, alive = p
   const prev = status.previous_rev ?? null;
   const read = { ...status, workers, changes: prev !== null && status.rev !== null ? await changes(prev, status.rev) : null };
   if (status.state !== "stopped" && status.child_pid !== null && !alive(status.child_pid)) {
-    return { ...read, state: "stopped", child_pid: null };
+    const { roles: _gone, ...stopped } = read;
+    return { ...stopped, state: "stopped", child_pid: null };
   }
   return read;
+}
+
+/** Each role's state word as `factory status` prints it. */
+const ROLE_TEXT = { running: "running", restarting: "restarting after a crash" } as const;
+
+/**
+ * The role lines for `factory status` (design 05-restarts, outbound restarts): one per loop the running factory
+ * reports apart from its process, `outbound: running` or `outbound: restarting after a crash`. None when no
+ * factory runs or it reported none.
+ */
+export function roleLines(status: Pick<SupervisorStatus, "roles"> | null): string[] {
+  const outbound = status?.roles?.outbound;
+  return outbound ? [`outbound: ${ROLE_TEXT[outbound]}`] : [];
 }
 
 function pidAlive(pid: number): boolean {

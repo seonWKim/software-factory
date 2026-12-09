@@ -1,9 +1,9 @@
-import { type ChatCommand, parseChatCommand } from "../../core/command-table.js";
-import { commandPhase, phaseLabel } from "../../core/commands.js";
+import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
+import { commandPhase, phaseLabel } from "../../shared/commands.js";
 import type { Logger } from "../../core/log.js";
-import { noticeKind, waitReason } from "../../core/notifications.js";
-import type { SourceRef, WorkItem, WorkItemId } from "../../core/types.js";
-import type { EgressScanner } from "../../interfaces/egress-scanner.js";
+import { noticeKind, waitReason } from "../../shared/notices.js";
+import type { SourceRef, WorkItem, WorkItemId } from "../../shared/types.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import { SlackApiError, type SlackApi } from "./slack-api.js";
 import { type ChatAnswer, type ChatStore, UNLINKED, runChatCommand } from "./slack-commands.js";
@@ -20,14 +20,14 @@ import {
 // thread's buttons; slack-source.ts only routes the envelopes here.
 
 /** The item modal's callback ID; its private_metadata is the item ID. */
-export const VIEW_ITEM = "sf_item";
+const VIEW_ITEM = "sf_item";
 /** Merge, in the item modal of a ready-to-merge item only (not a thread footer button); its value is the item ID. */
-export const ACTION_MERGE = "sf_merge";
+const ACTION_MERGE = "sf_merge";
 /** The title every item modal shows (Slack takes at most 24 characters). */
 const ITEM_TITLE = "Work item";
 
 /** What the modals need of the `slack` source: its deps, and its thread replies for an item from a Slack thread. */
-export interface ModalHost {
+interface ModalHost {
   readonly d: {
     api: SlackApi;
     channels: readonly string[];
@@ -109,7 +109,7 @@ export function itemModal(item: WorkItem, bodies: readonly string[], repo: Slack
 }
 
 /** The item modal after a press on an item not from a Slack thread: one line, the press's result (owner answer 2). */
-export function resultModal(item_id: string, line: string): Record<string, unknown> {
+function resultModal(item_id: string, line: string): Record<string, unknown> {
   return modal(VIEW_ITEM, ITEM_TITLE, null, item_id, [section(escapeSlack(line).slice(0, SECTION_MAX))]);
 }
 

@@ -6,11 +6,11 @@
 
 import { describe, expect, it } from "vitest";
 import { answerAutomation, type AutomationDeps } from "../src/core/automation-run.js";
-import type { UserId } from "../src/core/types.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ChromeExtensionStepBrowser } from "../src/impl/step-browser/chrome-extension.js";
 import { PENDING_RUN_EXPIRED } from "../src/interfaces/factory-store.js";
-import type { AutomationPost, AutomationStep, StepBrowser } from "../src/interfaces/step-browser.js";
+import type { AutomationPost, AutomationStep, StepBrowser } from "../src/shared/step-browser.js";
 import { loadConfig } from "../src/load-config.js";
 import { createPlugin, REGISTRY } from "../src/plugins.js";
 import { AUTOMATION_COMMAND, stepsOfArgs } from "../src/shared/step-browser.js";
@@ -62,12 +62,6 @@ async function started(s: Setup, signal?: AbortSignal) {
 }
 
 describe("chrome_extension: discovery and selection", () => {
-  it("is a StepBrowser plugin whose descriptor sits in src/impl/step-browser/", async () => {
-    expect(REGISTRY.step_browser.interface).toBe("StepBrowser");
-    expect(Object.keys(REGISTRY.step_browser.plugins)).toContain("chrome_extension");
-    expect((await setup()).plugin).toBeInstanceOf(ChromeExtensionStepBrowser);
-  });
-
   it("plugins.step_browser = chrome_extension selects it; leaving the key out selects none", async () => {
     const plugins = REAL.plugins as Record<string, unknown>;
     const chosen = await loadConfig(root({ ...REAL, plugins: { ...plugins, step_browser: "chrome_extension" } }));

@@ -5,11 +5,12 @@
 import { progressFile } from "./cli/handlers/setup/progress.js";
 import { LOCAL_KEY_FILE } from "./identity/index.js";
 import { EMPTY_HOOKS_DIR } from "./impl/sandbox/noop-sandbox.js";
-import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "./interfaces/updater.js";
+import { LEASES_DIR } from "./shared/folder-lease.js";
+import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "./shared/updater.js";
 import { HOST_ID_FILE } from "./runtime/host-id.js";
 
 /** One top-level entry of the state folder: its name relative to the folder, and what it holds. */
-export interface StatePath {
+interface StatePath {
   readonly path: string;
   readonly what: string;
 }
@@ -36,14 +37,17 @@ export const VERSIONS_DIR = "versions";
 
 /**
  * Entries of the worktrees folder (`worktrees_dir`, `.worktrees/` by default) the factory makes: one clone per run
- * (`sbx_` and 8 hex digits, as the noop sandbox names it), merge scratch folders and the empty hooks folder. Any
- * other entry there is a person's own and is never removed.
+ * (`sbx_` and 8 hex digits, as the noop sandbox names it), the pool sandbox's folder (`.pool/`, its slots are clones
+ * too), merge scratch folders, the owner leases and the empty hooks folder. Any other entry there is a person's own
+ * and is never removed.
  */
 export const RUN_FOLDER = /^sbx_[0-9a-f]{8}$/;
+/** The pool sandbox's folder in the worktrees folder: its slots (`slot-<n>`, clones) and their lease and stamp files. */
+export { POOL_DIR, SLOT_FOLDER } from "./impl/sandbox/pool-sandbox.js";
 
-/** A merge scratch folder or the empty hooks folder: factory-made, never holding a person's work. */
+/** A merge scratch folder, the owner leases or the empty hooks folder: factory-made, never holding a person's work. */
 export function isScratchFolder(name: string): boolean {
-  return name.startsWith(".merge-") || name === EMPTY_HOOKS_DIR;
+  return name.startsWith(".merge-") || name === EMPTY_HOOKS_DIR || name === LEASES_DIR;
 }
 
 /** The git ref prefixes the factory writes besides its branches (`branch_prefix`, under refs/heads/). */

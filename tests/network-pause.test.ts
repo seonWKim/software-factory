@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { networkProbeDelayMs } from "../src/core/policy.js";
-import type { RunKind, Timestamp } from "../src/core/types.js";
+import { networkProbeDelayMs } from "../src/shared/policy.js";
+import type { RunKind, Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { HttpNetworkProbe, probeTargets } from "../src/impl/network-probe/http-network-probe.js";
 import type { Selection } from "../src/plugin-api.js";
@@ -9,6 +9,7 @@ import { localWithOffset, modelStallChecks, modelStallLine } from "../src/ui/fac
 import { FakeAuth, FakeNetworkProbe } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, recordingLog } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Design §5 Restarts, network pause: the `network` claim pause holds every claim until a network probe passes.
@@ -31,19 +32,19 @@ async function setup(answers: ConstructorParameters<typeof FakeNetworkProbe>[0] 
 }
 
 describe("the network claim pause in the store", () => {
-  it("while it is in effect, claimRun returns null for every run kind, triage and review included, also past its probe time", async () => {
+  it("while it is in effect, the bus claim takes no run of any kind, triage and review included, also past its probe time", async () => {
     const { store, clock, pause } = await setup();
     for (const [i, kind] of KINDS.entries()) {
       await store.createWorkItem(issue(100 + i), system, { enqueue: { kind, idempotency_key: `k-${kind}` } });
     }
     expect(await pause()).toMatchObject({ started: true, extended: true });
-    for (const kind of KINDS) expect(await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 })).toBeNull();
+    for (const kind of KINDS) expect(await claimNext(store, clock, w1, [kind])).toBeNull();
     clock.advance(30_001);
-    expect(await store.claimRun({ worker_id: w1, kinds: KINDS, lease_ms: 60_000 })).toBeNull();
+    expect(await claimNext(store, clock, w1, KINDS)).toBeNull();
     // Ended: every kind is claimable again.
     expect(await store.endClaimPause("network")).toEqual({ ended: true });
-    expect(await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 })).not.toBeNull();
-    expect(await store.claimRun({ worker_id: w1, kinds: ["review"], lease_ms: 60_000 })).not.toBeNull();
+    expect(await claimNext(store, clock, w1, ["triage"])).not.toBeNull();
+    expect(await claimNext(store, clock, w1, ["review"])).not.toBeNull();
   });
 
   it("a second failure during the pause starts nothing; network_since keeps the start", async () => {
@@ -89,7 +90,7 @@ describe("the network probe (fake clock)", () => {
       gaps.push(due - last);
       last = due;
       expect(probe.probes).toBe(i + 1);
-      expect(await store.claimRun({ worker_id: w1, kinds: KINDS, lease_ms: 60_000 })).toBeNull();
+      expect(await claimNext(store, clock, w1, KINDS)).toBeNull();
     }
     expect(gaps).toEqual([30_000, 30_000, 60_000, 120_000, 240_000, 300_000]);
     expect(Date.parse((await store.getClaimPause("network"))!) - clock.now().getTime()).toBe(300_000);
@@ -105,7 +106,7 @@ describe("the network probe (fake clock)", () => {
     expect(await store.getClaimPause("network")).toBeNull();
     expect(await store.getClaimPause("network_since")).toBeNull();
     expect(await modelStallLine(store)).toBeNull();
-    expect(await store.claimRun({ worker_id: w1, kinds: KINDS, lease_ms: 60_000 })).not.toBeNull();
+    expect(await claimNext(store, clock, w1, KINDS)).not.toBeNull();
     expect(log.lines.filter((l) => l.msg === "network reachable again: claims resume")).toHaveLength(1);
     // Failed probes log at info with the host only; no warn from the probe step.
     expect(log.lines.filter((l) => l.level === "warn")).toEqual([]);

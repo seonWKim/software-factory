@@ -3,20 +3,20 @@
 // update run at once on a conflict, keyed as GitHub's change_unmergeable path is. Real git repos for the git side;
 // a counting sandbox for the call counts.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "../src/compose.js";
 import { loadConfig } from "../src/load-config.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { Sandbox } from "../src/interfaces/sandbox.js";
+import type { Sandbox } from "../src/shared/sandbox.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { config, fakeRepoLookup } from "./helpers/fakes/config.js";
 import { issue, system } from "./helpers/store.js";
 import { PR, git, repos, pushBranch, pushBase, readyItem, setup, updates, checkoutState, counted } from "./helpers/merge-record.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 describe("merge check: real git", () => {
   it("a branch that conflicts with a newer base is stored as conflicts with the file names, and the update run starts at once", async () => {
@@ -181,7 +181,7 @@ describe("merge check: composition", () => {
 
   it("build() passes the WorkerPool's sandbox instance to the Controller", async () => {
     const real = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
-    const dir = mkdtempSync(join(tmpdir(), "sf-merge-compose-"));
+    const dir = tempDir("sf-merge-compose-");
     mkdirSync(join(dir, "prompts"));
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const plugins = { ...(real.plugins as object), awake: "none" };

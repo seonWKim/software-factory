@@ -5,8 +5,8 @@
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { type FactoryConfig, cliUserConfig, toolGrantsConfig } from "./core/config.js";
-import type { ProjectRef } from "./core/project.js";
+import { toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
+import type { ProjectRef } from "./shared/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
 import { buildAction } from "./controller/units/schedule/plugins/build/build-action.js";
@@ -18,10 +18,10 @@ import { improveAction } from "./controller/units/schedule/plugins/improve/impro
 import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
 import { errorText, type Logger } from "./core/log.js";
-import type { CliEnvironment, CliIdentity } from "./core/local-cli.js";
-import { canMergeLocal, forgeRoles } from "./core/local-merge.js";
+import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
+import { forgeRoles } from "./core/local-merge.js"; import { canMergeLocal } from "./shared/local-merge-sandbox.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";
-import type { UserId } from "./core/types.js";
+import type { UserId } from "./shared/types.js";
 import { gitHost, hostId } from "./runtime/host-id.js";
 import { ControllerRole } from "./runtime/roles/controller-role.js";
 import { SqlHookAudit, loadHooks, validateCase } from "./runtime/index.js";
@@ -30,20 +30,20 @@ import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-ev
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
 import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
 import { feedbackGrants } from "./core/schedule-grants.js";
-import { type LearnedSettingsSource, LiveSettings, maxWorkers, workerCount } from "./core/settings.js";
+import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
-import { type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js";
+import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js"; import { WorkerBus } from "./worker/bus.js"; import { announce } from "./outbound/index.js";
 import { type BrokerDeps, Plugins } from "./plugin-set.js";
 import type { Clock } from "./interfaces/clock.js";
-import type { EgressScanner } from "./interfaces/egress-scanner.js";
+import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
-import type { Forge } from "./interfaces/forge.js";
-import type { Sandbox } from "./interfaces/sandbox.js";
-import type { AuthAction, AuthDecision, AuthProvider } from "./interfaces/auth-provider.js";
-import type { ToolBroker } from "./interfaces/tool-broker.js";
-import type { SecretStore } from "./interfaces/secret-store.js";
-import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from "./interfaces/updater.js";
+import type { Forge } from "./shared/forge.js";
+import type { Sandbox } from "./shared/sandbox.js";
+import type { AuthAction, AuthDecision, AuthProvider } from "./shared/auth-provider.js";
+import type { ToolBroker } from "./shared/tool-broker.js";
+import type { SecretStore } from "./shared/secret-store.js";
+import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 import { ProfileStore, startIdentity, type IdentityRuntime } from "./identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "./impl/auth/audited-auth.js";
 import { OwnerAuth } from "./core/authorize.js";
@@ -74,7 +74,7 @@ import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesse
 import { RUN_FOLDER } from "./setup-paths.js";
 import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js"; import { selectStepBrowser } from "./api/capabilities/automation.js";
 
-export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./interfaces/updater.js";
+export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 
 /** The GitHub project key's resolution, for the CLI commands that resolve the key outside startup. */
 export { resolveProject };
@@ -236,7 +236,7 @@ export async function build(
   const { guard, passports } = brokerGuard(loaded, { store, secrets, identity: identity.passports, tool_grants });
   const local = { ...unguardedLocal, broker: guard(unguardedLocal.broker) };
   const guarded = guard(broker);
-  const grants = feedbackGrants({ store, deps: nodeGrantDeps, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
+  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
   const runner = extraDenyRunner(loaded, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner })); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
   const granted = [...new Set(Object.values(tool_grants ?? {}).flat())];
   if (granted.length > 0 && !runner.exposes_tools) {
@@ -338,8 +338,8 @@ export async function build(
     skillImprove: skillImproveWiring(store, loaded, { sandbox, runner, llm, scanner, tools: { broker: guarded, passports, project: project.key } }), tacit: tacitHandOff, // skill drafts, undefined without capabilities.skill_folders, and their hand-off to the owner's ledger (design 07)
     awake, capability, guidance: joinGuidance([new PackGuidance(loaded.packs), new LearnedRules(tacit)]), // packs' rules, then promoted rules (design 07)
     settings, learned,
-    engines,
-    ticks,
+    engines, ticks,
+    bus: new WorkerBus({ db: storeSql(store), consumerId: id_prefix, plugin: bus, announce }), // runs' intents announced on the worker's own bus with outbound's announce, so no worker file imports outbound (design 10-event-outbound)
     pack_checks: new PackCheckRunner(checks, { sandbox, audit: new SqlHookAudit(storeSql(store)), now: () => clock.now().toISOString() }),
     // A run's PR comment is a thread entry on this ref; outbound posts it (RFC 0015 M7).
     ...(forge ? { prRef: (pr: number) => forge.prRef(pr) } : {}),
@@ -544,7 +544,7 @@ export function ownerRefusal(loaded: Loaded, store: FactoryStore, user: UserId, 
 }
 
 export type { CliEnvironment, CliIdentity, FactoryStore }; // for the CLI component (src/cli/command.ts)
-export { writeRoutine, type Routine, type RoutineFields, type RoutineWrite } from "./core/check-page.js"; // `factory routine`
+export { writeRoutine, type RoutineWrite } from "./core/check-page.js"; export type { Routine, RoutineFields } from "./shared/stores/routines.js"; // `factory routine`
 
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {

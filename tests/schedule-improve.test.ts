@@ -12,7 +12,7 @@ import { scheduledAction } from "../src/core/controller-deps.js";
 import { dailyImproveKey, dailyWindow, enqueueImprove, listImproveRuns } from "../src/core/improver.js";
 import { improverConfig, improverProblems } from "../src/core/proposals.js";
 import { addSchedule, writeSchedule } from "../src/core/schedule.js";
-import type { Timestamp, UserId } from "../src/core/types.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { RoutedScheduleAction } from "../src/impl/schedule-action/routed-action.js";

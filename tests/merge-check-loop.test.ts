@@ -1,14 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
-import { runKey } from "../src/core/policy.js";
-import { helpReply } from "../src/core/commands.js";
-import type { Run, UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import { runKey } from "../src/shared/policy.js";
+import { helpReply } from "../src/shared/commands.js";
+import type { Run, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
@@ -21,6 +20,7 @@ import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // A failed merge check sends the item back (design 10-event-driven, Merge queue): a local change passes its own checks,
 // but its merged result fails them (the base moved meanwhile). The merge-check run's red result names the failing
@@ -55,7 +55,7 @@ const SUITE_TEST = [
 ];
 
 async function factory(o: { max_loops?: number; test?: (root: string) => string[] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-merge-check-loop-"));
+  const root = tempDir("sf-merge-check-loop-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   writeFileSync(join(repo, "README.md"), "hi\n");

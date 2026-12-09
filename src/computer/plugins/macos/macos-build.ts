@@ -9,11 +9,15 @@
 // Both permissions belong to the app that runs the factory (Terminal, iTerm, cmux, the Gongbang desktop app), not to
 // node or osascript: macOS charges a child process to the app that started it. Every dependency is injectable, so
 // tests check the refusal without a Mac.
+//
+// Off macOS (a Linux CI host with the checked-in plugins.computer "macos", say) the same rule holds: the build logs why
+// and answers a Computer whose every action refuses with that reason, so the factory still starts.
 
-import type { Logger } from "../../../core/log.js";
-import type { Computer, ComputerApp, MouseButton, ScreenPoint, Screenshot } from "../../../interfaces/computer.js";
+import type { Logger } from "../../../shared/log.js";
+import type { Computer, ComputerApp, ComputerOverlay, MouseButton, ScreenPoint, Screenshot } from "../../../interfaces/computer.js";
 import { type Exec, MacosComputer, type MacosDeps, execFileExec } from "./macos-driver.js";
 import { JXA } from "./jxa.js";
+import { type OverlayDeps, PointerOverlay } from "./overlay.js";
 
 export interface Permission {
   name: "Accessibility" | "Screen Recording";
@@ -40,7 +44,7 @@ export const SCREEN_RECORDING: Permission = {
 };
 
 /** The permissions the JXA `permissions` action reports missing, Accessibility first. */
-export async function missingPermissions(exec: Exec): Promise<Permission[]> {
+async function missingPermissions(exec: Exec): Promise<Permission[]> {
   const { stdout } = await exec("osascript", ["-l", "JavaScript", "-e", JXA, "permissions"]);
   const got = JSON.parse(stdout.trim()) as { accessibility?: unknown; screenRecording?: unknown };
   return [...(got.accessibility === true ? [] : [ACCESSIBILITY]), ...(got.screenRecording === true ? [] : [SCREEN_RECORDING])];
@@ -63,7 +67,7 @@ export function refusal(missing: readonly Permission[], starter: string | undefi
   );
 }
 
-export interface GateDeps {
+interface GateDeps {
   exec: Exec;
   /** Opens a System Settings deep link; failures are ignored (the refusal still names the pane). */
   open: (url: string) => Promise<void>;
@@ -71,8 +75,26 @@ export interface GateDeps {
   starter: string | undefined;
 }
 
+/** What GatedComputer asks before an action: resolves to let it run, rejects with why it may not. */
+export interface Gate {
+  require(): Promise<void>;
+  /** Whether an action may run now, asked before the overlay; opens nothing and never rejects. */
+  allowed(): Promise<boolean>;
+}
+
+/** The refusal on a host that is not macOS. */
+const offMacos = (platform: string): string =>
+  `the "macos" computer plugin runs only on macOS (this host is ${platform}); computer.run refuses here`;
+
+/** The gate off macOS: every action refuses with `reason`; it checks, opens and runs nothing. */
+class RefuseGate implements Gate {
+  constructor(private readonly reason: string) {}
+  require(): Promise<void> { return Promise.reject(new Error(this.reason)); }
+  allowed(): Promise<boolean> { return Promise.resolve(false); }
+}
+
 /** Checks both permissions before an action; once both have been seen on, it stops asking. */
-export class PermissionGate {
+class PermissionGate implements Gate {
   private granted = false;
 
   constructor(private readonly d: GateDeps) {}
@@ -83,6 +105,11 @@ export class PermissionGate {
     const missing = await missingPermissions(this.d.exec);
     this.granted = missing.length === 0;
     return missing;
+  }
+
+  /** True while both are on; false while one is missing or the check fails. Opens nothing. */
+  allowed(): Promise<boolean> {
+    return this.missing().then((m) => m.length === 0, () => false);
   }
 
   /** Resolves while both are on. Else opens the first missing pane, once, and rejects with the refusal. */
@@ -100,12 +127,14 @@ export class PermissionGate {
 /**
  * The Computer computer.run gets: every action asks the gate first, except listApps, which the run loop calls before
  * each action for the skip list and which needs no permission (without Screen Recording the titles are ''; every
- * other action then refuses, so a bank window the list cannot see is never acted on).
+ * other action then refuses, so a bank window the list cannot see is never acted on). The overlay starts only while
+ * the gate allows actions, so a run refused for a missing permission never shows it; off macOS there is none.
  */
 export class GatedComputer implements Computer {
   constructor(
     private readonly inner: Computer,
-    private readonly gate: PermissionGate,
+    private readonly gate: Gate,
+    private readonly overlay: PointerOverlay | null = null,
   ) {}
 
   private async gated<T>(act: () => Promise<T>): Promise<T> {
@@ -121,9 +150,19 @@ export class GatedComputer implements Computer {
   move(to: ScreenPoint): Promise<void> { return this.gated(() => this.inner.move(to)); }
   listApps(): Promise<ComputerApp[]> { return this.inner.listApps(); }
   focusApp(name: string): Promise<void> { return this.gated(() => this.inner.focusApp(name)); }
+
+  async startOverlay(lease_ms: number): Promise<ComputerOverlay> {
+    if (this.overlay === null || !(await this.gate.allowed())) return NO_OVERLAY;
+    return this.overlay.start(lease_ms);
+  }
 }
 
-export interface BuildDeps extends MacosDeps {
+/** What startOverlay answers when it shows nothing. */
+const NO_OVERLAY: ComputerOverlay = { stop: async () => undefined };
+
+interface BuildDeps extends MacosDeps {
+  /** The overlay's helper launcher and watched pid (overlay.ts); default a real osascript and this process. */
+  overlay?: OverlayDeps;
   platform?: string;
   open?: (url: string) => Promise<void>;
   starter?: string | undefined;
@@ -137,22 +176,27 @@ const STDERR_LOG: Pick<Logger, "warn"> = {
 };
 
 /**
- * The plugin's factory: refuses off macOS (a config mistake on that host). On macOS it always builds: a missing
- * permission is logged, not thrown, and the answered Computer refuses each action until it is on.
+ * The plugin's factory. It always builds, so startup never fails over it. Off macOS it logs why once and answers a
+ * Computer whose every action, listApps too, refuses with that reason and runs nothing. On macOS a missing permission
+ * is logged, not thrown, and the answered Computer refuses each action until it is on.
  */
 export async function buildMacosComputer(deps: BuildDeps = {}): Promise<GatedComputer> {
   const platform = deps.platform ?? process.platform;
+  const log = deps.log ?? STDERR_LOG;
   if (platform !== "darwin") {
-    throw new Error(`the "macos" computer plugin runs only on macOS (this host is ${platform}); leave plugins.computer out on this machine`);
+    const reason = offMacos(platform);
+    log.warn(reason);
+    // listApps skips the gate, so the driver's exec refuses too: no osascript is ever run on this host.
+    const refuse: Exec = async () => { throw new Error(reason); };
+    return new GatedComputer(new MacosComputer({ ...deps, exec: refuse }), new RefuseGate(reason));
   }
   const exec = deps.exec ?? execFileExec;
   const starter = "starter" in deps ? deps.starter : process.env.__CFBundleIdentifier;
   const gate = new PermissionGate({ exec, starter, open: deps.open ?? (async (url) => void (await exec("open", [url]))) });
-  const log = deps.log ?? STDERR_LOG;
   const missing = await gate.missing().catch((e: Error) => {
     log.warn(`the "macos" computer plugin could not check its macOS permissions; computer.run checks again: ${e.message}`);
     return [];
   });
   if (missing.length > 0) log.warn(`computer.run refuses until this is fixed: ${refusal(missing, starter, null)}`);
-  return new GatedComputer(new MacosComputer({ ...deps, exec }), gate);
+  return new GatedComputer(new MacosComputer({ ...deps, exec }), gate, new PointerOverlay(deps.overlay));
 }

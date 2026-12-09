@@ -1,17 +1,17 @@
 // Declarations two or more controller units share (moved out of the legacy controller, RFC 0015 M5).
 
-import { commandFooter, commandState } from "../../core/commands.js";
-import { AUTO_ACTOR, isCovered, runKey } from "../../core/policy.js";
-import { MERGE_CONFLICT_PENDING } from "../../core/resolve.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type SourceRef, type SourceType, type StateChangeDetail, type Timestamp, type WipRef, type WorkItem, type WorkItemId, type WorkItemPatch } from "../../core/types.js";
+import { commandFooter, commandState } from "../../shared/commands.js";
+import { AUTO_ACTOR, isCovered, runKey } from "../../shared/policy.js";
+import { MERGE_CONFLICT_PENDING } from "../../shared/resolve.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunKind, type SourceRef, type StateChangeDetail, type Timestamp, type WipRef, type WorkItem, type WorkItemId, type WorkItemPatch } from "../../shared/types.js";
 import type { TransitionInput } from "../../interfaces/factory-store.js";
-import type { SourceEvent } from "../../interfaces/source-adapter.js";
+import type { SourceEvent } from "../../shared/source-adapter.js";
 
 // The split, delivery and gate states the approve gate checks live in core, shared with the dashboard's request path.
-export { DELIVERY_FAILED, FLOOR_TIER, RULE_OF_TWO, awaitingMerge, commandPhase, phaseLabel, splitFiling, splitOpen } from "../../core/commands.js";
+export { FLOOR_TIER, RULE_OF_TWO, awaitingMerge, splitFiling, splitOpen } from "../../shared/phase.js"; export { commandPhase, phaseLabel } from "../../shared/commands.js"; export { DELIVERY_FAILED } from "../../shared/phase.js";
 // Types the controller files outside units/ take from here (the golden gate), so they import no legacy module themselves.
-export type { Actor, Run, RunId, RunInput, Tier, WipRef, WorkItem, WorkItemId } from "../../core/types.js";
-export { branchFor, runKey } from "../../core/policy.js";
+export type { Actor, Run, RunId, RunInput, Tier, WipRef, WorkItem, WorkItemId } from "../../shared/types.js";
+export { branchFor, runKey } from "../../shared/policy.js";
 export type { FactoryStore, GoldenFingerprint } from "../../interfaces/factory-store.js";
 
 /** The actor of auto mode's approvals, merges and stops (design 03-risk). */
@@ -57,8 +57,6 @@ export const CONFLICT_PENDING = MERGE_CONFLICT_PENDING;
 export const SOURCE_CLOSE_PENDING = "source_close_pending";
 /** A command name safe to quote in a reply: anything else is called "the command". */
 export const QUOTABLE_COMMAND = /^[a-z][a-z0-9_-]{0,31}$/;
-/** The forge's source type: its source and forge do not poll while the `github_rate_limit` pause holds. */
-export const GITHUB_SOURCE_TYPE: SourceType = "github_issue";
 /**
  * Where an ended implement run kept its commits (design 05-restarts): the wip ref its outcome names (a failure's `wip`,
  * or a needs_human or floor_block answer's `data.wip`), else the one it was handed and did not replace (a run that failed

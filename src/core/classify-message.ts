@@ -1,5 +1,5 @@
-import { fence } from "./resolve.js";
-import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
+import { fence } from "../shared/resolve.js";
+import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
 
 /**
  * The thin reader in front of the interpreter (design 04-gate-commands, 2026-11-13): one cheap model call labels a
@@ -9,7 +9,7 @@ import type { LLMProvider, LLMRequest } from "../interfaces/llm-provider.js";
  * through the egress scan.
  */
 
-export type MessageLabel = "plain" | "command";
+type MessageLabel = "plain" | "command";
 
 /** The fixed system prompt. Kept short: the call should cost little. */
 export const CLASSIFY_SYSTEM = [

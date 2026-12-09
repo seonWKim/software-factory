@@ -1,6 +1,2 @@
-// Domain types shared by every layer, split by domain under src/core/types/. Import from this path.
-export type { AgentId, HandoffId, RunId, StateChangeId, Timestamp, UserId, WorkItemId, WorkerId } from "./types/ids.js";
-export * from "./types/work-item.js";
-export * from "./types/runs.js";
-export * from "./types/improve.js";
-export * from "./types/coordination.js";
+// shim: remove after in-flight branches merge (RFC 0015 M11)
+export * from "../shared/types.js";

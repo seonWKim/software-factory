@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Timestamp } from "../src/core/types.js";
+import type { Timestamp } from "../src/shared/types.js";
 import { GitHubForge } from "../src/impl/github/github-forge.js";
 import { forgeAuthRefused } from "../src/impl/github/pull-requests.js";
 import { GitHubError, type GitHubClient } from "../src/impl/github/github-client.js";
-import type { ToolResult } from "../src/interfaces/tool-broker.js";
+import type { ToolResult } from "../src/shared/tool-broker.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Design §5 Restarts: a 401 or 403 from the forge pauses implement-type claims (implement and update) for every
@@ -34,8 +35,8 @@ describe("forge-auth pause", () => {
     // Store level: update waits, review does not.
     const { item: c } = await f.store.createWorkItem(issue(90), system, { enqueue: { kind: "update", idempotency_key: "u" } });
     const { item: d } = await f.store.createWorkItem(issue(91), system, { enqueue: { kind: "review", idempotency_key: "r" } });
-    expect(await f.store.claimRun({ worker_id: w1, kinds: ["update", "implement"], lease_ms: 60_000 })).toBeNull();
-    expect((await f.store.claimRun({ worker_id: w1, kinds: ["update", "review"], lease_ms: 60_000 }))?.work_item_id).toBe(d.id);
+    expect(await claimNext(f.store, f.clock, w1, ["update", "implement"])).toBeNull();
+    expect((await claimNext(f.store, f.clock, w1, ["update", "review"]))?.work_item_id).toBe(d.id);
     expect((await f.store.listRuns(c.id))[0]!.status).toBe("queued");
 
     // The retry waits for the pause, whatever its backoff.
@@ -124,7 +125,7 @@ describe("forge-auth pause", () => {
     const { store, clock } = await newStore();
     await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
     await store.pauseClaims(iso(clock.now().getTime() + 1000) as Timestamp);
-    expect(await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 })).toBeNull();
+    expect(await claimNext(store, clock, w1, ["triage"])).toBeNull();
     expect(await store.getClaimPause("forge_auth")).toBeNull();
   });
 

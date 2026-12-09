@@ -15,7 +15,7 @@ export const MARK_GLYPH =
 
 /** The mark's size in the sidebar, in px (`size-6`), and the ember dot: icon.svg's centre and radius, enlarged to 2 px. */
 const MARK_PX = 24;
-export const MARK_EMBER = { cx: 691.6, cy: 332.4, r: Math.max(72, (2 * 1024) / MARK_PX) };
+const MARK_EMBER = { cx: 691.6, cy: 332.4, r: Math.max(72, (2 * 1024) / MARK_PX) };
 
 /** The mark alone; decorative, since the wordmark beside it names the product. */
 export function BrandMark({ className }: { className?: string }) {

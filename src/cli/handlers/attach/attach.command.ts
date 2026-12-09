@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { open, stat } from "node:fs/promises";
-import { MAX_IMAGE_BYTES, parseAttachArgs, runAttach } from "../../../core/attachments.js";
+import { parseAttachArgs, runAttach } from "../../../core/attachments.js"; import { MAX_IMAGE_BYTES } from "../../../shared/attachments.js";
 import { Plugins, defineCommand, localAuth } from "../../command.js";
 
 /** The file's size, and its bytes up to the image limit plus one (only the first 16 past it). */

@@ -7,7 +7,7 @@
 // posted message with the items its lines name (`noticeItemIds`), so a reply in its thread acts on them (design
 // 05-sources, "Replies under a notice").
 
-import type { SourceNotice } from "../../interfaces/source-adapter.js";
+import type { SourceNotice } from "../../shared/source-adapter.js";
 import type { SlackPost } from "./slack-api.js";
 import { SECTION_MAX, dashboardBase, escapeSlack, section } from "./slack-format.js";
 
@@ -15,7 +15,7 @@ import { SECTION_MAX, dashboardBase, escapeSlack, section } from "./slack-format
  * What a notices message needs of the source's deps: chat.postMessage with no thread (a top-level message), the
  * notices channel or else the first listed one, and the dashboard's https URL (absent: View buttons).
  */
-export interface SlackNotifyDeps {
+interface SlackNotifyDeps {
   api: { postMessage(m: Omit<SlackPost, "thread_ts">): Promise<{ ts: string }> };
   channels: readonly string[];
   notify_channel?: string | undefined;
@@ -29,7 +29,7 @@ const MESSAGE_BLOCKS_MAX = 50;
 const linked = (url: string | null, text: string) => (url ? `<${url}|${text}>` : text);
 
 /** One notice's line. `base`: the dashboard's https URL with no trailing slash, or null. */
-export function noticeLine(n: SourceNotice, base: string | null): string {
+function noticeLine(n: SourceNotice, base: string | null): string {
   if (n.kind === "summary") return `🌙 ${linked(base && `${base}/app/`, `${n.count} update${n.count === 1 ? "" : "s"} during quiet hours`)}`;
   const page = base && n.work_item_id ? `${base}/app/items/${encodeURIComponent(n.work_item_id)}` : null;
   const title = linked(page, escapeSlack(n.title || "Untitled item"));

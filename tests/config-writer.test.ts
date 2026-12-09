@@ -1,14 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Loaded, loadConfig, localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/core/config.js";
-import { setConfigKey } from "../src/core/config-text.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import { setConfigKey } from "../src/shared/config-text.js";
 import { type ConfigWriterDeps, FILE_ONLY_KEYS, editConfigFile } from "../src/core/config-writer.js";
 import { runLocalCli } from "../src/core/local-cli.js";
-import type { Timestamp, UserId, WorkerId, WorkItemId } from "../src/core/types.js";
+import type { Timestamp, UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
 import { ConfigFileChangesSql } from "../src/impl/store/sql/config-file-changes.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { configWriter } from "../src/ui/settings-api.js";
@@ -24,6 +23,7 @@ import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The file-only key writer (design 08-settings): one key of factory.config.json, one commit on a new local branch
 // factory/<id> made without a checkout, one local item waiting for the owner's merge, one audit row. Everything runs
@@ -45,7 +45,7 @@ beforeAll(async () => {
 
 /** A repo whose main holds `text` as the config file; the owner is on another branch with uncommitted changes. */
 function tempRepo(text = FIXTURE) {
-  const root = mkdtempSync(join(tmpdir(), "sf-config-writer-"));
+  const root = tempDir("sf-config-writer-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   writeFileSync(join(repo, FILE), text);

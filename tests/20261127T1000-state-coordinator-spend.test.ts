@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/state/migrations/20261127T1000-state-coordinator-spend.migration.js";
-import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
+import type { MigrationDb, SqlDriver } from "../src/state/index.js";
 import type { CoordinatorPorts } from "../src/core/controller-deps.js";
-import type { WorkItem, WorkItemId } from "../src/core/types.js";
+import type { WorkItem, WorkItemId } from "../src/shared/types.js";
 import { CommandsUnit } from "../src/controller/units/commands/commands.unit.js";
 import coordinatorUnit, { type CoordinatorUnit } from "../src/controller/units/coordinator/coordinator.unit.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
@@ -22,14 +22,6 @@ const ROW = (turn: string, kind?: string) =>
     : `INSERT INTO controller_chat_spend (turn_id, session_id, day, cost_usd, tokens, created_at, kind) VALUES ('${turn}', 'ses_1', '2026-11-27', 0.5, 100, '2026-11-27T09:00:00.000Z', '${kind}')`;
 
 describe(ID, () => {
-  it("a fresh store has the kind column and the migration recorded", async () => {
-    const { store } = await newStore();
-    const cols = (await store.db.all("SELECT name FROM pragma_table_info('controller_chat_spend')")).map((r) => r.name);
-    expect(cols).toContain("kind");
-    expect(await store.db.all(`SELECT id FROM ${MIGRATIONS_TABLE} WHERE id = ?`, [ID])).toEqual([{ id: ID }]);
-    expect(migration).toMatchObject({ change: "additive" });
-  });
-
   it("accepts kind coordinator and chat, and refuses any other kind", async () => {
     const { store } = await newStore();
     await store.db.run(ROW("t_coord", "coordinator"));

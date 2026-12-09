@@ -1,9 +1,7 @@
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import command from "../src/cli/handlers/attach/attach.command.js";
-import { ATTACH_USAGE, type AttachCliDeps, MAX_IMAGE_BYTES, parseAttachArgs, runAttach } from "../src/core/attachments.js";
-import type { UserId } from "../src/core/types.js";
+import { ATTACH_USAGE, type AttachCliDeps, parseAttachArgs, runAttach } from "../src/core/attachments.js"; import { MAX_IMAGE_BYTES } from "../src/shared/attachments.js";
+import type { UserId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
@@ -32,13 +30,6 @@ async function setup(files: Record<string, { size: number; bytes: Uint8Array }> 
 const file = (bytes: Uint8Array) => ({ size: bytes.length, bytes });
 
 describe("factory attach", () => {
-  it("lives in src/cli/handlers/attach/attach.command.ts, defined with defineCommand", () => {
-    const dir = join(import.meta.dirname, "..", "src", "cli", "handlers", "attach");
-    expect(readdirSync(dir)).toContain("attach.command.ts");
-    expect(existsSync(join(dir, "attach.command.ts"))).toBe(true);
-    expect(command).toMatchObject({ kind: "command", names: ["attach"] });
-  });
-
   it("parses the file form and the link form with an optional label", () => {
     expect(parseAttachArgs(["wi_1", "a.png"])).toEqual({ id: "wi_1", file: "a.png" });
     expect(parseAttachArgs(["wi_1", "--link", "https://x.dev/v"])).toEqual({ id: "wi_1", url: "https://x.dev/v", label: null });

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { findDescriptorFiles } from "../state/index.js";
 import { COMMAND_FILE, type CommandDescriptor, defineCommand } from "./command.js";
 
-export { defineCommand, type CommandCall, type CommandContext, type CommandDescriptor } from "./command.js";
+export { defineCommand, type CommandCall } from "./command.js";
 
 /** Every command under this folder, by name; throws when two commands claim one word. */
 export async function loadCommands(root: string = import.meta.dirname): Promise<Map<string, CommandDescriptor>> {

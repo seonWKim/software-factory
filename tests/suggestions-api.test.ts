@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
@@ -8,8 +7,8 @@ import { callCapability, callWrite, registryWrite } from "../src/api/registry.js
 import { callFeatureTool } from "../src/core/chat-agent-tools.js";
 import suggestionsCommand from "../src/cli/handlers/suggestions/suggestions.command.js";
 import type { Loaded } from "../src/compose.js";
-import type { CliEnvironment } from "../src/core/local-cli-identity.js";
-import type { UserId } from "../src/core/types.js";
+import type { CliEnvironment } from "../src/shared/cli-identity.js";
+import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NewSuggestion } from "../src/interfaces/factory-store.js";
 import { loadConfig } from "../src/load-config.js";
@@ -18,6 +17,7 @@ import type { ServerDeps } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // suggestions.list and suggestions.answer (phase 1 of 3 of local-task-tk_022dfa9e): declared once in
 // src/api/capabilities/suggestions.ts and imported in src/api/index.ts; the answer takes accept or dismiss and an
@@ -108,7 +108,7 @@ function write(path: string, text: string): void {
 }
 
 function codeRoot(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-suggestions-code-")));
+  const root = tempDir("sf-suggestions-code-", { real: true });
   for (const p of ["triage", "implement", "review"]) write(join(root, "prompts", `${p}.md`), `${p} base\n`);
   const { cli_user: _drop, ...rest } = REAL;
   const file = { ...rest, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt" };

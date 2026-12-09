@@ -1,8 +1,8 @@
 // PR heads and handoffs: the writes fenced by a run's lease token or by the item's last head, kept out of
 // sql-factory-store.ts so that file stays within its line budget.
 
-import { prNumber } from "../../../core/change-ref.js";
-import type { Handoff, Run, RunId, RunOutcome, WorkItemId } from "../../../core/types.js";
+import { prNumber } from "../../../shared/change-ref.js";
+import type { Handoff, Run, RunId, RunOutcome, WorkItemId } from "../../../shared/types.js";
 import type { RecordPrHeadInput, RecordPrHeadResult } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { newId, rowToHandoff } from "./rows.js";

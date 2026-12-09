@@ -1,14 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, vi } from "vitest";
 import { type Loaded, loadConfig } from "../../src/load-config.js";
 import { Plugins } from "../../src/plugin-set.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";
 import type { GitHubCredentials } from "../../src/interfaces/github-credentials.js";
-import { type Secret, secretName } from "../../src/interfaces/secret-store.js";
+import { type Secret, secretName } from "../../src/shared/secret-store.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../../src/impl/store/sqlite/sqlite-driver.js";
@@ -24,6 +23,7 @@ import { FakeRunner, FakeSandbox, MemoryStorage } from "./fakes/runner.js";
 import { FakeBroker } from "./fakes/broker.js";
 import { cleanScanner, config as fakeConfig, silent, triageSpec, waitFor } from "./fakes/config.js";
 import { issue, newStore, system } from "./store.js";
+import { tempDir } from "./temp-dir.js";
 
 // Shared git fixtures for the tests that run real git (issue #469): one git call with a fixed identity and no
 // global config, and a template layout built once per file that each test copies.
@@ -46,8 +46,6 @@ export function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: GIT_ENV }).trim();
 }
 
-const tempDir = (prefix: string) => realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-
 /** Every git folder's `config` under `dir`: a `.git` folder's, and a bare repository's (it holds HEAD). */
 function gitConfigs(dir: string): string[] {
   const found: string[] = [];
@@ -68,7 +66,7 @@ export function gitTemplate(build: (root: string) => void): { copy: () => string
   let template = "";
   const copies: string[] = [];
   beforeAll(() => {
-    template = tempDir("sf-git-template-");
+    template = tempDir("sf-git-template-", { real: true });
     build(template);
   });
   afterAll(() => {
@@ -76,7 +74,7 @@ export function gitTemplate(build: (root: string) => void): { copy: () => string
   });
   return {
     copy: () => {
-      const root = tempDir("sf-git-");
+      const root = tempDir("sf-git-", { real: true });
       copies.push(root);
       cpSync(template, root, { recursive: true, verbatimSymlinks: true });
       for (const config of gitConfigs(root)) {
@@ -92,7 +90,7 @@ export function gitTemplate(build: (root: string) => void): { copy: () => string
 export const REPO_ROOT = join(import.meta.dirname, "../..");
 export const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
 /** A secret the fake GitHub login declares, so the scanner knows its value. */
-export const FAKE_GH_KEY = secretName("FAKE_GH_KEY");
+const FAKE_GH_KEY = secretName("FAKE_GH_KEY");
 
 /** The page's whole request handling without a socket (respond() is what startUi runs per request). */
 export async function get(d: UiDeps, path: string): Promise<UiResponse> {
@@ -100,7 +98,7 @@ export async function get(d: UiDeps, path: string): Promise<UiResponse> {
 }
 
 /** A store for the health path: every call is recorded and throws, so a test can show none is made. */
-export function untouchedStore(calls: string[]): FactoryStore {
+function untouchedStore(calls: string[]): FactoryStore {
   return new Proxy({} as FactoryStore, {
     get(_t, prop) {
       if (prop === "then") return undefined; // not a thenable
@@ -118,7 +116,7 @@ export function secret(value: string): Secret {
 }
 
 /** GitHub over a stubbed fetch: the repo (push allowed, no expiry header) and which labels exist. */
-export function stubGitHub(labels: Set<string>): void {
+function stubGitHub(labels: Set<string>): void {
   vi.stubGlobal("fetch", async (url: string) => {
     const path = new URL(url).pathname;
     const label = path.split("/labels/")[1];
@@ -138,20 +136,20 @@ export interface Setup {
  * stubbed fetch (its credentials fail with `tokenError` when given), and a real env-file secret file holding `fileExtra`.
  */
 export async function setupDoctor(opts: { tokenError?: Error; fileExtra?: string; ghKey?: string; labels?: string[] } = {}): Promise<Setup> {
-  const dir = mkdtempSync(join(tmpdir(), "sf-health-"));
+  const dir = tempDir("sf-health-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   const plugins = { ...(REAL.plugins as Record<string, unknown>), github_auth: "fake-gh", updater: "none" };
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, plugins, state_dir: "state", worktrees_dir: "wt" }));
 
   const ghKey = opts.ghKey ?? `key-${randomBytes(8).toString("hex")}`;
-  const secretsDir = mkdtempSync(join(tmpdir(), "sf-health-secrets-"));
+  const secretsDir = tempDir("sf-health-secrets-");
   const file = join(secretsDir, ".env");
   writeFileSync(file, `CLAUDE_CODE_OAUTH_TOKEN=oauth-${randomBytes(8).toString("hex")}\n${FAKE_GH_KEY}=${ghKey}\n${opts.fileExtra ?? ""}`, { mode: 0o600 });
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", file);
   vi.stubEnv("ANTHROPIC_API_KEY", "");
   // `claude --version` finds nothing: a deterministic FAIL, and no process is started.
-  vi.stubEnv("PATH", mkdtempSync(join(tmpdir(), "sf-empty-path-")));
+  vi.stubEnv("PATH", tempDir("sf-empty-path-"));
 
   const storeCalls: string[] = [];
   let registry: Registry = withPlugin(REGISTRY, "store", "sqlite", () => untouchedStore(storeCalls));
@@ -194,7 +192,7 @@ export const BASE_TRIAGE = [
 ].join("\n");
 
 
-export const temp = (prefix: string) => realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+export const temp = (prefix: string) => tempDir(prefix, { real: true });
 
 export function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });

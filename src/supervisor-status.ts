@@ -3,8 +3,8 @@
 
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { Logger } from "./core/log.js";
-import type { SupervisorRequest, SupervisorStatus } from "./interfaces/updater.js";
+import type { Logger } from "./shared/log.js";
+import type { SupervisorRequest, SupervisorStatus } from "./shared/updater.js";
 
 /**
  * Writes the status file atomically: a temp file, then rename. Creates its folder first, so a first start (no state
