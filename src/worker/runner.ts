@@ -735,7 +735,7 @@ export class Worker {
 
     if (result.status === "aborted") {
       // The lease wins over a pause that came at the same moment: the run is no longer ours to pause.
-      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null);
+      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null, result.output ?? null);
       throw new RunFailure("lease_lost", "run aborted", true);
     }
     if (result.status === "rate_limited") {

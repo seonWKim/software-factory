@@ -163,10 +163,7 @@ export function thrownFailure(err: unknown): { code: string; detail: string; inf
 /** The paused_by of a run the network pause put back in the queue: the system, not a person. */
 export const NETWORK_PAUSED_BY = "system:network";
 
-/**
- * `workers pause` stopped the run's agent (design §5 Pause). Not a failure: the run goes back to `queued` with no
- * outcome. Filled on its way up: the session the agent ran in, its last note, then the folder and resume point.
- */
+/** `workers pause` stopped the run's agent (design §5 Pause). Not a failure: the run goes back to `queued` with no outcome. Filled on its way up: session, last note and answer, then folder and resume point. */
 export class RunPaused extends Error {
   resume: RunResume | null = null;
   handle: SandboxHandle | null = null;
@@ -175,6 +172,7 @@ export class RunPaused extends Error {
     readonly by: string,
     readonly session_id: string | null,
     readonly last_note: string | null,
+    readonly answer: unknown = null, // the aborted call's final answer, not yet scanned
   ) {
     super("paused");
   }
