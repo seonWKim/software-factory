@@ -7,6 +7,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { cleanScanner, config, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, w1 } from "./helpers/store.js";
 import { splitAnswers, storedAnswers } from "../src/shared/command-notes.js";
 import { answers, at, snapshot } from "./helpers/local-cli.js";
@@ -33,7 +34,7 @@ describe("approve answers the spec's decisions at intake (CLI)", () => {
     /** A local item whose triage run wrote a spec with `decisions`, waiting at the spec gate. */
     const triaged = async (decisions: unknown[] = DECISIONS): Promise<WorkItemId> => {
       const id = (await run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
-      const r = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const r = (await claimNext(store, clock, w1, ["triage"]))!;
       await store.completeRun(r.id, r.lease!.token, { status: "succeeded", summary: "s", data: { spec: { ...triageSpec, decisions } } });
       clock.advance(1000);
       await controller.tickRuns();

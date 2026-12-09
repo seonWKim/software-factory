@@ -14,7 +14,7 @@ export const HOTSPOT = "hotspot";
 /** Default `conflict_hotspot_threshold`: conflict runs plus held items on one file in the window. */
 export const DEFAULT_HOTSPOT_THRESHOLD = 3;
 /** How far back the count looks from the improve run's window end. */
-export const HOTSPOT_WINDOW_MS = 7 * 86_400_000;
+const HOTSPOT_WINDOW_MS = 7 * 86_400_000;
 /** The claim decisions that kept an item's run back for a holder's shared files (design 05-dependencies). */
 const HELD: readonly ClaimDecision["decision"][] = ["held", "approved", "timed_out"];
 

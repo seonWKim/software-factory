@@ -26,7 +26,7 @@ export const SESSION_USAGE = `factory interactive start <issue number | work ite
   --as <login>: act as that GitHub account instead, checked on GitHub (needs the github-issues source)
   status, note, finish and abandon take a work item id first, or use the only open interactive task here (SET_UP.md)`;
 
-export type SessionAction =
+type SessionAction =
   | { cmd: "start"; target: string; spec?: string; transcript?: string; as?: string; wait?: true }
   | { cmd: "status"; id?: WorkItemId }
   | { cmd: "note"; id?: WorkItemId; text?: string; tokens?: number; transcript?: string }
@@ -96,7 +96,7 @@ export class FileSessionFiles implements SessionFiles {
   }
 }
 
-export interface SessionGitHub { request<T>(method: string, path: string, body?: unknown): Promise<T> }
+interface SessionGitHub { request<T>(method: string, path: string, body?: unknown): Promise<T> }
 
 /** The repo's issues, for `session start` on an issue with no work item. A pull request is not an issue here. */
 export function githubIssues(github: SessionGitHub, repo: { owner: string; name: string }): IssueLookup {
@@ -113,7 +113,7 @@ export function githubIssues(github: SessionGitHub, repo: { owner: string; name:
 }
 
 /** The person's GitHub account from their login: its numeric id is the subject, as for a commenter. */
-export async function githubPerson(github: SessionGitHub, login: string): Promise<ExternalIdentity | null> {
+async function githubPerson(github: SessionGitHub, login: string): Promise<ExternalIdentity | null> {
   if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) return null;
   const u = await github.request<{ id?: number }>("GET", `/users/${login}`).catch(() => null);
   return typeof u?.id === "number" ? { provider: "github", subject: String(u.id), login } : null;
@@ -122,7 +122,7 @@ export async function githubPerson(github: SessionGitHub, login: string): Promis
 const PROVIDERS: readonly string[] = ["github", "slack", "oidc"] satisfies readonly ExternalIdentity["provider"][];
 
 /** The identity a CLI user ID stands for: `github:<id>` is that GitHub account, as a lookup would give; anything else is local. */
-export function cliPerson(user: UserId): ExternalIdentity {
+function cliPerson(user: UserId): ExternalIdentity {
   const at = user.indexOf(":");
   const provider = user.slice(0, at);
   return PROVIDERS.includes(provider) ? { provider: provider as ExternalIdentity["provider"], subject: user.slice(at + 1) } : localIdentity(user);
@@ -145,7 +145,7 @@ export function sessionAwake(loaded: Loaded, clock: SessionParts["clock"]): Prom
  * `stop` aborts on Ctrl-C: `start` stops keeping the lease, `finish` stops the test command. `start` holds `awake`
  * while it keeps the lease; `log` gets a hold or release that failed.
  */
-export interface SessionCmdDeps {
+interface SessionCmdDeps {
   sessions: Sessions; identity: CliIdentity; githubSource: boolean; github: SessionGitHub; readSpec(path: string): Promise<string>; print(line: string): void; stop: AbortSignal;
   awake: KeepAwake; log: Logger;
 }

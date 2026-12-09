@@ -4,7 +4,7 @@
 
 import type { CoordinatorLimitAlert } from "./alarms.js";
 import type { FactoryConfig } from "../shared/config-types.js";
-import type { TickLease } from "./lease.js";
+import type { SyncFences, TickLease } from "./lease.js";
 import { type Logger, errorText } from "./log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";
 import { type CheckpointStore, checkpointAnswer, runDueSchedules } from "./schedule.js";
@@ -119,6 +119,8 @@ export interface ControllerDeps {
    * the synced type's outbox rows. Absent or null: nothing is leased.
    */
   sync?: TickLease | null;
+  /** The fence rules over `sync` (one copy, built with it by the controller role), read by the sync unit and outbound. */
+  fences?: SyncFences;
   /**
    * Reads the shared forge budget (`forge_budget`) into the forge client, at most once per tick (design 05-sources,
    * call budget), so every replica's optional reads see the last response any replica got. Called before each
@@ -170,7 +172,7 @@ export interface CoordinatorPorts {
 }
 
 /** A ScheduleAction bound to the store's claim pass: what the schedule unit calls with each tick's time. */
-export interface ScheduledAction {
+interface ScheduledAction {
   /**
    * Claims the occurrences due at `now` and runs the action once per fired one; returns the fired runs. `tick_ms`,
    * the controller's tick period, is how late a `skip` schedule's claim may be before it is skipped.

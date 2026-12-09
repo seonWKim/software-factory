@@ -92,7 +92,7 @@ export const NEEDS_HUMAN_MAX_CHARS = 500;
 /** The most `needs_human.paths` the validators accept: one `/retry +paths` reply's worth. */
 export const NEEDS_HUMAN_MAX_PATHS = 10;
 
-export interface ImplementOutput {
+interface ImplementOutput {
   /** "" when the agent returned needs_human or spec_conflict without it. */
   summary: string;
   /** "" when the agent returned needs_human or spec_conflict without it. */
@@ -109,14 +109,14 @@ export interface ImplementOutput {
 export const ALREADY_DONE_MAX_CHARS = 500;
 
 /** Entries kept per `missing` / `deviations` list, and characters per entry. */
-export const PR_NOTE_MAX_ITEMS = 10;
-export const PR_NOTE_MAX_CHARS = 300;
+const PR_NOTE_MAX_ITEMS = 10;
+const PR_NOTE_MAX_CHARS = 300;
 
 /** The error code of an implement run whose agent returned a `spec_conflict`; its detail is the reason. */
 export const SPEC_CONFLICT = "spec_conflict";
 
 /** The longest `spec_conflict` reason the validator accepts: what a failed run's detail keeps. */
-export const SPEC_CONFLICT_MAX_CHARS = 500;
+const SPEC_CONFLICT_MAX_CHARS = 500;
 
 /** One reviewer finding (issue #222): `code`, a defect fixable inside the spec; `spec`, one that needs the spec changed (a file outside the allowed paths, a criterion against a repo rule). */
 export type ReviewFinding = { kind: "code" | "spec"; text: string };
@@ -137,7 +137,7 @@ export interface ReviewOutput {
 }
 
 /** A done-when line the change builds differently, and the reason the work item gives for it. */
-export type BuiltDifferently = { line: string; reason: string };
+type BuiltDifferently = { line: string; reason: string };
 
 /** The review's done-when lines built differently; [] when it has none. */
 export const builtDifferentlyOf = (r: Pick<ReviewOutput, "built_differently">): BuiltDifferently[] => r.built_differently ?? [];
@@ -291,7 +291,7 @@ export const REVIEW_SCHEMA = {
   },
 };
 
-export type ReviewConfirmOutput = { confirmed: boolean; reason: string }; // a confirm run's answer (design 04-agents): does the finding hold in the diff, and why
+type ReviewConfirmOutput = { confirmed: boolean; reason: string }; // a confirm run's answer (design 04-agents): does the finding hold in the diff, and why
 export const REVIEW_CONFIRM_SCHEMA = closed({ confirmed: { type: "boolean" }, reason: { type: "string" } });
 
 type Validation<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -585,8 +585,8 @@ export function parseReviewConfirm(v: unknown): Validation<ReviewConfirmOutput> 
   return { ok: true, value: { confirmed: v.confirmed, reason: v.reason.trim() } };
 }
 
-export const JUDGE_VERDICTS = ["next", "fix", "done", "ask"] as const;
-export type JudgeOutput = { verdict: (typeof JUDGE_VERDICTS)[number]; reason: string; fix?: TriagePhase }; // a judge run's answer (design 04-split-specs): `fix` names the phase to add
+const JUDGE_VERDICTS = ["next", "fix", "done", "ask"] as const;
+type JudgeOutput = { verdict: (typeof JUDGE_VERDICTS)[number]; reason: string; fix?: TriagePhase }; // a judge run's answer (design 04-split-specs): `fix` names the phase to add
 /** A judge answer: a verdict of JUDGE_VERDICTS and a reason; `fix` needs a title, a problem, a done criterion and an allowed path. */
 export function parseJudge(v: unknown): Validation<JudgeOutput> {
   const verdict = isRecord(v) ? JUDGE_VERDICTS.find((x) => x === v.verdict) : undefined, reason = isRecord(v) && isStr(v.reason) ? v.reason.trim() : "", f = isRecord(v) ? v.fix : null;

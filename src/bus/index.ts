@@ -70,6 +70,9 @@ export interface Relay {
   prune(tick: Tick): Promise<void>;
 }
 
+/** One component's whole side of the bus: publish and consume, dedupe, and relay its outbox. */
+export type ComponentBus = EventBus & Inbox & Relay;
+
 /** The bus's own time-based work (RFC 0015 §7 Bus): release due retries and delayed messages, prune old rows. */
 export interface RetryScheduler {
   release(tick: Tick): Promise<void>;
@@ -98,13 +101,13 @@ export interface ComponentBusOptions {
  * registry: one bus per component in a process, and the retry scheduler the bus role ticks.
  */
 export interface BusPlugin {
-  component(o: ComponentBusOptions): EventBus & Inbox & Relay;
+  component(o: ComponentBusOptions): ComponentBus;
   scheduler(db: SqlDriver, topics: readonly TopicDescriptor[]): RetryScheduler;
 }
 
 export { default as SYSTEM_ALERTS, DEAD_LETTERED } from "./topics/system-alerts.topic.js";
 export { BUS_PERIODS, scheduleBus, scheduleComponent } from "./scheduler/scheduler.js";
-export { deliver, type DeliverOutcome } from "./deliver.js";
+export { deliver } from "./deliver.js";
 export { SqlBus, SqlEventBus, type SqlBusOptions } from "./plugins/sql/sql-bus.js";
 export { SqlRetryScheduler } from "./plugins/sql/sql-scheduler.js";
-export { componentTablesSql, ensureComponentTables, ensureTopicTables, insertOrSkip, topicTables } from "./plugins/sql/ddl.js";
+export { ensureComponentTables, ensureTopicTables, insertOrSkip, topicTables } from "./plugins/sql/ddl.js";

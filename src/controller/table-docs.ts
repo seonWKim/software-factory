@@ -47,6 +47,7 @@ export const TABLE_DOCS: Readonly<Record<string, string>> = {
   controller_routines: "Routines as they were before 2026-11-25; no longer read, each is a Check a page row of controller_schedules.",
   "controller_routines.cap_raise_usd": "What /approve added to the daily cap on cap_raise_day, once per held run (cap_hold_key).",
   "controller_routines.paused": "Whether the routine is paused, such as after a run over its per-run cap; empty means no.",
+  controller_run_requests: "One RunRequested the run scheduler published per run and attempt, and when it was withdrawn because the run could no longer start.",
   controller_schedule_suggestions: "Findings of routine (Check a page) runs, one per routine and fingerprint, for the owner to accept, snooze or dismiss.",
   "controller_schedule_suggestions.state": "pending, accepted, dismissed or snoozed; a snooze reads as pending once snoozed_until passes.",
   controller_schedule_runs: "Each claimed occurrence of a schedule: the slot it was due for, and whether it fired, was refused or was skipped.",

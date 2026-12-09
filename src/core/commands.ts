@@ -3,5 +3,5 @@
 
 export * from "../shared/commands.js";
 export * from "./commands-reexports.js"; // the re-export hub for the controller units
-export { COMMANDS, COMMAND_PHASES, type CommandPhase, type CommandSpec, type CommandState, commandSpec } from "../shared/command-specs.js";
-export { type CommandName } from "../shared/stores/command-specs.js"; // the command table
+export { COMMANDS, COMMAND_PHASES, type CommandPhase, type CommandState, commandSpec } from "../shared/command-specs.js";
+// the command table

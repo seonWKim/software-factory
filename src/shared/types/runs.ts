@@ -30,11 +30,17 @@ export interface RunInput {
   /** A review queued because a note or spec came after the last `bug` verdict at an unchanged head: it reviews that head again (design 05-ci-gate, 2026-11-23). */ rereview?: true;
   /** An implement run's failing tests from the failed CI job's log after its one rerun (design 05-ci-gate), redacted, untrusted. */
   ci_failing_tests?: string;
-  merge_check?: { base_ref: string; branches: string[] }; // a merge-check run's base and the branches merged onto it in queue order, this change last (RFC 0015 M8)
+  merge_check?: { base_ref: string; branches: string[]; full_suite?: FullSuiteInput }; // a merge-check run's base and the branches merged onto it in queue order, this change last (RFC 0015 M8)
   /** A judge run's goal lines, merged phase and recorded phases' titles (design 04-split-specs), fixed at enqueue so a retry judges the same. */ judge?: { phase: number; goal_done_when: string[]; title: string; problem: string; done_criteria: string[]; merge_sha: string; phases: string[] };
   routine?: { instruction: string; url: string | null }; // a `routine` run (read-only: Read, Glob, Grep, Browse): the owner's instruction and the one URL Browse may GET, fixed at enqueue
   /** A screenshot run's passing review; a screenshot review's flag, its screenshot run and what that run stored (design 04-screenshots). */ review_run_id?: string; screenshot_review?: true; screenshot_run_id?: string; screenshots?: { captures: { page: string; width: number; theme: string; key: string }[]; reason: string | null };
 }
+
+/**
+ * A merge-check run of the batched full suite on main (design 03-risk), which merges no branch: it checks `tip` (null:
+ * the base's tip when it runs) with the whole check list, and the UI check when `ui`. Fixed at enqueue by the controller.
+ */
+export interface FullSuiteInput { tip: string | null; ui: boolean }
 
 /** One check on a PR's head commit and its result. The name is forge text: untrusted (G5). */
 export interface PrCheckResult {

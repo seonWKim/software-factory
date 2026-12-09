@@ -1,5 +1,11 @@
 ## History
 
+- **Who announces a run's intents** (changed 2026-12-06, owner goal "runs on the bus"). Before: the worker recorded
+  a run's push and PR intents through the store and published nothing; they went out only when the controller's
+  outbox step announced them on the controller bus, so a delivery waited for the controller.
+- **Where outbound runs** (changed 2026-12-05, owner goal "runs on the bus"). Before: the controller role built
+  outbound's bus, `Outbound`, its aggregator consumer and its ticks (`consume`, `outbound-flush`, relay), so outbound
+  stopped and started with the decisions.
 - **Outbound wait time and Slack refusals** (decision changed 2026-11-10, issue #483). Before: a failed batch always
   retried on its backoff and ignored the error's `wait_until`; a Slack error had only a method and a code, so a 429
   was `rate_limited` with its `Retry-After` unread, and `channel_not_found` and `not_in_channel` had no status and

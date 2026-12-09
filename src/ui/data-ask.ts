@@ -5,7 +5,7 @@
 // - Guards: server.ts runs Host, Origin, Content-Type, the CSRF token and the body size first; here the owner check
 //   comes before anything else, so nobody else causes a model call.
 // - The model sees the instruction, the question, today's UTC date and every table's and column's name with its line
-//   from the table docs (data.ts tableDoc). Hidden columns and tables no doc describes (`legacy_` copies until the
+//   from the table docs (data.ts tableDoc). Hidden columns, bus cursor tables and tables no doc describes (`legacy_` copies until the
 //   contract migration) are left out, and no row value or row count is sent. The
 //   request passes the egress scan first; a flagged request is never sent.
 // - A query that names a hidden column is refused here, before it runs; a result column with a hidden column's name
@@ -29,7 +29,7 @@ export const DATA_ASK_PATH = "/api/v1/data/ask";
 export const QUESTION_MAX = 1000;
 
 /** What the Ask route needs beyond the API's dependencies. */
-export interface UiAsk {
+interface UiAsk {
   /** The configured Model plugin (one provider or the fallback chain); null when none could be built. */
   llm: LLMProvider | null;
   /** Where each model call's cost record goes. */
@@ -43,7 +43,7 @@ declare module "./settings-api.js" {
   }
 }
 
-export const ASK_SYSTEM = [
+const ASK_SYSTEM = [
   "You write one read-only SQLite query that answers the owner's question about the data in their software factory's store.",
   "Rules: exactly one SELECT statement (WITH … SELECT is fine); never INSERT, UPDATE, DELETE, CREATE, DROP, ATTACH or PRAGMA;",
   "use only the tables and columns listed; times are ISO 8601 text in UTC, so 'today' is the UTC day given, and a day is",
@@ -58,12 +58,15 @@ const ASK_TIMEOUT_MS = 60_000;
 /** Every hidden column's name, upper-cased as sqlWords gives words. */
 const HIDDEN_NAMES = new Set(Object.values(HIDDEN_COLUMNS).flat().map((c) => c.toUpperCase()));
 
+/** A bus topic's cursor table (`bus_<topic>_cursors`): it holds lease tokens, so the model never sees it. */
+const BUS_CURSORS = /^bus_.+_cursors$/;
+
 /** The model's request: the instruction, then the question, today's UTC date and the schema with its lines. Never a row. */
-export async function askRequest(d: Pick<ApiDeps, "store">, question: string, now: Date): Promise<LLMRequest> {
+async function askRequest(d: Pick<ApiDeps, "store">, question: string, now: Date): Promise<LLMRequest> {
   const lines: string[] = [`Today (UTC): ${now.toISOString().slice(0, 10)}`, `Question: ${question}`, "", "Tables (name: what it holds), each with its columns (meaning where given):"];
   for (const t of await d.store.listTables()) {
     const doc = tableDoc(t.name);
-    if (doc === null) continue;
+    if (doc === null || BUS_CURSORS.test(t.name)) continue;
     const shown = t.columns.filter((c) => !(HIDDEN_COLUMNS[t.name] ?? []).includes(c));
     lines.push(`${t.name}: ${doc.description}`, `  ${shown.map((c) => (doc.columns[c] ? `${c} (${doc.columns[c]})` : c)).join(", ")}`);
   }
@@ -79,7 +82,7 @@ export async function askRequest(d: Pick<ApiDeps, "store">, question: string, no
 }
 
 /** The query's problem with hidden columns: the first hidden column it names, as a refusal; null when it names none. */
-export function hiddenProblem(sql: string): string | null {
+function hiddenProblem(sql: string): string | null {
   const word = sqlWords(sql).find((w) => HIDDEN_NAMES.has(w));
   return word === undefined ? null : `The query names ${word.toLowerCase()}, a hidden column: its values never leave the server.`;
 }

@@ -6,7 +6,7 @@
 // controller_activity in the same transaction, so a second finish of one run writes neither. Each step that ran goes to
 // controller_computer_goal_steps, one append-only row per (run, step), so the chat can show a run's progress live.
 // Each skip-list check records the app in front on the slot row (front_app), so computer.agent-active tells the Chrome
-// extension a run is active only while Google Chrome is in front.
+// extension a run is active only while Chrome is in front.
 
 import type { Timestamp } from "../../../shared/types.js";
 import type { Screenshot } from "../../../interfaces/computer.js";

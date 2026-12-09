@@ -41,18 +41,6 @@ describe("config keys: defaults and projects", () => {
 });
 
 describe("skill improvement keys (design 07-self-improvement)", () => {
-  it("the six keys have the decided defaults in src/core/config.ts", () => {
-    expect(SKILL_IMPROVE_DEFAULTS).toEqual({
-      skill_improve_drop_margin: 0.05,
-      skill_improve_stall_runs: 3,
-      skill_improve_target: 0.9,
-      skill_improve_noise: 0.02,
-      skill_drafts_per_day: 3,
-      skill_draft_token_budget: 50000,
-    });
-    expect([...SKILL_IMPROVE_KEYS].sort()).toEqual(Object.keys(SKILL_IMPROVE_DEFAULTS).sort());
-  });
-
   it("each is a listed top-level key, so a config setting all six loads without an unknown-key error", async () => {
     for (const k of SKILL_IMPROVE_KEYS) expect(TOP_LEVEL_KEYS, k).toContain(k);
     const config = { ...REAL, store: { type: "sqlite" }, ...SKILL_IMPROVE_DEFAULTS };

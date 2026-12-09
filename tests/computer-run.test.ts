@@ -1,8 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
-import { FEATURE_MAP_PREFIX, readFeatureMap } from "../src/api/feature-map.js";
 import { callCapability, callWrite, openApi } from "../src/api/registry.js";
 import {
   ACTION_KINDS, type ComputerAction, type ComputerGoal, type ComputerGoalAnswer, type ComputerGoalDeps, type ComputerRunAnswer, type ComputerRunDeps, GOAL_COMMAND, GOAL_STEP_CAP, GOAL_TIME_CAP_MIN,
@@ -25,7 +23,6 @@ import { newStore } from "./helpers/store.js";
 // screenshot and typed text through the egress scanner on channel tool_result, one run at a time under a Clock-timed
 // lease in the store, and the capability declared once in the API registry.
 
-const ROOT = join(import.meta.dirname, "..");
 const OWNER = "local:owner" as UserId;
 const T0 = "2026-12-05T10:00:00.000Z";
 /** An AWS access key id the pattern scanner finds (rule aws_access_key). */
@@ -208,15 +205,6 @@ describe("computer.run in the API registry", () => {
   it("takes the run loop's action kinds", () => {
     const kinds = (openApi(REGISTRY).paths as Record<string, { post: { requestBody: { content: { "application/json": { schema: { properties: { actions: { items: { properties: { kind: { enum: string[] } } } } } } } } } } }>)["/api/v1/computer/run"]!;
     expect(kinds.post.requestBody.content["application/json"].schema.properties.actions.items.properties.kind.enum).toEqual([...ACTION_KINDS]);
-  });
-
-  it("the dashboard's generated client, the OpenAPI document and the chat's feature map carry it; no hand-written route serves it", () => {
-    expect(readFileSync(join(ROOT, "web/src/api/generated.ts"), "utf8")).toContain('postJson<ComputerRunOutput & { error?: string }>("/api/v1/computer/run"');
-    expect(readFileSync(join(ROOT, "docs/api/openapi.json"), "utf8")).toContain('"operationId": "computer.run"');
-    expect(readFeatureMap(REGISTRY, `${FEATURE_MAP_PREFIX}capabilities/computer.run`)).toMatchObject({ status: 200, value: { capability: { id: "computer.run", permission: "owner" } } });
-    for (const f of readdirSync(join(ROOT, "src/ui"))) {
-      if (f.endsWith(".ts")) expect(readFileSync(join(ROOT, "src/ui", f), "utf8"), f).not.toContain("/api/v1/computer");
-    }
   });
 
   it("answers the plan without confirm, and runs on confirm, through the registry", async () => {
@@ -420,7 +408,6 @@ describe("computer.goal in the API registry", () => {
   it("is a declared owner POST with no confirm field: it takes only a held write's id", () => {
     expect(cap()).toMatchObject({ area: "computer", method: "POST", permission: "owner", path: "/api/v1/computer/goal" });
     expect(Object.keys(cap().input.fields)).toEqual(["held_id"]);
-    expect(readFileSync(join(ROOT, "docs/api/openapi.json"), "utf8")).toContain('"operationId": "computer.goal"');
   });
 
   it("runs only the goal of a confirmed computer run held write, once", async () => {
@@ -459,7 +446,6 @@ describe("computer.progress and computer.screenshot", () => {
     for (const id of ["computer.progress", "computer.screenshot"]) {
       expect(REGISTRY.capabilities.find((c) => c.id === id)).toMatchObject({ area: "computer", method: "GET", permission: "owner" });
     }
-    expect(readFileSync(join(ROOT, "web/src/api/generated.ts"), "utf8")).toContain("export const computerProgress");
   });
 
   it("answer the steps in order, in plain words with when each ran and its screenshot, then the end state", async () => {

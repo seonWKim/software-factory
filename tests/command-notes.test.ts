@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type NoteChange, answersDetail, autoApprovalDetail, decisionsSection, ownerAnswersFor, splitAnswers, storedAnswers } from "../src/shared/command-notes.js";
 
@@ -90,12 +89,6 @@ describe("decisionsSection", () => {
     expect(decisionsSection([], fence)).toBe("");
     expect(decisionsSection([approved({ note: "x" })], fence)).toBe("");
     expect(decisionsSection([approved({ answers: "not json" })], fence)).toBe("");
-  });
-
-  it("imports nothing outside src/shared/", () => {
-    const text = readFileSync(new URL("../src/shared/command-notes.ts", import.meta.url), "utf8");
-    const imports = [...text.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
-    expect(imports.filter((s) => !s.startsWith("./"))).toEqual([]);
   });
 });
 

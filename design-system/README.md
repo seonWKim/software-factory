@@ -24,6 +24,7 @@ A UI change keeps these as they are. The triage spec lists them for a change und
 
 ## Changelog
 
+- 2026-12-06: `page.wide` is `100%` (was 77rem, 1232px): a list or table page fills the content area beside the sidebar (owner UI feedback on the Work tab). `page.read` stays 60rem. `check:responsive`'s `page-width` compares a percentage token as written.
 - 2026-11-26: `patterns.md` gains "Autonomous work is visible" (owner decision): every actor that acts without the owner has a place on a factory page with its current activity, its recent actions with outcome and reason, and a link to the transcript or log; a new autonomous feature is not done without it. `tests/design-system.test.ts` checks every schedule action kind is named on the Schedules page (`AUTONOMOUS_SURFACES`). No token changes.
 - 2026-11-24: `Button` gains `flush` (a ghost Button that opens a block lines its label up with the text above); `READ_WIDTH` (32rem) is the one intro width in place of `max-w-prose`; `LIST_BOX` drops a list box's side border inside a Card below `sm` (the Work tree, a Table's cards); `Field` with no `htmlFor` is a labelled group and its `help` is the hint slot; check:responsive gains `disclosure-align`. No token changes.
 - 2026-11-24: new `Popover` (the details of one thing beside it; a `ModalPanel` sheet below `sm`) and `ChipButton` (a content chip that opens one, marked `data-chip`, which check:responsive's button-height rule skips); first used by the Calendar's event chips. No token changes.

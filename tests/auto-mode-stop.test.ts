@@ -2,19 +2,24 @@ import { describe, expect, it } from "vitest";
 import { lastAutoStop, openAlarms } from "../src/ui/alarms.js";
 import { systemActions } from "../src/ui/system-actions.js";
 import type { ChildRestart } from "../src/shared/updater.js";
-import { RECURRING_FAILURE, type WorkerId } from "../src/shared/types.js";
+import { RECURRING_FAILURE } from "../src/shared/types.js";
 import { AUTO_ACTOR } from "../src/shared/policy.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import { config } from "./helpers/fakes/config.js";
-import { ME, UI_CHANGE, autoFactory, git, stopped, uiAfterMerge } from "./helpers/classifier.js";
+import { ME, UI_CHANGE, autoFactory, git, onBaseTip, stopped, uiAfterMerge } from "./helpers/classifier.js";
 
 describe("auto mode: stop conditions", { timeout: 60_000 }, () => {
   it("red main: the checks fail on the new base tip after an auto merge, so the mode goes back to manual", async () => {
+    let repo = "";
+    // Every command of the full suite's run on the base tip fails, printing nothing; its git reads and every other run pass.
     const failing = (s: NoOpSandbox): Sandbox => new Proxy(s, {
-      get: (t, k) => (k === "exec" ? async () => ({ exit_code: 1, signal: null, stdout: "", stderr: "", timed_out: false }) : Reflect.get(t, k, t)),
+      get: (t, k) => (k === "exec"
+        ? async (...a: Parameters<NoOpSandbox["exec"]>) => (a[1][0] !== "git" && onBaseTip(repo, a[0].workdir) ? { exit_code: 1, signal: null, stdout: "", stderr: "", timed_out: false } : t.exec(...a))
+        : Reflect.get(t, k, t)),
     });
-    const f = await autoFactory({ controllerSandbox: failing });
+    const f = await autoFactory({ workerSandbox: failing });
+    repo = f.repo;
     await f.setting("auto_merge_max_tier", 3);
     await f.mode("auto");
     const first = await f.create();
@@ -55,7 +60,8 @@ describe("auto mode: stop conditions", { timeout: 60_000 }, () => {
     expect(red.map((a) => a.pattern_key)).toEqual([`red_main:${tip}`]);
     // The alert's detail keeps the sentence, the failing tests by name and the output tail (no new column).
     expect(JSON.parse(red[0]!.detail!)).toEqual({
-      text: `\`${command.join(" ")}\` exited 1 on the new tip of \`main\``,
+      // The batch's untested merges are named: the culprit is among them (design 03-risk, batched full suite).
+      text: `\`${command.join(" ")}\` exited 1 on the tip of \`main\`; the untested merges in this batch (the culprit is among them, oldest first): \`${tip.slice(0, 12)}\` (${first})`,
       failing_tests: ["tests/layout.test.ts > fits"],
       output_tail: "FAIL  tests/layout.test.ts > fits\nlayout broken\n",
     });
@@ -121,10 +127,11 @@ describe("auto mode: stop conditions", { timeout: 60_000 }, () => {
     expect(await lastAutoStop(f.store)).toBeNull();
     // The alarm shows as open.
     expect((await openAlarms(f.store, f.clock.now())).map((a) => [a.pattern, a.error_code])).toContainEqual(["repeated_error", "invalid_output"]);
-    // The failing item is held for a person: its queued runs are not claimed.
+    // The failing item is held for a person: the run scheduler's plan requests none of its queued runs.
     expect(await f.store.getWorkItem(id)).toMatchObject({ blocked_on: "human", blocked_reason: RECURRING_FAILURE });
-    await f.store.enqueueRun({ work_item_id: id, kind: "triage", idempotency_key: "after-hold" });
-    expect(await f.store.claimRun({ worker_id: "w9" as WorkerId, kinds: ["triage"], lease_ms: 60_000 })).toBeNull();
+    const { run } = await f.store.enqueueRun({ work_item_id: id, kind: "triage", idempotency_key: "after-hold" });
+    expect(run.status).toBe("queued");
+    expect((await f.store.planRunRequests({ workers: 4 })).request.map((r) => r.run.work_item_id)).not.toContain(id);
   });
 
   it("a child crash loop still sets the mode to manual, once, however often the alarm step runs", async () => {

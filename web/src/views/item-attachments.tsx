@@ -17,7 +17,7 @@ import { base64Of } from "../lib/bytes.js";
 // checks nothing itself, so its refusals are the CLI's; a file over 5 MB sends only its first bytes and its size.
 
 /** The attach route (src/ui/attachments-api.ts ATTACH_PATH). */
-export const ATTACH_URL = "/api/v1/attachments";
+const ATTACH_URL = "/api/v1/attachments";
 /** The largest image sent whole; a larger one sends its first bytes, which the server refuses for the size. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** The image types the file picker offers; the server checks the bytes. */
@@ -30,7 +30,7 @@ const FILE = { type: "file" } as unknown as { type: "text" };
 
 
 /** The attach body for the dialog's choice: an image's name, bytes and size (over the limit, its first 16 bytes only), or a link's URL and label. */
-export async function attachBody(id: string, choice: { kind: "image"; file: File } | { kind: "link"; url: string; label: string }): Promise<Record<string, unknown>> {
+async function attachBody(id: string, choice: { kind: "image"; file: File } | { kind: "link"; url: string; label: string }): Promise<Record<string, unknown>> {
   if (choice.kind === "link") return { id, kind: "link", url: choice.url.trim(), label: choice.label.trim() || null };
   return { id, kind: "image", name: choice.file.name, size: choice.file.size, data: await base64Of(choice.file.size > MAX_IMAGE_BYTES ? choice.file.slice(0, 16) : choice.file) };
 }

@@ -16,7 +16,7 @@ import { useWide } from "./parts.js";
 /** The room kept between the panel and its anchor, and between the panel and the window's edges. */
 const GAP_PX = 8;
 
-export interface PopoverProps {
+interface PopoverProps {
   /** The element it opens from: the panel sits beside it, and focus goes back to it when the panel closes. */
   anchor: RefObject<HTMLElement | null>;
   /** The panel's heading, shown whole (it wraps, never cut). */

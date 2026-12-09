@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { goldenCasesByRole } from "../../runtime/index.js";
 
 /** What this wrapper reads of a run spec (AgentRunSpec). */
-export interface ReplaySpec<H> {
+interface ReplaySpec<H> {
   role: string;
   work_item_id: string;
   prompt: string;
@@ -20,7 +20,7 @@ export interface ReplaySpec<H> {
 }
 
 /** What this wrapper uses of a sandbox (Sandbox.exec). */
-export interface ReplayExec<H> {
+interface ReplayExec<H> {
   exec(h: H, cmd: readonly string[], opts: { env: Readonly<Record<string, string>> }): Promise<{ exit_code: number | null; stdout: string }>;
 }
 

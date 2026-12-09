@@ -5,7 +5,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export interface SetupProgress {
+interface SetupProgress {
   /** Names of the steps that finished (✓), in the order they ran. */
   done: string[];
   /** The Plugins step's GitHub answer, when that step ran. */

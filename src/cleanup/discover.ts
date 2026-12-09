@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { findDescriptorFiles, forgetOnFailure } from "../state/index.js";
 import { type CleanupHandlerDescriptor, HANDLER_FILE } from "./handler.js";
 
-export const HANDLERS_DIR = join(dirname(fileURLToPath(import.meta.url)), "handlers");
+const HANDLERS_DIR = join(dirname(fileURLToPath(import.meta.url)), "handlers");
 
 let loaded: Promise<CleanupHandlerDescriptor[]> | null = null;
 

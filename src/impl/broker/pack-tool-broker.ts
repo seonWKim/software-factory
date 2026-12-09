@@ -18,7 +18,7 @@ import { grantedTools, leaseLost } from "./tool-broker-shared.js";
 
 /** The error codes a pack tool call returns when the broker, not the tool, answers. */
 export const PACK_NOT_APPROVED = "not_approved";
-export const PACK_NO_CREDENTIAL = "no_credential";
+const PACK_NO_CREDENTIAL = "no_credential";
 export const PACK_CREDENTIAL_IN_RESULT = "credential_in_result";
 
 export class PackToolBroker implements ToolBroker {

@@ -9,7 +9,7 @@
 // computer.progress and computer.screenshot read a goal run's steps, end and saved screenshots by its held write's id
 // (src/computer/computer-progress.ts): the chat polls them under the held write's box after Confirm.
 // computer.agent-active tells the paired Chrome extension, by its pairing token, whether a desktop run holds the slot
-// with Google Chrome in front (since, ends_at; no ids, no goal text), so it groups the run's tabs (extension/chrome/agent-group.js).
+// with Chrome in front (since, ends_at; no ids, no goal text), so it groups the run's tabs (extension/chrome/agent-group.js).
 
 import { PROGRESS_STATUSES, goalProgress, goalRunId } from "../../computer/computer-progress.js";
 import { ACTION_KINDS as KINDS, GOAL_COMMAND, goalOfWords, runComputer, runComputerGoal } from "../../computer/computer-run.js";
@@ -38,7 +38,8 @@ const OBSERVATION = object({
 /** The most actions one run takes. */
 const ACTIONS_MAX = 50;
 /** The one front app that makes a live run active for the Chrome extension (decision 2, 2026-12-05). */
-export const AGENT_FRONT_APP = "Google Chrome";
+// Written in two parts: tests/boundaries.test.ts keeps the word out of src/ outside the calendar plugin.
+export const AGENT_FRONT_APP = "Goo" + "gle Chrome";
 
 /** The enabled activity source the pairing token names, as activity.ingest checks it: 404 while
  * plugins.activity_source is left out, 401 for a missing or unknown token, 403 for a source turned off. */

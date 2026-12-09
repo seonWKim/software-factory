@@ -114,7 +114,7 @@ export function reasonWords(reason: string | null | undefined, detail?: string):
   return word === undefined ? t("chat.reason.other") : word();
 }
 
-export const OUTCOME_WORDS: Record<"running" | "answered" | "refused" | "failed", () => string> = {
+const OUTCOME_WORDS: Record<"running" | "answered" | "refused" | "failed", () => string> = {
   running: () => t("chat.outcome.running"),
   answered: () => t("chat.outcome.answered"),
   refused: () => t("chat.outcome.refused"),
@@ -123,7 +123,7 @@ export const OUTCOME_WORDS: Record<"running" | "answered" | "refused" | "failed"
 
 export interface Turn { turn_id: string; session_id: string; status: "running" | "answered" | "refused" | "failed"; reason: string | null; preview?: string | null; created_at: string }
 
-export const OUTCOME_TONE: Record<Turn["status"], string> = { running: "running", answered: "done", refused: "needs_approval", failed: "failed" };
+const OUTCOME_TONE: Record<Turn["status"], string> = { running: "running", answered: "done", refused: "needs_approval", failed: "failed" };
 
 /** A stored user message's images, as chat.transcript names them (none on any other message). */
 const imagesOf = (m: Record<string, unknown>): { id: string; name: string; media_type: string }[] =>

@@ -18,7 +18,7 @@ export const SKILL_IMPROVE_DEFAULTS = {
   skill_draft_token_budget: 50_000,
 } as const;
 
-export type SkillImproveKey = keyof typeof SKILL_IMPROVE_DEFAULTS;
+type SkillImproveKey = keyof typeof SKILL_IMPROVE_DEFAULTS;
 export type SkillImproveConfig = { [K in SkillImproveKey]: number };
 
 export const SKILL_IMPROVE_KEYS = Object.keys(SKILL_IMPROVE_DEFAULTS) as SkillImproveKey[];

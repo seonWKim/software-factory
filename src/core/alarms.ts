@@ -7,7 +7,7 @@
 // keeps failing: its items are held and its filed item gets a comment. A stall (`agent_stalled`) is an infra failure
 // its own item's retry rules handle (design 05-restarts): its pattern alerts, with the stall rate, and holds no item
 // through any of these paths. None of these repeated-error paths counts a stall run that followed a recorded host sleep
-// or an interactive run the owner abandoned: neither is a failure a person must act on. The same step checks the spend budgets
+// or a run no person acts on (`notAFailure`), which the zero-token check skips too. The same step checks the spend budgets
 // (design 06-spend): 80% and 100% of a daily or weekly budget alert once each per period, and never stop, pause or
 // hold anything. A run the pack grant check refused holds its item for a person at once and alerts once an hour, so
 // an unattended run that could not reach its tools is never a silent no-op. A pattern the owner dismissed counts only
@@ -19,6 +19,7 @@ import type { ChatFailure } from "./chat-agent.js";
 import { groupFailures, normalizeDetail, patternKey, sleptRuns } from "./improver.js";
 import type { Logger } from "./log.js";
 import { AGENT_STALLED, INTERACTIVE, MODEL_STALL, SESSION_ABANDONED } from "../shared/policy.js";
+import { CODE_VERSION_RESTART } from "./policy.js";
 import { COORDINATOR_LIMIT_KEY, coordinatorLimitKey, dayStart, spendTotals, usd, utcDay, weekStart } from "./spend.js"; import { DAY_MS } from "../shared/time.js";
 import { type FailureGroup, type FiledPattern, RECURRING_FAILURE, type Run, type RunId, type RunKind, type RunOutcome, type SourceRef, type StateChange, type Timestamp, type WorkItem, type WorkItemId, runTokenCount } from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
@@ -49,24 +50,24 @@ export const GRANT_REFUSED_PREFIX = "grant_refused:";
 const AGENT_RUN_KINDS: readonly RunKind[] = ["triage", "implement", "review", "resolve"];
 
 /** The three alarm settings (settable live). */
-export interface AlarmSettings {
+interface AlarmSettings {
   alarm_repeat_count: number;
   alarm_window_minutes: number;
   alarm_restart_count: number;
 }
 
 /** The spend budgets in dollars (design 06-spend); null: no budget, no alert. */
-export interface SpendBudgets {
+interface SpendBudgets {
   daily_usd: number | null;
   weekly_usd: number | null;
 }
 /** The shares of a budget, in percent, that alert once each per period. */
-export const SPEND_THRESHOLDS = [80, 100] as const;
+const SPEND_THRESHOLDS = [80, 100] as const;
 /** Longer than the longest period: the key names its period, so the dedupe only has to outlast it. */
 const SPEND_DEDUPE_MS = 8 * DAY_MS;
 
 /** A pattern the detector found, before its detail is scanned and stored. */
-export interface AlarmFinding {
+interface AlarmFinding {
   pattern: AlertPattern;
   pattern_key: string;
   error_code: string;
@@ -79,9 +80,9 @@ export interface AlarmFinding {
 /**
  * The patterns in `runs` and `restarts` as of `now`. Pure and deterministic. Repeated error: failed runs inside
  * the window that share an error code and normalized detail, on at least `alarm_repeat_count` distinct items, leaving out
- * the runs in `skip` (stalls that followed a host sleep, `sleptStalls`) and abandoned interactive runs (`abandoned`); a
+ * the runs in `skip` (stalls that followed a host sleep, `sleptStalls`) and the runs no person acts on (`notAFailure`); a
  * stall pattern's detail adds the stall rate (`stallRate`, which counts every stall) and it holds no item.
- * Zero tokens: the newest `alarm_repeat_count` or more agent runs finished inside the window all used no tokens.
+ * Zero tokens: the newest `alarm_repeat_count` or more agent runs finished inside the window, but `notAFailure`, used no tokens.
  * Child restarts: at least `alarm_restart_count` restarts within RESTART_WINDOW_MS, with the last exit reason.
  * Each pattern counts only what finished (or restarted) after its key's dismissal in `dismissed`.
  */
@@ -105,7 +106,7 @@ export function detectAlarms(input: {
   const after = afterDismissal(input.dismissed ?? new Map());
   return [
     ...repeatedErrors(finished, input.skip ?? new Set(), after, s.alarm_repeat_count, s.alarm_window_minutes),
-    ...zeroTokens(finished.filter((r) => after("zero_tokens", r.finished_at!)), s.alarm_repeat_count),
+    ...zeroTokens(finished.filter((r) => !notAFailure(r) && after("zero_tokens", r.finished_at!)), s.alarm_repeat_count),
     ...childRestarts(input.restarts.filter((r) => after("child_restarts", r.at)), now, s.alarm_restart_count),
   ];
 }
@@ -117,7 +118,7 @@ const afterDismissal = (dismissed: ReadonlyMap<string, number>): After => (key, 
 function repeatedErrors(newestFirst: readonly Run[], skip: ReadonlySet<RunId>, after: After, threshold: number, windowMinutes: number): AlarmFinding[] {
   const groups = new Map<string, { code: string; detail: string; runs: Run[]; items: Set<WorkItemId> }>();
   for (const r of newestFirst) {
-    if (r.kind === "improve" || r.status !== "failed" || r.outcome?.status !== "failed" || abandoned(r) || skip.has(r.id)) continue;
+    if (r.kind === "improve" || r.status !== "failed" || r.outcome?.status !== "failed" || notAFailure(r) || skip.has(r.id)) continue;
     const detail = normalizeDetail(r.outcome.detail ?? "");
     if (!after(alertKey(patternKey({ error_code: r.outcome.error_code, detail })), r.finished_at!)) continue;
     const key = `${r.outcome.error_code}\n${detail}`;
@@ -148,8 +149,8 @@ function stallRate(inWindow: readonly Run[], windowMinutes: number): string {
 const noImage = (r: Run) => r.input?.screenshot_review === true && (r.input.screenshots?.captures.length ?? 0) === 0;
 const isAgentRun = (r: Run) => AGENT_RUN_KINDS.includes(r.kind) && (r.status === "succeeded" || r.status === "failed") && !noImage(r);
 const isStall = (r: Run) => r.outcome?.status === "failed" && r.outcome.error_code === AGENT_STALLED;
-/** An interactive run the owner abandoned (design 05-alarms, 2026-11-23): the owner's choice, not a failure to act on. */
-const abandoned = (r: Run) => r.kind === INTERACTIVE && r.outcome?.status === "failed" && r.outcome.error_code === SESSION_ABANDONED;
+/** A failed run no person acts on (design 05-alarms): an abandoned interactive run (2026-11-23), the factory's version-switch stop (2026-12-05). */
+const notAFailure = (r: Run) => r.outcome?.status === "failed" && (r.outcome.error_code === CODE_VERSION_RESTART || (r.kind === INTERACTIVE && r.outcome.error_code === SESSION_ABANDONED));
 
 /**
  * The stall runs of `runs` that followed a recorded host sleep (`sleptRuns`, the improver's rule), which the repeated-error
@@ -191,7 +192,7 @@ const alertKey = (key: string) => `repeated_error:${key}`;
 /** The re-raise's key of a failure pattern: its own dedupe row, one per RERAISE_WINDOW_MS. */
 const reraiseKey = (key: string) => `recurring:${key}`;
 
-export interface AlarmDeps {
+interface AlarmDeps {
   store: Pick<
     FactoryStore,
     "listRunsFinishedWithin" | "listRunsFinishedBetween" | "recordAlert" | "listAlerts" | "getFiledPattern" | "pauseClaims" | "getWorkItemBySource" | "listStateChanges"
@@ -217,7 +218,7 @@ export interface AlarmDeps {
  * alert holds the items it hit (`hold`), so the failing items wait for a person and auto mode goes on. Each recurring
  * pattern re-raises first (`reraise`), then each failed run of an open filed pattern holds its item (`holdFiled`), then
  * each pack grant refusal holds its item and alerts (`holdRefused`). The new alert, the re-raise and the filed-pattern
- * hold leave out stalls that followed a host sleep (`sleptStalls`) and abandoned interactive runs. Returns the alerts this call stored. Safe to run
+ * hold leave out stalls that followed a host sleep (`sleptStalls`) and the runs no person acts on (`notAFailure`). Returns the alerts this call stored. Safe to run
  * twice and on several replicas at once: the store's conditional insert dedupes.
  */
 export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_interval_ms: number; spend?: SpendBudgets }): Promise<Alert[]> {
@@ -228,7 +229,7 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
   // A dismissal older than every run read here (and every restart, RESTART_WINDOW_MS) leaves out none of them.
   const dismissed = await dismissalsSince(d.store, now.getTime() - span);
   const skip = await sleptStalls(d.store, runs, settings.alarm_repeat_count);
-  const counted = runs.filter((r) => !skip.has(r.id) && !abandoned(r));
+  const counted = runs.filter((r) => !skip.has(r.id) && !notAFailure(r));
   // Before this step's own alerts, so a pattern's new 6-hour alert never hides the re-raise it is due.
   const stored = await reraise(d, counted, now, settings.alarm_repeat_count, dismissed);
   await holdFiled(d, counted, now);
@@ -272,7 +273,7 @@ export const stopsAuto = (a: Pick<Alert, "pattern">): boolean => a.pattern === "
  * restarted controller store it once. Runs with no stored cost add nothing and are named in the detail. It only
  * alerts: no pause, hold or stop. Returns the alerts this call stored.
  */
-export async function spendStep(d: Pick<AlarmDeps, "store" | "scanner" | "clock" | "log">, budgets: SpendBudgets): Promise<Alert[]> {
+async function spendStep(d: Pick<AlarmDeps, "store" | "scanner" | "clock" | "log">, budgets: SpendBudgets): Promise<Alert[]> {
   const now = d.clock.now().getTime();
   const periods = [
     { name: "daily", budget: budgets.daily_usd, start: dayStart(now) },
@@ -497,7 +498,7 @@ function cmp(a: string, b: string): number {
 }
 
 /** The coordinator's daily limit as a cycle met it (design 06-spend): the UTC day, the limit and the day's known spend. */
-export interface CoordinatorLimit {
+interface CoordinatorLimit {
   day: string;
   limit_usd: number;
   spent_usd: number;
@@ -506,7 +507,7 @@ export interface CoordinatorLimit {
 }
 
 /** The limit the question proposes: twice the current one. */
-export const proposedLimit = (limit_usd: number): number => limit_usd * 2;
+const proposedLimit = (limit_usd: number): number => limit_usd * 2;
 /** The day's coordinator cycles with no reported cost, as a clause after the spend ("" when there are none). */
 export const uncountedCycles = (n: number): string => (n === 0 ? "" : `; ${n} cycle${n === 1 ? "" : "s"} with no reported cost not counted`);
 /** A whole-dollar amount as the owner types it in `approve <usd>` (10, not 10.00). */
@@ -533,7 +534,7 @@ export function coordinatorLimitAlert(q: CoordinatorLimit): CoordinatorLimitAler
 }
 
 /** A chat eval turn as the daily run reports it: its failure code (null: answered, or failed on tools or the judge) and the provider's words. */
-export interface ChatEvalTurn { failure: string | null; detail?: string }
+interface ChatEvalTurn { failure: string | null; detail?: string }
 
 /** The failed turns' codes counted, in the order first seen. */
 function failureCounts(results: readonly ChatEvalTurn[]): [string, number][] {
@@ -556,7 +557,7 @@ export const CHAT_FAILURE_WORDS: Readonly<Record<ChatFailure, string>> = {
 };
 
 /** How a failed daily chat eval run ended: its counts and turns (ok false), or the error it threw. */
-export type ChatEvalFailure = { passed: number; total: number; bar: number; results?: readonly ChatEvalTurn[] } | { error: string };
+type ChatEvalFailure = { passed: number; total: number; bar: number; results?: readonly ChatEvalTurn[] } | { error: string };
 
 /**
  * The failed daily chat check's Needs-you alert (design 04-chat-agent); the chat-eval unit scans `detail` as UI text and

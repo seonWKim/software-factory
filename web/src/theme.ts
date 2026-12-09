@@ -34,7 +34,7 @@ export function paintChoice(choice: ThemeChoice): void {
  * Show the choice on the page. System follows the system colour scheme now and while the page is open; the returned
  * function removes that listener (call it before the next choice or on unmount). Light and Dark listen to nothing.
  */
-export function applyChoice(choice: ThemeChoice): () => void {
+function applyChoice(choice: ThemeChoice): () => void {
   paintChoice(choice);
   if (choice !== "system" || typeof matchMedia !== "function") return () => {};
   const query = matchMedia(DARK_QUERY);
@@ -44,7 +44,7 @@ export function applyChoice(choice: ThemeChoice): () => void {
 }
 
 /** Keep the choice for this browser: Light or Dark is stored, System removes the stored value. */
-export function saveChoice(choice: ThemeChoice): void {
+function saveChoice(choice: ThemeChoice): void {
   try {
     if (choice === "system") localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, choice);

@@ -1,15 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GIT_ENV, git } from "./helpers/git-fixture.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 describe("git fixture", () => {
   // Bug: a template's last commit starts a detached `git maintenance run --auto`, which creates and removes
   // .git/objects/maintenance.lock while copy() lists the template, so the copy fails with ENOENT.
   it("a commit with git()'s environment starts no background maintenance", () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-git-fixture-"));
+    const dir = tempDir("sf-git-fixture-");
     const repo = join(dir, "repo");
     git(dir, "init", "--quiet", "-b", "main", "repo");
     writeFileSync(join(repo, "a.txt"), "a\n");

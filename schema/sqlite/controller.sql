@@ -480,6 +480,14 @@ CREATE TABLE controller_routines (
     last_run_at    TEXT
   );
 
+CREATE TABLE controller_run_requests (
+      run_id        TEXT NOT NULL,
+      attempt       INTEGER NOT NULL,
+      requested_at  TEXT NOT NULL,
+      withdrawn_at  TEXT,
+      PRIMARY KEY (run_id, attempt)
+    );
+
 CREATE TABLE controller_schedule_runs (
     schedule_id    TEXT NOT NULL,
     occurrence_at  TEXT NOT NULL,
