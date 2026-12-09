@@ -132,7 +132,7 @@ describe("docs and prompts", () => {
   });
 
   it("path_companions is deprecated with a removal plan, and the replaced text is in the history", () => {
-    expect(read("docs/design/04-triage.md")).toMatch(/Deprecation of `path_companions`[\s\S]*Removal plan/);
+    expect(read("docs/design/04-triage.md")).toMatch(/\*\*Deprecation\.\*\* `path_companions`[\s\S]*Removal plan/);
     expect(read("docs/design/history/04-triage.md")).toContain("`path_companions` in `factory.config.json` was the way to declare companions");
   });
 });

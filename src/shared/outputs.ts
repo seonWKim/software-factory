@@ -433,8 +433,7 @@ function parsePhases(v: unknown): Validation<TriagePhase[] | undefined> {
 
 /** Validates a triage answer; with both caps in `limits` an estimate over the split threshold also needs 2 to 4 phases, and `check_commands` (the triage branch's) requires done_checks. */
 export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_commands?: readonly string[]; kinds?: readonly string[] }): Validation<TriageOutput> {
-  if (!isRecord(v)) return { ok: false, error: "not an object" };
-  const kinds = (isStrs(v.change_kinds) ? v.change_kinds : []).filter((k) => (limits?.kinds ? limits.kinds.includes(k) : /^[a-z]+(?:-[a-z]+)*$/.test(k)));
+  if (!isRecord(v)) return { ok: false, error: "not an object" }; const kinds =(isStrs(v.change_kinds) ? v.change_kinds : []).filter((k) => (limits?.kinds ? limits.kinds.includes(k) : /^[a-z]+(?:-[a-z]+)*$/.test(k)));
   const {
     in_short, problem, done_criteria, desired_output, scope, allowed_paths, files_to_change, tier, tier_reason, estimated_lines,
     estimated_files,
