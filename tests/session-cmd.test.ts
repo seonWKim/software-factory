@@ -11,7 +11,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { KeepAwake } from "../src/shared/keep-awake.js";
 import { REGISTRY, withPlugin } from "../src/plugins.js";
 import { SESSION_USAGE, type SessionWho, runSession, sessionAwake, sessionDeps } from "../src/session-cmd.js";
-import { FakeAuth, FakeSandbox } from "./helpers/fakes/runner.js";
+import { FakeAuth, FakeSandbox, passportIdentity } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { PROJECT, cleanScanner, config, waitFor } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
@@ -36,7 +36,7 @@ async function parts(store: FactoryStore, clock: FakeClock): Promise<{ parts: Se
     learned,
     parts: {
       clock, store, scanner: cleanScanner, sandbox, broker, auth: new FakeAuth(), github, config, local: { broker, sandbox } as unknown as SessionParts["local"],
-      learned, close: async () => {},
+      learned, identity: (await passportIdentity()).identity, close: async () => {},
     },
   };
 }

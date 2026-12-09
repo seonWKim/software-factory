@@ -34,6 +34,18 @@ import { withoutContext } from "../../shared/chat-context.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { SUGGESTIONS } from "./suggestions.js";
+import type { ToolBroker } from "../../shared/tool-broker.js";
+
+declare module "../../ui/settings-api.js" {
+  interface UiSettings {
+    /**
+     * G2 for the chat (compose.ts buildUiParts, chatPassportGuard): mints a passport for one turn of the chat session
+     * whose calls name `run`, narrowed to the read-only tools `broker` serves, and wraps `broker` in PassportToolBroker
+     * under it; `end` drops it. Absent (a server built without Identity): the turn calls the chat broker unguarded.
+     */
+    chat_passport?: (run: string, broker: ToolBroker) => Promise<{ broker: ToolBroker; end(): void }>;
+  }
+}
 
 const OUTCOMES = ["answered", "refused", "failed"] as const;
 type Outcome = (typeof OUTCOMES)[number];
@@ -123,7 +135,7 @@ export const CHAT: readonly Declared[] = [
     run: async (c, i) => {
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, "Chat is off: no model is configured (plugins.llm).");
-      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX, lastUserMessage }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
+      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX, lastUserMessage }, { ChatToolBroker, chatCallContext, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
         import("node:crypto"), import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
         import("../../core/attachments.js"), import("../../core/authorize.js"), import("../../ui/withhold.js"), import("../../import/import-plugins.js"),
         import("../../core/contexts.js"), import("./contexts.js"),
@@ -143,7 +155,7 @@ export const CHAT: readonly Declared[] = [
       const contexts = c.d.settings?.contexts;
       const on = contexts ? (await effectiveContexts(c.d)).on : [];
       const read = suggestionsRead((id, input) => callCapability(registry, c.d, id, input, w));
-      const broker = new ChatToolBroker([
+      const served = new ChatToolBroker([
         ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader) : []),
       ]);
       const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
@@ -154,8 +166,11 @@ export const CHAT: readonly Declared[] = [
         let result: ChatTurnResult | null = null;
         let thrown = "";
         let setupMissing = false;
+        let guarded: { broker: ToolBroker; end(): void } | null = null;
         try {
-          const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }) };
+          // Every tool call of the turn passes the chat session's passport (design 04-chat-agent).
+          guarded = c.d.settings?.chat_passport ? await c.d.settings.chat_passport(chatCallContext(session_id).run_id, served) : null;
+          const deps = { store, llm, broker: guarded?.broker ?? served, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }) };
           result = await chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
         } catch (err) {
           // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
@@ -163,6 +178,8 @@ export const CHAT: readonly Declared[] = [
           // keeps as the error's cause) is its own reason, setup_missing, with no detail.
           setupMissing = causes(err).some(isSetupMissing);
           thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
+        } finally {
+          guarded?.end();
         }
         // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
         if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };

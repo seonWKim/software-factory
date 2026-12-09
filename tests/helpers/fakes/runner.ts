@@ -5,7 +5,10 @@ import type { AuthDecision, AuthProvider, ExternalIdentity, Principal } from "..
 import type { ExecOptions, ExecResult, Sandbox, SandboxHandle, SandboxSpec } from "../../../src/shared/sandbox.js";
 import type { NetworkProbe, NetworkProbeResult } from "../../../src/interfaces/network-probe.js";
 import type { SharedStorage } from "../../../src/interfaces/shared-storage.js";
-import type { IssueLookup, SessionFile, SessionFiles, SessionIssue } from "../../../src/core/session.js";
+import type { IssueLookup, SessionFile, SessionFiles, SessionIssue, SessionPassports } from "../../../src/core/session.js";
+import { PassportService, REVOCATIONS_TICK, secretKeyring } from "../../../src/identity/index.js";
+import { SqliteDriver } from "../../../src/impl/store/sqlite/sqlite-driver.js";
+import { ManualTickGenerator } from "../../../src/shared/ticks/plugins/manual/manual-tick-generator.js";
 
 /** Only subject "1" may approve. */
 export class FakeAuth implements AuthProvider {
@@ -201,6 +204,29 @@ export class MemorySessionFiles implements SessionFiles {
   list = async () => [...this.files.values()];
   write = async (f: SessionFile) => void this.files.set(f.work_item_id, f);
   remove = async (id: WorkItemId) => void this.files.delete(id);
+}
+
+/** A session run's passports (src/core/session.ts SessionPassports), recorded: what each command minted, ended and revoked. */
+export class FakeSessionPassports implements SessionPassports {
+  events: string[] = [];
+  begin = async (req: Parameters<SessionPassports["begin"]>[0]) => void this.events.push(`begin ${req.run} ${req.lease_token}`);
+  end = (run: string, lease_token: number) => void this.events.push(`end ${run} ${lease_token}`);
+  revoke = async (run: string, lease_token: number) => void this.events.push(`revoke ${run} ${lease_token}`);
+}
+
+/**
+ * A real Identity on an in-memory SQLite database with a fixed key, ticked once at `at`: run passports minted from it
+ * are checked as in a running factory. `audit` reads authz_audit in order.
+ */
+export async function passportIdentity(at = Date.parse("2026-11-08T12:00:00.000Z")) {
+  const db = new SqliteDriver(":memory:");
+  await db.migrate();
+  const ticks = new ManualTickGenerator();
+  let n = 0;
+  const identity = new PassportService({ db, keys: secretKeyring({ get: async () => ({ reveal: () => "k".repeat(40) }) }, { current: "K" }), providers: [], ticks, newId: () => `pp_${++n}` });
+  await ticks.tick(REVOCATIONS_TICK, at);
+  const audit = () => db.all("SELECT passport_id, principal, action, resource, decision, reason FROM authz_audit ORDER BY seq") as Promise<Record<string, unknown>[]>;
+  return { identity, audit, db };
 }
 
 /** The repo's issues by number, for `session start` on an issue with no work item. Records each number asked. */

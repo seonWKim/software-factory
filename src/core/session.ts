@@ -23,8 +23,10 @@ import type { SessionReservation } from "../shared/stores/sessions.js";
 // push and PR as keyed intents outbound delivers (RFC 0015 M7; a local item: commits its local branch through the local
 // broker, no PR, as the worker does); the
 // controller applies the end like any run outcome. The LLM runs as the owner, outside the run-folder rule (an exception).
+// Each command that holds the session's run mints its run passport from the lease token (design 05-interactive-sessions):
+// start, and finish and abandon in their own CLI process, which revoke it; the broker checks every call against it.
 
-/** The local record of an open session (under state_dir). Holds a lease token, never a credential. */
+/** The local record of an open session (under state_dir). Holds a lease token, never a credential or a passport token. */
 export interface SessionFile { work_item_id: WorkItemId; run_id: RunId; token: number; branch: string; folder: { id: string; workdir: string; base_sha: string | null } }
 export interface SessionFiles {
   read(id: WorkItemId): Promise<SessionFile | null>; list(): Promise<SessionFile[]>; write(file: SessionFile): Promise<void>; remove(id: WorkItemId): Promise<void>;
@@ -41,6 +43,17 @@ export interface IssueLookup { type: SourceType; issue(number: number): Promise<
 interface SessionDeps {
   store: FactoryStore; sandbox: Sandbox; broker: ToolBroker; scanner: EgressScanner; auth: AuthProvider; clock: Clock; config: FactoryConfig; log: Logger;
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
+  passports: SessionPassports;
+}
+
+/**
+ * The session run's passport in this process (RunPassports): `broker` and `local.broker` check every call against it.
+ * The token stays in the process; the session file never holds it, so each command mints its own.
+ */
+export interface SessionPassports {
+  begin(req: { run: string; lease_token: number; kind: string; item: string; project: string; branch: string; grants: readonly string[] }): Promise<unknown>;
+  end(run: string, lease_token: number): void;
+  revoke(run: string, lease_token: number, by: string, reason: string): Promise<void>;
 }
 
 /** How long a reservation holds: a constant, no setting. Past it the item goes to triage as usual. */
@@ -176,6 +189,7 @@ export class Sessions {
     }
     const file: SessionFile = { work_item_id: it.id, run_id: r.run.id, token: r.run.lease!.token, branch, folder: { id: handle.id, workdir: handle.workdir, base_sha: handle.base_sha ?? null } };
     await this.d.files.write(file);
+    await this.mintPassport(file, it);
     this.d.log.info("session started", { work_item_id: it.id, run_id: r.run.id, actor_id: actor.id, spec_source: source });
     const lines = [`interactive task started on ${it.id} (${it.source.id}), run ${r.run.id}, actor ${actor.id}`, `spec: ${source}${r.cancelled.length > 0 ? "; the queued triage run was cancelled" : ""}`];
     // Taking over: the store cancelled the queued implement-type runs only after every refusal check passed (design §5 Restarts).
@@ -225,9 +239,21 @@ export class Sessions {
     while (await this.d.clock.sleep(this.d.config.heartbeat_ms, signal).then(() => true, () => false)) {
       if ((await this.d.store.heartbeat(file.run_id, file.token, this.d.config.lease_ms)).ok) continue;
       await this.d.files.remove(file.work_item_id);
+      this.d.passports.end(file.run_id, file.token);
       return "ended";
     }
+    this.d.passports.end(file.run_id, file.token);
     return "stopped";
+  }
+
+  /** The session run's passport in this process, from its lease token: the item, its branch and the session's forge tools. */
+  private async mintPassport(file: SessionFile, item: WorkItem): Promise<void> {
+    await this.d.passports.begin({ run: file.run_id, lease_token: file.token, kind: INTERACTIVE, item: item.id, project: item.project, branch: file.branch, grants: [] });
+  }
+
+  /** Revokes the passport this process minted for the session run (finish, abandon). */
+  private revokePassport(file: SessionFile, reason: string): Promise<void> {
+    return this.d.passports.revoke(file.run_id, file.token, this.d.owner, reason);
   }
 
   async status(id?: WorkItemId): Promise<SessionResult> {
@@ -332,7 +358,10 @@ export class Sessions {
     const { broker } = routeFor(this.d, item);
     // The branch goes to the factory repo; a forge item's push and PR are keyed intents outbound delivers (RFC 0015
     // M7), as an implement run's, and the controller puts the PR on the item when that delivery completes.
-    const store = await broker.call(ctx, STORE_BRANCH, { workdir: handle.workdir, branch: file.branch, base_ref: cfg.repo.base_branch });
+    // The broker checks the call against the run's passport, minted in this process from the lease token, revoked after.
+    await this.mintPassport(file, item);
+    const store = await broker.call(ctx, STORE_BRANCH, { workdir: handle.workdir, branch: file.branch, base_ref: cfg.repo.base_branch })
+      .finally(() => this.revokePassport(file, "session finish called the broker"));
     if (!store.ok) return this.refuseFinish(file, [`push: ${store.error_code}: ${store.message}`.slice(0, 500)]);
     // The factory's own push, so the next poll does not take it for a person's (design 2026-11-01).
     if (!(await this.d.store.recordPushedHead(file.run_id, file.token, head)).ok) return refused("refused: the session ended while pushing");
@@ -366,7 +395,10 @@ export class Sessions {
   async abandon(o: { id?: WorkItemId; tokens?: number }): Promise<SessionResult> {
     const open = await this.tokens(o);
     if ("refuse" in open) return refused(open.refuse);
-    const { file } = open;
+    const { file, item } = open;
+    // The session's passport, minted here from the lease token as the start's was, is revoked before the run ends.
+    await this.mintPassport(file, item);
+    await this.revokePassport(file, "session abandoned");
     const done = await this.d.store.completeRun(file.run_id, file.token, { status: "failed", error_code: SESSION_ABANDONED, detail: "the person abandoned the session", infra: false });
     if (!done.ok) return refused("refused: the session has already ended");
     await this.d.files.remove(file.work_item_id);

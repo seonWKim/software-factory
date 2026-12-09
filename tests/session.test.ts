@@ -4,7 +4,7 @@ import { Sessions } from "../src/core/session.js";
 import { SIZE_CAP_APPROVED } from "../src/shared/size-caps.js";
 import type { SplitLimits } from "../src/shared/split-rule.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { FakeAuth, FakeIssues, FakeSandbox, MemorySessionFiles } from "./helpers/fakes/runner.js";
+import { FakeAuth, FakeIssues, FakeSandbox, FakeSessionPassports, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { alice, cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
@@ -20,7 +20,7 @@ async function openSession(cap: SplitLimits | null) {
   const sessions = new Sessions({
     store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock: new FakeClock(),
     config: { ...config, coordination: DEFAULT_COORDINATION }, log: silent, files: new MemorySessionFiles(), issues: new FakeIssues({}),
-    toolEnv: {}, owner: "session:host:1",
+    toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(),
   });
   const { item } = await store.createWorkItem({ ...issue(1), title: "Item 1" }, system);
   const record = cap && { actor: "local:me", sizes: { lines: 1, files: 1 }, project_cap: { max_diff_lines: 1500, max_diff_files: 40 }, one_time_cap: cap, note: "why" };

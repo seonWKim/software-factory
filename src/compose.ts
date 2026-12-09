@@ -44,7 +44,7 @@ import type { AuthAction, AuthDecision, AuthProvider } from "./shared/auth-provi
 import type { ToolBroker } from "./shared/tool-broker.js";
 import type { SecretStore } from "./shared/secret-store.js";
 import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
-import { ProfileStore, startIdentity, type IdentityRuntime } from "./identity/index.js";
+import { ProfileStore, startIdentity, type IdentityRuntime, type PassportService } from "./identity/index.js"; import { chatPassportGuard } from "./impl/broker/passport-broker.js"; import { RunPassports } from "./worker/passports/run-passports.js";
 import { controllerServiceAuth, outboundServiceAuth } from "./impl/auth/audited-auth.js";
 import { OwnerAuth } from "./core/authorize.js";
 import { storeSql } from "./impl/store/sql/store-sql.js";
@@ -501,7 +501,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   if (modelCredential) settings.modelCredential = modelCredential; // the Add model credential dialog (Needs you, Failures)
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
-  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }; // the chat's context folders, their read-only reader and the load's checks (design 08-contexts)
+  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }; settings.chat_passport = chatPassportGuard({ checker: identity.passports, passports: new RunPassports(identity.passports), project: async () => (await settings.resolveProject())?.key ?? localProject(loaded.config.repo).key }); // the chat's context folders, their read-only reader and the load's checks (design 08-contexts); G2 for the chat's broker, a passport per chat turn keyed by its session (design 04-chat-agent)
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; settings.computer = loaded.plugins.computer === undefined ? null : await createPlugin(loaded.registry, "computer", loaded.plugins.computer, p.base); settings.computer_banks = (await import("./computer/computer-run.js")).computerBanks(loaded.file); // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders; computer.run's desktop, null with plugins.computer left out, and computer.banks (design 05-computer-use)
   const cliUser = cliUserConfig(loaded.file);
   const pauses: UiPauses = {
@@ -549,7 +549,7 @@ export { writeRoutine, type RoutineWrite } from "./core/check-page.js"; export t
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {
   clock: Clock; store: FactoryStore; scanner: EgressScanner; sandbox: Sandbox; broker: ToolBroker; auth: AuthProvider; github: GitHubApi; config: FactoryConfig;
-  local: LocalRoute; learned: LearnedSettingsSource;
+  local: LocalRoute; learned: LearnedSettingsSource; identity: PassportService; // the session run's passports (design 05-interactive-sessions)
   close(): Promise<void>;
 }
 
@@ -562,7 +562,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const store = await p.store(secrets, clock);
   await store.migrate();
   const [scanner, { credentials, api: github }, sandbox] = [await p.scanner(secrets), await p.githubAccess({ secrets, clock }), await p.sandbox()];
-  const auth = new OwnerAuth(store);
+  const auth = new OwnerAuth(store), identity = await startProcessIdentity(loaded, store, clock);
   const brokerDeps: BrokerDeps = { github, credentials, secrets, store, scanner, clock };
   const broker = await createPlugin(registry, "broker", sel.broker, { ...base, ...brokerDeps });
   const local = await p.localRoute({ broker, sandbox }, brokerDeps);
@@ -573,7 +573,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const log = new ConsoleLogger(clock, "settings"), learned = new StoredLearnedSettings(store, log);
   const settings = new LiveSettings({ config, base: { ...settingsBase(loaded), layers: config.settings }, source: store, learned, log });
   await settings.refresh();
-  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, config: settings.config(), close: () => refreshed.then(() => store.close()) };
+  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, identity: identity.passports, config: settings.config(), close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
 }
 
 /**
