@@ -75,7 +75,12 @@ function ListEditor({ label, items, raw, body, busy, error, onSave, onClose, edi
 }
 
 /** The risk levels `auto_merge_max_tier` takes (design 03-risk), saved as text. */
-const RISK_LEVELS = ["0", "1", "2", "3"] as const;
+const RISK_LEVELS = [
+  ["0", "settings.tierOption0"],
+  ["1", "settings.tierOption1"],
+  ["2", "settings.tierOption2"],
+  ["3", "settings.tierOption3"],
+] as const;
 
 /** The edit control for one value: a number field, a switch, a text field per tier, or JSON. The server's checks decide, and their message shows next to the field. */
 export function Editor({ row, label, value, token, project }: { row: SettingRow; label: string; value: string; token: string; project?: string }) {
@@ -262,9 +267,9 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
     // entered; a press saves it as text. The API still refuses a value outside 0 to 3.
     control = (
       <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
-        {RISK_LEVELS.map((level) => (
+        {RISK_LEVELS.map(([level, text]) => (
           <Radio key={level} name={`${uid}-tier`} value={level} checked={value === level} disabled={busy} onChange={() => void (!busy && value !== level && save(level))}>
-            {t(`settings.tierOption${level}`)}
+            {t(text)}
           </Radio>
         ))}
       </div>
