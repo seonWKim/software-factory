@@ -175,6 +175,8 @@ export class RunPaused extends Error {
     readonly by: string,
     readonly session_id: string | null,
     readonly last_note: string | null,
+    /** The agent's final answer when the aborted call carried one (not yet scanned); null otherwise. */
+    readonly answer: unknown = null,
   ) {
     super("paused");
   }
