@@ -30,10 +30,7 @@ export interface TriageOutput {
   allowed_paths: string[];
   /** Every file or directory the done criteria create or edit; each must be covered by `allowed_paths`. `pinned_tests`: those of them a base test file the spec quotes (design 04-triage, 2026-11-25); absent when none. */
   files_to_change: string[]; pinned_tests?: string[];
-  /** The kinds of change the spec makes, each one a kind a `@companion-of` annotation declares (design 04-triage, 2026-12-07). Absent when none. */
-  change_kinds?: string[];
-  /** Set by the triage run, not by the model: the companions it read from annotations, for the companion step. */
-  annotated_companions?: { path: string; because: string; reason: string }[];
+  change_kinds?: string[]; annotated_companions?: { path: string; because: string; reason: string }[]; // kinds named by annotations; read by the triage run, not the model (design 04-triage, 2026-12-07)
   tier: Tier;
   tier_reason: string;
   /** Triage's estimate of the diff, before any code change (design 2026-11-01): added plus deleted lines. */
@@ -437,7 +434,6 @@ function parsePhases(v: unknown): Validation<TriagePhase[] | undefined> {
 /** Validates a triage answer; with both caps in `limits` an estimate over the split threshold also needs 2 to 4 phases, and `check_commands` (the triage branch's) requires done_checks. */
 export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_commands?: readonly string[]; kinds?: readonly string[] }): Validation<TriageOutput> {
   if (!isRecord(v)) return { ok: false, error: "not an object" };
-  // A kind no annotation declares is dropped (design 04-triage, 2026-12-07); with no list given, any well-formed kind stays.
   const kinds = (isStrs(v.change_kinds) ? v.change_kinds : []).filter((k) => (limits?.kinds ? limits.kinds.includes(k) : /^[a-z]+(?:-[a-z]+)*$/.test(k)));
   const {
     in_short, problem, done_criteria, desired_output, scope, allowed_paths, files_to_change, tier, tier_reason, estimated_lines,
