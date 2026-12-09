@@ -474,7 +474,7 @@ export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore
    * Every claim, a resume included, writes one `running` attempt record (design §6) in the same transaction.
    */
   claimRun(input: ClaimInput): Promise<Run | null>;
-  planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan>; // the run scheduler's plan (design 05-dependencies): claimRun's start decision over every kind but interactive, capped at `workers` (EXTRA_SLOT_KINDS) over running runs plus live requests. Read-only: no claim, no claim decision written.
+  planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan>; // the run scheduler's plan (design 05-dependencies): claimRun's start decision over every kind but interactive, capped at `workers` (EXTRA_SLOT_KINDS) over running runs plus live requests. Claims nothing; under the claim lock it writes each claim decision the cost rule makes, as claimRun does (a conditional upsert: an equal stored decision writes nothing, so a repeated tick writes nothing).
   recordRunRequest(r: RunRequestKey): Promise<boolean>; withdrawRunRequest(r: RunRequestKey): Promise<boolean>; // once per run and attempt (a conditional insert; true: new, or a withdrawn one brought back), and its withdrawal (true: this call)
   /**
    * `workers pause <n>`: pauses the `count` workers, not paused yet, whose running runs started most recently (one row each in `worker_pauses`).

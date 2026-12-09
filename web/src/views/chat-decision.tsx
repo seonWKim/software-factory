@@ -32,9 +32,14 @@ const WITH_NOTE: readonly string[] = ["reject", "revise"];
 /** The decision's query key: a send refetches it, so the buttons and proposals follow the item. */
 const decisionKey = (item: string) => ["chat", "decision", item] as const;
 
+/** The stored permission mode (chat.mode), undefined until it has loaded; shared by the badge and the empty page. */
+export function useChatMode() {
+  return useQuery({ queryKey: ["chat", "mode"], queryFn: () => chatMode({}), staleTime: 30_000 }).data?.mode;
+}
+
 /** The stored permission mode in a Badge (decision 2: above the conversation), read through chat.mode. */
 export function ModeBadge() {
-  const mode = useQuery({ queryKey: ["chat", "mode"], queryFn: () => chatMode({}), staleTime: 30_000 }).data?.mode;
+  const mode = useChatMode();
   if (mode === undefined) return null;
   const key = `chat.mode.${mode}`;
   return (

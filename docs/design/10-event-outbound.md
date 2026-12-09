@@ -15,6 +15,18 @@
   the stored `approve` command rows (`countApprovalsByOrigin`); earlier rows keep the origin they were stored with
   (no backfill). The marker is self-reported: the factory reads it, it cannot prove it. Setting it in the agent
   launcher is a follow-up.
+- **The worker announces a run's intents on its own bus** (decision changed 2026-12-06, owner goal "runs on the
+  bus"; replaces "the controller's outbox step announced every intent the worker recorded", see History). The
+  worker has a component bus (`src/worker/bus.ts`: `bus.component({ db, component: "worker", ... })`, its topic
+  tables ensured as the controller's build does) over `worker_outbox` and `worker_inbox` (migration
+  `20261205T1400-worker-bus-tables`, `ensureComponentTables` for `worker`). Right after `recordPush` records a run's
+  push and PR intents, the worker calls outbound's `announce(db, workerBus, project, now, "worker")`, so the
+  `DeliveryRequested` leaves from `worker_outbox` with producer `worker`; the worker pool relays that outbox on its
+  own ticks (`scheduleComponent`), so the intents reach `deliveries.requests` with the controller stopped. Compose
+  passes `announce` in with the bus: the worker imports nothing of outbound. `outbound_requests` dedupes across
+  producers, so the controller's outbox step is a catch-up: it announces only what no worker did (an intent the
+  worker's announce failed on, a comment, a worker with no bus). A failed worker announce is logged, never fails the
+  run. `ComponentBus` is one type in `src/bus/index.ts`, used by the controller, outbound and worker buses.
 - **Outbound runs as its own role** (decision changed 2026-12-05, owner goal "runs on the bus"; replaces "outbound
   is wired and ticked inside the controller role", see History). `OutboundRole` (`src/runtime/roles/outbound-role.ts`)
   is the process role that runs outbound: its bus, the `Outbound` sender, the aggregator consumer and their loop
