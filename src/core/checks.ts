@@ -14,18 +14,25 @@ import type { GateEntry } from "../shared/checks.js"; import { gateArgv, gateDir
  * rerun appends them, withTestFiles); every other command, typecheck included, runs whole. No `repo.test_selection`:
  * `commands` as they are, no selection. The selection and its reason go to `log` before any command runs, then one
  * line per test picked by a read; a selection that cannot be made (git failed) is full. `baseSha`: the diff is
- * `baseSha...HEAD` (a build: the branch; the merge check: the merged result).
+ * `baseSha...HEAD` (a build: the branch; the merge check: the merged result). `stop` (the Stop check only, decided
+ * 2026-12-07): never full; a hub or full-list change is walked like any other, and a failed selection runs the
+ * always-run list only.
  */
 export async function selectedChecks(
   repo: Pick<FactoryConfig["repo"], "test_command" | "test_selection">, commands: readonly GateEntry[], git: TrustedGit, baseSha: string, log: (line: string) => void,
+  opts: { stop?: boolean } = {},
 ): Promise<{ commands: GateEntry[]; selection: TestSelection | null }> {
   const same = (c: GateEntry) => isTestCommand(repo.test_command, c);
   if (!repo.test_selection || !commands.some(same)) return { commands: commands.map(copyEntry), selection: null };
   let s: TestSelection;
   try {
-    s = await selectTests(git, baseSha, repo.test_selection);
+    s = await selectTests(git, baseSha, repo.test_selection, { goWhole: !opts.stop });
   } catch (err) {
-    s = { full: true, reason: `full: the selection failed: ${err instanceof Error ? err.message : "unknown"}`.slice(0, 300) };
+    const why = (err instanceof Error ? err.message : "unknown").slice(0, 250);
+    const always = repo.test_selection.always;
+    s = opts.stop
+      ? { full: false, files: [...always], reason: `${always.length} files, the selection failed (${why}): the always-run list only`, changed: [] }
+      : { full: true, reason: `full: the selection failed: ${why}` };
   }
   log(`test selection: ${s.reason}${s.full ? "" : `: ${s.files.join(" ")}`}`);
   for (const r of s.full ? [] : (s.reads ?? [])) log(`test selection: ${r.test} reads ${r.path}`);

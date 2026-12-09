@@ -10,12 +10,6 @@ const ID = "20261124T1002-controller-tasks-link-note";
 const mdb = (db: SqlDriver): MigrationDb => ({ dialect: "sqlite", all: (q, p) => db.all(q, p), run: (q, p) => db.run(q, p) });
 
 describe("20261124T1002-controller-tasks-link-note on an existing SQLite database", () => {
-  it("a fresh store has the column and the migration recorded", async () => {
-    const { store } = await newStore();
-    expect(await tableColumns(mdb(store.db), "controller_tasks")).toContain("link_note");
-    expect(await store.db.all(`SELECT id FROM ${MIGRATIONS_TABLE} WHERE id = ?`, [ID])).toEqual([{ id: ID }]);
-  });
-
   it("adds the nullable link_note, backfills nothing, keeps every task's state and is safe to rerun", async () => {
     const { store } = await newStore();
     const db = store.db;

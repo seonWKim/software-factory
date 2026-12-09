@@ -4,6 +4,7 @@
 // hosts. Every piece of state is in chrome.storage.local, because a Manifest V3 service worker can stop at any time;
 // nothing here waits on the factory before the browser goes on. `deps` is `{ chrome, fetch, now }`, so tests pass fakes.
 
+import { AGENT_ACTIVE_PATH, AGENT_ALARM, AGENT_POLL_MINUTES, applyActive, expire } from "./agent-group.js";
 import { eventFor, hostAllowed, stepFor, stepHostAllowed, webPage } from "./filter.js";
 
 /** The intake route, for page events; its answer carries the lists. */
@@ -153,7 +154,7 @@ async function post(deps, s, lane, items) {
     const r = await deps.fetch(`${s.base}${lane.path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: s.token, [lane.field]: items }),
+      body: JSON.stringify(lane.field ? { token: s.token, [lane.field]: items } : { token: s.token }),
       ...(signal ? { signal } : {}),
     });
     let body = null;
@@ -278,6 +279,7 @@ export async function pair(deps, token, base = DEFAULT_BASE) {
   await save(deps, { token: token.trim(), base: base.trim().replace(/\/+$/, "") || DEFAULT_BASE, connected: false });
   const connected = await refreshLists(deps);
   await deps.chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
+  await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
   if (connected) await scheduleFlushes(deps);
   return status(deps);
 }
@@ -314,8 +316,24 @@ async function showBadge(deps, paused) {
   await deps.chrome.action.setBadgeText({ text: paused ? PAUSED_BADGE : "" });
 }
 
+/**
+ * Reads computer.agent-active and groups or ungroups the run's tabs (agent-group.js). Unpaired: no read. An answer that
+ * does not come (factory down) leaves the group to its stored ends_at.
+ */
+export async function pollAgentActive(deps) {
+  const s = await load(deps);
+  if (s.token === "") return;
+  const r = await post(deps, s, { path: AGENT_ACTIVE_PATH }, undefined);
+  if (r.status === 200 && r.body && typeof r.body === "object" && "agent_active" in r.body) await applyActive(deps, r.body.agent_active);
+  else await expire(deps);
+}
+
 /** Runs the alarm's work: a queue's flush, or a list refresh followed by a flush of both queues. */
 export async function onAlarm(deps, alarm) {
+  if (alarm.name === AGENT_ALARM) {
+    await pollAgentActive(deps);
+    return;
+  }
   if (alarm.name === REFRESH_ALARM) {
     await refreshLists(deps);
     for (const lane of LANES) await flush(deps, lane);
@@ -331,6 +349,9 @@ export async function restore(deps) {
   await showBadge(deps, s.paused);
   if (s.token !== "" && !(await deps.chrome.alarms.get(REFRESH_ALARM))) {
     await deps.chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
+  }
+  if (s.token !== "" && !(await deps.chrome.alarms.get(AGENT_ALARM))) {
+    await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
   }
   for (const lane of LANES) if (s[lane.queue].length > 0) await scheduleFlush(deps, lane, FIRST_RETRY_MINUTES, false);
   if (s.token !== "") await trySyncContentScripts(deps);

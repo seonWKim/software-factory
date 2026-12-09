@@ -96,19 +96,23 @@ function NodeItem(props: { node: TreeNode; now: number; byNumber: ReadonlyMap<nu
     <TreeItem id={node.item.id} textValue={node.item.title ?? node.item.source.id} className="outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus">
       <TreeItemContent>
         {({ hasChildItems, isExpanded, level }) => (
-          <div className={cn("flex items-start gap-1 border-b border-border pr-1", indentFor(level))}>
-            {hasChildItems ? (
-              // The design system's icon button (32px, ghost) around the Disclosure's chevron, 4px down (the compact row's top
-              // padding), so it is centred on the row's 32px first line and the row keeps its height.
-              <Button slot="chevron" className={buttonClass({ variant: "ghost", size: "icon", className: "group mt-1 text-text-2" })} aria-label={isExpanded ? t("tree.collapse") : t("tree.expand")}>
-                <DisclosureChevron open={isExpanded} className="size-4" />
-              </Button>
-            ) : gutter || level > 1 ? (
-              // The chevron's column, so a leaf's badge lines up under its siblings' badges; none when no row of
-              // the tree has a chevron.
-              <span className="w-8 shrink-0" aria-hidden />
-            ) : null}
-            <Row {...props} />
+          // 12px between the list box's border and the row at `sm` and up (a ListRow's side padding); below `sm` the box
+          // has no side border (LIST_BOX), so the row starts on the Card's content edge.
+          <div className="border-b border-border pr-1 sm:px-3">
+            <div className={cn("flex items-start gap-1", indentFor(level))}>
+              {hasChildItems ? (
+                // The design system's icon button (32px, ghost) around the Disclosure's chevron, 4px down (the compact row's top
+                // padding), so it is centred on the row's 32px first line and the row keeps its height.
+                <Button slot="chevron" className={buttonClass({ variant: "ghost", size: "icon", className: "group mt-1 text-text-2" })} aria-label={isExpanded ? t("tree.collapse") : t("tree.expand")}>
+                  <DisclosureChevron open={isExpanded} className="size-4" />
+                </Button>
+              ) : gutter || level > 1 ? (
+                // The chevron's column, so a leaf's badge lines up under its siblings' badges; none when no row of
+                // the tree has a chevron.
+                <span className="w-8 shrink-0" aria-hidden />
+              ) : null}
+              <Row {...props} />
+            </div>
           </div>
         )}
       </TreeItemContent>

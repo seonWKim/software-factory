@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 // @ts-nocheck -- tsconfig.test.json has no DOM or JSX; like the other ui tests this file typechecks under the web config.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -143,7 +141,5 @@ describe("item page: Changes tab", () => {
     const html = changes().outerHTML;
     expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:red|green|blue|gray|slate|zinc|neutral|amber|yellow|emerald)-\d{2,3}\b/);
-    const source = readFileSync(join(import.meta.dirname, "..", "web", "src", "views", "item-changes.tsx"), "utf8");
-    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });

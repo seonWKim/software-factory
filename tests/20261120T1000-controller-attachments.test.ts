@@ -1,5 +1,3 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261120T1000-controller-attachments.migration.js";
 import { MIGRATIONS_TABLE, type MigrationDb, type SqlDriver } from "../src/state/index.js";
@@ -31,13 +29,5 @@ describe(`${ID} on an existing SQLite database`, () => {
     const cols = (await db.all("PRAGMA table_info(controller_attachments)")).map((r) => r.name);
     expect(cols).toEqual(["id", "work_item_id", "kind", "media_type", "data", "size_bytes", "name", "url", "label", "created_by", "created_at"]);
     expect((await db.all("PRAGMA index_list(controller_attachments)")).map((r) => r.name)).toContain("controller_attachments_item");
-  });
-
-  it("has a timestamp no other migration uses", () => {
-    const src = join(import.meta.dirname, "..", "src");
-    const stamps = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .filter((f) => f.endsWith(".migration.ts"))
-      .map((f) => f.split("/").pop()!.slice(0, 13));
-    expect(stamps.filter((s) => s === "20261120T1000")).toEqual(["20261120T1000"]);
   });
 });

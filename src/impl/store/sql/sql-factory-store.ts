@@ -326,7 +326,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   recordCommandProposals(rows: Parameters<FactoryStore["recordCommandProposals"]>[0]) { return proposals.recordCommandProposals(this.db, rows, this.now()); }
   listCommandProposals(proposal_id: string) { return proposals.listCommandProposals(this.db, proposal_id); }
   answerCommandProposal(a: Parameters<FactoryStore["answerCommandProposal"]>[0]) { return proposals.answerCommandProposal(this.db, a, this.now()); }
-  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId) { return slots.releaseTestSlot(this.db, holder); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } activeComputerRun() { return computerRuns.activeComputerRun(this.db, this.time); } appendComputerGoalStep(s: Parameters<FactoryStore["appendComputerGoalStep"]>[0]) { return computerRuns.appendComputerGoalStep(this.db, this.time, s); } listComputerGoalSteps(run_id: string) { return computerRuns.listComputerGoalSteps(this.db, run_id); } getComputerGoalStepScreenshot(run_id: string, step: number) { return computerRuns.getComputerGoalStepScreenshot(this.db, run_id, step); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, computer-runs.ts
+  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId) { return slots.releaseTestSlot(this.db, holder); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } activeComputerRun() { return computerRuns.activeComputerRun(this.db, this.time); } setComputerRunFrontApp(run_id: string, front_app: string | null) { return computerRuns.setComputerRunFrontApp(this.db, this.time, run_id, front_app); } liveComputerRun() { return computerRuns.liveComputerRun(this.db, this.time); } appendComputerGoalStep(s: Parameters<FactoryStore["appendComputerGoalStep"]>[0]) { return computerRuns.appendComputerGoalStep(this.db, this.time, s); } listComputerGoalSteps(run_id: string) { return computerRuns.listComputerGoalSteps(this.db, run_id); } getComputerGoalStepScreenshot(run_id: string, step: number) { return computerRuns.getComputerGoalStepScreenshot(this.db, run_id, step); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, computer-runs.ts
   // Plain tasks (design 02-tasks, issue #606): tasks.ts
   addTask(t: Parameters<FactoryStore["addTask"]>[0]) { return tasks.addTask(this.db, t, this.clock.now()); }
   listTasks(limit: number) { return tasks.listTasks(this.db, limit); } listDoneTasks(w: Parameters<FactoryStore["listDoneTasks"]>[0]) { return tasks.listDoneTasks(this.db, w); }
@@ -460,7 +460,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       const count = input.workers?.count, running = count === undefined ? 0 : await this.runningCount(tx); // the cap: every kind waits at `workers`, a merge check gets one slot beyond
       const admit = (kind: RunKind) => count === undefined || fitsSlot(running, count, kind);
       let claimed: Run | null = null;
-      await this.startable(tx, now, { kinds, worker_id: input.worker_id, coordination: input.coordination ?? DEFAULT_COORDINATION, record: true, admit }, async (next) => {
+      await this.startable(tx, now, { kinds, worker_id: input.worker_id, coordination: input.coordination ?? DEFAULT_COORDINATION, admit }, async (next) => {
         const id = next.id as RunId;
         // A paused run's resume adds nothing to attempt (design §5 Pause): it was not a new try.
         const n = await tx.run(
@@ -482,7 +482,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   /**
    * The start decision (design 05-dependencies), the one rule claimRun and the run scheduler share: the queued runs
    * of `kinds` that may start at `now`, in claim order, each handed to `take` until it returns true. `admit` is the
-   * caller's cap, checked first; `record`: write the claim decisions the cost rule makes (claimRun) or none (the scheduler).
+   * caller's cap, checked first. Both callers write the claim decisions the cost rule makes (coordinate).
    */
   private async startable(tx: SqlExecutor, now: Timestamp, s: StartInput, take: (run: Row) => Promise<boolean>): Promise<void> {
     const reserved = await liveReservations(tx, now); // a waiting session's NEW item: its runs stay queued (05-interactive-sessions)
@@ -525,7 +525,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       if (writer && busy.has(next.work_item_id as string)) continue;
       if (writer && (await overlapsSession(next.work_item_id as string))) continue;
       // An implement run also waits for its dependencies and, before its PR exists, while its cost is too high.
-      if (next.kind === "implement" && coord && !(await this.coordinate(tx, next.id as RunId, next.work_item_id as WorkItemId, coord, settings, s.record))) {
+      if (next.kind === "implement" && coord && !(await this.coordinate(tx, next.id as RunId, next.work_item_id as WorkItemId, coord, settings))) {
         continue;
       }
       if (await take(next)) return;
@@ -539,11 +539,11 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
 
   async planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan> {
     return this.db.transaction(async (tx) => {
+      await claimLock(tx); // the claim decisions below are written one planner or claimer at a time, as claimRun's are
       const startable: Run[] = [];
-      const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, record: false, admit: () => true };
+      const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, admit: () => true };
       await this.startable(tx, this.now(), s, async (r) => {
-        startable.push(rowToRun(r));
-        return false;
+        startable.push(rowToRun(r)); return false;
       });
       return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers);
     });
@@ -572,7 +572,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
    * ahead of it (`aheadOf`), and an older queued run that is held holds it too.
    */
   private async coordinate(
-    tx: SqlExecutor, runId: RunId, itemId: WorkItemId, c: CoordContext, s: CoordinationSettings, record: boolean,
+    tx: SqlExecutor, runId: RunId, itemId: WorkItemId, c: CoordContext, s: CoordinationSettings,
   ): Promise<boolean> {
     if (c.depHeld(itemId)) return false;
     const it = c.items.get(itemId);
@@ -599,7 +599,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       c.conflicts.get(it.project) ?? new Map(), s);
     const verdict = claimDecision(holds);
     if (verdict === "free") return true;
-    const write = async (decision: ClaimDecision["decision"]) => record &&
+    const write = (decision: ClaimDecision["decision"]) =>
       writeClaimDecision(tx, (sql, params) => this.insertOnce(tx, sql, params), now, { it, runId, decision, hold: holds[0]!, threshold: s.max_cost, existing, held_since: since });
     if (existing?.approved_by) {
       await write("approved");
@@ -1553,8 +1553,8 @@ function whereOf(filter: Omit<WorkItemFilter, "limit">): { where: string; params
   return { where: where.length ? ` WHERE ${where.join(" AND ")}` : "", params };
 }
 
-/** What the start decision runs on: `kinds` (null: every kind but interactive), the claimer (null: the run scheduler), the cap check, whether to write claim decisions. */
-interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind) => boolean; record: boolean }
+/** What the start decision runs on: `kinds` (null: every kind but interactive), the claimer (null: the run scheduler), the cap check. */
+interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind) => boolean }
 const PAUSE_INSERT = "INSERT INTO worker_pauses (worker_id, paused_by, paused_at) VALUES (?, ?, ?)";
 
 function rowToWorkerPause(r: Row): WorkerPause {

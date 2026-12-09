@@ -3,9 +3,6 @@
 // that finished after the dismissal, and a new alert of it is stored at once. `factory alarm dismiss <id>` and POST
 // /api/v1/alarms/dismiss both pass the owner check of POST /api/v1/pauses/resume. Holds are not lifted.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import { alarmStep, detectAlarms } from "../src/core/alarms.js"; import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
@@ -34,6 +31,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const MIN = 60_000;
 const OWNER = "local:me@example.com" as UserId;
@@ -196,7 +194,7 @@ describe("factory alarm dismiss", () => {
   const FIXED: CliEnvironment = { gitEmail: "Me@Example.com", osUser: "os-login" };
 
   async function command(store: FactoryStore, ...args: string[]) {
-    const dir = mkdtempSync(join(tmpdir(), "sf-alarm-"));
+    const dir = tempDir("sf-alarm-");
     const loaded = {
       root: dir, stateDir: dir, file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true }, registry: REGISTRY, plugins: { clock: "system" },
     } as unknown as Loaded;

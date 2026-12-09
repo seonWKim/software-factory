@@ -153,7 +153,7 @@ export const work = {
   "coordinator.switch": "Coordinator on",
   "coordinator.every": "Checks every 15 minutes.",
   "coordinator.next": "Next check {time}",
-  "coordinator.activityOff": "Off: it starts no check.",
+  "coordinator.activityOff": "Off. Turn it on to start checking waiting work.",
   "coordinator.activityFirst": "On: waiting for its first check.",
   "coordinator.activityOn": "On: checking the work items.",
   "coordinator.noActions": "No actions yet",

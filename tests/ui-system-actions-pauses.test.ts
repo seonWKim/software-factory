@@ -3,7 +3,8 @@
 // /api/v1/overview's `system_actions` and counted in `needs_you`. The poll asks GitHub nothing.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClaimDecision, Timestamp, WorkerId } from "../src/shared/types.js";
+import type { ClaimDecision, Timestamp } from "../src/shared/types.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, system } from "./helpers/store.js";
 import { codes, setup } from "./helpers/system-actions.js";
 
@@ -58,11 +59,12 @@ describe("system actions: claim and worker pauses", () => {
   });
 
   it("a per-worker pause is listed with `factory workers resume`, until it is resumed", async () => {
-    const { overview, store } = await setup();
+    const { overview, store, clock } = await setup();
     const { item } = await store.createWorkItem(issue(6), system);
     const cur = (await store.getWorkItem(item.id))!;
-    await store.transition({ id: item.id, expected_version: cur.version, patch: { stage: "RUNNING" }, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "i" } });
-    await store.claimRun({ worker_id: "host:1:0" as WorkerId, kinds: ["implement"], lease_ms: 60_000 });
+    const t = await store.transition({ id: item.id, expected_version: cur.version, patch: { stage: "RUNNING" }, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "i" } });
+    if (!t.ok) throw new Error(t.reason);
+    await claimRequested(store, clock, t.enqueued!, "host:1:0");
     expect((await store.pauseWorkers({ count: 1 }, "local:me")).paused).toEqual(["host:1:0"]);
     expect((await overview()).system_actions).toEqual([
       { code: "worker_pause", text: "1 worker pause in effect (factory workers pause)", command: "factory workers resume", until: null },
@@ -77,8 +79,9 @@ describe("system actions: claim deadlock", () => {
     const { overview, store, decisions, clock } = await setup();
     const { item } = await store.createWorkItem({ ...issue(5), title: "Overlapping" }, system);
     const cur = (await store.getWorkItem(item.id))!;
-    await store.transition({ id: item.id, expected_version: cur.version, patch: { stage: "RUNNING" }, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "i" } });
-    const run = (await store.claimRun({ worker_id: "host:1:0" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const t = await store.transition({ id: item.id, expected_version: cur.version, patch: { stage: "RUNNING" }, actor: system, reason: "x", enqueue: { kind: "implement", idempotency_key: "i" } });
+    if (!t.ok) throw new Error(t.reason);
+    const run = (await claimRequested(store, clock, t.enqueued!, "host:1:0"))!;
     decisions.set(item.id, [{
       run_id: run.id, work_item_id: item.id, decision: "deadlock", holder_work_item_id: null, holder_ref: "#92", holder_kind: "waiting",
       shared: [], cost: 4, threshold: 2.5, fallback: false, approved_by: null, at: clock.now().toISOString(),
