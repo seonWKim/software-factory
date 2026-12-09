@@ -12,7 +12,7 @@ import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrant
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
-import { errorText, type LogFields } from "../core/log.js";
+import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js"; import { CODE_VERSION_RESTART } from "../core/policy.js";
 import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";

@@ -10,7 +10,7 @@
 // putting them back in the queue with their attempt, folder and commits kept. Ending it clears every worker pause, as
 // `workers resume` does.
 
-import type { Logger } from "./core/log.js";
+import type { Logger } from "./shared/log.js";
 import type { Timestamp } from "./shared/types.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 

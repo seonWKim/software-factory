@@ -1,4 +1,4 @@
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { LiveSettings, WORKER_KINDS } from "../core/settings.js";
 import type { Timestamp, UserId, WorkerId } from "../shared/types.js";
 import { loadRunKinds, runKindProblems } from "./run-kind.js";
