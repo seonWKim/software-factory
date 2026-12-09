@@ -278,6 +278,24 @@ export class NoOpSandbox implements Sandbox {
     return out.split("\0").filter((p) => p !== "");
   }
 
+  /** The files under `path` in the local branch `ref` that import `name`: `git grep` finds the files with the word, the import statements of each decide. */
+  async grepLocalFiles(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null> {
+    safeRef(spec.ref);
+    safePath(spec.path);
+    if (!/^[A-Za-z_$][\w$]*$/.test(spec.name)) throw new Error(`refusing name ${JSON.stringify(spec.name)}`);
+    const commit = await this.localCommit(spec.repo, spec.ref);
+    if (commit === null) return null;
+    const r = await this.git(spec.repo, ["grep", "-l", "-z", "-w", "-F", "--no-textconv", "-e", spec.name, commit, "--", spec.path], false);
+    if (r.exit_code !== 0) return [];
+    const hits: string[] = [];
+    for (const entry of r.stdout.split("\0").filter((p) => p !== "")) {
+      const file = entry.slice(commit.length + 1); // "<commit>:<path>"
+      const blob = await this.git(spec.repo, ["cat-file", "blob", `${commit}:${file}`], false);
+      if (blob.exit_code === 0 && importsName(blob.stdout, spec.name)) hits.push(file);
+    }
+    return hits.sort();
+  }
+
   /**
    * The trusted base (no fetch) and, given a head, `git diff --numstat <base>...<head>` and one file's patch: reads of
    * objects only. No rename detection, external diff or textconv, so a repo's own config runs nothing here.
@@ -583,6 +601,17 @@ export class NoOpSandbox implements Sandbox {
     if (check && r.exit_code !== 0) throw gitError(args, r);
     return r;
   }
+}
+
+/** Whether `text` has an `import { … name … }` or `import type { … }` statement naming `name` (also `a as b`: the exported name is `a`); not `import * as` or a re-export. */
+function importsName(text: string, name: string): boolean {
+  for (const m of text.matchAll(/\bimport\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'][^"']+["']/g)) {
+    for (const part of m[1]!.split(",")) {
+      const spec = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!.trim();
+      if (spec === name) return true;
+    }
+  }
+  return false;
 }
 
 function safeRef(b: string): void {

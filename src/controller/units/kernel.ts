@@ -95,6 +95,8 @@ export type ControllerReader = Pick<Store, (typeof READS)[number]> & Pick<Contro
    * sandbox (no checkout, no fetch); null when the sandbox cannot list, the branch is missing or the read fails (logged).
    */
   baseFiles(path: string): Promise<readonly string[] | null>;
+  /** The files under `path` on the base branch that import `name` (sandbox `grepLocalFiles`, no clone, no fetch); null when the sandbox cannot grep, the branch is missing or the read fails (logged). */
+  baseImporters(path: string, name: string): Promise<readonly string[] | null>;
   /**
    * A finished routine run's routine, its finding texts, whether it cost more than the per-run cap, and its model
    * calls with the slot whose schedule run row they go on (null when that row is gone or holds them already); null
@@ -316,6 +318,17 @@ export class Kernel {
           return await sandbox.listLocalFiles({ repo: repo.path, ref: repo.base_branch, path });
         } catch (err) {
           d.log.warn("could not list the base branch's files", { path, error: errorText(err) });
+          return null;
+        }
+      },
+      baseImporters: async (path, name) => {
+        const sandbox = d.sandbox;
+        if (!sandbox?.grepLocalFiles) return null;
+        const { repo } = this.live.config();
+        try {
+          return await sandbox.grepLocalFiles({ repo: repo.path, ref: repo.base_branch, path, name });
+        } catch (err) {
+          d.log.warn("could not grep the base branch's files", { path, name, error: errorText(err) });
           return null;
         }
       },

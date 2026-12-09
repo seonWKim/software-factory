@@ -1,5 +1,6 @@
 ## History
 
+- **No lookup of the callers of a changed name** (decision added 2026-12-10, "The src/ files that import a changed name join `allowed_paths`"). Before, triage added only config and built-in companions, and the import graph (`src/core/test-selection.ts`) found tests only at check time; a spec that changed a signature left its callers outside `allowed_paths` (15 of 49 recent path stops).
 - **Every base test holding a quoted string pinned, with no cap** (decision changed 2026-12-05, "A quoted string more than `MAX_PIN_TESTS` tests hold pins none, and one answer pins at most `MAX_PIN_TESTS_TOTAL` (30) tests"). Before, `pinTests` added each tests/ file holding a quoted string of four or more characters however many held it, and the pinned tests of one answer had no total limit; only the module rules kept to `MAX_PIN_TESTS` each.
 - **Tool-call markup was refused, never repaired** (decision changed 2026-12-05, "A field leaked as a parameter tag"). Before, `parseTriage` refused any field holding a parameter, invoke or function_calls tag (issue #446), and the run spent its one re-prompt on it.
 - **A dependency stated in the request, moved out of the topic file for the size cap** (2026-12-05, no decision changed; still current). Kept as it was:

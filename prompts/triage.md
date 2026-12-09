@@ -105,6 +105,11 @@ Produce:
   Generated index files: a file generated from others that only imports them (a text catalog barrel built
   from per-area files) is not a target either. Edit the area file the change touches; list the generated
   file only when the change adds a new area file, so the factory allows it.
+- changed_names: the exported names whose signature or type the spec changes (a function's parameters or return
+  type, a type or interface's fields), one name each; [] when it changes no export. The factory looks up the src/
+  files that import each name on the base branch and adds them to allowed_paths, up to 10 files per name. A name
+  with more importers than that sends the spec back to you once: then split the change into phases (add the new
+  form, move the callers in a later phase, remove the old one). Namespace imports and re-exports are not found.
 - UI changes: for a change under `web/` in a project with `design-system/components.md`, the spec names the
   components each new or changed element uses, by name from `design-system/components.md` (its "Which component for
   what" table first), one existing page to match for layout and spacing, and the "Stays fixed" list in

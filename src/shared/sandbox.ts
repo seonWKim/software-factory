@@ -108,6 +108,12 @@ export interface Sandbox {
    */
   listLocalFiles?(spec: { repo: string; ref: string; path: string }): Promise<string[] | null>;
   /**
+   * The files under the folder `path` in the local branch `ref` whose import statements name `name`
+   * (`import { name }`, `import type { name }`; a namespace import or a re-export is not matched), by `git grep` over
+   * objects (no clone, no fetch); null when the branch is missing.
+   */
+  grepLocalFiles?(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null>;
+  /**
    * Trusted, from objects only (no checkout, no fetch, no ref written): the factory repo's trusted base (`origin/<base_ref>`,
    * or the local branch when nothing fetches origin) with its committer time, and, given `head_sha`, what that head changes
    * against it as `git diff <base>...<head>` lists it: each file with its added and removed line counts, and, given `path`
