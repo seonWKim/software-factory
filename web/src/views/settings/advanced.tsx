@@ -275,7 +275,7 @@ function ValueCell({ row, view, projectReset }: { row: SettingRow; view: Setting
           <p className="mt-1 text-xs text-text-2">
             {t(row.capped_at ? "settings.workersRangeCapped" : "settings.workersRange", { max: row.max, capped: row.capped_at ?? "" })}
           </p>
-          <RawDetails><code>max_workers</code></RawDetails>
+          <RawDetails><code>{"max_workers"}</code></RawDetails>
         </>
       )}
       {row.project_settable && (
