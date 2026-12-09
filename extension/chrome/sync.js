@@ -243,7 +243,7 @@ const EVERY_SITE = ["*://*/*"];
 export const originsFor = (host) => [`*://*.${host}/*`];
 
 /** The opted-in hosts, each with whether the owner gave the extension access to it. Empty before pairing. */
-export async function stepHostsAccess(deps) {
+async function stepHostsAccess(deps) {
   const s = await load(deps);
   if (s.token === "") return [];
   const hosts = s.steps_hosts.filter((h) => typeof h === "string" && /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(h));
