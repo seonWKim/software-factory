@@ -158,33 +158,36 @@ describe("narrow windows (check:responsive at 390px)", () => {
   it("a name is a plain label with the full ID in a tooltip on hover, and a click copies it", async () => {
     const written: string[] = [];
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (v: string) => void written.push(v) }, configurable: true });
-    await mountAt("runners", "Being built");
-    // The Runners section of Health's Runs tab (Failures and Host sleeps, below it, have Details of their own).
-    const names = [...document.querySelectorAll("#health-runners [data-id]")];
+    await mountAt("failures", "checks_failed");
+    within(document.querySelector("main")!).getByRole("button", { expanded: false }).click();
+    await screen.findByText("A local task");
+    // The Workers page lists each worker by name.
+    const names = [...document.querySelectorAll("main [data-id]")];
     expect(names.length).toBeGreaterThan(0);
-    expect(document.querySelector("#health-runners details")).toBeNull();
     const label = names[0] as HTMLElement;
     expect(label.tagName).toBe("BUTTON");
-    expect(label.textContent).toBe("worker 0");
+    expect(label.textContent).toBe("worker 1");
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.mouseEnter(label.parentElement!);
-    expect(screen.getByRole("tooltip").textContent).toBe(`${HOST}:4242:0`);
+    expect(screen.getByRole("tooltip").textContent).toBe(`${HOST}:4242:1`);
     fireEvent.mouseLeave(label.parentElement!);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.focus(label);
-    expect(screen.getByRole("tooltip").textContent).toBe(`${HOST}:4242:0`);
+    expect(screen.getByRole("tooltip").textContent).toBe(`${HOST}:4242:1`);
     fireEvent.click(label);
     await vi.waitFor(() => expect(label.textContent).toBe("Copied"));
-    expect(written).toEqual([`${HOST}:4242:0`]);
+    expect(written).toEqual([`${HOST}:4242:1`]);
   });
 
   it("a click with no clipboard does nothing and leaves the label usable", async () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
-    await mountAt("runners", "Being built");
+    await mountAt("failures", "checks_failed");
+    within(document.querySelector("main")!).getByRole("button", { expanded: false }).click();
+    await screen.findByText("A local task");
     const label = document.querySelector("main [data-id]") as HTMLElement;
     fireEvent.click(label);
     await new Promise((r) => setTimeout(r, 0));
-    expect(label.textContent).toBe("worker 0");
+    expect(label.textContent).toBe("worker 1");
   });
 
   it("a long short id in the breadcrumb is cut to one line, with the full work item id as its title", async () => {

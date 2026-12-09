@@ -1,6 +1,5 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Clock } from "../src/interfaces/clock.js";
@@ -10,10 +9,11 @@ import { GitHubClient } from "../src/impl/github/github-client.js";
 import { REGISTRY } from "../src/plugins.js";
 import type { Contexts } from "../src/plugin-api.js";
 import { OpaqueSecret } from "../src/impl/secrets/env-file-secret-store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // A throwaway key made at run time: no key text is ever written into the repository.
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-const dir = mkdtempSync(join(tmpdir(), "sf-app-"));
+const dir = tempDir("sf-app-");
 const keyFile = join(dir, "github-app.pem");
 writeFileSync(keyFile, privateKey.export({ type: "pkcs8", format: "pem" }));
 

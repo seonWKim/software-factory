@@ -1,12 +1,13 @@
 // Shared setup for the ui-api test files (tests/ui-api*.test.ts): one seeded store and the helpers that read it.
 
 import { expect } from "vitest";
-import type { WorkItem, WorkerId } from "../src/shared/types.js";
+import type { Run, WorkItem } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, type UiResponse, respond } from "../src/ui/server.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 export const LEASE = 60_000;
@@ -38,10 +39,12 @@ export async function patch(store: FactoryStore, item: WorkItem, p: Parameters<F
   return r.item;
 }
 
-export async function enqueue(store: FactoryStore, item: WorkItem, kind: "triage" | "implement" | "review", key: string, p: Parameters<FactoryStore["transition"]>[0]["patch"] = {}) {
+/** Enqueues a run of `kind` on `item` (with `p`); the queued run. */
+export async function enqueue(store: FactoryStore, item: WorkItem, kind: "triage" | "implement" | "review", key: string, p: Parameters<FactoryStore["transition"]>[0]["patch"] = {}): Promise<Run> {
   const cur = (await store.getWorkItem(item.id))!;
   const r = await store.transition({ id: item.id, expected_version: cur.version, patch: p, actor: system, reason: "x", enqueue: { kind, idempotency_key: key } });
   if (!r.ok) throw new Error(r.reason);
+  return r.enqueued!;
 }
 
 /** One item per level, finished runs in the last 24 h, two running runs on two workers, and a secret in every free-text field. */
@@ -61,25 +64,20 @@ export async function seeded(opts: { store?: (s: FactoryStore) => FactoryStore }
 
   // Finished runs: one succeeded with tokens, one failed carrying a secret in its error detail.
   const done = await make(store, 4, "Done item");
-  await enqueue(store, done, "triage", "done:t");
-  let r = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+  let r = (await claimRequested(store, clock, await enqueue(store, done, "triage", "done:t"), w1))!;
   clock.advance(90_000);
   await store.completeRun(r.id, r.lease!.token, { status: "succeeded", summary: "ok", data: { tokens: 1234 } });
-  await enqueue(store, done, "implement", "done:i");
-  r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+  r = (await claimRequested(store, clock, await enqueue(store, done, "implement", "done:i"), w1))!;
   await store.completeRun(r.id, r.lease!.token, { status: "failed", error_code: "agent_error", detail: `push failed: token ${SECRET} rejected`, infra: false });
   await patch(store, done, { stage: "CLOSED", close_reason: "completed", token_cost: 1234 });
 
   // Running: one on a plain worker (heartbeat goes stale), one on a worker whose id carries a secret.
   const running = await make(store, 5, "Running item");
-  await enqueue(store, running, "implement", "run:i", { stage: "RUNNING" });
-  const claimed = (await store.claimRun({ worker_id: "host:11:1" as WorkerId, kinds: ["implement"], lease_ms: LEASE }))!;
+  const claimed = (await claimRequested(store, clock, await enqueue(store, running, "implement", "run:i", { stage: "RUNNING" }), "host:11:1"))!;
   const running2 = await make(store, 6, "Second running item");
-  await enqueue(store, running2, "review", "run:r", { stage: "REVIEW" });
-  const claimed2 = (await store.claimRun({ worker_id: `host:${SECRET}:2` as WorkerId, kinds: ["review"], lease_ms: LEASE }))!;
+  const claimed2 = (await claimRequested(store, clock, await enqueue(store, running2, "review", "run:r", { stage: "REVIEW" }), `host:${SECRET}:2`))!;
   const running3 = await make(store, 7, "Third running item");
-  await enqueue(store, running3, "implement", "run:i3", { stage: "RUNNING" });
-  await store.claimRun({ worker_id: "host:11:1" as WorkerId, kinds: ["implement"], lease_ms: LEASE });
+  await claimRequested(store, clock, await enqueue(store, running3, "implement", "run:i3", { stage: "RUNNING" }), "host:11:1");
 
   // Queued, one without a title.
   const queued = await make(store, 8, null);

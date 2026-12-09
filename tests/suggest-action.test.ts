@@ -62,6 +62,8 @@ function ports() {
     fileItem: async () => { throw new Error("a suggest run files no item"); },
     ask: async () => { throw new Error("a suggest run calls no agent"); },
     record: async (r) => void records.push(r),
+    knownItems: async () => [],
+    addNote: async () => { throw new Error("adds no note"); },
   };
   return { records, p };
 }

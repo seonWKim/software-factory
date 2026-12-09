@@ -7,7 +7,7 @@
 // display name) and is logged with it; the answer is the run's ID and status only, each through the Withholder.
 // <skill> is the suite's skill_ref, URL-encoded; the GET of the same path (evals-api.ts) is the runs read.
 
-import type { Logger } from "../core/log.js";
+import type { Logger } from "../shared/log.js";
 import type { UserId } from "../shared/types.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { EvalsWriteDeps, UiEvals } from "./evals-api.js";

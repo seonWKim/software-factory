@@ -280,21 +280,21 @@ const CHAT_BOT = "@software-factory";
 /**
  * The chat `help` reply: only the commands the sender may run in that place. `may` says whether the sender's role
  * allows an action; `state` is the item's when asked in its thread, else null. Outside an item's thread: the
- * reads, the request that starts work, and `/link` (there a bare `link` would be a request). In an item's thread: the
- * reads, `merge` when it applies, and the item's commands that apply now, each with its full description for that
- * state (issue #528) shown without its `/` (chatForm, issue #541), as typed after the mention there. Writes refused in
- * chat (`edge`) are never listed, nor the schedule commands: the reply's first Slack section is full (SET_UP.md lists them).
+ * reads, the request that starts work, and `/link` (there a bare `link` would be a request). In an item's thread: first
+ * the item's commands that apply now, each with its full description for that state (issue #528) shown without its `/`
+ * (chatForm, issue #541), as typed after the mention there, then the reads and `merge` when it applies. The item's
+ * commands lead so they stay in the reply's first Slack section (SECTION_MAX) however long the reads grow. Writes refused
+ * in chat (`edge`) are never listed, nor the schedule commands: the reply's first Slack section is full (SET_UP.md lists them).
  */
 export function chatHelpReply(may: (w: CommandWho) => boolean, state: CommandState | null): string {
-  const lines: string[] = [];
+  const now = state !== null && may("approve_spec") ? commandsFor(state).filter((c) => c.name !== "help") : [];
+  const lines: string[] = now.map((c) => chatForm(line(c)));
   for (const c of COMMAND_TABLE) {
     if (c.edge || !may(c.who) || c.group === "schedule" || c.chat_args === "no_chat") continue;
     if (c.chat_args === "request" && state !== null) continue;
     if (c.item && (c.name !== "merge" || (state?.phase !== "merge_pending" && !state?.merge_check))) continue;
     lines.push(`- \`${c.chat}\`: ${c.does}.`);
   }
-  const now = state !== null && may("approve_spec") ? commandsFor(state).filter((c) => c.name !== "help") : [];
-  lines.push(...now.map((c) => chatForm(line(c))));
   if (state === null) lines.push(line(commandSpec("link")));
   lines.push(`- \`help\`: ${commandSpec("help").description}.`);
   const where = state === null ? "here" : "in this item's thread";

@@ -7,7 +7,7 @@ These are rules for new and changed pages. Existing pages move onto them in foll
 ## Page layout
 
 - One `PageHeader` at the top: the page title, an optional count, the page's one primary action at the end. Each page renders its own `PageHeader` (on the item and transcript pages with the item's or run's title); the app shell draws no title, so every page has exactly one h1. Chat is the one page with no visible title (owner, 2026-11-28): no `PageHeader`, only an `sr-only` h1, so its conversation starts at the top.
-- One of two page widths, chosen by `PageHeader`'s `width`: `wide` (`--page-wide`, 1232px, the default) for lists and tables, `read` (`--page-read`, 960px) for forms and reading (Settings, Rules). `<main>` takes its `max-width` from it; no page or page wrapper sets a `max-w-*` of its own. Field, table-cell and prose widths (`max-w-md`, `max-w-[75ch]`) stay.
+- One of two page widths, chosen by `PageHeader`'s `width`: `wide` (`--page-wide`, 100%: the whole content area beside the sidebar, the default; owner 2026-12-06) for lists and tables, `read` (`--page-read`, 960px) for forms and reading (Settings, Rules). `<main>` takes its `max-width` from it; no page or page wrapper sets a `max-w-*` of its own. Field, table-cell and prose widths (`max-w-md`, `max-w-[75ch]`) stay.
 - Right under the header, one `PageToolbar` when the page has tabs, a search, a view switch or filters: the tabs on its first row, the search, view switch and filters on its second. Never between blocks of content, inside a Card or below them, even when it narrows one list (Health's Failures window, Workers' window, Calendar's switch and period buttons, the Transcript's step filters, Settings Advanced's and Rules' searches).
 - Below it, `Card` blocks, each with an h2 in the one section title size (`CARD_TITLE`); Card is the only place a page's h2 comes from, except the Calendar's period heading, which sits in its toolbar line in the same `CARD_TITLE` type (09-dashboard-tasks-calendar). A sub-group inside a card (a `CardSection`, a calendar day, a group of task rows) is an h3 in the one sub-group style (`SUB_TITLE`, `text-xs font-medium text-text-2`), never a raw heading class. One column of content at `sm` and below; the page never scrolls sideways.
 - Every button on a page is 28px (`sm`, the segments, a Disclosure's trigger) or 32px (`md`, `icon`, tabs, a Select) tall. Controls on one toolbar row are one height, 32px: a `sm` Button in a `PageToolbar` is drawn `md`.
@@ -100,6 +100,8 @@ Seven short rules from the owner's review of 2026-11-15. Each can be checked on 
    - Bad: a row prints a 10-line description, so only three skills fit on the screen; or a view writes `line-clamp-2` by hand.
 
 ## History
+
+- **The wide page width was 1232px** (until 2026-12-06, owner UI feedback on the Work tab: "components not using 100% of the parent component width"). Before: `--page-wide` was 77rem, so on a 2,500px window the tabs, toolbar and cards stopped at about half the content area.
 
 - **Detail-page facts rail and badge-first rows** (2026-11-28, item page layout, 09-dashboard-item.md): added the two rules "a detail page has a facts rail at 1024px and wider" and "a status badge sits before the text it judges" to Page layout. No rule replaced.
 

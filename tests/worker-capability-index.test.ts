@@ -7,8 +7,7 @@ import type { Logger } from "../src/core/log.js";
 import { Bm25CapabilitySearch } from "../src/impl/capability/bm25-capability-search.js";
 import { PackGuidance } from "../src/impl/capability/project-guidance.js";
 import { packSkillDirs, type Pack } from "../src/packs/packs.js";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { ListAllCapabilitySearch } from "../src/impl/capability/list-all-capability-search.js";
@@ -23,6 +22,7 @@ import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fake
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, issueRef, prompts, silent, triageSpec, cleanScanner } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const RESULTS: Capability[] = [
   { id: "docs/plugins.md", kind: "doc", name: "Plugins", summary: "Every interface has named plugins." },
@@ -152,7 +152,7 @@ describe("worker: capability index in the agent prompt", () => {
 
 /** A throwaway folder holding `files` (relative path → content). */
 function folder(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-layer-"));
+  const dir = tempDir("sf-layer-");
   for (const [p, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, p)), { recursive: true });
     writeFileSync(join(dir, p), content);
