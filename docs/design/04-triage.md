@@ -99,15 +99,6 @@ Not changed: the config key and its entries, the gate lists, the floors and the 
 - **Split specs.** Only the top-level `allowed_paths` gain companions. Each phase's `allowed_paths` stay as triage wrote them; the phase's own triage run applies the rule when it runs.
 - **The prompt.** `prompts/triage.md` asks which other files a change to the allowed paths requires, and names the topic files as the documentation targets, not the index, when the repository's docs are an index of topic files.
 
-**Owner defaults and applied defaults (decided 2026-11-07, issue #315).** Triage used to ask the same questions on every item, and the owner accepted most as proposed. Now the owner's standing answers are checked in, and triage applies them instead of asking:
-
-- **The file.** `prompts/owner-defaults.md` holds one rule per line, each followed by its source issue. No rule repeats what `CLAUDE.md` already decides. Solo default: the file is checked into the repo, so every run on that clone reads the same answers, and no account is needed. Enterprise setting: the same file, changed only through a reviewed merge. Per-person or per-project defaults are not supported.
-- **Loading.** `loadConfig` in `src/load-config.ts` reads the file from the prompts folder and appends it to the triage prompt. A missing file means no defaults. It is not an error, the same as the optional resolve prompt.
-- **The prompt.** `prompts/triage.md` says that a point `CLAUDE.md` decides is not a decision. Triage applies an owner default instead of asking, and lists each one it applied under `applied_defaults` as the rule it followed. It asks under `decisions` only for a choice that changes behaviour and that no default covers.
-- **The output.** `applied_defaults` is an optional list of strings in `TRIAGE_SCHEMA` (at most `MAX_APPLIED_DEFAULTS`). `parseTriage` reads a missing list as empty, and rejects a value that is not a list or that has a non-string entry.
-- **The spec.** `renderSpec` shows "### Applied defaults" right after "### Decisions for you", with one bullet per rule. It leaves the section out when the list is empty, so a spec with only applied defaults has no "Decisions for you" section.
-
-Not changed: the floors and tier rules, the CI scope gate, the merge gate, per-project companions in the settings layers, and items already triaged (they keep their paths until a `/revise`).
-
+**Owner defaults and applied defaults** (decided 2026-11-07, issue #315; current): moved to History, unchanged, for the size cap.
 
 - Replaced decisions of this topic: [history/04-triage.md](history/04-triage.md).
