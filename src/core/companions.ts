@@ -10,7 +10,7 @@ import type { Floor } from "../shared/policy.js";
 import { isRecord } from "../shared/is-record.js"; import { type PathCompanion } from "../shared/config-types.js"; import { type AddedPath } from "../shared/spec-comment.js";
 
 /** The keys a `path_companions` entry may have. */
-export const PATH_COMPANION_KEYS = ["when", "also", "with", "reason"] as const;
+const PATH_COMPANION_KEYS = ["when", "also", "with", "reason"] as const;
 
 /** The applied-defaults line of a companion entry with a reason (decided 2026-11-22). */
 export const companionNote = (reason: string): string => `Added by companion rule: ${reason}`;
@@ -19,7 +19,7 @@ export const companionNote = (reason: string): string => `Added by companion rul
  * The doc indexes and their topic folders. An answer that names an index in `files_to_change` or
  * `allowed_paths` also gets the folder, since the change edits a topic file there; the index stays allowed.
  */
-export const INDEX_FOLDERS: readonly PathCompanion[] = [
+const INDEX_FOLDERS: readonly PathCompanion[] = [
   { when: "docs/design.md", also: ["docs/design/"] },
   { when: "docs/plugins.md", also: ["docs/plugins/"] },
 ];
@@ -28,7 +28,7 @@ export const INDEX_FOLDERS: readonly PathCompanion[] = [
 const I18N_BARREL = "web/src/i18n/en.ts";
 
 /** One built-in rule: the companions of one `files_to_change` path, read from the path alone. */
-export interface CompanionRule {
+interface CompanionRule {
   also: (file: string) => string[];
   /** The fixed paths a kind rule adds; a test checks each exists in the repository. */
   fixed?: readonly string[];
@@ -172,7 +172,7 @@ export function pathCompanionsConfig(raw: unknown): PathCompanion[] {
 }
 
 /** True when a `when` path matches a named path: equal, under a `when` folder, or a `when` under a named folder. */
-export function whenMatches(when: string, path: string): boolean {
+function whenMatches(when: string, path: string): boolean {
   return path === when || (when.endsWith("/") && path.startsWith(when)) || (path.endsWith("/") && when.startsWith(path));
 }
 

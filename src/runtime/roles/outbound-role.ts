@@ -6,7 +6,7 @@
 // The controller role builds it from its own deps and the sync lease's fence checks, and runs its drain step right
 // after each outbox step (tests and the manual ticks).
 
-import { BUS_PERIODS, SqlBus, scheduleComponent, type EventBus, type Inbox, type Relay } from "../../bus/index.js";
+import { BUS_PERIODS, SqlBus, scheduleComponent, type ComponentBus } from "../../bus/index.js";
 import { CONTROLLER } from "../../controller/index.js";
 import type { SyncFences } from "../../core/lease.js";
 import { errorText } from "../../shared/log.js";
@@ -35,8 +35,6 @@ export const SOLO_CONSUMER = "controller";
  */
 const roleComponents = (): readonly string[] => [INBOUND, CONTROLLER, OUTBOUND];
 
-export type ComponentBus = EventBus & Inbox & Relay;
-
 let discovered: Promise<Registry> | null = null;
 
 /** The discovered handlers and topics, loaded once per process; startup refuses a dispatch broken for `consumed`. */
@@ -62,7 +60,7 @@ export function driverOf(store: ControllerRoleDeps["store"]): SqlDriver {
 }
 
 /** The controller role's deps, its live settings, and the sync lease's fence checks for synced writes. */
-export type OutboundRoleDeps = ControllerRoleDeps & { readonly settings: LiveSettings; readonly fences: SyncFences };
+type OutboundRoleDeps = ControllerRoleDeps & { readonly settings: LiveSettings; readonly fences: SyncFences };
 
 interface Wiring {
   readonly bus: ComponentBus;

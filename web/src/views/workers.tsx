@@ -190,7 +190,7 @@ export function Timeline({ data, windowMs, highlight }: { data: WindowRuns; wind
 }
 
 /** The graph: the items with an edge in layers left to right, edges as SVG curves, the count of items with none. */
-export function DependencyGraph({ data, highlight, onHighlight }: { data: ItemGraph; highlight: string | null; onHighlight(id: string | null): void }) {
+function DependencyGraph({ data, highlight, onHighlight }: { data: ItemGraph; highlight: string | null; onHighlight(id: string | null): void }) {
   const { nodes, alone } = connectedNodes(data.nodes, data.edges);
   const ids = new Set(nodes.map((n) => n.id));
   const edges = data.edges.filter((e) => ids.has(e.from) && ids.has(e.to));

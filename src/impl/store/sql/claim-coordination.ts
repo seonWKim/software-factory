@@ -36,7 +36,7 @@ export interface CoordContext {
 }
 
 /** The stored decisions of queued runs `runIds`, and apart the hold start of each one `released`. */
-export async function claimDecisionsOf(tx: SqlExecutor, runIds: readonly string[]): Promise<Pick<CoordContext, "decisions" | "released">> {
+async function claimDecisionsOf(tx: SqlExecutor, runIds: readonly string[]): Promise<Pick<CoordContext, "decisions" | "released">> {
   const decisions: CoordContext["decisions"] = new Map();
   const released: CoordContext["released"] = new Map();
   for (const r of await tx.all(`SELECT * FROM controller_claim_decisions WHERE run_id IN (${placeholders(runIds.length)})`, [...runIds])) {
@@ -57,7 +57,7 @@ export async function releaseHolder(tx: SqlExecutor, id: string): Promise<void> 
 }
 
 /** Per item of `ids`: when its first implement run was queued and when one first started (null: none yet). */
-export async function implementTimes(tx: SqlExecutor, ids: readonly string[]): Promise<CoordContext["times"]> {
+async function implementTimes(tx: SqlExecutor, ids: readonly string[]): Promise<CoordContext["times"]> {
   const times: CoordContext["times"] = new Map();
   if (ids.length === 0) return times;
   for (const r of await tx.all(
@@ -74,7 +74,7 @@ export async function implementTimes(tx: SqlExecutor, ids: readonly string[]): P
  * Each queued item's place in the claim order (`runs` come in claim order), and whether its run is held now by its
  * stored decision (`held`, not approved): an older held run holds the newer runs it overlaps.
  */
-export function claimOrder(runs: readonly Row[], decisions: ReadonlyMap<string, ClaimDecision>): Pick<CoordContext, "order" | "held"> {
+function claimOrder(runs: readonly Row[], decisions: ReadonlyMap<string, ClaimDecision>): Pick<CoordContext, "order" | "held"> {
   const order = new Map<string, number>();
   const held = new Map<string, boolean>();
   for (const [i, q] of runs.entries()) {

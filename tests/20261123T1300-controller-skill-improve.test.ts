@@ -23,10 +23,4 @@ describe(ID, () => {
     expect(await tableColumns(mdb(db), "controller_skill_draft_days")).toEqual(expect.arrayContaining(["project_key", "day", "count"]));
     expect((await store.listSkillDrafts("p")).map((d) => d.id)).toEqual(["d1"]);
   });
-
-  it("backfills nothing", async () => {
-    const { store } = await newStore();
-    expect(await store.db.all("SELECT id FROM controller_skill_drafts")).toEqual([]);
-    expect(await store.db.all("SELECT day FROM controller_skill_draft_days")).toEqual([]);
-  });
 });

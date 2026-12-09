@@ -1,5 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { WorkItemId } from "../src/shared/types.js";
@@ -7,6 +6,7 @@ import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import { AUTO, ME, type Opts, UI_CHANGE, autoFactory, commitIn, git, onBaseTip, stopped, uiAfterMerge } from "./helpers/classifier.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 }, () => {
   // The UI check fails on a tree holding BROKEN, except on the merge check's merged commit. Each change touches a UI
@@ -104,7 +104,7 @@ describe("auto mode: red main reverts a bad automatic merge", { timeout: 60_000 
   });
 
   it("when the checks still fail after the revert, auto mode goes back to manual, red main is raised and the revert stays", async () => {
-    const flag = join(mkdtempSync(join(tmpdir(), "sf-flag-")), "red");
+    const flag = join(tempDir("sf-flag-"), "red");
     // The base turns red by itself as the revert lands: the re-run fails on the reverted tip too.
     const redAfterRevert = (s: NoOpSandbox): Sandbox => new Proxy(s, {
       get: (t, k) => (k === "revertLocal"

@@ -48,7 +48,7 @@ export function selectStepBrowser(loaded: Pick<Loaded, "registry" | "plugins">, 
 }
 
 /** The declared wiring: the selected step browser (none by default), the owner's chat (down until it exists), the selected activity source. */
-export const SELECTED_WIRING: AutomationWiring = {
+const SELECTED_WIRING: AutomationWiring = {
   browser: async () => (selected ? selected() : null),
   chat: async () => (await import("../../shared/step-browser.js")).NO_AUTOMATION_CHAT,
   activitySource: () => activitySource,

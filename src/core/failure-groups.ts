@@ -100,7 +100,7 @@ function cmp(a: string, b: string): number {
 }
 
 /** What reading pushbacks needs: three store reads and the G5 scanner. */
-export interface PushbackDeps {
+interface PushbackDeps {
   store: Pick<FactoryStore, "listStateChangesSince" | "listVerdictsSince" | "getWorkItem" | "listRuns">;
   scanner: EgressScanner;
 }

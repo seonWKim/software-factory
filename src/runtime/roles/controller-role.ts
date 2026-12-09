@@ -5,12 +5,12 @@
 // Inbound and the bus move on their own TickGenerators.
 //
 // Outbound is its own role (outbound-role.ts), built here from the same deps so a test that builds only a controller
-// still delivers; compose runs both on one signal. The sync lease is made here and shared: inbound polls under it, the
+// still delivers; `runRoles` (supervisor.ts) runs it as its own loop, restarted on a crash. The sync lease is made here and shared: inbound polls under it, the
 // sync unit reads it, the outbound role fences synced writes with it. Tests drive the same path one step at a time
 // through the tick* methods, which drain the bus, outbound's drain step included.
 
 import {
-  BUS_PERIODS, SqlBus, scheduleBus, scheduleComponent, type BusPlugin, type SqlBusOptions, type RetryScheduler,
+  BUS_PERIODS, SqlBus, scheduleBus, scheduleComponent, type BusPlugin, type ComponentBus, type SqlBusOptions, type RetryScheduler,
 } from "../../bus/index.js";
 import {
   CONTROLLER, CONTROLLER_EVENTS, CONTROLLER_EVENT_KINDS, type ControllerContext, type ControllerEvent, type ControllerReader, type ControllerWrite, type Decisions, type ControllerUnits, Kernel, Router, type UnitName, type UnitOperations,
@@ -22,7 +22,7 @@ import { Listener } from "../../core/listener.js";
 import { errorText } from "../../shared/log.js";
 import { GITHUB_RATE_LIMIT } from "../../shared/policy.js";
 import { LiveSettings } from "../../core/settings.js";
-import type { Run, WorkItemId } from "../../shared/types.js";
+import type { Run, RunId, WorkItemId } from "../../shared/types.js";
 import { INBOUND, Inbound, type InboundContext } from "../../inbound/index.js";
 import { actionByKey, actionsOf, announce, recordAction } from "../../outbound/index.js";
 import { envelope, newMessageId, type Envelope } from "../../shared/envelope.js";
@@ -35,7 +35,7 @@ import { SqlHookAudit } from "../hooks/sql-hook-audit.js";
 import type { HookDescriptor, HookPoint } from "../../shared/hook.js";
 import { loadDescriptors } from "../registry/registry.js";
 import { ensureDiscoveredTopicTables } from "../registry/topic-tables.js";
-import { type ComponentBus, OutboundRole, SOLO_CONSUMER, SYNCED, driverOf, roleRegistry } from "./outbound-role.js";
+import { OutboundRole, SOLO_CONSUMER, SYNCED, driverOf, roleRegistry } from "./outbound-role.js";
 
 export { checkDispatch } from "./outbound-role.js";
 
@@ -159,6 +159,11 @@ export class ControllerRole implements Decisions {
   /** Outbound delivered these intents: the outbox unit records them on their items. */
   async deliveryCompleted(intent_ids: readonly string[]): Promise<void> {
     await (await this.router()).unit("outbox").delivered(intent_ids);
+  }
+
+  /** A run ended (runs.results): the run-results unit applies it now, as its sweep would. */
+  async runFinished(run_id: string): Promise<void> {
+    await (await this.router()).unit("run-results").runFinished(run_id as RunId);
   }
 
   /**

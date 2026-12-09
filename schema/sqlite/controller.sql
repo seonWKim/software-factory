@@ -172,7 +172,7 @@ CREATE TABLE controller_computer_runs (
     run_id      TEXT NOT NULL,
     claimed_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
-  );
+  , front_app TEXT);
 
 CREATE TABLE controller_coordinator_actions (
     cycle_id         TEXT NOT NULL,

@@ -14,7 +14,7 @@ import type { Contexts } from "../../plugin-api.js";
 const CLAIM_POLL_MS = 1_000;
 
 /** What the plugin reads from its context: the pending run, the injected clock it waits on, and the owner's chat. */
-export type ChromeExtensionDeps = Pick<Contexts["step_browser"], "clock" | "chat"> & { store: Pick<PendingRunStore, "getPendingRun" | "failPendingRun"> };
+type ChromeExtensionDeps = Pick<Contexts["step_browser"], "clock" | "chat"> & { store: Pick<PendingRunStore, "getPendingRun" | "failPendingRun"> };
 
 /** The result post of a run nothing claimed: keyed on its held write, with the reason and no buttons. */
 const resultPost = (run: Pick<PendingRun, "held_id">, reason: string) => ({

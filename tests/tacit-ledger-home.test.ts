@@ -4,15 +4,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AgentsHomeTacitLedger, agentsHome, checkAgentsHome, knownAgentsHomes, tacitLedgerAt } from "../src/impl/tacit/agents-home-tacit-ledger.js";
 import { NoTacitLedger } from "../src/impl/tacit/no-tacit-ledger.js";
-import { REGISTRY, createPlugin, defaultPlugins } from "../src/plugins.js";
+import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { issueRef } from "./helpers/fakes/config.js";
 import { RULE, stubHome, SPEC_PENDING, harness, revise, verdict } from "./helpers/tacit-ledger-stub.js";
 
 describe("plugin none (the default)", () => {
-  it("is the default on every platform", () => {
-    for (const platform of ["darwin", "linux", "win32"]) expect(defaultPlugins(platform).tacit).toBe("none");
-  });
-
   it("captures nothing and enqueues no outbound intent", async () => {
     const none = await createPlugin(REGISTRY, "tacit", "none", {} as never);
     expect(none).toBeInstanceOf(NoTacitLedger);

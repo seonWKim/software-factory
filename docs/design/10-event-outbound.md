@@ -1,5 +1,17 @@
 # 10. Event-driven factory: outbound, run roles and hooks
 
+- **The worker announces a run's intents on its own bus** (decision changed 2026-12-06, owner goal "runs on the
+  bus"; replaces "the controller's outbox step announced every intent the worker recorded", see History). The
+  worker has a component bus (`src/worker/bus.ts`: `bus.component({ db, component: "worker", ... })`, its topic
+  tables ensured as the controller's build does) over `worker_outbox` and `worker_inbox` (migration
+  `20261205T1400-worker-bus-tables`, `ensureComponentTables` for `worker`). Right after `recordPush` records a run's
+  push and PR intents, the worker calls outbound's `announce(db, workerBus, project, now, "worker")`, so the
+  `DeliveryRequested` leaves from `worker_outbox` with producer `worker`; the worker pool relays that outbox on its
+  own ticks (`scheduleComponent`), so the intents reach `deliveries.requests` with the controller stopped. Compose
+  passes `announce` in with the bus: the worker imports nothing of outbound. `outbound_requests` dedupes across
+  producers, so the controller's outbox step is a catch-up: it announces only what no worker did (an intent the
+  worker's announce failed on, a comment, a worker with no bus). A failed worker announce is logged, never fails the
+  run. `ComponentBus` is one type in `src/bus/index.ts`, used by the controller, outbound and worker buses.
 - **Outbound runs as its own role** (decision changed 2026-12-05, owner goal "runs on the bus"; replaces "outbound
   is wired and ticked inside the controller role", see History). `OutboundRole` (`src/runtime/roles/outbound-role.ts`)
   is the process role that runs outbound: its bus, the `Outbound` sender, the aggregator consumer and their loop
@@ -7,8 +19,8 @@
   lease's fence checks (one `SyncFences`, `src/core/lease.ts`, that the controller role builds with the sync lease
   and also hands the sync unit). It runs in the same process as the controller role, on its own signal: stopped, the
   controller still decides and the intents wait on the bus; started again, they go out. Compose builds the controller
-  role, which builds the outbound role; `runLoops` and the supervised dev child start both on one signal, so a drain
-  stops outbound too; the outbox step and the manual ticks run the outbound role's drain right after the outbox step.
+  role, which builds the outbound role; `runLoops` and the supervised dev child run it as its own loop, restarted
+  on a crash, and a drain stops it last, after a flush (05-restarts, 2026-12-06); the outbox step and the manual ticks run the outbound role's drain right after the outbox step.
   Each role's `checkDispatch` covers the components it consumes (controller role: inbound and controller; outbound
   role: outbound; no argument: all three). Separate processes are still open (docs/architecture-open-items.md).
 - **Writes to the outside world leave through outbound** (since 2026-11-09, RFC 0015 M7, controller half, the

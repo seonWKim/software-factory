@@ -19,6 +19,7 @@ import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import { READ_TOOLS } from "../src/worker/index.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { FakeAuth, FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore, w1 } from "./helpers/store.js";
 
 const OWNER = "local:owner" as UserId;
@@ -55,7 +56,7 @@ async function harness(over: Partial<RoutineInput> = {}) {
   const queued = async () => (await runs()).filter((r) => r.status === "queued").map((r) => r.idempotency_key);
   /** The queued routine run, claimed and finished with `findings` at `cost_usd` (15 tokens); then the controller applies it. */
   const finish = async (findings: string[] = [], cost_usd = 0.1) => {
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["routine"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["routine"]))!;
     const usage = { input_tokens: 10, output_tokens: 5, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd, model: null };
     const data = { routine: { verdict: findings.length > 0 ? "bug" : "pass", findings: findings.map((text) => ({ text })), summary: "s" }, usage, tokens: 15 };
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data });

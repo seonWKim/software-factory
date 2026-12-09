@@ -12,10 +12,10 @@ import type { StatsRecord } from "../shared/stores/stats.js"; import { TIER_RULE
 // Read-only: nothing here writes, and no dial or merge reads these numbers or the rule.
 
 /** The state_changes reasons a human command writes when it is applied. A refused command writes none. */
-export const STATS_REASONS = { reject: "spec_rejected", retry: "retry_requested" } as const;
+const STATS_REASONS = { reject: "spec_rejected", retry: "retry_requested" } as const;
 
 /** Autonomy (design §6): the share of merged factory items that merged with no person's push. */
-export interface AutonomyReport {
+interface AutonomyReport {
   /** Merged factory items: CLOSED with close_reason completed, not adopted. */
   merged: number;
   /** Of those, the items with a stored push verdict. */
@@ -24,7 +24,7 @@ export interface AutonomyReport {
   autonomy: number | null;
 }
 
-export interface StatsRow {
+interface StatsRow {
   /** 1–5, or null for items with no tier (the `untiered` row). */
   tier: Tier | null;
   /** CLOSED items in this tier (merged, rejected or otherwise closed). */
@@ -46,7 +46,7 @@ export interface StatsRow {
   token_cost: number;
 }
 
-export interface StatsReport {
+interface StatsReport {
   config: StatsConfig;
   /** Factory items only, one row per tier 1–5 plus untiered. */
   tiers: StatsRow[];
@@ -69,10 +69,10 @@ export interface StatsReport {
 
 /** The kinds of item the factory files on itself: a hot file, a recurring failure pattern, a promoted entity proposal. */
 export const FILING_KINDS = ["hotspot", "failure_pattern", "proposal"] as const;
-export type FilingKind = (typeof FILING_KINDS)[number];
+type FilingKind = (typeof FILING_KINDS)[number];
 
 /** One kind's filings in the window: items filed, and of those, closed as completed (`done`) or as rejected. */
-export interface FilingKindRow {
+interface FilingKindRow {
   kind: FilingKind;
   filed: number;
   done: number;
@@ -80,14 +80,14 @@ export interface FilingKindRow {
 }
 
 /** The window of the filings block: the last 30 days. */
-export const FILING_WINDOW_DAYS = 30;
+const FILING_WINDOW_DAYS = 30;
 
 /**
  * The filings block: the filed patterns of every project claimed in the last 30 days (a hot file's row is `hotspot`, any
  * other `failure_pattern`; a refiled pattern counts only its latest filing, the one its row holds) and the promoted
  * proposals with a filed item decided in the window (from `since`, the store clock's). Each filed item's `close_reason` is read now: one item read per filing.
  */
-export async function collectFilings(store: Pick<FactoryStore, "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">): Promise<FilingKindRow[]> {
+async function collectFilings(store: Pick<FactoryStore, "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">): Promise<FilingKindRow[]> {
   const { since, rows: patterns } = await store.listFiledPatternsWithin(FILING_WINDOW_DAYS * DAY_MS);
   const filed: { kind: FilingKind; ref: SourceRef }[] = [];
   for (const p of patterns) if (p.filed_ref) filed.push({ kind: isHotspot(p) ? "hotspot" : "failure_pattern", ref: p.filed_ref });
@@ -105,7 +105,7 @@ export async function collectFilings(store: Pick<FactoryStore, "listFiledPattern
   return [...rows.values()];
 }
 
-export const STATS_TIERS: readonly (Tier | null)[] = [1, 2, 3, 4, 5, null];
+const STATS_TIERS: readonly (Tier | null)[] = [1, 2, 3, 4, 5, null];
 
 /** Pure: one row per tier 1–5 plus untiered, over CLOSED factory items only (adopted items are left out). */
 export function aggregateStats(records: readonly StatsRecord[], config: StatsConfig): StatsRow[] {
@@ -114,7 +114,7 @@ export function aggregateStats(records: readonly StatsRecord[], config: StatsCon
 }
 
 /** Pure: the `adopted` row, over CLOSED adopted items of any tier. */
-export function aggregateAdopted(records: readonly StatsRecord[], config: StatsConfig): StatsRow {
+function aggregateAdopted(records: readonly StatsRecord[], config: StatsConfig): StatsRow {
   return row(null, records.filter((r) => r.origin === "adopted"), config);
 }
 
@@ -145,9 +145,9 @@ export function aggregateAutonomy(records: readonly StatsRecord[]): AutonomyRepo
 }
 
 /** The merge window of the per-tier figures: the last 30 days. */
-export const MERGE_WINDOW_DAYS = 30;
+const MERGE_WINDOW_DAYS = 30;
 
-export interface TierMergeRow {
+interface TierMergeRow {
   tier: Tier | null;
   /** Merges in the last 30 days. */
   merged: number;
@@ -197,7 +197,7 @@ export async function collectTierMerges(store: Pick<FactoryStore, "listMergeEval
  * The owner figures of the last 30 days' merges: one merge evaluations read and one state changes read per merged
  * item. An item merged twice counts once, at its latest merge.
  */
-export async function collectOwnerFigures(store: Pick<FactoryStore, "listMergeEvaluations" | "listStateChanges">): Promise<OwnerFigures> {
+async function collectOwnerFigures(store: Pick<FactoryStore, "listMergeEvaluations" | "listStateChanges">): Promise<OwnerFigures> {
   const latest = new Map<WorkItemId, MergeEvaluation>();
   for (const e of await store.listMergeEvaluations({ within_ms: MERGE_WINDOW_DAYS * DAY_MS })) latest.set(e.work_item_id, e);
   const merged = [];

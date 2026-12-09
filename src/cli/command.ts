@@ -88,7 +88,7 @@ export interface SkillEvalRunStats {
 }
 
 /** One stored replay verdict of a run, as stats and compare take it. */
-export interface SkillEvalVerdictRow {
+interface SkillEvalVerdictRow {
   case_id: string;
   verdict: string;
 }

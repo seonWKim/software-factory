@@ -13,17 +13,17 @@ import type { SourceType } from "../shared/types.js";
  */
 
 /** One take or renew of a lease row, whatever table it lives in. `holder`: the current owner, null when none. */
-export type LeaseAnswer = { ok: true; token: number } | { ok: false; holder: string | null; expires_at: string | null };
+type LeaseAnswer = { ok: true; token: number } | { ok: false; holder: string | null; expires_at: string | null };
 
 /** The store calls behind one lease. */
-export interface LeaseOps {
+interface LeaseOps {
   acquire(owner: string, lease_ms: number): Promise<LeaseAnswer>;
   renew(token: number, lease_ms: number): Promise<LeaseAnswer>;
   release(token: number): Promise<void>;
 }
 
 /** What one renew means for the holder. */
-export type Renewal = { ok: true } | { ok: false; fields: LogFields };
+type Renewal = { ok: true } | { ok: false; fields: LogFields };
 
 type Row = ListenerLease | SyncLease;
 type Result = { ok: true; lease: Row } | { ok: false; holder: Row | null };
@@ -119,7 +119,7 @@ export class StoreLease {
 }
 
 /** What a tick-driven holder knows: off (no lease needed), this replica holds `fence`, or another replica does. */
-export type SyncState = { kind: "held"; fence: SyncFence } | { kind: "other"; holder: string | null };
+type SyncState = { kind: "held"; fence: SyncFence } | { kind: "other"; holder: string | null };
 
 /**
  * A lease held from a periodic loop instead of a background renewer (the sync lease): each `tick` makes at most

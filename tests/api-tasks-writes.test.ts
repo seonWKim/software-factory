@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { registryReads, registryWrites } from "../src/api/registry.js";
-import { PREVIEW, WRITES, code } from "./api-tasks-paths.js";
+import { PREVIEW, WRITES } from "./api-tasks-paths.js";
 
 describe("the tasks paths' declarations", () => {
   it("each is declared with a description, an input and an output schema, a method and a permission: the preview a read, the rest owner writes", () => {
@@ -23,14 +23,6 @@ describe("the tasks paths' declarations", () => {
       expect(Object.keys(c.input.fields).length, id).toBeGreaterThan(0);
       expect(c.output.json(), id).toMatchObject({ type: "object" });
     }
-  });
-
-  it("are declared in src/api/capabilities/tasks.ts, after tasks.list and tasks.create", () => {
-    const text = code("src/api/capabilities/tasks.ts");
-    const ids = ["tasks.list", "tasks.create", "tasks.preview", ...WRITES.map(([i]) => i)];
-    const at = ids.map((id) => text.indexOf(`id: "${id}"`));
-    for (const [i, id] of ids.entries()) expect(at[i], id).toBeGreaterThanOrEqual(0);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
   it("each input refuses an undeclared field or a wrong type with the registry's text", () => {

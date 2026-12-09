@@ -6,17 +6,16 @@ import type { ControllerDeps } from "../../src/core/controller-deps.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../../src/impl/store/sql/sql-factory-store.js";
 import type { Draft } from "../../src/shared/envelope.js";
-import type { RunKind, WorkItemId, WorkItemPatch, WorkerId } from "../../src/shared/types.js";
+import type { RunKind, WorkItemId, WorkItemPatch } from "../../src/shared/types.js";
 import { tickAt } from "../../src/shared/ticks/tick-generator.js";
 import { config, silent, cleanScanner } from "../helpers/fakes/config.js";
+import { ALL, LEASE, claimRequested } from "../helpers/bus-claim.js";
 import { issue, newStore, system } from "../helpers/store.js";
 
 // The run scheduler (design 05-dependencies, run scheduler): each tick it makes claimRun's start decision and publishes
 // one RunRequested on runs.requests per run that may start, up to the per-factory cap counted over running runs plus
 // requests not yet claimed, recorded once per run and attempt in controller_run_requests.
 
-const LEASE = 60_000;
-const ALL: RunKind[] = ["triage", "implement", "review", "update", "resolve", "merge-check"];
 const WORKER = "src/worker/runner.ts"; // under a default hotspot folder (weight 3.0): two items changing it hold each other
 
 async function setup() {
@@ -51,7 +50,8 @@ const runOf = async (store: SqlFactoryStore, id: WorkItemId) => (await store.lis
 const requested = (sent: Draft[]) => sent.map((d) => (d.payload as { run_id: string; attempt: number }).run_id);
 const rows = (store: SqlFactoryStore) =>
   store.db.all("SELECT run_id, attempt, withdrawn_at FROM controller_run_requests ORDER BY run_id, attempt");
-const claim = (store: SqlFactoryStore, worker_id = "worker-1" as WorkerId) => store.claimRun({ worker_id, kinds: ALL, lease_ms: LEASE });
+/** Item `id`'s queued run, requested and leased by a worker's bus claim. */
+const claim = async (store: SqlFactoryStore, clock: FakeClock, id: WorkItemId) => claimRequested(store, clock, await runOf(store, id), "worker-1", ALL);
 
 describe("run scheduler", () => {
   it("a queued run that fits gets one RunRequested with its requires from requiresOf(run)", async () => {
@@ -82,16 +82,41 @@ describe("run scheduler", () => {
     const files = { files_to_change: [WORKER], allowed_paths: ["src/worker/"] };
     const a = await item(store, clock, 1, "implement", files);
     const b = await item(store, clock, 2, "implement", files);
-    const first = (await claim(store))!;
+    const first = (await claim(store, clock, a))!;
     expect(first.work_item_id).toBe(a);
     const c = controller(store, clock, { workers: 3 });
     await c.tick();
     expect(c.sent).toEqual([]);
-    // Read-only: the scheduler writes no claim decision.
-    expect(await store.listClaimDecisions(b)).toEqual([]);
+    // The plan records the held run's claim decision, as claimRun does: holder, cost and the hold's start.
+    const held = { run_id: (await runOf(store, b)).id, decision: "held", holder_work_item_id: a, holder_kind: "running", cost: 3, threshold: 2.5, held_since: clock.now().toISOString(), approved_by: null };
+    expect(await store.listClaimDecisions(b)).toEqual([expect.objectContaining({ ...held, at: clock.now().toISOString() })]);
+    // A later tick with the same decision writes nothing: the hold keeps its start and the row its time.
+    const at = clock.now().toISOString();
+    clock.advance(60_000);
+    await c.tick();
+    expect(await store.listClaimDecisions(b)).toEqual([expect.objectContaining({ ...held, at })]);
     await store.completeRun(first.id, first.lease!.token, { status: "succeeded", summary: "", data: {} });
     await c.tick();
     expect(requested(c.sent)).toEqual([(await runOf(store, b)).id]);
+  });
+
+  it("a run_after_minutes hold times out on the time it started, with no claimRun", async () => {
+    const { store, clock } = await setup();
+    const files = { files_to_change: [WORKER], allowed_paths: ["src/worker/"] };
+    const a = await item(store, clock, 1, "implement", files);
+    const b = await item(store, clock, 2, "implement", files);
+    await claim(store, clock, a);
+    const c = controller(store, clock, { workers: 3 });
+    await c.tick(); // the hold starts: the default hold_policy runs it after 120 minutes
+    const start = clock.now().toISOString();
+    clock.advance(119 * 60_000);
+    await c.tick();
+    expect(c.sent).toEqual([]);
+    expect((await store.listClaimDecisions(b))[0]).toMatchObject({ decision: "held", held_since: start });
+    clock.advance(60_000);
+    await c.tick();
+    expect(requested(c.sent)).toEqual([(await runOf(store, b)).id]);
+    expect((await store.listClaimDecisions(b))[0]).toMatchObject({ decision: "timed_out", held_since: start });
   });
 
   it("an open PR holds an overlapping run; an older held run holds a newer one", async () => {
@@ -108,9 +133,9 @@ describe("run scheduler", () => {
 
   it("with the cap full (running runs plus requests not yet claimed) nothing goes out; a merge-check takes one slot beyond", async () => {
     const { store, clock } = await setup();
-    await item(store, clock, 1);
+    const one = await item(store, clock, 1);
     await item(store, clock, 2);
-    await claim(store); // item 1's run: one running
+    await claim(store, clock, one); // item 1's run: one running
     await item(store, clock, 3);
     const c = controller(store, clock, { workers: 2 });
     await c.tick();
@@ -138,7 +163,7 @@ describe("run scheduler", () => {
     const a = await item(store, clock, 1);
     const c = controller(store, clock, { workers: 1 });
     await c.tick();
-    await claim(store);
+    await claim(store, clock, a);
     clock.advance(LEASE + 1);
     await store.expireLeases(5);
     const run = await runOf(store, a);

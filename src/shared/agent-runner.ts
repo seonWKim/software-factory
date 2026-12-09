@@ -10,7 +10,7 @@ import type { SandboxHandle } from "./sandbox.js";
  * The role an agent step runs as: its run's kind, or `review-confirm`, the review run's confirm step per finding
  * (design 04-agents), which runs inside a review run with its own role, prompt and tools.
  */
-export type AgentRole = RunKind | "review-confirm";
+type AgentRole = RunKind | "review-confirm";
 
 export interface AgentRunSpec {
   run_id: RunId;
@@ -157,7 +157,7 @@ export interface TestSlotHold {
 
 
 /** One image for the model: its type (png, jpeg, gif or webp) and its bytes, base64; the LLM call's image too. */
-export type AgentImage = LLMImage;
+type AgentImage = LLMImage;
 
 /**
  * A pack MCP server as a run gets it: its approved descriptor's `command` and `args`. It always starts with an
@@ -339,6 +339,19 @@ export interface AgentRunner {
   hasSession?(id: string): Promise<boolean>;
   /** Removes session `id` from this host. Idempotent; safe for a session that is already gone. */
   removeSession?(id: string): Promise<void>;
+  /**
+   * The runs this runner keeps files for on this host (a run's home, its gate hook folder), each with when its
+   * folders last changed. The worker sweeps those of finished runs (design 05-agent-homes). Absent: it keeps none.
+   */
+  listRunFiles?(): Promise<RunFiles[]>;
+  /** Removes the files this runner keeps for run `run_id` on this host. Idempotent; safe when they are already gone. */
+  removeRunFiles?(run_id: string): Promise<void>;
+}
+
+/** A run whose files a runner keeps on this host: its id and the latest change time of its folders (ms). */
+export interface RunFiles {
+  run_id: string;
+  changed_ms: number;
 }
 
 /** The error code and message of a run refused because its runner cannot expose its granted tools. */

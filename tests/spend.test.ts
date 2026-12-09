@@ -4,6 +4,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { respond } from "../src/ui/server.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Spend (design 06-spend) counts a routine's runs: `routine` is one of SPEND_KINDS, so a routine run's harness cost
@@ -16,8 +17,8 @@ describe("spend counts routine runs", () => {
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system);
     for (const [key, cost_usd] of [["r1", 0.25], ["r2", null]] as const) {
-      await store.enqueueRun({ work_item_id: item.id, kind: "routine", idempotency_key: key, input: { routine: { instruction: "x", url: null } } });
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["routine"], lease_ms: 60_000 }))!;
+      const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind: "routine", idempotency_key: key, input: { routine: { instruction: "x", url: null } } });
+      const run = (await claimRequested(store, clock, queued, w1))!;
       const usage = { input_tokens: 100, output_tokens: 20, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd, model: null };
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { routine: { verdict: "pass", findings: [], summary: "s" }, usage } });
       clock.advance(60_000);
@@ -61,8 +62,8 @@ describe("spend counts coordinator cycles apart", () => {
     const clock = new FakeClock("2026-11-26T09:00:00.000Z");
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system);
-    await store.enqueueRun({ work_item_id: item.id, kind: "routine", idempotency_key: "r1", input: { routine: { instruction: "x", url: null } } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["routine"], lease_ms: 60_000 }))!;
+    const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind: "routine", idempotency_key: "r1", input: { routine: { instruction: "x", url: null } } });
+    const run = (await claimRequested(store, clock, queued, w1))!;
     const usage = { input_tokens: 100, output_tokens: 20, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: 0.1, model: null };
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { routine: { verdict: "pass", findings: [], summary: "s" }, usage } });
     await store.recordChatSpend({ turn_id: "t1", session_id: "s1", day: "2026-11-26", cost_usd: 0.5, tokens: 100 });

@@ -514,17 +514,14 @@ export class ChecksGateUnit {
       if (!review) continue;
       await this.c.k.guard("checks", () => this.c.unit("transitions").decide(w.id, (it) => (waitingOnCi(it) ? this.checkGate(it, review, {}, null) : null)).then(() => undefined));
     }
-    // Items stalled before failed checks on an unchanged head looped (PR #399): in REVIEW, unblocked, with no run.
+    // Items stalled after a passing verdict and an unchanged head (PR #399, 2026-12-06): in REVIEW, unblocked, with no
+    // run. They take the CI gate a passing review takes: wait on CI, wait for the merge, or the failed-checks rule.
     const unblocked = await this.c.k.reader.listWorkItemsWhere({ stage: "REVIEW", blocked_on: "none", limit: CHECKS_BATCH });
     for (const w of unblocked) {
       if (!(await this.stalled(w))) continue;
       const review = await this.c.unit("run-results").latestReview(w.id);
       if (!review || !(await this.lastVerdictPassed(w.id, review.id))) continue;
-      await this.c.k.guard("checks", () => this.c.unit("transitions").decide(w.id, async (it) => {
-        if (!(await this.stalled(it))) return null;
-        const checks = await this.readChecks(it);
-        return checks.state === "failed" ? this.checksFailed(it, review, checks, {}, {}) : null;
-      }).then(() => undefined));
+      await this.c.k.guard("checks", () => this.c.unit("transitions").decide(w.id, async (it) => ((await this.stalled(it)) ? this.checkGate(it, review, {}, null) : null)).then(() => undefined));
     }
   }
 

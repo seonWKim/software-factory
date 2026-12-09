@@ -166,7 +166,7 @@ export async function hasOpenRedMain(c: Ctx): Promise<boolean> {
  * `resolveRedMain`. A red tip that `tip` does not descend from stays open. Called after a red-main check and a merge
  * check that pass.
  */
-export async function redMainPassed(c: Ctx, tip: string, check: string): Promise<void> {
+async function redMainPassed(c: Ctx, tip: string, check: string): Promise<void> {
   const open = await openRedMains(c);
   if (open.length === 0) return;
   const below = await ancestorsOf(c, open.map(redSha), tip);

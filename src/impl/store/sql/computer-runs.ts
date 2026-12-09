@@ -5,10 +5,12 @@
 // The end of a goal run goes to controller_computer_goal_screenshots, one row per run, and its result to
 // controller_activity in the same transaction, so a second finish of one run writes neither. Each step that ran goes to
 // controller_computer_goal_steps, one append-only row per (run, step), so the chat can show a run's progress live.
+// Each skip-list check records the app in front on the slot row (front_app), so computer.agent-active tells the Chrome
+// extension a run is active only while Chrome is in front.
 
 import type { Timestamp } from "../../../shared/types.js";
 import type { Screenshot } from "../../../interfaces/computer.js";
-import type { ComputerGoalEnd, ComputerGoalRecord, ComputerGoalStep, ComputerGoalStepRow, ComputerRunStore } from "../../../interfaces/factory-store.js";
+import type { ComputerGoalEnd, ComputerGoalRecord, ComputerGoalStep, ComputerGoalStepRow, ComputerRunStore, LiveComputerRun } from "../../../interfaces/factory-store.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { insertActivity } from "./activity.js";
 import { type StoreTime, insertOnce } from "./store-steps.js";
@@ -23,7 +25,7 @@ const SLOT = "desktop";
 export function claimComputerRun(db: SqlDriver, time: StoreTime, c: Parameters<ComputerRunStore["claimComputerRun"]>[0]): Promise<boolean> {
   const now = time.now(), expires = time.after(c.lease_ms);
   return db.transaction(async (tx) => {
-    const taken = await tx.run(`UPDATE ${TABLE} SET run_id = ?, claimed_at = ?, expires_at = ? WHERE slot = ? AND expires_at <= ?`, [c.run_id, now, expires, SLOT, now]);
+    const taken = await tx.run(`UPDATE ${TABLE} SET run_id = ?, claimed_at = ?, expires_at = ?, front_app = NULL WHERE slot = ? AND expires_at <= ?`, [c.run_id, now, expires, SLOT, now]);
     if (taken > 0) return true;
     return insertOnce(db, tx, `INSERT INTO ${TABLE} (slot, run_id, claimed_at, expires_at) VALUES (?, ?, ?, ?)`, [SLOT, c.run_id, now, expires]);
   });
@@ -38,6 +40,17 @@ export async function releaseComputerRun(db: SqlDriver, time: StoreTime, run_id:
 export async function activeComputerRun(db: SqlDriver, time: StoreTime): Promise<string | null> {
   const [r] = await db.all(`SELECT run_id FROM ${TABLE} WHERE slot = ? AND expires_at > ?`, [SLOT, time.now()]);
   return r ? String(r.run_id) : null;
+}
+
+/** Records `front_app`, the app in front at the last skip-list check of `run_id`, while it holds a live lease; false otherwise. */
+export async function setComputerRunFrontApp(db: SqlDriver, time: StoreTime, run_id: string, front_app: string | null): Promise<boolean> {
+  return (await db.run(`UPDATE ${TABLE} SET front_app = ? WHERE slot = ? AND run_id = ? AND expires_at > ?`, [front_app, SLOT, run_id, time.now()])) > 0;
+}
+
+/** The run holding the slot with a live lease: when it was claimed, when its lease ends and its last front app; null when free. */
+export async function liveComputerRun(db: SqlDriver, time: StoreTime): Promise<LiveComputerRun | null> {
+  const [r] = await db.all(`SELECT claimed_at, expires_at, front_app FROM ${TABLE} WHERE slot = ? AND expires_at > ?`, [SLOT, time.now()]);
+  return r ? { since: String(r.claimed_at) as Timestamp, ends_at: String(r.expires_at) as Timestamp, front_app: r.front_app === null ? null : String(r.front_app) } : null;
 }
 
 /** Appends step `s.step` of goal run `s.run_id` at the store's time, once; false when that step is already stored. */
