@@ -15,7 +15,7 @@
 // - No model (none built), a model error or no query: a message, and no query runs. A store with no read-only query
 //   (not SQLite) answers 409.
 
-import { errorText, type Logger } from "../core/log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../shared/llm-provider.js";
 import type { TableCell } from "../interfaces/factory-store.js";
 import { sqlWords } from "../impl/store/sqlite/readonly-query.js";
