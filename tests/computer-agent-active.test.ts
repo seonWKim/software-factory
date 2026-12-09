@@ -5,13 +5,12 @@
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
 import { AGENT_FRONT_APP, COMPUTER } from "../src/api/capabilities/computer.js";
-import { callCapability, callWrite, registryWrites } from "../src/api/registry.js";
+import { callWrite, registryWrites } from "../src/api/registry.js";
 import { type ComputerRunDeps, runComputer } from "../src/computer/computer-run.js";
 import type { ComputerApp } from "../src/interfaces/computer.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { UserId } from "../src/shared/types.js";
 import type { ServerDeps } from "../src/ui/server.js";
-import { Withholder } from "../src/ui/withhold.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { FakeComputer } from "./helpers/fake-computer.js";
 import { newStore } from "./helpers/store.js";
@@ -34,7 +33,7 @@ async function pair(d: ServerDeps): Promise<string> {
   return (r.value as { token: string }).token;
 }
 
-const read = (d: ServerDeps, body: Record<string, unknown>) => callCapability(REGISTRY, d, "computer.agent-active", body, new Withholder(cleanScanner));
+const read = (d: ServerDeps, body: Record<string, unknown>) => callWrite(REGISTRY, d, "computer.agent-active", body, OWNER);
 
 /** A computer whose screenshot reads the capability, so a test sees the answer while the run holds the slot. */
 class ReadingComputer extends FakeComputer {
