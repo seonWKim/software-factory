@@ -28,7 +28,7 @@ function tool(name: string): ChatTool & { calls: number } {
     name, description: name, input_schema: { type: "object" }, read_only: true as const, calls: 0,
     call: async () => {
       t.calls++;
-      return { ok: true as const, result: "ok" };
+      return { ok: true as const, content: "ok" };
     },
   };
   return t;
