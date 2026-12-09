@@ -57,7 +57,10 @@ export async function newestModeChange(store: Pick<Store, "listSettingChanges">,
 }
 
 // @companion-of store-read: add the new store read method name to READS when a controller unit reads it.
-/** The store reads a pure unit's `load` may use (RFC 0015 §6.2). Each a plain read: none writes or locks. */
+/**
+ * The store reads a pure unit's `load` may use (RFC 0015 §6.2). Each a plain read that writes and locks nothing, but
+ * planRunRequests: under the claim lock it records the claim decisions, idempotently (design 05-dependencies).
+ */
 const READS = [
   "getWorkItem", "getWorkItemBySource", "getWorkItemByPr", "listWorkItems", "listWorkItemsWhere", "listLabelStates", "listUnmirroredCliCommands",
   "listDeliveries", "getRun", "listRuns", "listUnacknowledgedRuns", "listStateChanges", "listBudgetCheckpoints", "listClaimDecisions", "getTierHistory",
