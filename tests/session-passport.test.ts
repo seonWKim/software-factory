@@ -41,7 +41,7 @@ async function harness() {
   sandbox.changedFiles = ["src/a/x.ts"];
   const parts = {
     clock, store, scanner: cleanScanner, sandbox, broker, auth: new FakeAuth(), github: {} as SessionParts["github"], config,
-    local: { broker, sandbox }, learned: { project: () => [] } as unknown as SessionParts["learned"], identity, close: async () => {},
+    local: { broker, sandbox }, learned: { get: () => undefined } as unknown as SessionParts["learned"], identity, close: async () => {},
   } as SessionParts;
   const stateDir = tempDir("session-passport-");
   const process = () => sessionDeps(parts, stateDir, new AbortController().signal, WHO, new NoKeepAwake()).sessions;
