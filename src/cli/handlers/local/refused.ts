@@ -5,7 +5,7 @@ type Message = { seq: number; created_at: string; marker: string; body: string }
 const REFUSED_MARKER = "<!-- factory:refused:";
 
 /** The section `factory task show` ends with. */
-export const LAST_REFUSED = "Last refused command";
+const LAST_REFUSED = "Last refused command";
 
 /**
  * `factory task show`'s last section (design 04-gate-commands, 2026-11-13): the item's latest refused command with its

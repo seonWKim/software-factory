@@ -4,7 +4,7 @@
 import { prNumber } from "../../../shared/change-ref.js";
 import { errorText } from "../../../core/log.js";
 import { type Actor, type CloseReason, type WorkItem, type WorkItemId } from "../../../shared/types.js";
-import type { SourceEvent } from "../../../interfaces/source-adapter.js";
+import type { SourceEvent } from "../../../shared/source-adapter.js";
 import { SYSTEM, SOURCE_CLOSE_PENDING, awaitingMerge, quote } from "../support.js";
 import { LIVE_ENTRY_STATES } from "../../actors/merge-queue-entry/merge-queue-entry.actor.js";
 import type { Ctx } from "../context.js";

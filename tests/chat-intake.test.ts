@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Listener } from "../src/core/listener.js";
 import { TOP_LEVEL_FACT } from "../src/core/interpret.js";
-import { taskOfferMarker } from "../src/interfaces/source-adapter.js";
+import { taskOfferMarker } from "../src/shared/source-adapter.js";
 import type { UserId } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

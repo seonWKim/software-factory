@@ -6,6 +6,8 @@ export const TABLE_DOCS: Readonly<Record<string, string>> = {
   worker_claim_locks: "The lock a worker holds while it claims a run, so two never claim the same one.",
   worker_claim_pauses: "Claim pauses in effect (a model stall, a usage limit) and when each ends.",
   worker_host_sleeps: "Times a worker's machine slept, and for how long.",
+  worker_inbox: "Bus messages the worker already handled, kept so a message is handled once.",
+  worker_outbox: "Messages the worker emitted for the bus, until they are published.",
   worker_pauses: "Workers the owner paused, and when.",
   worker_processes: "Running worker processes and their slots, as each last reported.",
   worker_run_attempts: "Each attempt of a run: the worker, the status, the error and the tokens used.",

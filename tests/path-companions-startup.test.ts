@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { applyCompanions } from "../src/core/companions.js";
 import { REPO_ROOT, answer } from "./helpers/classifier.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Path companions (design 04-triage.md, issue #224): a change to one path also needs others. The controller
 // adds them to a triage answer's allowed_paths before the answer is checked.
@@ -15,7 +15,7 @@ describe("path_companions load check", () => {
   describe("at startup", () => {
     afterEach(() => vi.unstubAllEnvs());
     const root = (cfg: Record<string, unknown>): string => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-companions-"));
+      const dir = tempDir("sf-companions-");
       mkdirSync(join(dir, "prompts"));
       for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
       writeFileSync(join(dir, "factory.config.json"), JSON.stringify(cfg));
@@ -43,10 +43,10 @@ describe("path_companions load check", () => {
       return (out.answer as { allowed_paths: string[] }).allowed_paths;
     };
 
-    it("naming the store interface adds the SQL store, the SQLite schema and the contract test", async () => {
+    it("naming the store interface adds the SQL store folder (a new store file goes there), the SQLite schema and the contract test", async () => {
       const paths = await allowedFor("src/interfaces/factory-store.ts");
       expect(paths).toEqual(expect.arrayContaining([
-        "src/impl/store/sql/sql-factory-store.ts",
+        "src/impl/store/sql/",
         "src/impl/store/sqlite/schema.ts",
         "tests/store-contract.test.ts",
       ]));

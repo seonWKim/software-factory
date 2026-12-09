@@ -1,7 +1,7 @@
 import type { SourceRef, UserId, WorkItem } from "../../shared/types.js";
-import { utcMinute } from "../../core/spec-comment.js";
-import { type VerdictButton, VERDICT_BUTTON_LABELS, buttonVerdict, buttonVerdictKey, verdictButtonOf, verdictRefusal } from "../../core/verdict.js";
-import type { AuthProvider } from "../../interfaces/auth-provider.js";
+import { utcMinute } from "../../shared/spec-comment.js";
+import { type VerdictButton, VERDICT_BUTTON_LABELS, buttonVerdict, buttonVerdictKey, verdictButtonOf } from "../../core/verdict.js"; import { verdictRefusal } from "../../shared/verdict.js";
+import type { AuthProvider } from "../../shared/auth-provider.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import type { Logger } from "../../core/log.js";
@@ -29,7 +29,7 @@ interface ResultMessage {
   key: string;
 }
 
-export interface SlackVerdictDeps {
+interface SlackVerdictDeps {
   api: Pick<SlackApi, "openView">;
   channels: readonly string[];
   scanner: EgressScanner;
@@ -42,7 +42,7 @@ export interface SlackVerdictDeps {
 }
 
 /** What the Slack source does for these: its posting, message edits, Done line, bot ID and thread sources. */
-export interface SlackVerdictHost {
+interface SlackVerdictHost {
   /** Posts one plain notice in the thread under `marker`, once. */
   post(source: SourceRef, text: string, marker: string): Promise<unknown>;
   /** One scanned chat.update of message `ts`, recorded under `marker` (`of`: the message's own marker, for the log). */

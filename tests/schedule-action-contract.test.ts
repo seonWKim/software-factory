@@ -2,12 +2,12 @@
 // change; the kind has no default; with plugins.schedule_action unset nothing is selected; an unknown name fails at
 // startup, naming the interface and the available names.
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PLUGIN_ROOT, REGISTRY, loadRegistry, selectPlugins } from "../src/plugins.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -15,7 +15,7 @@ const API_URL = pathToFileURL(join(REPO_ROOT, "src", "plugin-api.ts")).href;
 
 /** A temp folder with one schedule_action descriptor; `extra` adds fields to its definePlugin call. */
 function actionDir(name = "fixture-action", extra = ""): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-schedule-action-"));
+  const dir = tempDir("sf-schedule-action-");
   writeFileSync(
     join(dir, `${name}.plugin.ts`),
     `import { definePlugin } from ${JSON.stringify(API_URL)};\n` +

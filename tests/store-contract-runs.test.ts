@@ -1,14 +1,14 @@
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mkdtempSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ImproveReportId, RunId, Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
-import { SKILL_DRAFT_STATES, type SkillDraftState } from "../src/interfaces/skill-draft-store.js";
+import { SKILL_DRAFT_STATES, type SkillDraftState } from "../src/shared/stores/skill-drafts.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const LEASE = 60_000;
 
@@ -326,9 +326,9 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("acks a finished run and enqueues the next run atomically", async () => {
-      const { store } = await make();
+      const { store, clock } = await make();
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const run = (await claimNext(store, clock, w1, ["triage"]))!;
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "", data: {} });
 
       const r = await store.transition({
@@ -417,6 +417,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("only one worker claims a run", async () => {
       const { store } = await queued();
+      // claimRun's own contract (one lease, its kinds): stays until phase 4 (0bae9ac2) removes claimRun.
       const [a, b] = await Promise.all([
         store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }),
         store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }),
@@ -426,6 +427,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("claims only the requested kinds", async () => {
       const { store } = await queued();
+      // claimRun's own contract (one lease, its kinds): stays until phase 4 (0bae9ac2) removes claimRun.
       expect(await store.claimRun({ worker_id: w1, kinds: ["review"], lease_ms: LEASE })).toBeNull();
     });
 
@@ -443,7 +445,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("heartbeat extends the lease", async () => {
       const { store, clock } = await queued();
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const run = (await claimNext(store, clock, w1, ["triage"]))!;
       clock.advance(LEASE - 1);
       expect((await store.heartbeat(run.id, run.lease!.token, LEASE)).ok).toBe(true);
       const after = (await store.getRun(run.id))!;
@@ -453,8 +455,8 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     it("last model output (design 05-restarts): stored by its lease holder, read across running runs, never by the heartbeat", async () => {
       const { store, clock } = await queued();
       await store.createWorkItem(issue(2), system, { enqueue: { kind: "triage", idempotency_key: "o/r#2:triage" } });
-      const a = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
-      const b = (await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }))!;
+      const a = (await claimNext(store, clock, w1, ["triage"]))!;
+      const b = (await claimNext(store, clock, w2, ["triage"]))!;
       // A running run with no output yet (and the heartbeat) leaves it null.
       expect(await store.heartbeat(a.id, a.lease!.token, LEASE)).toMatchObject({ ok: true });
       expect(await store.latestRunningOutput()).toBeNull();
@@ -472,7 +474,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("host sleep: an expired lease nobody reclaimed is renewed by its holder (status and token decide, not the clock)", async () => {
       const { store, clock, item } = await queued();
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const run = (await claimNext(store, clock, w1, ["triage"]))!;
       clock.advance(LEASE * 5);
       const hb = await store.heartbeat(run.id, run.lease!.token, LEASE);
       expect(hb.ok).toBe(true);
@@ -494,7 +496,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("fencing: after the reaper requeued the run, the old token is rejected everywhere", async () => {
       const { store, clock, item } = await queued();
-      const first = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const first = (await claimNext(store, clock, w1, ["triage"]))!;
       clock.advance(LEASE + 1);
       expect(await store.expireLeases(3)).toEqual([first.id]);
       expect((await store.getRun(first.id))!.status).toBe("queued");
@@ -504,7 +506,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("fencing: after the reaper failed the run (attempts used up), the old token is rejected everywhere", async () => {
       const { store, clock, item } = await queued();
-      const first = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const first = (await claimNext(store, clock, w1, ["triage"]))!;
       clock.advance(LEASE + 1);
       expect(await store.expireLeases(1)).toEqual([first.id]);
       expect((await store.getRun(first.id))!.status).toBe("failed");
@@ -514,10 +516,10 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("fencing: after expiry and reclaim, the old holder's token is rejected; the new holder completes after expiry", async () => {
       const { store, clock, item } = await queued();
-      const first = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const first = (await claimNext(store, clock, w1, ["triage"]))!;
       clock.advance(LEASE + 1);
       expect(await store.expireLeases(3)).toEqual([first.id]);
-      const second = (await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }))!;
+      const second = (await claimRequested(store, clock, (await store.getRun(first.id))!, w2))!;
       expect(second.lease!.token).toBe(first.lease!.token + 1);
       expect(second.attempt).toBe(2);
 
@@ -531,10 +533,10 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("the reaper fails a run once attempts are used up", async () => {
-      const { store, clock } = await queued();
+      const { store, clock, item } = await queued();
       let id: RunId | undefined;
       for (let i = 0; i < 2; i++) {
-        id = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!.id;
+        id = (await claimRequested(store, clock, (await store.listRuns(item.id))[0]!, w1))!.id;
         clock.advance(LEASE + 1);
         await store.expireLeases(2);
       }
@@ -545,8 +547,8 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("handoffs are idempotent per (run, commit)", async () => {
-      const { store, item } = await queued();
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const { store, clock, item } = await queued();
+      const run = (await claimNext(store, clock, w1, ["triage"]))!;
       const h = { run_id: run.id, work_item_id: item.id, commit_sha: "abc", worked_on: "x", next_steps: "y" };
       await store.appendHandoff(h, run.lease!.token);
       await store.appendHandoff(h, run.lease!.token);
@@ -563,13 +565,15 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       const { item } = await ctx.store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: key } });
       return { ...ctx, item };
     }
-    const claim = (store: FactoryStore, worker = w1) => store.claimRun({ worker_id: worker, kinds: ["triage"], lease_ms: LEASE });
+    /** The oldest queued run, requested (again, for a reclaim or a resume), then leased by `worker`'s bus claim. */
+    const claim = async (store: FactoryStore, clock: FakeClock, worker = w1) =>
+      claimRequested(store, clock, (await store.listRunsByStatus(["queued"], 1))[0]!, worker);
 
     it("a claim writes one running record with the run, attempt 1, worker and start; queued runs have none", async () => {
       const { store, clock, item } = await queued();
       expect(await store.listRunAttempts(item.id)).toEqual([]);
       clock.advance(1_000);
-      const run = (await claim(store))!;
+      const run = (await claim(store, clock))!;
       expect(await store.listRunAttempts(item.id)).toEqual([
         {
           run_id: run.id, attempt: 1, worker_id: w1, status: "running", started_at: clock.now().toISOString(),
@@ -582,7 +586,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("completeRun closes the claim's record: succeeded with tokens, no error code and no failure class", async () => {
       const { store, clock, item } = await queued();
-      const run = (await claim(store))!;
+      const run = (await claim(store, clock))!;
       clock.advance(5_000);
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "", data: { tokens: 1234 } });
       expect(await store.listRunAttempts(item.id)).toEqual([
@@ -601,10 +605,10 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         [{ status: "failed" as const, error_code: "agent_stalled", detail: "", infra: false }, "infra", 0],
       ] as const;
       // One store for every case (a fresh database per case is slow): one item each, claimed in turn.
-      const { store } = await make();
+      const { store, clock } = await make();
       for (const [i, [outcome, cls, tokens]] of cases.entries()) {
         const { item } = await store.createWorkItem(issue(i + 1), system, { enqueue: { kind: "triage", idempotency_key: `t${i}` } });
-        const run = (await claim(store))!;
+        const run = (await claim(store, clock))!;
         expect(run.work_item_id).toBe(item.id);
         await store.completeRun(run.id, run.lease!.token, outcome);
         expect(await store.listRunAttempts(item.id)).toMatchObject([
@@ -615,10 +619,10 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("a stale token closes nothing: the close is conditional on the token that opened the record", async () => {
       const { store, clock, item } = await queued();
-      const first = (await claim(store))!;
+      const first = (await claim(store, clock))!;
       clock.advance(LEASE + 1);
       await store.expireLeases(3);
-      const second = (await claim(store, w2))!;
+      const second = (await claim(store, clock, w2))!;
       expect(await store.completeRun(first.id, first.lease!.token, { status: "succeeded", summary: "", data: { tokens: 9 } }))
         .toEqual({ ok: false, reason: "lease_lost" });
       expect((await store.listRunAttempts(item.id)).map((a) => [a.attempt, a.worker_id, a.status, a.tokens])).toEqual([
@@ -632,7 +636,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     it("the reaper closes a record as lease_expired, infra, tokens 0, whether it requeues, fails or cancels the run", async () => {
       const { store, clock, item } = await queued();
       for (let i = 0; i < 2; i++) {
-        await claim(store);
+        await claim(store, clock);
         clock.advance(LEASE + 1);
         await store.expireLeases(2);
       }
@@ -647,7 +651,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
       // An expired run of a CLOSED item is cancelled, and its record still closes as lease_expired.
       const other = await queued("t2");
-      await claim(other.store);
+      await claim(other.store, other.clock);
       await other.store.transition({ id: other.item.id, expected_version: 1, patch: close, actor: human, reason: "source_closed" });
       other.clock.advance(LEASE + 1);
       await other.store.expireLeases(3);
@@ -657,7 +661,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("a close that stops running runs closes their records as cancelled", async () => {
       const { store, clock, item } = await queued();
-      await claim(store);
+      await claim(store, clock);
       clock.advance(1_000);
       await store.transition({
         id: item.id, expected_version: 1, patch: close, actor: human, reason: "source_closed", cancel_running_runs: true,
@@ -669,13 +673,13 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
 
     it("pause and resume: the pause closes the record as paused, the resume opens attempt 2; run.attempt stays 1", async () => {
       const { store, clock, item } = await queued();
-      const run = (await claim(store))!;
+      const run = (await claim(store, clock))!;
       clock.advance(1_000);
       const resume = { host: "h", folder: "sbx_1", base_sha: null, start_sha: null, head: null, bundle: null };
       expect((await store.pauseRun(run.id, run.lease!.token, { paused_by: "github:1", session_id: null, resume })).ok).toBe(true);
       const pausedAt = clock.now().toISOString();
       clock.advance(1_000);
-      const resumed = (await claim(store, w2))!;
+      const resumed = (await claim(store, clock, w2))!;
       expect(resumed.attempt).toBe(1);
       clock.advance(1_000);
       await store.completeRun(resumed.id, resumed.lease!.token, { status: "succeeded", summary: "", data: { tokens: 7 } });
@@ -693,14 +697,14 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
 
     it("lists the item's attempts by run, then attempt; other items' attempts are not included", async () => {
-      const { store, item } = await queued();
-      const a = (await claim(store))!;
+      const { store, clock, item } = await queued();
+      const a = (await claim(store, clock))!;
       await store.completeRun(a.id, a.lease!.token, { status: "failed", error_code: "agent_error", detail: "", infra: false, usage });
       await store.transition({ id: item.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind: "triage", idempotency_key: "t:2" } });
-      const b = (await claim(store))!;
+      const b = (await claim(store, clock))!;
       await store.completeRun(b.id, b.lease!.token, { status: "succeeded", summary: "", data: { tokens: 50 } });
       const other = (await store.createWorkItem(issue(2), system, { enqueue: { kind: "triage", idempotency_key: "o" } })).item;
-      await claim(store);
+      await claim(store, clock);
       expect((await store.listRunAttempts(item.id)).map((x) => [x.run_id, x.attempt, x.status, x.tokens])).toEqual([
         [a.id, 1, "failed", 20],
         [b.id, 1, "succeeded", 50],
@@ -728,7 +732,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(queued).toMatchObject({ started_at: null, finished_at: null });
 
       clock.advance(1_000);
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const run = (await claimNext(store, clock, w1, ["triage"]))!;
       expect(run.started_at).toBe(clock.now().toISOString());
       expect(run.finished_at).toBeNull();
 
@@ -746,12 +750,12 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     it("the reaper sets finished_at only when it fails the run; a requeue clears nothing and a reclaim restarts", async () => {
       const { store, clock } = await make();
       await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-      const first = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const first = (await claimNext(store, clock, w1, ["triage"]))!;
       clock.advance(LEASE + 1);
       await store.expireLeases(2);
       expect((await store.getRun(first.id))!.finished_at).toBeNull();
 
-      const second = (await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }))!;
+      const second = (await claimRequested(store, clock, (await store.getRun(first.id))!, w2))!;
       expect(second.started_at).toBe(clock.now().toISOString());
       expect(second.started_at).not.toBe(first.started_at);
       clock.advance(LEASE + 1);
@@ -914,7 +918,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         clock.advance(1_000);
         await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
       }
-      const claimed = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const claimed = (await claimNext(store, clock, w1, ["triage"]))!;
       expect(claimed.idempotency_key).toBe("t1");
       expect((await store.listRunsByStatus(["queued"], 10)).map((r) => r.idempotency_key)).toEqual(["t2", "t3"]);
       expect((await store.listRunsByStatus(["queued"], 1)).map((r) => r.idempotency_key)).toEqual(["t2"]);
@@ -930,7 +934,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
       }
       const finish = async (outcome: Parameters<FactoryStore["completeRun"]>[2]) => {
-        const r = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+        const r = (await claimNext(store, clock, w1, ["triage"]))!;
         await store.completeRun(r.id, r.lease!.token, outcome);
         return r.id;
       };
@@ -1138,7 +1142,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       clock.advance(1000);
       expect(await store.listVerdictsSince(clock.now().toISOString() as Timestamp)).toEqual([]);
 
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["review"], lease_ms: 60_000 }))!;
+      const run = (await claimNext(store, clock, w1, ["review"]))!;
       await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "x", detail: "", infra: false });
       expect((await store.listRunsFinishedSince({ status: "failed", since })).map((r) => r.id)).toEqual([run.id]);
       expect((await store.listRunsFinishedSince({ status: "failed", kinds: ["implement"], since: null }))).toEqual([]);
@@ -1294,10 +1298,10 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       });
       expect(r.ok && r.enqueued?.not_before).toBe(at);
       clock.advance(59_999);
-      expect(await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE })).toBeNull();
-      expect(await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w1, ["triage"])).toBeNull();
+      expect(await claimNext(store, clock, w2, ["triage"])).toBeNull();
       clock.advance(1);
-      expect((await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }))?.idempotency_key).toBe("t:a1");
+      expect((await claimNext(store, clock, w2, ["triage"]))?.idempotency_key).toBe("t:a1");
     });
 
     it("a waiting run does not hold up a later run that may start now", async () => {
@@ -1308,21 +1312,21 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         enqueue: { kind: "triage", idempotency_key: "wait", not_before: new Date(clock.now().getTime() + 1_000).toISOString() as never },
       });
       await store.createWorkItem(issue(2), system, { enqueue: { kind: "triage", idempotency_key: "now" } });
-      expect((await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))?.idempotency_key).toBe("now");
+      expect((await claimNext(store, clock, w1, ["triage"]))?.idempotency_key).toBe("now");
     });
 
     it("the reaper requeues an expired run with the backoff it is given, stored on the run", async () => {
       const { store, clock } = await make();
       await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-      const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+      const run = (await claimNext(store, clock, w1, ["triage"]))!;
       clock.advance(LEASE + 1);
       expect(await store.expireLeases(3, (attempt) => attempt * 10_000)).toEqual([run.id]);
       const requeued = (await store.getRun(run.id))!;
       expect(requeued).toMatchObject({ status: "queued", not_before: new Date(clock.now().getTime() + 10_000).toISOString() });
       clock.advance(9_999);
-      expect(await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w2, ["triage"])).toBeNull();
       clock.advance(1);
-      expect((await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }))?.id).toBe(run.id);
+      expect((await claimNext(store, clock, w2, ["triage"]))?.id).toBe(run.id);
     });
 
     it("a claim pause stops every claim until resume_at; it only ever moves later", async () => {
@@ -1337,10 +1341,10 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(await store.getClaimPause()).toBe(until);
 
       clock.advance(29_999);
-      expect(await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE })).toBeNull();
-      expect(await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w1, ["triage"])).toBeNull();
+      expect(await claimNext(store, clock, w2, ["triage"])).toBeNull();
       clock.advance(1);
-      expect(await store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE })).not.toBeNull();
+      expect(await claimNext(store, clock, w2, ["triage"])).not.toBeNull();
     });
 
     const pauseRows = async (store: FactoryStore) => (await store.listTableRows({ table: "worker_claim_pauses", limit: 200 }))!.rows;
@@ -1355,14 +1359,14 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         expect(await store.getClaimPause(pause)).not.toBeNull();
         expect(await store.endClaimPause(pause)).toEqual({ ended: true });
         expect(await store.getClaimPause(pause)).toBeNull();
-        expect((await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))?.idempotency_key).toBe("t");
+        expect((await claimNext(store, clock, w1, ["triage"]))?.idempotency_key).toBe("t");
       },
     );
 
     // Bug: the missing model credential's pause lives in one process (or runs out at a time), so another worker
     // claims agent runs that fail, or the pause starts again on every check and logs once per tick.
     it("the model_credential pause is one row every store on the database sees: started once, in effect until ended", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-credential-pause-"));
+      const dir = tempDir("sf-credential-pause-");
       const clock = new FakeClock();
       const open = async () => {
         const s = new SqlFactoryStore(new SqliteDriver(join(dir, "factory.db")), clock);

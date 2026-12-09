@@ -2,8 +2,7 @@
 // secrets the selected plugins declare asked with hidden input (GitHub's never with GitHub off, even when the
 // config diff is declined), `--yes` reading nothing, and the progress record with "Continue from step N?".
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultsAsk, terminalAsk } from "../src/cli/handlers/setup/ask.js";
@@ -23,6 +22,7 @@ import {
   secretsToPrompt,
 } from "../src/setup.js";
 import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -47,12 +47,12 @@ const localOnly = (githubAuth: string) => ({
  * its own folder, holding `secrets` (or not there yet when null). Returns the GuidedState setup would build.
  */
 async function state(config: Record<string, unknown>, secrets: string | null = "# nothing yet\n"): Promise<GuidedState> {
-  const dir = mkdtempSync(join(tmpdir(), "sf-setup-steps-"));
+  const dir = tempDir("sf-setup-steps-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   copyFileSync(join(REPO_ROOT, ".env.example"), join(dir, ".env.example"));
   writeFileSync(join(dir, "factory.config.json"), `${JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }, null, 2)}\n`);
-  const secretsFile = join(mkdtempSync(join(tmpdir(), "sf-setup-steps-cfg-")), "software-factory", ".env");
+  const secretsFile = join(tempDir("sf-setup-steps-cfg-"), "software-factory", ".env");
   if (secrets !== null) {
     mkdirSync(join(secretsFile, ".."), { recursive: true, mode: 0o700 });
     writeFileSync(secretsFile, secrets, { mode: 0o600 });

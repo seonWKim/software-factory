@@ -10,12 +10,12 @@
 // deliveries. Time comes only from the tick.
 
 import type { SourceType } from "../shared/types.js";
-import { type GitHubBudgetStatus, rateLimitWait } from "../core/controller-deps.js";
+import { type GitHubBudgetStatus, rateLimitWait } from "../shared/forge-budget.js";
 import type { TickLease } from "../core/lease.js";
 import { errorText, type Logger } from "../core/log.js";
 import type { SyncFence } from "../interfaces/factory-store.js";
-import type { Forge } from "../interfaces/forge.js";
-import type { PollSource, SourceAdapter, StreamSource } from "../interfaces/source-adapter.js";
+import type { Forge } from "../shared/forge.js";
+import type { PollSource, SourceAdapter, StreamSource } from "../shared/source-adapter.js";
 import type { EventBus } from "../bus/index.js";
 import { envelope, newMessageId, type Envelope } from "../shared/envelope.js";
 import type { Tick } from "../shared/ticks/tick-generator.js";
@@ -30,21 +30,21 @@ export const GITHUB_BUDGET_CURSOR = "github:budget";
 /** The command rows' cursor; a one-time migration started it from the local source's old cursor (issue #467). */
 export const COMMANDS_CURSOR = "commands";
 /** The stream of a command that names no source: the CLI's and the UI's. */
-export const LOCAL_STREAM = "local";
+const LOCAL_STREAM = "local";
 /** Records and commands relayed per tick at most. */
 const RELAY_BATCH = 100;
 const DAY_MS = 86_400_000;
 /** InboundReceived and its record's messages come again only by redelivery, well within the topic's retention. */
 export const RECORD_TTL_MS = 7 * DAY_MS;
 
-export interface InboundConfig {
+interface InboundConfig {
   readonly poll_interval_ms: number;
   /** `retention.raw_records_days` (design 08-retention): days a raw record is kept; 0 keeps them forever. */
   readonly raw_records_days: number;
   readonly project_key: string;
 }
 
-export interface InboundDeps {
+interface InboundDeps {
   readonly db: SqlDriver;
   readonly dialect: Dialect;
   /** The bus as inbound publishes: it writes `inbound_outbox` in inbound's transaction. */
@@ -76,7 +76,7 @@ interface Polled {
 }
 
 /** The seq a stream cursor holds; no cursor means before the first record. */
-export function streamSeq(cursor: string | null): number {
+function streamSeq(cursor: string | null): number {
   if (cursor === null) return 0;
   const n = Number(cursor);
   if (!Number.isSafeInteger(n) || n < 0) throw new Error(`inbox cursor is not a sequence number: ${cursor.slice(0, 40)}`);

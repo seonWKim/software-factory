@@ -1,16 +1,14 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { topicTables } from "../src/bus/index.js";
-import { NOT_OWNER, NOT_OWNER_REPLY, OwnerAuth, authorizeOwner } from "../src/core/authorize.js";
+import { OwnerAuth, authorizeOwner } from "../src/core/authorize.js"; import { NOT_OWNER, NOT_OWNER_REPLY } from "../src/shared/owner-refusal.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import type { UserId, WorkItem } from "../src/shared/types.js";
 import { startIdentity } from "../src/identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "../src/impl/auth/audited-auth.js";
 import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
-import type { ExternalIdentity } from "../src/interfaces/auth-provider.js";
+import type { ExternalIdentity } from "../src/shared/auth-provider.js";
 import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { PackApprovalsStore, changeApproval } from "../src/packs/pack-approvals.store.js";
 import { PackEntriesStore } from "../src/packs/pack-entries.store.js";
@@ -22,6 +20,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The one owner check (design 08-permissions, One owner; phase A of issue #575): every person's command, whatever its
 // origin, is allowed only when its caller resolves to the store's local owner; anyone else is refused as `not_owner`
@@ -41,7 +40,7 @@ async function setup() {
   await store.redeemLinkCode("ABCDEFGHJK", { provider: GITHUB_OWNER.provider, subject: GITHUB_OWNER.subject });
   await store.createLinkCode(OWNER, "BCDEFGHJKM");
   await store.redeemLinkCode("BCDEFGHJKM", { provider: SLACK_OWNER.provider, subject: SLACK_OWNER.subject });
-  const identity = await startIdentity({ db: store.db, stateDir: await mkdtemp(join(tmpdir(), "sf-owner-")) });
+  const identity = await startIdentity({ db: store.db, stateDir: tempDir("sf-owner-") });
   const auth = new OwnerAuth(store);
   const source = new FakeSource();
   const controller = new ControllerRole({ store, source, auth, clock, config, log: silent, scanner: cleanScanner });
@@ -188,7 +187,7 @@ describe("service principals keep their passport checks and skip the owner check
   /** A store with no owner at all: a person's command would be refused, a service's step is not. */
   async function ownerless() {
     const { store } = await newStore();
-    const identity = await startIdentity({ db: store.db, stateDir: await mkdtemp(join(tmpdir(), "sf-service-")) });
+    const identity = await startIdentity({ db: store.db, stateDir: tempDir("sf-service-") });
     expect(await new OwnerAuth(store).authorize({ user_id: "service:controller" as UserId }, "approve_spec")).toEqual({ allow: false, reason: NOT_OWNER });
     return { store, identity };
   }

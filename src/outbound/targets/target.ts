@@ -3,8 +3,8 @@
 // write calls (tests/architecture/forge-writes.test.ts).
 
 import type { SourceRef, UserId } from "../../shared/types.js";
-import type { Forge, PrMergeResult } from "../../interfaces/forge.js";
-import type { SourceAdapter, SourceNotice } from "../../interfaces/source-adapter.js";
+import type { Forge, PrMergeResult } from "../../shared/forge.js";
+import type { SourceAdapter, SourceNotice } from "../../shared/source-adapter.js";
 import type { ActionRow } from "../intents.js";
 import type { LocalGit } from "./local-git.js";
 
@@ -39,7 +39,7 @@ export interface TargetDeps {
 }
 
 /** What the tacit target needs of the owner's ledger: whether there is one, and its capture. */
-export interface TacitCapture {
+interface TacitCapture {
   readonly enabled: boolean;
   capture(p: { session: string; proposal: string; pushback: string }): Promise<void>;
 }

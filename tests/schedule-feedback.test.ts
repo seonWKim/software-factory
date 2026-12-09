@@ -5,10 +5,12 @@
 import { describe, expect, it } from "vitest";
 import { agentAction } from "../src/controller/units/schedule/plugins/agent/agent-action.js";
 import { buildAction } from "../src/controller/units/schedule/plugins/build/build-action.js";
-import { FEEDBACK_MAX_TASKS, feedbackActionWith } from "../src/controller/units/schedule/plugins/feedback/feedback-action.js";
+import { FEEDBACK_MAX_TASKS, feedbackAction, feedbackActionWith } from "../src/controller/units/schedule/plugins/feedback/feedback-action.js";
+import type { ActionPorts } from "../src/controller/units/schedule/plugins/ports.js";
 import { scheduledAction } from "../src/core/controller-deps.js";
 import { BROWSE_TOOL, type GrantBrokerDeps, SCHEDULE_SHELL_COMMAND, SQLITE_TOOL, feedbackGrantHandOut } from "../src/core/schedule-grants.js";
-import { type AddScheduleInput, type ScheduleActionSpec, addSchedule } from "../src/core/schedule.js";
+import { type AddScheduleInput, addSchedule } from "../src/core/schedule.js";
+import { type ScheduleActionSpec } from "../src/shared/stores/schedule.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -16,8 +18,8 @@ import { buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { RoutedScheduleAction, readOnlyCheckout } from "../src/impl/schedule-action/routed-action.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
-import type { AgentRunResult, AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import { READ_TOOLS } from "../src/worker/index.js";
+import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
+import { GRANT_TOOLS, READ_TOOLS } from "../src/worker/index.js";
 import { silent } from "./helpers/fakes/config.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
 
@@ -47,7 +49,7 @@ async function setup(action: ScheduleActionSpec, answer: (spec: AgentRunSpec) =>
 
 /** Grant deps with no disk: every path exists, folders made are recorded, no command runs. */
 function fakeGrantDeps(made: string[] = []): GrantBrokerDeps {
-  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "" };
+  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "", tools: GRANT_TOOLS };
 }
 
 /** A task the feedback agent reports: with evidence unless `evidence` is false. */
@@ -96,6 +98,90 @@ describe("the feedback action", () => {
     expect(out.filed).toEqual([]);
     expect(JSON.stringify(await store.listScheduleRuns("sch_a"))).not.toContain(LEAK);
     await store.close();
+  });
+});
+
+/** Files one open local item `title` in `project`, as a person would, and returns its ID. */
+async function openItem(store: SqlFactoryStore, title: string, project = PROJECT): Promise<string> {
+  const source = { type: "local", id: `open-${title.replace(/\W/g, "")}`, link: `local:open-${title.replace(/\W/g, "")}` };
+  const { item } = await store.createWorkItem({ source, title, requester_id: ME, project, problem: title, resources: [source.link] }, { kind: "system", id: "system:test" });
+  return item.id;
+}
+
+describe("the feedback action and items already open", () => {
+  const OPEN = "JDK check misses Gradle subfolder";
+  type Out = { filed: { id: string; title: string }[]; unfiled: { title: string; reason: string; covered_by?: string }[] };
+  const output = async (store: SqlFactoryStore) => JSON.parse((await store.listScheduleRuns("sch_a"))[0]!.output!) as Out;
+
+  it("lists the project's open items by id and title in the prompt", async () => {
+    let ids: string[] = [];
+    const { store, runner, fire } = await setup({ kind: "feedback", settings: { prompt: "Review" } }, () => ({ output: { tasks: [] } }));
+    ids = [await openItem(store, OPEN), await openItem(store, "Node version read from .nvmrc")];
+    const other = await openItem(store, "Another project's item", "local:there:repo");
+    await fire();
+    const prompt = runner.specs[0]!.prompt;
+    expect(prompt).toContain(`- ${ids[0]}: ${OPEN}`);
+    expect(prompt).toContain(`- ${ids[1]}: Node version read from .nvmrc`);
+    expect(prompt).not.toContain(other);
+    expect(prompt).toContain("covered_by");
+    await store.close();
+  });
+
+  it("says there are none when the project has no open item", async () => {
+    const { store, runner, fire } = await setup({ kind: "feedback", settings: { prompt: "Review" } }, () => ({ output: { tasks: [] } }));
+    await fire();
+    expect(runner.specs[0]!.prompt).toMatch(/no open item/i);
+    await store.close();
+  });
+
+  it("files no task an open item covers: records already_open and adds its evidence as a note on that item", async () => {
+    let id = "";
+    const { store, fire } = await setup({ kind: "feedback", settings: { prompt: "Review" } }, () => ({ output: { tasks: [{ ...task(1), covered_by: id }] } }));
+    id = await openItem(store, OPEN);
+    await fire();
+    expect((await store.listWorkItems(50)).map((i) => i.title)).toEqual([OPEN]);
+    expect((await output(store)).unfiled).toEqual([{ title: "Task 1", reason: "already_open", covered_by: id }]);
+    expect((await output(store)).filed).toEqual([]);
+    const notes = await store.listItemMessages(id as never);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.body).toContain("`src/a1.ts:1`: bad(1)");
+    expect(notes[0]!.body).toContain("sch_a");
+    await store.close();
+  });
+
+  it("files a task with no covered_by, or one naming no listed item, as before", async () => {
+    const { store, fire } = await setup({ kind: "feedback", settings: { prompt: "Review" } }, () => ({ output: { tasks: [task(1), { ...task(2), covered_by: "wi_not_listed" }] } }));
+    const open = await openItem(store, OPEN);
+    await fire();
+    expect((await output(store)).filed.map((f) => f.title)).toEqual(["Task 1", "Task 2"]);
+    expect((await output(store)).unfiled).toEqual([]);
+    expect(await store.listItemMessages(open as never)).toEqual([]);
+    await store.close();
+  });
+
+  it("running the same occurrence twice adds one note per task, not two", async () => {
+    let id = "";
+    const { store, routed, fire } = await setup({ kind: "feedback", settings: { prompt: "Review" } }, () => ({ output: { tasks: [{ ...task(1), covered_by: id }, { ...task(2), covered_by: id }] } }));
+    id = await openItem(store, OPEN);
+    await fire();
+    await routed.run((await store.listSchedules())[0]!, SLOT as never);
+    const notes = await store.listItemMessages(id as never);
+    expect(notes.map((n) => n.body.includes("bad(1)") ? 1 : n.body.includes("bad(2)") ? 2 : 0).sort()).toEqual([1, 2]);
+    await store.close();
+  });
+
+  it("stores no note the leak scanner flags, and records its task as withheld", async () => {
+    const recorded: string[] = [];
+    const ports: ActionPorts = {
+      occurrence_id: "schedule-sch_a-20261123T000000Z",
+      fileItem: async () => { throw new Error("files no item"); },
+      ask: async () => ({ status: "completed", output: { tasks: [{ ...task(1), covered_by: "wi_open" }] }, text: "", tokens: 1, cost_usd: null }),
+      record: async (r) => void recorded.push(r.output),
+      knownItems: async () => [{ id: "wi_open", title: OPEN }],
+      addNote: async () => null,
+    };
+    await feedbackAction({ id: "sch_a", title: "Nightly look", settings: { prompt: "Review" } }, SLOT, ports);
+    expect(JSON.parse(recorded[0]!)).toEqual({ filed: [], unfiled: [{ title: "Task 1", reason: "withheld", covered_by: "wi_open" }] });
   });
 });
 

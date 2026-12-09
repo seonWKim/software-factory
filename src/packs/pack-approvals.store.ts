@@ -6,11 +6,11 @@
 // to that description, so a new description of the same name is off until it is approved in turn.
 
 import type { UserId } from "../shared/types.js";
-import type { AuthProvider } from "../interfaces/auth-provider.js";
+import type { AuthProvider } from "../shared/auth-provider.js";
 import type { SqlExecutor } from "../state/index.js";
 import { type PackEntriesStore, type PackEntryKind, type PackEntryRef, type StoredRef, PACK_ENTRY_KINDS, hashesText } from "./pack-entries.store.js";
 
-export type ApprovalAction = "approve" | "revoke";
+type ApprovalAction = "approve" | "revoke";
 
 /** The `tool_grants` and authorize name of an entry: `pack:<kind>:<name>` (PACK_GRANT, src/core/config.ts). */
 export const packGrantName = (kind: PackEntryKind, name: string): string => `pack:${kind}:${name}`;
@@ -49,7 +49,7 @@ export interface ApprovalRequest {
 }
 
 /** A refusal is `not_allowed` (the authorize check) or `no_entry` (no stored description matches). */
-export type ApprovalResult = { ok: true; ref: StoredRef } | { ok: false; refusal: "not_allowed" | "no_entry"; reason: string };
+type ApprovalResult = { ok: true; ref: StoredRef } | { ok: false; refusal: "not_allowed" | "no_entry"; reason: string };
 
 /** Which stored description a request names, or why none. */
 async function target(entries: PackEntriesStore, r: ApprovalRequest): Promise<StoredRef | string> {

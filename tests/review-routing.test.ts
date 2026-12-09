@@ -1,10 +1,9 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { parseImplement, parseReview, type ReviewOutput } from "../src/core/outputs.js";
+import { parseImplement, parseReview, type ReviewOutput } from "../src/shared/outputs.js";
 import type { Run, WorkerId, WorkItem } from "../src/shared/types.js";
 import { Worker, reviewComment } from "../src/worker/index.js";
 import { type GoldenRunDeps, runCases } from "../src/golden.js";
@@ -12,14 +11,15 @@ import { loadRoles } from "../src/runtime/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
-import type { ForgeEvent } from "../src/interfaces/forge.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { ForgeEvent } from "../src/shared/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, runComments, silent, triageSpec } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Review routing by finding kind (issue #222): code findings loop back to implement, spec findings and an
 // implementer's spec_conflict go back through triage as a spec revision.
@@ -313,7 +313,7 @@ describe("the PR review comment", () => {
 
 describe("golden replay on the new shape", () => {
   it("scores kind findings by verdict; unverified items never flag a case", async () => {
-    const tmp = await mkdtemp(join(tmpdir(), "sf-review-routing-"));
+    const tmp = tempDir("sf-review-routing-");
     const rolesDir = join(tmp, "roles");
     for (const [id, expectValue] of [["1", "should_flag"], ["2", "should_pass"]] as const) {
       const dir = join(rolesDir, "review", "golden", id);

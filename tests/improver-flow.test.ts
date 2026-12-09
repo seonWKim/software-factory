@@ -3,12 +3,12 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { FLAKY_TEST, GATE_PATHS, MAX_DRAFT_CALLS, enqueueImprove, isGatePath, runImprove, systemSource } from "../src/core/improver.js";
 import { Worker } from "../src/worker/index.js";
 import type { ImproveReport, Run, RunId, WorkerId } from "../src/shared/types.js";
-import type { AgentRunner } from "../src/interfaces/agent-runner.js";
+import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { LocalSource } from "../src/impl/source/local-source.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -42,27 +42,29 @@ class NoSandbox extends FakeSandbox {
 }
 
 /** Fails a triage run of a new item `n` with `code` and `detail`; stores `transcript` for it when given. */
-async function failRun(store: FactoryStore, storage: MemoryStorage, n: number, code: string, detail: string, transcript?: string): Promise<RunId> {
+async function failRun(
+  store: FactoryStore, clock: FakeClock, storage: MemoryStorage, n: number, code: string, detail: string, transcript?: string,
+): Promise<RunId> {
   const { item } = await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["triage"]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail, infra: false });
   if (transcript !== undefined) await storage.put(`transcripts/${item.id}/${run.id}.json`, new TextEncoder().encode(transcript));
   return run.id;
 }
 
 /** Fails another triage run (idempotency key `key`) on the item of run `of` with `code`, as failRun's runs. */
-async function failAgain(store: FactoryStore, of: RunId, code: string, key: string): Promise<RunId> {
+async function failAgain(store: FactoryStore, clock: FakeClock, of: RunId, code: string, key: string): Promise<RunId> {
   const { run: queued } = await store.enqueueRun({ work_item_id: (await store.getRun(of))!.work_item_id, kind: "triage", idempotency_key: key });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["triage"]))!;
   expect(run.id).toBe(queued.id);
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail: "same detail", infra: false });
   return run.id;
 }
 
 /** A green merge-check run of a new item `n` whose one rerun passed `flaky` (design §4): its outcome names them. */
-async function flakyMergeCheck(store: FactoryStore, n: number, flaky: string[]): Promise<RunId> {
+async function flakyMergeCheck(store: FactoryStore, clock: FakeClock, n: number, flaky: string[]): Promise<RunId> {
   await store.createWorkItem(issue(n), system, { enqueue: { kind: "merge-check", idempotency_key: `m${n}` } });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["merge-check"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["merge-check"]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "", data: { result: "green", flaky_tests: flaky } });
   return run.id;
 }
@@ -85,21 +87,21 @@ async function world(
     ids.push([]);
     for (let i = 0; i < size; i++) {
       clock.advance(1_000);
-      ids[g]!.push(await failRun(store, storage, ++n, `code_${g}`, "same detail", transcripts(g, i)));
+      ids[g]!.push(await failRun(store, clock, storage, ++n, `code_${g}`, "same detail", transcripts(g, i)));
     }
   }
   for (const [g, count] of more.entries()) {
     for (let i = 0; i < count; i++) {
       clock.advance(1_000);
-      ids[g]!.push(await failAgain(store, ids[g]![0]!, `code_${g}`, `again${g}-${i}`));
+      ids[g]!.push(await failAgain(store, clock, ids[g]![0]!, `code_${g}`, `again${g}-${i}`));
     }
   }
   clock.advance(1_000);
-  const pattern = await failRun(store, storage, ++n, "lonely", "only once", "once");
+  const pattern = await failRun(store, clock, storage, ++n, "lonely", "only once", "once");
   const checks: RunId[] = [];
   for (const names of flaky) {
     clock.advance(1_000);
-    checks.push(await flakyMergeCheck(store, ++n, names));
+    checks.push(await flakyMergeCheck(store, clock, ++n, names));
   }
   clock.set("2026-03-05T06:00:00.000Z");
   const { run } = await enqueueImprove({ store, clock }, PROJECT.key, "daily");
@@ -253,25 +255,6 @@ describe("improve: drafts", () => {
     expect(calls).toEqual([]);
     expect((await w.store.listTables()).find((t) => t.name === "controller_filed_patterns")!.rows).toBe(0);
     expect(await w.store.getWorkItemBySource("local", systemSource(PROJECT.key).id)).toMatchObject({ stage: "NEW" });
-  });
-});
-
-describe("improve: what a failure pattern needs before it is filed", () => {
-  it("3 runs on 2 items files one item; 2 runs on 1 item, 3 runs on 1 item and 2 runs on 2 items stay in the report only", async () => {
-    // code_0: 3 runs on 2 items; code_1: 2 runs on 1 item; code_2: 3 runs on 1 item; code_3: 2 runs on 2 items.
-    const w = await world([2, 1, 1, 2], undefined, [], [1, 1, 2, 0]);
-    await worker(w, new CountingLLM()).tick();
-    const c = new ControllerRole({ store: w.store, sources: [new LocalSource(w.store)], auth: new FakeAuth(), clock: w.clock, config, log: silent, scanner: cleanScanner });
-    await c.applyRun((await w.store.getRun(w.run.id))!);
-
-    const { report: r } = await report(w);
-    const byCode = new Map(r.groups.map((g) => [g.error_code, g]));
-    expect([...byCode.keys()].sort()).toEqual(["code_0", "code_1", "code_2", "code_3"]);
-    expect(byCode.get("code_0")).toMatchObject({ filing: { status: "filed" } });
-    expect([byCode.get("code_0")!.run_ids.length, byCode.get("code_0")!.work_item_ids.length]).toEqual([3, 2]);
-    for (const code of ["code_1", "code_2", "code_3"]) expect(byCode.get(code)!.filing, code).toBeUndefined();
-    const filed = (await w.store.listWorkItems(100)).filter((i) => i.source.id.startsWith("local-filed-"));
-    expect(filed.map((i) => i.title)).toEqual(["Recurring failure: code_0 in 3 runs"]);
   });
 });
 

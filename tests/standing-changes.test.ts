@@ -5,9 +5,9 @@
 // `/standing accept|decline` writes the same row and a change record too. Fakes and an in-memory store only.
 
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import type { LogFields, Logger } from "../src/core/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { Tier, UserId, WorkItem } from "../src/shared/types.js";
@@ -23,6 +23,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./helpers/store.js";
 import { LEASE, enqueue, make } from "./ui-api-fixtures.js";
 
@@ -178,10 +179,10 @@ describe("POST /api/v1/standing: add, pause, edit and remove", () => {
 
 describe("GET /api/v1/standing: the waiting items the rule would approve", () => {
   /** An item whose acknowledged triage run wrote `spec`, then waiting at the spec gate at `tier` with `paths` allowed. */
-  async function waiting(store: FactoryStore, n: number, tier: Tier, paths: string[], spec: object = {}): Promise<WorkItem> {
+  async function waiting(store: FactoryStore, clock: FakeClock, n: number, tier: Tier, paths: string[], spec: object = {}): Promise<WorkItem> {
     const it = await make(store, n, `Item ${n}`);
     await enqueue(store, it, "triage", `t:${n}`);
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+    const run = (await claimNext(store, clock, w1, ["triage"], { lease_ms: LEASE }))!;
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: { ...triageSpec, tier, allowed_paths: paths, files_to_change: paths, ...spec } } });
     const cur = (await store.getWorkItem(it.id))!;
     const r = await store.transition({
@@ -200,21 +201,21 @@ describe("GET /api/v1/standing: the waiting items the rule would approve", () =>
   });
 
   it("lists a tier 1 spec waiting at the gate, and leaves out tier 2, protected paths, a split and a spec that changes no file", async () => {
-    const { d, store } = await setup();
-    const ok = await waiting(store, 1, 1, ["docs/guide.md"]);
-    await waiting(store, 2, 2, ["docs/other.md"]);
-    await waiting(store, 3, 1, ["src/controller/units/kernel.ts"]);
+    const { d, store, clock } = await setup();
+    const ok = await waiting(store, clock,1, 1, ["docs/guide.md"]);
+    await waiting(store, clock,2, 2, ["docs/other.md"]);
+    await waiting(store, clock,3, 1, ["src/controller/units/kernel.ts"]);
     const split = { phases: [1, 2].map((n) => ({ title: `Part ${n}`, problem: `Problem ${n}`, done_criteria: [`part ${n} works`], allowed_paths: [`docs/p${n}/`] })) };
     // The split parses as one, so it is left out for being a split.
     expect(parseTriage({ ...triageSpec, tier: 1, allowed_paths: ["docs/split.md"], files_to_change: ["docs/split.md"], ...split }).ok).toBe(true);
-    await waiting(store, 4, 1, ["docs/split.md"], split);
-    await waiting(store, 5, 1, ["docs/none.md"], { files_to_change: [] });
+    await waiting(store, clock,4, 1, ["docs/split.md"], split);
+    await waiting(store, clock,5, 1, ["docs/none.md"], { files_to_change: [] });
     expect((await get(d)).waiting).toEqual([{ id: ok.id, title: "Item 1" }]);
   });
 
   it("leaves out an item that is not waiting at the spec gate", async () => {
-    const { d, store } = await setup();
-    const it = await waiting(store, 1, 1, ["docs/guide.md"]);
+    const { d, store, clock } = await setup();
+    const it = await waiting(store, clock,1, 1, ["docs/guide.md"]);
     const cur = (await store.getWorkItem(it.id))!;
     await store.transition({ id: it.id, expected_version: cur.version, actor: system, reason: "x", patch: { stage: "RUNNING", blocked_on: "none", blocked_reason: null } });
     expect((await get(d)).waiting).toEqual([]);

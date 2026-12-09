@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { OVER_CAP_NO_SIZE, SIZE_CAP_APPROVED, itemSizeCaps, oneTimeCap, overCapApproval, overCapNoteRequired, sizeCaps, storedProjectCaps } from "../src/core/size-cap.js";
+import { OVER_CAP_NO_SIZE, overCapApproval, overCapNoteRequired, storedProjectCaps } from "../src/core/size-cap.js"; import { SIZE_CAP_APPROVED, itemSizeCaps, oneTimeCap, sizeCaps } from "../src/shared/size-caps.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
-import { TOO_LARGE, atSizeCheckpoint, estimateCap, overCap, proposedCap, sizeCheckpointNote, suggestedSplit } from "../src/core/split.js";
-import { sizeDetail } from "../src/core/diff-gate.js";
+import { TOO_LARGE, overCap } from "../src/core/split.js"; import { atSizeCheckpoint, estimateCap, proposedCap, sizeCheckpointNote, suggestedSplit } from "../src/shared/split-rule.js";
+import { sizeDetail } from "../src/shared/diff-gate.js";
 import type { Run, StateChangeDetail } from "../src/shared/types.js";
 
 const project = { max_diff_lines: 1500, max_diff_files: 40 };

@@ -321,7 +321,7 @@ function Compare({ skill, versions }: { skill: string; versions: ReturnType<type
 }
 
 /** One case whose pass rate fell in a held version's gate run (GET /api/v1/evals, src/ui/evals-api.ts HeldVersion). */
-export interface HeldCase {
+interface HeldCase {
   case_id: string;
   input: string | null;
 }

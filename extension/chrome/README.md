@@ -1,4 +1,4 @@
-# My day: the Chrome extension
+# Gongbang: the Chrome extension
 
 A plain JavaScript Manifest V3 extension with no build step. It sends the pages you visit in Chrome (address, title,
 when, and the event's kind) to your own factory on `localhost`, for My day, and on the sites you opt in, the steps you
@@ -11,7 +11,7 @@ What it does and does not do:
   filters again on its side.
 - Queues events in `chrome.storage.local` and posts them in batches to `POST /api/v1/activity/ingest` with the pairing
   token. While the factory is down it keeps up to 500 events (the oldest dropped first) and retries later, backing off.
-- Asks for the `tabs`, `storage`, `alarms` and `scripting` permissions and the `http://localhost/*` host permission.
+- Asks for the `tabs`, `tabGroups`, `storage`, `alarms` and `scripting` permissions and the `http://localhost/*` host permission.
   Every other `http` and `https` site is an optional permission: the extension has none until you press **Allow** for an
   opted-in site in the popup. It has no static content script; it runs code inside a page only on the sites you opted
   in and allowed (see Steps).
@@ -26,13 +26,13 @@ run the dashboard (`npm run factory -- ui`, by default on port 4310).
 1. Open `chrome://extensions` in Chrome.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose this folder, `extension/chrome/`.
-4. Pin **My day** from the extensions menu so its badge shows.
+4. Pin **Gongbang** from the extensions menu so its badge shows.
 
 ## Pair it
 
 1. In the dashboard, open **Settings > My day** (Settings > Integrations > Activity) and press **Pair**. Copy the token;
    it is shown once.
-2. Click the **My day** icon in Chrome, paste the token, keep the factory address (`http://localhost:4310` unless you
+2. Click the **Gongbang** icon in Chrome, paste the token, keep the factory address (`http://localhost:4310` unless you
    changed `ui.port`) and press **Pair**. The extension checks the token by posting an empty batch to the intake.
 3. The popup shows **Paired**. **Not connected** means the token was refused or the factory did not answer: pair again.
 
@@ -61,6 +61,16 @@ Remove a site from the opt-in list and it loses the content script at the next l
 stops being recorded at once and loses the script when it reloads). To take back the site access itself, use the
 extension's **Site access** in `chrome://extensions`.
 
+## Agent tab group
+
+While a desktop (computer-use) run works in Chrome, the tabs it creates or focuses sit in a blue tab group titled
+**Gongbang**, so you can tell which tab the agent uses. When the run ends (done, failed or cancelled), or once its end
+time passes, the tabs are ungrouped and stay open. The extension reads `POST /api/v1/computer/agent-active` with its
+pairing token every 30 seconds (Chrome's shortest alarm); a tab event groups a tab at once. The answer holds only
+`since` and `ends_at`, no ids and no goal text, and is active only while Google Chrome is the run's front app. This
+needs the `tabGroups` permission and only the tabs of a run: tabs you open by hand outside a run are never grouped. It is
+off while the extension is not paired: nothing is read and the run works as before.
+
 ## Pause
 
 Press **Pause** in the popup. While paused nothing is recorded or sent, pages or steps, and the icon's badge shows `paused`. Press
@@ -68,7 +78,7 @@ Press **Pause** in the popup. While paused nothing is recorded or sent, pages or
 
 ## Remove it
 
-1. Open `chrome://extensions` and click **Remove** on **My day**. Chrome deletes its stored token and queue with it.
+1. Open `chrome://extensions` and click **Remove** on **Gongbang**. Chrome deletes its stored token and queue with it.
 2. To stop the factory taking posts from that token too, turn the source off in Settings > My day, or pair again to
    replace the token.
 

@@ -1,8 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { Sessions } from "../src/core/session.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
@@ -12,6 +11,7 @@ import { FakeAuth, FakeIssues, MemorySessionFiles } from "./helpers/fakes/runner
 import { alice, cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { git } from "./helpers/git-fixture.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `interactive finish` after the session absorbed a newer base (bug of 2026-11-21, wi_7391c26f): over a real git
 // repo and the local sandbox, the gates diff against the base HEAD already contains, so the files only the base
@@ -31,7 +31,7 @@ const commit = (dir: string, files: Record<string, string>, msg: string) => {
 
 /** A local item allowed `src/a/`, an open session on it, and main moved on in `src/b/` after the session started. */
 async function absorbed() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-session-base-")));
+  const root = tempDir("sf-session-base-", { real: true });
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commit(repo, { "src/a/x.ts": "a\n", "src/b/y.ts": "b\n", "src/b/w.ts": "w\n" }, "init");

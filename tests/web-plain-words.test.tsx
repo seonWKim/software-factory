@@ -67,7 +67,7 @@ Object.assign(RESPONSES, {
   },
   "/api/v1/standing": { as_of: AT, csrf_token: null, rules: [{ rule: "spec-t1", gate: "spec", tier: 1, threshold: 5, enabled: true, set_by: "local:me", created_at: AT, updated_at: AT, last_used_at: AT }], proposals: [] },
   "/api/v1/rules": { enabled: false, applied: null, error: null, csrf_token: "tok", judge: null, home: null, turn_on: null, entries: [] },
-  "/api/v1/spend": { as_of: AT, today: "2026-11-07", week_start: "2026-11-02", from: "2026-11-01", to: "2026-11-07", total: { cost_usd: 1, tokens: 10, runs: 1, unknown: 0 }, days: [], items: [], items_total: 0 },
+  "/api/v1/spend": { as_of: AT, today: "2026-11-07", week_start: "2026-11-02", from: "2026-11-01", to: "2026-11-07", total: { cost_usd: 1, tokens: 10, runs: 1, unknown: 0 }, days: [], items: [], items_total: 0, limit: 20, offset: 0, next_offset: null },
   "/api/v1/workers": { as_of: AT, workers: [{ owner: "host:7:0", running: 1 }], processes: [{ process_id: "p1", pid: 7, host: "host", slots: 1, max_slots: 2, busy: 1, idle: 0, started_at: AT, reported_at: AT, runs: [{ id: "run_a", kind: "implement", work_item_id: "wi_2", worker_id: "host:7:0", started_at: AT }] }] },
   "/api/v1/calendar": { plugins: [{ name: "gcal", connected: true, default_client: true, synced_at: AT, error: null, attempt: null }] },
   "/api/v1/calendar/events": { from: "2026-11-01", to: "2026-11-30", days: [], calendar: [] },

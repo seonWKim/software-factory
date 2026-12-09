@@ -482,7 +482,7 @@ describe("Chart", () => {
     const list = screen.getByRole("list", { name: "Pass rate" });
     expect(list.querySelectorAll("li")).toHaveLength(pts.length);
     expect(list.textContent).toBe("Nov 1: 50%Nov 9: 100%");
-    const bars = [...list.querySelectorAll("li > span[aria-hidden]")].map((b) => b.style.height);
+    const bars = [...list.querySelectorAll("li span[aria-hidden][style]")].map((b) => b.style.height);
     expect(bars).toEqual(["50%", "100%"]);
     expect(container.textContent).toContain("Nov 1");
     expect(container.textContent).toContain("Nov 9");
@@ -490,9 +490,31 @@ describe("Chart", () => {
 
   it("scales to the largest value without max, and draws nothing without points", () => {
     const { container } = render(<Chart label="Pass rate" points={[{ ...pts[0], value: 2 }, { ...pts[1], value: 4 }]} />);
-    expect([...container.querySelectorAll("li > span[aria-hidden]")].map((b) => b.style.height)).toEqual(["50%", "100%"]);
+    expect([...container.querySelectorAll("li span[aria-hidden][style]")].map((b) => b.style.height)).toEqual(["50%", "100%"]);
     cleanup();
     expect(render(<Chart label="Pass rate" points={[]} />).container.innerHTML).toBe("");
+  });
+
+  it("shows a point's text in a tooltip on hover and on keyboard focus; each bar is a tab stop", () => {
+    render(<Chart label="Pass rate" points={pts} max={1} />);
+    const bars = [...screen.getByRole("list", { name: "Pass rate" }).querySelectorAll<HTMLElement>("[data-chart-bar]")];
+    expect(bars.map((b) => b.tabIndex)).toEqual([0, 0]);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(bars[0]!);
+    expect(screen.getByRole("tooltip").textContent).toBe("Nov 1: 50%");
+    fireEvent.mouseLeave(bars[0]!);
+    fireEvent.focus(bars[1]!);
+    expect(screen.getByRole("tooltip").textContent).toBe("Nov 9: 100%");
+  });
+
+  it("with onSelect each bar is a button that picks its point, the others faded while one is selected", () => {
+    const picked: string[] = [];
+    render(<Chart label="Pass rate" points={pts} max={1} selected="b" onSelect={(k) => picked.push(k)} />);
+    const buttons = within(screen.getByRole("list", { name: "Pass rate" })).getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    expect(buttons[0]!.querySelector("[style]")!.className).toContain("opacity-40");
+    fireEvent.click(buttons[0]!);
+    expect(picked).toEqual(["a"]);
   });
 });
 

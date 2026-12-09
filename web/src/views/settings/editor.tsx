@@ -1,19 +1,22 @@
-import { Fragment, useId, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import type { SettingRow } from "../../api.js";
 import { Button } from "../../components/ui/button.js";
 import { ButtonRow } from "../../components/ui/button-row.js";
+import { Checkbox } from "../../components/ui/checkbox.js";
+import { Dialog } from "../../components/ui/dialog.js";
 import { Input } from "../../components/ui/input.js";
 import { SegmentedControl } from "../../components/ui/segmented-control.js";
 import { Select } from "../../components/ui/select.js";
 import { Switch } from "../../components/ui/switch.js";
 import { Textarea } from "../../components/ui/textarea.js";
-import type { MessageKey } from "../../i18n/en.js";
+import { type MessageKey, en } from "../../i18n/en.js";
+import { cn } from "../../lib/cn.js";
 import { t } from "../../i18n/index.js";
 import { Outcome, StringListControl, useWrite } from "../settings-file-keys.js";
-import { HOLD_CHOICE, HOLD_CHOICES, HOLD_MODES, SHORT_OBJECT, type HoldChoice, type HoldDraft, asObject, entries, holdOf, pretty, stringItems, stringOf, summaryOf } from "./values.js";
+import { HOLD_CHOICE, HOLD_CHOICES, HOLD_MODES, SHORT_OBJECT, type HoldChoice, type HoldDraft, asObject, entries, holdOf, modelSummary, pretty, stringItems, stringOf, summaryOf } from "./values.js";
 import { Disclosure } from "../../components/ui/disclosure.js";
 import { ModeDialog, type ModeTarget } from "./mode-dialog.js";
-import type { PermissionMode } from "../../../../src/controller/settings/permission-mode.setting.js";
+import type { PermissionMode } from "../../../../src/shared/stores/permission-mode.js";
 
 const TIERS = ["cheap", "standard", "strong"] as const;
 /** permission_mode's values, tightest first (design 08-permissions), with their segment labels; the type keeps them in step with the server's. */
@@ -25,6 +28,50 @@ const PERMISSION_SEGMENTS = [
 /** message_style (design 04-agents): what it does in one line, and an example. */
 const STYLE_HINT = t("settings.styleHint");
 const STYLE_EXAMPLE = t("settings.styleExample");
+
+/** A choice value in words: the mode's and the permission mode's labels; null for any other key. */
+export function choiceLabel(key: string, value: string): string | null {
+  if (key === "mode") return t(value === "auto" ? "settings.modeAuto" : "settings.modeManual");
+  const segment = key === "permission_mode" ? PERMISSION_SEGMENTS.find((m) => m.id === value) : undefined;
+  return segment ? t(segment.label) : null;
+}
+
+/** A run kind's plain name (worker_kinds); an unknown kind reads as itself. */
+function runKindLabel(kind: string): string {
+  const id = `settings.runKind.${kind}`;
+  return id in en ? t(id as MessageKey) : kind;
+}
+
+/**
+ * A list value in a row (design 09-dashboard-settings, 2026-12-05): its items as chips on one wrapping line, with Edit,
+ * which opens the shared Dialog holding the editor (`body`), so the row's height never changes for input. Only the
+ * Dialog's Save writes; a refusal stays in the open Dialog.
+ */
+function ListEditor({ label, items, raw, body, busy, error, onSave, onClose, editing, onEdit }: { label: string; items: readonly string[]; raw: boolean; body: ReactNode; busy: boolean; error: string | null; onSave: () => void; onClose: () => void; editing: boolean; onEdit: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {items.length === 0 ? (
+        <span className="text-xs text-text-2">{t("settings.valueNone")}</span>
+      ) : (
+        <ul data-chips {...(raw ? { "data-raw": "" } : {})} aria-label={label} className="flex flex-wrap gap-1">
+          {items.map((item) => (
+            <li key={item} className={cn("rounded-control bg-surface-2 px-1.5 py-0.5 text-xs text-text-1", raw && "font-mono")}>
+              {item}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button size="sm" variant="secondary" aria-label={t("settings.editLabel", { label })} onClick={onEdit}>
+        {t("settings.edit")}
+      </Button>
+      {editing && (
+        <Dialog title={t("settings.editTitle", { label })} confirmLabel={t("settings.save")} confirmDisabled={busy} error={error} onConfirm={onSave} onClose={onClose}>
+          {body}
+        </Dialog>
+      )}
+    </div>
+  );
+}
 
 /** A risk level `auto_merge_max_tier` takes (design 03-risk): a whole number from 0 to 3. */
 const RISK_LEVEL = /^[0-3]$/;
@@ -133,16 +180,50 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
         </Button>
       </form>
     );
+  } else if (row.key === "worker_kinds") {
+    // A checkbox per known run kind (the built-in default lists them all), in that order, inside the Dialog.
+    const known = [...new Set([...stringItems(row.default_value), ...stringItems(value)])];
+    const chosen = items ?? stringItems(value);
+    const all = known.every((k) => chosen.includes(k));
+    control = (
+      <ListEditor
+        label={label}
+        items={all ? [t("settings.runKindsAll")] : stringItems(value).map(runKindLabel)}
+        raw={false}
+        busy={busy}
+        error={error}
+        editing={items !== null}
+        onEdit={() => setItems(stringItems(value))}
+        onClose={() => setItems(null)}
+        onSave={() => void save(JSON.stringify(known.filter((k) => chosen.includes(k))))}
+        body={
+          <fieldset className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <legend className="mb-2 text-sm text-pretty text-text-2">{t("settings.runKindsLegend")}</legend>
+            {known.map((k) => (
+              <Checkbox key={k} checked={chosen.includes(k)} onChange={(e) => setItems(e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k))}>
+                {runKindLabel(k)}
+              </Checkbox>
+            ))}
+          </fieldset>
+        }
+      />
+    );
   } else if (row.kind === "list") {
-    // A list of strings: one control per item, sent as a JSON array.
+    // A list of strings: chips in the row; the Dialog edits one text field per item, sent as a JSON array.
     const shown = items ?? stringItems(value);
     control = (
-      <form className="flex flex-col items-start gap-3" onSubmit={(e) => (e.preventDefault(), void save(JSON.stringify(shown)))}>
-        <StringListControl draft={shown} label={label} onChange={setItems} />
-        <Button type="submit" variant="secondary" disabled={busy || items === null} aria-label={t("settings.saveLabel", { label })}>
-          {t("settings.save")}
-        </Button>
-      </form>
+      <ListEditor
+        label={label}
+        items={stringItems(value)}
+        raw
+        busy={busy}
+        error={error}
+        editing={items !== null}
+        onEdit={() => setItems(stringItems(value))}
+        onClose={() => setItems(null)}
+        onSave={() => void save(JSON.stringify(shown.filter((x) => x.trim() !== "")))}
+        body={<StringListControl draft={shown} label={label} onChange={setItems} />}
+      />
     );
   } else if (row.kind === "text" && row.key === "message_style") {
     // Free text: shown and edited as plain text, sent as a JSON string, as `factory settings set` takes it.
@@ -172,7 +253,7 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
     );
     control =
       obj !== null && entries(obj).length > SHORT_OBJECT ? (
-        <Disclosure summary={summaryOf(obj, "settings.keysSummaryEdit")}>
+        <Disclosure summary={(row.key === "model_by" ? modelSummary(value) : null) !== null ? t("settings.modelSummaryEdit", { line: modelSummary(value) ?? "" }) : summaryOf(obj, "settings.keysSummaryEdit")}>
           <div className="mt-2">{form}</div>
         </Disclosure>
       ) : (
@@ -218,8 +299,8 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
   return (
     <div>
       {control}
-      {/* A Mode refusal shows only in its dialog (design 09-dashboard-settings, 2026-12-02). */}
-      <Outcome error={row.key === "mode" ? null : error} done={done} />
+      {/* A Mode or list refusal shows only in its dialog (design 09-dashboard-settings, 2026-12-02 and 2026-12-05). */}
+      <Outcome error={row.key === "mode" || row.kind === "list" ? null : error} done={done} />
     </div>
   );
 }

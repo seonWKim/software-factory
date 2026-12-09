@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { QUEUED_RUN } from "../src/core/commands.js";
-import type { AuthDecision } from "../src/interfaces/auth-provider.js";
+import type { AuthDecision } from "../src/shared/auth-provider.js";
 import type { Timestamp, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -14,10 +14,11 @@ import { stateLabel } from "../src/shared/states.js";
 import { type UiDeps, respond, wire } from "../src/ui/server.js";
 import { type FileKeysView, type UiSettings, fileKeysOf, newCsrfToken, storeProjectResolver, writeSettings } from "../src/ui/settings-api.js";
 import { saveProjectLabel } from "../src/core/project-labels.js";
-import { localProjectKey } from "../src/core/project.js";
+import { localProjectKey } from "../src/shared/project.js";
 import { PROJECT, silent } from "./helpers/fakes/config.js";
 import type { ConfigEditRequest, ConfigEditResult } from "../src/core/config-writer.js";
 import { type PauseDeps, resumePause } from "../src/ui/pause-api.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { OTHER_PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
 import { LEASE, SECRET, ROUTES, get, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
 
@@ -248,9 +249,9 @@ describe("ui api: items", () => {
       { status: "succeeded" as const, summary: "ok", data: { tokens: 400 } },
     ];
     for (const [i, outcome] of outcomes.entries()) {
-      await enqueue(store, it0, "implement", `retried:i:${i}`);
+      const queued = await enqueue(store, it0, "implement", `retried:i:${i}`);
       clock.advance(1_000);
-      const r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+      const r = (await claimRequested(store, clock, queued, w1))!;
       clock.advance(10_000 * (i + 1));
       await store.completeRun(r.id, r.lease!.token, outcome);
     }

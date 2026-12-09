@@ -11,16 +11,16 @@
  * - external_effect: anything the run itself sends out, push included. Output the factory posts later through
  *   outbound (G5-scanned, decided by the controller) is not the run's own effect.
  */
-export interface RuleOfTwo {
+interface RuleOfTwo {
   readonly untrusted_input: boolean;
   readonly sensitive_access: boolean;
   readonly external_effect: boolean;
 }
 
-export const RULE_OF_TWO_FACTS = ["untrusted_input", "sensitive_access", "external_effect"] as const satisfies readonly (keyof RuleOfTwo)[];
+const RULE_OF_TWO_FACTS = ["untrusted_input", "sensitive_access", "external_effect"] as const satisfies readonly (keyof RuleOfTwo)[];
 
 /** What a run produces or passes judgement on. A role never approves what it proposes (`rule-of-two`). */
-export type Artifact = "spec" | "change" | "verdict";
+type Artifact = "spec" | "change" | "verdict";
 
 export interface RoleDescriptor {
   readonly kind: "role";

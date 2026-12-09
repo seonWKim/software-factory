@@ -2,6 +2,7 @@
 // sender in sync.js.
 // It keeps no state of its own; Chrome may stop it at any time, and everything it needs is in chrome.storage.local.
 
+import { onTab } from "./agent-group.js";
 import { onAlarm, onStepMessage, record, restore, syncContentScripts } from "./sync.js";
 
 const deps = { chrome, fetch: (...args) => fetch(...args), now: () => new Date() };
@@ -18,6 +19,10 @@ async function windowOf(tab) {
 async function recordTab(tab, kind) {
   await record(deps, tab, await windowOf(tab), { kind });
 }
+
+// The tabs a desktop run creates or focuses join the agent group while it is active (agent-group.js).
+chrome.tabs.onCreated.addListener((tab) => void onTab(deps, tab.id).catch(() => undefined));
+chrome.tabs.onActivated.addListener(({ tabId }) => void onTab(deps, tabId).catch(() => undefined));
 
 chrome.tabs.onUpdated.addListener((_tabId, change, tab) => {
   if (change.status === "complete" && tab.active) void recordTab(tab, "visit");

@@ -8,8 +8,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AgentRunSpec } from "../../interfaces/agent-runner.js";
-import { OUTPUT_CAP } from "../../core/tools/index.js";
+import type { AgentRunSpec } from "../../shared/agent-runner.js";
+import { OUTPUT_CAP } from "../../shared/tools/policy.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../../shared/tool-broker.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";
@@ -23,7 +23,7 @@ export interface GrantedToolDeps {
 }
 
 /** `sandbox.workdir` is the run folder, where a result over the cap is written; without it such a result is cut. */
-export type GateSpec = Pick<AgentRunSpec, "run_id" | "work_item_id" | "lease_token" | "tool_grants" | "signal"> & {
+type GateSpec = Pick<AgentRunSpec, "run_id" | "work_item_id" | "lease_token" | "tool_grants" | "signal"> & {
   sandbox?: Pick<AgentRunSpec["sandbox"], "workdir">;
 };
 
@@ -153,7 +153,7 @@ export async function answerBridgeRequest(gate: ToolGate, req: unknown): Promise
 const MAX_REQUEST_BYTES = 1024 * 1024;
 
 /** The run's socket; `socket` is the path the bridge connects to. */
-export type RunningBridge = JsonLineHost;
+type RunningBridge = JsonLineHost;
 
 /**
  * Opens the run's socket (`startJsonLineHost`). One JSON line in, one JSON line out, per request, on a connection
@@ -172,7 +172,7 @@ export function startBridgeHost(gate: ToolGate): Promise<RunningBridge> {
 export const BRIDGE_SERVER = "factory_tools";
 
 /** The MCP server name pack MCP server `name` runs under in the agent's config: its own bridge entry. */
-export function packServerKey(name: string): string {
+function packServerKey(name: string): string {
   return `pack_${mcpToolName(name)}`;
 }
 

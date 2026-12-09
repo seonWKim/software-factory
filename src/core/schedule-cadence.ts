@@ -1,13 +1,11 @@
+import type { Cadence } from "../shared/stores/schedule-cadence.js";
+import { CADENCE_KINDS } from "../shared/stores/schedule-cadence.js";
 // Schedule cadences (design 08-schedules): when a schedule is next due, as wall-clock time in the schedule's own
 // zone (an IANA name), so a daily 09:00 stays 09:00 across a daylight-saving change. Four kinds, as stored
 // (`cadence_kind`, `cadence_spec`): `interval` (every N minutes from the schedule's creation), `daily` (`HH:MM`),
 // `weekly` (`mon,fri HH:MM`) and `cron` (5 fields: minute hour day-of-month month day-of-week). Daily and weekly
 // are written as cron rules, so one hand-written parser and one search serve all three; no package. Pure: time
 // comes in as arguments.
-
-export const CADENCE_KINDS = ["interval", "daily", "weekly", "cron"] as const;
-export type CadenceKind = (typeof CADENCE_KINDS)[number];
-export interface Cadence { kind: CadenceKind; spec: string }
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;

@@ -6,10 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  type DesignLearning, DESIGN_KINDS, LEARNINGS_HEAD, activeLines, captureDesignLearning, captureKey, isDesignFinding, pageOf, parseKind,
-  planProposals, recentActive, renderLine, supersedeDesignLearning, tagDesignLearnings, touchesWeb,
-} from "../src/core/design-learnings.js";
+import { LEARNINGS_HEAD, activeLines, captureDesignLearning, captureKey, isDesignFinding, pageOf, parseKind, planProposals, recentActive, renderLine, supersedeDesignLearning, tagDesignLearnings, touchesWeb } from "../src/core/design-learnings.js";
+import { type DesignLearning, DESIGN_KINDS } from "../src/shared/stores/design-learnings.js";
 import type { Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";

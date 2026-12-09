@@ -2,13 +2,12 @@
 // rules; a refused entry is logged and stays off, and startup goes on. The owner switches a context at runtime with
 // `contexts_enabled`, which chat.send reads at each send. Fakes only: a fake real path, a scripted model, a fake reader.
 
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOP_LEVEL_KEYS } from "../src/config-keys.js";
 import { CONTEXTS_KEY, type ContextReader, type ContextsCheck, contextsConfig, enabledContexts } from "../src/core/contexts.js";
-import { OWNER_KEYS, SETTABLE_DEFAULTS, SETTABLE_KEYS, type SettingsBase, parseSettable } from "../src/core/settings.js";
+import { OWNER_KEYS, SETTABLE_DEFAULTS, type SettingsBase, parseSettable } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -21,6 +20,7 @@ import { respond } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
 import { PROJECT, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -94,8 +94,8 @@ describe("contexts at load", () => {
   })();
 
   function root(): { dir: string; home: string } {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-contexts-")));
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "sf-contexts-home-")));
+    const dir = tempDir("sf-contexts-", { real: true });
+    const home = tempDir("sf-contexts-home-", { real: true });
     vi.stubEnv("HOME", home);
     vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(home, ".config", "software-factory", ".env"));
     mkdirSync(join(dir, "prompts"));
@@ -113,7 +113,7 @@ describe("contexts at load", () => {
   });
 
   it("logs each refused entry and leaves it off; startup goes on with the rest", async () => {
-    const outside = realpathSync(mkdtempSync(join(tmpdir(), "sf-contexts-notes-")));
+    const outside = tempDir("sf-contexts-notes-", { real: true });
     const { dir, home } = root();
     mkdirSync(join(home, "kb"));
     symlinkSync(dir, join(home, "repo-link"));

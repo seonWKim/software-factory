@@ -6,12 +6,12 @@
 // only (design §6, owner decision 2026-11-07: no model credential in GitHub Actions).
 
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { LoadedConfig, Prompts } from "./core/config.js";
+import type { LoadedConfig, Prompts } from "./shared/config-types.js";
 import { DEFAULT_MODEL_TABLE, type ModelTable, isModelRunKind, modelClassFor } from "./shared/model-choice.js";
-import type { ProjectRef } from "./core/project.js";
-import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parseJudge, parseReview, parseReviewConfirm, parseTriage } from "./core/outputs.js";
+import type { ProjectRef } from "./shared/project.js";
+import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parseJudge, parseReview, parseReviewConfirm, parseTriage } from "./shared/outputs.js";
 import { isCovered } from "./shared/policy.js";
 import type { RunKind, StateChange, WorkItem, WorkItemId } from "./shared/types.js";
 import { ROLES_DIR, goldenCasesByRole, loadRoles, replayInSandbox } from "./runtime/index.js";
@@ -20,15 +20,15 @@ import { loadTriageCases, triageReplayRunner } from "./controller/golden-gate/tr
 export { genTriageDrafts, parseGenArgs } from "./controller/golden-gate/triage-gen.js"; // golden gen (drafts triage cases from a closed item)
 import { ROLE_NAME, type RoleDescriptor } from "./shared/role.js";
 import { toolsNamed } from "./worker/index.js"; import { JUDGE_SCHEMA } from "./worker/runs/judge/judge.run.js"; import { ROUTINE_SCHEMA, parseRoutine } from "./worker/runs/routine/routine.run.js";
-import type { AgentRunner } from "./interfaces/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
+import type { AgentRunner } from "./shared/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { Sandbox } from "./shared/sandbox.js";
 import type { SecretStore } from "./shared/secret-store.js";
 
-export const EXPECTS = ["should_flag", "should_pass"] as const;
-export type Expect = (typeof EXPECTS)[number];
+const EXPECTS = ["should_flag", "should_pass"] as const;
+type Expect = (typeof EXPECTS)[number];
 
 /** Thrown for every refusal. Messages carry rule names and codes, never matched text. */
 export class GoldenError extends Error {}
@@ -44,9 +44,9 @@ export class GoldenError extends Error {}
  * - `clean_merge`: merged, with neither row.
  * - `held`: anything else: the PR is open, or waits on a human.
  */
-export type PrOutcome = "clean_merge" | "rejected" | "reverted" | "fixed_forward" | "held";
+type PrOutcome = "clean_merge" | "rejected" | "reverted" | "fixed_forward" | "held";
 
-export interface PrRecord {
+interface PrRecord {
   pr_number: number;
   work_item_id: WorkItemId;
   outcome: PrOutcome;
@@ -102,7 +102,7 @@ export async function readPrRecord(
  * explicitly; `should_flag` never from a clean merge. Without `--expect`, a rejected, reverted or
  * fixed-forward PR defaults to `should_flag`; a held PR or a clean merge must say which.
  */
-export function decideExpect(outcome: PrOutcome, requested: Expect | undefined): Expect {
+function decideExpect(outcome: PrOutcome, requested: Expect | undefined): Expect {
   if (outcome === "clean_merge") {
     if (requested === "should_pass") return "should_pass";
     throw new GoldenError(requested === "should_flag" ? "a should_flag case cannot come from a clean merge" : "a clean merge can only be a should_pass case, and only with an explicit --expect should_pass");
@@ -127,7 +127,7 @@ function checkPr(pr: string): number {
 // ---------------------------------------------------------------------------------------------------------
 // golden add
 
-export interface AddOptions {
+interface AddOptions {
   pr: string;
   /** The role whose folder gets the case; `--role`, else review. */
   role: string;
@@ -154,7 +154,7 @@ export function parseAddArgs(args: readonly string[]): AddOptions {
   return out;
 }
 
-export interface AddDeps {
+interface AddDeps {
   store: Pick<FactoryStore, "getWorkItemByPr" | "listStateChanges">;
   /** The configured repo, resolved at startup: lookups use its key, messages its label (design 2026-11-01). */
   project: ProjectRef;
@@ -165,7 +165,7 @@ export interface AddDeps {
   rolesDir: string;
 }
 
-export interface GoldenCase {
+interface GoldenCase {
   id: string;
   pr_number: number;
   work_item_id: WorkItemId;
@@ -262,7 +262,7 @@ export interface GoldenRunDeps {
 }
 
 /** The plugin factories golden run needs. It never asks for the store or a broker. */
-export interface GoldenPlugins {
+interface GoldenPlugins {
   clock(): Promise<Clock>;
   secrets(): Promise<SecretStore>;
   scanner(secrets: SecretStore): Promise<EgressScanner>;
@@ -307,17 +307,17 @@ export interface Rate {
   value: number | null;
 }
 
-export interface ClassCounts { total: number; completed: number; flagged: number; errored: number }
+interface ClassCounts { total: number; completed: number; flagged: number; errored: number }
 
-export interface Rates {
+interface Rates {
   counts: Record<Expect, ClassCounts>;
   rates: { pass_rate: Rate; catch_rate: Rate; false_alarm_rate: Rate };
 }
 
 /** pass^k over a role's cases (design 06-measurement): `pass_k` is null with fewer than 2 replays; `unstable` lists `<role>/<case id>: m/k` for each case with mixed replays. */
-export interface Stability { replays: number; pass_k: Rate | null; unstable: string[] }
+interface Stability { replays: number; pass_k: Rate | null; unstable: string[] }
 
-export interface GoldenReport extends Rates, Stability {
+interface GoldenReport extends Rates, Stability {
   role: string;
   cases: CaseResult[];
   totals: Pick<CaseResult, "input_tokens" | "output_tokens" | "wall_ms">;
@@ -498,9 +498,9 @@ export const GOLDEN_MARGIN = 0.05;
  * Code that fills or sends every prompt: a change to one of these replays the cases of every prompt.
  * An entry ending in `/` is a directory. A change under `prompts/` replays only that prompt's cases.
  */
-export const PROMPT_CODE_PATHS: readonly string[] = [
+const PROMPT_CODE_PATHS: readonly string[] = [
   "src/golden.ts",
-  "src/core/outputs.ts",
+  "src/shared/outputs.ts",
   "src/shared/model-choice.ts",
   "src/worker/",
   "src/impl/runner/",
@@ -520,7 +520,7 @@ export function affectedPrompts(changed: readonly string[] | null, all: readonly
   return all.filter((name) => changed.includes(`prompts/${name}`));
 }
 
-export interface CompareOptions {
+interface CompareOptions {
   /** The role whose cases replay: `--agent reviewer` (the only agent, until compare takes `role/<name>`) is review. */
   role: string;
   /** Path of the base prompt file (the head prompt is the repo's current one). */
@@ -555,9 +555,9 @@ export function parseCompareArgs(args: readonly string[]): CompareOptions {
   return { role: "review", base, ...(since !== undefined ? { since } : {}), all };
 }
 
-export type CompareOutcome = "pass" | "fail" | "skipped";
+type CompareOutcome = "pass" | "fail" | "skipped";
 
-export interface CompareReport {
+interface CompareReport {
   role: string;
   outcome: CompareOutcome;
   /** Why it skipped or failed; null on a pass. */

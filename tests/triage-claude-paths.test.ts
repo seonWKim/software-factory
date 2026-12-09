@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTriage } from "../src/core/outputs.js";
+import { parseTriage } from "../src/shared/outputs.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 
 // Triage refuses `.claude/` paths (design 04-triage.md, 2026-11-15): they are owner-only, and the agent sandbox

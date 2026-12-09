@@ -1,9 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { WorkItem, WorkerId } from "../src/shared/types.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
@@ -18,6 +17,7 @@ import { FakeAuth, FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { BACKENDS, PROJECT_KEY } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // RFC 0015 M6: a run killed mid-implement is taken over by another worker, which resumes after the run's last
 // finished step. Worker 1 dies during its push (its push never returns and its clock never moves again, so its
@@ -74,10 +74,15 @@ const spec = {
 };
 
 describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000 }, (backend) => {
-  it("another worker takes the run over and resumes after the finished agent step: no second agent run", async () => {
+  // `moveBase`: the base moves while the agent runs, so the post-agent step's sync makes a merge commit; worker 2
+  // restores it from that step's bundle, not only the agent's commits.
+  it.each([
+    { moveBase: false, what: "the agent's commits" },
+    { moveBase: true, what: "the post-agent step's merge commit too" },
+  ])("another worker takes the run over and resumes after the finished steps: no second agent run, $what pushed", async ({ moveBase }) => {
     const clock = new FakeClock();
     const { store } = await backend.make(clock);
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-crash-")));
+    const root = tempDir("sf-crash-", { real: true });
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");
@@ -95,6 +100,11 @@ describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000
       implement: (s) => {
         agentRuns++;
         commitFile(s.sandbox.workdir, "src/a.txt", "a from the implementer\n", "implementer edits a");
+        if (moveBase) {
+          commitFile(dev, "README.md", "hi from main\n", "main edits the readme");
+          git(dev, "push", "--quiet", "origin", "main");
+          git(repo, "fetch", "--quiet", "origin");
+        }
         return { output: { summary: "changed a", next_steps: "none" } };
       },
     });
@@ -127,7 +137,7 @@ describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000
     const steps = async () =>
       (await storeSql(store).all("SELECT step_id, attempt, status FROM worker_run_steps WHERE run_id = ? ORDER BY step_id", [(await implementRun()).id]))
         .map((r) => `${String(r.step_id)}@${Number(r.attempt)}:${String(r.status)}`);
-    expect(await steps()).toEqual(["record-handoffs@1:succeeded", "run-agent@1:succeeded", "store-branch@1:running"]);
+    expect(await steps()).toEqual(["post-agent@1:succeeded", "record-handoffs@1:succeeded", "run-agent@1:succeeded", "store-branch@1:running"]);
 
     // The lease runs out; the reaper requeues the run (with its backoff) and worker 2 claims it.
     clock.advance(cfg.lease_ms + 1);
@@ -139,9 +149,12 @@ describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000
     const run = await implementRun();
     expect(run).toMatchObject({ status: "succeeded", attempt: 2 });
     expect(agentRuns).toBe(1);
-    expect(await steps()).toEqual(["record-handoffs@1:succeeded", "record-push@2:succeeded", "run-agent@1:succeeded", "store-branch@2:succeeded"]);
+    expect(await steps()).toEqual(["post-agent@1:succeeded", "record-handoffs@1:succeeded", "record-push@2:succeeded", "run-agent@1:succeeded", "store-branch@2:succeeded"]);
     expect(healthy.calls.map((c) => c.name)).toEqual([STORE_BRANCH]);
     expect(git(origin, "show", `refs/heads/factory/${item.id}:src/a.txt`)).toBe("a from the implementer");
+    // The pushed head is the one the post-agent step journaled: with a moved base, its merge commit.
+    expect(git(origin, "show", `refs/heads/factory/${item.id}:README.md`)).toBe(moveBase ? "hi from main" : "hi");
+    expect(git(origin, "rev-list", "--count", "--merges", `refs/heads/factory/${item.id}`)).toBe(moveBase ? "1" : "0");
 
     // The dead worker's push returns at last: its lease is gone, so it writes nothing.
     dying.release();
@@ -171,7 +184,7 @@ describe.each(BACKENDS)("worker crash mid-resolve on $name", { timeout: 60_000 }
     });
     if (!moved.ok) throw new Error("setup");
     const branch = `factory/${created.id}`;
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-crash-resolve-")));
+    const root = tempDir("sf-crash-resolve-", { real: true });
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");

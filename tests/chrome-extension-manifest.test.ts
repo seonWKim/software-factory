@@ -4,6 +4,7 @@
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const DIR = join(import.meta.dirname, "..", "extension", "chrome");
@@ -20,12 +21,12 @@ describe("extension/chrome/manifest.json", () => {
   it("is Manifest V3 with a module service worker and a popup", () => {
     expect(manifest.manifest_version).toBe(3);
     expect(manifest).toMatchObject({ background: { service_worker: "background.js", type: "module" }, action: { default_popup: "popup.html" } });
-    expect(typeof manifest.name).toBe("string");
+    expect(manifest.name).toBe("Gongbang");
     expect(manifest.version).toMatch(/^\d+(\.\d+){0,3}$/);
   });
 
   it("loads unpacked with no build step: every file it names, and every file those load, is there as plain JS, HTML or CSS", () => {
-    const files = readdirSync(DIR).filter((f) => !f.startsWith("."));
+    const files = readdirSync(DIR).filter((f) => !f.startsWith(".") && f !== "icons");
     expect(files).not.toContain("package.json");
     expect(files.filter((f) => !/\.(js|html|css|json|md)$/.test(f))).toEqual([]);
     const seen = new Set<string>();
@@ -52,13 +53,33 @@ describe("extension/chrome/manifest.json", () => {
     }
   });
 
-  it("asks for tabs, storage, alarms and scripting plus localhost, every http and https host only as optional, with no static content_scripts", () => {
-    expect([...(manifest.permissions as string[])].sort()).toEqual(["alarms", "scripting", "storage", "tabs"]);
+  it("asks for tabs, tabGroups, storage, alarms and scripting plus localhost, every http and https host only as optional, with no static content_scripts", () => {
+    expect([...(manifest.permissions as string[])].sort()).toEqual(["alarms", "scripting", "storage", "tabGroups", "tabs"]);
     expect(manifest.host_permissions).toEqual(["http://localhost/*"]);
     expect([...(manifest.optional_host_permissions as string[])].sort()).toEqual(["http://*/*", "https://*/*"]);
     expect(manifest).not.toHaveProperty("content_scripts");
     expect(manifest).not.toHaveProperty("optional_permissions");
     expect(manifest).not.toHaveProperty("externally_connectable");
     expect(manifest).not.toHaveProperty("web_accessible_resources");
+  });
+
+  it("names the extension Gongbang, with the Gongbang mark as its icons: each the builder's render of design-system/icon.svg", async () => {
+    const icons = (await import(pathToFileURL(join(DIR, "..", "..", "scripts", "build-icons.mjs")).href as string)) as {
+      MASTER_SVG: string;
+      parseSvg: (text: string) => unknown;
+      render: (mark: unknown, size: number) => Buffer;
+      decodePng: (png: Buffer) => { width: number; height: number; rgba: Buffer };
+    };
+    const mark = icons.parseSvg(readFileSync(icons.MASTER_SVG, "utf8"));
+    const action = manifest.action as { default_title: string; default_icon: Record<string, string> };
+    expect(action.default_title).toBe("Gongbang");
+    const named = { ...(manifest.icons as Record<string, string>), ...action.default_icon };
+    expect(Object.keys(manifest.icons as object)).toEqual(expect.arrayContaining(["16", "128"]));
+    expect(readdirSync(join(DIR, "icons")).sort()).toEqual([...new Set(Object.values(named))].map((f) => f.replace(/^icons\//, "")).sort());
+    for (const [size, file] of Object.entries(named)) {
+      const png = icons.decodePng(readFileSync(join(DIR, file)));
+      expect([png.width, png.height], file).toEqual([Number(size), Number(size)]);
+      expect(png.rgba.equals(icons.render(mark, Number(size))), file).toBe(true);
+    }
   });
 });

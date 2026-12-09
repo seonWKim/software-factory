@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type GateEvent, checkRuns, gateEvents, specChanged, specDecisionDetail, specKind } from "../src/core/standing.js";
+import { type GateEvent, checkRuns, gateEvents, specChanged } from "../src/core/standing.js"; import { specDecisionDetail, specKind } from "../src/shared/standing-rules.js";
 import type { StateChange, StateChangeId, Tier, Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 
 const THRESHOLD = 10;

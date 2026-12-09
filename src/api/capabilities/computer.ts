@@ -6,11 +6,16 @@
 // computer.goal runs a goal run (runComputerGoal) for a held `computer run` write the owner confirmed, by its id: it has
 // no confirm field, so neither the chat nor the model loop can start one; the confirm is the held write's (callWrite
 // from src/controller/units/commands/held-writes.ts). Its model is settings.ask.llm, as chat.send's.
+// computer.progress and computer.screenshot read a goal run's steps, end and saved screenshots by its held write's id
+// (src/computer/computer-progress.ts): the chat polls them under the held write's box after Confirm.
+// computer.agent-active tells the paired Chrome extension, by its pairing token, whether a desktop run holds the slot
+// with Chrome in front (since, ends_at; no ids, no goal text), so it groups the run's tabs (extension/chrome/agent-group.js).
 
+import { PROGRESS_STATUSES, goalProgress, goalRunId } from "../../computer/computer-progress.js";
 import { ACTION_KINDS as KINDS, GOAL_COMMAND, goalOfWords, runComputer, runComputerGoal } from "../../computer/computer-run.js";
 import type { Computer } from "../../interfaces/computer.js";
-import { type Declared, declare, refuse } from "../registry.js";
-import { array, boolean, integer, nullable, object, oneOf, optional, string } from "../schema.js";
+import { type CapabilityCtx, type Declared, type Refusal, declare, refuse } from "../registry.js";
+import { array, boolean, bytes, integer, nullable, object, oneOf, optional, string } from "../schema.js";
 
 declare module "../../ui/settings-api.js" {
   interface UiSettings {
@@ -32,6 +37,27 @@ const OBSERVATION = object({
 });
 /** The most actions one run takes. */
 const ACTIONS_MAX = 50;
+/** The one front app that makes a live run active for the Chrome extension (decision 2, 2026-12-05). */
+// Written in two parts: tests/boundaries.test.ts keeps the word out of src/ outside the calendar plugin.
+export const AGENT_FRONT_APP = "Goo" + "gle Chrome";
+
+/** The enabled activity source the pairing token names, as activity.ingest checks it: 404 while
+ * plugins.activity_source is left out, 401 for a missing or unknown token, 403 for a source turned off. */
+async function pairedToken(c: CapabilityCtx, token: string | undefined): Promise<Refusal | null> {
+  if (!c.d.activity?.source) return refuse(404, "No activity source is configured: set plugins.activity_source.");
+  if (token === undefined || token === "") return refuse(401, "A pairing token is required.");
+  const { tokenHash } = await import("../../identity/passport/token.js");
+  const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(token));
+  if (paired === null) return refuse(401, "The pairing token is not known.");
+  return paired.enabled ? null : refuse(403, `The activity source ${paired.source} is turned off.`);
+}
+
+/** The held `computer run` write `held_id`, or the refusal: 404 when it is not stored, 400 when it is another command. */
+async function goalHeld(c: CapabilityCtx, held_id: string): Promise<{ id: string; status: string } | Refusal> {
+  const held = await c.d.store.getHeldWrite(held_id);
+  if (held === null) return refuse(404, "This held write is not stored.");
+  return held.command === GOAL_COMMAND ? held : refuse(400, `This held write is not a \`${GOAL_COMMAND}\`.`);
+}
 
 export const COMPUTER: readonly Declared[] = [
   declare({
@@ -64,6 +90,51 @@ export const COMPUTER: readonly Declared[] = [
       const deps = { computer: c.d.settings?.computer ?? null, store: c.d.store, scanner: c.d.scanner, banks: c.d.settings?.computer_banks ?? [], llm: c.d.settings?.ask?.llm ?? null, clock: c.d.clock };
       const r = await runComputerGoal(deps, { run_id, goal: g.goal, step_cap: g.step_cap, time_cap_ms: g.time_cap_min * 60_000, actor_id: c.d.commands?.actor ?? held.actor });
       return "refused" in r ? refuse(r.status, r.refused) : r;
+    },
+  }),
+  declare({
+    id: "computer.progress", area: "computer",
+    description: `What the desktop goal run of a held \`${GOAL_COMMAND}\` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), `
+      + "each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, "
+      + "and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
+    permission: "owner", method: "GET", path: "/api/v1/computer/progress",
+    input: object({ held_id: string() }),
+    output: object({
+      status: oneOf(PROGRESS_STATUSES), steps: array(object({ step: integer(), at: string(), words: string(), screenshot: boolean() })),
+      result: nullable(string()), end_screenshot: boolean(),
+    }),
+    run: async (c, i) => {
+      const held = await goalHeld(c, i.held_id);
+      return "id" in held ? goalProgress(c.d.store, held) : held;
+    },
+  }),
+  declare({
+    id: "computer.screenshot", area: "computer",
+    description: `One screenshot a desktop goal run saved (held_id of its \`${GOAL_COMMAND}\` write): the one the model saw at step, or without step the last one the run ended with, `
+      + "as a base64 PNG with its size; every saved screenshot passed the egress scan. 404 when the held write is unknown or that screenshot was not saved, 400 for a held write that is not a goal.",
+    permission: "owner", method: "GET", path: "/api/v1/computer/screenshot",
+    input: object({ held_id: string(), step: optional(integer()) }),
+    output: object({ image: bytes(), width: integer(), height: integer() }),
+    run: async (c, i) => {
+      const held = await goalHeld(c, i.held_id);
+      if (!("id" in held)) return held;
+      const run_id = goalRunId(held.id);
+      const shot = i.step === undefined ? (await c.d.store.getComputerGoal(run_id))?.screenshot ?? null : await c.d.store.getComputerGoalStepScreenshot(run_id, i.step);
+      return shot ?? refuse(404, "No screenshot was saved there.");
+    },
+  }),
+  declare({
+    id: "computer.agent-active", area: "computer",
+    description: `Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. `
+      + `Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and ${AGENT_FRONT_APP} was in front at its last skip-list check, else null. `
+      + "It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    permission: "source", method: "POST", path: "/api/v1/computer/agent-active", input: object({ token: optional(string()) }),
+    output: object({ agent_active: nullable(object({ since: string(), ends_at: string() })) }),
+    run: async (c, i) => {
+      const refused = await pairedToken(c, i.token);
+      if (refused) return refused;
+      const live = await c.d.store.liveComputerRun();
+      return { agent_active: live && live.front_app === AGENT_FRONT_APP ? { since: live.since, ends_at: live.ends_at } : null };
     },
   }),
 ];

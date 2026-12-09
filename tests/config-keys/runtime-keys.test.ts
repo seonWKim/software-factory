@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/load-config.js";
 import { goldenConfig } from "../../src/core/config.js";
 import { cleanupConfig } from "../../src/cleanup/index.js";
-import { ConfigKeyError, TOP_LEVEL_KEYS } from "../../src/config-keys.js";
+import { TOP_LEVEL_KEYS } from "../../src/config-keys.js"; import { ConfigKeyError } from "../../src/shared/config-errors.js";
 import { REAL, SQLITE, loadError, root } from "../helpers/config-keys-fixture.js";
 
 afterEach(() => {

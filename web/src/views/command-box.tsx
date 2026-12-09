@@ -10,10 +10,10 @@ import { cn } from "../lib/cn.js";
 // with Confirm all and Cancel, each one app request carrying only the proposal ID. This page makes no model call
 // and changes no state itself: the controller checks every command as the typed command is checked.
 
-/** The app commands these controls send (src/core/command-table.ts, src/core/interpret.ts CONFIRM_COMMAND). */
+/** The app commands these controls send (src/shared/command-table.ts, src/core/interpret.ts CONFIRM_COMMAND). */
 export const SENTENCE = "sentence";
-export const CONFIRM_ALL = "proposal_confirm";
-export const CANCEL = "proposal_cancel";
+const CONFIRM_ALL = "proposal_confirm";
+const CANCEL = "proposal_cancel";
 
 /** Sends one app request; resolves to whether the server took it. */
 type Send = (command: string, note: string, proposal?: string) => Promise<boolean>;

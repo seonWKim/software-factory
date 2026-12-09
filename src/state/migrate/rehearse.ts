@@ -11,7 +11,7 @@ import { MIGRATIONS_TABLE } from "./runner.js";
 /** Bookkeeping tables whose rows a migration run is meant to change. */
 const BOOKKEEPING = new Set(["schema_state", "schema_migrations", MIGRATIONS_TABLE]);
 
-export interface Fingerprint extends TableSummary {
+interface Fingerprint extends TableSummary {
   readonly columns: readonly string[];
 }
 

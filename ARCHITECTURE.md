@@ -84,7 +84,7 @@ graph LR
 
 - **Supervisor** (`src/supervisor.ts`, `Updater` plugin): under `git-worktree` it builds each new base commit into `.factory/versions/<rev>` (from `origin/<base>`, or the local `refs/heads/<base>` when no GitHub plugin is selected), forks a child from it with `SF_CODE_VERSION` set to that revision, then asks the old child to drain over IPC (start-then-drain). It also runs `factory ui` as a child and swaps it on each revision. It writes `supervisor.json` and reads `supervisor-request.json` from `npm run migrate`; with `updater.auto_migrate` it applies pending steps itself. Under `none` it runs the roles in-process.
 - **Controller role** (`src/runtime/roles/controller-role.ts`): one process runs four components, each on its own TickGenerator (`plugins.ticks`): inbound (`intake`, `consume`, `records`, `relay`), the controller (`consume`, `relay`, and the units' `decide` schedule each `tick_ms`), outbound (`consume`, `outbound-flush`, `relay`) and the bus's retry scheduler. It owns the forge sync lease and hands it to inbound (fences cursor moves) and to the sync unit and outbound (only the holder writes the synced type). Never runs an agent.
-- **Worker pool** (`src/worker/`: `pool.ts`, `runner.ts`, one folder per run kind under `runs/`): claims runs from `worker_runs` through the store, hands each to the ExecutionEngine (`plugins.engine`, default `journal`), runs its kind's steps, and writes the outcome. Its comments are thread entries and its pushes and PRs are outbound intents, written through the store. Never decides a transition.
+- **Worker pool** (`src/worker/`: `pool.ts`, `runner.ts`, one folder per run kind under `runs/`): claims runs from `worker_runs` through the store, hands each to the ExecutionEngine (`plugins.engine`, default `journal`), runs its kind's steps, and writes the outcome. Its comments are thread entries and its pushes and PRs are outbound intents, written through the store; it announces a run's push and PR on its own bus (`bus.ts`, `worker_outbox`) and relays that outbox on its own ticks. Never decides a transition.
 - **UI server** (`src/ui/`): reads the store; its writes are app command requests (rows in `inbound_commands`, applied by the controller like any command, except Approve and Merge: the UI runs the controller's own store-only checks in `src/core/request-transition.ts` while it handles the request, Approve as one conditional write and Merge with no write, answered "Merging…"; the controller does the rest on its next pass, entering a Merge into the merge queue), settings (through the same `runSettings` as the CLI), pause resumes and standing rules, each audited.
 - **CLI** (`src/main.ts` finds each command in `src/cli/handlers/<command>/<command>.command.ts`; `--config <path>` or `FACTORY_CONFIG`, the flag winning, picks the config file, made absolute once and passed on to a supervisor's children; a command's return value is the exit code; no command prints the usage and exits 0, an unknown command prints it and exits 1, and an uncaught error prints its message to stderr and exits 1, a supervised child first telling the supervisor why): `task create` writes a local item and its triage run; item commands (`approve`, `retry`, `revise`, `reject`, `resolve`, `merge`) become `inbound_commands` rows carrying the actor's user ID (no passport), for any item, local or GitHub.
 
@@ -192,7 +192,7 @@ graph TB
 |---|---|---|---|
 | inbound | `src/inbound/` | The only caller of a source's or the forge's poll. Stores each record (`inbound_raw_records`) or relays each command row (`inbound_commands`) with an `InboundReceived` in the transaction that moves its cursor; the `normalize-source` handler turns it into the controller's message. Prunes old records | publish `inbound.records`, `controller.commands`; sync lease; stream listeners under the listener lease |
 | controller | `src/controller/` | Decides. The router (`router/`) hands each event kind to the one unit that accepts it and runs the units' tick steps in order; the units (listed below) under `units/<unit>/<unit>.unit.ts`; state tables for `WorkItem` and `MergeQueue` (`actors/`); handlers `legacy-controller`, `delivery-results`, `unit-messages`, `dead-letter-alarm` | consume `controller.commands`, `controller.events`, `deliveries.results`, `system.alerts`; Kernel commit; intents; publish `controller.events`, `deliveries.requests` (the outbox step) |
-| worker | `src/worker/` | Runs. Claims a run, adopts it into the engine (lease fencing, heartbeat, named timeouts, `code_version`), drives its kind (`runs/<kind>/<kind>.run.ts`: triage, implement, review, update, resolve, improve, merge-check), each agent step's prompt and tools from its role (`roles/<kind>.role.ts`) | store (claim, journal `worker_run_steps`, outcome, thread entries, intents); calls to the plugins |
+| worker | `src/worker/` | Runs. Claims a run, adopts it into the engine (lease fencing, heartbeat, named timeouts, `code_version`), drives its kind (`runs/<kind>/<kind>.run.ts`: triage, implement, review, update, resolve, improve, merge-check), each agent step's prompt and tools from its role (`roles/<kind>.role.ts`) | store (claim, journal `worker_run_steps`, outcome, thread entries, intents); publish `deliveries.requests` (a run's push and PR, outbound's `announce` passed in by compose); calls to the plugins |
 | outbound | `src/outbound/` | Writes to the outside world. `announce` turns unannounced intents into one `DeliveryRequested` per destination; the `aggregate` handler batches per destination (`outbound.batching`); the `outbound-flush` tick sends each destination's oldest due batch, scanned (G5), under `service:outbound`, through a target: `github-push`, `github-change`, `github-issue`, `github-comment`, `github-labels`, `slack-thread`, `local`, `tacit`, `source` | consume `deliveries.requests`; publish `deliveries.results`; deliver through the forge, the source adapters, the factory repo and the owner's tacit ledger |
 | bus | `src/bus/` | `EventBus`, `Inbox`, `Relay`, `RetryScheduler`; the `sql` plugin (`plugins/sql/`): per-topic tables made from each topic descriptor, partition cursors under leases, retries, delayed messages, dead letters (announced on `system.alerts`) | store (bus tables) in the publisher's or consumer's transaction |
 | identity | `src/identity/` | Passports: authenticate at the edge, `narrow` for runs, `authorize`, `check` offline (HMAC chain, expiry, revocations), revoke, audit every decision in `authz_audit`; display names (`identity_profiles`) | call (its `index.ts` only) |
@@ -203,7 +203,7 @@ graph TB
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
 <!-- generated:units -->
-34 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+35 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
@@ -220,7 +220,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `coordinator` | none | none | `coordinator` (tick) |
 | `improve` | none | none | `improve` (tick) |
 | `intake` | `item_requested` | none | none |
-| `local-merge` | none | none | `red main fixed` (poll) |
+| `local-merge` | none | none | `full suite` (poll), `red main fixed` (poll) |
 | `merge-check` | none | none | `merge check` (poll) |
 | `merge-queue` | none | `MergeCheckTimedOut` | `merge queue` (tick) |
 | `mirror` | none | none | `cli mirror` (tick) |
@@ -232,7 +232,8 @@ The controller units, the plugins and the topics below are generated from the di
 | `reaper` | none | none | `reaper` (tick) |
 | `retention` | none | none | none |
 | `routines` | none | none | none |
-| `run-results` | none | none | `runs` (tick) |
+| `run-results` | none | none | `runs` (poll) |
+| `run-scheduler` | none | none | `run scheduler` (tick) |
 | `schedule` | none | none | `schedules` (tick) |
 | `signals` | none | none | `signal ledger` (poll) |
 | `standing` | `standing_requested` | none | none |
@@ -268,7 +269,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `TacitLedger` | The owner's tacit-knowledge ledger: a `/revise`, `/reject` or `changes` verdict is captured as a `tacit_capture` intent (destination `tacit:ledger`, keyed by the comment ID) that outbound's `tacit` target delivers, scanned (G5). Built in the controller only; default `none` | exec: `<agents home>/bin/tacit capture` with the record as JSON on stdin, 30 s timeout (`agents-home`) |
 
 <!-- generated:plugins -->
-39 built-in plugins for 26 interfaces, one `*.plugin.ts` each (packs add more at load).
+40 built-in plugins for 26 interfaces, one `*.plugin.ts` each (packs add more at load).
 
 | Interface | Config key | Count | Plugins |
 |---|---|---|---|
@@ -287,7 +288,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `KeepAwake` | `plugins.awake` | 2 | `caffeinate`, `none` |
 | `LLMProvider` | `plugins.llm` | 2 | `claude-cli`, `openai-compatible` |
 | `NetworkProbe` | `plugins.network_probe` | 1 | `http` |
-| `Sandbox` | `plugins.sandbox` | 1 | `noop` |
+| `Sandbox` | `plugins.sandbox` | 2 | `noop`, `pool` |
 | `ScheduleAction` | `plugins.schedule_action` | 1 | `routed` |
 | `SecretStore` | `plugins.secrets` | 1 | `env-file` |
 | `SharedStorage` | `plugins.storage` | 1 | `fs` |
@@ -305,7 +306,7 @@ The controller units, the plugins and the topics below are generated from the di
 Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who consumes each:
 
 <!-- generated:topics -->
-6 topics, one `src/<owner>/topics/<name>.topic.ts` each.
+8 topics, one `src/<owner>/topics/<name>.topic.ts` each.
 
 | Topic | Owner | Messages | Handlers | Consumption, retention |
 |---|---|---|---|---|
@@ -314,6 +315,8 @@ Each topic is one `src/<owner>/topics/<name>.topic.ts`. Who publishes and who co
 | `deliveries.requests` | outbound | `DeliveryRequested` (command) | `aggregate` | partitioned, 16 partitions, 7 days |
 | `deliveries.results` | outbound | `DeliveryCompleted` (event) | `delivery-results` | partitioned, 16 partitions, 7 days |
 | `inbound.records` | inbound | `InboundReceived` (event) | `normalize-source` | partitioned, 16 partitions, 7 days |
+| `runs.requests` | worker | `RunRequested` (event) | none | competing, 16 partitions, 7 days |
+| `runs.results` | worker | `RunCompleted` (event), `RunFailed` (event) | `run-results` | partitioned, 16 partitions, 7 days |
 | `system.alerts` | bus | `DeadLettered` (event) | `dead-letter-alarm` | fanout, 16 partitions, 90 days |
 <!-- /generated:topics -->
 
@@ -363,14 +366,14 @@ graph LR
 | `inbound.records` (inbound) | `InboundReceived{record_id, kind}` | inbound intake: each polled record (`intake` tick, with the fenced cursor move), each stream record after its cursor, each command row after the `commands` cursor | inbound `normalize-source` | partitioned by stream (source type, `local` for CLI and UI); 7 days |
 | `controller.commands` (controller) | `CommandReceived{command_id}`, `SourceEventReceived{record_id, kind}` | inbound `normalize-source`, in its consumer's transaction | controller `legacy-controller` → the role's `consumeCommand` (the `commands` unit) or `consumeEvent` (the unit that takes the event kind) | partitioned by stream; 30 days; backoff 1 s to 60 s, 1,000 attempts (about 16 h) before a dead letter |
 | `controller.events` (controller) | `MergeCheckTimedOut{entry_id, run_key}` | the `merge-queue` unit, delayed until the check's time limit (`Kernel.emit`) | controller `unit-messages` → the unit that names the type (`merge-queue`) | partitioned; 30 days |
-| `deliveries.requests` (outbound) | `DeliveryRequested{commit_id, commit_count, destination, intent_ids, reply}` | the controller's outbox step (`announce`), for every intent not announced yet, the worker's included | outbound `aggregate` (joins a batch of the destination) | partitioned by destination (`<kind>:<ref>`); 7 days |
+| `deliveries.requests` (outbound) | `DeliveryRequested{commit_id, commit_count, destination, intent_ids, reply}` | the worker right after it records a run's push and PR (`announce`, producer `worker`); the controller's outbox step (`announce`), the catch-up, for every intent not announced yet | outbound `aggregate` (joins a batch of the destination) | partitioned by destination (`<kind>:<ref>`); 7 days |
 | `deliveries.results` (outbound) | `DeliveryCompleted{batch_id, destination, intent_ids}` | outbound's flush, in the transaction that marks the batch sent | controller `delivery-results` → `outbox.delivered`: links a thread entry's URL, `closes.prClosed`, `run-results.prDelivered` / `pushDelivered`, `merge-queue.mergeDelivered`, `local-merge.basePushDelivered` | partitioned by destination; 7 days |
 | `system.alerts` (bus) | `DeadLettered` | the sql bus, in the transaction that dead-letters a message | controller `dead-letter-alarm` (a `dead_letter` alert Needs you shows) | fan-out, partitioned by alert pattern; 90 days |
 
 - **Every state change** is a conditional update with a version check (`Kernel.commitItem`, or the legacy store for ratcheted units), so two controllers can't apply the same transition twice; every transition is checked against the `WorkItem` state table.
 - **Runs are not on the bus yet.** The controller enqueues rows in `worker_runs`; workers claim them through the store's `claimRun` (coordination, claim pauses, one branch writer per item, a lease token), and the controller's `run-results` unit reads finished, unacknowledged runs. The controller's `reaper` unit is the one takeover path: it requeues an expired run and the next claim resumes it from the journal.
 - **Commands** from every origin become rows in `inbound_commands`: the CLI and the UI write them with the actor's user ID and no passport; the `github-issues` source writes a comment command during its poll. Inbound relays them in seq order and the `commands` unit decides each with the owner check.
-- **Intents** reach outbound only through the controller's outbox step, the worker's too: the worker records thread entries and `push`/`pr` actions through the store, and the next outbox step announces them.
+- **Intents** reach outbound through an announce: the worker records its `push`/`pr` actions through the store and announces them at once on its own bus (`worker_outbox`, relayed on the worker's ticks), so they go out with the controller stopped; the controller's outbox step is the catch-up for every intent not announced yet (its own, the worker's thread entries). `outbound_requests` makes each intent announced once.
 - **Destinations.** A thread entry or action goes to `<source type>:<id>`; a run's push and PR, a merge queue landing and its base push go to a `git` destination that names the host whose factory repo holds the ref and the branch, so one destination's intents keep their order and only that host's outbound flushes them. Solo default: one process, which flushes every `git` destination. Enterprise setting: each replica flushes only its own host's.
 - **One forge sync per project**: only the `inbound_sync_leases` holder polls GitHub and writes the synced type; outbound's flush skips destinations this process cannot write now, so they wait for one that can.
 

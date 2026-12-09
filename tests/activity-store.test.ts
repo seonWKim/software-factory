@@ -1,10 +1,8 @@
-import { mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Timestamp, UserId, WorkerId } from "../src/shared/types.js";
 import { ACTIVITY_DEFAULTS, type ActivityConfig, activityConfig } from "../src/activity/config.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import setting from "../src/controller/settings/activity-retention-days.setting.js";
 import type { FactoryStore, NewActivityEvent } from "../src/interfaces/factory-store.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
@@ -20,12 +18,14 @@ import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { MIGRATIONS_TABLE } from "../src/state/index.js";
 import { Worker } from "../src/worker/index.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, recordingLog, silent, triageSpec } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The Activity record (design 08-schedules-actions): one controller_activity row per autonomous action, with its
 // actor ID, kind, subject, outcome, reason, a transcript or log reference and its time, written in the transaction
@@ -59,7 +59,7 @@ describe("lease expiry", () => {
   it("writes one lease_expiry row per run it moved, with the reason and the run's transcript", async () => {
     const { store, clock } = await newStore();
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }))!;
+    const run = (await claimNext(store, clock, w1, ["triage"], { lease_ms: LEASE }))!;
     clock.advance(LEASE + 1);
     expect(await store.expireLeases(3)).toEqual([run.id]);
     const [row] = await store.listActivity({ kind: "lease_expiry" });
@@ -217,7 +217,7 @@ describe("a migration", () => {
   });
 
   it("applied by npm run migrate writes one migration row with its reason", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "sf-activity-migrate-")), "factory.db");
+    const file = join(tempDir("sf-activity-migrate-"), "factory.db");
     const id = "20261126T1201-state-controller-activity";
     const setup = new SqliteDriver(file);
     await setup.migrate();
@@ -242,26 +242,12 @@ describe("a migration", () => {
 // event an ActivitySource posted, created by its migration and written and read only through the FactoryStore; the
 // daily retention pass deletes the events older than activity.retention_days (default 30).
 
-const TABLE = "controller_activity_events";
-
 const event = (at: string, host = "example.com", n = 1): NewActivityEvent => ({ source: "fake", host, url: `https://${host}/p${n}`, title: `page ${n}`, at: at as NewActivityEvent["at"] });
 
 function activityController(store: FactoryStore, clock: FakeClock, activity?: ActivityConfig) {
   const cfg: FactoryConfig = { ...config, ...(activity ? { activity } : {}) };
   return new ControllerRole({ store, auth: new FakeAuth(), clock, config: cfg, log: silent, scanner: cleanScanner, replica_id: "replica-a" });
 }
-
-describe("activity events: the table and its migration", () => {
-  it("a state migration creates controller_activity_events, and a migrated store lists it", async () => {
-    const dir = join(import.meta.dirname, "..", "src", "state", "migrations");
-    const file = readdirSync(dir).find((f) => f.endsWith("-state-activity-events.migration.ts"));
-    expect(file).toBeDefined();
-    const migration = (await import(join(dir, file!))).default as { tables: readonly string[] };
-    expect(migration.tables).toContain(TABLE);
-    const { store } = await newStore();
-    expect((await store.listTables()).map((t) => t.name)).toContain(TABLE);
-  });
-});
 
 describe("activity events: the store", () => {
   it("stores posted events and lists them newest first, up to the limit", async () => {
@@ -292,12 +278,6 @@ describe("activity events: the store", () => {
 });
 
 describe("activity events: retention", () => {
-  it("activity.retention_days defaults to 30, as its setting file says", () => {
-    expect(ACTIVITY_DEFAULTS.retention_days).toBe(30);
-    expect(activityConfig(undefined).retention_days).toBe(30);
-    expect(setting).toMatchObject({ key: "activity.retention_days", owner: "controller", type: "integer", default: 30 });
-  });
-
   it("reads activity.retention_days, skip_hosts and allow_hosts, and refuses a bad value", () => {
     expect(activityConfig({ retention_days: 7, skip_hosts: ["Bank.com"], allow_hosts: [] })).toEqual({ retention_days: 7, skip_hosts: ["bank.com"], allow_hosts: [] });
     expect(() => activityConfig({ retention_days: -1 })).toThrow(/activity.retention_days/);

@@ -15,7 +15,7 @@
 //   run the store already leased to this worker, answers `foreign_journal` so the runner ends it for a retry, a new
 //   run with a new journal (issue #718).
 
-import { errorText } from "../../../../core/log.js";
+import { errorText } from "../../../../shared/log.js";
 import type { Row, SqlDriver, SqlExecutor, SqlValue } from "../../../../state/index.js";
 import type { Tick } from "../../../../shared/ticks/tick-generator.js";
 import {

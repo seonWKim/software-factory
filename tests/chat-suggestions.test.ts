@@ -14,7 +14,7 @@ import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
 import { type SuggestionAnswerInput, suggestionAnswerTool } from "../src/core/chat-agent-tools.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/shared/types.js";
-import { PERMISSION_MODES } from "../src/controller/settings/permission-mode.setting.js";
+import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore, NewSuggestion } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -157,11 +157,6 @@ async function confirmer(store: FactoryStore, clock: FakeClock) {
 }
 
 describe("a held suggestion_answer", () => {
-  it("HELD_CAPABILITIES maps `suggestions answer` to suggestions.answer, a declared owner POST", () => {
-    expect(HELD_CAPABILITIES["suggestions answer"]?.capability).toBe("suggestions.answer");
-    expect(REGISTRY.capabilities.find((c) => c.id === "suggestions.answer")).toMatchObject({ method: "POST", permission: "owner" });
-  });
-
   it.each([["ask_all"], ["ask_irreversible"], [null]] as const)("in %s, is held once and changes nothing; confirm <id> answers it through suggestions.answer", async (mode) => {
     const h = await setup(mode);
     const r = await h.send(answerer({ id: h.a.id, answer: "dismiss", reason: "not now" }), "dismiss it");

@@ -2,7 +2,7 @@
 // kept out of sql-factory-store.ts so that file stays within its line budget. Read-only; no schema change.
 
 import type { Timestamp } from "../../../shared/types.js";
-import type { PostedComment } from "../../../interfaces/factory-store.js";
+import type { PostedComment } from "../../../shared/stores/posted-comments.js";
 import type { Row, SqlExecutor } from "../../../state/index.js";
 
 /** The posted records whose comment ID is `comment_id`, oldest first; rows of failed posts only have none. */

@@ -13,7 +13,7 @@
 
 import type { AutomationAnswer } from "../../core/automation-run.js";
 import type { UserId } from "../../shared/types.js";
-import type { AutomationChat, StepBrowser } from "../../interfaces/step-browser.js";
+import type { AutomationChat, StepBrowser } from "../../shared/step-browser.js";
 import type { Loaded } from "../../load-config.js";
 import type { Contexts } from "../../plugin-api.js";
 import { type Declared, declare, refuse } from "../registry.js";
@@ -48,7 +48,7 @@ export function selectStepBrowser(loaded: Pick<Loaded, "registry" | "plugins">, 
 }
 
 /** The declared wiring: the selected step browser (none by default), the owner's chat (down until it exists), the selected activity source. */
-export const SELECTED_WIRING: AutomationWiring = {
+const SELECTED_WIRING: AutomationWiring = {
   browser: async () => (selected ? selected() : null),
   chat: async () => (await import("../../shared/step-browser.js")).NO_AUTOMATION_CHAT,
   activitySource: () => activitySource,

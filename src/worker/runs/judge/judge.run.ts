@@ -7,7 +7,7 @@ export type JudgeInput = NonNullable<NonNullable<RunCall["run"]["input"]>["judge
 const strings = { type: "array", items: { type: "string" } };
 /**
  * The judge's output schema (design 04-split-specs): a verdict of next, fix, done or ask and a reason; with fix, the
- * phase to add, each field required. The controller checks the stored answer with `parseJudge` (src/core/outputs.ts).
+ * phase to add, each field required. The controller checks the stored answer with `parseJudge` (src/shared/outputs.ts).
  * It lives with the run so the worker adds no import of core/ (the dependency ratchets).
  */
 export const JUDGE_SCHEMA = {

@@ -8,7 +8,7 @@ import { DISABLED, FIELD, FOCUS } from "./control.js";
 // no room below in the viewport.
 
 /** What onChange gets: the picked value at `target.value`, as a native select's change event has it. */
-export interface SelectChangeEvent {
+interface SelectChangeEvent {
   target: { value: string };
 }
 

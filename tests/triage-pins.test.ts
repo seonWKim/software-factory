@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import { parseTriage } from "../src/core/outputs.js";
-import { renderSpec } from "../src/core/spec-comment.js";
-import { pinStrings, pinTests, quotedStrings, removedPins } from "../src/core/triage-pins.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import { parseTriage } from "../src/shared/outputs.js";
+import { renderSpec } from "../src/shared/spec-comment.js";
+import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinStrings, pinTests, quotedStrings, removedPins } from "../src/worker/triage-pins.js";
 import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";
 import triage from "../src/worker/runs/triage/triage.run.js";
 import { triageSpec } from "./helpers/fakes/config.js";
+import { baseCheckout, gitIn } from "./helpers/triage-pins-fixture.js";
 
 // Tests that pin a change (design 04-triage, 2026-11-25): a spec's quoted strings name the base tests asserting them.
 
@@ -18,16 +19,16 @@ const BASE: Record<string, string> = {
 };
 
 /** A fake worker whose agent answers `output` and whose git lists BASE (ls-files) and greps it (grep -F), recording each git call. */
-function fakeWorker(output: unknown) {
+function fakeWorker(output: unknown, base: Record<string, string> = BASE) {
   const git: string[][] = [];
   const w = {
     d: { store: { listStateChanges: async () => [] } },
     gitRaw: async (_h: unknown, args: string[]) => {
       git.push(args);
-      const files = Object.keys(BASE);
+      const files = Object.keys(base);
       if (args[0] === "ls-files") return { exit_code: 0, stdout: files.map((f) => `${f}\0`).join(""), stderr: "" };
       const text = args[args.indexOf("-e") + 1]!;
-      const hits = files.filter((f) => BASE[f]!.includes(text));
+      const hits = files.filter((f) => base[f]!.includes(text));
       return { exit_code: hits.length ? 0 : 1, stdout: hits.map((f) => `${f}\0`).join(""), stderr: "" };
     },
     withIndex: async (prompt: string) => prompt,
@@ -36,8 +37,8 @@ function fakeWorker(output: unknown) {
   return { w, git };
 }
 
-async function runTriage(output: unknown) {
-  const { w, git } = fakeWorker(output);
+async function runTriage(output: unknown, base?: Record<string, string>) {
+  const { w, git } = fakeWorker(output, base);
   const item = { id: "wi_1", source: { link: "https://example.test/1" }, problem: "Rename.", revision_count: 0, allowed_paths: [] } as unknown as WorkItem;
   const call = {
     run: { id: "run_1" } as Run, item, signal: new AbortController().signal, model: "cheap", handle: {},
@@ -109,6 +110,40 @@ describe("tests that pin a triage answer", () => {
     expect(out.allowed_paths).toEqual(["tests/"]);
     expect(out.files_to_change).toEqual(["tests/scope-gate.test.ts"]);
     expect(out.pinned_tests).toEqual(["tests/scope-gate.test.ts"]);
+  });
+});
+
+describe("a quoted string many tests hold (design 04-triage, 2026-12-05)", () => {
+  it("pins none of 30 base tests holding a quoted word, with no fallback to the ones that declare a list", async () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 30; i++) files[`tests/hub-${i}.test.ts`] = `const LISTED = [\n  "x",\n];\nexpect(text).toContain("listed");\n`;
+    const out = (await pinTests({ ...triageSpec, problem: `Show each item "listed" in the page.` }, gitIn(baseCheckout(files)))) as Record<string, unknown>;
+    expect(Object.keys(files).length).toBeGreaterThan(MAX_PIN_TESTS);
+    expect(out.pinned_tests).toBeUndefined();
+    expect(out.files_to_change).toEqual(triageSpec.files_to_change);
+    expect(out.allowed_paths).toEqual(triageSpec.allowed_paths);
+  });
+
+  it("still pins both tests a quoted string matches when only two hold it", async () => {
+    const out = (await pinTests({ ...triageSpec, problem: `Rename "Fails on scope".` }, gitIn(baseCheckout({
+      "tests/a.test.ts": `expect(t).toContain("Fails on scope");`,
+      "tests/b.test.ts": `expect(t).toBe("Fails on scope");`,
+      "tests/c.test.ts": `expect(t).toBe("other");`,
+    })))) as Record<string, unknown>;
+    expect(out.pinned_tests).toEqual(["tests/a.test.ts", "tests/b.test.ts"]);
+    expect(out.files_to_change).toEqual(expect.arrayContaining(["tests/a.test.ts", "tests/b.test.ts"]));
+  });
+});
+
+describe("the total pin cap in a triage run (design 04-triage, 2026-12-05)", () => {
+  it("keeps the number of tests the cap left out on the parsed answer as pinned_skipped", async () => {
+    const words = ["First word", "Second word", "Third word", "Fourth word"];
+    const base: Record<string, string> = { ...BASE };
+    for (const word of words) for (let i = 0; i < MAX_PIN_TESTS; i++) base[`tests/${word.replace(" ", "-")}-${i}.test.ts`] = `"${word}"`;
+    const { spec } = await runTriage({ ...triageSpec, problem: words.map((x) => `"${x}"`).join(" and ") }, base);
+    const pinnedTests = spec.pinned_tests as string[];
+    expect(pinnedTests.length).toBeLessThanOrEqual(MAX_PIN_TESTS_TOTAL);
+    expect(spec.pinned_skipped).toBe(words.length * MAX_PIN_TESTS - pinnedTests.length);
   });
 });
 

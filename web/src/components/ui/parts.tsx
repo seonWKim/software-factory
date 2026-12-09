@@ -92,7 +92,10 @@ export function Tr({ children, current = false, ...attrs }: { children: ReactNod
         <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-xs">
           {rest.map((cell, i) => (
             // A cell with nothing in it (a reset that does not apply) is not listed, so no label stands alone.
-            isValidElement<{ children?: ReactNode }>(cell) && (cell.props.children === undefined || typeof cell.props.children === "boolean" || cell.props.children === null) ? null : (
+            isValidElement<{ children?: ReactNode }>(cell) && (cell.props.children === undefined || typeof cell.props.children === "boolean" || cell.props.children === null) ? null : isValidElement<{ unlabelled?: boolean }>(cell) && cell.props.unlabelled ? (
+              // A cell that names itself (a "Details" disclosure, a "Reset" button) gets no column label beside it.
+              <dd key={i} className="col-span-2 min-w-0">{cell}</dd>
+            ) : (
               <Fragment key={i}>
                 <dt className="text-text-2">{head[i + 2] ?? ""}</dt>
                 <dd className="min-w-0">{cell}</dd>
@@ -122,7 +125,8 @@ export const CARD_CELL = "min-w-0 wrap-anywhere [&_a]:max-w-full [&_a[data-id]]:
  */
 export const CELL_LINE = "min-w-0 py-1.5 has-[button.min-h-8,button.size-8]:py-0 has-[button.min-h-7]:py-0.5 has-[[role=switch]]:py-1";
 
-export function Td({ children, className, ...attrs }: { children?: ReactNode; className?: string } & { [data: `data-${string}`]: string | undefined }) {
+/** `unlabelled`: in a card, the cell shows without its column's name, for a cell whose control already says it. */
+export function Td({ children, className, unlabelled: _unlabelled, ...attrs }: { children?: ReactNode; className?: string; unlabelled?: boolean } & { [data: `data-${string}`]: string | undefined }) {
   const { cards } = useContext(TableMode);
   // In a card the cell wraps: the table's column widths, no-wrap and break-words (CARD_CELL's wrap-anywhere wins) are dropped.
   if (cards) return <div {...attrs} className={cn(CARD_CELL, className?.split(/\s+/).filter((c) => !/^((min-|max-)?w-|whitespace-nowrap$|break-words$)/.test(c)).join(" "))}>{children}</div>;
@@ -134,9 +138,9 @@ export function Td({ children, className, ...attrs }: { children?: ReactNode; cl
 }
 
 /** After this long the placeholder shows what it waits for and for how long (design 09-dashboard-shell, 2026-11-19). */
-export const LOADING_BARS_MS = 1_000;
+const LOADING_BARS_MS = 1_000;
 /** After this long the placeholder gives up: the error with Retry. */
-export const LOADING_TIMEOUT_MS = 30_000;
+const LOADING_TIMEOUT_MS = 30_000;
 
 /**
  * The one placeholder while a read is in flight: row-shaped bars for about 1 s, then "<label>: Still loading… (n s)"

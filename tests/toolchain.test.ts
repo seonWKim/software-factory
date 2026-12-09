@@ -1,23 +1,25 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOOLCHAIN_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
 import { checkToolchainEnv, toolchainConfig } from "../src/config-values.js";
-import type { FactoryConfig, ToolchainConfig } from "../src/core/config.js";
+import type { FactoryConfig, ToolchainConfig } from "../src/shared/config-types.js";
 import { keyRefusal, PR_ONLY_KEYS } from "../src/core/settings.js";
-import { Edit, FORBIDDEN_ENV, Read, Write, guardPolicy, type ToolContext } from "../src/core/tools/index.js";
+import { Edit, Read, Write } from "../src/worker/tools/index.js";
+import { type ToolContext } from "../src/shared/tools/types.js";
+import { FORBIDDEN_ENV, guardPolicy } from "../src/shared/tools/policy.js";
 import { WARM_FAILED, Worker } from "../src/worker/index.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner, TOOLCHAIN_HOMES, buildAgentEnv, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import type { AgentRunSpec } from "../src/interfaces/agent-runner.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import { doctorChecks, toolchainChecks } from "../src/setup.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The `toolchain` block (design 05-sandbox.md, issue #334): read-only caches, non-secret agent env, and a warm
 // step the worker runs before the agent. With no block, everything is as it was before the block existed.
@@ -31,7 +33,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 /** A code root with the real config plus `extra`, prompts made of TEMPLATE, a fake HOME and secret file. */
 function root(extra: Record<string, unknown> = {}): { dir: string; home: string } {
-  const dir = mkdtempSync(join(tmpdir(), "sf-toolchain-"));
+  const dir = tempDir("sf-toolchain-");
   const home = join(dir, "home");
   mkdirSync(home);
   vi.stubEnv("HOME", home);
@@ -346,7 +348,7 @@ describe("the resolve run's warm step", () => {
 
 describe("factory doctor: toolchain caches", () => {
   it("a missing cache is a warn, an existing one ok, an overlap with a denied path a FAIL", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-toolchain-doctor-"));
+    const dir = tempDir("sf-toolchain-doctor-");
     const present = join(dir, "present");
     mkdirSync(present);
     const secrets = join(dir, "secrets");
@@ -423,7 +425,7 @@ describe("read_only_inputs", () => {
   });
 
   it("the harness settings read-allow and write-deny each input folder; the shared Write and Edit tools refuse it", async () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), "sf-inputs-")));
+    const base = tempDir("sf-inputs-", { real: true });
     const workdir = join(base, "wt");
     const input = join(base, "resume");
     mkdirSync(workdir);
@@ -452,7 +454,7 @@ describe("read_only_inputs", () => {
   });
 
   it("factory doctor lists each input folder, and a FAIL for one that overlaps a denied path", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-inputs-doctor-"));
+    const dir = tempDir("sf-inputs-doctor-");
     const present = join(dir, "present");
     mkdirSync(present);
     const secrets = join(dir, "secrets");
@@ -526,7 +528,7 @@ describe("the warmed Gradle wrapper distribution", () => {
 
   /** A real run folder: the owner's warmed dists with one file, and a runner whose sandbox records what the agent saw. */
   function seeded() {
-    const base = mkdtempSync(join(tmpdir(), "sf-seeds-"));
+    const base = tempDir("sf-seeds-");
     const source = join(base, "owner", ".gradle", "wrapper", "dists");
     const bin = join(source, "gradle-8.12.1-bin", "abc", "gradle-8.12.1", "bin");
     mkdirSync(bin, { recursive: true });

@@ -41,7 +41,7 @@ export interface MergeQueueEntry {
   readonly version: number;
 }
 
-export interface NewEntry {
+interface NewEntry {
   readonly entry_id: string;
   readonly queue_id: string;
   readonly work_item_id: string;

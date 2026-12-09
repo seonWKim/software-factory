@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Budgets } from "../src/shared/budget.js";
-import type { FactoryConfig } from "../src/core/config.js";
+import type { FactoryConfig } from "../src/shared/config-types.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import type { UserId, WorkItem, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import type { AgentRunResult } from "../src/interfaces/agent-runner.js";
-import type { SourceEvent } from "../src/interfaces/source-adapter.js";
+import type { AgentRunResult } from "../src/shared/agent-runner.js";
+import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { newStore, PROJECT_KEY } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";

@@ -2,7 +2,7 @@
 // github-forge.ts so that file stays under its line budget.
 
 import type { PrCheckResult } from "../../shared/types.js";
-import type { PrChecks } from "../../interfaces/forge.js";
+import type { PrChecks } from "../../shared/forge.js";
 
 /** Check-run conclusions of a job that was stopped, not failed by the code (design 05-ci-gate, Cancelled checks). */
 const CANCELLED_CONCLUSIONS = new Set(["cancelled", "timed_out"]);

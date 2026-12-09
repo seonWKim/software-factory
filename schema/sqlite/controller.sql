@@ -156,12 +156,23 @@ CREATE TABLE controller_computer_goal_screenshots (
     finished_at  TEXT NOT NULL
   );
 
+CREATE TABLE controller_computer_goal_steps (
+    seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id  TEXT NOT NULL,
+    step    INTEGER NOT NULL,
+    words   TEXT NOT NULL,
+    image   TEXT,
+    width   INTEGER,
+    height  INTEGER,
+    at      TEXT NOT NULL
+  );
+
 CREATE TABLE controller_computer_runs (
     slot        TEXT PRIMARY KEY,
     run_id      TEXT NOT NULL,
     claimed_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
-  );
+  , front_app TEXT);
 
 CREATE TABLE controller_coordinator_actions (
     cycle_id         TEXT NOT NULL,
@@ -468,6 +479,14 @@ CREATE TABLE controller_routines (
     next_due_at    TEXT,
     last_run_at    TEXT
   );
+
+CREATE TABLE controller_run_requests (
+      run_id        TEXT NOT NULL,
+      attempt       INTEGER NOT NULL,
+      requested_at  TEXT NOT NULL,
+      withdrawn_at  TEXT,
+      PRIMARY KEY (run_id, attempt)
+    );
 
 CREATE TABLE controller_schedule_runs (
     schedule_id    TEXT NOT NULL,
@@ -780,6 +799,8 @@ CREATE INDEX controller_chat_spend_day ON controller_chat_spend (day);
 CREATE INDEX controller_chat_turns_created ON controller_chat_turns (created_at);
 
 CREATE INDEX controller_claim_decisions_work_item ON controller_claim_decisions (work_item_id, at);
+
+CREATE UNIQUE INDEX controller_computer_goal_steps_once ON controller_computer_goal_steps (run_id, step);
 
 CREATE INDEX controller_dependency_edges_target ON controller_dependency_edges (depends_on);
 
