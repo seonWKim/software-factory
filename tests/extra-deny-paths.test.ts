@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Loaded, extraDenyRunner, loadConfig } from "../src/load-config.js";
@@ -30,6 +29,7 @@ import { withPlugin } from "../src/plugins.js";
 import type { LLMProvider } from "../src/shared/llm-provider.js";
 import type { UserId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `extra_deny_paths` (design 05-sandbox.md): the owner's extra folders, appended to the one loaded `deny_paths` list
 // at load, refused when unsafe, enforced wherever the list is, and a run refused when no OS sandbox enforces it.
@@ -42,14 +42,14 @@ afterEach(() => vi.unstubAllEnvs());
 
 /** A code root with the real config plus `extra`, a fake HOME, and `outside`: a folder next to the project. */
 function root(extra: Record<string, unknown> = {}): { dir: string; home: string; outside: string } {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-extra-deny-")));
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "sf-extra-deny-home-"))); // apart from the repo, which an entry may not overlap
+  const dir = tempDir("sf-extra-deny-", { real: true });
+  const home = tempDir("sf-extra-deny-home-", { real: true }); // apart from the repo, which an entry may not overlap
   vi.stubEnv("HOME", home);
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(home, ".config", "software-factory", ".env"));
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), "Do it.");
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, store: { type: "sqlite" }, state_dir: "state", worktrees_dir: "runs", ...extra }));
-  const outside = realpathSync(mkdtempSync(join(tmpdir(), "sf-extra-deny-outside-")));
+  const outside = tempDir("sf-extra-deny-outside-", { real: true });
   return { dir, home, outside };
 }
 

@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -22,6 +21,7 @@ import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { BACKENDS } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The merge queue (RFC 0015 M8), end to end over a real git repo: a change whose merged result is red never lands.
 // Two local changes each pass their own checks (a.yml alone, b.yml alone), but together they break the test command
@@ -47,7 +47,7 @@ interface Options {
 }
 
 async function factory(backend: (typeof BACKENDS)[number], o: Options = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-merge-queue-"));
+  const root = tempDir("sf-merge-queue-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   writeFileSync(join(repo, "README.md"), "hi\n");

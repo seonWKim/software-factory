@@ -1,7 +1,6 @@
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { serverDescriptor } from "../src/import/mcp-servers.js";
 import { canonicalJson, descriptionHash } from "../src/packs/pack-entries.store.js";
@@ -17,6 +16,7 @@ import SUB_TASKS from "../src/controller/migrations/20261112T1800-controller-sub
 import TASK_SCHEDULE from "../src/controller/migrations/20261113T0900-controller-task-schedule.migration.js";
 import TASK_PROJECTS from "../src/controller/migrations/20261113T1300-controller-task-projects.migration.js";
 import { newStore, issue, system, w1, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const LEASE = 60_000;
 /** A project label as the cursor `project_label:<key>` stores it, and the PR link the store writes as change_url. */
@@ -25,7 +25,7 @@ const prUrl = (label: string, n: number) => `https://${label}/pull/${n}`;
 
 describe("migration 19 on an existing SQLite database", () => {
   it("adds worker_processes and keeps every earlier row", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-mig19-"));
+    const dir = tempDir("sf-mig19-");
     const path = join(dir, "factory.db");
     const raw = new DatabaseSync(path);
     raw.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)");
@@ -58,7 +58,7 @@ describe("migration 19 on an existing SQLite database", () => {
 
 describe("migration 28 on an existing SQLite database", () => {
   it("adds host_sleeps and keeps every earlier row", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-mig28-"));
+    const dir = tempDir("sf-mig28-");
     const path = join(dir, "factory.db");
     const raw = new DatabaseSync(path);
     raw.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)");
@@ -90,7 +90,7 @@ describe("migration 28 on an existing SQLite database", () => {
 
 describe("migration 32 on an existing SQLite database", () => {
   it("adds standing_rules and standing_proposals and keeps every earlier row", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-mig32-"));
+    const dir = tempDir("sf-mig32-");
     const path = join(dir, "factory.db");
     const raw = new DatabaseSync(path);
     raw.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)");
@@ -125,7 +125,7 @@ describe("20261112T1200-controller-change-ref-only on an existing SQLite databas
 
   /** A file database at the schema just before the migration, with rows in both tables and a child of a work item. */
   async function oldDatabase(): Promise<string> {
-    const path = join(mkdtempSync(join(tmpdir(), "sf-change-ref-only-")), "factory.db");
+    const path = join(tempDir("sf-change-ref-only-"), "factory.db");
     const driver = new SqliteDriver(path, { baselineOnly: true });
     await driver.migrate();
     const db: MigrationDb = { dialect: "sqlite", all: (sql, p) => driver.all(sql, p), run: (sql, p) => driver.run(sql, p) };
@@ -342,12 +342,12 @@ describe("20261116T1300 and 20261116T1310: the plugin import's pointer tables on
    * (docs twice: an older and the current description) and skill refs (one path imported twice), and an approval.
    */
   async function oldDatabase() {
-    const home = mkdtempSync(join(tmpdir(), "sf-pointer-home-"));
+    const home = tempDir("sf-pointer-home-");
     mkdirSync(join(home, ".codex"), { recursive: true });
     writeFileSync(join(home, ".claude.json"), JSON.stringify({ mcpServers: { docs: { command: "docs-mcp", env: { DOCS_TOKEN: "v" } } } }));
     writeFileSync(join(home, ".codex", "config.toml"), `[mcp_servers.notes]\ncommand = "notes-v2"\n`);
     vi.stubEnv("HOME", home);
-    const path = join(mkdtempSync(join(tmpdir(), "sf-pointers-")), "factory.db");
+    const path = join(tempDir("sf-pointers-"), "factory.db");
     const driver = new SqliteDriver(path, { baselineOnly: true });
     await driver.migrate();
     const db: MigrationDb = { dialect: "sqlite", all: (sql, p) => driver.all(sql, p), run: (sql, p) => driver.run(sql, p) };
@@ -463,7 +463,7 @@ describe("20261116T1300 and 20261116T1310: the plugin import's pointer tables on
 
 describe("skill draft slots: two replicas on one SQLite file (design 07-self-improvement)", () => {
   it("cannot pass the cap together: the conditional increment is one statement", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-skill-draft-days-"));
+    const dir = tempDir("sf-skill-draft-days-");
     const clock = new FakeClock();
     const open = async () => {
       const s = new SqlFactoryStore(new SqliteDriver(join(dir, "factory.db")), clock);

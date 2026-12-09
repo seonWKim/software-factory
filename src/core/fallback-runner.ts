@@ -1,4 +1,4 @@
-import type { AgentRunResult, AgentRunSpec, AgentRunner } from "../shared/agent-runner.js";
+import type { AgentRunResult, AgentRunSpec, AgentRunner, RunFiles } from "../shared/agent-runner.js";
 import { toolsNotExposedMessage } from "../shared/agent-runner.js";
 
 // The AgentRunner fallback chain (design 2026-11-07): `plugins.runner` lists several runners, tried in order.
@@ -71,6 +71,17 @@ export class FallbackRunner implements AgentRunner {
 
   async removeSession(id: string): Promise<void> {
     for (const m of this.members) await m.impl.removeSession?.(id);
+  }
+
+  /** Every member's run files, each run once with its latest change time. */
+  async listRunFiles(): Promise<RunFiles[]> {
+    const latest = new Map<string, number>();
+    for (const m of this.members) for (const f of (await m.impl.listRunFiles?.()) ?? []) latest.set(f.run_id, Math.max(latest.get(f.run_id) ?? 0, f.changed_ms));
+    return [...latest].map(([run_id, changed_ms]) => ({ run_id, changed_ms }));
+  }
+
+  async removeRunFiles(run_id: string): Promise<void> {
+    for (const m of this.members) await m.impl.removeRunFiles?.(run_id);
   }
 
   /** A resumed session continues only on a member that stores it; another member starts it new. */

@@ -1,5 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
@@ -11,6 +10,7 @@ import type { Loaded } from "../src/load-config.js";
 import { type SkillJudgeFn, type SkillReplay, tryCase } from "../src/runtime/index.js";
 import { newStore } from "./helpers/store.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Suites and cases from the CLI: the store's update and delete, the authoring rules and `case try`, over a test
 // store with a fake replay and a fake judge. No test calls a model.
@@ -18,7 +18,7 @@ import { buildCliWiring } from "../src/cli-wiring.js";
 const OWNER = "local:owner" as UserId;
 const SKILL = "skills/tests-first";
 const ENV = async () => ({ gitEmail: "owner@example.com", osUser: null });
-const dir = mkdtempSync(join(tmpdir(), "sf-authoring-"));
+const dir = tempDir("sf-authoring-");
 
 afterEach(() => vi.restoreAllMocks());
 

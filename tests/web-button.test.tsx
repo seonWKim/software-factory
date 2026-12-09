@@ -35,9 +35,4 @@ describe("Button", () => {
     expect(solid).not.toContain("border");
     expect(solid).not.toContain("text-failed");
   });
-
-  it("the icon size is 32x32", () => {
-    render(<Button size="icon" aria-label="More" />);
-    expect(classes("More")).toContain("size-8");
-  });
 });

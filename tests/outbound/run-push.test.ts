@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GitHubForge } from "../../src/impl/github/github-forge.js";
@@ -10,6 +9,7 @@ import { FakeAuth } from "../helpers/fakes/runner.js";
 import { cleanScanner, silent } from "../helpers/fakes/config.js";
 import { pipeline } from "../helpers/harness.js";
 import { issue, system } from "../helpers/store.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // RFC 0015 M7, a run's push and PR: the implement run's last step stores its branch in the factory repo and records
 // keyed push and pr intents; outbound pushes and opens the PR; the PR delivery puts the PR on the item and queues
@@ -215,7 +215,7 @@ function git(cwd: string, ...args: string[]): string {
 
 describe("GitHubForge.pushBranch from the factory repo", { timeout: 30_000 }, () => {
   function setup() {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-push-")));
+    const root = tempDir("sf-push-", { real: true });
     const origin = join(root, "origin.git");
     const repo = join(root, "repo");
     git(root, "init", "--quiet", "--bare", "-b", "main", origin);

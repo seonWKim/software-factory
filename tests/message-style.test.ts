@@ -2,8 +2,7 @@
 // model call that writes owner text (triage, implement, review, resolve, improve drafts, chat answers). Empty: every
 // prompt and request is byte-identical to the one without the setting. It never changes schemas, tools or commands.
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { commandFooter } from "../src/shared/commands.js";
@@ -27,7 +26,9 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { PROJECT, alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const STYLE = "Short sentences. Plain words, no jargon. Lead with the decision.";
 const ROLES = ["triage", "implement", "review", "resolve"] as const;
@@ -101,7 +102,7 @@ describe("agent roles: the system prompt each run gets", () => {
   });
 
   it("triage: the style comes after the owner-defaults, which come after the triage instructions", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-style-"));
+    const dir = tempDir("sf-style-");
     mkdirSync(join(dir, "prompts"));
     for (const [name, text] of [["triage", "TRIAGE RULES\n"], ["implement", "IMPLEMENT\n"], ["review", "REVIEW\n"], ["owner-defaults", "OWNER DEFAULTS\n"]]) {
       writeFileSync(join(dir, "prompts", `${name}.md`), text!);
@@ -215,7 +216,7 @@ async function improveDraft(style: string | null): Promise<LLMRequest> {
   for (const n of [1, 2]) {
     clock.advance(1_000);
     await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-    const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, "seed", ["triage"]))!;
     await store.completeRun(run.id as RunId, run.lease!.token, { status: "failed", error_code: "same", detail: "d", infra: false });
   }
   clock.set("2026-03-05T06:00:00.000Z");

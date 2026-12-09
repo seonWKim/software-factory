@@ -1,6 +1,3 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { Loaded } from "../src/load-config.js";
@@ -12,6 +9,7 @@ import { REGISTRY } from "../src/plugins.js";
 import { RESUMABLE_PAUSES, RESUME_USAGE, parseResumeArgs, runResume } from "../src/resume-cmd.js";
 import { newStore } from "./helpers/store.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 class MemLog implements Logger {
   lines: { msg: string; fields?: LogFields | undefined }[] = [];
@@ -97,7 +95,7 @@ describe("factory resume: the owner check and the CLI identity", () => {
 
   /** Runs the real `resume` command with a fixed environment, over `store` (kept open after the command). */
   async function command(store: FactoryStore, env: CliEnvironment, ...args: string[]) {
-    const dir = mkdtempSync(join(tmpdir(), "sf-resume-"));
+    const dir = tempDir("sf-resume-");
     const loaded = {
       root: dir, stateDir: dir, file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true }, registry: REGISTRY, plugins: { clock: "system" },
     } as unknown as Loaded;

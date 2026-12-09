@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { vi } from "vitest";
 import pluginsCommand from "../../src/cli/handlers/plugins/plugins.command.js";
@@ -8,6 +7,7 @@ import { Plugins } from "../../src/plugin-set.js";
 import { loadConfig } from "../../src/load-config.js";
 import { storeSql } from "../../src/impl/store/sql/store-sql.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
+import { tempDir } from "./temp-dir.js";
 // `factory plugins import` (design 11-plugin-import): scans the user-level Claude Code and Codex configs in a
 // temporary HOME, stores MCP servers as pending pack entries with env key names only, and skill references.
 
@@ -17,7 +17,7 @@ export const REPO_ROOT = join(import.meta.dirname, "../..");
 export const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
 
 export const ME = "local:me@example.com";
-export const temp = (prefix: string) => realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+export const temp = (prefix: string) => tempDir(prefix, { real: true });
 
 export function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });

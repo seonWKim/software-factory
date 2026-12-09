@@ -1,5 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
@@ -10,6 +9,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { REGISTRY } from "../src/plugins.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The local handler (`factory task …`, `factory approve …`): its hints name the wrapper's command (FACTORY_CLI_NAME,
 // else `factory`), and `task create` prints the item's link on the configured ui.port (design 05-sources, CLI intake).
@@ -23,7 +23,7 @@ afterEach(() => {
 
 /** Runs the real command `word` over `store` (kept open after it), with `ui` as the config's ui section. */
 async function command(store: FactoryStore, word: string, args: string[], ui: Record<string, unknown> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "sf-local-"));
+  const dir = tempDir("sf-local-");
   const loaded = {
     root: dir, stateDir: dir, file: { ui }, config: { repo: { owner: "o", name: "r" }, local_only: true, settings: { defaults: {}, projects: {} } }, registry: REGISTRY, plugins: { clock: "system" },
   } as unknown as Loaded;
@@ -81,7 +81,7 @@ describe("the local handler's hints", () => {
     const { store } = await newStore();
     await itemAtSpec(store);
     await saveProjectLabel(store, { key: PROJECT_KEY, label: "github.com/o/r" }); // the configured repo's project
-    const body = join(mkdtempSync(join(tmpdir(), "sf-body-")), "body.md");
+    const body = join(tempDir("sf-body-"), "body.md");
     writeFileSync(body, "the body\n");
     const r = await command(store, "task", ["create", "--title", "t", "--body-file", body], { port: 5123 });
     expect(r.code).toBe(0);

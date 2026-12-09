@@ -514,11 +514,12 @@ function ProcessRow({ p, local, items, now }: { p: WorkerProcess; local: boolean
       {p.runs.length > 0 && (
         <ul aria-label={t("runners.runsOf", { host: p.host, pid: p.pid })} className="mt-1 space-y-0.5 text-xs">
           {p.runs.map((r) => (
-            <li key={r.id} className="flex flex-wrap gap-x-3">
+            <li key={r.id} className="flex flex-wrap items-baseline gap-x-3">
               <Link href={itemPath(r.work_item_id)} data-row-title className={LINK_CLASS}>{items.get(r.work_item_id)?.title || r.work_item_id}</Link>
+              <span aria-hidden>·</span>
               <span>{runKindLabel(r.kind)}</span>
-              <WorkerName id={r.worker_id} />
-              <span className="tabular-nums"><When at={r.started_at} now={now} /></span>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums"><When at={r.started_at} now={now} label="runners.runLine" /></span>
             </li>
           ))}
         </ul>

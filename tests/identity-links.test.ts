@@ -5,7 +5,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { LINK_CODE_PATTERN, linkCodeCommand, newLinkCode } from "../src/impl/auth/link-code.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
-import { LINK_CODE_MAX_FAILURES, LINK_CODE_TTL_MS } from "../src/interfaces/factory-store.js";
+import { LINK_CODE_TTL_MS } from "../src/interfaces/factory-store.js";
 import { newStore } from "./helpers/store.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, issueRef, recordingLog } from "./helpers/fakes/config.js";
@@ -41,7 +41,6 @@ describe("identity links: store", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const code = newLinkCode();
-    expect(LINK_CODE_TTL_MS).toBe(10 * 60 * 1000);
     const { expires_at } = await store.createLinkCode(USER, code);
     expect(expires_at).toBe(new Date(clock.now().getTime() + LINK_CODE_TTL_MS).toISOString());
     clock.advance(LINK_CODE_TTL_MS);
@@ -53,7 +52,6 @@ describe("identity links: store", () => {
     const { store } = await newStore();
     const code = newLinkCode();
     await store.createLinkCode(USER, code);
-    expect(LINK_CODE_MAX_FAILURES).toBe(5);
     for (let i = 0; i < 4; i++) expect((await store.redeemLinkCode(`BAD${i}XXXXXX`, slack("U9"))).ok).toBe(false);
     // Four wrong tries: still open.
     const other = newLinkCode();

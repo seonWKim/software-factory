@@ -7,7 +7,7 @@
 import { type ChildProcess, fork } from "node:child_process";
 import { type Loaded } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
-import { errorText, type Logger } from "./core/log.js";
+import { errorText, type Logger } from "./shared/log.js";
 import type { Clock } from "./interfaces/clock.js";
 import {
   type ChildHandle,

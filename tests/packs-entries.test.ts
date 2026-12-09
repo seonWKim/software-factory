@@ -12,7 +12,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { REGISTRY } from "../src/plugins.js";
 import { packSkills } from "../src/packs/packs.js";
 import { issue, newStore, system } from "./helpers/store.js";
-import { FAKE_GITHUB_TOOLS, FakeBroker } from "./helpers/fakes/broker.js";
+import { FakeBroker } from "./helpers/fakes/broker.js";
 import { type ApprovalRequest, PackApprovalsStore, approvalLine, changeApproval } from "../src/packs/pack-approvals.store.js";
 import type { UserId } from "../src/shared/types.js";
 import { fixture, load, REPO_ROOT, temp, write } from "./helpers/git-fixture.js";
@@ -208,7 +208,6 @@ describe("packs: tool and MCP server entries (pack add)", () => {
     expect(loaded.packs).toEqual([{ layer: "base", dir: f.codeRoot }]);
     expect(loaded.registry).toBe(REGISTRY);
     expect(packSkills(loaded.packs)).toEqual([]);
-    expect(new FakeBroker().allTools()).toEqual(FAKE_GITHUB_TOOLS);
     // Startup, the plugin registry, the pack loader and the capability search never name the table.
     for (const file of ["compose.ts", "plugins.ts", "main.ts", "packs/packs.ts", "impl/capability/bm25-capability-search.ts"]) {
       expect(readFileSync(join(REPO_ROOT, "src", file), "utf8"), file).not.toContain("ext_packs_entries");

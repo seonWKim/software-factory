@@ -4,6 +4,7 @@
 
 import type { FileConfig } from "./load-config.js";
 import { CLEANUP_KEYS, cleanupProblems } from "./cleanup/config.js";
+import { SANDBOX_POOL_KEYS, sandboxPoolProblems } from "./impl/sandbox/pool-config.js";
 import { CAPABILITIES_KEYS, COORDINATION_KEYS, SKILL_IMPROVE_KEYS, TOOLCHAIN_KEYS, capabilitiesProblems, coordinationProblems, goldenConfig, skillImproveProblems } from "./core/config.js";
 import { activityConfig } from "./activity/config.js";
 import { CHAT_EVAL_KEYS, chatEvalProblems } from "./core/chat-eval.js";
@@ -28,13 +29,14 @@ import { COMPUTER_KEYS, computerProblems } from "./computer/computer-run.js"; im
  * (design 06-measurement, eval on change): the golden gate's replays and regression margin (`goldenConfig`); absent, it is off.
  * `improver` and `distill` (design 07-self-improvement, entity proposals): `max_proposals`, `schedule` and `min_cases` (`improverConfig`).
  * `cleanup` (design 08-cleanup): `enabled` and `keep_hours`, checked here (`cleanupProblems`), read by compose and the CLI (`cleanupConfig`).
+ * `sandbox_pool` (design 05-sandbox): `size`, checked here (`sandboxPoolProblems`), read by the `pool` sandbox plugin (`sandboxPoolConfig`).
  * The six skill improvement keys (design 07-self-improvement, `SKILL_IMPROVE_KEYS`): checked here (`skillImproveProblems`), read by `skillImproveConfig`.
  * `chat_eval` (design 04-chat-agent): `schedule` "daily" turns on the controller's daily chat eval run, checked here
  * (`chatEvalProblems`), read by compose.ts (`chatEvalDaily`); absent, the run is off.
  * `computer` (design 05-computer-use): `banks`, the bank names whose window computer.run never acts on, checked here
  * (`computerProblems`), read by compose.ts (`computerBanks`); absent, no bank is listed.
  */
-type CoreOnlyKey = "chat_eval" | "computer" | "cli_user" | "capabilities" | "conflict_hotspot_threshold" | "golden" | "improver" | "distill" | "cleanup" | (typeof COORDINATION_KEYS)[number] | (typeof SKILL_IMPROVE_KEYS)[number];
+type CoreOnlyKey = "chat_eval" | "computer" | "cli_user" | "capabilities" | "conflict_hotspot_threshold" | "golden" | "improver" | "distill" | "cleanup" | "sandbox_pool" | (typeof COORDINATION_KEYS)[number] | (typeof SKILL_IMPROVE_KEYS)[number];
 
 export const TOP_LEVEL_KEYS = [
   "env",
@@ -84,6 +86,7 @@ export const TOP_LEVEL_KEYS = [
   "retention",
   "activity",
   "cleanup",
+  "sandbox_pool",
   "outbound",
   "merge_queue",
   "hooks",
@@ -246,6 +249,7 @@ export function unknownConfigKeys(raw: unknown): string[] {
   check(raw.retention, "retention", "retention", RETENTION_KEYS);
   check(raw.activity, "activity", "activity", ACTIVITY_KEYS);
   check(raw.cleanup, "cleanup", "cleanup", CLEANUP_KEYS);
+  check(raw.sandbox_pool, "sandbox_pool", "sandbox_pool", SANDBOX_POOL_KEYS);
   check(raw.capabilities, "capabilities", "capabilities", CAPABILITIES_KEYS);
   check(raw.golden, "golden", "golden", GOLDEN_KEYS);
   check(raw.improver, "improver", "improver", IMPROVER_KEYS);
@@ -286,6 +290,7 @@ export function checkConfigKeys(raw: unknown): void {
     ...improverProblems(raw),
     ...skillImproveProblems(raw),
     ...cleanupProblems(raw),
+    ...sandboxPoolProblems(raw),
     ...chatEvalProblems(raw),
     ...computerProblems(raw),
   ];

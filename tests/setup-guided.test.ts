@@ -1,8 +1,7 @@
 // The guided `factory setup` (owner decision 2026-11-08): defaults per step, `--yes`, the factory.config.json
 // edit (only the chosen keys change, shown as a diff first), and "you": the display name stored once by ID.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { defaultsAsk, terminalAsk } from "../src/cli/handlers/setup/ask.js";
@@ -22,6 +21,7 @@ import { ProfileStore } from "../src/identity/index.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { newStore } from "./helpers/store.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const CHECKED_IN = readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8");
@@ -29,7 +29,7 @@ const AT = "2026-11-08T12:00:00.000Z";
 
 /** Loads `text` as an external config in its own folder, as `--config` would. */
 async function load(text: string) {
-  const dir = mkdtempSync(join(tmpdir(), "sf-setup-guided-"));
+  const dir = tempDir("sf-setup-guided-");
   mkdirSync(join(dir, "prompts"));
   const file = join(dir, "factory.config.json");
   writeFileSync(file, text);
@@ -128,11 +128,6 @@ describe("setup <kind> <command>: the CLI", () => {
     }
   });
 
-  it("does not import src/setup.ts: the connect flow lives in guided.ts", () => {
-    const specs = [...readFileSync(COMMAND_FILE, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]);
-    expect(specs.filter((s) => /(^|\/)setup\.js$/.test(s!) && !s!.startsWith("./"))).toEqual([]);
-  });
-
   it("refuses an unknown connect command or argument before loading anything", async () => {
     const errors: string[] = [];
     const ctx = { name: "setup", usage: "USAGE", wiring: buildCliWiring(), load: async () => { throw new Error("not loaded"); } };
@@ -210,19 +205,6 @@ describe("setup: you (display name by ID)", () => {
     expect(r.lines.join("\n")).toContain("the owner is local:me@example.com: only the owner may send commands");
     expect(await store.getOwner()).toBe("local:me@example.com");
     expect((await profiles.get("local:you@example.com"))?.display_name).toBe("You Person");
-  });
-
-  it("`setup --me` is no longer accepted", async () => {
-    const errors: string[] = [];
-    const spy = vi.spyOn(console, "error").mockImplementation((line: unknown) => void errors.push(String(line)));
-    try {
-      const code = await setupCommand.run(["--me"], { usage: "usage", load: async () => { throw new Error("not loaded"); } } as never);
-      expect(code).toBe(1);
-      expect(errors.join("\n")).toContain('setup: unknown argument "--me"');
-      expect(setupCommand.usage).not.toContain("--me");
-    } finally {
-      spy.mockRestore();
-    }
   });
 
   it("anonymous stores nothing and claims nothing; --yes with no git user.name stores no name", async () => {

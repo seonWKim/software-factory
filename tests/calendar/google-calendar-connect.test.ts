@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ConnectDeps, connectSetup } from "../../src/cli/handlers/setup/guided.js";
@@ -25,6 +24,7 @@ import { REGISTRY, type Registry, withPlugin } from "../../src/plugins.js";
 import type { SetupIo } from "../../src/setup.js";
 import { FakeCalendarSource, calendarEvent } from "./fakes.js";
 import { buildCliWiring } from "../../src/cli-wiring.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // `factory setup calendar google` and `--disconnect` (docs/plugins/calendar-source.md, Turn on), end to end through
 // the generic CLI flow, which runs the same connect flow as the dashboard (src/setup.ts connectCalendar) and writes the
@@ -113,7 +113,7 @@ const redirect = (url: URL, query: Record<string, string>) =>
 
 /** `defaultClient`: the default client the build carries (DEFAULT when left out; null: none). */
 function machine(o: { secrets?: string | null; calendar?: unknown; registry?: (r: Registry) => Registry; defaultClient?: GoogleClient | null } = {}): Run {
-  const dir = mkdtempSync(join(tmpdir(), "sf-calendar-connect-"));
+  const dir = tempDir("sf-calendar-connect-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   const config: Record<string, unknown> = { ...REAL, store: { type: "sqlite" }, state_dir: "state", worktrees_dir: "wt" };
