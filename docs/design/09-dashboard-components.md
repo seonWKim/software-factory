@@ -2,6 +2,9 @@
 
 Split from [09-dashboard-shell.md](09-dashboard-shell.md) (2026-11-21, moved text, no decision changed).
 
+- **A failed read shows the server's text, and a 404 is not retried or polled (decision changed 2026-12-10, issue #1041, the nightly UI review; current; replaces "Could not load: <url>: HTTP <status>" for every error, see History).** `getJson` throws `HttpError` (`status`, `serverText`: the JSON `error`, null when none). `ErrorNote` shows an `HttpError`'s server text, or "Something went wrong. Try again." (`common.failed`), with the status and raw message under a "Details" `Disclosure`; its visible text never matches `/\/api\/|HTTP \d{3}/`. Other errors keep "Could not load: {message}". `useApi` does not retry a 404 and returns `false` for its `refetchInterval`; other errors keep the client's retries.
+
+
 - **`PageHeader` has a `breadcrumb` slot above the title (decision changed 2026-12-04, the daily design review "page-block margins on the item page"; current; replaces a breadcrumb drawn above the header as a margin-spaced block, see History).** The title block is a flex column with `gap-1`: the `breadcrumb`, the title (with its badge), then the `description`, which no longer carries its own `mt-1`. A page whose root is a fragment puts no `mt-N`/`mb-N` block in it (design-system/patterns.md:15); `tests/design-system.test.ts` checks the fragment a `*Page` function returns, as it does a `gap-6` column.
 
 - **`ListRow` has an optional `action`: one small visible Button before its ⋯ in the trailing slot (decision changed 2026-11-27, Rules rows; replaces "every action in the ⋯ menu", see History).** Details: `design-system/components.md` ListRow.

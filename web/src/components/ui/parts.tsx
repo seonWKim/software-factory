@@ -2,7 +2,9 @@ import { Children, Fragment, type ReactNode, createContext, isValidElement, useC
 import type { MessageKey } from "../../i18n/en.js";
 import { t } from "../../i18n/index.js";
 import { cn } from "../../lib/cn.js";
+import { HttpError } from "../../api/client.js";
 import { Button } from "./button.js";
+import { Disclosure } from "./disclosure.js";
 
 // Small shared pieces for the pages: a data table and the loading and error states. Plain Tailwind; no component
 // library. Blocks are Card (card.tsx), badges Badge (badge.tsx), empty lists EmptyState (notice.tsx).
@@ -178,15 +180,27 @@ export function Loading({ rows = 3, label, onRetry }: { rows?: number; label: Me
   );
 }
 
+/** The status and raw message of a refused read, behind "Details". */
+export function ErrorDetails({ error }: { error: HttpError }) {
+  return (
+    <Disclosure summary={t("details.raw")} className="w-full">
+      <p className="break-words font-mono text-xs">{error.status}: {error.serverText ?? error.message}</p>
+    </Disclosure>
+  );
+}
+
 /** A read's error; with `onRetry`, a Retry button beside it. Without, the note alone as it always was. */
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const text = t("common.couldNotLoad", { message: error instanceof Error ? error.message : String(error) });
+  const server = error instanceof HttpError;
+  const text = server ? (error.serverText ?? t("common.failed")) : t("common.couldNotLoad", { message: error instanceof Error ? error.message : String(error) });
   const tone = "rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg";
-  if (!onRetry) return <p role="alert" className={tone}>{text}</p>;
+  const details = server && <ErrorDetails error={error} />;
+  if (!onRetry) return <div role="alert" className={tone}><p>{text}</p>{details}</div>;
   return (
     <div role="alert" className={cn("flex flex-wrap items-center gap-2", tone)}>
       <p className="min-w-0 flex-1 break-words">{text}</p>
       <Button size="sm" onClick={onRetry}>{t("loading.retry")}</Button>
+      {details}
     </div>
   );
 }

@@ -81,6 +81,16 @@ describe("ui api: contract", () => {
 });
 
 describe("ui api: items", () => {
+  it("the item read resolves a unique short ID, and keeps the 404 for an unknown one", async () => {
+    const { d, store } = await seeded();
+    const [first] = await store.listWorkItemsWhere({ limit: 1 });
+    const short = first!.id.slice(3, 11);
+    const read = await json<{ item: { id: string } }>(d, `/api/v1/items/${short}`);
+    expect(read.item.id).toBe(first!.id);
+    const none = await get(d, "/api/v1/items/00000000");
+    expect([none.status, JSON.parse(none.body).error]).toEqual([404, "No such work item."]);
+  });
+
   it("Work and Activity give one running count (runs with status running) and one open count (stage not CLOSED)", async () => {
     const { d, store } = await seeded();
     const o = await json<{ open: number; running: number; stages: Record<string, number> }>(d, "/api/v1/overview");

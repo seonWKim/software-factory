@@ -9,9 +9,21 @@ import { API } from "./routes.js";
 /** Polling interval while the document is visible; TanStack Query stops it while the tab is hidden. */
 export const POLL_MS = 3000;
 
+/** A read the server refused: its status and the `error` text of its JSON body (null when the body has none). */
+export class HttpError extends Error {
+  constructor(readonly url: string, readonly status: number, readonly serverText: string | null) {
+    super(`${url}: HTTP ${status}`);
+  }
+}
+
+export const isNotFound = (e: unknown): e is HttpError => e instanceof HttpError && e.status === 404;
+
 export async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    throw new HttpError(url, res.status, typeof body?.error === "string" && body.error !== "" ? body.error : null);
+  }
   return (await res.json()) as T;
 }
 
@@ -20,11 +32,17 @@ let appClient: QueryClient | null = null;
 
 /** One API read, polled every POLL_MS while the document is visible. */
 export function useApi<T>(url: string, pollMs: number | false = POLL_MS) {
-  appClient = useQueryClient();
+  const client = (appClient = useQueryClient());
   return useQuery({
     queryKey: [url],
     queryFn: () => getJson<T>(url),
-    refetchInterval: pollMs,
+    // A 404 is not retried or polled; other errors keep the client's retries.
+    retry: (count, err) => {
+      if (isNotFound(err)) return false;
+      const r = client.getDefaultOptions().queries?.retry ?? 3;
+      return typeof r === "function" ? r(count, err) : typeof r === "number" ? count < r : r;
+    },
+    refetchInterval: (q) => (pollMs === false || isNotFound(q.state.error) ? false : pollMs),
     refetchIntervalInBackground: false,
   });
 }

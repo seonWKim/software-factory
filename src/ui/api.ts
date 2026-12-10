@@ -374,11 +374,11 @@ async function items(c: ApiCtx, params: URLSearchParams): Promise<ApiResult> {
   return ok({ as_of: c.now.toISOString(), total: out.length, items: out, facets, counts: await itemCounts(c.d.store) });
 }
 
-async function item(c: ApiCtx, id: WorkItemId) {
-  const s = c.d.store;
-  const it = await s.getWorkItem(id);
+async function item(c: ApiCtx, token: WorkItemId) {
+  const s = c.d.store, short = /^(wi_)?[0-9a-f]+$/.test(token); // a unique short ID ("680d98be", `wi_` optional) names the item, as for the CLI (resolveItem)
+  const it = (await s.getWorkItem(token)) ?? (short ? await s.findWorkItemIds(token.startsWith("wi_") ? token : `wi_${token}`).then((ids) => (ids.length === 1 ? s.getWorkItem(ids[0]!) : null)) : null);
   if (!it) return null;
-  const changes = await s.listStateChanges(id), runs = await s.listRuns(id);
+  const id = it.id, changes = await s.listStateChanges(id), runs = await s.listRuns(id);
   // One record per claim (design §6), listed under its run in attempt order.
   const attemptsOf = new Map<string, RunAttempt[]>();
   for (const a of await s.listRunAttempts(id)) attemptsOf.set(a.run_id, [...(attemptsOf.get(a.run_id) ?? []), a]);
