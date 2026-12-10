@@ -1,11 +1,10 @@
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { refusalText } from "../src/shared/commands.js";
 import { refusalReply } from "../src/shared/owner-refusal.js";
 import { MERGE_RETURNED } from "../src/core/request-transition.js";
 import { MERGE_QUEUED, MERGE_REQUESTED } from "../src/shared/phase.js";
 import type { WorkItem } from "../src/shared/types.js";
-import { type UiDeps, respond } from "../src/ui/server.js";
+import { respond } from "../src/ui/server.js";
 import { cleanScanner, issueRef } from "./helpers/fakes/config.js";
 import { HOST, OTHER, OWNER, READY, SPEC_PENDING, harness, localRef, pageWith } from "./helpers/ui-approve-merge-harness.js";
 
