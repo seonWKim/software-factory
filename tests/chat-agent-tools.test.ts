@@ -265,6 +265,7 @@ describe("plugins_import, the chat's plugin import", () => {
     expect(held.map((h) => [h.command, h.args, h.write_origin, h.mode, h.status])).toEqual([["plugins import", ["--source", "claude", "--kind", "skill"], "agent", mode, "pending"]]);
     expect(r).toMatchObject({ ok: true, content: { outcome: "held", held_write: held[0]!.id, mode } });
     expect((r as { content: { message: string } }).content.message).toContain(`confirm ${held[0]!.id}`);
+    expect((r as { content: { summary: string } }).content.summary).toBe("2 items: deploy, docs");
     expect(await store.listCliCommandsAfter(0, 100)).toEqual([]);
   });
 

@@ -78,3 +78,18 @@ export function reasonWords(code: string, params: Readonly<Record<string, string
     return name === "stage" ? (STAGE_WORDS[v] ?? v) : v;
   });
 }
+
+const TRAIL_STAGE_WORDS: Record<string, string> = { NEW: "New", READY: "Queued", RUNNING: "Running", REVIEW: "In review", CLOSED: "Closed" };
+const TRAIL_REASON_WORDS: Record<string, string> = { intake: "Filed", human_verdict: "You recorded a verdict" };
+
+/** The stage column of a trail line: `New` with no previous stage, `From → To` when it moved, `(no change)` when it did not. */
+export function stageWords(stage: { from: unknown; to: unknown } | undefined): string {
+  if (!stage) return "(no change)";
+  const word = (s: unknown): string => TRAIL_STAGE_WORDS[String(s)] ?? String(s);
+  return stage.from == null ? word(stage.to) : `${word(stage.from)} → ${word(stage.to)}`;
+}
+
+/** A state change's reason code in plain words: the table's word, else the code with underscores as spaces. */
+export function changeReasonWords(code: string): string {
+  return TRAIL_REASON_WORDS[code] ?? code.replace(/_/g, " ");
+}

@@ -118,6 +118,24 @@ describe("selectedChecks", () => {
     expect((await selectedChecks(repo, [TEST], read, "base", (l) => lines.push(l))).commands).toEqual([TEST]);
     expect(lines).toEqual(["test selection: full: the selection failed: fatal: bad revision"]);
   });
+
+  it("for the Stop check a hub change is narrowed, not whole", async () => {
+    const lines: string[] = [];
+    const repo = { test_command: TEST, test_selection: cfg({ hubs: ["src/compose.ts"], always: ["tests/arch/"] }) };
+    const out = await selectedChecks(repo, [TYPECHECK, TEST], diffOnly(["src/compose.ts"]), "base", (l) => lines.push(l), { stop: true });
+    expect(out.commands).toEqual([TYPECHECK, ["npm", "test", "--", "tests/arch/"]]);
+    expect(out.selection).toMatchObject({ full: false });
+  });
+
+  it("for the Stop check a selection git cannot make runs the always-run list only, logged with why", async () => {
+    const lines: string[] = [];
+    const read = async (): Promise<string> => {
+      throw new Error("fatal: bad revision");
+    };
+    const repo = { test_command: TEST, test_selection: cfg({ always: ["tests/arch/", "tests/b.test.ts"] }) };
+    expect((await selectedChecks(repo, [TEST], read, "base", (l) => lines.push(l), { stop: true })).commands).toEqual([["npm", "test", "--", "tests/arch/", "tests/b.test.ts"]]);
+    expect(lines).toEqual(["test selection: 2 files, the selection failed (fatal: bad revision): the always-run list only: tests/arch/ tests/b.test.ts"]);
+  });
 });
 
 describe("matchesFull", () => {

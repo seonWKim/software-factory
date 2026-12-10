@@ -298,7 +298,7 @@ export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScann
         command: CHAT_ADD_TASK.command, args: [words], actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }) } };
       try {
         const task = await d.store.addTask({ ...parsed.task, id, created_by: CHAT_ACTOR });
         added = { id: task.id, title: task.title };
@@ -346,6 +346,13 @@ function pluginSelection(args: unknown): { sel: PluginSelectionInput; dry_run: b
     ...(a.kinds !== undefined && { kinds: a.kinds as string[] }), ...(typeof a.from === "string" && { from: a.from }),
   };
   return { sel, dry_run: a.dry_run === true };
+}
+
+/** What an import holds, in the owner's words: `3 skills: a, b`; "items" when the kinds differ. */
+function importSummary(found: readonly { kind: string; name: string }[]): string {
+  const kinds = new Set(found.map((f) => f.kind));
+  const word = kinds.size === 1 ? `${[...kinds][0]}s` : "items";
+  return `${found.length} ${word}: ${found.map((f) => f.name).join(", ")}`;
 }
 
 /** The selection as the held write's words, CLI-like: `--source`, `--kind` and `--from` flags, then each item as `<kind>:<source>:<name>`. */
@@ -401,7 +408,7 @@ export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<Egres
         chat_tool: CHAT_PLUGINS_IMPORT.tool, key: `pi_${turn_id}_${calls}`,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, summary: importSummary(scan.found) } };
       const stored = await plugins.store(scan.found.map(({ kind, source, name }) => ({ kind, source, name })));
       return { ok: true, content: { outcome: "imported", mode: gate.mode, results: [...stored.results, ...not_found], errors: [...scan.errors, ...stored.errors] } };
     },
@@ -503,14 +510,10 @@ export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressSca
       name: CHAT_CALL_WRITE.tool,
       read_only: false,
       description: "Runs one POST feature (a write) by its id with its input, as the owner, under the permission mode: it may be held for the owner's confirm, and some features are never run from the chat. Find the feature and its input with the feature map first.",
-      input_schema: {
-        type: "object",
-        properties: {
-          id: { type: "string", description: "The POST feature's id, such as contexts.set." },
-          input: { type: "object", description: "The feature's input, as get_feature_schema gives it; {} for none." },
-        },
-        required: ["id"], additionalProperties: false,
-      },
+      input_schema: { type: "object", required: ["id"], additionalProperties: false, properties: {
+        id: { type: "string", description: "The POST feature's id, such as contexts.set." },
+        input: { type: "object", description: "The feature's input, as get_feature_schema gives it; {} for none." },
+      } },
     },
     async call(args) {
       const id = stringArg(args, "id");
@@ -523,16 +526,10 @@ export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressSca
         command: CHAT_CALL_WRITE.command, args: [id, JSON.stringify(input)], actor: w.owner, origin: "agent", in_chat_turn: true,
         chat_tool: CHAT_CALL_WRITE.tool, capability: id, reversible: declared.reversible, key: `cw_${turn_id}_${++calls}`,
       });
-      if (gate.outcome === "refused") {
-        refusals.push(gate.reply);
-        return { ok: false, error_code: gate.reason, message: gate.reply };
-      }
+      if (gate.outcome === "refused") return (refusals.push(gate.reply), { ok: false, error_code: gate.reason, message: gate.reply });
       if (gate.outcome === "held") return { ok: true, content: { outcome: "held", id, held_write: gate.id, mode: gate.mode, message: gate.reply } };
       const r = await w.call(id, input);
-      if (r.status !== 200) {
-        const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}`;
-        return { ok: false, error_code: callError(r.status), message: error };
-      }
+      if (r.status !== 200) return { ok: false, error_code: callError(r.status), message: isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}` };
       const { value, trimmed } = trimResult(r.value);
       return { ok: true, content: { outcome: "ran", id, mode: gate.mode, result: value, ...(trimmed.length > 0 && { trimmed }) } };
     },
@@ -587,7 +584,7 @@ export function computerGoalTool(d: { store: ChatGateStore; scanner: Pick<Egress
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
       if (gate.outcome !== "held") throw new Error("computer run must be held in every mode");
-      first = { ok: true, content: { outcome: "held", held_write: gate.id, goal, steps, minutes, message: gate.reply } };
+      first = { ok: true, content: { outcome: "held", held_write: gate.id, summary: goal, goal, steps, minutes, message: gate.reply } };
       return first;
     },
   };

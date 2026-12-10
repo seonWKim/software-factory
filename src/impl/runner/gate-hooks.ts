@@ -6,7 +6,7 @@
 // egress scanner. Advisory only: a hook that crashes, times out or cannot reach the host allows, and the worker's
 // gates still decide. A Stop check that runs out its own limit (the spec's stop_check_ms) also allows, and the runner then fails
 // the run with `stop_check_timed_out`. With `selection` the Stop check narrows the test command as the check before
-// push does (selectedChecks), and its selection lines go back on the result. The on_tool_call pack checks (issue #494) are the exception: they fail closed, so with any
+// push does (selectedChecks), but never to the whole command, and its selection lines go back on the result. The on_tool_call pack checks (issue #494) are the exception: they fail closed, so with any
 // enabled a PreToolUse that cannot get an answer refuses the edit. No secret value is written to the folder.
 
 import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -288,9 +288,11 @@ export async function gateAnswerer(o: GateHooksOptions, signal: AbortSignal): Pr
     if (size) {
       return stopBlock("diff_too_large", `${size}, so the factory would fail the run with \`diff_too_large\`. Make the committed change smaller, then finish.`);
     }
-    // The test command narrowed as the check before push narrows it (design §4); its log line goes back on the result.
+    // The test command narrowed as the check before push narrows it (design §4), except that the Stop check never goes
+    // full (decided 2026-12-07): a hub or full-list change is walked like any other, a failed selection runs the
+    // always-run list. Its log line goes back on the result.
     const commands = g.selection
-      ? (await selectedChecks(g.selection, g.check_commands, (args) => git(args, sig), g.base_sha, (l) => selections.push(l))).commands
+      ? (await selectedChecks(g.selection, g.check_commands, (args) => git(args, sig), g.base_sha, (l) => selections.push(l), { stop: true })).commands
       : g.check_commands;
     at(commandText(commands[0] ?? []));
     // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.
