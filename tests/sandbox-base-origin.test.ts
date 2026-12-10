@@ -54,6 +54,15 @@ describe("local base against origin", () => {
     expect(h.base_sha).toBe(git(r.repo, "rev-parse", "main"));
   });
 
+  it("creates the run when local main diverged from origin/main (a base reconcile's start)", async () => {
+    const r = setup();
+    git(r.repo, "reset", "--quiet", "--hard", "HEAD~1");
+    commit(r.repo, "local-only");
+    const sandbox = new NoOpSandbox(r.wt, undefined, undefined, { local: true });
+    const h = await sandbox.create(spec(r.repo));
+    expect(h.base_sha).toBe(git(r.repo, "rev-parse", "main"));
+  });
+
   it("creates the run when the repo has no origin remote", async () => {
     const r = setup(false);
     const sandbox = new NoOpSandbox(r.wt, undefined, undefined, { local: true });
