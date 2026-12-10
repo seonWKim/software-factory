@@ -29,15 +29,9 @@
 //                   shell (h-dvh) whose [data-scroll-root] content column scrolls, so the window never does; an
 //                   absolutely positioned box with no positioned ancestor (Health > Cost's sr-only bar labels, issue
 //                   #960) made the document 1167px tall at 1440x900 and moved the whole app up past its end. The
-//                   detail names the element that ends lowest on the page. Exempt pages (`windowScrollExempt`, by
-//                   path prefix), until their one follow-up, wi_6a7fdd548c3b422e99a03a63fc62fc02, lands; no other
-//                   page is exempt:
-//                     Evals    (/app/evals)     sr-only chart labels with no positioned ancestor; follow-up
-//                                               wi_6a7fdd548c3b422e99a03a63fc62fc02
-//                     Chat     (/app/chat)      sr-only labels with no positioned ancestor; follow-up
-//                                               wi_6a7fdd548c3b422e99a03a63fc62fc02
-//                     Calendar (/app/calendar)  sr-only labels with no positioned ancestor; follow-up
-//                                               wi_6a7fdd548c3b422e99a03a63fc62fc02
+//                   detail names the element that ends lowest on the page. No page is exempt
+//                   (`windowScrollExempt`, by path prefix, is empty): Evals, Chat and Calendar were, until their page
+//                   roots became positioned (wi_6a7fdd548c3b422e99a03a63fc62fc02).
 //   panel-collapsed an open dialog's or popover's body ([data-panel-body], [data-dialog-body]) is under
 //                   `minPanelBodyPx` (60px) tall while its content is taller: Safari and the cmux browser drew the
 //                   calendar event popover's body 24px tall under a scrollbar (owner #92) when it grew from a zero
@@ -104,8 +98,8 @@ export const LIMITS = {
   rowAlignPx: 3,
   itemPrimaryTopPx: 600,
   minPanelBodyPx: 60,
-  // Pages window-scroll skips, by path prefix, until their follow-up wi_6a7fdd548c3b422e99a03a63fc62fc02 lands
-  // (see the header comment).
+  // Pages window-scroll skips, by path prefix: none (see the header comment). A page added here needs a follow-up
+  // named in a comment.
   windowScrollExempt: [],
   // Rules that print but do not fail: a new rule lands here while the fix it waits on is in progress, named in a
   // comment. row-align was here until the table and row centring (9a4c1d07) reached main, 2026-11-24.
