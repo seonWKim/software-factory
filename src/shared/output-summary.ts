@@ -26,6 +26,8 @@ const LOG_TIME = /^\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
 const ASSERTION_LINE = /\b(?:[A-Z][A-Za-z]*)?Error\b/;
 /** Characters kept of a failing test's message. */
 const MESSAGE_CHARS = 300;
+/** The most failing tests a check result lists. */
+export const MAX_FAILING_TESTS = 10;
 
 /** The test a vitest `FAIL  <file> > <name>` line names (its duration dropped), or null for any other line. */
 function failName(line: string): string | null {

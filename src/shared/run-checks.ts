@@ -3,16 +3,13 @@
 
 import type { ExecResult, Sandbox, SandboxHandle } from "./sandbox.js";
 import { CHECK_TAIL_CHARS, REDACTED, exitText, ranFields, redact, type CheckResult, type CheckRound, type GateEntry } from "./checks.js";
-import { failingTestsAndSuites, stripAnsi } from "./output-summary.js";
+import { MAX_FAILING_TESTS, failingTestsAndSuites, stripAnsi } from "./output-summary.js";
 
 /**
  * Runs `commands` in order, each in its own folder (a `{ dir, argv }` entry: `dir`; a plain argv: the run folder; both
  * inside `cwd` when it is given), each with `env` and the run timeout, without a shell, and stops at the first failure.
  * Output is redacted before it is kept: `redact` lists values that must never leave the worker.
  */
-/** The most failing tests a check result lists. */
-const MAX_FAILING_TESTS = 10;
-
 export async function runChecks(o: {
   sandbox: Sandbox;
   handle: SandboxHandle;
