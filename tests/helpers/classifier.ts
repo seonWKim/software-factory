@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect } from "vitest";
 import type { FactoryConfig } from "../../src/shared/config-types.js";
 import { LiveSettings, baseFromConfig } from "../../src/core/settings.js";
-import type { Logger } from "../../src/core/log.js";
+import type { Logger } from "../../src/shared/log.js";
 import type { SourceRef, Tier, UserId, WorkerId, WorkItemId } from "../../src/shared/types.js";
 import type { ExternalIdentity } from "../../src/shared/auth-provider.js";
 import type { ForgeEvent } from "../../src/shared/forge.js";
