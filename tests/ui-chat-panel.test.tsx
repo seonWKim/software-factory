@@ -215,7 +215,7 @@ describe("a held desktop run under the reply", () => {
       const u = new URL(url, "http://127.0.0.1");
       if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
       if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") {
-        return json(200, { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: "The desktop run is held, not started. Press Confirm to run it.", held: [{ id: HELD, tool: "computer_goal" }] });
+        return json(200, { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: "The desktop run is held, not started. Press Confirm to run it.", held: [{ id: HELD, tool: "computer_goal", summary: "Open Chrome and load the extension" }] });
       }
       if (u.pathname === "/api/v1/chat/held" && init?.method === "POST") {
         const body = JSON.parse(String(init.body)) as { answer: string };
@@ -233,7 +233,7 @@ describe("a held desktop run under the reply", () => {
   it("shows Cancel and Confirm under the reply, and never the held write's id", async () => {
     await ask("Open Chrome and load the extension");
     const held = document.querySelector("[data-chat-held]") as HTMLElement;
-    expect(within(held).getByText("Run this on your desktop?")).toBeTruthy();
+    expect(within(held).getByText(/Run this on your desktop\? “Open Chrome and load the extension”/)).toBeTruthy();
     expect(within(held).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel", "Confirm"]);
     expect(within(held).getByRole("button", { name: "Confirm" }).className).toContain("bg-accent");
     expect(document.body.textContent).not.toContain("hw_");
