@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, cp, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { BasePullResult, BaseSyncResult, BaseSyncSpec, LocalMergeResult, LocalMergeSpec, LocalRevertResult, LocalRevertSpec } from "../../shared/local-merge-sandbox.js";
+import { BaseBehindOrigin } from "../../shared/sandbox.js";
 import type {
   ChangedFile, ChangesRead, ChangesSpec, ExecOptions, ExecResult, FolderEnd, NewBranchCommit, NewBranchResult, ReconcileSpec, ReconcileStart, Sandbox, SandboxHandle, SandboxSpec,
 } from "../../shared/sandbox.js";
@@ -91,8 +92,20 @@ export class NoOpSandbox implements Sandbox {
     if (!this.opts.local) await this.fetch(spec.repo, ["fetch", "--quiet", "--prune", "origin"]);
     const common = (await this.git(spec.repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
     const base_sha = (await this.git(spec.repo, ["rev-parse", "--verify", "--end-of-options", `${this.baseRef(spec.base_ref)}^{commit}`])).stdout.trim();
+    if (this.opts.local) await this.requireOriginAncestor(spec.repo, spec.base_ref, base_sha);
     const url = this.opts.local ? null : await this.git(spec.repo, ["remote", "get-url", "origin"], false);
     return { hooks, common, base_sha, url: url && url.exit_code === 0 && url.stdout.trim() ? url.stdout.trim() : null };
+  }
+
+  /** Local mode: throws BaseBehindOrigin when `refs/remotes/origin/<base>` exists but is not an ancestor of the local base. No origin remote or tracking ref: passes. */
+  private async requireOriginAncestor(repo: string, base: string, base_sha: string): Promise<void> {
+    const remote = await this.git(repo, ["remote", "get-url", "origin"], false);
+    if (remote.exit_code !== 0) return;
+    const tracking = await this.git(repo, ["rev-parse", "--verify", "--quiet", "--end-of-options", `refs/remotes/origin/${base}^{commit}`], false);
+    if (tracking.exit_code !== 0) return;
+    const ancestor = await this.git(repo, ["merge-base", "--is-ancestor", tracking.stdout.trim(), base_sha], false);
+    if (ancestor.exit_code === 1) throw new BaseBehindOrigin(base);
+    if (ancestor.exit_code !== 0) throw gitError(["merge-base", "--is-ancestor"], ancestor);
   }
 
   /** Makes `workdir` the run's clone (a new git folder unless a pool slot keeps its scrubbed one), checked out with `--force` so only differing files are written. */
