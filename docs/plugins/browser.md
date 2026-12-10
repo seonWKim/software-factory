@@ -5,7 +5,7 @@ What it does: the web browser a build agent's Browser tool and the `browser.read
 **Config.** The block is top-level `browser` in `factory.config.json`, not under `plugins`:
 
 - `browser.backend`: one Browser plugin name. The kind is optional with no default: leaving the key out (or `none`) selects no backend, offers no Browser tool, and `browser.read` answers 404. A name no plugin has fails startup with an error naming `Browser`, `browser.backend` and the available names.
-- `browser.allow`: the host names, besides localhost, whose pages may write, default empty. A value that is not a list of host names, or another key in the block, fails startup.
+- `browser.allow`: the host names, besides localhost, whose pages may write, default empty. An entry covers its host and every subdomain: `example.com` also covers `*.example.com`. A value that is not a list of host names, or another key in the block, fails startup.
 
 ```json
 { "browser": { "backend": "headless", "allow": ["staging.example.com"] } }
@@ -13,7 +13,7 @@ What it does: the web browser a build agent's Browser tool and the `browser.read
 
 ## Plugins
 
-- `headless`: playwright-core's Chromium, headless (`src/impl/browser/headless.ts`). Each page gets a fresh profile folder under the run folder, removed when the page closes, so no cookie, cache or login outlives the run. Every request the page makes passes the site policy first; a refused one is dropped, never sent. Each step (start, load, read, screenshot) is cut off after 30 s of the injected Clock. It needs a Chromium that playwright-core can start; tests use a fake and never start one.
+- `headless`: the installed Chrome, started headless and driven over the DevTools protocol by the factory's own driver (`src/impl/browser/headless.ts`, `devtools.ts`; no playwright-core). Each page gets a fresh profile folder under the run folder, removed when the page closes, so no cookie, cache or login outlives the run. Every request the page makes passes the site policy first; a refused one is dropped, never sent. Each step (start, load, read, screenshot) is cut off after 30 s of the injected Clock. It needs Google Chrome or Chromium installed (the macOS app, or on the PATH); tests use a fake and never start one.
   - Secrets: none.
 
 Chrome for localhost and the allow list is planned (phase 2 of 05-browser), and writes to other sites after that (phase 3).

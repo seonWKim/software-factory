@@ -64,14 +64,34 @@ describe("Browser tool", () => {
   });
 
   it("offers no Browser tool while browser.backend is none or left out", () => {
-    expect(browserOf(toolsFor(null))).toEqual([]);
-    expect(toolsFor(null)).toBe(TOOLS);
+    // With no backend the implement role's tools are exactly its other names, in order, as before Browser.
+    const without = (implementRole.tools ?? []).filter((n) => n !== "Browser");
+    expect(implementTools(null).map((t) => t.name)).toEqual(without);
     expect(browserOf(TOOLS)).toEqual([]);
+    expect(TOOLS.map((t) => t.name)).toContain("Browse");
+    expect(Object.keys(GRANT_TOOLS)).not.toContain("Browser");
     for (const raw of [{}, { browser: {} }, { browser: { backend: "none" } }]) {
       expect(browserConfig(raw).backend, JSON.stringify(raw)).toBeNull();
       expect(selectPlugins(REGISTRY, { store: { type: "sqlite" }, ...raw }).browser).toBeUndefined();
     }
     expect(browserConfig({ browser: { backend: "headless", allow: ["example.com"] } })).toEqual({ backend: "headless", allow: ["example.com"] });
     expect(() => browserConfig({ browser: { allow: "example.com" } })).toThrow(/browser.allow must be a list/);
+  });
+
+  it("reaches the harness only through the tool bridge, as a read-only tool; a write-capable Browser is refused", async () => {
+    const backend = fakeBackend({ "http://localhost:3000/": "Local" });
+    const tools = implementTools(backend);
+    expect(harnessTools(tools).map((t) => t.name)).not.toContain("Browser");
+    expect(bridgedTools(tools).map((t) => t.name)).toEqual(["Browser"]);
+    const broker: ToolBroker = { listTools: () => [], allTools: () => [], call: async () => ({ ok: false, error_code: "x", message: "x" }) };
+    const spec = { run_id: "run_b" as RunId, work_item_id: "wi_b" as WorkItemId, lease_token: 1, tool_grants: [], signal: new AbortController().signal };
+    const workdir = tempDir("sf-browser-bridge-");
+    const read = new ToolGate({ broker, scanner: cleanScanner }, spec, [], { tools: bridgedTools(tools), ctx: ctxIn(workdir) });
+    expect(read.list()).toMatchObject([{ name: "Browser", read_only: true }]);
+    expect(await read.call("Browser", { url: "http://localhost:3000/" })).toMatchObject({ ok: true });
+    const writer = { ...browserTool(async () => ({ refused: "never" })), capability: "write" as const };
+    const write = new ToolGate({ broker, scanner: cleanScanner }, spec, [], { tools: [writer], ctx: ctxIn(workdir) });
+    expect(write.list()).toEqual([]);
+    expect(await write.call("Browser", { url: "http://localhost:3000/" })).toMatchObject({ ok: false, error_code: NOT_GRANTED });
   });
 });
