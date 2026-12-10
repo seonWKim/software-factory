@@ -10,23 +10,32 @@ import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { REGISTRY, selectPlugins } from "../../src/plugins.js";
 import { guardPolicy } from "../../src/shared/tools/policy.js";
 import type { ToolContext, ToolSpec } from "../../src/shared/tools/types.js";
-import { TOOLS, toolsFor } from "../../src/worker/tools/index.js";
+import { NOT_GRANTED, ToolGate, bridgedTools, harnessTools } from "../../src/impl/runner/tool-bridge.js";
+import type { ToolBroker } from "../../src/shared/tool-broker.js";
+import type { RunId, WorkItemId } from "../../src/shared/types.js";
+import implementRole from "../../src/worker/roles/implement.role.js";
+import { toolsNamed } from "../../src/worker/support.js";
+import { GRANT_TOOLS, TOOLS, browserTool } from "../../src/worker/tools/index.js";
+import { cleanScanner } from "../helpers/fakes/config.js";
 import { tempDir } from "../helpers/temp-dir.js";
-import { fakeBackend } from "./fake-backend.js";
+import { type FakeBackend, fakeBackend } from "./fake-backend.js";
 
 const ctxIn = (workdir: string): ToolContext =>
   ({ sandbox: {} as never, handle: {} as never, policy: guardPolicy({ workdir, deny_paths: [], writable_paths: [], env_allowlist: {} }) });
 
 const browserOf = (tools: readonly ToolSpec[]) => tools.filter((t) => t.name === "Browser");
+/** The implement role's tools as roleSpec builds them, with `backend` selected (or none). */
+const implementTools = (backend: FakeBackend | null) =>
+  toolsNamed(implementRole.tools ?? [], backend === null ? null : (ask) => readPage({ backend, allow: [] }, ask));
 
 describe("Browser tool", () => {
-  it("opens a local app and a site to research through the one Browser tool", async () => {
+  it("opens a local app and a site to research through the one Browser tool of an implement run", async () => {
     const backend = fakeBackend({ "http://localhost:5173/": "My app", "https://developer.mozilla.org/en-US/docs/Web": "MDN Web Docs" });
-    const tools = toolsFor((ask) => readPage({ backend, allow: [] }, ask));
+    const tools = implementTools(backend);
     const [tool] = browserOf(tools);
     expect(tool).toBeDefined();
     expect(browserOf(tools)).toHaveLength(1);
-    expect(tools.map((t) => t.name)).toContain("Browse");
+    expect(tool!.capability).toBe("read");
     const workdir = tempDir("sf-browser-tool-");
     const local = await tool!.run({ url: "http://localhost:5173/" }, ctxIn(workdir));
     expect(local).toMatchObject({ ok: true, content: expect.stringContaining("My app") });
@@ -40,7 +49,7 @@ describe("Browser tool", () => {
 
   it("refuses a URL the routing refuses and a screenshot outside the run folder, opening nothing", async () => {
     const backend = fakeBackend();
-    const [tool] = browserOf(toolsFor((ask) => readPage({ backend, allow: [] }, ask)));
+    const [tool] = browserOf(implementTools(backend));
     const workdir = tempDir("sf-browser-tool-");
     expect(await tool!.run({ url: "file:///etc/passwd" }, ctxIn(workdir))).toMatchObject({ ok: false, error: expect.stringMatching(/only http and https/) });
     expect(await tool!.run({ url: "https://example.com/", screenshot: "../x.png" }, ctxIn(workdir))).toMatchObject({ ok: false, error: expect.stringMatching(/inside the run folder/) });
