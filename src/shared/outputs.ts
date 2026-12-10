@@ -203,6 +203,7 @@ export const TRIAGE_SCHEMA = {
     out_of_scope: strings,
     allowed_paths: { ...strings, minItems: 1 },
     files_to_change: strings,
+    new_files: { ...strings, description: "The tests/ paths the plan creates (its New files list, or the target of a move). Not swapped for an existing file." },
     tier: tierSchema,
     tier_reason: { type: "string" },
     estimated_lines: count,
