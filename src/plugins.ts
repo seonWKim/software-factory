@@ -20,7 +20,8 @@
 // (design 08-activity): leaving `plugins.activity_source` out selects no source, and no activity event is posted. Computer
 // is optional (design 05-computer-use): leaving `plugins.computer` out selects no plugin, and computer.run refuses.
 // StepBrowser is optional (design 08-schedules-actions): leaving `plugins.step_browser` out selects none, and Confirm
-// on an accepted suggestion stops with that reason and runs nothing.
+// on an accepted suggestion stops with that reason and runs nothing. Browser is optional (design 05-browser), selected by
+// the top-level `browser.backend` key: left out or `none` selects no backend, and no Browser tool is offered.
 
 import { pathToFileURL } from "node:url";
 import { suggestion } from "./config-keys.js"; import { ConfigKeyError } from "./shared/config-errors.js";
@@ -102,6 +103,7 @@ const KINDS: { readonly [K in PluginKind]: KindInfo } = {
   activity_source: { interface: "ActivitySource", configKey: "plugins.activity_source", guard: false, optional: true },
   computer: { interface: "Computer", configKey: "plugins.computer", guard: false, optional: true },
   step_browser: { interface: "StepBrowser", configKey: "plugins.step_browser", guard: false, optional: true },
+  browser: { interface: "Browser", configKey: "browser.backend", guard: false, optional: true },
 };
 
 export const PLUGIN_KINDS = Object.keys(KINDS) as PluginKind[];
@@ -135,10 +137,10 @@ export function checkIntegrations(registry: Registry, value: unknown): Record<st
   return out;
 }
 
-/** Store and calendar are selected by their own top-level config keys, so they take no default. */
-const TOP_LEVEL_KINDS: readonly PluginKind[] = ["store", "calendar"];
+/** Store, calendar and browser are selected by their own top-level config keys, so they take no default. */
+const TOP_LEVEL_KINDS: readonly PluginKind[] = ["store", "calendar", "browser"];
 
-/** The interfaces selected under the `plugins` config object. Store and calendar keep their own keys. */
+/** The interfaces selected under the `plugins` config object. Store, calendar and browser keep their own keys. */
 export const PLUGINS_KEYS = PLUGIN_KINDS.filter((k) => !TOP_LEVEL_KINDS.includes(k));
 
 /** Values that mean "turn this off". Never accepted for a guard. */
@@ -388,7 +390,7 @@ export function checkList(registry: Registry, kind: ListKind | "calendar", value
  */
 export function selectPlugins(
   registry: Registry,
-  raw: { store: { type: unknown }; calendar?: unknown; plugins?: unknown },
+  raw: { store: { type: unknown }; calendar?: unknown; browser?: unknown; plugins?: unknown },
   opts: { platform?: string | undefined } = {},
 ): Selection {
   const defaults: Partial<Record<PluginKind, string>> = defaultPlugins(opts.platform, registry);
@@ -413,6 +415,8 @@ export function selectPlugins(
     }
   }
   chosen.store = raw.store.type;
+  // The top-level `browser` block (design 05-browser): its `backend`, absent or "none" for no backend.
+  chosen.browser = (raw.browser as { backend?: unknown } | undefined)?.backend;
   const out = {} as Selection;
   for (const kind of PLUGIN_KINDS) {
     if ((LIST_KINDS as readonly string[]).includes(kind) || kind === "calendar") continue;

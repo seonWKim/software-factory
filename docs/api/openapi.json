@@ -1005,6 +1005,98 @@
         }
       }
     },
+    "/api/v1/browser/read": {
+      "post": {
+        "operationId": "browser.read",
+        "summary": "Open one http or https page in the selected browser backend (headless until Chrome is added) and answer its final URL, its HTTP status, its site (local for localhost, allowed for a browser.allow host, other for any other site) and its text. The page opens in a fresh profile that is removed after the call; a write the page makes (a form submit, or any request that is not GET or HEAD) goes only to localhost and the browser.allow hosts, and is dropped elsewhere. 400 for a URL that is not http or https or carries credentials, 403 for anyone but the owner, 404 while browser.backend is none.",
+        "tags": [
+          "browser"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "site": {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "allowed",
+                        "other"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "status",
+                    "site",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/calendar/connect": {
       "post": {
         "operationId": "calendar.connect",
