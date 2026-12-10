@@ -96,6 +96,11 @@ export interface RunResume {
    * Measurement). Absent: nothing used yet.
    */
   usage?: RunUsage;
+  /**
+   * Implement only: the agent's final answer, when the pause came after it (the runner reported the call aborted
+   * with an answer). Egress-scanned before it is stored. A resume with it runs no agent (design §5 Pause).
+   */
+  answer?: unknown;
 }
 
 /** A row of `worker_pauses` (design §5 Pause): one worker loop, or every loop when `worker_id` is `*`. */
