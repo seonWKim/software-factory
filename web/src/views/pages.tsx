@@ -4,13 +4,13 @@ import {
   API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView,
   type RulesView, type SystemAction, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
-import { type HttpError, isNotFound } from "../api/client.js";
+import { isNotFound } from "../api/client.js";
 import { healthRun } from "../api/generated.js";
 import type { Session } from "../api/overview.js";
 import { Button } from "../components/ui/button.js";
 import { CopyText } from "../components/ui/copy.js";
 import { DataTable } from "../components/ui/data-table.js";
-import { ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
+import { ErrorDetails, ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
 import { Notice, PageHeader, PageToolbar, EmptyState } from "../components/ui/notice.js";
 import { ID_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
 import { FailuresSection, FailuresWindowSwitch, useFailuresWindow } from "./failures.js";
@@ -206,9 +206,7 @@ export function ItemPage({ id }: { id: string }) {
           title={t("item.notFound")}
           action={<Button onClick={() => navigate(WORK_PATH)}>{t("item.backToWork")}</Button>}
         />
-        <Disclosure summary={t("details.raw")} className="w-full">
-          <p className="break-words font-mono text-xs">{(q.error as HttpError).status}: {(q.error as HttpError).serverText ?? (q.error as HttpError).message}</p>
-        </Disclosure>
+        <ErrorDetails error={q.error} />
       </>
     );
   }

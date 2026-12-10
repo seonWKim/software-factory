@@ -181,7 +181,7 @@ export function Loading({ rows = 3, label, onRetry }: { rows?: number; label: Me
 }
 
 /** The status and raw message of a refused read, behind "Details". */
-function ErrorDetails({ error }: { error: HttpError }) {
+export function ErrorDetails({ error }: { error: HttpError }) {
   return (
     <Disclosure summary={t("details.raw")} className="w-full">
       <p className="break-words font-mono text-xs">{error.status}: {error.serverText ?? error.message}</p>

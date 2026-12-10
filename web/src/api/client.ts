@@ -16,7 +16,7 @@ export class HttpError extends Error {
   }
 }
 
-export const isNotFound = (e: unknown): boolean => e instanceof HttpError && e.status === 404;
+export const isNotFound = (e: unknown): e is HttpError => e instanceof HttpError && e.status === 404;
 
 export async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { accept: "application/json" } });
