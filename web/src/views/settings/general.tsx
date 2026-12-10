@@ -176,17 +176,7 @@ function ModeSection({ view }: { view: SettingsView }) {
           {view.auto_stop && currentMode(view)?.value === '"manual"' && <AutoStopNote stop={view.auto_stop} view={view} />}
         </Field>
         {tier && (
-          <Field
-            label={t("settings.tierLabel")}
-            className="max-w-md"
-            help={
-              <ul data-tier-levels className="space-y-0.5">
-                {(["settings.tierLevel0", "settings.tierLevel1", "settings.tierLevel2", "settings.tierLevel3", "settings.tierAbove"] as const).map((line) => (
-                  <li key={line}>{t(line)}</li>
-                ))}
-              </ul>
-            }
-          >
+          <Field label={t("settings.tierLabel")} className="max-w-md" help={t("settings.tierAbove")}>
             <Editor row={tier} label={t("settings.tierLabel")} value={tier.value} token={view.csrf_token} />
           </Field>
         )}

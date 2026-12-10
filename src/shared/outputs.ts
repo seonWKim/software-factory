@@ -204,6 +204,7 @@ export const TRIAGE_SCHEMA = {
     allowed_paths: { ...strings, minItems: 1 },
     files_to_change: strings,
     changed_names: { ...strings, description: "Exported names whose signature or type the spec changes; [] when it changes no export." },
+    new_files: { ...strings, description: "The tests/ paths the plan creates (its New files list, or the target of a move). Not swapped for an existing file." },
     tier: tierSchema,
     tier_reason: { type: "string" },
     estimated_lines: count,
@@ -467,8 +468,7 @@ export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_
   });
   if (markup) return { ok: false, error: markup };
   if (!isStrs(allowed_paths) || allowed_paths.length === 0 || !allowed_paths.every(isSafePath)) return { ok: false, error: "allowed_paths" };
-  const pinned = v.pinned_tests ?? [], changedNames = v.changed_names ?? []; // pinned: the base tests that pin the answer (design 04-triage, 2026-11-25)
-  if (!isStrs(changedNames) || !changedNames.every((n) => /^[A-Za-z_$][\w$]*$/.test(n))) return { ok: false, error: "changed_names" };
+  const pinned = v.pinned_tests ?? [], changedNames = v.changed_names ?? []; if (!isStrs(changedNames) || !changedNames.every((n) => /^[A-Za-z_$][\w$]*$/.test(n))) return { ok: false, error: "changed_names" }; // pinned: the base tests that pin the answer (design 04-triage, 2026-11-25)
   if (!isStrs(files_to_change) || !files_to_change.every(isSafePath) || !isStrs(pinned) || !pinned.every((p) => files_to_change.includes(p))) return { ok: false, error: isStrs(files_to_change) && files_to_change.every(isSafePath) ? "pinned_tests: each must be in files_to_change" : "files_to_change" };
   const ownerOnly = ownerOnlyError("allowed_paths", allowed_paths) ?? ownerOnlyError("files_to_change", files_to_change);
   if (ownerOnly) return { ok: false, error: ownerOnly };
