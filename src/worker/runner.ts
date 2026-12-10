@@ -481,9 +481,7 @@ export class Worker {
     const branch = run.kind === "triage" || run.kind === "judge" ? null : branchFor(item, this.cfg.branch_prefix); // the judge reads the base its phase merged into
     const plan = await this.resumePlan(run);
     const kept = plan || run.kind !== "implement" ? null : await this.keptFolder(run);
-    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((err: unknown) => {
-      throw err instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", err.message, true) : err;
-    }));
+    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((e: unknown) => { throw e instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", e.message, true) : e; }));
     // The folder lives until the run ends, whatever the outcome; only a pause, or a stopped run that keeps it for its retry, keeps it (design §5 Pause, Restarts).
     let keep = false, failed = true; // a run that threw failed: a pooled folder drops what it may have left broken (design 05-sandbox-pool)
     try {
