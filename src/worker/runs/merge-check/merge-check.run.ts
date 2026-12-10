@@ -56,7 +56,7 @@ export interface MergeCheckTools {
 
 type CheckRound = Awaited<ReturnType<Worker["runCheckList"]>>;
 type GateEntry = NonNullable<Worker["cfg"]["repo"]["check_commands"]>[number];
-type Failed = { command: string[]; dir?: string; how: string; tail: string };
+type Failed = { command: string[]; dir?: string; how: string; tail: string; failing_tests?: string[] };
 
 /** The env every merge-check command runs with: TZ from `repo.check_tz`, else nothing added. */
 const checkEnv = (w: Worker): Record<string, string> => (w.cfg.repo.check_tz ? { TZ: w.cfg.repo.check_tz } : {});
@@ -191,7 +191,7 @@ async function checkList(w: Worker, commands: readonly GateEntry[], runOn: (comm
   while (rest.length > 0) {
     const r = await runOn(rest);
     if (!r.failed) break;
-    const names = failingTestNames(r.failed.tail);
+    const names = r.failed.failing_tests ?? failingTestNames(r.failed.tail);
     const files = tools.failingTestFiles(r.failed.tail);
     const targets = files.length > 0 ? files : gradleClasses(names);
     if (targets.length === 0) return { failed: r.failed, flaky };
@@ -233,7 +233,7 @@ async function failure(w: Worker, failed: Failed, ui = false): Promise<Record<st
   return {
     command: w.checkTools.commandText(w.checkTools.ranEntry(failed)),
     how: failed.how,
-    failing_tests: failingTestNames(failed.tail),
+    failing_tests: failed.failing_tests ?? failingTestNames(failed.tail),
     output_tail: clean ? tail : null,
   };
 }

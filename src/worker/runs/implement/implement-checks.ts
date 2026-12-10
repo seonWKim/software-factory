@@ -4,7 +4,7 @@
 import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, diffGates, scopeGate, BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkCommands, checkedLinesText, commandText, doneCheckRound, failingTestFiles, toolchainMissing, withTestFiles, IMPLEMENT_SCHEMA, type NeedsHuman, parseImplement, removedPins, isCovered, sizeCaps, CHECKS_ENV, CHECKS_ENV_LIMIT, type Run, type WorkItem, type GateHooks, type PackRefusal, type SandboxHandle } from "./legacy-imports.js";
 import { type FixContext, NO_HOOKS, RunFailure, failingTestNames, gitIdentity, renderWorkItem, scopeReply, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
-import { outputLines } from "./conflict-ask.js";
+import { failingTestsOf, outputLines } from "./conflict-ask.js";
 
 /**
  * The pre-push checks of an implement run (design §4, decided 2026-11-03): `repo.check_commands` in order on
@@ -116,6 +116,10 @@ export async function fixStep(
   failed: CheckResult | PackRefusal,
 ): Promise<NeedsHuman | undefined> {
   const output = await outputLines(w, "check" in failed ? failed.reason : failed.tail);
+  // The failing tests and their first assertion message come before the tail: the failing step can sit before it.
+  const named = "check" in failed ? [] : failingTestsOf(failed);
+  const testLines = named.length > 0 && (await w.d.scanner.scan("log", named.join("\n"))).clean
+    ? ["Failing tests:", ...named.map((t) => `- \`${t.replace(/`/g, "'")}\``), ""] : [];
   const cmd = "check" in failed ? failed.check : ranText(w, failed);
   const result = await w.agent(run, item, handle, signal, {
     prompt: [
@@ -128,6 +132,7 @@ export async function fixStep(
       ...("missing" in failed && failed.missing ? ["", missingNote(failed.missing)] : []),
       ...("check" in failed ? [] : outsideNote(outsideTests(item, [failed], []))),
       "",
+      ...testLines,
       ...output,
     ].join("\n"),
     model_class: s.model,
@@ -256,7 +261,7 @@ async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckRes
   const cmd = ranText(w, second);
   const before = ranText(w, first);
   // The failing tests by name (design §5 Restarts), so the detail says what broke, not only the exit code.
-  const tests = failingTestNames(second.tail);
+  const tests = failingTestsOf(second);
   const said = reason?.trim().replace(/\s+/g, " ") ?? "";
   const body = [
     "## Factory pre-push checks: push blocked",

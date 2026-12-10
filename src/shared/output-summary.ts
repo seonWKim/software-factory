@@ -54,6 +54,16 @@ function gradleFailName(line: string): string | null {
   return m ? m[1]! : null;
 }
 
+/**
+ * The test a node test runner failure line names: spec `✖ <name> (1.2ms)` or TAP `not ok <n> - <name>`; null for any
+ * other line (the spec summary heading `✖ failing tests:` is not a test).
+ */
+function nodeFailName(line: string): string | null {
+  const m = /^\s*✖\s+(.+?)(?:\s+\(\d+(?:\.\d+)?ms\))?\s*$/.exec(line) ?? /^\s*not ok\s+\d+\s+-\s+(.+?)(?:\s+#.*)?\s*$/.exec(line);
+  const name = m?.[1]?.trim() ?? null;
+  return name === null || /^failing tests:?$/.test(name) ? null : name;
+}
+
 /** The file a vitest `FAIL  <file> [ <file> ]` line names: a suite that failed before its tests ran; null for any other line. */
 function failedSuite(line: string): string | null {
   const m = /^\s*FAIL\s+(\S+\.test\.tsx?)\s+\[\s*\S+\s*\]\s*$/.exec(line);
@@ -67,7 +77,7 @@ function messageOf(line: string): string {
 }
 
 /**
- * The tests and suites a vitest or Gradle run reports as failed, in output order, each once, at most `max` in total: a
+ * The tests and suites a vitest, Gradle or node test runner run reports as failed, in output order, each once, at most `max` in total: a
  * failed vitest test as `<file> > <name>`, a failed Gradle test as `<class> > <method>`, a failed vitest suite (a file
  * that failed before its tests ran) as `<file> > (suite failed)`, followed by `: <first error line>` when a line under
  * it names an error before the next `FAIL` line or `⎯` separator.
@@ -77,23 +87,28 @@ export function failingTestsAndSuites(text: string, max: number): string[] {
   const seen = new Set<string>();
   let open: number | null = null;
   for (const line of stripAnsi(text).split("\n")) {
-    const test = failName(line) ?? gradleFailName(line);
+    const node = nodeFailName(line);
+    const test = failName(line) ?? gradleFailName(line) ?? node;
     const suite = test === null ? failedSuite(line) : null;
     if (test !== null || suite !== null) {
       open = null;
       const key = test ?? `${suite} > (suite failed)`;
-      if (seen.has(key)) continue;
+      if (seen.has(key)) {
+        // Node's spec reporter repeats a failed test in its summary, where the error sits under it.
+        if (node !== null && out.includes(key)) open = out.indexOf(key);
+        continue;
+      }
       if (out.length === max) break;
       seen.add(key);
       out.push(key);
-      if (suite !== null) open = out.length - 1;
+      if (suite !== null || node !== null) open = out.length - 1;
       continue;
     }
     if (open === null) continue;
     const t = line.trim();
     if (t.startsWith("⎯")) open = null;
-    else if (ASSERTION_LINE.test(t)) {
-      out[open] = `${out[open]}: ${messageOf(t)}`;
+    else if (ASSERTION_LINE.test(t) || /^error:\s/.test(t)) {
+      out[open] = `${out[open]}: ${messageOf(t.replace(/^error:\s*['"]?|['"]$/g, ""))}`;
       open = null;
     }
   }

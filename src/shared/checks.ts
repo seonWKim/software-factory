@@ -23,6 +23,8 @@ export interface CheckResult {
   how: string;
   /** The last CHECK_TAIL_CHARS of stdout and stderr, redacted. Empty for a passing check. */
   tail: string;
+  /** The failing tests (and first assertion message) the whole redacted output names, at most 10; absent: none found or the check passed. */
+  failing_tests?: string[];
   /** The done-when lines this command checks (doneCheckRound); absent: none. */
   lines?: string[];
   /** A test file check whose file does not exist (doneCheckRound's `missing`): the file, and the closest existing one by name. */

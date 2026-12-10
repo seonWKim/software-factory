@@ -47,6 +47,18 @@ describe("output summary", () => {
 
 // A file vitest fails before its tests run is a failed suite; failing_tests lists it next to failed tests (design 10-event-driven).
 describe("failingTestsAndSuites", () => {
+  it("reads node spec ✖ lines with the assertion message from the summary", () => {
+    const out = ["▶ math", "  ✖ adds (0.5ms)", "  ✔ subtracts (0.1ms)", "✖ failing tests:", "", "✖ adds (0.5ms)", "  AssertionError [ERR_ASSERTION]: expected 3 to equal 4", "      at file.js:1:1"].join("\n");
+    expect(failingTestsAndSuites(out, 10)).toEqual(["adds: AssertionError [ERR_ASSERTION]: expected 3 to equal 4"]);
+  });
+
+  it("reads TAP not ok lines with the error line of their block, at most 300 characters", () => {
+    const out = ["ok 1 - fine", "not ok 2 - breaks # SKIP?", "  ---", `  error: '${"y".repeat(400)}'`, "  ..."].join("\n");
+    const [one] = failingTestsAndSuites(out, 10);
+    expect(one!.startsWith("breaks: yyy")).toBe(true);
+    expect(one!.length).toBe("breaks: ".length + 300);
+  });
+
   const suiteOnly = [
     "\u001b[31m⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯\u001b[39m",
     "",
