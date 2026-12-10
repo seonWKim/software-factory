@@ -663,8 +663,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       }
       const before = clock.now().toISOString() as Timestamp;
       await claimNext(store, clock, w1, ALL_KINDS);
-      // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-      expect(await store.claimRun({ worker_id: w1, kinds: ALL_KINDS, lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w1, ALL_KINDS)).toBeNull();
       const since = await store.listClaimDecisionsSince(before);
       expect(since.find((d) => d.work_item_id === ids[1])).toMatchObject({ decision: "held", shared: [{ path: "src/worker/runner.ts" }] });
       clock.advance(1_000);
@@ -686,8 +685,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       const a = await held(1);
       const b = await held(2);
       const first = (await claimNext(store, clock, w1, ALL_KINDS))!;
-      // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-      expect(await store.claimRun({ worker_id: w1, kinds: ALL_KINDS, lease_ms: LEASE })).toBeNull();
+      expect(await claimNext(store, clock, w1, ALL_KINDS)).toBeNull();
       expect(await store.listClaimDecisions(b)).toHaveLength(1);
       await store.recordHostSleep({ worker_id: w1, woke_at: clock.now().toISOString() as Timestamp, gap_ms: 120_000, run_id: null });
       await store.recordAlert({ pattern: "repeated_error", pattern_key: "k", error_code: "x", count: 3, detail: null }, 6 * 3_600_000);

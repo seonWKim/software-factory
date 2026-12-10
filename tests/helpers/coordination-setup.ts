@@ -48,9 +48,7 @@ export async function setup(source: SourceAdapter = new DepSource()) {
   const claim = () => claimNext(store, clock, w1, ALL);
   /** The runs the run scheduler's plan lets start: the dependency holds are checked here, not by the bus claim. */
   const planned = async () => (await store.planRunRequests({ workers: 4 })).request.map((r) => r.run);
-  // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-  const claimRun = () => store.claimRun({ worker_id: w1, kinds: ALL, lease_ms: 60_000 });
   const get = async (id: WorkItemId) => (await store.getWorkItem(id))!;
   const queued = async (id: WorkItemId) => (await store.listRuns(id)).filter((r) => r.status === "queued");
-  return { store, clock, controller, item, claim, planned, claimRun, get, queued };
+  return { store, clock, controller, item, claim, planned, get, queued };
 }
