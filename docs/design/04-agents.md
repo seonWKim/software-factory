@@ -1,5 +1,7 @@
 # 4. Agents: roles, models and the human gate
 
+**The prompt groups more than 50 allowed paths by folder (decision changed 2026-12-10, wi_c616beabbf26; replaces one bullet per path at any size, see History).** `renderWorkItem` (`src/worker/support.ts`) lists one bullet per path up to `GROUP_ALLOWED_PATHS_ABOVE` (50). Above that it shows one line per parent folder with its path count and its first three paths (a lone path shows itself; a top-level file is its own line), under a note that folder lines summarise the list and only the exact allowed paths are writable. Every prompt built by `renderWorkItem` (implement, fix, sync, review) follows it. The scope gate (`scopeViolations`, `isCovered`) and the edit hook still check the exact list; the triage and revision prompts are unchanged.
+
 | Role | Reads | Writes | Model |
 |---|---|---|---|
 | Triage | Slack thread, issues, code (API, no clone) | its fields, `READY` / `CLOSED` | cheap; standard on a retry after an `agent_failed` attempt |
