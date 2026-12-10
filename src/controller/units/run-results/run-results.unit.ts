@@ -184,7 +184,7 @@ export class RunResultsUnit {
             const n = it.revision_count + 1;
             return {
               patch: { stage: "NEW", blocked_on: "none", blocked_reason: null, revision_count: n, spec_feedback: callers.phases, token_cost: tokens },
-              actor: SYSTEM, reason: "name_callers_over_cap", ack_run: run.id,
+              actor: SYSTEM, reason: "triaged", ack_run: run.id,
               enqueue: { kind: "triage", idempotency_key: `${runKey(it, "triage")}:v${n}` },
             };
           }

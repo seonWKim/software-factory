@@ -25,7 +25,7 @@ export default defineCommand({
     // The wrapper's command name (FACTORY_CLI_NAME, else `factory`), read as src/main.ts reads it for the sentence form.
     const cli = cliName(process.env);
     return ctx.withStore(async (store, loaded) => {
-      const r = await runLocalCli(await buildLocalCliDeps(store, loaded, identity, cli, action.action === "schedule" && ["draft", "improve"].includes(action.command.verb), { storedProjectCaps, storeProjectResolver }), action);
+      const r = await runLocalCli(await buildLocalCliDeps(store, loaded, identity, cli, action.action === "schedule" && ["draft", "improve"].includes(action.command.verb), { Plugins: ctx.wiring.Plugins, storedProjectCaps, storeProjectResolver }), action);
       // A refused command's answer for the CLI sender (design 04-gate-commands, 2026-11-13), under the item's full ID.
       if (r.code === 0 && (action.action === "show" || action.action === "command")) {
         const item = await resolveItem(store, action.id);
