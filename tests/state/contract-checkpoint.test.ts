@@ -123,6 +123,14 @@ describe("contract checkpoint: /approve and /reject", () => {
     expect((await s.rows()).some((x) => x.code === "contract_pending" && x.text.includes(LEGACY_DROP))).toBe(true);
   });
 
+  it("a chat /approve that names no item (chat.command, item \"\") reaches migrate.contract and drops the tables", async () => {
+    const s = await setup();
+    const chat = REGISTRY.capabilities.find((x) => x.id === "chat.command")!;
+    const r = await chat.run({ d: s.d, now: s.clock.now() }, { item: "", command: "approve" });
+    expect(r).toMatchObject({ seq: 0, command: "approve", outcome: "applied" });
+    expect(await s.legacy()).toEqual([]);
+  });
+
   it("refuses anyone but the owner and changes nothing", async () => {
     const s = await setup();
     const before = await s.legacy();

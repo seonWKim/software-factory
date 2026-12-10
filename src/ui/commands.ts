@@ -167,7 +167,7 @@ export async function itemCommandSend(d: UiDeps & MigrateDeps, id: string, body:
 }
 
 /** What the chat's `/approve` and `/reject` send as the item when they name none (or an empty item). */
-export const CONTRACT_TARGET = "contract";
+const CONTRACT_TARGET = "contract";
 
 /**
  * `/approve` and `/reject` that name no item answer the contract checkpoint (Needs you, code contract_pending):
