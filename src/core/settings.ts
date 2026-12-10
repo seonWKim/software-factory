@@ -182,7 +182,7 @@ export const SETTABLE_DEFAULTS: Readonly<Record<SettableKey, unknown>> = Object.
   poll_interval_ms: 30_000,
   tick_ms: 2_000,
   heartbeat_ms: 60_000,
-  workers: 1, test_slots: null,
+  workers: 1, project_workers: null, test_slots: null,
   phases_auto_approve: false,
   hold_policy: DEFAULT_COORDINATION.hold_policy, auto_grant_test_paths: true, test_globs: ["tests/**", "**/*.test.*"],
   ...ALARM_DEFAULTS,
@@ -292,7 +292,7 @@ export function parseSettable<K extends SettableKey>(key: K, value: unknown): Se
     }
     case "intake_label": return (value === null ? null : intakeLabel(value)) as SettableValues[K]; // null: none, the file's applies
     case "spend.daily_budget_usd": case "spend.weekly_budget_usd": return usdBudget(key, value) as SettableValues[K]; case "spend.coordinator_daily_usd": if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new Error(`${key} must be a positive dollar amount, such as 5; it has no "none"`); return value as SettableValues[K]; // a limit, never null (design 06-spend)
-    case "worker_kinds": return workerKinds(value) as SettableValues[K]; case "test_slots": return (value === null ? null : positiveInteger(key, value)) as SettableValues[K]; // null: none, the cap follows the cores
+    case "worker_kinds": return workerKinds(value) as SettableValues[K]; case "test_slots": case "project_workers": return (value === null ? null : positiveInteger(key, value)) as SettableValues[K]; // null: none, the cap follows the cores
     default:
       return positiveInteger(key, value) as SettableValues[K];
   }
@@ -550,6 +550,12 @@ export class LiveSettings {
   /** Worker slots that may claim: the effective `workers`, capped at the file's `max_workers`. */
   workers(): number {
     return this.current.values.workers;
+  }
+
+  /** The project's cap on runs holding a worker (`project_workers`), held to `workers`; null: none set. */
+  projectWorkers(project: string): number | null {
+    const v = effectiveSetting(this.current, "project_workers", project).value;
+    return v === null ? null : Math.min(v, this.workers());
   }
 
   /** The model table and, unless no config names them, the model name per class. */
