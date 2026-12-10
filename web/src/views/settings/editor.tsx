@@ -268,7 +268,8 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
     control = (
       <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
         {RISK_LEVELS.map(([level, text]) => (
-          <Radio key={level} name={`${uid}-tier`} value={level} checked={value === level} disabled={busy} onChange={() => void (!busy && value !== level && save(level))}>
+          // min-h-6: the label is the radio's hit area, held to the 24px target (scripts/responsive/rules.mjs small-target).
+          <Radio key={level} className="min-h-6" name={`${uid}-tier`} value={level} checked={value === level} disabled={busy} onChange={() => void (!busy && value !== level && save(level))}>
             {t(text)}
           </Radio>
         ))}
