@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { errorText, type Logger } from "../../core/log.js";
+import { errorText, type Logger } from "../../shared/log.js";
 import type { KeepAwake } from "../../shared/keep-awake.js";
 
 /** The part of a child process this plugin uses. */
