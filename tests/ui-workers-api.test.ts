@@ -28,6 +28,7 @@ function fakeStore() {
       return [...items.values()].filter((i) => (!f.stage || i.stage === f.stage) && (!f.exclude_closed || f.stage || i.stage !== "CLOSED") && (!f.updated_since || i.updated_at >= f.updated_since));
     },
     async listDependencyEdges() { return edges; },
+    async listRunSlotTimes() { return {}; },
   };
   const store = new Proxy(reads, {
     get: (t, k) => (k in t ? t[k as keyof typeof t] : () => { throw new Error(`write or unexpected read: ${String(k)}`); }),
