@@ -391,6 +391,16 @@ export type PluginsListOutput = { [key: string]: unknown };
 /** The Plugins page: the plugins and skills the factory discovered, which are selected and which can be written; 404 on a server with no settings. (GET /api/v1/plugins, permission read) */
 export const pluginsList = (input: PluginsListInput): Promise<PluginsListOutput> => getJson<PluginsListOutput>("/api/v1/plugins" + query(input));
 
+export type PluginsSkillsRefreshInput = { "source": string; "path": string };
+export type PluginsSkillsRefreshOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
+/** Refresh one imported skill, keyed by its source and SKILL.md path, as `factory plugins skills refresh <path>`: the file's SHA-256 is the row's, answers current and writes nothing; changed, the import path runs (egress scan first, a finding refuses and changes nothing; then the row is updated and the next version kept). A missing SKILL.md is refused and the row stays. 403 when no factory user acts; 404 for an unknown source and path (a command is not a skill). (POST /api/v1/plugins/skills/refresh, permission owner) */
+export const pluginsSkillsRefresh = (token: string, input: PluginsSkillsRefreshInput, signal?: AbortSignal) => postJson<PluginsSkillsRefreshOutput & { error?: string }>("/api/v1/plugins/skills/refresh", token, input, signal);
+
+export type PluginsSkillsRemoveInput = { "source": string; "path": string };
+export type PluginsSkillsRemoveOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
+/** Remove one imported skill's ref row, keyed by its source and SKILL.md path, as `factory plugins skills remove <path>`: the file and the stored versions stay. Answers removed, or absent (ok) when no row; writes nothing then. 403 when no factory user acts; 404 when the row is a command. (POST /api/v1/plugins/skills/remove, permission owner) */
+export const pluginsSkillsRemove = (token: string, input: PluginsSkillsRemoveInput, signal?: AbortSignal) => postJson<PluginsSkillsRemoveOutput & { error?: string }>("/api/v1/plugins/skills/remove", token, input, signal);
+
 export type ProjectsCreateInput = { "id": string; "name": string };
 export type ProjectsCreateOutput = { [key: string]: unknown };
 /** Create a task project from a name under the caller's id (pj_ and 8 to 64 characters), so a retry answers the stored project. 400 for an id or a name the rules refuse; 409 naming the project that holds the name's slug; 503 with no commands actor. (POST /api/v1/projects, permission owner) */
