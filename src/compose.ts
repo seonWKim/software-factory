@@ -17,7 +17,7 @@ import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
 import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
-import { errorText, type Logger } from "./core/log.js";
+import { errorText, type Logger } from "./shared/log.js";
 import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
 import { forgeRoles } from "./core/local-merge.js"; import { canMergeLocal } from "./shared/local-merge-sandbox.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";

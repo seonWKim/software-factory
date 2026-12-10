@@ -1,4 +1,4 @@
-import type { LogFields, Logger } from "../../core/log.js";
+import type { LogFields, Logger } from "../../shared/log.js";
 import type { Clock } from "../../interfaces/clock.js";
 
 /** One JSON line per event on stderr. */
