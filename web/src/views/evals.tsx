@@ -560,7 +560,7 @@ export function EvalsPage({ skill }: { skill: string }) {
   return (
     <>
       {header}
-      <div>
+      <div className="relative">
         <HeldVersions skill={skill} />
         <Versions versions={versions} calibration={calibration} />
         <Cases versions={versions} run={runs.data.runs.find((r) => r.status !== "running")?.id ?? null} calibration={calibration} />
