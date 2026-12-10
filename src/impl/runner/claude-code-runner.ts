@@ -9,7 +9,7 @@ import { type SecretStore, secretName } from "../../shared/secret-store.js";
 import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";
 import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
 import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { listRunFiles, removeRunFiles } from "./run-files.js"; import { inputArgs } from "./image-input.js"; import { stdinFor } from "./prompt-file.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
-import { type BridgeArgs, type GrantedToolDeps, harnessToolName, withRunBridge } from "./tool-bridge.js";
+import { type BridgeArgs, type GrantedToolDeps, bridgedTools, harnessToolName, harnessTools, ownTools, withRunBridge } from "./tool-bridge.js";
 
 interface ClaudeCodeRunnerOptions {
   sandbox: Sandbox;
@@ -205,12 +205,12 @@ export function buildClaudeArgs(
   hooks?: Record<string, unknown>,
   checkout?: CheckoutDenial | null,
 ): string[] {
-  // Exactly the spec's tools, in its order: the runner adds none. Granted broker tools come only through the bridge.
+  // Exactly the spec's tools, in its order: the runner adds none. Granted broker tools and Browser come only through the bridge.
   // Write and Edit are offered but allowed only by the settings' path-scoped rules, never as bare names.
-  const tools = spec.tools.map((t) => t.name).join(",");
+  const tools = harnessTools(spec.tools).map((t) => t.name).join(",");
   const writes = spec.tools.some((t) => PATH_SCOPED_TOOLS.has(t.name));
   const allowed = [
-    ...spec.tools.map((t) => t.name).filter((n) => !PATH_SCOPED_TOOLS.has(n)),
+    ...harnessTools(spec.tools).map((t) => t.name).filter((n) => !PATH_SCOPED_TOOLS.has(n)),
     ...(bridge?.tools ?? []).map(harnessToolName),
     ...(bridge?.server_tools ?? []),
   ].join(",");
@@ -266,9 +266,9 @@ export class ClaudeCodeRunner implements AgentRunner {
 
   async run(spec: AgentRunSpec): Promise<AgentRunResult> {
     const servers = spec.mcp_servers ?? [];
-    if (spec.tool_grants.length === 0 && servers.length === 0) return this.runWith(spec);
+    if (spec.tool_grants.length === 0 && servers.length === 0 && bridgedTools(spec.tools).length === 0) return this.runWith(spec);
     const fail = (error: string): AgentRunResult => ({ status: "failed", output: null, transcript: "", usage: NO_USAGE, error });
-    if (!this.opts.tools) return fail(toolsNotExposedMessage([...spec.tool_grants, ...servers.map((m) => `pack:mcp_server:${m.name}`)]));
+    if (!this.opts.tools) return fail(toolsNotExposedMessage([...spec.tool_grants, ...servers.map((m) => `pack:mcp_server:${m.name}`), ...bridgedTools(spec.tools).map((t) => t.name)]));
     // The guarded route for pack MCP servers (design 11-packs, issue #596): each starts here, in the worker, in the
     // run's home with an empty env, never by the harness. The agent's --mcp-config names only bridges back to this
     // process, one per server, so each result passes the gate's egress scan and output cap like a broker tool's.
@@ -277,7 +277,7 @@ export class ClaudeCodeRunner implements AgentRunner {
     // The run's home is the server's working folder: a per-run folder on the worker host, never the owner's checkout.
     const home = join(this.opts.homesDir, spec.run_id);
     await mkdir(home, { recursive: true });
-    return withRunBridge(this.opts.tools, spec, home, (bridge) => this.runWith(spec, bridge), fail);
+    return withRunBridge(this.opts.tools, spec, home, (bridge) => this.runWith(spec, bridge), fail, ownTools(spec, this.opts.sandbox)); // Browser too (design 05-browser)
   }
 
   /**

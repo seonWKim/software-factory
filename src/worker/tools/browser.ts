@@ -1,9 +1,12 @@
 import type { ToolSpec } from "../../shared/tools/types.js";
 import { Refusal, capped, defineTool, str } from "./guard.js";
 
+/** The Browser tool's name, as a role's `tools` list names it (src/worker/roles/implement.role.ts). */
+export const BROWSER_TOOL = "Browser";
+
 /**
- * One page read in the selected backend (src/browser/read-page.ts `readPage`, bound to the backend and browser.allow):
- * routing and the site policy first, a fresh profile under `run_dir`, the page closed after.
+ * One page read in the selected backend (src/browser/setup.ts `pageReader`, built by compose): routing and the site
+ * policy first, a fresh profile under `run_dir`, the page closed after.
  */
 export type ReadPage = (ask: { url: string; run_dir: string; screenshot?: string | undefined }) =>
   Promise<{ url: string; status: number | null; text: string; screenshot: string | null } | { refused: string }>;
@@ -11,12 +14,14 @@ export type ReadPage = (ask: { url: string; run_dir: string; screenshot?: string
 /**
  * A build agent's browser (design 05-browser): opens any http or https page in the selected backend, a fresh profile
  * under the run folder each call, and returns its text; a screenshot is saved only inside the run folder. Routing and
- * the site policy (src/browser/routing.ts) refuse other URL schemes and any write outside localhost and browser.allow.
- * Not Browse: Browse GETs only the owner-set URL and starts no browser. Offered only while a backend is selected.
+ * the site policy (src/browser/routing.ts) refuse other URL schemes, and drop any write the page makes outside
+ * localhost and browser.allow, so the tool is `read`: the agent itself never submits or posts anything through it.
+ * Not Browse: Browse GETs only the owner-set URL and starts no browser. Offered only while a backend is selected
+ * (toolsNamed, src/worker/support.ts).
  */
 export function browserTool(readPage: ReadPage): ToolSpec {
   return defineTool({
-    name: "Browser",
+    name: BROWSER_TOOL,
     description: "Open a web page in a headless browser and return its text: a local app on localhost, or any http or https site to research. "
       + "Optionally save a PNG screenshot to a path inside the run folder. Pages may write (submit forms, POST) only to localhost and the owner's allowed hosts.",
     input_schema: {
@@ -28,7 +33,7 @@ export function browserTool(readPage: ReadPage): ToolSpec {
       required: ["url"],
       additionalProperties: false,
     },
-    capability: "write",
+    capability: "read",
     async run(input, ctx) {
       const read = await readPage({ url: str(input, "url", true), run_dir: ctx.policy.workdir, screenshot: str(input, "screenshot", false) });
       if ("refused" in read) throw new Refusal(read.refused);

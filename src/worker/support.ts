@@ -5,7 +5,7 @@ import { type ReviewOutput, builtDifferentlyOf, specFindings, unverifiedOf } fro
 import { AGENT_STALLED, RATE_LIMITED, SETUP_MISSING, classifyNetwork, isSetupMissing } from "../shared/policy.js";
 import { type LocalRoute, type PrText, TRUSTED_GIT_ENV, type WorkerDeps, baseRefspec, claimableKinds, hasTool, prTitle, requeueForCredential, routeFor, runPushIntents, threadDelivery } from "../core/worker-deps.js";
 import { failingTestsAndSuites, stripAnsi } from "../shared/output-summary.js";
-import { Bash, Browse, Edit, Glob, Grep, Read, TOOLS, Write } from "./tools/index.js"; import type { ToolSpec } from "../shared/tools/types.js";
+import { BROWSER_TOOL, Bash, Browse, Edit, Glob, Grep, Read, type ReadPage, TOOLS, Write, browserTool } from "./tools/index.js"; import type { ToolSpec } from "../shared/tools/types.js";
 import type { Run, RunId, RunKind, RunResume, RunUsage, Timestamp, WipRef, WorkItem } from "../shared/types.js";
 import type { AgentRunResult } from "../shared/agent-runner.js";
 import type { SandboxHandle } from "../shared/sandbox.js";
@@ -73,12 +73,18 @@ export const ROUTINE_TOOLS: readonly ToolSpec[] = [Read, Glob, Grep, Browse];
 /** The write roles' tools (implement, review, update, resolve). Order is the runner's `--tools` order. */
 export const WRITE_TOOLS: readonly ToolSpec[] = [Bash, Read, Edit, Write, Glob, Grep];
 
-/** Shared tool specs by name, in the given order, for callers with their own fixed list (canary, golden). Throws on a name the shared module does not define, so a typo cannot silently drop a tool. */
-export function toolsNamed(names: readonly string[]): ToolSpec[] {
-  return names.map((name) => {
+/**
+ * Shared tool specs by name, in the given order, for a role's list (roleSpec) and callers with their own fixed list
+ * (canary, golden). Throws on a name the shared module does not define, so a typo cannot silently drop a tool.
+ * `Browser` (design 05-browser) is built on `browser`, the selected backend's page read; with no backend it is left
+ * out, so the role's tools are as they were before it named Browser.
+ */
+export function toolsNamed(names: readonly string[], browser: ReadPage | null = null): ToolSpec[] {
+  return names.flatMap((name) => {
+    if (name === BROWSER_TOOL) return browser === null ? [] : [browserTool(browser)];
     const tool = TOOLS.find((t) => t.name === name);
     if (!tool) throw new Error(`unknown tool ${name}`);
-    return tool;
+    return [tool];
   });
 }
 /** How many search results go into the prompt's doc index. */

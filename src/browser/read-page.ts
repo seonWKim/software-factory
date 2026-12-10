@@ -27,8 +27,15 @@ export function insideRunDir(run_dir: string, name: string): string | null {
   return rel === "" || rel.startsWith("..") || isAbsolute(rel) ? null : path;
 }
 
+/** What one page read asks for: the URL, the run folder, and a screenshot file inside it, if any. */
+export interface PageAsk {
+  url: string;
+  run_dir: string;
+  screenshot?: string | undefined;
+}
+
 /** Opens `url`, reads its text, saves a screenshot when `screenshot` names a file in the run folder, and closes it. */
-export async function readPage(setup: BrowserSetup, ask: { url: string; run_dir: string; screenshot?: string | undefined }): Promise<PageRead | { refused: string }> {
+export async function readPage(setup: BrowserSetup, ask: PageAsk): Promise<PageRead | { refused: string }> {
   const route = routeUrl(ask.url, setup.allow);
   if ("refused" in route) return route;
   const shot = ask.screenshot === undefined ? null : insideRunDir(ask.run_dir, ask.screenshot);
