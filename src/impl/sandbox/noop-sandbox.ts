@@ -85,14 +85,13 @@ export class NoOpSandbox implements Sandbox {
     return { id, workdir, base_sha: trusted.base_sha };
   }
 
-  /** A run folder's inputs from the factory repo, never from a folder an agent wrote. All of origin/* is fetched first, so an existing factory/<id> branch can be resumed; local: no fetch, but the local base must not be an ancestor of refs/remotes/origin/<base> (BaseBehindOrigin), when that ref exists. */
+  /** A run folder's inputs from the factory repo, never from a folder an agent wrote. All of origin/* is fetched first, so an existing factory/<id> branch can be resumed; local: no fetch, but a local base moved back behind refs/remotes/origin/<base> throws BaseBehindOrigin (a diverged base is a reconcile start, design 05-sources). */
   protected async trusted(spec: SandboxSpec): Promise<TrustedInputs> {
     const hooks = await this.emptyHooks(); // makes the worktrees dir too
     if (!this.opts.local) await this.fetch(spec.repo, ["fetch", "--quiet", "--prune", "origin"]);
     const common = (await this.git(spec.repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
     const base_sha = (await this.git(spec.repo, ["rev-parse", "--verify", "--end-of-options", `${this.baseRef(spec.base_ref)}^{commit}`])).stdout.trim();
     const tracking = this.opts.local ? await this.git(spec.repo, ["rev-parse", "--verify", "--quiet", "--end-of-options", `refs/remotes/origin/${spec.base_ref}^{commit}`], false) : null;
-    // Behind: local is an ancestor of origin's base (moved back). A diverged local base is a base reconcile's start (design 05-sources), not behind.
     if (tracking?.exit_code === 0 && !(await this.isAncestor(spec.repo, tracking.stdout.trim(), base_sha)) && (await this.isAncestor(spec.repo, base_sha, tracking.stdout.trim()))) throw new BaseBehindOrigin(spec.base_ref);
     return { hooks, common, base_sha, url: (this.opts.local ? "" : (await this.git(spec.repo, ["remote", "get-url", "origin"], false)).stdout.trim()) || null };
   }
