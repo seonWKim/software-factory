@@ -167,7 +167,7 @@ describe("external config: state inside a denied folder (issue #471)", () => {
 
     const { default: command } = await import("../src/cli/handlers/doctor/doctor.command.js");
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const ctx = { load: () => loadConfig(main, { configFile: file }) } as unknown as Parameters<typeof command.run>[1];
+    const ctx = { load: () => loadConfig(main, { configFile: file }), wiring: buildCliWiring() } as unknown as Parameters<typeof command.run>[1];
     expect(await command.run([], ctx)).toBe(1);
     const lines = log.mock.calls.map((c) => String(c[0]));
     expect(lines.filter((l) => l.startsWith("FAIL  state_dir "))).toHaveLength(1);
