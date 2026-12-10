@@ -70,6 +70,9 @@ Produce:
 - in_scope: what this change covers, one item per entry.
 - out_of_scope: what it leaves out, one item per entry; never in-scope work.
 - allowed_paths: repo-relative path prefixes the change may touch. As narrow as the work allows.
+- new_files (optional): each `tests/` path the plan creates (its "New files:" list, or the target of a "move ... to <path>"). List
+  it here and in allowed_paths too. A `tests/` path in allowed_paths that is missing and not listed here may be offered as an
+  edit of a close existing file.
   An entry ending in `/` covers everything under it; any other entry covers only that exact path.
   Before answering, ask: Which other files does a change to these paths require? A change often needs a
   companion file: a test, a migration step, a doc topic file. Allow each one, so the work does not stop
