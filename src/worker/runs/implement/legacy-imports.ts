@@ -12,7 +12,7 @@ export { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type Ne
 export { CHECKS_ENV, CHECKS_ENV_LIMIT, PREFLIGHT_FAILED, branchFor, isCovered, wipBranchFor } from "../../../shared/policy.js";
 export { mergeAppendedConflicts } from "../../mechanical.js";
 export { type ConflictFile, renderResolvePrompt } from "../../../shared/resolve.js";
-export { errorText } from "../../../core/log.js";
+export { errorText } from "../../../shared/log.js";
 export type { Run, RunResume, WipRef, WorkItem } from "../../../shared/types.js";
 export type { AgentRunSpec, GateHooks, PackRefusal } from "../../../shared/agent-runner.js";
 export type { SandboxHandle } from "../../../shared/sandbox.js";

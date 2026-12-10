@@ -37,7 +37,7 @@
 import { type LocalEvents, type SyncOutcome, localEvents, rangeError, readSyncStates, requestCalendarSync } from "../calendar/index.js";
 import type { Loaded } from "../load-config.js";
 import type { connectCalendar } from "../setup.js";
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

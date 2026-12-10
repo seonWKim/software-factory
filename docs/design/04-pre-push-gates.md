@@ -11,11 +11,13 @@
 - **Tier 3, main.** The full suite runs on the local base tip after merges, in batches (design 03-risk, batched full suite: `repo.full_suite_every_merges`, `repo.full_suite_max_wait_minutes`), as a merge-check run with `full_suite` that a worker runs, never in the controller's poll; GitHub CI runs it on every push to main too.
 - This repo: `always` = `tests/architecture/`, `tests/boundaries.test.ts`, `tests/store-contract`, `tests/state/contract`, and the sweeps the read scan cannot link, which list a folder through a variable (`tests/docs-size.test.ts`, `tests/change-ref-forms.test.ts`, `tests/web-i18n-text.test.ts`; changed 2026-12-06, see History) (vitest path filters); `full` adds `scripts/`, `factory.config.json`, `web/tsconfig*.json`, `web/vite.config.*`. Why: under load the full suite took 40–120 minutes and hit the 40-minute Stop check limit; a selection miss now reaches main and is caught by tier 3.
 
-**The size gate leaves out the files the base marks generated (decision changed 2026-11-30, wi_0afb488d; changes *Size gate* below; see History).** (still current): moved to History for the size cap, unchanged.
+**The size gate leaves out the files the base marks generated** (decision changed 2026-11-30, wi_0afb488d; current): moved to History, unchanged, for the size cap.
 
 **A run that finds several failing test files outside `allowed_paths` asks once, naming all of them** (decision changed 2026-11-30; current, its grant replaced 2026-12-05): moved to History for the size cap.
 
 **A `checks_failed` run names its failing tests first** (decision changed 2026-11-29; current, its grant replaced 2026-12-05): moved to History for the size cap.
+
+**A waiting merge-check takes a freed test slot before any other run, and each attempt records its slot times** (decision changed 2026-12-07, wi_19c0e4ba; current): moved to History, unchanged, for the size cap.
 
 **With a test slot, the Stop hook timeout and the claude exec backstop leave room for the slot wait (decision changed 2026-11-29, phase 4 of local-28caa30d; see History).** Both add `TEST_SLOT_WAIT_CEILING_MS` (2 h, `src/worker/test-slot.ts`) per Stop check (`hookLimits`); a longer wait is still cut. Without a slot both stay; `runDeadline` still ends runs and checks.
 
