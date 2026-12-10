@@ -1,6 +1,6 @@
 # 4. Agents: scope gate, pre-push gates and sync before push
 
-**A failed check names its failing tests from the whole output (decision changed 2026-12-10; replaces names read from the output tail, see History).** `runChecks` reads them from the full redacted output before `cutTail` and stores `failing_tests` on the result (at most 10, each with its first assertion message, at most 300 characters). `failingTestsAndSuites` knows vitest `FAIL`, Gradle `FAILED`, node `✖` and TAP `not ok` lines. The fix step lists them before the output tail; conflict-ask and the merge check use the field.
+**A failed check names its failing tests from the whole output (decision changed 2026-12-10; replaces names read from the output tail, see History).** `runChecks` reads them from the full redacted output before `cutTail` and stores `failing_tests` on the result (at most 10, each with its first assertion message, at most 300 characters). `failingTestsAndSuites` knows vitest `FAIL`, Gradle `FAILED`, node `✖` and TAP `not ok` lines; a `✖` line counts only with the `(1.2ms)` duration node's spec reporter prints, so ESLint's `✖ 3 problems` summary is not a test. The fix step lists them before the output tail; conflict-ask and the merge check use the field.
 
 **The Stop check never runs the whole test command (decision changed 2026-12-07; changes "Global files" below; History).** `selectedChecks` with `stop: true` passes `goWhole: false` to `selectTests`: a hub or `full` file is walked like any changed file, plus `always`; a failed selection runs `always` only.
 

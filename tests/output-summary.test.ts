@@ -52,6 +52,11 @@ describe("failingTestsAndSuites", () => {
     expect(failingTestsAndSuites(out, 10)).toEqual(["adds: AssertionError [ERR_ASSERTION]: expected 3 to equal 4"]);
   });
 
+  it("ignores a ✖ line without node's duration, such as ESLint's problem summary", () => {
+    const out = ["src/a.ts", "  1:1  error  'x' is unused  no-unused-vars", "", "✖ 3 problems (3 errors, 0 warnings)"].join("\n");
+    expect(failingTestsAndSuites(out, 10)).toEqual([]);
+  });
+
   it("reads TAP not ok lines with the error line of their block, at most 300 characters", () => {
     const out = ["ok 1 - fine", "not ok 2 - breaks # SKIP?", "  ---", `  error: '${"y".repeat(400)}'`, "  ..."].join("\n");
     const [one] = failingTestsAndSuites(out, 10);

@@ -58,12 +58,12 @@ function gradleFailName(line: string): string | null {
 
 /**
  * The test a node test runner failure line names: spec `✖ <name> (1.2ms)` or TAP `not ok <n> - <name>`; null for any
- * other line (the spec summary heading `✖ failing tests:` is not a test).
+ * other line. A `✖` line counts only with the duration node's spec reporter prints, so the summary heading
+ * `✖ failing tests:` and other tools' `✖` lines (ESLint's `✖ 3 problems (3 errors, 0 warnings)`) are not tests.
  */
 function nodeFailName(line: string): string | null {
-  const m = /^\s*✖\s+(.+?)(?:\s+\(\d+(?:\.\d+)?ms\))?\s*$/.exec(line) ?? /^\s*not ok\s+\d+\s+-\s+(.+?)(?:\s+#.*)?\s*$/.exec(line);
-  const name = m?.[1]?.trim() ?? null;
-  return name === null || /^failing tests:?$/.test(name) ? null : name;
+  const m = /^\s*✖\s+(.+?)\s+\(\d+(?:\.\d+)?ms\)\s*$/.exec(line) ?? /^\s*not ok\s+\d+\s+-\s+(.+?)(?:\s+#.*)?\s*$/.exec(line);
+  return m?.[1]?.trim() || null;
 }
 
 /** The file a vitest `FAIL  <file> [ <file> ]` line names: a suite that failed before its tests ran; null for any other line. */
