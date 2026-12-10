@@ -52,6 +52,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [05-status-labels.md](design/05-status-labels.md): status labels.
 - [05-standing-approvals.md](design/05-standing-approvals.md): asks.
 - [05-computer-use.md](design/05-computer-use.md): desktop.
+- [05-browser](design/05-browser.md): browser.
 
 ## 6. Measurement
 - [06-measurement.md](design/06-measurement.md): feedback, stats.
@@ -103,14 +104,14 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [tasks](design/09-dashboard-tasks.md): Tasks list, row.
 - [tasks-needs](design/09-dashboard-tasks-needs.md): Needs you.
 - [09-dashboard-tasks-quick-add.md](design/09-dashboard-tasks-quick-add.md): Quick add.
-- [09-dashboard-tasks-calendar.md](design/09-dashboard-tasks-calendar.md): Calendar page.
+- [tasks calendar](design/09-dashboard-tasks-calendar.md): Calendar page.
 - [09-dashboard-schedules.md](design/09-dashboard-schedules.md): Schedules page.
 - [suggestions](design/09-dashboard-suggestions.md): Suggestions page.
 - [09-dashboard-tasks-projects.md](design/09-dashboard-tasks-projects.md): Projects.
 - [09-dashboard-rules.md](design/09-dashboard-rules.md): Rules page.
 - [09-dashboard-rules-waiting.md](design/09-dashboard-rules-waiting.md): waiting rows.
-- [09-dashboard-rules-applied.md](design/09-dashboard-rules-applied.md): applied rules.
-- [09-dashboard-rules-standing.md](design/09-dashboard-rules-standing.md): standing rules.
+- [rules applied](design/09-dashboard-rules-applied.md): applied rules.
+- [rules standing](design/09-dashboard-rules-standing.md): standing rules.
 - [09-dashboard-proposals.md](design/09-dashboard-proposals.md): Proposals page.
 - [09-dashboard-settings.md](design/09-dashboard-settings.md): Settings, Plugins.
 - [09-dashboard-system.md](design/09-dashboard-system.md): Work, Spend, Data.

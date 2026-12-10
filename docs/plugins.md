@@ -40,4 +40,5 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | ActivitySource (optional; `plugins.activity_source`, no default) | `chrome` | [activity-source.md](plugins/activity-source.md) |
 | Computer (optional; `plugins.computer`, no default) | `macos` | [computer.md](plugins/computer.md) |
 | StepBrowser (optional; `plugins.step_browser`, no default) | `chrome_extension` | [step-browser.md](plugins/step-browser.md) |
+| Browser (optional; top-level `browser.backend`, `none` when left out) | `headless` | [browser.md](plugins/browser.md) |
 | Forge (optional; follows `plugins.source`: `github` with `github-issues`, else none) | `github`, `local` | [forge.md](plugins/forge.md) |
