@@ -4,12 +4,13 @@ import {
   API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView,
   type RulesView, type SystemAction, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
+import { type HttpError, isNotFound } from "../api/client.js";
 import { healthRun } from "../api/generated.js";
 import type { Session } from "../api/overview.js";
 import { Button } from "../components/ui/button.js";
 import { CopyText } from "../components/ui/copy.js";
 import { DataTable } from "../components/ui/data-table.js";
-import { ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
+import { ErrorDetails, ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
 import { Notice, PageHeader, PageToolbar, EmptyState } from "../components/ui/notice.js";
 import { ID_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
 import { FailuresSection, FailuresWindowSwitch, useFailuresWindow } from "./failures.js";
@@ -25,7 +26,7 @@ import { useUrlParam } from "../lib/url-param.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { duration, groupedInteger, localClock, localDateTime, localShortDate, relativeTime, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
-import { Link } from "../nav.js";
+import { Link, useNavigate } from "../nav.js";
 import { BASE, WORK_PATH, itemPath } from "../pages.js";
 import { InteractiveBadge, MergeCheckNote, RawDetails, RawNames, When, byId, WhyText, WorkerName, isInteractiveRun, runKindLabel, runTitle, tryOf, useNow, useViewer } from "./common.js";
 import { ItemTable, type ItemTableRow } from "./item-row.js";
@@ -196,6 +197,19 @@ export function ItemPage({ id }: { id: string }) {
   const q = useApi<ItemDetail & ItemChangesFields>(API.item(id));
   const viewer = useViewer();
   const [picked, pick] = useUrlParam("tab", (v) => v === "changes");
+  const navigate = useNavigate();
+  if (q.isError && isNotFound(q.error)) {
+    return (
+      <>
+        <PageHeader title={t("app.workItem")} />
+        <EmptyState
+          title={t("item.notFound")}
+          action={<Button onClick={() => navigate(WORK_PATH)}>{t("item.backToWork")}</Button>}
+        />
+        <ErrorDetails error={q.error as HttpError} />
+      </>
+    );
+  }
   if (q.isError) return <><PageHeader title={t("app.workItem")} /><ErrorNote error={q.error} /></>;
   if (!q.data) return <><PageHeader title={t("app.workItem")} /><Loading rows={6} label="loading.item" onRetry={() => void q.refetch()} /></>;
   const { item, runs, timeline } = q.data;
