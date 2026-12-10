@@ -29,7 +29,7 @@ type Checks<E, R> = (commands: readonly E[], signal: AbortSignal) => Promise<Rou
 
 interface TestSlotDeps {
   store: SlotStore;
-  clock: { sleep(ms: number, signal?: AbortSignal): Promise<void> };
+  clock: { sleep(ms: number, signal?: AbortSignal): Promise<void>; now(): Date };
   /** `repo.test_command`: the argv that holds the slot. */
   test_command: readonly string[];
   /** The live cap (`test_slots`, else the host's cores) and the live lease, read at each take. */
@@ -54,8 +54,8 @@ type State = "idle" | "waiting" | "held";
  */
 const local = { releases: 0, wake: new Set<() => void>() };
 
-async function release(store: SlotStore, holder: Holder): Promise<void> {
-  await store.releaseTestSlot(holder).catch(() => false);
+async function release(store: SlotStore, holder: Holder, at: string): Promise<void> {
+  await store.releaseTestSlot(holder, at).catch(() => false);
   local.releases++;
   for (const wake of [...local.wake]) wake();
 }
@@ -66,7 +66,7 @@ export class TestSlot {
   private lost: AbortController | null = null;
   readonly wait_ceiling_ms = TEST_SLOT_WAIT_CEILING_MS;
 
-  constructor(private readonly d: TestSlotDeps, readonly holder: Holder) {}
+  constructor(private readonly d: TestSlotDeps, readonly holder: Holder, private readonly merge_check = false) {}
 
   waiting(): boolean {
     return this.state === "waiting";
@@ -112,7 +112,7 @@ export class TestSlot {
     } finally {
       this.lost = null;
       this.state = "idle";
-      await release(this.d.store, this.holder);
+      await release(this.d.store, this.holder, this.d.clock.now().toISOString());
     }
   }
 
@@ -129,7 +129,7 @@ export class TestSlot {
     });
     // Freed meanwhile (the state moves while the take awaits): a take that wrote the slot again is undone.
     const now = this.state as State;
-    if (now === "idle") await release(this.d.store, this.holder);
+    if (now === "idle") await release(this.d.store, this.holder, this.d.clock.now().toISOString());
     else if (!ok && now === "held") {
       this.state = "waiting";
       this.lost?.abort();
@@ -137,7 +137,7 @@ export class TestSlot {
   }
 
   private take(): Promise<boolean> {
-    return this.d.store.takeTestSlot({ holder: this.holder, cap: this.d.cap(), lease_ms: this.d.lease_ms() });
+    return this.d.store.takeTestSlot({ holder: this.holder, cap: this.d.cap(), lease_ms: this.d.lease_ms(), merge_check: this.merge_check });
   }
 
   /** Takes a slot, polling every TEST_SLOT_POLL_MS on the clock while the host is full; a release in this process asks again at once. */
@@ -179,8 +179,8 @@ export class TestSlots {
 
   constructor(private readonly w: SlotWorker) {}
 
-  /** The run's slot, made on first use. */
-  slot(holder: Holder): TestSlot {
+  /** The run's slot, made on first use; `merge_check`: the run is a merge-check, which takes a freed slot before other runs. */
+  slot(holder: Holder, merge_check: boolean): TestSlot {
     let s = this.slots.get(holder);
     if (!s) {
       const { d, live } = this.w;
@@ -190,7 +190,7 @@ export class TestSlots {
         lease_ms: () => live.values().lease_ms,
         recordWait: (h, lease_ms) => recordTestSlotWait(d.store, d.clock.now(), { holder: h, lease_ms }),
         warn: (msg, fields) => d.log.warn(msg, fields),
-      }, holder);
+      }, holder, merge_check);
       this.slots.set(holder, s);
     }
     return s;
@@ -207,8 +207,8 @@ export class TestSlots {
   }
 
   /** `commands` through `run`; with `slot` (true, or an `unwrap` for wrapped commands) the full test command under the run's slot. */
-  run<E extends Entry, R>(holder: Holder, commands: readonly E[], signal: AbortSignal, slot: true | ((entry: E) => Entry) | undefined, run: Checks<E, R>): Promise<Round<R>> {
+  run<E extends Entry, R>(holder: Holder, merge_check: boolean, commands: readonly E[], signal: AbortSignal, slot: true | ((entry: E) => Entry) | undefined, run: Checks<E, R>): Promise<Round<R>> {
     if (!slot) return run(commands, signal);
-    return this.slot(holder).runChecks(commands, signal, run, slot === true ? undefined : slot);
+    return this.slot(holder, merge_check).runChecks(commands, signal, run, slot === true ? undefined : slot);
   }
 }

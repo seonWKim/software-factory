@@ -10,6 +10,7 @@ import type { Loaded } from "../src/load-config.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { AUTO, ME, autoFactory } from "./helpers/classifier.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // The store the mocked `build` hands `factory status <id>`; set by the test that runs it.
 let current: { store: FactoryStore; clock: FakeClock };
@@ -162,7 +163,7 @@ describe("factory status <id>", { timeout: 60_000 }, () => {
     vi.spyOn(console, "log").mockImplementation((l: string) => void out.push(l));
     const loaded = { root: "/x", stateDir: "/x", file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true, settings: { defaults: {}, projects: {} } } } as unknown as Loaded;
     const cmd = (await loadCommands()).get("status")!;
-    expect(await cmd.run([id, "--json"], { name: "status", usage: "", load: async () => loaded })).toBe(0);
+    expect(await cmd.run([id, "--json"], { name: "status", usage: "", wiring: buildCliWiring(), load: async () => loaded })).toBe(0);
     const shown = JSON.parse(out.join("\n")) as { state_changes: StateChange[] };
     const a = shown.state_changes.find((c) => c.reason === "spec_approved")!;
     expect(a.detail).toMatchObject({ [APPROVAL_SOURCE]: "auto" });
