@@ -13,14 +13,13 @@ import { OutcomeText } from "./command-box.js";
 // desktop goal (computer_goal) then shows its run's progress live under the box (chat-computer-run.tsx).
 
 /** A held write under a reply: its id (data only), the chat tool that held it and, once answered, how. */
-export interface HeldWrite { id: string; tool: string; state?: "confirmed" | "cancelled" | "answered" }
+export interface HeldWrite { id: string; tool: string; summary?: string; state?: "confirmed" | "cancelled" | "answered" }
 
 /** What each chat write holds, in the owner's words; another tool's write reads as the general line. */
 const WHAT: Readonly<Record<string, MessageKey>> = {
   computer_goal: "chat.held.computer_goal",
   add_task: "chat.held.add_task",
   plugins_import: "chat.held.plugins_import",
-  suggestion_answer: "chat.held.suggestion_answer",
 };
 
 const DONE: Readonly<Record<NonNullable<HeldWrite["state"]>, MessageKey>> = {
@@ -56,12 +55,14 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
       setBusy(false);
     }
   };
+  const summary = h.summary === undefined || h.summary === "" ? undefined : h.summary;
+  const what = WHAT[h.tool];
   return (
     <li className="min-w-0 space-y-2 rounded-control border border-border-strong p-3">
-      <p className="text-sm text-text-1 text-pretty">{t(WHAT[h.tool] ?? "chat.held.write")}</p>
+      <p className="text-sm text-text-1 text-pretty">{summary !== undefined && what !== undefined ? t(what, { summary }) : t("chat.held.write")}</p>
       {h.state ? (
         <>
-          <OutcomeText outcome={{ tone: "status", text: t(DONE[h.state]) }} />
+          <OutcomeText outcome={{ tone: "status", text: h.state === "confirmed" && h.tool === "add_task" && summary !== undefined ? t("chat.held.added", { summary }) : t(DONE[h.state]) }} />
           {h.tool === "computer_goal" && h.state !== "cancelled" && <DesktopRunProgress held_id={h.id} />}
         </>
       ) : (
