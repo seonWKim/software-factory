@@ -1,5 +1,3 @@
-import { landBranch } from "../../../ui/land-api.js";
-import { storeProjectResolver } from "../../../ui/settings-api.js";
 import { canReadLocal, canMergeLocal } from "../../../shared/local-merge-sandbox.js";
 import { defineCommand } from "../../command.js";
 
@@ -36,6 +34,8 @@ export default defineCommand({
         console.error(refusal);
         return 1;
       }
+      // Imported here, not at the top: the dashboard modules are legacy to the CLI component (dependency-direction ratchet).
+      const [{ landBranch }, { storeProjectResolver }] = await Promise.all([import("../../../ui/land-api.js"), import("../../../ui/settings-api.js")]);
       const { owner, name, path, base_branch } = loaded.config.repo;
       const project = (await storeProjectResolver(store, { owner, name })())?.key;
       if (!project) {

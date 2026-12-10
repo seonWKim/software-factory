@@ -5384,6 +5384,68 @@
         }
       }
     },
+    "/api/v1/land": {
+      "post": {
+        "operationId": "land.branch",
+        "summary": "Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files).",
+        "tags": [
+          "land"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/migrate": {
       "post": {
         "operationId": "migrate.run",

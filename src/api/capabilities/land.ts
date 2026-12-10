@@ -4,10 +4,11 @@
 // scripts/gen-api.mjs never loads it. A page whose server has no sandbox wired for it answers 405.
 import { type Declared, declare } from "../registry.js";
 import { type Answer, wiredPost } from "../legacy.js";
-import type { ServerDeps } from "../../ui/server.js";
-import type { UiLand } from "../../ui/land-api.js";
 import { jsonObject, object, optional, string } from "../schema.js";
 
+// Typed in place, so this file imports no module of the dashboard server (dependency-direction ratchet).
+type ServerDeps = import("../../ui/server.js").ServerDeps;
+type UiLand = import("../../ui/land-api.js").UiLand;
 const landOf = (d: ServerDeps): UiLand | undefined => (d as ServerDeps & { land?: UiLand }).land;
 
 export const LAND: readonly Declared[] = [

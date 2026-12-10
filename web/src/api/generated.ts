@@ -326,6 +326,11 @@ export type ItemsTranscriptOutput = { [key: string]: unknown };
 /** A page of one run's stored transcript (part, filter, offset, tail=1 for the end); 404 for an unknown item or run, 400 for a bad filter or offset. (GET /api/v1/items/:id/runs/:run/transcript, permission read) */
 export const itemsTranscript = (input: ItemsTranscriptInput): Promise<ItemsTranscriptOutput> => { const { id: _id, run: _run, ...rest } = input; return getJson<ItemsTranscriptOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/runs/${encodeURIComponent(input.run)}/transcript` + query(rest)); };
 
+export type LandBranchInput = { "branch": string; "title"?: string };
+export type LandBranchOutput = { [key: string]: unknown };
+/** Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files). (POST /api/v1/land, permission owner) */
+export const landBranch = (token: string, input: LandBranchInput, signal?: AbortSignal) => postJson<LandBranchOutput & { error?: string }>("/api/v1/land", token, input, signal);
+
 export type MigrateRunInput = { "confirm"?: boolean };
 export type MigrateRunOutput = { [key: string]: unknown };
 /** Migrate now: without confirm the dry run (200 with what would change); with confirm: true the migration starts in the background (202). 403 for anyone but the owner, 409 with no live supervisor or a migration under way. (POST /api/v1/migrate, permission owner) */

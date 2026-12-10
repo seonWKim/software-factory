@@ -160,10 +160,15 @@ force.
   and checked by the ToolBroker on every call. The controller decides a command under its passport (Identity checks
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
-- **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; before that
-  2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
-  merged result that fails its checks is sent back to implement; before that 2026-11-09, the landing is an outbound
-  delivery; see History). A red check for failing checks names
+- **Hand-built branches land through the merge queue with `factory land <branch> [--title <t>]`** (decision changed
+  2026-12-10, wi_7f6caf83; replaces "only a reviewed item enters the queue", see History). A direct push moves the
+  base under the queue. The command (capability `land.branch`, shared by CLI, chat and
+  dashboard) stores one local item per branch head, keyed on a hash of the branch and its head sha, so a second run
+  adds no entry; its `head_branch` is the branch, and its `land_requested` change names the owner as approver. A
+  branch that conflicts with the base is refused at once with the files, storing nothing. The land unit enters the
+  item through `mergeLocal`; it lands only after a green merge check. No review run comes first.
+- **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; earlier changes
+  in History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
   its exit text, the failing tests by name (`failing_tests`, a vitest test as `file > name`, a Gradle test, printed
   `<class> > <method> FAILED`, as `<class> > <method>`, and each failed suite, a file vitest fails
@@ -265,15 +270,9 @@ force.
   back in a `finally`; a landing whose process died is taken over after `lease_ms`, and a head left `merging` (a
   throw) is landed again. `land` is safe to repeat: an item already closed by its merge is landed, a branch already
   in the base closes the item on that base, and a close that did not apply after the base moved throws so it is
-  landed again. A result whose decision threw is not acked, so the next runs step decides it again. The leave step
-  never removes a `merging` entry (its item closes as it lands). Queue states: `checking` while a check is out,
+  landed again. A result whose decision threw is not acked, so the next runs step decides it again. The leave step never removes a `merging` entry. Queue states: `checking` while a check is out,
   `merging` while the head lands (nothing starts meanwhile). Every move is conditional on the state it leaves;
-  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run
-  (its key no longer names the item version, which the queue's state changes bump). Not built yet: a `paused`
-  state (dropped until a command needs it; neither this design nor the RFC names one), cancelling a removed entry's
-  queued check run (its result changes nothing; it only uses a worker), batches with bisect and partitions; the
-  `github-change` merge delivery (the factory merges no PR today; a person merges it on the forge). The unit's I/O
-  goes through the actor's store and `local-merge` (unit-purity follow-up).
+  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run. Not built yet: a `paused` state, bisect batches, the `github-change` delivery (full list in History).
 - **Architecture rules are tests** (since 2026-11-08): `tests/architecture/` with a ratchet of today's
   violations in `known-violations/*.json`, which may only shrink.
 
