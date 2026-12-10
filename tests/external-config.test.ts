@@ -12,6 +12,7 @@ import { pendingIn } from "../src/impl/updater/git-worktree.plugin.js";
 import { CODE_ROOT_ENV, type CommandRunner } from "../src/shared/updater.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { checkLine, doctor, doctorChecks } from "../src/setup.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { buildStatsStore } from "../src/compose.js";
 import { createUpdater } from "../src/supervisor.js";
 import { recordingLog } from "./helpers/fakes/config.js";

@@ -22,6 +22,15 @@ export type RoutineWrite = "add" | "edit" | "pause" | "resume" | "delete" | "run
 /** The loaded config, as the plugin registry takes it. */
 export type Loaded = ConstructorParameters<typeof Plugins>[0];
 
+/** The type of a function a root module exports, named by type query only (no import statement, no runtime import). */
+type RootFn<M extends "compose" | "core/settings-base" | "setup" | "plugins" | "resume-cmd" | "golden", K extends string> =
+  M extends "compose" ? (K extends keyof typeof import("../compose.js") ? (typeof import("../compose.js"))[K] : never)
+  : M extends "core/settings-base" ? (K extends keyof typeof import("../core/settings-base.js") ? (typeof import("../core/settings-base.js"))[K] : never)
+  : M extends "setup" ? (K extends keyof typeof import("../setup.js") ? (typeof import("../setup.js"))[K] : never)
+  : M extends "plugins" ? (K extends keyof typeof import("../plugins.js") ? (typeof import("../plugins.js"))[K] : never)
+  : M extends "resume-cmd" ? (K extends keyof typeof import("../resume-cmd.js") ? (typeof import("../resume-cmd.js"))[K] : never)
+  : K extends keyof typeof import("../golden.js") ? (typeof import("../golden.js"))[K] : never;
+
 /**
  * The root functions a command needs, built once by main.ts (src/cli-wiring.ts buildCliWiring). The types are restated
  * from core and interface types, so this file makes no value import from a root module; the builder assigns the
@@ -41,6 +50,38 @@ export interface CliWiring {
   ) => Promise<{ ok: true; routine: Routine } | { ok: false; problem: string }>;
   /** Opens the default store (the stats store) over a loaded config. */
   readonly buildStatsStore: (loaded: Loaded) => Promise<FactoryStore>;
+  /** Builds the whole app over a loaded config (status). */
+  readonly build: RootFn<"compose", "build">;
+  /** The settings base of a loaded config. */
+  readonly settingsBase: RootFn<"core/settings-base", "settingsBase">;
+  /** Resolves a repo's project through the forge. */
+  readonly resolveProject: RootFn<"compose", "resolveProject">;
+  /** The doctor checks (`factory doctor`). */
+  readonly doctor: RootFn<"setup", "doctor">;
+  /** Builds one plugin of a kind by name. */
+  readonly createPlugin: RootFn<"plugins", "createPlugin">;
+  /** `factory resume` and `factory stop`. */
+  readonly resume: {
+    readonly RESUME_USAGE: string;
+    readonly parseResumeArgs: RootFn<"resume-cmd", "parseResumeArgs">;
+    readonly runResume: RootFn<"resume-cmd", "runResume">;
+    readonly runStop: RootFn<"resume-cmd", "runStop">;
+  };
+  /** `factory golden` (src/golden.ts). */
+  readonly golden: {
+    readonly addCase: RootFn<"golden", "addCase">;
+    readonly buildGoldenRunDeps: RootFn<"golden", "buildGoldenRunDeps">;
+    readonly compareCases: RootFn<"golden", "compareCases">;
+    readonly formatCompare: RootFn<"golden", "formatCompare">;
+    readonly formatReport: RootFn<"golden", "formatReport">;
+    readonly genTriageDrafts: RootFn<"golden", "genTriageDrafts">;
+    readonly parseAddArgs: RootFn<"golden", "parseAddArgs">;
+    readonly parseCompareArgs: RootFn<"golden", "parseCompareArgs">;
+    readonly parseGenArgs: RootFn<"golden", "parseGenArgs">;
+    readonly parseRunArgs: RootFn<"golden", "parseRunArgs">;
+    readonly renderSpec: RootFn<"golden", "renderSpec">;
+    readonly runCases: RootFn<"golden", "runCases">;
+  };
 }
 
 /** What a command is called with: by main.ts, by another command (setup runs settings) or by a test. */

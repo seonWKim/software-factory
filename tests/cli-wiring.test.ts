@@ -8,7 +8,11 @@ const COMPOSE = /from\s+["'][^"']*\/compose\.js["']/;
 
 describe("CLI wiring", () => {
   it("returns the compose values", () => {
-    expect(buildCliWiring()).toEqual({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
+    const w = buildCliWiring();
+    expect(w).toMatchObject({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
+    expect(Object.keys(w)).toEqual(expect.arrayContaining(["build", "settingsBase", "resolveProject", "doctor", "createPlugin", "resume", "golden"]));
+    expect(Object.keys(w.resume)).toEqual(expect.arrayContaining(["RESUME_USAGE", "parseResumeArgs", "runResume", "runStop"]));
+    expect(Object.keys(w.golden)).toEqual(expect.arrayContaining(["addCase", "buildGoldenRunDeps", "runCases", "compareCases", "renderSpec"]));
   });
 
   it("command.ts imports nothing from compose, re-exports no value, and opens the store through the wiring", () => {
@@ -17,6 +21,14 @@ describe("CLI wiring", () => {
     expect(src).not.toMatch(/^export \{[^}]*\b(Plugins|localAuth|ownerRefusal|writeRoutine)\b/m);
     expect(src).toMatch(/readonly wiring: CliWiring/);
     expect(src).toContain("call.openStore ?? call.wiring.buildStatsStore");
+  });
+
+  it("the ops handlers import no root module at runtime", () => {
+    for (const h of ["status", "doctor", "stats", "link-code", "workers", "resume", "plugins", "golden"]) {
+      const src = read(`src/cli/handlers/${h}/${h}.command.ts`);
+      expect(src, h).not.toMatch(/^import (?!type\b)[^;]*from\s+["']\.\.\/\.\.\/\.\.\/(compose|setup|plugins|golden|resume-cmd)\.js["']/m);
+      expect(src, h).toContain("ctx.wiring");
+    }
   });
 
   it("main.ts builds the wiring once and passes it to the call", () => {
