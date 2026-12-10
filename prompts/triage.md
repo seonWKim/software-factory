@@ -70,9 +70,6 @@ Produce:
 - in_scope: what this change covers, one item per entry.
 - out_of_scope: what it leaves out, one item per entry; never in-scope work.
 - allowed_paths: repo-relative path prefixes the change may touch. As narrow as the work allows.
-- new_files (optional): each `tests/` path the plan creates (its "New files:" list, or the target of a "move ... to <path>"). List
-  it here and in allowed_paths too. A `tests/` path in allowed_paths that is missing and not listed here may be offered as an
-  edit of a close existing file.
   An entry ending in `/` covers everything under it; any other entry covers only that exact path.
   Before answering, ask: Which other files does a change to these paths require? A change often needs a
   companion file: a test, a migration step, a doc topic file. Allow each one, so the work does not stop
@@ -91,6 +88,9 @@ Produce:
   halfway. Name a new migration and its test by slug, with the timestamp written as `<stamp>` (for example
   `src/<component>/migrations/<stamp>-<component>-<slug>.migration.ts` and `tests/<stamp>-<component>-<slug>.test.ts`):
   the implementer takes the next free timestamp. Check its done-when line with a check command, not a `<stamp>` test file.
+- new_files (optional): each `tests/` path the plan creates (its "New files:" list, or the target of a "move ... to <path>"). List
+  it here and in allowed_paths too. A `tests/` path in allowed_paths that is missing and not listed here may be offered as an
+  edit of a close existing file.
 - files_to_change: every repo-relative file or directory the done criteria require creating or editing
   (not files you only read). Each entry equals an allowed_paths entry or sits under one ending in `/`;
   an output where allowed_paths does not cover files_to_change is rejected.
