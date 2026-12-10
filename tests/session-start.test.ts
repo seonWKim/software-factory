@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { RESERVATION_MS, Sessions, WAIT_POLL_MS } from "../src/core/session.js";
@@ -8,7 +7,7 @@ import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
-import { alice, config, issueRef, mallory, waitFor } from "./helpers/fakes/config.js";
+import { alice, issueRef, mallory, waitFor } from "./helpers/fakes/config.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { issue, system } from "./helpers/store.js";
 import { type H, SPEC, SPEC_TEXT, STRICT, W1, harness } from "./helpers/harness.js";

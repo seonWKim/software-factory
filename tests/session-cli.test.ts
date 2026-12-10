@@ -6,10 +6,9 @@ import type { Run, UserId, WorkItemId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { FileSessionFiles, githubIssues, parseSessionArgs, runSession } from "../src/session-cmd.js";
-import { alice, issueRef, silent, waitFor } from "./helpers/fakes/config.js";
-import { issue } from "./helpers/store.js";
+import { issueRef, silent, waitFor } from "./helpers/fakes/config.js";
 import { tempDir } from "./helpers/temp-dir.js";
-import { SPEC_TEXT, harness, started } from "./helpers/harness.js";
+import { SPEC_TEXT, harness } from "./helpers/harness.js";
 
 describe("session flow and CLI", () => {
   it("start (issue with no item, --spec, --transcript), finish: REVIEW with a review run queued", async () => {
