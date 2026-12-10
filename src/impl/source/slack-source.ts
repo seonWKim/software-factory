@@ -2,7 +2,7 @@ import { sha256Hex } from "../../shared/hash.js";
 import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
 import { commandFooter, commandState, parseComment, parseLink } from "../../shared/commands.js";
 import { type CommandName } from "../../shared/stores/command-specs.js";
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import { inReactionWindow, reactionEvent, verdictReaction } from "../../core/reaction-verdict.js";
 import type { WorkStatus } from "../../shared/work-status.js";
 import type { SourceRef, WorkItem } from "../../shared/types.js";
