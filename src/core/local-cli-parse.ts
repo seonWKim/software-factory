@@ -33,7 +33,7 @@ export type CliAction =
   | { action: "project"; verb: "list"; archived: boolean }
   | { action: "project"; verb: "rename"; slug: string; name: string }
   | { action: "project"; verb: "archive" | "restore" | "delete"; slug: string }
-  | { action: "show"; id: WorkItemId }
+  | { action: "show"; id: WorkItemId; json?: true }
   | { action: "command"; command: ItemCommand; id: WorkItemId; text: string }
   | { action: "help"; id: WorkItemId | null }
   | { action: "confirm"; proposal: string }
@@ -105,7 +105,10 @@ export function parseLocalCliArgs(word: string, args: readonly string[]): CliAct
     if (sub === "done") return rest.length === 1 && rest[0] ? { action: "done", id: rest[0] } : bad("task done needs one task ID");
     if (sub === "reopen") return rest.length === 1 && rest[0] ? { action: "reopen", id: rest[0] } : bad("task reopen needs one task ID");
     if (sub === "build") return rest.length === 1 && rest[0] ? { action: "build", id: rest[0] } : bad("task build needs one task ID");
-    if (sub === "show") return rest.length === 1 && rest[0] ? { action: "show", id: rest[0] as WorkItemId } : bad("task show needs one work item ID");
+    if (sub === "show") {
+      const json = rest.includes("--json"), ids = rest.filter((r) => r !== "--json");
+      return ids.length === 1 && ids[0] ? { action: "show", id: ids[0] as WorkItemId, ...(json ? { json: true as const } : {}) } : bad("task show needs one work item ID");
+    }
     if (sub === "create") {
       if (rest.includes("--help")) return bad(`task create: ${CREATE_HELP}`);
       const flags: Record<string, string> = {};

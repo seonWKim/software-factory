@@ -19,7 +19,7 @@ import { type CliAction as ParsedAction, parseLocalCliArgs } from "./local-cli-p
  * today's open coordinator limit question, else settles the newest held skill version (parseLocalCliArgs in local-cli.ts).
  */
 export type CliAction = ParsedAction | { action: "settle"; command: "approve" | "reject"; value?: string };
-/** `task create`'s last line: what happens to the new item next. */ export const CREATE_NEXT_STEP = "triage queued; you'll be asked to approve the spec";
+/** `task create`'s last line: what happens to the new item next. */ export const CREATE_NEXT_STEP = "triage queued; you'll be asked to approve the plan";
 const UI_PORT = 4310; // `ui.port` unset: compose.ts DEFAULT_UI_PORT, which core cannot import
 
 /** One project as `project` prints it: `+slug`, its name, and `archived` for an archived one. */
@@ -45,6 +45,8 @@ export interface LocalCliDeps extends DraftTerminal { // DraftTerminal: `schedul
     | "addTaskToProject" | "removeTaskFromProject" | "moveTaskToProject" | "listTaskProjectSlugs" | "listSchedules" | "listScheduleRuns" | "addSchedule" | "updateSchedule" | "deleteSchedule" | "scheduleNow"
     | "listHeldSkillVersionGates" | "settleSkillVersionGate" | "listAlerts" | "getHeldWrite" | "listTestSlotWaits"
   >;
+  /** An item's state and what it waits on in the dashboard's words (e.g. "Queued, waiting for a model credential"); null: the item is not in the dashboard's list. Only `task show` asks. */
+  waiting?: (item: WorkItem) => Promise<string | null>;
   /** Who every command acts as (`cliIdentity`). */
   identity: CliIdentity;
   /** The configured repo's project key from the store, or null when none is stored yet. Only `create` asks. */
@@ -207,7 +209,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
     case "show": {
       const item = await resolveItem(d.store, a.id);
       if ("lines" in item) return item;
-      return { code: 0, lines: await showLines(d, item) };
+      return { code: 0, lines: a.json ? await showJson(d, item) : await showLines(d, item) };
     }
     case "command": {
       const item = await resolveItem(d.store, a.id);
@@ -229,7 +231,11 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       const mirror = a.command !== "verdict" && a.command !== MERGE_COMMAND && item.source.type !== "local" && item.source.type !== d.origin;
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: a.command, args, ...(mirror ? { mirror } : {}), write_origin: "human_command" });
       const decisions = "answers" in d.answers.detail(ans.answers) ? ans.answers.map((x, i) => `${i + 1}. ${x.question} → ${x.answer === null ? "(no answer and no default)" : `${x.answer} (${x.accepted_default ? "default taken" : "your answer"})`}`) : [];
-      return { code: 0, lines: [`stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``, ...decisions] };
+      const short = shortItemId(item.id);
+      // `retry` is the owner's own word for a stored retry: it answers in plain words (issue #1021); the other commands keep the stored-command line.
+      const reply = a.command === "retry" ? `Retry for ${short} is stored as ${user}; the factory applies it shortly. See \`${cli} task show ${short}\`.`
+        : `stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``;
+      return { code: 0, lines: [reply, ...decisions] };
     }
     case "confirm": {
       const rows = await d.store.listCommandProposals(a.proposal);
@@ -346,28 +352,41 @@ async function runProject(
 /** A run line's note while its run waits for a host test slot (design 09-dashboard-item-runs). */
 const TEST_SLOT_WAIT = "waiting for a test slot";
 
+const SHOW_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); // local, no seconds, no zone
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** `task show --json`: the raw rows, as one object (design 05-sources: the CLI's `--json` forms print the stored fields). */
+async function showJson(d: LocalCliDeps, item: WorkItem): Promise<string[]> {
+  const [phases, runs, messages] = await Promise.all([d.store.listPhases(item.id), d.store.listRuns(item.id), d.store.listItemMessages(item.id)]);
+  return [JSON.stringify({ item, runs, phases, messages }, null, 2)];
+}
+
+/** An item's state in the dashboard's words (`LocalCliDeps.waiting`); with no such function, its stage and blocked reason without the code's underscores. */
+async function stateWords(d: LocalCliDeps, item: WorkItem): Promise<string> {
+  return (await d.waiting?.(item)) ?? [cap(item.stage.toLowerCase()), item.blocked_reason?.replace(/_/g, " ")].filter(Boolean).join(", ");
+}
+
 async function showLines(d: LocalCliDeps, item: WorkItem): Promise<string[]> {
-  const out: string[] = [
-    `${item.id}  ${item.title ?? ""}`, "", "State", `  stage: ${item.stage}`, `  blocked_on: ${item.blocked_on}`, `  blocked_reason: ${item.blocked_reason ?? "-"}`,
-    `  close_reason: ${item.close_reason ?? "-"}`, `  tier: ${item.tier ?? "-"}`, `  change_ref: ${item.change_ref ?? "-"}`, `  version: ${item.version}`, "", "Spec",
-  ];
-  if (item.done_criteria === null) out.push("  (no spec yet)", `  problem: ${item.problem}`);
+  const out: string[] = [`${item.title ?? ""}  (${shortItemId(item.id)})`, await stateWords(d, item), ""];
+  if (item.change_ref !== null) out.push(`Change ${item.change_ref}`, "");
+  out.push("Plan");
+  if (item.done_criteria === null) out.push("  (no plan yet)", `  Problem: ${item.problem}`);
   else {
-    out.push(`  problem: ${item.problem}`, "  done criteria:", ...item.done_criteria.map((c) => `    - ${c}`));
-    out.push(`  desired output: ${item.desired_output ?? "-"}`, `  scope: ${item.scope ?? "-"}`, `  allowed paths: ${item.allowed_paths.join(", ")}`);
+    out.push(`  Problem: ${item.problem}`, "  Done criteria:", ...item.done_criteria.map((c) => `    - ${c}`));
+    out.push(`  Desired output: ${item.desired_output ?? "-"}`, `  Scope: ${item.scope ?? "-"}`, `  Allowed paths: ${item.allowed_paths.join(", ")}`);
   }
   out.push("", "Sub-tasks");
   const subs = await d.store.listPhases(item.id);
   if (subs.length === 0) out.push("  (none)");
-  for (const p of subs) out.push(`  ${p.phase ?? "-"}. ${p.id}\t${p.title ?? ""}\t${p.stage}\t${p.blocked_reason ?? "-"}`);
+  for (const p of subs) out.push(`  ${p.phase ?? "-"}. ${shortItemId(p.id)}\t${p.title ?? ""}\t${await stateWords(d, p)}`);
   out.push("", "Runs");
   const runs = await d.store.listRuns(item.id);
   if (runs.length === 0) out.push("  (none)");
   const waits = new Set(runs.length > 0 ? await d.store.listTestSlotWaits() : []); // the store's waiting rows (worker_test_slots), so every worker shows the same wait
-  for (const r of runs) out.push(`  ${r.id}  ${r.kind}  ${r.status}  attempt ${r.attempt}${waits.has(r.id) ? `  ${TEST_SLOT_WAIT}` : ""}`);
+  for (const r of runs) out.push(`  ${cap(r.kind)}, ${r.status}, try ${r.attempt + 1}${waits.has(r.id) ? `, ${TEST_SLOT_WAIT}` : ""}`);
   out.push("", "Messages");
   const messages = await d.store.listItemMessages(item.id);
   if (messages.length === 0) out.push("  (none)");
-  for (const m of messages) out.push(`  [${m.seq}] ${m.created_at}`, ...m.body.split("\n").map((l) => `    ${l}`));
+  for (const m of messages) out.push(`  [${m.seq}] ${SHOW_TIME.format(new Date(m.created_at))}`, ...m.body.split("\n").map((l) => `    ${l}`));
   return out;
 }
