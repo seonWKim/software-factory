@@ -15,6 +15,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 const OWNER = "github:1" as UserId;
@@ -95,7 +96,7 @@ describe("the two ways in", () => {
       vi.spyOn(console, "log").mockImplementation((l: string) => void out.push(l));
       vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
       const env: CliEnvironment = { gitEmail: "me@example.com", osUser: "me" };
-      const code = await RUN_NEXT.run(args, { name: "run-next", usage: "", load: async () => loaded, environment: async () => env, openStore: async () => kept });
+      const code = await RUN_NEXT.run(args, { name: "run-next", usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => env, openStore: async () => kept });
       vi.restoreAllMocks();
       return { code, out };
     };

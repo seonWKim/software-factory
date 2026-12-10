@@ -8,6 +8,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { REGISTRY } from "../src/plugins.js";
 import { RESUMABLE_PAUSES, RESUME_USAGE, parseResumeArgs, runResume } from "../src/resume-cmd.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 class MemLog implements Logger {
@@ -104,7 +105,7 @@ describe("factory resume: the owner check and the CLI identity", () => {
     vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
     vi.spyOn(process.stderr, "write").mockImplementation((l: string | Uint8Array) => (logs.push(JSON.parse(String(l)) as Record<string, unknown>), true));
     const resume = (await loadCommands()).get("resume")!;
-    const code = await resume.run(args, { name: "resume", usage: "", load: async () => loaded, environment: async () => env, openStore: async () => kept });
+    const code = await resume.run(args, { name: "resume", usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => env, openStore: async () => kept });
     vi.restoreAllMocks();
     return { code, out, logs };
   }

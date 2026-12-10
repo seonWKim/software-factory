@@ -1,4 +1,4 @@
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import type { Clock } from "../../interfaces/clock.js";
 import type { CommandRunner, RoleStates, SupervisorStatus, Updater } from "../../shared/updater.js";
 import { tryWriteSupervisorStatus } from "../../supervisor-status.js";

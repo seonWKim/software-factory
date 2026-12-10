@@ -24,6 +24,7 @@ import { tempDir } from "./helpers/temp-dir.js";
 
 const TEST = ["npm", "test"];
 const TYPECHECK = ["npm", "run", "typecheck"];
+const NOW = "2026-12-07T10:00:00.000Z";
 const LEASE = 60_000;
 const id = (n: string) => `run_${n}` as RunId;
 const ok = (): ExecResult => ({ exit_code: 0, signal: null, stdout: "", stderr: "", timed_out: false });
@@ -38,7 +39,7 @@ async function slotFixture(cap = 1) {
   const db = storeSql(store);
   const warned: string[] = [];
   const takes: RunId[] = [];
-  const counted = { takeTestSlot: async (s: Parameters<typeof store.takeTestSlot>[0]) => (takes.push(s.holder), store.takeTestSlot(s)), releaseTestSlot: (h: RunId) => store.releaseTestSlot(h) };
+  const counted = { takeTestSlot: async (s: Parameters<typeof store.takeTestSlot>[0]) => (takes.push(s.holder), store.takeTestSlot(s)), releaseTestSlot: (h: RunId, at: string) => store.releaseTestSlot(h, at) };
   const slot = (holder: RunId) => new TestSlot({
     store: counted, clock, test_command: TEST, cap: () => cap, lease_ms: () => LEASE,
     recordWait: (h, lease_ms) => recordTestSlotWait(store, clock.now(), { holder: h, lease_ms }),
@@ -121,7 +122,7 @@ describe("the slot around a full test run", () => {
 describe("a run that waits for a slot", () => {
   it("waits on the clock with its waiting row in the store, and its command starts only at the grant", async () => {
     const f = await slotFixture(1);
-    expect(await f.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE })).toBe(true);
+    expect(await f.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE, merge_check: false })).toBe(true);
     const r = recorder(f.slots);
     const slot = f.slot(id("a"));
     const done = slot.runChecks([TEST], new AbortController().signal, r.run);
@@ -133,7 +134,7 @@ describe("a run that waits for a slot", () => {
     f.clock.advance(TEST_SLOT_POLL_MS);
     await settle();
     expect(r.ran).toEqual([]);
-    await f.store.releaseTestSlot(id("other"));
+    await f.store.releaseTestSlot(id("other"), NOW);
     f.clock.advance(TEST_SLOT_POLL_MS);
     expect((await done).failed).toBeNull();
     expect(slot.waiting()).toBe(false);
@@ -159,7 +160,7 @@ describe("a run that waits for a slot", () => {
 
   it("an abort while waiting ends the wait and leaves no row", async () => {
     const f = await slotFixture(1);
-    await f.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE });
+    await f.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE, merge_check: false });
     const ctl = new AbortController();
     const r = recorder(f.slots);
     const done = f.slot(id("a")).runChecks([TEST], ctl.signal, r.run);
@@ -196,7 +197,7 @@ describe("renewal with the heartbeat", () => {
       if (calls > 1) return ok();
       // The slot's lease ran out and another run took it; the next heartbeat's renewal finds it gone.
       await f.db.run("DELETE FROM worker_test_slots WHERE holder = ?", [id("a")]);
-      await f.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE });
+      await f.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE, merge_check: false });
       await slot.renew();
       expect(slot.waiting()).toBe(true);
       return { ...ok(), exit_code: 137 };
@@ -205,7 +206,7 @@ describe("renewal with the heartbeat", () => {
     await settle();
     expect(calls).toBe(1);
     expect(await f.slots()).toEqual({ held: [id("other")], waiting: [id("a")] });
-    await f.store.releaseTestSlot(id("other"));
+    await f.store.releaseTestSlot(id("other"), NOW);
     f.clock.advance(TEST_SLOT_POLL_MS);
     const round = await done;
     expect(round.failed).toBeNull();
@@ -278,12 +279,12 @@ describe("the Stop check", () => {
     expect(s.spec.timeout_ms + wait + LIMIT).toBeLessThanOrEqual(s.spec.timeout_ms + withSlot.maxCheckMs);
     expect(withSlot).toEqual({ stopHookMs: without.stopHookMs + TEST_SLOT_WAIT_CEILING_MS, maxCheckMs: without.maxCheckMs + 4 * TEST_SLOT_WAIT_CEILING_MS });
 
-    await s.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE });
+    await s.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE, merge_check: false });
     const answer = s.answers.answer({ event: "stop" });
     const run = runDeadline(1_000, () => s.answers.checking() || s.slot.waiting(), s.t.after);
     for (let waited = 0; waited < wait; waited += TEST_SLOT_POLL_MS) {
       // The other run's heartbeat renews its slot, so this run keeps waiting past the other's lease.
-      await s.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE });
+      await s.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE, merge_check: false });
       s.t.advance(TEST_SLOT_POLL_MS);
       s.clock.advance(TEST_SLOT_POLL_MS);
       await settle();
@@ -292,7 +293,7 @@ describe("the Stop check", () => {
     expect(run.signal.aborted).toBe(false);
     expect(s.answers.stopTimeout()).toBeNull();
     // The grant: the check runs, fails, and its block is the answer the agent gets.
-    await s.store.releaseTestSlot(id("other"));
+    await s.store.releaseTestSlot(id("other"), NOW);
     s.clock.advance(TEST_SLOT_POLL_MS);
     const a = await answer;
     expect(s.ran.at(-1)).toEqual({ cmd: "npm test", held: [id("a")] });
@@ -318,7 +319,7 @@ describe("the Stop check", () => {
       finish = resolve;
       o.signal?.addEventListener("abort", () => resolve({ ...ok(), exit_code: null, signal: "SIGKILL" }), { once: true });
     }));
-    await s.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE });
+    await s.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE, merge_check: false });
     const answer = s.answers.answer({ event: "stop" });
     await settle();
     expect(s.slot.waiting()).toBe(true);
@@ -331,7 +332,7 @@ describe("the Stop check", () => {
     expect(s.answers.stopTimeout()).toBeNull();
     expect(s.ran.map((x) => x.cmd)).toEqual(["npm run typecheck"]);
     // The grant: the test command starts, and the limit counts from here.
-    await s.store.releaseTestSlot(id("other"));
+    await s.store.releaseTestSlot(id("other"), NOW);
     s.clock.advance(TEST_SLOT_POLL_MS);
     await settle();
     expect(s.ran.at(-1)).toEqual({ cmd: "npm test", held: [id("a")] });
@@ -353,7 +354,7 @@ describe("the worker's checks", () => {
     const run = { id: id("prepush") } as Run;
     // Fill the host, so the run waits for its slot.
     const cap = testSlotCap(f.w1.live.values().test_slots, availableParallelism());
-    for (let i = 0; i < cap; i++) await f.store.takeTestSlot({ holder: id(`busy${i}`), cap, lease_ms: LEASE });
+    for (let i = 0; i < cap; i++) await f.store.takeTestSlot({ holder: id(`busy${i}`), cap, lease_ms: LEASE, merge_check: false });
     const db = storeSql(f.store);
     const ran: { cmd: string; held: boolean; timeout_ms: number | undefined; at: number }[] = [];
     const exec = f.sandbox.exec.bind(f.sandbox);
@@ -366,7 +367,7 @@ describe("the worker's checks", () => {
     await settle();
     expect(ran.map((x) => x.cmd)).toEqual(["npm run typecheck"]);
     expect((await readTestSlots(db, f.clock.now().toISOString())).waiting).toEqual([run.id]);
-    await f.store.releaseTestSlot(id("busy0"));
+    await f.store.releaseTestSlot(id("busy0"), NOW);
     f.clock.advance(TEST_SLOT_POLL_MS);
     const grant = f.clock.now().getTime();
     expect((await done).failed).toBeNull();
@@ -413,7 +414,7 @@ describe("the waiting row", () => {
     await recordTestSlotWait(f.store, f.clock.now(), { holder: id("a"), lease_ms: LEASE });
     expect((await f.slots()).waiting).toEqual([id("a")]);
     // A waiting row counts against no cap.
-    expect(await f.store.takeTestSlot({ holder: id("b"), cap: 1, lease_ms: LEASE })).toBe(true);
+    expect(await f.store.takeTestSlot({ holder: id("b"), cap: 1, lease_ms: LEASE, merge_check: false })).toBe(true);
     f.clock.advance(LEASE);
     expect(await f.slots()).toEqual({ held: [], waiting: [] });
   });
