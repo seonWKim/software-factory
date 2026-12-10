@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { RunId, RunKind, WorkerId } from "../src/shared/types.js";
+import type { RunId, RunKind } from "../src/shared/types.js";
 import { recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 // Test slot priority and times (design 04-pre-push-gates): a take by a run that is not a merge-check is refused while
@@ -14,7 +15,7 @@ async function fixture() {
   const start = async (kind: RunKind): Promise<RunId> => {
     const { item } = await store.createWorkItem(issue(++n), system);
     const { run } = await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `k${n}` });
-    const claimed = await store.claimRun({ worker_id: "w" as WorkerId, kinds: [kind], lease_ms: 1e9 });
+    const claimed = await claimRequested(store, clock, run, "w", [kind], 1e9);
     expect(claimed?.id).toBe(run.id);
     return run.id;
   };

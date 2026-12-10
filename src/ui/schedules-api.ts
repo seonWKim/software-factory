@@ -20,7 +20,7 @@ import type { Schedule } from "../shared/stores/schedule.js";
 import type { draftSchedule, improveSchedule } from "../core/schedule-draft.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
 import type { UserId } from "../shared/types.js";
-import type { Logger } from "../core/log.js";
+import type { Logger } from "../shared/log.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { UiDeps } from "./deps.js";
 

@@ -4,7 +4,7 @@
 // It is an alias of `factory schedule` (design 08-schedules): a routine is a Check a page schedule row, and each
 // command first prints its `factory schedule` equivalent (scheduleEquivalent).
 
-import { type CliIdentity, type FactoryStore, type Routine, type RoutineFields, type RoutineWrite, writeRoutine } from "../../command.js";
+import type { CliIdentity, CliWiring, FactoryStore, Routine, RoutineFields, RoutineWrite } from "../../command.js";
 
 export const ROUTINE_USAGE = `usage: factory routine list
        factory routine add <id> --name <name> --instruction <text> (--cadence <kind> --spec <spec> | --trigger merge) [flags]
@@ -109,6 +109,8 @@ interface RoutineCommandDeps {
   user: CliIdentity["user"];
   refusal: () => Promise<string | null>;
   now: () => Date;
+  /** The core write (ctx.wiring.writeRoutine). */
+  writeRoutine: CliWiring["writeRoutine"];
 }
 
 /** One list line: ID, name, status, next run (a trigger routine's trigger, or none). */
@@ -129,7 +131,7 @@ export async function runRoutineCommand(d: RoutineCommandDeps, a: RoutineAction)
   const reason = await d.refusal();
   if (reason !== null) return { code: 1, lines: [`Only the owner manages routines: ${reason}.`] };
   if ((await d.store.getOwner()) !== d.user) return { code: 1, lines: [`Only the owner manages routines; you are ${d.user}.`] };
-  const r = await writeRoutine(d.store, a.op, a.id, a.fields, d.user, d.now());
+  const r = await d.writeRoutine(d.store, a.op, a.id, a.fields, d.user, d.now());
   if (!r.ok) return { code: 1, lines: [`not changed: ${r.problem}`] };
   const done = a.op === "run" ? `routine ${a.id} runs on the next tick` : `${DONE[a.op]} routine ${a.id}`;
   return { code: 0, lines: a.op === "delete" ? [done] : [done, routineLine(r.routine)] };
