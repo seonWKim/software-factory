@@ -40,7 +40,6 @@ import { transcriptPath } from "./transcript.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { Card, SUB_TITLE } from "../components/ui/card.js";
 import { Badge, StatusBadge } from "../components/ui/badge.js";
-import { Tooltip } from "../components/ui/menu.js";
 import { ChatCard } from "./chat-card.js";
 import { HostSleeps, sleptMinutes } from "./host-sleeps.js";
 import { ActivityTab } from "./activity/page.js";
@@ -494,23 +493,28 @@ function TimelineRow({ entry, now, viewer }: { entry: TimelineEntry; now: number
 }
 
 /**
- * One live worker process: its host ("This Mac" for the factory's own host) and how many tasks it runs of its slots,
- * its start time, and while it drains "Finishing up before it stops". The pid and max slots show in the line's tooltip.
+ * One live worker process. While another process drains (an update), a live row reads "New version · …" and the
+ * draining one "Old version · finishing N tasks" with the pill "Stops when done"; with none draining the row is
+ * "This Mac · running 3 of 3". The pid, max slots, host and worker number are behind a Details toggle.
  */
-function ProcessRow({ p, local, items, now }: { p: WorkerProcess; local: boolean; items: ReadonlyMap<string, ItemRow>; now: number }) {
+function ProcessRow({ p, local, updating, items, now }: { p: WorkerProcess; local: boolean; updating: boolean; items: ReadonlyMap<string, ItemRow>; now: number }) {
   const draining = p.slots === 0;
   const host = local ? t("runners.thisHost") : p.host;
+  const worker = (p as WorkerProcess & { index_base?: number }).index_base ?? 0;
+  const line = draining ? t(p.busy === 1 ? "runners.oldLineOne" : "runners.oldLine", { busy: p.busy })
+    : !updating ? t("runners.line", { host, busy: p.busy, slots: p.slots })
+    : p.busy === 0 ? t(p.slots === 1 ? "runners.liveIdleOne" : "runners.liveIdle", { slots: p.slots })
+    : t(p.slots === 1 ? "runners.liveBusyOne" : "runners.liveBusy", { busy: p.busy, slots: p.slots });
   return (
     <li data-testid="worker-process" className="rounded-control border border-border px-3 py-2">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-        <Tooltip text={t("runners.details", { pid: p.pid, max: p.max_slots })}>
-          <span data-line tabIndex={0} className="tabular-nums">
-            {draining ? t("runners.lineDraining", { host, busy: p.busy }) : t("runners.line", { host, busy: p.busy, slots: p.slots })}
-          </span>
-        </Tooltip>
+        <span data-line className="tabular-nums">{line}</span>
         <span className="tabular-nums text-text-2"><When at={p.started_at} now={now} label="runners.started" /></span>
         {draining && <StatusBadge state="draining">{t("runners.draining")}</StatusBadge>}
       </div>
+      <Disclosure lazy summary={t("runners.detailsToggle")}>
+        <p className="text-xs tabular-nums">{t("runners.detailsBody", { pid: p.pid, max: p.max_slots, host: p.host, worker })}</p>
+      </Disclosure>
       {p.runs.length > 0 && (
         <ul aria-label={t("runners.runsOf", { host: p.host, pid: p.pid })} className="mt-1 space-y-0.5 text-xs">
           {p.runs.map((r) => (
@@ -548,6 +552,9 @@ export function RunnersTab() {
   const processes = workers.data?.processes ?? [];
   // The factory's own host: the host of the process the supervisor runs (child_pid), where this server runs too.
   const thisHost = processes.find((p) => f?.child_pid != null && p.pid === f.child_pid)?.host;
+  const drainingProcs = processes.filter((p) => p.slots === 0);
+  const updating = drainingProcs.length > 0;
+  const drainingBusy = drainingProcs.reduce((n, p) => n + p.busy, 0);
   return (
     <div className="flex flex-col gap-6">
       <FactoryBanner factory={f} now={now} />
@@ -562,9 +569,12 @@ export function RunnersTab() {
         ) : processes.length === 0 ? (
           <EmptyState title={t("runners.none")} />
         ) : (
-          <ul aria-label={t("runners.processes")} className="space-y-2">
-            {processes.map((p) => <ProcessRow key={p.process_id} p={p} local={p.host === thisHost} items={map} now={now} />)}
-          </ul>
+          <>
+            {updating && <p data-testid="update-summary" className="mb-2 text-sm">{t(drainingBusy === 1 ? "runners.updatingOne" : "runners.updating", { n: drainingBusy })}</p>}
+            <ul aria-label={t("runners.processes")} className="space-y-2">
+              {processes.map((p) => <ProcessRow key={p.process_id} p={p} local={p.host === thisHost} updating={updating} items={map} now={now} />)}
+            </ul>
+          </>
         )}
       </Card>
       <ChatCard />
