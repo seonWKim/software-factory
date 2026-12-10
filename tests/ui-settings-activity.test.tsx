@@ -41,6 +41,7 @@ const EVENTS = {
 
 let sources: unknown = SOURCES;
 let stepsHosts: string[] = [];
+let scopeRows: unknown[] = [];
 let events: unknown = EVENTS;
 let posts: { url: string; body: unknown; token: string | null }[] = [];
 let answers: Record<string, { status: number; body: unknown }> = {};
@@ -48,6 +49,7 @@ let answers: Record<string, { status: number; body: unknown }> = {};
 beforeEach(() => {
   sources = SOURCES;
   stepsHosts = [];
+  scopeRows = [];
   events = EVENTS;
   posts = [];
   answers = {};
@@ -57,7 +59,7 @@ beforeEach(() => {
       const a = answers[url] ?? { status: 200, body: {} };
       return json(a.body, a.status);
     }
-    if (url === "/api/v1/settings") return json(VIEW);
+    if (url === "/api/v1/settings") return json({ ...VIEW, keys: scopeRows });
     if (url === "/api/v1/calendar") return json({ plugins: [] });
     if (url === "/api/v1/contexts") return json({ source: "settings", contexts: [] });
     if (url === "/api/v1/activity/sources") return json(sources);
@@ -285,5 +287,34 @@ describe("Settings → Activity: sites where steps are recorded", () => {
     answers[STEPS] = { status: 400, body: { error: "activity.steps_hosts must be a list of distinct host names" } };
     fireEvent.click(within(dialog()).getByRole("button", { name: "Add host" }));
     await waitFor(() => expect(within(dialog()).getByRole("alert").textContent).toContain("distinct host names"));
+  });
+
+  it("with no stored scope, Only listed sites is selected and the hint, list and Add host show", async () => {
+    const s = await show();
+    const group = within(s).getByRole("radiogroup", { name: "Where steps are recorded" });
+    expect(within(group).getByRole("radio", { name: "Only listed sites" }).getAttribute("aria-checked")).toBe("true");
+    expect(s.textContent).toContain("On these sites, and their subdomains");
+    await waitFor(() => expect(stepsList(s)).not.toBeNull());
+    expect(within(s).getByRole("button", { name: "Add host" })).not.toBeNull();
+  });
+
+  it("with all stored, the list, Add host and hint are hidden and the line shows", async () => {
+    scopeRows = [{ key: "activity.steps_scope", value: '"all"' }];
+    const s = await show();
+    await waitFor(() => expect(s.textContent).toContain("Steps are recorded on every site except the skip list."));
+    expect(within(s).getByRole("radio", { name: "All sites" }).getAttribute("aria-checked")).toBe("true");
+    expect(s.querySelector("[data-steps-hosts]")).toBeNull();
+    expect(within(s).queryByRole("button", { name: "Add host" })).toBeNull();
+    expect(s.textContent).not.toContain("On these sites, and their subdomains");
+    expect(within(s).getByRole("heading", { name: "Sites where steps are recorded" })).not.toBeNull();
+  });
+
+  it("choosing All sites posts the set action as JSON text; a refusal shows the server's text", async () => {
+    const s = await show();
+    answers["/api/v1/settings"] = { status: 400, body: { error: "activity.steps_scope must be listed or all" } };
+    fireEvent.click(within(s).getByRole("radio", { name: "All sites" }));
+    await waitFor(() => expect(posts.some((p) => p.url === "/api/v1/settings")).toBe(true));
+    expect(posts.find((p) => p.url === "/api/v1/settings")).toEqual({ url: "/api/v1/settings", body: { action: "set", key: "activity.steps_scope", value: '"all"' }, token: TOKEN });
+    await waitFor(() => expect(s.textContent).toContain("activity.steps_scope must be listed or all"));
   });
 });

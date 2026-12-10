@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { commandPhase, phaseLabel } from "../src/shared/commands.js";
-import { DEFAULT_COORDINATION, DEFAULT_HOTSPOTS, DEFAULT_MECHANICAL, type Holder, aheadOf, claimDecision, coordinationCost, holdsOn, learnedWeight, parseDependsOn, pathWeight, UNCLAIMED_INDEXES } from "../src/core/coordination.js"; import { dependencyReason, dependencyVerdict, findCycle, holdReason } from "../src/shared/stores/coordination.js";
+import { DEFAULT_COORDINATION, DEFAULT_HOTSPOTS, DEFAULT_MECHANICAL, type Holder, aheadOf, claimDecision, coordinationCost, holdsOn, learnedWeight, parseDependsOn, pathWeight, TEST_COST_CAP, TEST_WEIGHT, UNCLAIMED_INDEXES } from "../src/core/coordination.js"; import { dependencyReason, dependencyVerdict, findCycle, holdReason } from "../src/shared/stores/coordination.js";
 import { pathsOverlap } from "../src/shared/policy.js";
 import { statusOf } from "../src/shared/status-label.js";
 
@@ -116,6 +116,41 @@ describe("coordination cost (design §5, 2026-11-03)", () => {
     );
     expect(holdReason({ holder_ref: "#7", shared: [pathWeight("lib/x.ts", new Map([["lib/x.ts", 3]]), S)], cost: 2.5, threshold: 2.5, fallback: false }))
       .toBe("waiting for #7 to merge: both change lib/x.ts (conflicted 3 times), cost 2.5 ≥ 2.5");
+  });
+});
+
+describe("test paths (design §5, decided 2026-12-06)", () => {
+  const holder = (files: string[]): Holder => ({ work_item_id: "wi_b", project: "p", ref: "#2", kind: "running", files, fallback: false });
+  const cand = (files: string[]) => ({ work_item_id: "wi_a", project: "p", files });
+
+  it("a shared path under tests/ weighs TEST_WEIGHT; learned and hotspot weights stay on top", () => {
+    expect(TEST_WEIGHT).toBe(0.1);
+    expect(pathWeight("tests/x.test.ts", none, S)).toEqual({ path: "tests/x.test.ts", weight: TEST_WEIGHT, conflicts: 0, hotspot: false });
+    expect(pathWeight("tests/x.test.ts", new Map([["tests/x.test.ts", 1]]), S).weight).toBe(TEST_WEIGHT);
+    expect(pathWeight("tests/x.test.ts", new Map([["tests/x.test.ts", 2]]), S).weight).toBe(learnedWeight(2));
+    expect(pathWeight("tests/x.test.ts", none, { ...S, hotspots: ["tests/x.test.ts"] })).toMatchObject({ weight: S.hotspot_weight, hotspot: true });
+    // Source and mechanical paths keep their weights.
+    expect(pathWeight("src/core/x.ts", none, S).weight).toBe(1);
+    expect(pathWeight("docs/design.md", none, S).weight).toBe(S.mechanical_weight);
+  });
+
+  it("shared test files cost at most TEST_COST_CAP in total, so two runs sharing only tests both start", () => {
+    const tests = Array.from({ length: 225 }, (_, i) => `tests/t${i}.test.ts`);
+    const { cost, shared } = coordinationCost(tests, tests, none, S);
+    expect(shared.every((p) => p.weight === TEST_WEIGHT)).toBe(true);
+    expect(cost).toBe(TEST_COST_CAP);
+    expect(cost).toBeLessThan(S.max_cost);
+    expect(coordinationCost(tests.slice(0, 3), tests.slice(0, 3), none, S).cost).toBe(0.3);
+    expect(holdsOn(cand(tests), [holder(tests)], none, S)).toEqual([]);
+    // The cap covers plain test paths only: a learned test path counts in full.
+    const learned = new Map([["tests/t0.test.ts", 3]]);
+    expect(coordinationCost(tests, tests, learned, S).cost).toBe(learnedWeight(3) + TEST_COST_CAP);
+  });
+
+  it("a run sharing a source file and tests still holds under the current threshold", () => {
+    const files = ["src/core/x.ts", "src/core/y.ts", "tests/a.test.ts", "tests/b.test.ts", "tests/c.test.ts", "tests/d.test.ts", "tests/e.test.ts"];
+    expect(holdsOn(cand(files), [holder(files)], none, S).map((h) => h.cost)).toEqual([2.5]);
+    expect(holdsOn(cand(["SET_UP.md"]), [holder(["SET_UP.md"])], none, S).map((h) => h.cost)).toEqual([3]);
   });
 });
 

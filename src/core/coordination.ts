@@ -25,6 +25,15 @@ import type { CoordinationSettings, HoldPolicy } from "../shared/stores/coordina
 const DEFAULT_MAX_COORDINATION_COST = 2.5;
 /** The weight of any shared path. */
 const BASE_WEIGHT = 1.0;
+/**
+ * The weight of a shared path under `tests/` (design §5, decided 2026-12-06): test overlap rarely becomes a merge
+ * conflict, yet tests were 87% of the shared files in holds. A learned or hotspot weight still wins.
+ */
+export const TEST_WEIGHT = 0.1;
+/** The most all shared test paths weighing TEST_WEIGHT add to a cost together, so test-only overlap never holds. */
+export const TEST_COST_CAP = 0.5;
+/** The folder whose paths weigh TEST_WEIGHT. */
+const TESTS_FOLDER = "tests/";
 /** Recorded conflicts from which a path weighs more than BASE_WEIGHT. */
 const LEARNED_FROM = 2;
 /** Weight added per recorded conflict, from LEARNED_FROM on: 1.0 + 0.5 per conflict. */
@@ -128,7 +137,8 @@ function conflictsOn(path: string, conflicts: ReadonlyMap<string, number>): numb
 /**
  * One shared path's weight: the highest of BASE_WEIGHT, its learned weight and, for a hotspot, the hotspot weight.
  * A mechanical path is never a hotspot: it weighs `mechanical_weight`, or its learned weight when that is higher
- * (from LEARNED_FROM recorded conflicts, which only real resolve runs add).
+ * (from LEARNED_FROM recorded conflicts, which only real resolve runs add). A path under `tests/` that is no
+ * hotspot weighs TEST_WEIGHT, or its learned weight from LEARNED_FROM recorded conflicts.
  */
 export function pathWeight(path: string, conflicts: ReadonlyMap<string, number>, s: CoordinationSettings): SharedPath {
   const n = conflictsOn(path, conflicts);
@@ -137,6 +147,9 @@ export function pathWeight(path: string, conflicts: ReadonlyMap<string, number>,
     return { path, weight, conflicts: n, hotspot: false, mechanical: true };
   }
   const hotspot = isHotspot(path, s.hotspots);
+  if (!hotspot && isUnder(path, TESTS_FOLDER)) {
+    return { path, weight: n >= LEARNED_FROM ? learnedWeight(n) : TEST_WEIGHT, conflicts: n, hotspot };
+  }
   return { path, weight: Math.max(BASE_WEIGHT, learnedWeight(n), hotspot ? s.hotspot_weight : 0), conflicts: n, hotspot };
 }
 
@@ -147,7 +160,15 @@ export function pathWeight(path: string, conflicts: ReadonlyMap<string, number>,
  */
 export const UNCLAIMED_INDEXES: readonly string[] = ["docs/design.md", "web/src/i18n/en.ts"];
 
-/** The cost of running two items side by side: the shared paths with their weights, and their sum. */
+/** Whether a shared path weighs TEST_WEIGHT, so it counts toward TEST_COST_CAP. */
+function plainTest(p: SharedPath): boolean {
+  return !p.hotspot && !p.mechanical && p.conflicts < LEARNED_FROM && isUnder(p.path, TESTS_FOLDER);
+}
+
+/**
+ * The cost of running two items side by side: the shared paths with their weights, and their sum, with the paths
+ * weighing TEST_WEIGHT adding at most TEST_COST_CAP together.
+ */
 export function coordinationCost(
   a: readonly string[],
   b: readonly string[],
@@ -156,8 +177,10 @@ export function coordinationCost(
 ): { shared: SharedPath[]; cost: number } {
   const claimed = (p: string) => !UNCLAIMED_INDEXES.includes(p) || (a.includes(p) && b.includes(p));
   const shared = pathsOverlap(a, b).filter(claimed).map((p) => pathWeight(p, conflicts, s));
-  // Weights are multiples of 0.25 by default; rounding keeps a sum like 2.4999999 from slipping under a threshold.
-  const cost = Math.round(shared.reduce((sum, p) => sum + p.weight, 0) * 1000) / 1000;
+  // Rounding keeps a sum like 2.4999999 (weights of 0.1 and 0.25) from slipping under a threshold.
+  const tests = Math.min(TEST_COST_CAP, shared.filter(plainTest).reduce((sum, p) => sum + p.weight, 0));
+  const rest = shared.filter((p) => !plainTest(p)).reduce((sum, p) => sum + p.weight, 0);
+  const cost = Math.round((tests + rest) * 1000) / 1000;
   return { shared, cost };
 }
 

@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type Logger, errorText } from "../../core/log.js";
+import { type Logger, errorText } from "../../shared/log.js";
 import type { GuidanceSource } from "../../core/worker-deps.js";
 import type { Pack } from "../../packs/packs.js";
 

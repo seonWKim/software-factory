@@ -9,7 +9,7 @@
 // calls the agent stores one `coordinator` spend row and one Activity record with its cost.
 
 import { coordinatorLimitAlert, uncountedCycles } from "../core/alarms.js";
-import { errorText, type Logger } from "../core/log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import type { CoordinatorPorts } from "../core/controller-deps.js";
 import type { StoreLease } from "../core/lease.js";
 import { COORDINATOR_LIMIT_KEY, usd, utcDay } from "../core/spend.js";

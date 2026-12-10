@@ -246,10 +246,10 @@ export function CalendarPage() {
   };
   const switcher = <SegmentedControl label={t("calendarTabs.label")} options={TABS} value={tab} onChange={choose} />;
   return (
-    <>
+    <div className="relative">
       <PageHeader title={t("page.calendar")} />
       {tab === "schedules" ? <SchedulesTab switcher={switcher} /> : <CalendarTab switcher={switcher} />}
-    </>
+    </div>
   );
 }
 

@@ -995,8 +995,15 @@ describe("Settings page: Mode lines, grouped Advanced keys and plain timing (des
     expect(lines).toEqual(expect.arrayContaining(["Manual: you approve plans and merge.", "Back to manual on a red main, a crash loop or a budget checkpoint."]));
     expect(lines.filter((l) => /^(Manual|Auto|Back to manual)/.test(l ?? ""))).toHaveLength(3);
     expect(document.body.textContent).toContain("Merge on its own up to risk level…");
-    expect(screen.getByRole("spinbutton", { name: /risk level/i })).toBeTruthy();
-    expect([...document.querySelectorAll("[data-tier-levels] li")].map((l) => l.textContent)).toEqual(["0: none", "1: docs and tests only", "2: a small local code change", "3: core logic, config, prompts or gates", "Risk level: high (4) and the gate list (changes to protected areas) always wait for a person."]);
+    const group = screen.getByRole("radiogroup", { name: /risk level/i });
+    const radios = [...group.querySelectorAll<HTMLInputElement>("input[type=radio]")];
+    expect(radios.map((r) => r.parentElement?.textContent)).toEqual(["None", "Docs and tests only", "A small local code change", "Core logic, config, prompts or gates"]);
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false, false]);
+    expect(new Set(radios.map((r) => r.name)).size).toBe(1);
+    expect(screen.queryByRole("spinbutton", { name: /risk level/i })).toBeNull();
+    expect(document.querySelector("[data-tier-levels]")).toBeNull();
+    expect(document.body.textContent).toContain("Risk level: high (4) and the gate list (changes to protected areas) always wait for a person.");
+    expect(document.body.textContent).not.toContain("Pick a risk level from 0 to 3");
   });
 
   it("the extra pages line reads More pages", async () => {

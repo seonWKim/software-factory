@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 import { chatToolsOf } from "../src/core/chat-agent-tools.js";
 
 interface Question { id: string; question: string; judged_answer: string; tools: string[] }
-const SUITE = JSON.parse(readFileSync(join(import.meta.dirname, "chat-eval", "owner-questions.json"), "utf8")) as { questions: Question[] };
+const SUITE = JSON.parse(readFileSync(join(import.meta.dirname, "chat-eval", "owner-questions.json"), "utf8")) as { questions: Question[]; sessions: Session[] };
+interface Session { id: string; goal: string; opening: string; max_turns: number; tools: string[]; edit_turn?: number }
 const nonEmpty = (v: unknown): boolean => typeof v === "string" && v.trim() !== "";
 
 describe("the chat eval suite", () => {
@@ -33,5 +34,20 @@ describe("the chat eval suite", () => {
       expect(Array.isArray(q.tools), q.id).toBe(true);
       expect(q.tools.filter((t) => !names.has(t)), q.id).toEqual([]);
     }
+  });
+
+  it("holds multi-turn sessions: at least 4, one with a follow-up and one with an Edit, each well formed", () => {
+    expect(SUITE.sessions.length).toBeGreaterThanOrEqual(4);
+    const ids = SUITE.sessions.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const names = new Set(chatToolsOf(() => null, async () => ({ status: 404, value: {} })).map((t) => t.name));
+    for (const s of SUITE.sessions) {
+      for (const field of [s.id, s.goal, s.opening]) expect(nonEmpty(field), JSON.stringify(s)).toBe(true);
+      expect(Number.isInteger(s.max_turns) && s.max_turns >= 1 && s.max_turns <= 6, s.id).toBe(true);
+      expect(s.tools.filter((t) => !names.has(t)), s.id).toEqual([]);
+      if (s.edit_turn !== undefined) expect(s.edit_turn >= 2 && s.edit_turn <= s.max_turns, s.id).toBe(true);
+    }
+    expect(SUITE.sessions.some((s) => s.max_turns >= 2)).toBe(true);
+    expect(SUITE.sessions.some((s) => s.edit_turn !== undefined)).toBe(true);
   });
 });
