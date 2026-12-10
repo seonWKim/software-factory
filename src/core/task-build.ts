@@ -14,19 +14,7 @@ import type { UserId, WorkItem } from "../shared/types.js";
 export async function recordDependsOn(
   store: Pick<FactoryStore, "replaceDependencyEdges">, item: Pick<WorkItem, "id">, dep: Pick<WorkItem, "source">,
 ): Promise<void> {
-  await recordDependsOnIds(store, item, [dep.source.id]);
-}
-
-/**
- * recordDependsOn for a list: makes `item`'s edges one `depends_on` edge to each of `sourceIds` (each once), so a
- * retried call leaves the same rows; writes nothing for an empty list. A local phase's edges at filing use it
- * (design 05-dependencies, 2026-12-05).
- */
-export async function recordDependsOnIds(
-  store: Pick<FactoryStore, "replaceDependencyEdges">, item: Pick<WorkItem, "id">, sourceIds: readonly string[],
-): Promise<void> {
-  if (sourceIds.length === 0) return;
-  await store.replaceDependencyEdges(item.id, [...new Set(sourceIds)].map((id) => ({ depends_on: id, kind: "depends_on" as const })));
+  await store.replaceDependencyEdges(item.id, [{ depends_on: dep.source.id, kind: "depends_on" }]);
 }
 
 /** `task create --help`: its flags, `--depends-on` among them. */

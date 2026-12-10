@@ -6,7 +6,7 @@ import { failureClass, runKey, sameStep, takenOver } from "../../../shared/polic
 import { specDecisionDetail } from "../../../shared/standing-rules.js";
 import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { GOAL_LIMIT, GOAL_QUESTION, PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
 import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
-import { LOCAL_ID, dependsOnIds } from "../../../shared/stores/coordination.js";
+import { isDependencySource } from "../../../shared/stores/coordination.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { type Decision, DELIVERY_FAILED, type Refusal, SYSTEM, completed, splitFiling, splitOpen, footerAfter } from "../support.js";
 import type { Ctx } from "../context.js";
@@ -238,7 +238,7 @@ export class PhasesUnit {
         ...(f.prev ? {} : { enqueue: { kind: "triage" as const, idempotency_key: `${ref.type}:${ref.id}:triage` } }),
       },
     );
-    if (ref.type === "local") await this.recordPhaseDependsOn(item, body);
+    if (ref.type === "local") await this.recordPhaseDependsOn(item);
     if (created) {
       this.c.k.d.log.info("phase filed", { work_item_id: item.id, parent_work_item_id: it.id, phase: f.index, held: f.prev !== null });
       await this.c.unit("outbox").showStatus(item);
@@ -246,24 +246,16 @@ export class PhasesUnit {
     return ref;
   }
 
-  /** The edges of local phase `item` to each local item a wi_ or tk_ id on its `Depends on:` lines names, by source id. */
-  private async recordPhaseDependsOn(item: WorkItem, body: string): Promise<void> {
-    const store = this.c.k.d.store;
-    const found = await Promise.all(dependsOnIds(body).filter((id) => LOCAL_ID.test(id)).map(async (id) => {
-      let dep: WorkItem | null;
-      if (id.startsWith("tk_")) {
-        const wi = (await store.getTask(id))?.work_item_id ?? null;
-        dep = wi ? await store.getWorkItem(wi) : null;
-      } else {
-        dep = await store.getWorkItem(id as WorkItemId);
-        const ids = dep || !/^wi_[0-9a-f]+$/.test(id) ? [] : await store.findWorkItemIds(id);
-        if (ids.length === 1) dep = await store.getWorkItem(ids[0]!);
-      }
-      return dep?.source.type === "local" && dep.id !== item.id ? dep.source.id : null;
-    }));
-    const sourceIds = [...new Set(found.filter((x): x is string => x !== null))];
-    // Written here, not through core/task-build's recordDependsOnIds: a controller unit may not add a legacy import (ratchet).
-    if (sourceIds.length > 0) await store.replaceDependencyEdges(item.id, sourceIds.map((depends_on) => ({ depends_on, kind: "depends_on" as const })));
+  /**
+   * The edges of local phase `item`, as the local source's dependencyLinks reads them from its `Depends on:` lines
+   * (each wi_ or tk_ id through localItemOf, by source id, each once), the phase itself left out; none written for
+   * none. Left unread (no read_at), so the next coordination pass still reads them, as recordDependsOn does.
+   */
+  private async recordPhaseDependsOn(item: WorkItem): Promise<void> {
+    const local = this.c.k.byType.get("local");
+    if (!local || !isDependencySource(local)) return;
+    const links = (await local.dependencyLinks(item.source)).filter((l) => l.depends_on !== item.source.id);
+    if (links.length > 0) await this.c.k.d.store.replaceDependencyEdges(item.id, links);
   }
 
   /**
