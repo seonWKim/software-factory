@@ -9,7 +9,8 @@ import { CONFIRM_COMMAND } from "./interpret.js";
 import { needsDueDate } from "./quick-add.js"; import { projectSlug } from "./projects.js";
 import { type Project } from "../shared/stores/projects.js";
 export { storedProjectCaps } from "./size-cap.js"; // the project's size caps for `approve` (LocalCliDeps.caps), for the CLI handler
-import { ProjectRefused, projectRefusal, taskLine } from "./tasks.js";
+import type { Task } from "../shared/stores/tasks.js";
+import { ProjectRefused, projectRefusal, shortTaskId, taskLine } from "./tasks.js";
 import { NO_PROJECT_KEY, buildTask, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn } from "./task-build.js"; import { withDependsOn } from "../shared/stores/coordination.js";
 import { type DraftTerminal, runScheduleWords } from "./schedule-draft.js";
 import { ANONYMOUS_USER, DEFAULT_CLI_NAME } from "./local-cli-identity.js"; import { CLI_KEY_PREFIX, type CliIdentity } from "../shared/cli-identity.js";
@@ -40,7 +41,7 @@ export interface LocalCliDeps extends DraftTerminal { // DraftTerminal: `schedul
     FactoryStore,
     "createWorkItem" | "getWorkItem" | "findWorkItemIds" | "replaceDependencyEdges" | "listWorkItems" | "listPhases" | "listRuns" | "listStateChanges" | "listItemMessages" | "appendCliCommand"
     | "claimOwner" | "addTask" | "listTasks" | "completeTask" | "reopenTask" | "listCommandProposals"
-    | "getTask" | "linkTask" | "updateTask" | "deleteTask" | "addSubTask"
+    | "getTask" | "findTaskIds" | "linkTask" | "updateTask" | "deleteTask" | "addSubTask"
     | "createProject" | "listProjects" | "renameProject" | "archiveProject" | "restoreProject" | "deleteProject" | "getProjectBySlug"
     | "addTaskToProject" | "removeTaskFromProject" | "moveTaskToProject" | "listTaskProjectSlugs" | "listSchedules" | "listScheduleRuns" | "addSchedule" | "updateSchedule" | "deleteSchedule" | "scheduleNow"
     | "listHeldSkillVersionGates" | "settleSkillVersionGate" | "listAlerts" | "getHeldWrite" | "listTestSlotWaits"
@@ -76,6 +77,20 @@ export async function resolveItem(store: Pick<FactoryStore, "findWorkItemIds" | 
   return item ?? { code: 1, lines: ids.length > 1 ? [`${token} names ${ids.length} work items; give more of its ID:`, ...ids.map((id) => `  ${id}\t${shortItemId(id)}`)] : [`no work item ${token}`] };
 }
 
+/**
+ * The task a token names (design 02-tasks, short IDs): its exact ID first (an older dashed one too), then 8 or more hex
+ * characters or dashes, `tk_` optional, that are a prefix of exactly one task's ID. None or several (listed) is a refusal.
+ */
+export async function resolveTask(store: Pick<FactoryStore, "findTaskIds" | "getTask">, token: string): Promise<Task | CliResult> {
+  const exact = await store.getTask(token);
+  if (exact) return exact;
+  const rest = token.replace(/^tk_/, "");
+  const ids = /^[0-9a-f-]{8,}$/.test(rest) ? await store.findTaskIds(`tk_${rest}`) : [];
+  const tasks = (await Promise.all(ids.map((id) => store.getTask(id)))).filter((t): t is Task => t !== null);
+  if (tasks.length === 1) return tasks[0]!;
+  return { code: 1, lines: tasks.length > 1 ? [`${token} names ${tasks.length} tasks; give more of its ID:`, ...tasks.map((t) => `  ${shortTaskId(t.id)}  ${t.title}`)] : [`No task ${token}`] };
+}
+
 /** The most items, and the most open tasks, `task list` reads. */ export const TASK_LIST_LIMIT = 200;
 
 export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliResult> {
@@ -100,7 +115,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       // The line names the item's full wi_ ID, so a short ID given here resolves the same way for the local source.
       const body = withDependsOn((await d.read(a.bodyFile)).trim(), a.depends_on !== undefined && dep ? [dependsOnId(a.depends_on, dep)] : []);
       if (a.project !== undefined) {
-        const r = await createProjectTask(d.store, { task_id: `tk_${d.newId()}`, title: a.title, body, slug: a.project, project, user });
+        const r = await createProjectTask(d.store, { task_id: `tk_${d.newId().replace(/-/g, "")}`, title: a.title, body, slug: a.project, project, user });
         if (!r.ok) return fail(r.reason);
         if (dep) await recordDependsOn(d.store, r.item, dep);
         await claim();
@@ -112,50 +127,62 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       return created(item.id);
     }
     case "build": {
-      const r = await buildTask(d.store, a.id, await d.project(), user);
+      const task = await resolveTask(d.store, a.id);
+      if ("lines" in task) return task;
+      const r = await buildTask(d.store, task.id, await d.project(), user);
       if (!r.ok) return fail(r.reason);
       if (r.created) await claim();
-      return { code: 0, lines: [r.created ? `built ${a.id} as ${r.item.id}` : `${a.id} was already built as ${r.item.id}`] };
+      return { code: 0, lines: [r.created ? `built ${task.id} as ${r.item.id}` : `${task.id} was already built as ${r.item.id}`] };
     }
     case "add":
       return orRefused(fail, async () => {
-        const task = await d.store.addTask({ ...a.task, id: `tk_${d.newId()}`, created_by: user });
+        const task = await d.store.addTask({ ...a.task, id: `tk_${d.newId().replace(/-/g, "")}`, created_by: user });
         await claim();
         return { code: 0, lines: [taskLine(task)] };
       });
     case "done": {
-      const r = await d.store.completeTask(a.id);
-      if (!r.ok) return fail(`no task ${a.id}`);
-      const done = r.completed ? `done ${a.id}` : `${a.id} was already done`;
+      const task = await resolveTask(d.store, a.id);
+      if ("lines" in task) return task;
+      const r = await d.store.completeTask(task.id);
+      if (!r.ok) return fail(`No task ${a.id}`);
+      const done = r.completed ? `done ${task.id}` : `${task.id} was already done`;
       return { code: 0, lines: [done, ...(r.next ? [`next: ${taskLine(r.next)}`] : [])] };
     }
     case "reopen": {
-      const r = await d.store.reopenTask(a.id);
-      if (!r.ok) return fail(r.reason === "next_done" ? `${a.id}'s next occurrence ${r.next.id} is done: reopen that one first` : `no task ${a.id}`);
-      if (!r.reopened) return { code: 0, lines: [`${a.id} was not done`] };
-      return { code: 0, lines: [`reopened ${a.id}`, ...(r.removed_next ? [`removed its next occurrence ${r.removed_next}`] : [])] };
+      const task = await resolveTask(d.store, a.id);
+      if ("lines" in task) return task;
+      const r = await d.store.reopenTask(task.id);
+      if (!r.ok) return fail(r.reason === "next_done" ? `${task.id}'s next occurrence ${r.next.id} is done: reopen that one first` : `No task ${a.id}`);
+      if (!r.reopened) return { code: 0, lines: [`${task.id} was not done`] };
+      return { code: 0, lines: [`reopened ${task.id}`, ...(r.removed_next ? [`removed its next occurrence ${r.removed_next}`] : [])] };
     }
     case "edit":
       return orRefused(fail, async () => {
-        const r = await d.store.updateTask(a.id, a.edit);
+        const task = await resolveTask(d.store, a.id);
+        if ("lines" in task) return task;
+        const r = await d.store.updateTask(task.id, a.edit);
         if (r.ok) return { code: 0, lines: [`edited ${taskLine(r.task)}`] };
         if (r.reason === "needs_due_date") return fail(needsDueDate(r.recurrence));
-        return fail(r.reason === "done" ? `${a.id} is done: a done task cannot be edited` : `no task ${a.id}`);
+        return fail(r.reason === "done" ? `${task.id} is done: a done task cannot be edited` : `No task ${a.id}`);
       });
     case "delete": {
-      const r = await d.store.deleteTask(a.id);
-      if (r.ok) return { code: 0, lines: [`deleted ${a.id}`, ...(r.detached.length > 0 ? [`detached done sub-tasks: ${r.detached.map((t) => t.id).join(", ")}`] : [])] };
-      if (r.reason === "open_sub_tasks") return fail(`${a.id} has open sub-tasks: ${r.sub_tasks.map((t) => t.id).join(", ")}; complete or delete them first`);
-      return fail(`no task ${a.id}`);
+      const task = await resolveTask(d.store, a.id);
+      if ("lines" in task) return task;
+      const r = await d.store.deleteTask(task.id);
+      if (r.ok) return { code: 0, lines: [`deleted ${task.id}`, ...(r.detached.length > 0 ? [`detached done sub-tasks: ${r.detached.map((t) => t.id).join(", ")}`] : [])] };
+      if (r.reason === "open_sub_tasks") return fail(`${task.id} has open sub-tasks: ${r.sub_tasks.map((t) => t.id).join(", ")}; complete or delete them first`);
+      return fail(`No task ${a.id}`);
     }
     case "sub":
       return orRefused(fail, async () => {
-        const r = await d.store.addSubTask(a.parent, { ...a.task, id: `tk_${d.newId()}`, created_by: user });
+        const parent = await resolveTask(d.store, a.parent);
+        if ("lines" in parent) return parent;
+        const r = await d.store.addSubTask(parent.id, { ...a.task, id: `tk_${d.newId().replace(/-/g, "")}`, created_by: user });
         if (r.ok) {
           await claim();
           return { code: 0, lines: [taskLine(r.task)] };
         }
-        return fail(r.reason === "nested" ? `${a.parent} is a sub-task: a sub-task cannot have sub-tasks` : `no task ${a.parent}`);
+        return fail(r.reason === "nested" ? `${parent.id} is a sub-task: a sub-task cannot have sub-tasks` : `No task ${a.parent}`);
       });
     case "list": {
       if (a.project !== undefined) {
@@ -178,27 +205,31 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
     case "task_project": {
       const project = await d.store.getProjectBySlug(a.slug);
       if (project === null) return fail(projectRefusal(a.slug, "not_found"));
+      const task = await resolveTask(d.store, a.id);
+      if ("lines" in task) return task;
       if (!a.add) {
-        const removed = await d.store.removeTaskFromProject(project.id, a.id);
-        return { code: 0, lines: [removed ? `took ${a.id} out of +${a.slug}` : `${a.id} was not in +${a.slug}`] };
+        const removed = await d.store.removeTaskFromProject(project.id, task.id);
+        return { code: 0, lines: [removed ? `took ${task.id} out of +${a.slug}` : `${task.id} was not in +${a.slug}`] };
       }
-      const r = await d.store.addTaskToProject(project.id, a.id);
-      if (!r.ok) return fail(r.reason === "task_not_found" ? `no task ${a.id}` : projectRefusal(a.slug, r.reason === "archived" ? "archived" : "not_found"));
+      const r = await d.store.addTaskToProject(project.id, task.id);
+      if (!r.ok) return fail(r.reason === "task_not_found" ? `No task ${a.id}` : projectRefusal(a.slug, r.reason === "archived" ? "archived" : "not_found"));
       if (r.changed) await claim();
-      return { code: 0, lines: [r.changed ? `added ${a.id} to +${a.slug}` : `${a.id} was already in +${a.slug}`] };
+      return { code: 0, lines: [r.changed ? `added ${task.id} to +${a.slug}` : `${task.id} was already in +${a.slug}`] };
     }
     case "task_move": {
       const from = await d.store.getProjectBySlug(a.from);
       if (from === null) return fail(projectRefusal(a.from, "not_found"));
       const to = await d.store.getProjectBySlug(a.to);
       if (to === null) return fail(projectRefusal(a.to, "not_found"));
-      const r = await d.store.moveTaskToProject(a.id, from.id, to.id);
+      const task = await resolveTask(d.store, a.id);
+      if ("lines" in task) return task;
+      const r = await d.store.moveTaskToProject(task.id, from.id, to.id);
       if (!r.ok) {
-        if (r.reason === "task_not_found") return fail(`no task ${a.id}`);
-        return fail(r.reason === "not_linked" ? `${a.id} was not in +${a.from}` : projectRefusal(a.to, r.reason === "archived" ? "archived" : "not_found"));
+        if (r.reason === "task_not_found") return fail(`No task ${a.id}`);
+        return fail(r.reason === "not_linked" ? `${task.id} was not in +${a.from}` : projectRefusal(a.to, r.reason === "archived" ? "archived" : "not_found"));
       }
       if (r.changed) await claim();
-      return { code: 0, lines: [r.changed ? `moved ${a.id} from +${a.from} to +${a.to}` : `${a.id} was already moved from +${a.from} to +${a.to}`] };
+      return { code: 0, lines: [r.changed ? `moved ${task.id} from +${a.from} to +${a.to}` : `${task.id} was already moved from +${a.from} to +${a.to}`] };
     }
     case "project":
       return runProject(d, a, fail, claim);
@@ -206,7 +237,12 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       return runScheduleWords(d, a.command, user, async () => (await claim()) === user);
     case "show": {
       const item = await resolveItem(d.store, a.id);
-      if ("lines" in item) return item;
+      if ("lines" in item) {
+        // Not a work item: a task the token names prints its row (design 02-tasks, short IDs).
+        const task = a.id.startsWith("wi_") ? null : await resolveTask(d.store, a.id);
+        if (task !== null && !("lines" in task)) return { code: 0, lines: [taskLine(task, (await d.store.listTaskProjectSlugs([task.id]))[task.id] ?? [])] };
+        return task !== null && task.lines.length > 1 ? task : item;
+      }
       return { code: 0, lines: await showLines(d, item) };
     }
     case "command": {

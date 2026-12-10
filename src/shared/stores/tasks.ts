@@ -126,6 +126,8 @@ export interface TaskStore extends ProjectStore {
    */
   reopenTask(id: string): Promise<ReopenTaskResult>;
   getTask(id: string): Promise<Task | null>;
+  /** The IDs of the tasks whose ID starts with `prefix`, sorted (none for an empty prefix). */
+  findTaskIds(prefix: string): Promise<string[]>;
   /** Sets work_item_id, conditional on it being unset; returns the stored row (null: no such task). */
   linkTask(id: string, work_item_id: WorkItemId): Promise<Task | null>;
   /** Completes every open task linked to `work_item_id`, as completeTask does each; the tasks it completed. */

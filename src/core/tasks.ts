@@ -85,16 +85,26 @@ export function nextDueDate(date: string, every: Recurrence): string {
   return next.toISOString().slice(0, 10);
 }
 
+/** A task's short ID, as the dashboard shows it: the 8 hex characters after `tk_`; any other ID as it is. */
+export const shortTaskId = (id: string): string => /^tk_([0-9a-f]{8})/.exec(id)?.[1] ?? id;
+
+/** A due date (and time) in the dashboard's words, en-US from the local date and time: "Tue, Dec 8, 9:00 AM"; date only "Tue, Dec 8". */
+export function dueWords(date: string, time: string | null): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const [hh, mm] = time === null ? [0, 0] : (time.split(":").map(Number) as [number, number]);
+  const at = new Date(Date.UTC(y, m - 1, d, hh, mm));
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(at);
+  return time === null ? day : `${day}, ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" }).format(at)}`;
+}
+
 /**
- * One line per task: ID, title, due, priority, list (as `#label`), with `projects` given (`task list`) the projects
- * column (`+a,+b`, sorted), and recurrence, `-` for each unset; a sub-task's parent last.
+ * One tab-separated line per task: short ID, title, due in words, !priority, #list, with `projects` given (`task list`)
+ * +a,+b (sorted), every <recurrence>, `sub of <short parent ID>`, then the full ID last; an unset field is left out.
  */
 export function taskLine(t: Task, projects?: readonly string[]): string {
-  const due = t.due_date === null ? "-" : t.due_time === null ? t.due_date : `${t.due_date} ${t.due_time}`;
-  const list = t.list === null ? "-" : "#" + t.list;
-  const column = projects === undefined ? [] : [projects.length === 0 ? "-" : [...projects].sort().map((s) => `+${s}`).join(",")];
-  return [t.id, t.title, due, t.priority === null ? "-" : `!${t.priority}`, list, ...column, t.recurrence === null ? "-" : `every ${t.recurrence}`,
-    ...(t.parent_task_id === null ? [] : [`sub of ${t.parent_task_id}`])].join("\t");
+  return [shortTaskId(t.id), t.title, ...(t.due_date === null ? [] : [dueWords(t.due_date, t.due_time)]), ...(t.priority === null ? [] : [`!${t.priority}`]),
+    ...(t.list === null ? [] : [`#${t.list}`]), ...(projects === undefined || projects.length === 0 ? [] : [[...projects].sort().map((s) => `+${s}`).join(",")]),
+    ...(t.recurrence === null ? [] : [`every ${t.recurrence}`]), ...(t.parent_task_id === null ? [] : [`sub of ${shortTaskId(t.parent_task_id)}`]), t.id].join("\t");
 }
 
 /** The longest duration a task takes: one day. */

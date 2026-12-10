@@ -173,7 +173,7 @@ describe("factory task project", () => {
     expect(await run("task", "project", "tk_id2", "+nope")).toEqual({ code: 1, lines: ['no project "nope"'] });
     expect(await run("task", "project", "tk_id2", "+old")).toEqual({ code: 1, lines: ['project "old" is archived; restore it first'] });
     expect(await run("project", "create", "Home")).toMatchObject({ code: 0 });
-    expect(await run("task", "project", "tk_nope", "+home")).toEqual({ code: 1, lines: ["no task tk_nope"] });
+    expect(await run("task", "project", "tk_nope", "+home")).toEqual({ code: 1, lines: ["No task tk_nope"] });
     expect(await links()).toEqual([]);
     for (const args of [
       ["project", "tk_id2"], ["project", "tk_id2", "home"], ["project", "tk_id2", "+"], ["project", "tk_id2", "+a", "+b"],
@@ -207,7 +207,7 @@ describe("factory task project -<from> +<to>", () => {
     await run("task", "add", "fix", "tap", "+home");
     await run("task", "add", "call", "mum");
     const before = await links();
-    expect(await run("task", "project", "tk_nope", "-home", "+work")).toEqual({ code: 1, lines: ["no task tk_nope"] });
+    expect(await run("task", "project", "tk_nope", "-home", "+work")).toEqual({ code: 1, lines: ["No task tk_nope"] });
     expect(await run("task", "project", "tk_id4", "-nope", "+work")).toEqual({ code: 1, lines: ['no project "nope"'] });
     expect(await run("task", "project", "tk_id5", "-home", "+work")).toEqual({ code: 1, lines: ["tk_id5 was not in +home"] });
     expect(await run("task", "project", "tk_id4", "-home", "+nope")).toEqual({ code: 1, lines: ['no project "nope"'] });
@@ -223,7 +223,7 @@ describe("factory task list with projects", () => {
     await run("project", "create", "Home");
     await run("task", "add", "fix", "tap", "+work", "+home", "#chores");
     await run("task", "add", "call", "mum");
-    expect((await run("task", "list")).lines).toEqual(["no local work items", "", "Tasks", "tk_id3\tfix tap\t-\t-\t#chores\t+home,+work\t-", "tk_id4\tcall mum\t-\t-\t-\t-\t-"]);
+    expect((await run("task", "list")).lines).toEqual(["no local work items", "", "Tasks", "tk_id3\tfix tap\t#chores\t+home,+work\ttk_id3", "tk_id4\tcall mum\ttk_id4"]);
   });
 
   it("--project lists only the open tasks in that project, its name read through projectSlug", async () => {
@@ -233,7 +233,7 @@ describe("factory task list with projects", () => {
     await run("task", "add", "call", "mum");
     await run("task", "add", "paint", "wall", "+home-repairs");
     await run("task", "done", "tk_id4");
-    expect(await run("task", "list", "--project", "Home Repairs")).toEqual({ code: 0, lines: ["tk_id2\tfix tap\t-\t-\t-\t+home-repairs\t-"] });
+    expect(await run("task", "list", "--project", "Home Repairs")).toEqual({ code: 0, lines: ["tk_id2\tfix tap\t+home-repairs\ttk_id2"] });
     await run("task", "done", "tk_id2");
     expect(await run("task", "list", "--project", "home-repairs")).toEqual({ code: 0, lines: ["no open tasks in +home-repairs"] });
   });
