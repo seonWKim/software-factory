@@ -12,7 +12,7 @@ import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrant
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
-import { errorText, type LogFields } from "../core/log.js";
+import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js"; import { CODE_VERSION_RESTART } from "../core/policy.js";
 import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
@@ -20,7 +20,7 @@ import type { MergeIO } from "./mechanical.js";
 import type { ToolSpec } from "../shared/tools/types.js";
 import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
 import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js";
-import type { SandboxHandle } from "../shared/sandbox.js";
+import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
@@ -481,7 +481,7 @@ export class Worker {
     const branch = run.kind === "triage" || run.kind === "judge" ? null : branchFor(item, this.cfg.branch_prefix); // the judge reads the base its phase merged into
     const plan = await this.resumePlan(run);
     const kept = plan || run.kind !== "implement" ? null : await this.keptFolder(run);
-    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }));
+    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((e: unknown) => { throw e instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", e.message, true) : e; }));
     // The folder lives until the run ends, whatever the outcome; only a pause, or a stopped run that keeps it for its retry, keeps it (design §5 Pause, Restarts).
     let keep = false, failed = true; // a run that threw failed: a pooled folder drops what it may have left broken (design 05-sandbox-pool)
     try {
@@ -610,7 +610,7 @@ export class Worker {
    * (worker index, test workers), plus `o.env`. That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks. `o.slot` (the pre-push and merge checks): the full test command runs under the run's host test slot (true, or a map to the configured command).
    */
   async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: readonly GateEntry[]; cwd?: string; env?: Record<string, string>; slot?: true | ((entry: GateEntry) => GateEntry) } = {}): Promise<CheckRound> {
-    const round = await this.testSlots.run(run.id, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
+    const round = await this.testSlots.run(run.id, run.kind === "merge-check", o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
       sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
       env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
     })).catch((err: unknown) => { throw signal.aborted ? new RunFailure("lease_lost", "run aborted", true) : err; });
@@ -709,7 +709,7 @@ export class Worker {
       on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
       ...declared,
       ...role,
-      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run.id) } : {}), // the Stop check's full test runs under the slot
+      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run.id, run.kind === "merge-check") } : {}), // the Stop check's full test runs under the slot
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
       ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
@@ -735,7 +735,7 @@ export class Worker {
 
     if (result.status === "aborted") {
       // The lease wins over a pause that came at the same moment: the run is no longer ours to pause.
-      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null);
+      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null, result.output ?? null);
       throw new RunFailure("lease_lost", "run aborted", true);
     }
     if (result.status === "rate_limited") {

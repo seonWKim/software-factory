@@ -16,6 +16,7 @@ import { STATE_PATHS, statePath } from "../src/setup-paths.js";
 import { buildStatsStore } from "../src/compose.js";
 import { type TeardownDeps, type TeardownOptions, OVERRIDES_FILE, teardown, teardownSaveDir } from "../src/teardown.js";
 import { git } from "./helpers/git-fixture.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -69,7 +70,7 @@ async function machine(config: Record<string, unknown> = SOLO): Promise<Machine>
 async function setup(m: Machine, last = "mode"): Promise<void> {
   const print = () => undefined;
   const io: SetupIo = { ask: defaultsAsk(print), secret: async () => "unused", print };
-  const s: GuidedState = { loaded: m.loaded, github: false, rotate: [], ctx: { name: "setup", usage: "", load: () => loadConfig(m.dir, { platform: "linux" }) } };
+  const s: GuidedState = { loaded: m.loaded, github: false, rotate: [], ctx: { name: "setup", usage: "", wiring: buildCliWiring(), load: () => loadConfig(m.dir, { platform: "linux" }) } };
   await runSetup(SETUP_STEPS.slice(0, SETUP_STEPS.findIndex((x) => x.name === last) + 1), s, io);
 }
 

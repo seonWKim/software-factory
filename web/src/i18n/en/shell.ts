@@ -78,6 +78,7 @@ export const shell = {
   "common.cancel": "Cancel",
   "common.close": "Close",
   "common.loading": "Loading",
+  "common.failed": "Something went wrong. Try again.",
   "common.couldNotLoad": "Could not load: {message}",
   "unit.d": "{n}d",
   "unit.h": "{n}h",

@@ -35,7 +35,7 @@ import { cachedInstall } from "../../install-cache.js";
 import { type NodeChoice, chooseNode, offNode, onNode, projectNode } from "./node-version.js";
 import { checkJdk, projectJdk } from "./jdk-version.js";
 import { installKept } from "./kept-install.js";
-import { type FolderEnd, MERGE_QUEUE_LANE } from "../../../shared/sandbox.js";
+import { BaseBehindOrigin, type FolderEnd, MERGE_QUEUE_LANE } from "../../../shared/sandbox.js";
 
 /** The check helpers the runner hands this run (core/checks.ts), so the run imports none of them. */
 export interface MergeCheckTools {
@@ -85,7 +85,7 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
   // The full suite takes a general folder, so it never holds the queue's lane while the queue waits.
   const lane = full ? {} : { lane: MERGE_QUEUE_LANE };
   const handle = await w.route(item).sandbox.create({ repo: w.cfg.repo.path, branch: null, base_ref, ...lane }).catch((err: unknown) => {
-    throw new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
+    throw err instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", err.message, true) : new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
   });
   // How the folder's node_modules ends: a thrown run or a failed install drops it; a passed install keeps it.
   let end: FolderEnd = { failed: false };
@@ -166,7 +166,7 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
  */
 async function baseUiCheck(w: Worker, { run, item, signal }: RunCall, base_ref: string, base_sha: string, uiCheck: readonly GateEntry[], node: NodeChoice): Promise<Failed | null> {
   const handle = await w.route(item).sandbox.create({ repo: w.cfg.repo.path, branch: null, base_ref }).catch((err: unknown) => {
-    throw new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
+    throw err instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", err.message, true) : new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
   });
   try {
     await w.git(handle, [...NO_HOOKS, "checkout", "--quiet", "--detach", base_sha]);

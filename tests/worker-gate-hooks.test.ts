@@ -10,7 +10,7 @@ import { SqlHookAudit } from "../src/runtime/index.js";
 import { HOOK_REFUSED, Worker } from "../src/worker/runner.js";
 import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT, cleanScanner, config, prompts } from "./helpers/fakes/config.js";
-import { markGenerated } from "./helpers/gate-hooks-fixture.js";
+import { markGenerated } from "./helpers/gate-hooks-sandbox.js";
 import { pipeline } from "./helpers/harness.js";
 
 // The gate hooks (design §4 Pre-push gates, issue #302): the worker gives the implement run's main and fix steps

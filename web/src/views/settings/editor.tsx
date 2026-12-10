@@ -5,6 +5,7 @@ import { ButtonRow } from "../../components/ui/button-row.js";
 import { Checkbox } from "../../components/ui/checkbox.js";
 import { Dialog } from "../../components/ui/dialog.js";
 import { Input } from "../../components/ui/input.js";
+import { Radio } from "../../components/ui/radio.js";
 import { SegmentedControl } from "../../components/ui/segmented-control.js";
 import { Select } from "../../components/ui/select.js";
 import { Switch } from "../../components/ui/switch.js";
@@ -13,7 +14,7 @@ import { type MessageKey, en } from "../../i18n/en.js";
 import { cn } from "../../lib/cn.js";
 import { t } from "../../i18n/index.js";
 import { Outcome, StringListControl, useWrite } from "../settings-file-keys.js";
-import { HOLD_CHOICE, HOLD_CHOICES, HOLD_MODES, SHORT_OBJECT, type HoldChoice, type HoldDraft, asObject, entries, holdOf, pretty, stringItems, stringOf, summaryOf } from "./values.js";
+import { HOLD_CHOICE, HOLD_CHOICES, HOLD_MODES, SHORT_OBJECT, type HoldChoice, type HoldDraft, asObject, entries, holdOf, modelSummary, pretty, stringItems, stringOf, summaryOf } from "./values.js";
 import { Disclosure } from "../../components/ui/disclosure.js";
 import { ModeDialog, type ModeTarget } from "./mode-dialog.js";
 import type { PermissionMode } from "../../../../src/shared/stores/permission-mode.js";
@@ -73,15 +74,17 @@ function ListEditor({ label, items, raw, body, busy, error, onSave, onClose, edi
   );
 }
 
-/** A risk level `auto_merge_max_tier` takes (design 03-risk): a whole number from 0 to 3. */
-const RISK_LEVEL = /^[0-3]$/;
+/** The risk levels `auto_merge_max_tier` takes (design 03-risk), saved as text. */
+const RISK_LEVELS = [
+  ["0", "settings.tierOption0"],
+  ["1", "settings.tierOption1"],
+  ["2", "settings.tierOption2"],
+  ["3", "settings.tierOption3"],
+] as const;
 
-/**
- * The edit control for one value: a number field, a switch, a text field per tier, or JSON. The server's checks
- * decide, and their message shows next to the field; the risk-level field alone also checks its range first.
- */
+/** The edit control for one value: a number field, a switch, a text field per tier, or JSON. The server's checks decide, and their message shows next to the field. */
 export function Editor({ row, label, value, token, project }: { row: SettingRow; label: string; value: string; token: string; project?: string }) {
-  const { busy, error, done, write, fail } = useWrite(token);
+  const { busy, error, done, write } = useWrite(token);
   // The mode the Mode switch asks to change to, while its confirmation is open.
   const [pendingMode, setPendingMode] = useState<ModeTarget | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -253,32 +256,32 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
     );
     control =
       obj !== null && entries(obj).length > SHORT_OBJECT ? (
-        <Disclosure summary={summaryOf(obj, "settings.keysSummaryEdit")}>
+        <Disclosure summary={(row.key === "model_by" ? modelSummary(value) : null) !== null ? t("settings.modelSummaryEdit", { line: modelSummary(value) ?? "" }) : summaryOf(obj, "settings.keysSummaryEdit")}>
           <div className="mt-2">{form}</div>
         </Disclosure>
       ) : (
         form
       );
+  } else if (row.key === "auto_merge_max_tier") {
+    // The risk level (design 09-dashboard-settings, 2026-12-10): one radio per level 0 to 3, so no other value can be
+    // entered; a press saves it as text. The API still refuses a value outside 0 to 3.
+    control = (
+      <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
+        {RISK_LEVELS.map(([level, text]) => (
+          // min-h-6: the label is the radio's hit area, held to the 24px target (scripts/responsive/rules.mjs small-target).
+          <Radio key={level} className="min-h-6" name={`${uid}-tier`} value={level} checked={value === level} disabled={busy} onChange={() => void (!busy && value !== level && save(level))}>
+            {t(text)}
+          </Radio>
+        ))}
+      </div>
+    );
   } else if (row.kind === "number") {
-    const isTier = row.key === "auto_merge_max_tier";
     // A key with no value (`null`: a spend budget left unset) shows an empty field.
     const shown = draft ?? (value === "null" ? "" : value);
     control = (
-      <form
-        className="flex items-center gap-2"
-        noValidate={isTier}
-        // The risk level is a whole number from 0 to 3: anything else gets its own sentence and is not sent.
-        onSubmit={(e) => (e.preventDefault(), isTier && !RISK_LEVEL.test(shown.trim()) ? fail(t("settings.tierRefused")) : void save(shown))}
-      >
+      <form className="flex items-center gap-2" onSubmit={(e) => (e.preventDefault(), void save(shown))}>
         {/* step any: a fraction such as 12.50 (a dollar budget) is a valid value; whole-number keys are the server's to check. */}
-        <Input
-          aria-label={label}
-          type="number"
-          {...(isTier ? { min: 0, max: 3, step: 1 } : { step: "any" })}
-          className="w-32 tabular-nums"
-          value={shown}
-          onChange={(e) => setDraft(e.target.value)}
-        />
+        <Input aria-label={label} type="number" step="any" className="w-32 tabular-nums" value={shown} onChange={(e) => setDraft(e.target.value)} />
         <Button type="submit" variant="secondary" disabled={busy || draft === null} aria-label={t("settings.saveLabel", { label })}>
           {t("settings.save")}
         </Button>
