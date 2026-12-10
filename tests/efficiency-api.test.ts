@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { noVerdicts } from "../src/core/merge-evaluation.js";
 import { type MergeEvaluation, type MergeWindow } from "../src/shared/stores/merge-evaluation.js";
 import type { Run, RunAttempt, RunId, RunOutcome, StateChange, StateChangeId, Tier, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
-import type { FactoryStore, SettingChange } from "../src/interfaces/factory-store.js";
+import type { FactoryStore, SettingChange, SettingOverride } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -37,6 +37,7 @@ function fakeStore() {
   const changes: StateChange[] = [];
   const attempts: RunAttempt[] = [];
   const settings: SettingChange[] = [];
+  const overrides: SettingOverride[] = [];
   let n = 0;
   const reads = {
     async listMergeEvaluations(w: MergeWindow) {
@@ -47,6 +48,7 @@ function fakeStore() {
     async listStateChangesOfItems(ids: readonly WorkItemId[]) { return changes.filter((c) => ids.includes(c.work_item_id)); },
     async listRunAttempts(id: WorkItemId) { return attempts.filter((a) => runs.find((r) => r.id === a.run_id)?.work_item_id === id); },
     async listSettingChanges(limit: number) { return [...settings].reverse().slice(0, limit); },
+    async listSettingOverrides() { return [...overrides]; },
     async listHostSleeps() { return []; },
     async listClaimDecisionsSince() { return []; },
     async listWorkItemsWhere(f: { stage?: string; updated_since?: Timestamp }) {
@@ -95,6 +97,14 @@ function fakeStore() {
     /** A `workers` setting change `changedAgo` ago. */
     workers(changedAgo: number, old_value: string | null, new_value: string | null) {
       settings.push({ seq: ++n, key: "workers", project: "", old_value, new_value, actor: "me", at: iso(ago(changedAgo)) });
+    },
+    /** A stored global override of `key` (`factory settings set`). */
+    override(key: string, value: string) {
+      overrides.push({ key, project: "", value, set_by: "local:me", set_at: iso(ago(DAY)) });
+    },
+    /** Every run of item `id` reports it changed `files`. */
+    touched(id: WorkItemId, files: string[]) {
+      for (const r of runs) if (r.work_item_id === id && r.outcome?.status === "succeeded") r.outcome = { ...r.outcome, data: { ...r.outcome.data, files } };
     },
     closed(close_reason: WorkItem["close_reason"], closedAgo: number) {
       const id = `wi_${++n}` as WorkItemId;
@@ -290,6 +300,19 @@ describe("GET /api/v1/efficiency", () => {
     expect(day.flow.waits.open.causes.owner).toBeNull();
     const week = (await get(deps(f.store), "?range=7d")).body;
     expect(week.flow.lead).toEqual({ p50: 3 * HOUR, p90: 4 * HOUR });
+  });
+
+  it("lists the hotspot files at or over the stored conflict_hotspot_threshold, else the default", async () => {
+    const f = fakeStore();
+    f.touched(f.finished("A", HOUR, 3 * HOUR, [[1, 10, 1]]), ["src/a.ts", "src/b.ts"]);
+    f.touched(f.finished("B", 2 * HOUR, 3 * HOUR, [[1, 10, 1]]), ["src/a.ts"]);
+    const before = (await get(deps(f.store))).body;
+    expect(before.hotspots).toEqual({ threshold: 3, files: [] });
+    f.override("conflict_hotspot_threshold", "2");
+    const after = (await get(deps(f.store))).body;
+    expect(after.hotspots.threshold).toBe(2);
+    expect(after.hotspots.files.map((h: { path: string }) => h.path)).toEqual(["src/a.ts"]);
+    expect(after.hotspots.files[0].runs).toBe(2);
   });
 
   it("is read-only: a POST gets 405", async () => {
