@@ -1,5 +1,5 @@
 import { withoutUiCheck, type ModelClass, requiredTier, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkedLines, manualLines, IMPLEMENT_SCHEMA, type NeedsHuman, SPEC_CONFLICT, findingLine, parseImplement, parseReview, CHECKS_ENV, branchFor, wipBranchFor, type FloorHit, type Run, type WipRef, type WorkItem, type SandboxHandle, type ToolCallContext } from "./legacy-imports.js";
-import { type ContinueWip, type FixContext, LOOP_STARTS, MAX_PR_FILES, NO_COMMITS_DETAIL, type ResumePlan, RunFailure, RunPaused, STOPPED_CODES, WIP_TEXT_CHARS, continues, fenced, gitIdentity, prTitle, renderBudget, renderContextContinue, renderContinueNewSession, renderMergeCheckFailure, renderNewSessionResume, renderRequest, renderSessionResume, renderWorkItem, runCommits, specQuery, tail } from "../../support.js";
+import { type ContinueWip, type FixContext, LOOP_STARTS, MAX_PR_FILES, NO_USAGE, NO_COMMITS_DETAIL, type ResumePlan, RunFailure, RunPaused, STOPPED_CODES, WIP_TEXT_CHARS, continues, fenced, gitIdentity, prTitle, renderBudget, renderContextContinue, renderContinueNewSession, renderMergeCheckFailure, renderNewSessionResume, renderRequest, renderSessionResume, renderWorkItem, runCommits, specQuery, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import type { AgentRunResult } from "../../../shared/agent-runner.js";
 import { RESUME_LOST, saveBundle } from "../../bundle.js";
@@ -93,7 +93,9 @@ async function implementSteps(
       // The context ceiling (design §5 Restarts): a session whose one model call reaches CONTEXT_CEILING_TOKENS is
       // stopped and the run continues in a new session from its WIP head. A session that never reaches it is the only one.
       let result: AgentRunResult;
-      for (let session = 0, from = start, resume = plan?.session ?? kept; ; session++, resume = null) {
+      // A pause after the final answer stored it: no agent runs, the answer goes to the steps after the agent.
+      if (plan?.state.answer != null) result = { status: "completed", output: plan.state.answer, transcript: "", usage: { ...NO_USAGE } };
+      else for (let session = 0, from = start, resume = plan?.session ?? kept; ; session++, resume = null) {
         const ceiling = contextCeiling(w, run);
         const name = [plan && session === 0 ? `resumed-${ctx.lease_token}` : "", session > 0 ? `session-${session + 1}` : ""].filter(Boolean).join("-") || undefined;
         const r = await w.agent(run, item, handle, AbortSignal.any([signal, watch.stop.signal, ceiling.stop.signal]),

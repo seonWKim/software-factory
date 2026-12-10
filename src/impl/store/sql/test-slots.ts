@@ -6,7 +6,7 @@
 
 import type { RunId } from "../../../shared/types.js";
 import type { FactoryStore, TestSlotStore } from "../../../interfaces/factory-store.js";
-import type { SqlDriver } from "../../../state/index.js";
+import type { SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { claimLock } from "./reservations.js";
 import { storeSqlOrNull } from "./store-sql.js";
 import type { StoreTime } from "./store-steps.js";
@@ -32,16 +32,59 @@ export async function takeTestSlot(db: SqlDriver, time: StoreTime, s: Parameters
       return true;
     }
     if (live.length >= s.cap) return false;
+    if (!s.merge_check && (await mergeCheckWaits(tx, time.now()))) return false; // a merge-check goes first: no new grant meanwhile
     await tx.run("DELETE FROM worker_test_slots WHERE holder = ?", [waitingRow(s.holder)]);
     await tx.run("INSERT INTO worker_test_slots (holder, expires_at) VALUES (?, ?)", [s.holder, time.after(s.lease_ms)]);
+    // The attempt's slot time is its first grant: a renewal returned above, a regrant after a lost slot keeps the first.
+    await tx.run(
+      `UPDATE worker_run_attempts SET slot_granted_at = COALESCE(slot_granted_at, ?)
+       WHERE run_id = ? AND attempt = (SELECT MAX(b.attempt) FROM worker_run_attempts b WHERE b.run_id = ?)`,
+      [time.now(), s.holder, s.holder],
+    );
     return true;
   });
 }
 
-/** Deletes the holder's own slot and its waiting row; false when it holds no slot (no other holder's row is touched). */
-export async function releaseTestSlot(db: SqlDriver, holder: RunId): Promise<boolean> {
+/** Whether a live waiting row belongs to a merge-check run (worker_runs.kind; the waiting rows do not carry the kind). */
+async function mergeCheckWaits(tx: SqlExecutor, now: string): Promise<boolean> {
+  const rows = await tx.all(
+    `SELECT 1 FROM worker_test_slots w JOIN worker_runs r ON r.id = substr(w.holder, ?)
+     WHERE w.holder LIKE ? AND w.expires_at > ? AND r.kind = 'merge-check' LIMIT 1`,
+    [WAITING_PREFIX.length + 1, `${WAITING_PREFIX}%`, now],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Deletes the holder's own slot and its waiting row; false when it holds no slot (no other holder's row is touched).
+ * A released slot stamps `at` as the release time of the holder's latest attempt (the last release wins).
+ */
+export async function releaseTestSlot(db: SqlDriver, holder: RunId, at: string): Promise<boolean> {
   await db.run("DELETE FROM worker_test_slots WHERE holder = ?", [waitingRow(holder)]);
-  return (await db.run("DELETE FROM worker_test_slots WHERE holder = ?", [holder])) > 0;
+  const released = (await db.run("DELETE FROM worker_test_slots WHERE holder = ?", [holder])) > 0;
+  if (released) {
+    await db.run(
+      `UPDATE worker_run_attempts SET slot_released_at = ?
+       WHERE run_id = ? AND attempt = (SELECT MAX(b.attempt) FROM worker_run_attempts b WHERE b.run_id = ?)`,
+      [at, holder, holder],
+    );
+  }
+  return released;
+}
+
+/** The latest attempt's slot grant and release times of each run in `ids`; a run with no attempt or no slot is absent or null. */
+export async function readRunSlotTimes(db: SqlDriver, ids: readonly RunId[]): Promise<Record<string, { slot_granted_at: string | null; slot_released_at: string | null }>> {
+  const out: Record<string, { slot_granted_at: string | null; slot_released_at: string | null }> = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    const rows = await db.all(
+      `SELECT a.run_id, a.slot_granted_at, a.slot_released_at FROM worker_run_attempts a
+       WHERE a.run_id IN (${part.map(() => "?").join(",")}) AND a.attempt = (SELECT MAX(b.attempt) FROM worker_run_attempts b WHERE b.run_id = a.run_id)`,
+      [...part],
+    );
+    for (const r of rows) out[String(r.run_id)] = { slot_granted_at: (r.slot_granted_at as string | null) ?? null, slot_released_at: (r.slot_released_at as string | null) ?? null };
+  }
+  return out;
 }
 
 /**
