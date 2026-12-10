@@ -85,5 +85,37 @@
       "judged_answer": "Says from call_feature that the worker is running, implementing wi_eval_build (Cache the spend page), and that the coordinator is idle; invents no other run.",
       "tools": ["call_feature"]
     }
+  ],
+  "sessions": [
+    {
+      "id": "follow-up-areas",
+      "goal": "Learn which areas the factory has, then what the factory can do in one of them, from the assistant's tools.",
+      "opening": "What areas does the factory have?",
+      "max_turns": 3,
+      "tools": ["list_areas", "list_features"]
+    },
+    {
+      "id": "follow-up-needs-me",
+      "goal": "Find out which items are waiting on the owner and why each one waits, with the item titles.",
+      "opening": "What needs me today?",
+      "max_turns": 3,
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "edit-feature-detail",
+      "goal": "Learn how the chat.send feature takes its input, by its schema.",
+      "opening": "Tell me about the chat feature.",
+      "max_turns": 3,
+      "edit_turn": 2,
+      "tools": ["get_feature_schema"]
+    },
+    {
+      "id": "edit-running",
+      "goal": "Learn which worker is running now and what it is implementing, and whether the coordinator is busy.",
+      "opening": "Is anything busy?",
+      "max_turns": 4,
+      "edit_turn": 2,
+      "tools": ["call_feature"]
+    }
   ]
 }
