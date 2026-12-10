@@ -5,7 +5,7 @@
 // the effect runs first and the inbox row follows, so a crash in between runs the effect again, which those
 // handlers are safe to.
 
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { deliver, type EventBus, type Inbox, type NackError } from "../bus/index.js";
 import { causeOf, envelope, type Draft, type Envelope } from "../shared/envelope.js";
 import type { HandlerContext, HandlerDescriptor } from "../shared/handler.js";

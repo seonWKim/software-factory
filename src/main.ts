@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { CHILD_ERROR_MESSAGE } from "./shared/updater.js";
 import { CODE_ROOT_ENV, Plugins, cliConfig, loadConfig, ownerRefusal } from "./compose.js";
 import { defineCommand, loadCommands, resolveCommand } from "./cli/index.js";
+import { buildCliWiring } from "./cli-wiring.js";
 import { SENTENCE_FORM } from "./shared/command-table.js";
 import { createPlugin } from "./plugins.js";
 import { importSkillEvalCases } from "./runtime/skill-evals/import.js";
@@ -64,6 +65,7 @@ async function main(argv: readonly string[]): Promise<number> {
   // The supervisor sets the code root (its runtime copy) for its child; the cwd stays the main checkout.
   const load = () => loadConfig(process.cwd(), { codeRoot: process.env[CODE_ROOT_ENV], configFile });
   // The root wiring a command needs reaches its handler here, through the call (the handler imports no root module).
+  const wiring = buildCliWiring();
   const skillEvalReads = { grid: skillEvalGrid, compare: compareSkillEvalRuns, stats: runStats };
   // `eval import`: the selected (or --source) SkillEvalSource and the configured egress scanner (design 06-measurement).
   const importCases: typeof skillEvalAuthoring.importCases = async (store, r) => {
@@ -73,7 +75,7 @@ async function main(argv: readonly string[]): Promise<number> {
     return importSkillEvalCases({ store, selected: loaded.plugins.eval_source, registered: Object.keys(loaded.registry.eval_source.plugins), open, scanner: async () => p.scanner(await p.secrets()) }, r);
   };
   const authoring = { ...skillEvalAuthoring, importCases };
-  return found.command.run(found.args, { name: found.name, load, usage, runSkillEval: skillEvalRun, trySkillEvalCase: skillEvalTry, authoring, skillEvalReads });
+  return found.command.run(found.args, { name: found.name, load, usage, wiring, runSkillEval: skillEvalRun, trySkillEvalCase: skillEvalTry, authoring, skillEvalReads });
 }
 
 main(process.argv.slice(2)).then(

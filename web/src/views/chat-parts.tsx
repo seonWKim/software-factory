@@ -11,7 +11,7 @@ import { ReplyTable, replyParts } from "./chat-card.js";
 // The Chat page's presentational parts (design 09-dashboard-chat): no conversation state, no client calls.
 
 /** The example questions of the empty page; one click puts the question in the composer. */
-export const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost"];
+export const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost", "chat.example.addTask"];
 
 /** A reply as readable markdown: paragraphs, lists and code blocks in Markdown, a pipe table as a DataTable. */
 export function ChatReply({ text, note, stopped, regenerate }: { text: string; note?: string | undefined; stopped?: true | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {

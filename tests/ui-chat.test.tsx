@@ -6,6 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { en } from "../web/src/i18n/en.js";
 import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, png, b64, picker } from "./ui-chat-fake.js";
 
 describe("Chat is a page of its own", () => {
@@ -241,7 +242,9 @@ describe("the empty page", () => {
     expect(screen.getByText("What do you want to know?")).toBeTruthy();
     const examples = screen.getByRole("list", { name: "Example questions" });
     const chips = within(examples).getAllByRole("button");
-    expect(chips.map((b) => b.textContent)).toEqual(["What needs me today?", "What is the factory working on?", "What failed recently, and why?", "How much has the factory spent this week?"]);
+    expect(chips.map((b) => b.textContent)).toEqual(["What needs me today?", "What is the factory working on?", "What failed recently, and why?", "How much has the factory spent this week?", "Add a task: call the dentist on Monday"]);
+    // The mode line shows only once the stored mode has loaded, and follows the mode.
+    expect(await screen.findByText(String(en["chat.greetingMode.ask_irreversible"]))).toBeTruthy();
     fireEvent.click(within(examples).getByRole("button", { name: "What needs me today?" }));
     const box = await field();
     expect(box.value).toBe("What needs me today?");
