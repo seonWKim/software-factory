@@ -204,3 +204,20 @@ describe("item page: timeline and Runs in plain words", () => {
   });
 
 });
+
+describe("item page: not found", () => {
+  it("says so in plain words, offers the way back to Work, keeps the status under Details and asks once", async () => {
+    mount("/app/items/wi_doesnotexist");
+    expect(await screen.findByText("This work item doesn't exist or was deleted.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Work item" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back to Work" })).toBeTruthy();
+    const visible = document.body.cloneNode(true) as HTMLElement;
+    visible.querySelectorAll("details").forEach((d) => d.remove());
+    expect(visible.textContent).not.toMatch(/\/api\/|HTTP \d{3}/);
+    expect(document.querySelector("details")?.textContent).toContain("404: Not found.");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Work" }));
+    await waitFor(() => expect(location.pathname).toBe("/app/tasks"));
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.filter((c) => c[0] === "/api/v1/items/wi_doesnotexist");
+    expect(calls.length).toBe(1);
+  });
+});
