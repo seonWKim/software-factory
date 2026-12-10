@@ -1,21 +1,24 @@
 // Design 05-browser: the headless backend opens each page in a fresh profile under the run folder and removes it when
 // the page closes; screenshots go only into the run folder; every wait is timed by the Clock. A fake launch stands in
-// for playwright-core, so no browser starts.
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+// for the own DevTools driver (devtools.ts), so no browser starts. The driver itself imports no playwright-core.
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
+import { FormSubmits } from "../../src/impl/browser/devtools.js";
 import { HEADLESS_STEP_MS, type HeadlessDriver, type HeadlessLaunch, PROFILE_PREFIX, headlessBackend } from "../../src/impl/browser/headless.js";
 import { tempDir } from "../helpers/temp-dir.js";
 
 function fakeLaunch(goto: HeadlessDriver["goto"] = async (url) => ({ url, status: 200 })) {
   const profiles: string[] = [];
+  const signals: AbortSignal[] = [];
   let closed = 0;
-  const launch: HeadlessLaunch = async ({ profile_dir }) => {
+  const launch: HeadlessLaunch = async ({ profile_dir, signal }) => {
     profiles.push(profile_dir);
+    signals.push(signal);
     return { goto, text: async () => "page text", screenshot: async (p) => writeFileSync(p, "PNG"), close: async () => void closed++ };
   };
-  return { launch, profiles, closed: () => closed };
+  return { launch, profiles, signals, closed: () => closed };
 }
 
 const allow = () => true;
@@ -63,6 +66,29 @@ describe("headless browser backend", () => {
     clock.advance(HEADLESS_STEP_MS);
     await failed;
     expect(f.closed()).toBe(1);
+    expect(f.signals[0]?.aborted).toBe(true);
     expect(readdirSync(run_dir)).toEqual([]);
+  });
+});
+
+describe("the own DevTools driver", () => {
+  const BROWSER_SRC = ["devtools.ts", "headless.ts", "headless.plugin.ts"].map((f) => join("src", "impl", "browser", f));
+
+  it("lives in src/impl/browser/ and imports no playwright-core", () => {
+    const headless = readFileSync(BROWSER_SRC[1]!, "utf8");
+    expect(headless).toMatch(/from "\.\/devtools\.js"/);
+    expect(headless).toMatch(/deps\.launch \?\? devtoolsLaunch/);
+    for (const file of BROWSER_SRC) expect(readFileSync(file, "utf8"), file).not.toMatch(/from\s+["']playwright|import\(\s*["']playwright/);
+  });
+
+  it("marks a navigation that a form submit asked for, GET or POST, once", () => {
+    const forms = new FormSubmits();
+    forms.requested("formSubmissionGet", "https://example.com/search?q=x#top");
+    forms.requested("formSubmissionPost", "https://example.com/save");
+    forms.requested("scriptInitiated", "https://example.com/next");
+    expect(forms.take("https://example.com/search?q=x")).toBe(true);
+    expect(forms.take("https://example.com/search?q=x")).toBe(false);
+    expect(forms.take("https://example.com/save")).toBe(true);
+    expect(forms.take("https://example.com/next")).toBe(false);
   });
 });

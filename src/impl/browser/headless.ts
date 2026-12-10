@@ -1,12 +1,13 @@
 // The headless BrowserBackend (design 05-browser): each page opens in a fresh profile made under the run folder and
 // removed when the page closes, so no cookie, cache or login outlives the run. Screenshots are saved only inside the
 // run folder. Every wait (launch, load, read, screenshot) is cut off by the injected Clock, so tests fake time. The
-// browser itself sits behind HeadlessLaunch: playwrightLaunch drives playwright-core's Chromium; a test passes a fake.
+// browser itself sits behind HeadlessLaunch: devtoolsLaunch (devtools.ts) is the own DevTools driver; a test passes a fake.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import type { BrowserBackend, BrowserPage, BrowserRequest } from "../../interfaces/browser.js";
 import type { Contexts } from "../../plugin-api.js";
+import { devtoolsLaunch } from "./devtools.js";
 
 /** The Clock the plugin is built with (Contexts.browser). */
 type Clock = Contexts["browser"]["clock"];
@@ -19,8 +20,16 @@ export interface HeadlessDriver {
   close(): Promise<void>;
 }
 
-/** Starts a browser on `profile_dir` that sends only the requests `allow` lets through. */
-export type HeadlessLaunch = (o: { profile_dir: string; allow(request: BrowserRequest): boolean }) => Promise<HeadlessDriver>;
+/**
+ * Starts a browser on `profile_dir` that sends only the requests `allow` lets through. It waits only through `sleep`
+ * (the Clock's), and stops the browser when `signal` aborts: on close, or when a step runs out of time.
+ */
+export type HeadlessLaunch = (o: {
+  profile_dir: string;
+  allow(request: BrowserRequest): boolean;
+  sleep(ms: number): Promise<void>;
+  signal: AbortSignal;
+}) => Promise<HeadlessDriver>;
 
 /** How long each step (launch, load, read, screenshot) may take. */
 export const HEADLESS_STEP_MS = 30_000;
@@ -42,46 +51,26 @@ async function withDeadline<T>(clock: Clock, ms: number, what: string, work: Pro
   }
 }
 
-/** playwright-core's Chromium, headless, on a persistent profile; each request passes the site policy first. */
-export const playwrightLaunch: HeadlessLaunch = async ({ profile_dir, allow }) => {
-  const { chromium } = await import("playwright-core");
-  const context = await chromium.launchPersistentContext(profile_dir, { headless: true, acceptDownloads: false });
-  await context.route("**/*", (route, request) => {
-    const form_submit = request.isNavigationRequest() && request.postData() !== null;
-    return allow({ url: request.url(), method: request.method(), form_submit }) ? route.continue() : route.abort("blockedbyclient");
-  });
-  const page = context.pages()[0] ?? (await context.newPage());
-  return {
-    goto: async (url) => {
-      const res = await page.goto(url, { waitUntil: "domcontentloaded" });
-      return { url: page.url(), status: res?.status() ?? null };
-    },
-    text: () => page.locator("body").innerText(),
-    screenshot: async (path) => {
-      await page.screenshot({ path, fullPage: true });
-    },
-    close: () => context.close(),
-  };
-};
-
 export function headlessBackend(deps: { clock: Clock; launch?: HeadlessLaunch; step_ms?: number }): BrowserBackend {
-  const launch = deps.launch ?? playwrightLaunch;
+  const launch = deps.launch ?? devtoolsLaunch;
   const ms = deps.step_ms ?? HEADLESS_STEP_MS;
   const step = <T>(what: string, work: Promise<T>) => withDeadline(deps.clock, ms, what, work);
   return {
     async open({ url, run_dir, allow }): Promise<BrowserPage> {
       const profile_dir = await mkdtemp(join(run_dir, PROFILE_PREFIX));
+      const stop = new AbortController();
       let driver: HeadlessDriver | null = null;
       let closed: Promise<void> | null = null;
       const close = () => {
         closed ??= (async () => {
           await driver?.close().catch(() => undefined);
-          await rm(profile_dir, { recursive: true, force: true });
+          stop.abort(); // a browser still starting (its step ran out of time) is stopped here
+          await rm(profile_dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         })();
         return closed;
       };
       try {
-        driver = await step("starting the browser", launch({ profile_dir, allow }));
+        driver = await step("starting the browser", launch({ profile_dir, allow, sleep: (t) => deps.clock.sleep(t, stop.signal), signal: stop.signal }));
         const d = driver;
         const loaded = await step(`loading ${url}`, d.goto(url));
         return {

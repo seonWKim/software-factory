@@ -35,11 +35,15 @@ export function isLocalHost(host: string): boolean {
   return h === "localhost" || h.endsWith(".localhost") || /^127(?:\.\d{1,3}){3}$/.test(h) || h === "::1";
 }
 
-/** The site of `host`: local, on the allow list (exact host, any case), or other. */
+/** The site of `host`: local, on the allow list (an entry covers its host and every subdomain, any case), or other. */
 export function siteOf(host: string, allow: readonly string[]): Site {
   if (isLocalHost(host)) return "local";
   const h = host.toLowerCase().replace(/\.$/, "");
-  return allow.some((a) => a.trim().toLowerCase().replace(/\.$/, "") === h) ? "allowed" : "other";
+  const covers = (entry: string) => {
+    const a = entry.trim().toLowerCase().replace(/\.$/, "");
+    return a !== "" && (h === a || h.endsWith(`.${a}`));
+  };
+  return allow.some(covers) ? "allowed" : "other";
 }
 
 /** The parsed http or https URL, or why it cannot be opened. */
