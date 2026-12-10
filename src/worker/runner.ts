@@ -610,7 +610,7 @@ export class Worker {
    * (worker index, test workers), plus `o.env`. That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks. `o.slot` (the pre-push and merge checks): the full test command runs under the run's host test slot (true, or a map to the configured command).
    */
   async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: readonly GateEntry[]; cwd?: string; env?: Record<string, string>; slot?: true | ((entry: GateEntry) => GateEntry) } = {}): Promise<CheckRound> {
-    const round = await this.testSlots.run(run.id, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
+    const round = await this.testSlots.run(run.id, run.kind === "merge-check", o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
       sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
       env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
     })).catch((err: unknown) => { throw signal.aborted ? new RunFailure("lease_lost", "run aborted", true) : err; });
@@ -709,7 +709,7 @@ export class Worker {
       on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
       ...declared,
       ...role,
-      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run.id) } : {}), // the Stop check's full test runs under the slot
+      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run.id, run.kind === "merge-check") } : {}), // the Stop check's full test runs under the slot
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
       ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
@@ -735,7 +735,7 @@ export class Worker {
 
     if (result.status === "aborted") {
       // The lease wins over a pause that came at the same moment: the run is no longer ours to pause.
-      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null);
+      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null, result.output ?? null);
       throw new RunFailure("lease_lost", "run aborted", true);
     }
     if (result.status === "rate_limited") {

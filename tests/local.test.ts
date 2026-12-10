@@ -8,6 +8,7 @@ import type { WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { REGISTRY } from "../src/plugins.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 // The local handler (`factory task …`, `factory approve …`): its hints name the wrapper's command (FACTORY_CLI_NAME,
@@ -32,7 +33,7 @@ async function command(store: FactoryStore, word: string, args: string[], ui: Re
   vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
   const cmd = (await loadCommands()).get(word)!;
   const env = async () => ({ gitEmail: "me@example.com", osUser: null });
-  const code = await cmd.run(args, { name: word, usage: "", load: async () => loaded, environment: env, openStore: async () => kept });
+  const code = await cmd.run(args, { name: word, usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: env, openStore: async () => kept });
   vi.restoreAllMocks();
   return { code, out, dir };
 }

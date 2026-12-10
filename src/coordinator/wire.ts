@@ -5,7 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { StoreLease, syncLeaseOps } from "../core/lease.js";
-import type { Logger } from "../core/log.js";
+import type { Logger } from "../shared/log.js";
 import type { FactoryConfig } from "../shared/config-types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";

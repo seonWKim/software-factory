@@ -230,7 +230,7 @@ export function ItemCommands({ id, commands, reason = null }: { id: string; comm
       {reason}
       <QueuedFeedbackList timeline={data?.timeline} />
       {context && (
-        <AddContextActions id={id} title={detail?.title ?? id} token={session.data?.csrf_token} off={!enabled || busy}
+        <AddContextActions className="mt-2" id={id}title={detail?.title ?? id} token={session.data?.csrf_token} off={!enabled || busy}
           error={local.revise && "error" in local.revise ? local.revise.error : null} send={(text) => post("revise", text)}>
           {menu}
         </AddContextActions>

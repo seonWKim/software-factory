@@ -13,6 +13,7 @@ import { serverDescriptor } from "../src/import/mcp-servers.js";
 import { descriptionHash } from "../src/packs/pack-entries.store.js";
 import { SENTINEL, SKILL_TEXT, temp, CLAUDE_JSON, home, codeRoot, run, rows, filesUnder } from "./helpers/import-plugins-home.js";
 
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

@@ -93,7 +93,8 @@ describe("factory improve and the trigger share one enqueue path", () => {
     built.app = { store, clock, project: PROJECT, close: async () => undefined };
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const command = (await import("../src/cli/handlers/improve/improve.command.js")).default;
-    expect(await command.run([], { name: "improve", usage: "", load: async () => ({}) as never })).toBe(0);
+    // compose is mocked here and the improve command reads no wiring
+  expect(await command.run([], { name: "improve", usage: "", wiring: {} as never, load: async () => ({}) as never })).toBe(0);
     const manual = store.calls.splice(0);
 
     for (let i = 0; i < TRIGGER_FAILURES; i++) store.fail();

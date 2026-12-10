@@ -13,7 +13,7 @@ import { type MessageKey, en } from "../../i18n/en.js";
 import { cn } from "../../lib/cn.js";
 import { t } from "../../i18n/index.js";
 import { Outcome, StringListControl, useWrite } from "../settings-file-keys.js";
-import { HOLD_CHOICE, HOLD_CHOICES, HOLD_MODES, SHORT_OBJECT, type HoldChoice, type HoldDraft, asObject, entries, holdOf, pretty, stringItems, stringOf, summaryOf } from "./values.js";
+import { HOLD_CHOICE, HOLD_CHOICES, HOLD_MODES, SHORT_OBJECT, type HoldChoice, type HoldDraft, asObject, entries, holdOf, modelSummary, pretty, stringItems, stringOf, summaryOf } from "./values.js";
 import { Disclosure } from "../../components/ui/disclosure.js";
 import { ModeDialog, type ModeTarget } from "./mode-dialog.js";
 import type { PermissionMode } from "../../../../src/shared/stores/permission-mode.js";
@@ -253,7 +253,7 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
     );
     control =
       obj !== null && entries(obj).length > SHORT_OBJECT ? (
-        <Disclosure summary={summaryOf(obj, "settings.keysSummaryEdit")}>
+        <Disclosure summary={(row.key === "model_by" ? modelSummary(value) : null) !== null ? t("settings.modelSummaryEdit", { line: modelSummary(value) ?? "" }) : summaryOf(obj, "settings.keysSummaryEdit")}>
           <div className="mt-2">{form}</div>
         </Disclosure>
       ) : (

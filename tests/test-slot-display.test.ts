@@ -25,7 +25,7 @@ async function waitingStore() {
 describe("the store's read of the runs waiting for a test slot", () => {
   it("lists the run with a live waiting row and no run that only holds a slot", async () => {
     const { d, waiting, plain } = await waitingStore();
-    expect(await d.store.takeTestSlot({ holder: plain.id, cap: 2, lease_ms: LEASE })).toBe(true);
+    expect(await d.store.takeTestSlot({ holder: plain.id, cap: 2, lease_ms: LEASE, merge_check: false })).toBe(true);
     const waits = await d.store.listTestSlotWaits();
     expect(waits).toContain(waiting.id);
     expect(waits).not.toContain(plain.id);

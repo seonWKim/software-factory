@@ -80,8 +80,8 @@ export interface ChatDeps {
 /** The file names of the images a scan finding kept from the model, in the order sent; on every result. */
 type Withheld = { images_withheld?: string[] };
 
-/** A write the turn held for the owner's Confirm (design 04-chat-agent): its held write's id and the chat tool that held it. Page data: the model never sees the id. */
-export interface HeldInTurn { id: string; tool: string }
+/** A write the turn held for the owner's Confirm (design 04-chat-agent): its held write's id, the chat tool that held it and a summary of what it holds, in the owner's words when the tool gave one. Page data: the model never sees the id or the summary. */
+export interface HeldInTurn { id: string; tool: string; summary?: string }
 
 export type ChatTurnResult = (
   /** `held`: the writes the turn held, in call order; absent when it held none. */
@@ -138,8 +138,8 @@ export const HELD_FOR_CONFIRM = "Held for the owner's Confirm: the page shows Co
  */
 function heldForModel(content: unknown, tool: string, held: HeldInTurn[]): unknown {
   if (typeof content !== "object" || content === null || (content as { outcome?: unknown }).outcome !== "held") return content;
-  const { held_write, message: _message, ...rest } = content as { held_write?: unknown; message?: unknown };
-  if (typeof held_write === "string") held.push({ id: held_write, tool });
+  const { held_write, summary, message: _message, ...rest } = content as { held_write?: unknown; summary?: unknown; message?: unknown };
+  if (typeof held_write === "string") held.push({ id: held_write, tool, ...(typeof summary === "string" && summary !== "" ? { summary } : {}) });
   return { ...rest, message: HELD_FOR_CONFIRM };
 }
 

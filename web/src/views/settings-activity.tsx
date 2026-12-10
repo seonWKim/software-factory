@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useApi } from "../api.js";
-import { type DaySourcesOutput, dayClear, dayPair, dayRecent, daySetSource, settingsSetStepsHosts, settingsStepsHosts } from "../api/generated.js";
+import { postSettings } from "../api/settings.js";
+import { type DaySourcesOutput, dayClear, dayPair, dayRecent, daySetSource, settingsRead, settingsSetStepsHosts, settingsStepsHosts } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { Card, CardSection } from "../components/ui/card.js";
 import { CopyText } from "../components/ui/copy.js";
@@ -13,10 +14,12 @@ import { Input } from "../components/ui/input.js";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { EmptyState } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { Switch } from "../components/ui/switch.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { When, useNow } from "./common.js";
+import { RawDetails } from "./display.js";
 import { SETTINGS_INTRO, SETTINGS_ROW, SETTINGS_ROWS } from "./settings/rows.js";
 import { withNodes } from "./standing.js";
 
@@ -28,7 +31,9 @@ import { withNodes } from "./standing.js";
 // Recent activity lists the 20 newest stored events from day.recent (GET /api/v1/activity/events), each a ListRow
 // with its title, host and time, or an EmptyState. Sites where steps are recorded lists the owner's opt-in hosts from
 // settings.steps-hosts (empty by default: an EmptyState), each a ListRow whose OverflowMenu holds Remove, a refusal under the row; Add host opens a Dialog;
-// both write the whole new list through settings.set-steps-hosts. Clear activity, at the card's end, opens a danger Dialog whose
+// both write the whole new list through settings.set-steps-hosts. A SegmentedControl above it (Only listed sites, All
+// sites) reads the activity.steps_scope row of settingsRead (no row: listed) and writes it through postSettings; with
+// All sites the hint, the list and Add host are hidden and one line says every site is recorded but the skip list. Clear activity, at the card's end, opens a danger Dialog whose
 // confirm calls day.clear; a clear then reads day.recent again.
 
 const URL = "/api/v1/activity/sources";
@@ -77,7 +82,10 @@ export function ActivitySection({ token }: { token: string }) {
     >
       <p className={SETTINGS_INTRO}>{t("settings.activityHint")}</p>
       {sources.length === 0 ? (
-        <p className="text-sm text-text-2">{withNodes("settings.activityNone", { key: <code>{"plugins.activity_source"}</code>, file: <code>{"factory.config.json"}</code> })}</p>
+        <>
+          <p className="text-sm text-text-2">{t("settings.activityNone")}</p>
+          <RawDetails>{withNodes("settings.activityNoneKey", { key: <code>{"plugins.activity_source"}</code>, file: <code>{"factory.config.json"}</code> })}</RawDetails>
+        </>
       ) : (
         <ul className={SETTINGS_ROWS}>
           {sources.map((s) => (
@@ -109,7 +117,8 @@ export function ActivitySection({ token }: { token: string }) {
           { key: "allow", term: t("settings.activityAllow"), value: allow.length > 0 ? allow.join(", ") : t("settings.activityAllowAll") },
         ]}
       />
-      <p className="mt-2 text-xs text-text-2">{withNodes("settings.activityListsHint", { skip: <code>{"activity.skip_hosts"}</code>, allow: <code>{"activity.allow_hosts"}</code> })}</p>
+      <p className="mt-2 text-xs text-text-2">{t("settings.activityListsHint")}</p>
+      <RawDetails>{withNodes("settings.activityListsKeys", { skip: <code>{"activity.skip_hosts"}</code>, allow: <code>{"activity.allow_hosts"}</code> })}</RawDetails>
       <StepsHosts token={token} />
       <RecentEvents events={recent.data?.events} error={recent.error} now={now} onRetry={() => void recent.refetch()} />
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -154,6 +163,20 @@ function RecentEvents({ events, error, now, onRetry }: { events: Event[] | undef
   );
 }
 
+type Scope = "listed" | "all";
+const SCOPE_KEY = "activity.steps_scope";
+/** The stored scope: the row's JSON text, else listed. */
+function scopeOf(rows: { [key: string]: unknown }[] | undefined): Scope {
+  const raw = rows?.find((r) => r.key === SCOPE_KEY)?.value;
+  let v: unknown = raw;
+  try {
+    v = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    // plain text, not JSON
+  }
+  return v === "all" ? "all" : "listed";
+}
+
 /** Sites where steps are recorded: the opt-in hosts, each a ListRow with Remove in its OverflowMenu, and Add host in a Dialog. */
 function StepsHosts({ token }: { token: string }) {
   const view = useQuery({ queryKey: ["settings", "steps-hosts"], queryFn: () => settingsStepsHosts({}) });
@@ -162,6 +185,22 @@ function StepsHosts({ token }: { token: string }) {
   const [refused, setRefused] = useState<{ on: string; error: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const hosts = view.data?.hosts;
+  const settings = useQuery({ queryKey: ["settings", "read"], queryFn: () => settingsRead({}) });
+  const scope = scopeOf(settings.data?.keys);
+  const [scopeError, setScopeError] = useState<string | null>(null);
+  const chooseScope = async (next: Scope) => {
+    setBusy(true);
+    setScopeError(null);
+    try {
+      const r = await postSettings(token, { action: "set", key: SCOPE_KEY, value: JSON.stringify(next) });
+      if (!r.ok) setScopeError(r.error);
+      else await settings.refetch();
+    } catch (err) {
+      setScopeError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
   /** Writes the whole list for `on` (a removed host, or "add"); answers whether it was stored, a refusal kept for `on`. */
   const write = async (next: string[], on: string) => {
     setBusy(true);
@@ -178,14 +217,25 @@ function StepsHosts({ token }: { token: string }) {
     }
   };
   const errorOn = (on: string) => (refused?.on === on ? refused.error : null);
+  const all = scope === "all";
   return (
+    <>
+    <SegmentedControl<Scope>
+      label={t("settings.stepsScope")}
+      options={[{ id: "listed", label: t("settings.stepsScopeListed") }, { id: "all", label: t("settings.stepsScopeAll") }]}
+      value={scope}
+      onChange={(next) => next !== scope && !busy && void chooseScope(next)}
+      className="mt-4"
+    />
+    {scopeError !== null && <p role="alert" className="mt-2 text-xs text-pretty break-words text-pill-bad-fg">{scopeError}</p>}
     <CardSection
       title={t("settings.stepsTitle")}
-      count={hosts?.length}
-      action={<Button variant="secondary" disabled={busy || !hosts} onClick={() => (setRefused(null), setAdding(true))}>{t("settings.stepsAdd")}</Button>}
+      count={all ? undefined : hosts?.length}
+      action={all ? undefined : <Button variant="secondary" disabled={busy || !hosts} onClick={() => (setRefused(null), setAdding(true))}>{t("settings.stepsAdd")}</Button>}
     >
-      <p className={SETTINGS_INTRO}>{t("settings.stepsHint")}</p>
-      <div data-steps-hosts>
+      {all && <p data-steps-all className={SETTINGS_INTRO}>{t("settings.stepsAllLine")}</p>}
+      {!all && <p className={SETTINGS_INTRO}>{t("settings.stepsHint")}</p>}
+      {!all && <div data-steps-hosts>
         {view.error ? <ErrorNote error={view.error} /> : !hosts ? <Loading rows={1} label="loading.settings" onRetry={() => void view.refetch()} /> : hosts.length === 0 ? (
           <EmptyState title={t("settings.stepsNone")} />
         ) : (
@@ -203,8 +253,8 @@ function StepsHosts({ token }: { token: string }) {
             ))}
           </ul>
         )}
-      </div>
-      {adding && hosts && (
+      </div>}
+      {adding && hosts && !all && (
         <AddHostDialog
           busy={busy}
           error={errorOn(ADD)}
@@ -213,6 +263,7 @@ function StepsHosts({ token }: { token: string }) {
         />
       )}
     </CardSection>
+    </>
   );
 }
 

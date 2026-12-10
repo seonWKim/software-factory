@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { open, stat } from "node:fs/promises";
 import { parseAttachArgs, runAttach } from "../../../core/attachments.js"; import { MAX_IMAGE_BYTES } from "../../../shared/attachments.js";
-import { Plugins, defineCommand, localAuth } from "../../command.js";
+import { defineCommand } from "../../command.js";
 
 /** The file's size, and its bytes up to the image limit plus one (only the first 16 past it). */
 async function readHead(path: string): Promise<{ size: number; bytes: Uint8Array }> {
@@ -37,9 +37,9 @@ export default defineCommand({
     }
     const { user } = await ctx.identity();
     return ctx.withStore(async (store, loaded) => {
-      const p = new Plugins(loaded);
+      const p = new ctx.wiring.Plugins(loaded);
       const r = await runAttach({
-        store, user, auth: await localAuth(loaded, store), scanner: await p.scanner(await p.secrets()), newId: () => randomUUID(), read: readHead, env: process.env,
+        store, user, auth: await ctx.wiring.localAuth(loaded, store), scanner: await p.scanner(await p.secrets()), newId: () => randomUUID(), read: readHead, env: process.env,
       }, a);
       for (const line of r.lines) (r.code === 0 ? console.log : console.error)(line);
       return r.code;

@@ -19,6 +19,7 @@ import { When, useNow } from "../common.js";
 import { FileKeysSection, KeyNameDetails, Outcome, USE_PARAM, editableKeys, useWrite } from "../settings-file-keys.js";
 import { Description, SettingsRow } from "../settings-row.js";
 import { withNodes } from "../standing.js";
+import { RawDetails } from "../display.js";
 import { Editor, choiceLabel } from "./editor.js";
 import { ADVANCED_GROUPS, appliesKey, groupOf, keyRank } from "./advanced-groups.js";
 import { SHORT_OBJECT, asObject, entries, modelSummary, stringOf, summaryOf } from "./values.js";
@@ -270,9 +271,12 @@ function ValueCell({ row, view, projectReset }: { row: SettingRow; view: Setting
       <Duration settingKey={row.key} value={row.value} />
       <DefaultLine row={row} />
       {row.key === "workers" && row.max !== undefined && (
-        <p className="mt-1 text-xs text-text-2">
-          {withNodes(row.capped_at ? "settings.workersRangeCapped" : "settings.workersRange", { key: <code>{"max_workers"}</code> }, { max: row.max, capped: row.capped_at ?? "" })}
-        </p>
+        <>
+          <p className="mt-1 text-xs text-text-2">
+            {t(row.capped_at ? "settings.workersRangeCapped" : "settings.workersRange", { max: row.max, capped: row.capped_at ?? "" })}
+          </p>
+          <RawDetails><code>{"max_workers"}</code></RawDetails>
+        </>
       )}
       {row.project_settable && (
         <div className="mt-2 border-t border-border pt-2">
@@ -372,7 +376,7 @@ function WhereSettingsLive({ view: v }: { view: SettingsView }) {
   const prOnly = v.pr_only.filter((p) => !editable.has(p.key));
   return (
     <Card id="where-settings-live" title={t("settings.storageTitle")}>
-      <p className={SETTINGS_INTRO}>{withNodes("settings.storageIntro", { file: <code data-raw>{"factory.config.json"}</code> })}</p>
+      <p className={SETTINGS_INTRO}>{t("settings.storageIntro")}</p>
       <p className="mb-2 text-sm text-text-2">
         {t("settings.devTools")}{" "}
         <Link href={`${BASE}data`} className={LINK_CLASS}>{t("page.data")}</Link>
@@ -386,7 +390,7 @@ function WhereSettingsLive({ view: v }: { view: SettingsView }) {
           <div data-pr-only className="mt-6">
             <CardSection title={PR_ONLY_TITLE} count={prOnly.length}>
               <p className={SETTINGS_INTRO}>
-                {withNodes("settings.prOnlyIntro", { file: <code>{"factory.config.json"}</code> })}
+                {t("settings.prOnlyIntro")}
               </p>
               <DataTable
                 label={PR_ONLY_TITLE}

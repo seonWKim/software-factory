@@ -37,7 +37,7 @@ type ApiAnswer = { status: number; value: unknown };
  * when not). Items are read once each.
  */
 export async function windowRuns(
-  c: { store: Pick<FactoryStore, "getWorkItem" | "listRunsByStatus" | "listRunsFinishedWithin">; text(value: string | null, channel?: "run_outcome"): Promise<string | null>; now: Date },
+  c: { store: Pick<FactoryStore, "getWorkItem" | "listRunSlotTimes" | "listRunsByStatus" | "listRunsFinishedWithin">; text(value: string | null, channel?: "run_outcome"): Promise<string | null>; now: Date },
   window: string | null,
   row: (r: Run) => Promise<object>,
 ): Promise<ApiAnswer> {
@@ -46,6 +46,7 @@ export async function windowRuns(
   const s = c.store;
   const list = [...(await s.listRunsByStatus(["running"], LIST_LIMIT)), ...(await s.listRunsByStatus(["queued"], LIST_LIMIT)), ...(ms === null ? [] : await s.listRunsFinishedWithin(ms))];
   const items = new Map<WorkItemId, Promise<WorkItem | null>>();
+  const slots = ms === null ? {} : await s.listRunSlotTimes(list.map((r) => r.id));
   const runs = [];
   for (const r of list) {
     if (ms === null) {
@@ -57,6 +58,8 @@ export async function windowRuns(
     runs.push({
       ...(await row(r)),
       finished_at: r.finished_at,
+      slot_granted_at: slots[r.id]?.slot_granted_at ?? null,
+      slot_released_at: slots[r.id]?.slot_released_at ?? null,
       item_title: await c.text(it?.title || null),
       item_stage: it?.stage ?? null,
       error_code: r.outcome?.status === "failed" ? await c.text(r.outcome.error_code, "run_outcome") : null,

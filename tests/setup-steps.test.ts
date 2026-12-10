@@ -22,6 +22,7 @@ import {
   secretsToPrompt,
 } from "../src/setup.js";
 import type { Secret, SecretName, SecretStore } from "../src/shared/secret-store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -61,7 +62,7 @@ async function state(config: Record<string, unknown>, secrets: string | null = "
   vi.stubEnv("ANTHROPIC_API_KEY", "");
   const load = () => loadConfig(dir, { platform: "linux" });
   const loaded = await load();
-  return { loaded, github: loaded.config.local_only !== true, rotate: [], ctx: { name: "setup", usage: "", load } };
+  return { loaded, github: loaded.config.local_only !== true, rotate: [], ctx: { name: "setup", usage: "", wiring: buildCliWiring(), load } };
 }
 
 /**

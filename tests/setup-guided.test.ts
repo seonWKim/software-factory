@@ -20,6 +20,7 @@ import { cliIdentity } from "../src/shared/cli-identity.js";
 import { ProfileStore } from "../src/identity/index.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -129,7 +130,7 @@ describe("setup <kind> <command>: the CLI", () => {
 
   it("refuses an unknown connect command or argument before loading anything", async () => {
     const errors: string[] = [];
-    const ctx = { name: "setup", usage: "USAGE", load: async () => { throw new Error("not loaded"); } };
+    const ctx = { name: "setup", usage: "USAGE", wiring: buildCliWiring(), load: async () => { throw new Error("not loaded"); } };
     const spy = vi.spyOn(console, "error").mockImplementation((l: string) => void errors.push(l));
     try {
       expect(await setupCommand.run(["calendar", "nowhere"], ctx)).toBe(1);

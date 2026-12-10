@@ -2,7 +2,7 @@
 
 import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
 import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
-import { errorText } from "../../core/log.js";
+import { errorText } from "../../shared/log.js";
 import { askDetail } from "../../shared/owner-asks.js";
 import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
 import type { Forge } from "../../shared/forge.js";

@@ -2,7 +2,7 @@
 // Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
 import { prNumber } from "../../../shared/change-ref.js";
-import { errorText } from "../../../core/log.js";
+import { errorText } from "../../../shared/log.js";
 import { type Actor, type CloseReason, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { SourceEvent } from "../../../shared/source-adapter.js";
 import { SYSTEM, SOURCE_CLOSE_PENDING, awaitingMerge, quote } from "../support.js";

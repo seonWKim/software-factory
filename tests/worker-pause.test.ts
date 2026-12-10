@@ -48,6 +48,8 @@ class SessionRunner implements AgentRunner {
   holdAt: number | null = null;
   held = false;
   fail = false;
+  /** An aborted call also reports this as its final answer (the agent had already answered when the pause came). */
+  answerOnAbort: unknown = null;
   private release: (() => void) | null = null;
 
   constructor(private readonly steps: readonly string[] = STEPS) {}
@@ -73,7 +75,7 @@ class SessionRunner implements AgentRunner {
         });
         this.held = false;
       }
-      if (spec.signal.aborted) return result("aborted", { last_note: `next: ${this.steps[done]}` });
+      if (spec.signal.aborted) return result("aborted", { last_note: `next: ${this.steps[done]}`, output: this.answerOnAbort });
       lines.push(`step: ${this.steps[done]}`);
       tokens += TOKENS_PER_STEP;
       done++;
@@ -274,6 +276,42 @@ describe("workers pause <n>", () => {
 });
 
 describe("workers resume", () => {
+  it("a pause that carries the final answer resumes with no agent call and finishes the run from the stored answer", async () => {
+    const w = await world();
+    const item = await implementItem(w.store, 1);
+    w.runner.answerOnAbort = IMPLEMENTED;
+    const { run } = await pauseMidRun(w, w.worker("hostA:1:0", w.hosts.hostA), item);
+    expect(run.resume?.answer).toEqual(IMPLEMENTED);
+    const before = w.runner.calls.length;
+
+    await w.store.resumeWorkers();
+    await w.worker("hostA:1:1", w.hosts.hostA).tick();
+
+    expect(w.runner.calls).toHaveLength(before);
+    expect(await onlyRun(w.store, item)).toMatchObject({ status: "succeeded", attempt: 1 });
+  });
+
+  it("a pause with no answer, and a flagged answer, store none and resume the session", async () => {
+    for (const flagged of [false, true]) {
+      const w = await world();
+      const item = await implementItem(w.store, 1);
+      if (flagged) w.runner.answerOnAbort = IMPLEMENTED;
+      const scanner = { ...cleanScanner, scan: async (kind: string, text: string) => (kind === "handoff" && flagged && text.includes("summary") ? { clean: false, findings: [] } : cleanScanner.scan(kind as never, text)) } as typeof cleanScanner;
+      const worker = new Worker({
+        id: "hostA:1:0" as WorkerId, store: w.store, sandbox: w.hosts.hostA, runner: w.runner, broker: w.broker, storage: w.storage,
+        clock: w.clock, config, prompts, log: w.log, scanner: flagged ? scanner : cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
+      });
+      const { run } = await pauseMidRun(w, worker, item);
+      expect(run.resume?.answer).toBeUndefined();
+      const session = run.session_id!;
+      const before = w.runner.calls.length;
+      await w.store.resumeWorkers();
+      await w.worker("hostA:1:1", w.hosts.hostA).tick();
+      expect(w.runner.calls.length).toBeGreaterThan(before);
+      expect(flag(w.runner.calls.at(-1)!.args, "--resume")).toBe(session);
+    }
+  });
+
   it("same host: reattaches the folder and resumes the stored session with --resume; finished steps are not redone", async () => {
     const w = await world();
     const item = await implementItem(w.store, 1);

@@ -12,6 +12,8 @@ export const TABLE_DOCS: Readonly<Record<string, string>> = {
   worker_processes: "Running worker processes and their slots, as each last reported.",
   worker_run_attempts: "Each attempt of a run: the worker, the status, the error and the tokens used.",
   "worker_run_attempts.failure_class": "How a failed attempt failed: whether it is retried, and how.",
+  "worker_run_attempts.slot_granted_at": "When the attempt first got a host test slot (UTC); empty when it took none.",
+  "worker_run_attempts.slot_released_at": "When the attempt last gave its test slot back (UTC); empty when it took none.",
   worker_run_steps: "The step journal of a run: a finished step is not run again when the run resumes.",
   worker_runs: "Runs of work items (triage, implement, review and others): status, lease and outcome.",
   "worker_runs.kind": "triage, implement, review, update, resolve, manual, interactive, improve or merge-check.",

@@ -1160,8 +1160,14 @@ describe("slack source: factory commands (issue #498)", () => {
 
 describe("slack source: one help and refusal text (issue #528)", () => {
   const repo = { owner: "o", name: "r" };
-  /** The thread's replies that start with `prefix`. */
-  const replies = (f: F, ts: string, prefix: string) => f.api.thread(ts).filter((m) => m.text?.startsWith(prefix)).map((m) => m.text!);
+  /** The whole text of each thread reply that starts with `prefix`: every section block, as a long reply spans several. */
+  const replies = (f: F, ts: string, prefix: string) =>
+    f.api.thread(ts).filter((m) => m.text?.startsWith(prefix)).map((m) =>
+      (m.blocks ?? []).flatMap((b) => {
+        const s = b as { type?: string; text?: { text?: string } };
+        return s.type === "section" && s.text?.text !== undefined ? [s.text.text] : [];
+      }).join("\n")
+    );
 
   /** The item API as the page of `actor` reads it, its approve_spec checked by the local auth plugin on the project, as compose.ts wires it. */
   async function dashboard(f: F, actor: string, id: string) {

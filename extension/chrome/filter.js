@@ -51,7 +51,7 @@ export function eventFor(tab, win, { lists, paused, at, kind, duration_ms }) {
   return event;
 }
 
-// Flow steps (design 09-my-day): the content script on an opted-in host reports what the owner did on a page; the
+// Flow steps (design 09-my-day): the content script on an opted-in host (any host under scope "all") reports what the owner did on a page; the
 // worker rebuilds each step here from the allowed fields only, so nothing else a page could add ever leaves the browser.
 
 /** The actions a step may carry. */
@@ -61,9 +61,13 @@ export const MAX_NAME = 80;
 /** Longest control role sent (an ARIA role or a tag name). */
 export const MAX_ROLE = 40;
 
-/** Whether steps may be recorded on `host`: it is, or is under, an opted-in host, and the skip and allow lists let it through. */
-export function stepHostAllowed(host, lists, stepsHosts) {
+/**
+ * Whether steps may be recorded on `host`: the skip and allow lists let it through and, unless `scope` is "all", it is
+ * (or is under) an opted-in host. The factory reads `activity.steps_scope` the same way.
+ */
+export function stepHostAllowed(host, lists, stepsHosts, scope) {
   const h = host.toLowerCase();
+  if (scope === "all") return hostAllowed(h, lists);
   return Array.isArray(stepsHosts) && listed(h, stepsHosts) && hostAllowed(h, lists);
 }
 
@@ -71,14 +75,14 @@ const text = (v, max) => [...(typeof v === "string" ? v : "")].slice(0, max).joi
 
 /**
  * The step to queue for `raw` (what the content script sent) from `tab` in `win` on the page `url`, or null when it must
- * not be recorded: paused, an incognito tab or window, a page that is not http or https, a host that is not opted in or
- * that the lists refuse, an unknown action or a bad order. It keeps only url, at, action, role, name and order.
+ * not be recorded: paused, an incognito tab or window, a page that is not http or https, a host that is not opted in
+ * (unless `stepsScope` is "all") or that the lists refuse, an unknown action or a bad order. It keeps only url, at, action, role, name and order.
  */
-export function stepFor(raw, tab, win, { lists, stepsHosts, paused, url, at }) {
+export function stepFor(raw, tab, win, { lists, stepsHosts, stepsScope, paused, url, at }) {
   if (paused) return null;
   if (!tab || tab.incognito || win?.incognito) return null;
   const page = webPage(url);
-  if (page === null || !stepHostAllowed(page.hostname, lists, stepsHosts)) return null;
+  if (page === null || !stepHostAllowed(page.hostname, lists, stepsHosts, stepsScope)) return null;
   if (!raw || !STEP_ACTIONS.includes(raw.action) || !Number.isSafeInteger(raw.order) || raw.order < 0) return null;
   const ms = Date.parse(raw.at);
   return {
