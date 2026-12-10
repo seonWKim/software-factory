@@ -12,6 +12,13 @@ describe("implement run timeouts", () => {
     expect(budget!).toBeGreaterThan(2 * Number(runTimeout.default));
   });
 
+  // wi_c49f8bfa: the base sync, the pack checks, the pre-push gates, the checks and their fix turns run in one
+  // `post-agent` step with its own limit, so a hung check fails the run on time, not at its 7-day deadline.
+  it("gives the post-agent step two hours", () => {
+    expect(implementKind.timeouts.steps?.["post-agent"]?.start_to_close_ms).toBe(7_200_000);
+    expect(Object.keys(implementKind.timeouts.steps ?? {}).sort()).toEqual(["post-agent", "run-agent"]);
+  });
+
   it("keeps the shared defaults for everything else", () => {
     const { steps: _steps, ...rest } = implementKind.timeouts;
     expect(rest).toEqual(DEFAULT_TIMEOUTS);

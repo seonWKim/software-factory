@@ -128,6 +128,16 @@ describe("Health's Runners tab", () => {
     expect(within(first).getByRole("link", { name: "wi_1" }).getAttribute("href")).toBe("/app/items/wi_1");
   });
 
+  it("a run line reads title · kind · started time, on one baseline, with no worker name", async () => {
+    show(WorkersPage);
+    const row = (await screen.findAllByTestId("worker-process"))[0]!;
+    const lines = Array.from(row.querySelectorAll("ul li"));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const li of lines) expect(li.className).toContain("items-baseline");
+    expect(lines[0]!.textContent).toMatch(/^wi_1\s*·\s*Implement\s*·\s*started /);
+    expect(lines[0]!.textContent).not.toMatch(/worker \d/);
+  });
+
   it("names the factory's own host This Mac; another host keeps its name", async () => {
     overrides["/api/v1/workers"] = { ...workers, processes: [proc(1, { pid: 7, busy: 3, idle: 0 }), proc(2)] };
     show(WorkersPage);

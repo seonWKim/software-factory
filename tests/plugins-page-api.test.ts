@@ -30,6 +30,7 @@ import { type ApiDeps, respond } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken, storeProjectResolver } from "../src/ui/settings-api.js";
 import { newStore } from "./helpers/store.js";
 import { silent } from "./helpers/fakes/config.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 const ME = "local:me@example.com" as UserId;
 // Built here so no secret-shaped literal sits in the repository.
@@ -210,7 +211,7 @@ describe("factory plugins list and factory pack approve", () => {
     const log = vi.spyOn(console, "log").mockImplementation((line: string) => void out.push(line));
     const err = vi.spyOn(console, "error").mockImplementation((line: string) => void out.push(line));
     try {
-      return { code: await command.run(args, { name: command.names[0]!, usage: "", load: () => loadConfig(codeRoot) }), out };
+      return { code: await command.run(args, { name: command.names[0]!, usage: "", wiring: buildCliWiring(), load: () => loadConfig(codeRoot) }), out };
     } finally {
       log.mockRestore();
       err.mockRestore();

@@ -11,6 +11,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // `factory "<words>"` (design 04-gate-commands, the CLI sentence form): the plain-words reader over the open items,
 // with a fake model. Each proposed command prints as its typed line with the proposal ID and is stored pending; no item
@@ -138,7 +139,7 @@ describe("src/main.ts: a mistyped command name (design 04-gate-commands)", () =>
       for (const [typed, name] of [["stauts", "status"], ["resmue", "resume"], ["wrokers", "workers"], ["settngs", "settings"]] as const) {
         const found = resolveCommand(commands, sentence, typed, ["wi_1", "now"])!;
         expect(found.command).not.toBe(sentence);
-        expect(await found.command.run(found.args, { name: found.name, usage: "", load: () => Promise.reject(new Error("no config")) })).toBe(1);
+        expect(await found.command.run(found.args, { name: found.name, usage: "", wiring: buildCliWiring(), load: () => Promise.reject(new Error("no config")) })).toBe(1);
         expect(errors.at(-1)).toBe(`unknown command ${typed}, did you mean ${name}?`);
       }
     } finally {
@@ -158,7 +159,7 @@ describe("src/main.ts: a mistyped command name (design 04-gate-commands)", () =>
       expect(mistypedName(commands.keys(), word), word).toBeNull();
       const found = resolveCommand(commands, sentence, word, ["is", "waiting"])!;
       expect(found).toMatchObject({ name: SENTENCE_FORM, args: [word, "is", "waiting"] });
-      expect(await found.command.run(found.args, { name: found.name, usage: "", load: () => Promise.reject(new Error("no config")) })).toBe(0);
+      expect(await found.command.run(found.args, { name: found.name, usage: "", wiring: buildCliWiring(), load: () => Promise.reject(new Error("no config")) })).toBe(0);
     }
     expect(llm.calls).toBe(3);
   });

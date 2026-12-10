@@ -14,9 +14,10 @@
 // and answers a Computer whose every action refuses with that reason, so the factory still starts.
 
 import type { Logger } from "../../../shared/log.js";
-import type { Computer, ComputerApp, MouseButton, ScreenPoint, Screenshot } from "../../../interfaces/computer.js";
+import type { Computer, ComputerApp, ComputerOverlay, MouseButton, ScreenPoint, Screenshot } from "../../../interfaces/computer.js";
 import { type Exec, MacosComputer, type MacosDeps, execFileExec } from "./macos-driver.js";
 import { JXA } from "./jxa.js";
+import { type OverlayDeps, PointerOverlay } from "./overlay.js";
 
 export interface Permission {
   name: "Accessibility" | "Screen Recording";
@@ -77,6 +78,8 @@ interface GateDeps {
 /** What GatedComputer asks before an action: resolves to let it run, rejects with why it may not. */
 export interface Gate {
   require(): Promise<void>;
+  /** Whether an action may run now, asked before the overlay; opens nothing and never rejects. */
+  allowed(): Promise<boolean>;
 }
 
 /** The refusal on a host that is not macOS. */
@@ -87,6 +90,7 @@ const offMacos = (platform: string): string =>
 class RefuseGate implements Gate {
   constructor(private readonly reason: string) {}
   require(): Promise<void> { return Promise.reject(new Error(this.reason)); }
+  allowed(): Promise<boolean> { return Promise.resolve(false); }
 }
 
 /** Checks both permissions before an action; once both have been seen on, it stops asking. */
@@ -101,6 +105,11 @@ class PermissionGate implements Gate {
     const missing = await missingPermissions(this.d.exec);
     this.granted = missing.length === 0;
     return missing;
+  }
+
+  /** True while both are on; false while one is missing or the check fails. Opens nothing. */
+  allowed(): Promise<boolean> {
+    return this.missing().then((m) => m.length === 0, () => false);
   }
 
   /** Resolves while both are on. Else opens the first missing pane, once, and rejects with the refusal. */
@@ -118,12 +127,14 @@ class PermissionGate implements Gate {
 /**
  * The Computer computer.run gets: every action asks the gate first, except listApps, which the run loop calls before
  * each action for the skip list and which needs no permission (without Screen Recording the titles are ''; every
- * other action then refuses, so a bank window the list cannot see is never acted on).
+ * other action then refuses, so a bank window the list cannot see is never acted on). The overlay starts only while
+ * the gate allows actions, so a run refused for a missing permission never shows it; off macOS there is none.
  */
 export class GatedComputer implements Computer {
   constructor(
     private readonly inner: Computer,
     private readonly gate: Gate,
+    private readonly overlay: PointerOverlay | null = null,
   ) {}
 
   private async gated<T>(act: () => Promise<T>): Promise<T> {
@@ -139,9 +150,19 @@ export class GatedComputer implements Computer {
   move(to: ScreenPoint): Promise<void> { return this.gated(() => this.inner.move(to)); }
   listApps(): Promise<ComputerApp[]> { return this.inner.listApps(); }
   focusApp(name: string): Promise<void> { return this.gated(() => this.inner.focusApp(name)); }
+
+  async startOverlay(lease_ms: number): Promise<ComputerOverlay> {
+    if (this.overlay === null || !(await this.gate.allowed())) return NO_OVERLAY;
+    return this.overlay.start(lease_ms);
+  }
 }
 
+/** What startOverlay answers when it shows nothing. */
+const NO_OVERLAY: ComputerOverlay = { stop: async () => undefined };
+
 interface BuildDeps extends MacosDeps {
+  /** The overlay's helper launcher and watched pid (overlay.ts); default a real osascript and this process. */
+  overlay?: OverlayDeps;
   platform?: string;
   open?: (url: string) => Promise<void>;
   starter?: string | undefined;
@@ -177,5 +198,5 @@ export async function buildMacosComputer(deps: BuildDeps = {}): Promise<GatedCom
     return [];
   });
   if (missing.length > 0) log.warn(`computer.run refuses until this is fixed: ${refusal(missing, starter, null)}`);
-  return new GatedComputer(new MacosComputer({ ...deps, exec }), gate);
+  return new GatedComputer(new MacosComputer({ ...deps, exec }), gate, new PointerOverlay(deps.overlay));
 }

@@ -39,7 +39,13 @@ function setup() {
   return { runner, stdins, file: join(homes, "run_1", "tmp", PROMPT_FILE) };
 }
 
-const spec = (prompt: string): AgentRunSpec => ({
+const IMAGE = { media_type: "image/png", data: "aW1n" } as const;
+
+/** The stream-json user message a run with images sends on stdin. */
+const message = (stdin: string) =>
+  (JSON.parse(stdin) as { message: { content: { type: string; text?: string; source?: { data: string } }[] } }).message.content;
+
+const spec = (prompt: string, images?: AgentRunSpec["images"]): AgentRunSpec => ({
   run_id: "run_1" as RunId,
   work_item_id: "wi_1" as WorkItemId,
   role: "review",
@@ -55,6 +61,7 @@ const spec = (prompt: string): AgentRunSpec => ({
   model_class: "standard",
   timeout_ms: 30_000,
   signal: new AbortController().signal,
+  ...(images ? { images } : {}),
 });
 
 describe("claude-code runner: a prompt over the stdin cap goes in a file", () => {
@@ -74,6 +81,30 @@ describe("claude-code runner: a prompt over the stdin cap goes in a file", () =>
     const prompt = "p".repeat(STDIN_PROMPT_MAX);
     await runner.run(spec(prompt));
     expect(stdins).toEqual([prompt]);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("a run with images and a prompt over the cap: the file holds the prompt, the text block only names it, the images stay", async () => {
+    const { runner, stdins, file } = setup();
+    const prompt = `## Diff\n${"+".repeat(STDIN_PROMPT_MAX)}\nEND`;
+    await runner.run(spec(prompt, [IMAGE]));
+    expect(stdins).toHaveLength(1);
+    const [text, image, ...rest] = message(stdins[0]!);
+    expect(rest).toEqual([]);
+    expect(text).toMatchObject({ type: "text" });
+    expect(text!.text!.length).toBeLessThan(1000);
+    expect(text!.text).toContain(file);
+    expect(image).toMatchObject({ type: "image", source: { data: IMAGE.data } });
+    expect(readFileSync(file, "utf8")).toBe(prompt);
+  });
+
+  it("a run with images and a prompt at the cap sends the prompt inline as before, and no file is written", async () => {
+    const { runner, stdins, file } = setup();
+    const prompt = "p".repeat(STDIN_PROMPT_MAX);
+    await runner.run(spec(prompt, [IMAGE]));
+    const [text, image] = message(stdins[0]!);
+    expect(text).toEqual({ type: "text", text: prompt });
+    expect(image).toMatchObject({ type: "image" });
     expect(existsSync(file)).toBe(false);
   });
 });

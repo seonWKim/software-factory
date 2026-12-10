@@ -4,7 +4,7 @@
 // token) run in server.ts before resumePause is reached; then the owner check: the page's factory user must be
 // allowed `approve_spec` on the configured project. Only then is the store written.
 
-import type { Logger } from "../core/log.js";
+import type { Logger } from "../shared/log.js";
 import type { Timestamp, UserId } from "../shared/types.js";
 import type { AuthDecision, AuthProvider } from "../shared/auth-provider.js";
 import { OWNER_PAUSE, RESUMABLE_PAUSES, RESUME_NAMES, type ResumablePause, endPause, isResumablePause, ownerPause, stopAgents } from "../resume-cmd.js";

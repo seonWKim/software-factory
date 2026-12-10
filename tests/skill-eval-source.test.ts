@@ -12,6 +12,7 @@ import { REGISTRY, createPlugin, selectPlugins } from "../src/plugins.js";
 import { importSkillEvalCases } from "../src/runtime/skill-evals/import.js";
 import { skillEvalAuthoring } from "../src/skill-evals.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // `factory eval import <skill> [--source <plugin>]` (design 06-measurement) over a test store, the real registry's
 // SkillEvalSource plugins, a temporary AGENTS_HOME holding a fake `bin/golden`, and a fake egress scanner.
@@ -88,7 +89,7 @@ async function evalCommand(store: FactoryStore, args: string[], selected: string
   vi.spyOn(console, "log").mockImplementation((s: string) => void out.push(s));
   vi.spyOn(console, "error").mockImplementation((s: string) => void err.push(s));
   const authoring = { ...skillEvalAuthoring, importCases: importCases(selected ?? undefined) };
-  const code = await (await loadCommands()).get("eval")!.run(args, { name: "eval", authoring, usage: "", load: async () => loaded, environment: ENV, openStore: async () => kept });
+  const code = await (await loadCommands()).get("eval")!.run(args, { name: "eval", authoring, usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: ENV, openStore: async () => kept });
   vi.spyOn(console, "log").mockRestore();
   vi.spyOn(console, "error").mockRestore();
   return { code, out: out.join("\n"), err: err.join("\n") };
