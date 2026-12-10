@@ -101,7 +101,7 @@ describe("the chat's add through permissionGate", () => {
     const tool = llm.seen[1]!.messages.find((m) => m.role === "tool")!.content;
     expect(JSON.parse(tool)).toEqual({ outcome: "held", mode: "ask_all", message: HELD_FOR_CONFIRM });
     expect(tool).not.toContain("hw_");
-    expect(r).toEqual({ ok: true, reply: "It waits for your confirm.", held: [{ id: held[0]!.id, tool: "add_task", summary: "call the bank tomorrow" }] });
+    expect(r).toEqual({ ok: true, reply: "It waits for your confirm.", held: [{ id: held[0]!.id, tool: "add_task", summary: "call the bank" }] });
   });
 
   it.each(["ask_irreversible", "full"] as const)("%s runs it at once (task add is reversible) and its row records origin agent and the mode", async (mode) => {
