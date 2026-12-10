@@ -1,6 +1,6 @@
 import type { GitHubBudgetStatus } from "../../shared/forge-budget.js";
 import type { Timestamp } from "../../shared/types.js";
-import { errorText, type Logger } from "../../core/log.js";
+import { errorText, type Logger } from "../../shared/log.js";
 import type { Clock } from "../../interfaces/clock.js";
 import { ConsoleLogger } from "../log/console-logger.js";
 import type { GitHubApi, GitHubCredentials, RepoIdentity, RepoPath, SharedBudget } from "../../interfaces/github-credentials.js";
