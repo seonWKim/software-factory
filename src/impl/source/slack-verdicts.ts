@@ -4,7 +4,7 @@ import { type VerdictButton, VERDICT_BUTTON_LABELS, buttonVerdict, buttonVerdict
 import type { AuthProvider } from "../../shared/auth-provider.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import { SlackApiError, type SlackApi } from "./slack-api.js";
 import {
   FEEDBACK_CALLBACK, FEEDBACK_INPUT, buttonApplies, escapeSlack, feedbackModal, footerCommands, obj, renderFactoryComment, resultMarker, str, type SlackRendered, type VerdictShown,
