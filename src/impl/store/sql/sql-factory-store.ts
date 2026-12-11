@@ -12,7 +12,7 @@ import { type CoordinationSettings, type DependencyLink } from "../../../shared/
 import {
   IMPLEMENT_KINDS, INTERACTIVE, PROBE_PAUSES, type ProbePause, SESSION_LOST, TAKEOVER_OUTCOME, failureClass, probePauseOf,
 } from "../../../shared/policy.js";
-import { ALL_WORKERS, CLAIM_PAUSES, RATE_LIMIT_PAUSE, fitsSlot, pauseAllows, probeInEffect } from "../../../shared/claim-rules.js";
+import { ALL_WORKERS, CLAIM_PAUSES, type ProjectCap, RATE_LIMIT_PAUSE, fitsProject, fitsSlot, pauseAllows, probeInEffect } from "../../../shared/claim-rules.js";
 import { assertProjectKey } from "../../../shared/project.js";
 import type { StatsRecord } from "../../../shared/stores/stats.js";
 import type { LinkedAccount } from "../../../shared/auth-provider.js";
@@ -458,7 +458,8 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       await claimLock(tx); // first: the same-item check below runs one claimer at a time
       const now = this.now();
       const count = input.workers?.count, running = count === undefined ? 0 : await this.runningCount(tx); // the cap: every kind waits at `workers`, a merge check gets one slot beyond
-      const admit = (kind: RunKind) => count === undefined || fitsSlot(running, count, kind);
+      const cap = input.workers?.project, byProject = cap ? await requests.projectRunning(tx) : null; // the project's cap, same transaction
+      const admit = (kind: RunKind, project: string) => (count === undefined || fitsSlot(running, count, kind)) && (!cap || fitsProject(byProject!.get(project) ?? 0, cap(project)));
       let claimed: Run | null = null;
       await this.startable(tx, now, { kinds, worker_id: input.worker_id, coordination: input.coordination ?? DEFAULT_COORDINATION, admit }, async (next) => {
         const id = next.id as RunId;
@@ -509,7 +510,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     // Queued runs in claim order (claimOrderSql, design §5 Coordination). not_before: a retry waits out its backoff, whichever worker looks; a held item's (05-alarms) waits for its release.
     const order = claimOrderSql(this.db.dialect.seq);
     const queued = await tx.all(
-      `SELECT r.* FROM worker_runs r
+      `SELECT r.*, (SELECT w.project FROM controller_work_items w WHERE w.id = r.work_item_id) AS project FROM worker_runs r
        WHERE r.status = 'queued' AND ${s.kinds ? `r.kind IN (${placeholders(s.kinds.length)})` : "r.kind <> ?"}
          AND (r.not_before IS NULL OR r.not_before <= ?) AND NOT EXISTS (SELECT 1 FROM controller_work_items w WHERE w.id = r.work_item_id AND w.blocked_reason = ?)
        ORDER BY ${order.sql}`,
@@ -519,7 +520,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     const since = conflictWindowStart(this.clock.now(), settings);
     const coord = queued.some((q) => q.kind === "implement") ? await coordinationContext(tx, queued, busy, (p) => this.conflictsByProject(tx, p, since)) : null;
     for (const next of queued) {
-      if (!s.admit(next.kind as RunKind) || !allows(next.kind as RunKind) || reserved.has(next.work_item_id as string)) continue;
+      if (!s.admit(next.kind as RunKind, next.project as string) || !allows(next.kind as RunKind) || reserved.has(next.work_item_id as string)) continue;
       // An implement-type run waits while its own item has one running; it stays queued.
       const writer = (IMPLEMENT_KINDS as readonly string[]).includes(next.kind as string);
       if (writer && busy.has(next.work_item_id as string)) continue;
@@ -537,15 +538,14 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     return Number((await tx.all(`SELECT COUNT(*) AS n FROM worker_runs WHERE status = 'running' AND kind <> 'interactive'`))[0]!.n);
   }
 
-  async planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan> {
+  async planRunRequests(input: { workers: number; project_workers?: ProjectCap; coordination?: CoordinationSettings }): Promise<RunRequestPlan> {
     return this.db.transaction(async (tx) => {
       await claimLock(tx); // the claim decisions below are written one planner or claimer at a time, as claimRun's are
-      const startable: Run[] = [];
-      const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, admit: () => true };
+      const startable: Run[] = [], projectOf = new Map<RunId, string>(), s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, admit: () => true };
       await this.startable(tx, this.now(), s, async (r) => {
-        startable.push(rowToRun(r)); return false;
+        startable.push(rowToRun(r)); projectOf.set(r.id as RunId, r.project as string); return false;
       });
-      return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers);
+      return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers, input.project_workers && { cap: input.project_workers, running: await requests.projectRunning(tx), projectOf });
     });
   }
   recordRunRequest(r: RunRequestKey) { return requests.recordRunRequest(this.db, r, this.now()); } withdrawRunRequest(r: RunRequestKey) { return requests.withdrawRunRequest(this.db, r, this.now()); } // run-requests.ts
@@ -1554,7 +1554,7 @@ function whereOf(filter: Omit<WorkItemFilter, "limit">): { where: string; params
 }
 
 /** What the start decision runs on: `kinds` (null: every kind but interactive), the claimer (null: the run scheduler), the cap check. */
-interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind) => boolean }
+interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind, project: string) => boolean }
 const PAUSE_INSERT = "INSERT INTO worker_pauses (worker_id, paused_by, paused_at) VALUES (?, ?, ?)";
 
 function rowToWorkerPause(r: Row): WorkerPause {

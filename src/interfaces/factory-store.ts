@@ -1,4 +1,4 @@
-import type { TierHistory } from "../shared/budget.js"; import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../shared/stores/coordination.js";
+import type { ProjectCap } from "../shared/claim-rules.js"; import type { TierHistory } from "../shared/budget.js"; import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../shared/stores/coordination.js";
 import type {
   Actor, BlockedOn, BudgetAnswer, BudgetCheckpoint, BudgetCheckpointId, ClaimDecision, ClaimPauseName, DependencyEdge, DependencyState, Tier, Handoff,
   FiledPattern, FiledPatternId, HostSleep, ImproveReport, ImproveReportId, ImproveWindow, Run, RunAttempt, RunId, RunInput, RunKind, RunOutcome, RunResume,
@@ -261,7 +261,7 @@ export interface ClaimInput {
   lease_ms: number;
   /** The coordination threshold and weights (design §5, 2026-11-03). Absent: DEFAULT_COORDINATION. */
   coordination?: CoordinationSettings;
-  workers?: { count: number }; // The slot cap (design §5, 2026-11-18; per factory since 2026-11-20): the live `workers`, counted over every process's running runs. Absent: none.
+  workers?: { count: number; project?: ProjectCap }; // `project`: the per-project cap (design 05-dependencies, Parallel workers), counted in the same transaction. Absent: none. The slot cap (design §5, 2026-11-18; per factory since 2026-11-20): the live `workers`, counted over every process's running runs. Absent: none.
 }
 /** The run scheduler (design 05-dependencies): a request's key, one per run and attempt; a tick's plan: the runs to request in claim order (`withdrawn_at`: a withdrawn request brought back) and the requests to withdraw. */
 export interface RunRequestKey { run_id: RunId; attempt: number } export interface RunRequestPlan { request: { run: Run; withdrawn_at: Timestamp | null }[]; withdraw: RunRequestKey[] }
@@ -474,7 +474,7 @@ export interface FactoryStore extends LearnedSettingsStore, CommandProposalStore
    * Every claim, a resume included, writes one `running` attempt record (design §6) in the same transaction.
    */
   claimRun(input: ClaimInput): Promise<Run | null>;
-  planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan>; // the run scheduler's plan (design 05-dependencies): claimRun's start decision over every kind but interactive, capped at `workers` (EXTRA_SLOT_KINDS) over running runs plus live requests. Claims nothing; under the claim lock it writes each claim decision the cost rule makes, as claimRun does (a conditional upsert: an equal stored decision writes nothing, so a repeated tick writes nothing).
+  planRunRequests(input: { workers: number; project_workers?: ProjectCap; coordination?: CoordinationSettings }): Promise<RunRequestPlan>; // the run scheduler's plan (design 05-dependencies): claimRun's start decision over every kind but interactive, capped at `workers` (EXTRA_SLOT_KINDS) over running runs plus live requests. Claims nothing; under the claim lock it writes each claim decision the cost rule makes, as claimRun does (a conditional upsert: an equal stored decision writes nothing, so a repeated tick writes nothing).
   recordRunRequest(r: RunRequestKey): Promise<boolean>; withdrawRunRequest(r: RunRequestKey): Promise<boolean>; // once per run and attempt (a conditional insert; true: new, or a withdrawn one brought back), and its withdrawal (true: this call)
   /**
    * `workers pause <n>`: pauses the `count` workers, not paused yet, whose running runs started most recently (one row each in `worker_pauses`).
