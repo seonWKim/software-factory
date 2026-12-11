@@ -10,6 +10,7 @@ import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
 import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
+import { testSlotCap } from "./settings/test-slots.setting.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../shared/log.js";
@@ -51,7 +52,7 @@ export class Worker {
 
   runModels: { table: ModelTable; names?: ModelNames } | undefined;
   /** The kind of the run this loop holds, from claim to release (the pool's slot beyond `workers`); null while idle. */ holding: RunKind | null = null;
-  /** SF_TEST_WORKERS of the run this loop holds, fixed at its claim after the hold, so the pool counts it busy (design §5 Parallel workers); null while idle or with no `cpus`. */ testWorkers: number | null = null;
+  /** SF_TEST_WORKERS of the run this loop holds, fixed at its claim after the hold (design §5 Parallel workers); null while idle or with no `cpus`. */ testWorkers: number | null = null;
   /** The pause request and agent sessions of the run being executed. Scratch for one execute() call only. */
   readonly scratch = new WeakMap<Run, RunScratch>();
 
@@ -187,7 +188,7 @@ export class Worker {
     this.holding = run.kind;
     await this.d.awake.hold().catch((err: unknown) => this.awakeFailed("hold", err));
     try {
-      if (this.d.cpus !== undefined) this.testWorkers = testWorkerShare(this.d.cpus, this.d.hostRuns ? await this.d.hostRuns() : 1, run.kind);
+      if (this.d.cpus !== undefined) this.testWorkers = testWorkerShare(this.d.cpus, testSlotCap(this.live.values().test_slots, this.d.cpus), run.kind);
       await this.execute(run, run.lease.token);
     } finally {
       this.holding = this.testWorkers = null;

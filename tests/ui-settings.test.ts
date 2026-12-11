@@ -118,7 +118,7 @@ async function nothingStored(store: FactoryStore) {
 }
 
 describe("GET /api/v1/settings", () => {
-  // test_slots (default null: a quarter of the cores) showed "null" in a text box and saved a string.
+  // test_slots (default null: a third of the cores) showed "null" in a text box and saved a string.
   it("gives each key the kind of its default's type: a number box only for a number default, a spend budget or test_slots", async () => {
     const { d } = await setup();
     const v = await view(d);
