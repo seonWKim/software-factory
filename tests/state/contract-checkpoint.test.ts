@@ -126,7 +126,7 @@ describe("contract checkpoint: /approve and /reject", () => {
     const stored = (await s.store.db.all("SELECT contract_id FROM runtime_contract_rejections")).map((x) => String(x.contract_id));
     expect(stored).toContain(LEGACY_DROP);
     // A later contract migration has a new id, so it is pending again.
-    const later = { id: "29990101T0000-later-contract", change: "contract", tables: ["runtime_contract_rejections"], after: ["20261211T1100-state-contract-answers"], up: async () => {} } as never;
+    const later = { id: "29990101T0000-later-contract", change: "contract", tables: ["runtime_contract_rejections"], after: ["20261211T1200-state-contract-answers"], up: async () => {} } as never;
     const db = { dialect: "sqlite" as const, all: s.driver.all.bind(s.driver), run: s.driver.run.bind(s.driver) };
     const pending = await pendingContracts(db as never, [...(await discoverMigrations()), later]);
     expect(pending.map((c) => c.id)).toContain("29990101T0000-later-contract");
