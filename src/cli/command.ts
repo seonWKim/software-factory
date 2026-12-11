@@ -183,8 +183,8 @@ export interface CliWiring {
   /** `factory golden` (src/golden.ts). */
   readonly golden: {
     readonly addCase: (
-      deps: { store: FactoryStore; project: ProjectRef; github: { pullDiff(pr: number): Promise<string> }; scanner: EgressScanner; rolesDir: string },
-      opts: { pr: string; role: string; expect?: string; force?: boolean },
+      deps: { store: FactoryStore; project: ProjectRef; github: { pullDiff(pr: number): Promise<string> }; git?: { rev(ref: string): Promise<string | null>; diff(from: string, to: string): Promise<string>; mergeBase(head: string): Promise<string> }; scanner: EgressScanner; rolesDir: string },
+      opts: { pr: string; item?: string; role: string; expect?: string; force?: boolean },
     ) => Promise<{ dir: string; case: { expect: GoldenExpect; outcome: string } }>;
     readonly buildGoldenRunDeps: (p: PluginSet, loaded: Loaded) => Promise<GoldenRunDeps>;
     readonly compareCases: (deps: GoldenRunDeps, opts: { role: string; basePrompt: string; changed: readonly string[] | null; replays?: number }) => Promise<GoldenCompareReport>;
@@ -194,7 +194,7 @@ export interface CliWiring {
       deps: { item(id: string): Promise<{ stage: string; spec: string } | null>; llm: Awaited<ReturnType<PluginSet["llm"]>>; scanner: EgressScanner; draftsDir: string },
       opts: { from: string; force: boolean },
     ) => Promise<{ dir: string; drafts: readonly { persona: string }[] }>;
-    readonly parseAddArgs: (args: readonly string[]) => { pr: string; role: string; expect?: string; force?: boolean };
+    readonly parseAddArgs: (args: readonly string[]) => { pr: string; item?: string; role: string; expect?: string; force?: boolean };
     readonly parseCompareArgs: (args: readonly string[]) => { role: string; base: string; since?: string; all: boolean };
     readonly parseGenArgs: (args: readonly string[]) => { from: string; force: boolean };
     readonly parseRunArgs: (args: readonly string[]) => { role: string };
