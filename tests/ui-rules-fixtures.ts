@@ -92,7 +92,7 @@ export async function show() {
 }
 
 /** The page's two sections, by title. */
-export const section = (name: "In effect" | "Waiting for you") => screen.getByRole("region", { name });
+export const section = (name: "In effect" | "Waiting for you" | "Auto-approve") => screen.getByRole("region", { name });
 /** Opens the page's one Details disclosure (at its end) once the rules are loaded, and returns it. */
 export async function openDetails(): Promise<HTMLElement> {
   const details = await waitFor(() => {

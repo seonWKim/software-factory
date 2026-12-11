@@ -21,7 +21,7 @@ import { type ResolveRepo, runProjectKeyStep } from "../impl/store/project-keys.
 import { type SqliteMigrateSteps, migrateSqlite, sqlitePendingSteps } from "../impl/store/sqlite/rehearse.js";
 import { SqliteDriver } from "../impl/store/sqlite/sqlite-driver.js";
 import type { MigrationDb } from "../state/migrate/migration.js";
-import { type ContractCheckpoint, applyMigrations, pendingContracts } from "../state/migrate/runner.js";
+import { type ContractCheckpoint, applyMigrations, pendingContracts, rejectPendingContracts } from "../state/migrate/runner.js";
 import { DRAIN_MARGIN_MS } from "../shared/updater.js";
 import { type DrainDeps, fileSupervisorRequest, isLiveSupervisor, processAlive, readSupervisorStatus, withDrain } from "../migrate-drain.js";
 import { ensureDiscoveredTopicTables } from "../runtime/index.js";
@@ -217,11 +217,11 @@ async function approveOnce(m: UiMigrate, approver: string, print: (line: string)
   }
 }
 
-/** The whole approval again after "database is locked", up to CONTRACT_ATTEMPTS in all, waiting on the injected clock between them. */
-async function approveWithRetry(m: UiMigrate, approver: string, print: (line: string) => void, dryRunOnly: boolean): ReturnType<typeof approveOnce> {
+/** The work again after "database is locked", up to CONTRACT_ATTEMPTS in all, waiting on the injected clock between them. */
+async function withBusyRetry<T>(m: UiMigrate, print: (line: string) => void, work: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await approveOnce(m, approver, print, dryRunOnly);
+      return await work();
     } catch (err) {
       if (!isBusy(err) || attempt >= CONTRACT_ATTEMPTS) throw err;
       print(`database is locked: trying again (attempt ${attempt + 1} of ${CONTRACT_ATTEMPTS})`);
@@ -245,10 +245,37 @@ export async function postContract(m: UiMigrate, p: UiPauses, body: unknown): Pr
   const confirm = field(body, "confirm") === true && field(body, "dry_run") !== true;
   try {
     if (!existsSync(dbFile(m))) return { status: 200, value: confirm ? { applied: [], lines } : { dry_run: { contracts: [], lines } } };
-    const { contracts, applied } = await approveWithRetry(m, approver, print, !confirm);
+    const { contracts, applied } = await withBusyRetry(m, print, () => approveOnce(m, approver, print, !confirm));
     return { status: 200, value: confirm ? { applied, lines } : { dry_run: { contracts, lines } } };
   } catch (err) {
     p.log.error("migrate contract: the approval failed", { error: message(err) });
     return { status: 500, value: { error: `The contract migration failed and was not recorded: ${message(err)}`, lines } };
+  }
+}
+
+/** One rejection: every pending contract id stored as rejected, the tables untouched. */
+async function rejectOnce(m: UiMigrate): Promise<string[]> {
+  const driver = new SqliteDriver(dbFile(m));
+  try {
+    return await rejectPendingContracts({ dialect: "sqlite", all: (s, p) => driver.all(s, p), run: (s, p) => driver.run(s, p) }, m.clock.now().toISOString());
+  } finally {
+    await driver.close();
+  }
+}
+
+/**
+ * POST /api/v1/migrate/contract/reject (migrate.contract_reject), after the request guards: stores each pending contract
+ * id in runtime_contract_rejections so the checkpoint stops asking; nothing is dropped. 200 with the ids stored. A busy
+ * database is retried like the approval.
+ */
+export async function postContractReject(m: UiMigrate, p: UiPauses): Promise<ApiResult> {
+  const refused = await ownerRefusal(p, "Rejecting a contract migration");
+  if (refused) return refused;
+  try {
+    if (!existsSync(dbFile(m))) return { status: 200, value: { rejected: [] } };
+    return { status: 200, value: { rejected: await withBusyRetry(m, () => undefined, () => rejectOnce(m)) } };
+  } catch (err) {
+    p.log.error("migrate contract: the rejection failed", { error: message(err) });
+    return { status: 500, value: { error: `The rejection was not stored: ${message(err)}` } };
   }
 }
