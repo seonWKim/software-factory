@@ -2,18 +2,18 @@
 // item, so a direct push to main was the only way to land it, which moves the base under the merge queue. This creates
 // the item the queue takes: one local item per branch head (its source id is a hash of the branch and its head sha,
 // the pattern of LocalSource.fileIssue, so a second run for the same head finds it), with `head_branch` the branch,
-// waiting for its merge (merge_pending) and approved by the owner. A branch that conflicts with the base is refused here,
+// approved by the owner, and its review queued (review first). A branch that conflicts with the base is refused here,
 // with the files, before anything is stored. The controller's land unit (src/controller/units/land/) enters the item
-// in the queue; the queue lands it only after its merge check is green. Store reads and writes only, each conditional,
-// so a retry or a second process changes nothing twice.
+// in the queue once its review passed; the queue lands it only after its merge check is green. Store reads and writes
+// only, each conditional, so a retry or a second process changes nothing twice.
 
+import { LAND_REQUESTED, landReviewKey } from "../controller/units/land/land-request.js";
 import { sha256Hex } from "../shared/hash.js";
+import { canMergeLocal, canReadLocal } from "../shared/local-merge-sandbox.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
+import type { Sandbox } from "../shared/sandbox.js";
 import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ApiResult } from "./api.js";
-
-/** The reason of the state change that asks the land unit to enter the item (the unit's own constant: tests/land.test.ts checks they agree). */
-export const LAND_REQUESTED = "land_requested";
 
 /** What the request reads of the factory repo: the branch's head and the files it conflicts in with the base (the sandbox's local reads, no network). */
 export interface LandGit {
@@ -26,7 +26,7 @@ export interface LandGit {
 export interface LandDeps {
   store: Pick<FactoryStore, "createWorkItem" | "getWorkItemBySource" | "transition">;
   git: LandGit;
-  /** The owner: the CLI identity or the page's factory user, whose owner check ran before this. */
+  /** The owner: the CLI identity, whose owner check ran before this. */
   user: UserId;
   project: string;
   base: string;
@@ -51,8 +51,8 @@ export function landConflictText(branch: string, base: string, conflicts: readon
 const sourceIdOf = (branch: string, head: string): string => `local-land-${sha256Hex(`${branch}\n${head}`, 16)}`;
 
 /**
- * Creates (or finds) the item for the branch's current head and leaves it waiting for the queue. Safe to run twice:
- * the item is keyed on its source, and the move to merge_pending is conditional on the version read.
+ * Creates (or finds) the item for the branch's current head and queues its review. Safe to run twice: the item is
+ * keyed on its source, the move is conditional on the version read, and the review run is keyed on the item and head.
  */
 export async function landBranch(d: LandDeps, input: { branch: string; title?: string | undefined }): Promise<LandResult> {
   const branch = input.branch.trim();
@@ -78,21 +78,45 @@ export async function landBranch(d: LandDeps, input: { branch: string; title?: s
   );
   item = made.item;
   // A first run, or a run that died between the create and this move: still holding the placeholder change_ref.
+  // Review first (wi_7f6caf83's approved decision): the review runs on the branch; the land unit queues it once it passed.
   if (item.change_ref !== null) {
     await d.store.transition({
       id: item.id, expected_version: item.version, actor: { kind: "user", id: d.user }, reason: LAND_REQUESTED,
-      patch: { change_ref: null, blocked_on: "human", blocked_reason: "merge_pending" }, detail: { branch, head_sha: head },
+      patch: { change_ref: null, blocked_on: "none", blocked_reason: null }, detail: { branch, head_sha: head },
+      enqueue: { kind: "review", idempotency_key: landReviewKey(item.id, head), input: { ci_checks: [] } },
     });
   }
   return { ok: true, id: item.id, created: made.created, head_sha: head };
 }
 
-/** What the dashboard's server holds to land a branch: the request's dependencies once the owner check passed (null: refused with the reason). Built where the sandbox is (compose.ts); absent: the route is a 405. */
+/** What the land capability holds: the request's dependencies once the owner check passed (else the refusal). Built in compose.ts buildUiParts. */
 export interface UiLand {
   deps(): Promise<LandDeps | { refusal: string }>;
 }
 
-/** POST /api/v1/land with `{ "branch": <name>, "title"?: <text> }`, after the request guards: the same request as `factory land`. */
+/** The land capability's wiring over the configured sandbox: the owner check (approve_merge), the stored project and the local git reads. */
+export function uiLand(w: {
+  store: LandDeps["store"]; sandbox: Sandbox; repo: { path: string; base_branch: string }; user: UserId;
+  ownerRefusal(): Promise<string | null>; project(): Promise<string | null>;
+}): UiLand {
+  return {
+    async deps() {
+      const refusal = await w.ownerRefusal();
+      if (refusal !== null) return { refusal };
+      const project = await w.project();
+      if (!project) return { refusal: "no project key is stored yet; start the factory once first" };
+      const { sandbox, repo } = w;
+      if (!canMergeLocal(sandbox) || !canReadLocal(sandbox)) return { refusal: "this factory's sandbox cannot read local branches, so a branch cannot be landed from here" };
+      const git = {
+        head: (branch: string) => sandbox.localBranch({ repo: repo.path, branch }),
+        conflicts: (branch: string) => sandbox.localConflicts({ repo: repo.path, base_ref: repo.base_branch, branch }),
+      };
+      return { store: w.store, git, user: w.user, project, base: repo.base_branch };
+    },
+  };
+}
+
+/** POST /api/v1/land with `{ "branch": <name>, "title"?: <text> }`, after the request guards: `factory land` calls it too. */
 export async function landPost(land: UiLand, body: unknown): Promise<ApiResult> {
   const b = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
   if (typeof b.branch !== "string" || b.branch.trim() === "") return { status: 400, value: { error: "branch must be a local branch name" } };

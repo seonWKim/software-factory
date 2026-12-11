@@ -446,6 +446,7 @@ export interface UiParts {
   displayNames: (user_ids: readonly string[]) => Promise<ReadonlyMap<string, string>>; // by user id from Identity's identity_profiles (M9), only to show
   tacit: UiTacit; // the Rules page's ledger, switched by the `integrations` setting before each Rules request (design 08-settings)
   migrate: import("./ui/migrate-api.js").UiMigrate; // Migrate now, Start and Restart now (design 08-self-update): state dir, clock, run_timeout_ms, steps
+  land: import("./ui/land-api.js").UiLand; // `land.branch` (`factory land`): the owner check, the project and the sandbox's local git reads (design 10-event-driven)
   changes: import("./ui/changes.js").UiChanges | undefined; // the sandbox's readChanges on repo.path and its base: the Changes tab and Re-check (design 09-dashboard-item)
   skillImprove: import("./ui/deps.js").UiSkillImprove; // a skill draft's verdicts and Promote's wiring (design 09-dashboard-rules-waiting)
   starter: SkillStarter; // Draft starter cases on the Evals card: the Model plugin, prompts/skill-starter.md and the skill's SKILL.md (design 07-self-improvement)
@@ -515,7 +516,12 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   const profiles = new ProfileStore(storeSql(store)), displayNames = (ids: readonly string[]) => profiles.displayNames(ids);
   const tacit = await uiTacit(loaded.plugins.tacit, (n) => createPlugin(loaded.registry, "tacit", n, p.base), { config: loaded.config, base: settingsBase(loaded), source: store, log: new ConsoleLogger(clock, "tacit") });
   const migrate = (await import("./ui/migrate-api.js")).uiMigrate({ stateDir: loaded.stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }); // its GitHub client only for owner/name rows
-  return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
+  // `land.branch` (`factory land`, design 10-event-driven): the CLI identity as the owner, checked for approve_merge as the Merge button.
+  const land = (await import("./ui/land-api.js")).uiLand({
+    store, sandbox: sbx, repo: loaded.config.repo, user: opts.identity.user,
+    ownerRefusal: async () => refusalOf(await onProject(opts.identity.user, "approve_merge")), project: async () => (await settings.resolveProject())?.key ?? null,
+  });
+  return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, land, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
 }
 
 const contextsCheck = (l: Loaded, home: string): import("./core/contexts.js").ContextsCheck => ({ home, expand: expandHome(home), real: (p) => { try { return realpathSync(p); } catch { return null; } }, repo: l.config.repo.path, state: l.stateDir, deny_paths: l.config.deny_paths }); // a runtime list is checked as load-config.ts checks the file's
