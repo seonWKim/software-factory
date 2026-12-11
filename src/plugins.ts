@@ -90,6 +90,7 @@ const KINDS: { readonly [K in PluginKind]: KindInfo } = {
   clock: { interface: "Clock", configKey: "plugins.clock", guard: false, optional: false },
   updater: { interface: "Updater", configKey: "plugins.updater", guard: false, optional: false },
   awake: { interface: "KeepAwake", configKey: "plugins.awake", guard: false, optional: false },
+  host_metrics: { interface: "HostMetrics", configKey: "plugins.host_metrics", guard: false, optional: false },
   github_auth: { interface: "GitHubCredentials", configKey: "plugins.github_auth", guard: false, optional: false },
   forge: { interface: "Forge", configKey: "plugins.forge", guard: false, optional: true },
   network_probe: { interface: "NetworkProbe", configKey: "plugins.network_probe", guard: false, optional: false },
@@ -202,7 +203,7 @@ function checkDescriptor(file: string, d: unknown): PluginDescriptor {
     if (info.optional) throw bad(`${kind} plugins take no default: ${info.interface} is optional, selected only by "${info.configKey}"`);
     const platforms = (dflt as { platforms?: unknown } | null)?.platforms;
     const ok = dflt === true || (Array.isArray(platforms) && platforms.length > 0 && platforms.every((p) => typeof p === "string"));
-    if (!ok) throw bad('default must be true or { platforms: ["darwin", ...] }');
+    if (!ok) throw bad('default must be true or { platforms: [<process.platform values>] }');
   }
   return d as PluginDescriptor;
 }
@@ -311,8 +312,8 @@ export async function withPackPlugins(registry: Registry, files: readonly string
 
 /**
  * The plugin each `plugins` key falls back to when config leaves it out (or all of them when there is no
- * `plugins` object), from the descriptors' `default` fields. Only `awake` depends on the host today:
- * `caffeinate` on macOS, `none` everywhere else.
+ * `plugins` object), from the descriptors' `default` fields. `awake` and `host_metrics` depend on the host:
+ * `caffeinate` and `darwin` on macOS, `none` everywhere else.
  */
 export function defaultPlugins(
   platform: string = process.platform,

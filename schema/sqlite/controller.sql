@@ -291,6 +291,15 @@ CREATE TABLE controller_held_writes (
     created_at  TEXT NOT NULL
   , write_origin TEXT CHECK (write_origin IN ('agent')));
 
+CREATE TABLE controller_host_samples (
+      slot_at              TEXT PRIMARY KEY,
+      sampled_at           TEXT NOT NULL,
+      swap_used_mb         INTEGER NOT NULL,
+      swap_total_mb        INTEGER NOT NULL,
+      free_memory_percent  INTEGER NOT NULL,
+      processes            TEXT NOT NULL
+    );
+
 CREATE TABLE controller_improve_proposals (
     id                 TEXT PRIMARY KEY,
     project            TEXT NOT NULL,

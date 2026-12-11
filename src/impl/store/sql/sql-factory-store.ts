@@ -34,7 +34,7 @@ import * as signals from "./signals.js";
 import * as evaluations from "./merge-evaluations.js";
 import * as proposals from "./command-proposals.js";
 import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import * as stopResults from "./stop-check-results.js"; import { readPermissionMode } from "../../../core/authorize.js";
-import { SqlRoutineStore } from "./routines.js"; import { publishRunEnds } from "./run-ends.js";
+import { SqlRoutineStore } from "./routines.js"; import { publishRunEnds } from "./run-ends.js"; import * as hostSamples from "./host-samples.js";
 import { claimLock, endReservations, liveReservations, reservationOf } from "./reservations.js";
 import { type CoordContext, claimOrderSql, coordinationContext, releaseHolder, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
 import * as notices from "./notices.js";
@@ -548,7 +548,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers, input.project_workers && { cap: input.project_workers, running: await requests.projectRunning(tx), projectOf });
     });
   }
-  recordRunRequest(r: RunRequestKey) { return requests.recordRunRequest(this.db, r, this.now()); } withdrawRunRequest(r: RunRequestKey) { return requests.withdrawRunRequest(this.db, r, this.now()); } // run-requests.ts
+  writeHostSample(s: Parameters<FactoryStore["writeHostSample"]>[0]) { return hostSamples.writeHostSample(this.db, s, this.now()); } pruneHostSamples(older_than_ms: number) { return hostSamples.pruneHostSamples(this.db, older_than_ms, this.now()); } recordRunRequest(r: RunRequestKey) { return requests.recordRunRequest(this.db, r, this.now()); } withdrawRunRequest(r: RunRequestKey) { return requests.withdrawRunRequest(this.db, r, this.now()); } // host-samples.ts, run-requests.ts
 
   async listQueuedInClaimOrder(limit: number): Promise<Run[]> {
     const order = claimOrderSql(this.db.dialect.seq);
