@@ -24,11 +24,11 @@ import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
-import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
+import { distrustAgentGit, folderState, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
 import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
 import { cachedInstall } from "./install-cache.js";
-import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
+import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, progressRecorder, watchFolder, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
 
 /** Agent plane host: claims runs, executes them in a Sandbox, reports outcomes. Never decides a transition; the controller does that from the outcome. Holds nothing between runs. */
 export class Worker {
@@ -693,6 +693,9 @@ export class Worker {
     const on_tool_call = role.gate_hooks && this.packGate("on_tool_call", run, item, handle);
     const liveBefore = await this.liveUntracked(handle);
     const live = new LiveTranscript(this.d, { item: item.id, run: run.id, step }); // the output so far, while the step runs
+    // The run's last progress (design 05-restarts): model output, a tool call start, a run folder change; the folder check stops with the step.
+    const output = outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms), progress = progressRecorder(this.d, run), stepDone = new AbortController();
+    void watchFolder(this.d.clock, AbortSignal.any([signal, stepDone.signal]), () => folderState(this, handle), () => progress());
     const result = await this.d.runner.run({
       run_id: run.id, work_item_id: item.id, role: run.kind,
       sandbox: handle,
@@ -706,14 +709,14 @@ export class Worker {
       first_output_ms: this.cfg.first_output_ms ?? STALL_DEFAULTS.first_output_ms,
       signal: AbortSignal.any([signal, live.stop.signal, ...(pause ? [pause] : [])]),
       live: live.push,
-      on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
+      on_output: (tool) => { output(); progress(tool); },
       ...declared,
       ...role,
       ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(this.d.store, run) }, test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
       ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
-    }).finally(() => live.close());
+    }).finally(() => { live.close(); stepDone.abort(); });
     // Counted before anything below can fail the run, so a failed run keeps what this call used.
     const meter = this.meters.get(run);
     if (meter) addUsage(meter, result.usage);

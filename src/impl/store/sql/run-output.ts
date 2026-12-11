@@ -25,6 +25,15 @@ export class SqlRunOutputStore extends SqlReservationStore implements RunOutputS
     return n === 1;
   }
 
+  /** Conditional as recordRunOutput; a null tool keeps the stored last tool. */
+  async recordRunProgress(runId: RunId, token: number, tool: string | null): Promise<boolean> {
+    const n = await this.db.run(
+      "UPDATE worker_runs SET last_progress_at = ?, last_tool = COALESCE(?, last_tool) WHERE id = ? AND status = 'running' AND lease_token = ?",
+      [this.outputStamp(), tool, runId, token],
+    );
+    return n === 1;
+  }
+
   async latestRunningOutput(): Promise<Timestamp | null> {
     const [row] = await this.db.all("SELECT MAX(last_output_at) AS at FROM worker_runs WHERE status = 'running'");
     return (row?.at as Timestamp | null | undefined) ?? null;

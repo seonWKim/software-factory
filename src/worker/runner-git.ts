@@ -73,6 +73,17 @@ export async function liveUntracked(w: GitCtx, handle: SandboxHandle): Promise<S
 }
 
 /**
+ * The run folder's state (its `sbx_<hex>` checkout) for the progress watch (design 05-restarts): HEAD, the status of
+ * every changed or untracked file and the changed line counts, from trusted git calls that take no index lock. Any
+ * change to it is progress. Null when git cannot read it: then that check is skipped. Best effort, never a failure.
+ */
+export async function folderState(w: GitCtx, handle: SandboxHandle): Promise<string | null> {
+  const read = (args: string[]) => gitRaw(w, handle, ["--no-optional-locks", ...args]).then((r) => (r.exit_code === 0 ? r.stdout : null), () => null);
+  const [status, diff] = await Promise.all([read(["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"]), read(["diff", "--no-ext-diff", "--no-textconv", "--numstat", "HEAD"])]);
+  return status === null ? null : `${status}\0${diff ?? ""}`;
+}
+
+/**
  * A run folder as src/worker/mechanical.ts sees it. Reads come from the index (`ls-files -s`, then the blob), and
  * only for regular files; writes go through git (a blob, its index entry, then `checkout-index`), never
  * through a path in the working tree, so a symlink there cannot redirect them. Hooks stay off.
