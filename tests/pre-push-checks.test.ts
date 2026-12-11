@@ -10,6 +10,19 @@ import { CHECKS, LINT, SQLITE, TYPECHECK, commitFile, failsWhile, fixBy, removeF
 
 // Real git clone/push work per test: 2–5s each alone, more under a full parallel run, so 60 s.
 describe("implement run: checks before push, one fix step", { timeout: 60_000 }, () => {
+  it("the fix step lists the failing tests before the output tail", async () => {
+    const f = await setup({
+      implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
+      fix: fixBy("src/sqlite-fail.txt"),
+    });
+    await f.approveAndImplement();
+    const prompt = f.fixSteps[0]!.prompt;
+    const listed = prompt.indexOf("Failing tests:");
+    expect(listed).toBeGreaterThan(-1);
+    expect(prompt.slice(listed)).toContain("- `tests/store-contract.test.ts > sqlite > claims a run`");
+    expect(listed).toBeLessThan(prompt.lastIndexOf("FAIL tests/store-contract.test.ts"));
+  });
+
   for (const c of [
     { name: "a typecheck failure", file: "src/type-error.txt", cmd: TYPECHECK, say: "error TS2322" },
     { name: "a SQLite test failure", file: "src/sqlite-fail.txt", cmd: SQLITE, say: "FAIL tests/store-contract.test.ts > sqlite" },

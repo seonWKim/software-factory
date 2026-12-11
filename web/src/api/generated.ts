@@ -331,6 +331,11 @@ export type ItemsTranscriptOutput = { [key: string]: unknown };
 /** A page of one run's stored transcript (part, filter, offset, tail=1 for the end); 404 for an unknown item or run, 400 for a bad filter or offset. (GET /api/v1/items/:id/runs/:run/transcript, permission read) */
 export const itemsTranscript = (input: ItemsTranscriptInput): Promise<ItemsTranscriptOutput> => { const { id: _id, run: _run, ...rest } = input; return getJson<ItemsTranscriptOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/runs/${encodeURIComponent(input.run)}/transcript` + query(rest)); };
 
+export type LandBranchInput = { "branch": string; "title"?: string };
+export type LandBranchOutput = { [key: string]: unknown };
+/** Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), reviewed first, then entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files). (POST /api/v1/land, permission owner) */
+export const landBranch = (token: string, input: LandBranchInput, signal?: AbortSignal) => postJson<LandBranchOutput & { error?: string }>("/api/v1/land", token, input, signal);
+
 export type MigrateContractInput = { "confirm"?: boolean; "dry_run"?: boolean };
 export type MigrateContractOutput = { [key: string]: unknown };
 /** Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded). (POST /api/v1/migrate/contract, permission owner) */

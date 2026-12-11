@@ -10,7 +10,7 @@ import { ErrorNote } from "../components/ui/parts.js";
 import { Switch } from "../components/ui/switch.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import { Card, CardSection } from "../components/ui/card.js";
+import { Card } from "../components/ui/card.js";
 import { localDateTime, relativeTime } from "../lib/format.js";
 import { RawDetails, useNow, useViewer } from "./common.js";
 import { ListRow } from "../components/ui/list-row.js";
@@ -277,39 +277,27 @@ export function StandingProposal({ proposal, token }: { proposal: StandingPropos
 }
 
 /**
- * The Auto-approve specs section of the Rules page (its title is also its region name): the pending proposals, then the standing rules, from one read. Each part is
- * hidden when it has no items, and the whole section when both are empty, so nothing on the page asks for a decision
- * that is not there. While the read loads there is nothing to show; a failed read shows its error.
+ * The Auto-approve card of the Rules page: the pending proposals, then every standing rule (on and off), in one list from one read.
+ * Its line counts the rules that are on and off. Nothing when both are empty, so nothing asks for a decision that is not there;
+ * while the read loads there is nothing to show; a failed read shows its error.
  */
 export function ApprovalsSection() {
   const standing = useApi<StandingView>(API.standing);
   const v = standing.data;
-  if (standing.isError) return <Card title={t("rules.approvals")}><ErrorNote error={standing.error} /></Card>;
+  if (standing.isError) return <Card title={t("rules.autoApprove")}><ErrorNote error={standing.error} /></Card>;
   if (!v || (v.proposals.length === 0 && v.rules.length === 0)) return null;
+  const on = v.rules.filter((r) => r.enabled).length;
   return (
-    <Card title={t("rules.approvals")}>
-      {v.proposals.length > 0 && (
-        <CardSection title={t("standing.pending")}>
-          <ul aria-label={t("standing.pending")} className="divide-y divide-border rounded-control border border-border">
-            {v.proposals.map((p) => (
-              <StandingProposal key={p.id} proposal={p} token={v.csrf_token} />
-            ))}
-          </ul>
-        </CardSection>
-      )}
-      {v.rules.length > 0 && (
-        <CardSection title={t("standing.title")}>
-          <p className={`mb-2 ${muted}`}>
-            {t("standing.intro")}
-            {v.csrf_token === null && t("standing.noWrite")}
-          </p>
-          <ul aria-label={t("standing.rules")} className="divide-y divide-border rounded-control border border-border">
-            {v.rules.map((r) => (
-              <StandingRule key={r.rule} rule={r} token={v.csrf_token} />
-            ))}
-          </ul>
-        </CardSection>
-      )}
+    <Card title={t("rules.autoApprove")}>
+      <p className={`mb-2 ${muted}`}>{t("rules.autoApproveLine", { n: on, m: v.rules.length - on })}</p>
+      <ul aria-label={t("rules.autoApprove")} className="divide-y divide-border rounded-control border border-border">
+        {v.proposals.map((p) => (
+          <StandingProposal key={p.id} proposal={p} token={v.csrf_token} />
+        ))}
+        {v.rules.map((r) => (
+          <StandingRule key={r.rule} rule={r} token={v.csrf_token} />
+        ))}
+      </ul>
     </Card>
   );
 }

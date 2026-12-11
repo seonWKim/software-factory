@@ -2,10 +2,12 @@
 // only (decided 2026-11-15) or a few ordinary files (2026-11-19, src/core/auto-grant.ts fewOrdinaryPaths), the owner's `/retry +paths` applied by the controller; or paths already allowed only
 // (decided 2026-11-16: a ratchet list or a path under allowed_paths), a plain retry that says they are allowed. A
 // checks_failed run's failing test files that quote text the branch removed get the same once-per-item grant (checksGrant, 2026-11-25).
+// Annotated gate files on a tier 3 or above item get a gate grant, counted apart, at most 3 files per item (gateGrant, design 03-risk, 2026-12-05).
 // Kept out of run-results.unit.ts, which may not grow (file budget); the path check (src/core/auto-grant.ts) is
 // reached through the live settings, so no new legacy import. Each grant's transition carries its `auto_grant`
 // Activity row (design 08-schedules-actions), written in the transition's transaction.
 
+import { parseAnnotationLine } from "../../../shared/companion-annotations.js";
 import { activityOf, transcriptRef } from "../../background-jobs.js";
 import type { Ctx } from "../context.js";
 import { type Decision, type Run, type WipRef, type WorkItem, SYSTEM, footerAfter, keptWip, retry } from "../support.js";
@@ -18,8 +20,16 @@ export type Ask = { named: readonly string[]; asked: readonly string[]; reply: s
 
 /** The state change detail key that marks a retry the controller applied itself. */
 export const AUTO_GRANT = "auto_grant";
-/** At most this many automatic grants per item, of either kind; a later ask waits on the owner. */
+/** At most this many automatic grants per item, of either kind; a later ask waits on the owner. Gate grants are counted apart. */
 const MAX_AUTO_GRANTS = 1;
+/** The state change detail key that marks a gate grant (design 03-risk, 2026-12-05); the merge review lists these. */
+export const GATE_GRANT = "gate_grant";
+/** Gate grants need an item at this tier or above: its merge waits for the owner anyway. */
+const MIN_GATE_TIER = 3;
+/** At most this many gate files per item, counting the files of its earlier gate grants. */
+const MAX_GATE_FILES = 3;
+
+const isGateGrant = (g: Pick<Change, "detail">): boolean => g.detail?.[GATE_GRANT] === true;
 
 /** The automatic grants among an item's stored state changes, oldest first. */
 export function autoGrants<C extends Pick<Change, "reason" | "detail">>(changes: readonly C[]): C[] {
@@ -41,9 +51,11 @@ function switchedOn(c: Ctx, project: string): boolean {
  * (another worker applied it), so nothing changes and no owner comment is posted.
  */
 export async function autoGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask, tokens: number): Promise<Decision | undefined> {
-  const grants = autoGrants(await c.k.reader.listStateChanges(stopped.id));
-  if (grants.some((g) => g.detail?.run_id === run.id)) return null;
-  if (grants.length >= MAX_AUTO_GRANTS) return undefined;
+  const all = autoGrants(await c.k.reader.listStateChanges(stopped.id));
+  if (all.some((g) => g.detail?.run_id === run.id)) return null;
+  const gate = await gateGrant(c, stopped, run, ask, tokens, all.filter(isGateGrant));
+  if (gate) return gate;
+  if (all.filter((g) => !isGateGrant(g)).length >= MAX_AUTO_GRANTS) return undefined;
   const covered = ask.named.length > 0 && ask.asked.length === 0;
   if (covered ? !switchedOn(c, stopped.project) : !ask.reply || !c.k.live.autoGrantable(stopped.project, ask.asked)) return undefined;
   const t = covered ? coveredTexts(ask.named) : testTexts(ask.asked, ask.reply!, c.k.live.testPathsOnly(ask.asked));
@@ -55,6 +67,63 @@ export async function autoGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask
   c.k.d.log.info(t.log, { work_item_id: stopped.id, run_id: run.id, paths: (covered ? ask.named : ask.asked).join(" ") });
   const activity = activityOf("auto_grant", { subject: stopped.id, outcome: "granted", reason: t.note, ref: transcriptRef(stopped.id, run.id) });
   return { ...d, patch: { ...d.patch, token_cost: tokens }, detail: { ...d.detail, run_id: run.id, [AUTO_GRANT]: true }, ack_run: run.id, activity };
+}
+
+/** The paths a stored grant widened (`added_paths`, a JSON list); none when it is missing or malformed. */
+function addedPaths(g: Pick<Change, "detail">): string[] {
+  try {
+    const v: unknown = JSON.parse(String(g.detail?.added_paths ?? "[]"));
+    return Array.isArray(v) ? v.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether `path` on the base branch carries a companion annotation; false when the sandbox cannot read it. */
+async function annotated(c: Ctx, path: string): Promise<boolean> {
+  const { repo } = c.k.live.config();
+  try {
+    const file = await c.k.d.sandbox?.readLocalFile?.({ repo: repo.path, ref: repo.base_branch, path });
+    return !!file && file.text.split("\n").some((line) => parseAnnotationLine(path, line) !== null);
+  } catch (err) {
+    c.k.d.log.warn("could not read a gate file from the base branch", { path, error: err instanceof Error ? err.message : String(err) });
+    return false;
+  }
+}
+
+/**
+ * The gate grant (design 03-risk, owner decision 2026-12-05): an ask whose every path is a gate file the grant may
+ * take (gateGrantable: never guard code, permission or tool definitions, prompts or tests/architecture/), on an item at
+ * MIN_GATE_TIER or above, each file carrying a companion annotation on the base branch, and at most MAX_GATE_FILES gate
+ * files together with the item's earlier gate grants (`earlier`), gets them widened as `/retry +paths` widens them,
+ * when auto_grant_test_paths is on. Counted apart from MAX_AUTO_GRANTS. The merge still waits for the owner, whose
+ * merge review lists each gate grant. undefined: not a gate grant.
+ */
+async function gateGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask, tokens: number, earlier: readonly Change[]): Promise<Decision | undefined> {
+  if (!ask.reply || (stopped.tier ?? 0) < MIN_GATE_TIER || !switchedOn(c, stopped.project) || !c.k.live.gateGrantable(ask.asked)) return undefined;
+  const before = new Set(earlier.flatMap(addedPaths));
+  if (new Set([...before, ...ask.asked]).size > MAX_GATE_FILES) return undefined;
+  for (const p of ask.asked) if (!(await annotated(c, p))) return undefined;
+  const files = ask.asked.map((p) => `\`${p}\``).join(", ");
+  const note = `${ask.asked.join(", ")} granted automatically because each is an annotated gate file on a tier ${stopped.tier} item (gate grant, auto_grant_test_paths)`;
+  const d = retry(stopped, SYSTEM, "implement", note, c.unit("commands").widen(stopped, ask.asked), (k) => c.unit("run-results").kindLabel(k), keptWip(run));
+  if (!d || "refuse" in d) return undefined;
+  const body = [
+    "## Factory: gate files granted automatically",
+    "",
+    `The implement run stopped and asked for gate files outside the allowed paths. Each carries a companion annotation and this item is tier ${stopped.tier}, so its merge waits for you anyway; the factory applied this itself:`,
+    "",
+    "```", ask.reply, "```",
+    "",
+    `Granted automatically as a gate grant (\`auto_grant_test_paths\`): ${files}. Gate files granted on this item: ${before.size + ask.asked.filter((p) => !before.has(p)).length} of ${MAX_GATE_FILES}. The merge review lists every gate grant; the merge still waits for you.`,
+    "",
+    footerAfter(stopped, d.patch),
+  ].join("\n");
+  if (!(await c.k.d.scanner.scan("comment", body)).clean) return undefined;
+  await c.unit("outbox").comment(stopped, `auto-grant:${run.id}`, body);
+  c.k.d.log.info("gate files granted automatically because each is annotated on a tier 3 or above item", { work_item_id: stopped.id, run_id: run.id, paths: ask.asked.join(" ") });
+  const activity = activityOf("auto_grant", { subject: stopped.id, outcome: "granted", reason: note, ref: transcriptRef(stopped.id, run.id) });
+  return { ...d, patch: { ...d.patch, token_cost: tokens }, detail: { ...d.detail, run_id: run.id, [AUTO_GRANT]: true, [GATE_GRANT]: true }, ack_run: run.id, activity };
 }
 
 /** A test file the worker found grantable on `checks_failed` (implement-checks.ts grantTests), with the removed text it quotes. */
@@ -81,7 +150,7 @@ export async function checksGrant(c: Ctx, it: WorkItem, run: Run): Promise<Decis
   if (files.length === 0) return undefined;
   const grants = autoGrants(await c.k.reader.listStateChanges(it.id));
   if (grants.some((g) => g.detail?.run_id === run.id)) return null;
-  if (grants.length >= MAX_AUTO_GRANTS || !switchedOn(c, it.project) || !c.k.live.testPathsOnly(files)) return undefined;
+  if (grants.filter((g) => !isGateGrant(g)).length >= MAX_AUTO_GRANTS || !switchedOn(c, it.project) || !c.k.live.testPathsOnly(files)) return undefined;
   const stopped: WorkItem = { ...it, blocked_on: "human", blocked_reason: "run_failed:implement:checks_failed" };
   const note = `${files.join(", ")} granted automatically because the checks failed only in test files that quote text this change removed (auto_grant_test_paths)`;
   // The implementer runs again on the kept commits (`continue`, design 05-restart-asks), not only the push retry's fix step.

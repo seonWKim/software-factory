@@ -138,7 +138,7 @@ async function show(d: PauseDeps) {
 const card = () => document.querySelector<HTMLElement>('[data-rule="P-0007"]')!;
 /** Picks a verdict: Promote is the row's visible button; Hold and Reject are items of its ⋯ menu. */
 const choose = (el: HTMLElement, label: string) => {
-  if (label === "Promote") return void fireEvent.click(within(el).getByRole("button", { name: "Promote" }));
+  if (label === "Approve") return void fireEvent.click(within(el).getByRole("button", { name: "Approve" }));
   fireEvent.click(within(el).getByRole("button", { name: /^Decide:/ }));
   fireEvent.click(within(el).getByRole("menuitem", { name: label }));
 };
@@ -146,11 +146,11 @@ const dialog = () => document.querySelector<HTMLDialogElement>("dialog[data-dial
 
 /** Opens Promote on P-0007, waits for its lines and gives the reason; returns the confirm button. */
 async function openPromote(): Promise<HTMLButtonElement> {
-  await screen.findByRole("list", { name: "Structure proposals" }, SLOW);
-  choose(card(), "Promote");
+  await screen.findByRole("list", { name: "Changes to the factory's files" }, SLOW);
+  choose(card(), "Approve");
   await waitFor(() => expect(dialog()!.querySelector('[data-change="proposed"]')).not.toBeNull(), SLOW);
   fireEvent.change(within(dialog()!).getByRole("textbox", { name: "Reason" }), { target: { value: "clearer review" } });
-  return within(dialog()!).getByRole("button", { name: "Send promote" }) as HTMLButtonElement;
+  return within(dialog()!).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
 }
 
 beforeEach(() => {
@@ -220,14 +220,14 @@ describe("Rules page: promote of a proposal applies it", () => {
     })}\n`);
     const d = await deps();
     await show(d);
-    await screen.findByRole("list", { name: "Structure proposals" }, SLOW);
-    choose(card(), "Promote");
+    await screen.findByRole("list", { name: "Changes to the factory's files" }, SLOW);
+    choose(card(), "Approve");
     await waitFor(() => expect(dialog()!.querySelector("[data-detail-change]")!.textContent).toBe("Ask the reviewer to run the changed tests."), SLOW);
     expect(dialog()!.querySelector("[data-dialog-consequence]")!.textContent).not.toMatch(/by hand|Now and Proposed/);
     expect(dialog()!.querySelector("[data-dialog-consequence]")!.textContent).toContain("creates a task to build it");
     expect(within(dialog()!).queryByRole("alert")).toBeNull();
     fireEvent.change(within(dialog()!).getByRole("textbox", { name: "Reason" }), { target: { value: "applied it" } });
-    const confirm = within(dialog()!).getByRole("button", { name: "Send promote" }) as HTMLButtonElement;
+    const confirm = within(dialog()!).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(false);
     fireEvent.click(confirm);
     await waitFor(() => expect(dialog()).toBeNull(), SLOW);

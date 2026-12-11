@@ -551,3 +551,11 @@ describe("background jobs are visible on the Activity page", () => {
     expect(jobsWithoutActivity(["x"], { x: { name: "", about: "a", idle: "i" } })).toEqual(["x"]);
   });
 });
+
+describe("failure causes use plain words", () => {
+  it("no failure title, meaning or next step uses a machinery word", async () => {
+    const { health } = await import("../web/src/i18n/en/health.js");
+    const bad = Object.entries(health).filter(([k, v]) => /^failure\.[a-z_]+\.(title|meaning|next)$/.test(k) && /\b(lease|heartbeat|heartbeating|broker|egress|forge|claims)\b/i.test(v)).map(([k]) => k);
+    expect(bad).toEqual([]);
+  });
+});
