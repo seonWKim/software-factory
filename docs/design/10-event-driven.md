@@ -162,11 +162,10 @@ force.
   written to `authz_audit`.
 - **Hand-built branches land through the merge queue with `factory land <branch> [--title <t>]`** (decision changed
   2026-12-10, wi_7f6caf83; replaces "only a reviewed item enters the queue", see History). A direct push moves the
-  base under the queue. The command (capability `land.branch`, shared by CLI, chat and
-  dashboard) stores one local item per branch head, keyed on a hash of the branch and its head sha, so a second run
-  adds no entry; its `head_branch` is the branch, and its `land_requested` change names the owner as approver. A
-  branch that conflicts with the base is refused at once with the files, storing nothing. The land unit enters the
-  item through `mergeLocal`; it lands only after a green merge check. No review run comes first.
+  base under the queue. The command (capability `land.branch`; the CLI calls it in process) stores one local item
+  per branch head (a hash of branch and head sha), so a second run adds no entry; its `land_requested` change names
+  the owner as approver. A conflicting branch is refused at once with the files. Review first: one review run per
+  head; once it passed, the land unit enters the item through `mergeLocal`; it lands after a green merge check.
 - **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; earlier changes
   in History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,

@@ -13,8 +13,8 @@ import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
-import { LAND_REQUESTED } from "../src/controller/units/land/land-request.js";
-import { landBranch, landPost, uiLand } from "../src/ui/land-api.js";
+import { LAND_REQUESTED, landBranch } from "../src/controller/units/land/land-request.js";
+import { landPost, uiLand } from "../src/ui/land-api.js";
 import { REGISTRY } from "../src/api/index.js";
 import { registryWrite } from "../src/api/registry.js";
 import { Withholder } from "../src/ui/withhold.js";
@@ -186,11 +186,11 @@ for (const backend of BACKENDS) {
     it("the capability answers the same request: 400 with no branch, 200 with the item", async () => {
       const f = await factory(backend);
       f.branch("hand/api", "api.txt", "a\n");
-      const land = { deps: async () => f.deps };
+      const land = { deps: async () => f.deps, request: landBranch };
       expect(await landPost(land, {})).toMatchObject({ status: 400 });
       const ok = await landPost(land, { branch: "hand/api" });
       expect(ok).toMatchObject({ status: 200, value: { created: true } });
-      expect(await landPost({ deps: async () => ({ refusal: "not the owner" }) }, { branch: "hand/api" })).toMatchObject({ status: 403 });
+      expect(await landPost({ deps: async () => ({ refusal: "not the owner" }), request: landBranch }, { branch: "hand/api" })).toMatchObject({ status: 403 });
       expect(REGISTRY.capabilities.filter((c) => c.id === "land.branch")).toHaveLength(1);
     });
 
@@ -199,7 +199,7 @@ for (const backend of BACKENDS) {
       f.branch("hand/route", "route.txt", "r\n");
       const w = new Withholder(cleanScanner);
       const wire = (ownerRefusal: string | null) => uiLand({
-        store: f.store, sandbox: f.sandbox, repo: { path: f.repo, base_branch: "main" }, user: ME,
+        store: f.store, sandbox: f.sandbox, repo: { path: f.repo, base_branch: "main" }, user: ME, request: landBranch,
         ownerRefusal: async () => ownerRefusal, project: async () => f.project.key,
       });
       const at = (land?: ReturnType<typeof uiLand>) => ({ store: f.store, clock: new FakeClock(), ...(land && { land }) }) as unknown as ServerDeps;

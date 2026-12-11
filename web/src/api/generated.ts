@@ -328,7 +328,7 @@ export const itemsTranscript = (input: ItemsTranscriptInput): Promise<ItemsTrans
 
 export type LandBranchInput = { "branch": string; "title"?: string };
 export type LandBranchOutput = { [key: string]: unknown };
-/** Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files). (POST /api/v1/land, permission owner) */
+/** Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), reviewed first, then entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files). (POST /api/v1/land, permission owner) */
 export const landBranch = (token: string, input: LandBranchInput, signal?: AbortSignal) => postJson<LandBranchOutput & { error?: string }>("/api/v1/land", token, input, signal);
 
 export type MigrateRunInput = { "confirm"?: boolean };
