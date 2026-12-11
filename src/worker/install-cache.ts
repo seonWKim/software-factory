@@ -1,9 +1,11 @@
-// The run-side install cache (design 05-sandbox.md): a run folder's `repo.install_command` step first clones the
-// node_modules cached for its lock file, `<state_dir>/run-deps/<hash of package-lock.json>/node_modules`, into the
-// folder as a real directory (a copy-on-write clone, never a symlink), and skips the install command on a hit. A
-// miss, or a clone that fails or is not supported (a sandbox that cannot see host paths), runs the install command
-// as before; a passing install is then cloned into the cache under a temporary name and renamed into place, so a
-// partial install is never an entry. Storing keeps the 3 most recently used entries. `run-deps/` is the run side's
+// The run-side install cache (design 05-sandbox.md): a run folder's install step (`repo.install_command`) and its
+// warm step (any `toolchain.warm_command`, custom or not) first clone the node_modules cached for their key into the
+// folder as a real directory (a copy-on-write clone, never a symlink), and skip the command on a hit. The key is the
+// lock file's hash, `<state_dir>/run-deps/<hash of package-lock.json>/node_modules`, and for a warm step also the
+// warm command's text (`<hash>-<command hash>`), so a changed warm_command misses. A miss, or a clone that fails or
+// is not supported (a sandbox that cannot see host paths), runs the command as before; a passing command's
+// node_modules (an Electron binary under node_modules/electron/dist included) is then cloned into the cache under a
+// temporary name and renamed into place, so a partial or failed install is never an entry. Storing keeps the 3 most recently used entries. `run-deps/` is the run side's
 // own folder: the updater's `deps/` cleanup never reaches it. Clone and copy go through `Sandbox.exec`; a failure
 // of the cache itself is a warning, never a run failure.
 
@@ -24,30 +26,36 @@ export function cloneArgv(platform: NodeJS.Platform, from: string, to: string): 
   return platform === "darwin" ? ["cp", "-c", "-R", "--", from, to] : ["cp", "--reflink=auto", "-R", "--", from, to];
 }
 
-/** Whether a command is the repo's install command, the only one the cache stands in for (decision 1). */
-export function isInstallCommand(cmd: readonly string[], install: readonly string[]): boolean {
-  return cmd.length === install.length && cmd.every((a, i) => a === install[i]);
-}
-
 type CacheDeps = Pick<WorkerDeps, "install_cache" | "sandbox" | "toolEnv" | "log">;
 type SandboxHandle = Parameters<WorkerDeps["sandbox"]["exec"]>[0];
 
 /**
- * The install step in `handle`'s run folder through the cache: null when the cached node_modules was cloned in (the
- * install command did not run), else `install()`'s result, whose node_modules is stored when it did not fail.
- * No cache dir (`install_cache` unset) or no package-lock.json: `install()` as before.
+ * The cache entry's name: the lock file's hash, then, for a `command` (the warm step's), a hash of its argv, so two
+ * commands that leave different node_modules never share an entry.
+ */
+export function cacheKey(lock: string, command?: readonly string[]): string {
+  const hash = sha256Hex(lock, 16);
+  return command ? `${hash}-${sha256Hex(JSON.stringify(command), 8)}` : hash;
+}
+
+/**
+ * The install or warm step in `handle`'s run folder through the cache: null when the cached node_modules was cloned
+ * in (`install()` did not run; logged as `install cache: hit`), else `install()`'s result, whose node_modules is
+ * stored when it did not fail. `command` joins the key (the warm step passes its warm_command). No cache dir
+ * (`install_cache` unset) or no package-lock.json: `install()` as before.
  */
 export async function cachedInstall<R extends { failed: unknown }>(
   w: { d: CacheDeps },
   handle: SandboxHandle,
   install: () => Promise<R>,
+  command?: readonly string[],
   platform: NodeJS.Platform = process.platform,
 ): Promise<R | null> {
   const root = w.d.install_cache;
   const exec = (argv: string[]) => w.d.sandbox.exec(handle, argv, { env: w.d.toolEnv });
   const lock = root ? await exec(["cat", "--", "package-lock.json"]).catch(() => null) : null;
   if (!root || !lock || lock.exit_code !== 0) return install();
-  const hash = sha256Hex(lock.stdout, 16);
+  const hash = cacheKey(lock.stdout, command);
   const entry = join(root, hash);
   const hit = existsSync(join(entry, MODULES));
   if (hit) {
@@ -56,6 +64,7 @@ export async function cachedInstall<R extends { failed: unknown }>(
       .catch(() => null);
     if (cloned?.exit_code === 0) {
       await exec(["touch", "--", entry]).catch(() => null); // most recently used, for pruning
+      w.d.log.info("install cache: hit", { lock_hash: hash });
       return null;
     }
     w.d.log.warn("install cache: clone failed; running the install command", { lock_hash: hash, error: cloned?.stderr.trim() ?? "could not run" });
