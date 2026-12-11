@@ -1,5 +1,13 @@
 # 10. Event-driven factory: the bus, inbound and the controller
 
+- **A run's end is published on runs.results by the worker** (since 2026-12-11; new decision: before, the controller
+  learned of an end only by polling `listUnacknowledgedRuns`, which stays). `completeRun` writes one RunCompleted
+  (succeeded) or RunFailed (failed, cancelled) to `worker_outbox` in the transaction that stores the end, through the
+  worker bus's publish that compose injects (`attachRunEndPublisher`); `src/worker/run-results.ts` builds the message,
+  key `<run id>:<attempt>`, payload `run_id`, `attempt`, `kind`, `work_item_id`, `status`. The reaper writes RunFailed
+  the same way for a run it abandons or cancels (a requeued run has not ended). A repeated end changes no row, so it
+  writes no second message. The worker's own relay publishes it; the controller is not the relay.
+
 - **Workers claim runs from runs.requests** (since 2026-12-06, wi_358e4ea4, phase 1 of 3; decision changed: workers
   no longer claim only from the store, see History). The run scheduler stays the only publisher: after its holds,
   run order and slot cap decision it publishes one RunRequested per run and attempt through `controller_outbox`;
