@@ -160,14 +160,17 @@ force.
 - **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; earlier
   changes 2026-12-06, 2026-12-01, 2026-11-23, 2026-11-16 and 2026-11-09: see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
-  its exit text, the failing tests by name (`failing_tests`: a vitest test as `file > name`, a Gradle test as `<class> > <method>`, a failed suite as
-  `file > (suite failed): <first error line>`, in output order, at most 10, parsed as the implement run's
-  `checks_failed` does; with none, a failure naming Gradle tests reruns only their classes once, and a passing rerun
-  lists them in `flaky_tests`) and the output tail (`output_tail`, at most 2000 characters, through the egress scan first; a
+  its exit text, the failing tests by name (`failing_tests`, a vitest test as `file > name`, a Gradle test, printed
+  `<class> > <method> FAILED`, as `<class> > <method>`, and each failed suite, a file vitest fails
+  before its tests run, as `file > (suite failed): <first error line>`, in output order, at most 10 in total, parsed
+  as the implement run's `checks_failed` does; the rerun's file list still reads failed vitest tests only; with none, a
+  failure naming Gradle tests reruns only their classes once, one `--tests <class>` each, and a passing rerun lists
+  them in `flaky_tests`; the CI-log parser stays vitest-only) and the output tail (`output_tail`, at most 2000 characters, through the egress scan first; a
   flagged tail is withheld whole as null, the names are kept). The queue removes the entry with a reason naming the
   failing tests (with none, the command and its exit text) and sends the item back to an implement run as a loop
   (`merge_check_failed`: stage RUNNING, loop_count + 1, one implement run keyed by the new loop), whose prompt lists
-  the names in a fenced, untrusted section; at `max_loops` it blocks on a human. The item moves first, conditionally on it still waiting for the merge, then the entry leaves, so a repeat
+  the names in a fenced, untrusted section; at `max_loops` it blocks on a human (`max_loops`) and the message says
+  so. The item moves first, conditionally on it still waiting for the merge, then the entry leaves, so a repeat
   changes nothing. No base rerun first: a test that also fails on the base still sends the item back. A conflict, a
   check run that could not run and a check that timed out keep the item at merge_pending, with no loop counted.
   **Batch check (2026-12-11, wi_90fde541):** with two or more entries waiting and none being checked, the queue takes
@@ -177,51 +180,63 @@ force.
   the checks once. A conflicting branch is dropped at once (`dropped`; `included` lists the rest): its entry leaves and
   its own resolve run starts (05-merge-conflict); the others carry on. Green: each included entry becomes `passed` with
   its own head and lands as its own merge commit, in queue order. Red (`checks`): one branch left is blamed (`checksRed`,
-  its own fix run); more, the first half is a new batch (bisect), the second waits `queued`. Fixes never happen
-  inside a batch; `base_red` blames no one. `merge_queue.depth` applies only while one entry waits. Every move is conditional.
-  A local change merges only through the `merge-queue` unit, one `MergeQueue` actor per project and base branch
-  (`src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`,
+  its own fix run); more, the first half is a new batch (bisect), the second waits `queued`. Fixes
+  never happen inside a batch; `base_red` blames no one. `merge_queue.depth` applies only while one entry waits (checked
+  alone). The batch is on the entries and every move is conditional, so a restart or replica continues it.
+  A local change merges only through
+  the `merge-queue` unit, one `MergeQueue` actor per project and base branch (state table
+  `src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`,
   migrations `20261109T0300-controller-merge-queue` and `20261109T1030-controller-merge-queue-heads`; each entry is
-  a `MergeQueueEntry` actor; the queue id is a hash of project and base). Entry: only
+  a `MergeQueueEntry` actor; the queue id is a hash of project and base, so any length fits a key). Entry: only
   a ready change (merge_pending: reviewed, its own checks green) approved by `factory merge` / the Merge button (the
   approver role) or by auto mode where its tier allows, so a change waiting on a person is never in the queue. A
-  branch that conflicts with the base is refused at once. Check: each of the first `merge_queue.depth` entries gets a
-  `merge-check` run (`src/worker/runs/merge-check/`, no agent, no push), all out at once, which merges the branches
-  ahead of it and then its own onto the base in a fresh run folder, records each head, and runs the install command
-  and the checks there. `merge_queue.depth` (`src/controller/settings/merge-queue-depth.setting.ts`, PR only, 1 to 10):
-  solo default 1, enterprise speculative depth N, 2 typical (RFC 0015 §7). A green check passes the entry (`passed`,
-  with its `heads`); the head lands once it passed. Landing: for an automatic entry, auto mode and the service passport
-  are checked again; then the `before_merge` hooks (a veto removes the entry); then the merge leaves through outbound
-  (below), and it moves the base only while it is still at the commit the check expects (the checked base, else the
-  commit the last entry ahead landed as) and the branch is still at the head its check merged. **A passed check survives a base move that cannot affect it (decision changed 2026-12-11, wi_af4124eb):** at the landing (`keptBase`, `base-move.ts`) code decides, by git on objects and the test graph, with no
-  test run and no agent. The entry keeps its result only when (1) no file changed between the checked base and the
-  new tip is a hub, on the full list (`matchesFull`) or under an always-run entry; (2) the test files those files
-  reach (`reachedTests`, the walk of `selectTests`, on the new tip through the sandbox's read-only `localTreeGit`)
-  are none of those its run recorded (`test_selection`; a full or missing record re-checks); (3) its branch merges
-  onto the new tip without conflict; (4) the files it changed are not among those the new base changed. Any doubt re-checks
-  (a failed read, no graph, a batch entry, an entry checked with it behind). Kept, its stored base moves to
-  the new tip. Trade-off (owner): the landed tree can differ from the checked tree in files the entry's tests do not
-  reach; the batched full suite on main catches what this misses (03-risk). Else the moved base sends the entry and those checked with it ahead back to be checked. Restart (checking entries only): a check stores its start tip (`base_sha`); a step that reads another tip (a hand push)
-  cancels the runs, moves the entry back to queued at its place (conditional on its run), rebuilds the entries behind it
-  and checks it again on the new tip. The landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
+  branch that conflicts with the base is refused at once, as before. Check: each of the first `merge_queue.depth`
+  entries gets a `merge-check` run (`src/worker/runs/merge-check/`, no agent, no push), all out at once, which merges
+  the branches of the entries ahead of it and then its own onto the base in a fresh run folder, records each
+  branch's head, and runs the install command and the checks there. `merge_queue.depth`
+  (`src/controller/settings/merge-queue-depth.setting.ts`, PR only, 1 to 10): solo default 1 (RFC 0009),
+  enterprise speculative depth N, 2 typical (RFC 0015 §7). A green check passes the entry (`passed`, with its
+  `heads`); the head lands once it passed. Landing: for an automatic entry, auto mode and the controller's service
+  passport are checked again (a person may have switched to manual, a stop condition fired); then the
+  `before_merge` hooks (a veto removes the entry with the hook's reason); then the merge leaves through outbound
+  (below), and it moves the base only while it is still at the commit the check expects (the checked base for an entry nothing was ahead of, else
+  the commit the last entry ahead landed as, which that landing writes on every entry checked with it ahead) and the
+  branch is still at the head its check merged. **A passed check survives a base move that cannot affect it (decision
+  changed 2026-12-11, wi_af4124eb; before: see History).** At the landing (`keptBase`, `base-move.ts`) code decides, by
+  git on objects and the test graph, with no test run and no agent. The entry keeps its result only when (1) no file
+  changed between the checked base and the new tip is a hub, on the full list (`matchesFull`) or under an always-run
+  entry; (2) the test files those files reach (`reachedTests`, the walk of `selectTests`, on the new tip through the
+  sandbox's read-only `localTreeGit`) are none of those its run recorded (`test_selection`; a full or missing record
+  re-checks); (3) its branch merges onto the new tip without conflict; (4) the files it changed are not among those
+  the new base changed. Any doubt re-checks (a failed read, no graph, a batch entry, an entry checked with it behind).
+  Kept, its stored base moves to the new tip and it lands with no new check. Trade-off (owner): the landed tree can
+  differ from the checked tree in files the entry's tests do not reach; the batched full suite on main catches what
+  this misses (03-risk). Otherwise the tree that lands is the tree that was checked: a moved base the rule does not
+  keep, or a commit on the branch meanwhile, sends the entry and every entry checked with it ahead back to be
+  checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
+  another tip (a hand push) cancels the entry's runs, moves it back to queued at its place (conditional on its run),
+  rebuilds the entries behind it, and checks it again on the new tip in the same step. Not while the head has passed
+  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
   - The landing as an outbound delivery (decision changed 2026-11-09, RFC 0015 M7/M8). `LocalMergeUnit.requestMerge`
     writes one `merge` action in the unit's commit (the kernel's `intent` write), keyed `merge:<entry>:<check run
     key>` (one per check, so an entry checked again after a moved base lands anew), to the destination
     `git:<host id>:<base>`, with the branch, the expected base and head, the commit message, the entry id and its check.
-    Outbound's `local` target makes it through `LocalGit` (`src/outbound/targets/local-git.ts`, built from the
-    sandbox the role holds; the sandbox's `mergeLocal` is the only git write) and records the outcome as the action's
-    `delivered_ref`: merged (sha, already, checkouts not updated), moved (the base or the branch moved, also while the
-    merge runs, or they conflict now: the entry is checked again) or refused. The queue stays `merging` until
-    `DeliveryCompleted`: the outbox unit hands the delivered `merge` to `merge-queue.mergeDelivered`, which closes the
-    item (`LocalMergeUnit.merged`), marks the entry merged and tells the entries behind it the commit it landed as, or
-    sends it back, or removes it with the refusal; then gives the queue back and moves on. Only an entry still `merging` under
+    Outbound's `local` target makes it through `LocalGit` (`src/outbound/targets/local-git.ts`, the target's
+    dependency in `TargetDeps.git`, built from the sandbox the role holds; the sandbox's `mergeLocal` is the only git
+    write) and records the outcome as the action's `delivered_ref`: merged (sha, already, checkouts not updated),
+    moved (the base or the branch moved, also a base that moves while the merge runs, or they conflict now: the
+    entry is checked again and the check names the conflicts) or refused. The queue stays `merging` until `DeliveryCompleted`: the outbox unit hands the delivered
+    `merge` to `merge-queue.mergeDelivered`, which closes the item (`LocalMergeUnit.merged`; the close moved here
+    from the landing), marks the entry merged and tells the entries behind it the commit it landed as, or sends it
+    back, or removes it with the refusal; then gives the queue back and moves on. Only an entry still `merging` under
     that check changes, so a redelivered or late result changes nothing. A delivery that throws (a git lock, a full
-    disk) is retried by outbound with its batch's backoff; the entry stays `merging` meanwhile. A merge written but not
-    recorded delivered (a crash in the target) is delivered again and finds the branch in the base (`already`), so it
-    lands once. The lease is not extended for outbound's delay; a takeover after `lease_ms` is safe because the request
-    is keyed: it finds the keyed action, requests nothing again, re-runs neither the auto-mode check nor the hooks, and
-    applies the result itself when the action is delivered. A close that did not apply throws, so the delivery result
-    is retried (the bus's nack) or the takeover applies it.
+    disk) is retried by outbound with its batch's backoff, holding the destination; the entry stays `merging`
+    meanwhile and lands when the retry does. A merge written but not recorded delivered (a crash in the target) is
+    delivered again and finds the branch in the base (`already`), so it lands once. The lease: not extended for
+    outbound's delay; a takeover after `lease_ms` is safe instead because the request is keyed and the landing is a
+    reconcile step: it finds the keyed action, requests nothing again, re-runs neither the auto-mode check nor the
+    hooks, and applies the result itself when the action is delivered (a lost or failed DeliveryCompleted). A close
+    that did not apply throws, so the delivery result is retried (the bus's nack) or the takeover applies it.
   - The base push (its own destination `git:<host id>:<base>:push`, after the merge; 05-sources.md "Base push";
     decision changed 2026-11-09, outbound review finding 3, see History). Not in one order with the merges: a
     remote that is down, a token that expired or a protected branch that refuses the push holds no later local
