@@ -21,7 +21,8 @@ import { tempDir } from "./helpers/temp-dir.js";
 const REPO_ROOT = join(import.meta.dirname, "..");
 const CHECKED_IN = join(REPO_ROOT, "factory.config.json");
 const REAL = JSON.parse(readFileSync(CHECKED_IN, "utf8")) as Record<string, unknown>;
-const SOLO = { ...REAL, store: { type: "sqlite" } };
+// A relative worktrees_dir, so these cases check where a relative path resolves (the checked-in one is under HOME).
+const SOLO = { ...REAL, store: { type: "sqlite" }, worktrees_dir: ".worktrees" };
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -108,12 +109,12 @@ describe("external config: where state lands", () => {
     const x = temp("sf-x-");
     const loaded = await loadConfig(main, { configFile: external(SOLO, x) });
     expect(loaded.stateDir).toBe(join(x, REAL.state_dir as string));
-    expect(loaded.worktreesDir).toBe(join(x, REAL.worktrees_dir as string));
+    expect(loaded.worktreesDir).toBe(join(x, SOLO.worktrees_dir));
     expect(loaded.config.repo.path).toBe(main);
     expect(loaded.config.deny_paths).toContain(join(x, REAL.state_dir as string, "db"));
     const base = new Plugins(loaded).base;
     const sandbox = await createPlugin(REGISTRY, "sandbox", "noop", base);
-    expect((sandbox as unknown as { worktreesDir: string }).worktreesDir).toBe(join(x, REAL.worktrees_dir as string));
+    expect((sandbox as unknown as { worktreesDir: string }).worktreesDir).toBe(join(x, SOLO.worktrees_dir));
   });
 
   it("no flag and no env var: the checked-in file under the code root, state and worktrees under the cwd", async () => {
@@ -123,7 +124,7 @@ describe("external config: where state lands", () => {
     expect(loaded.configFile).toBe(join(main, "factory.config.json"));
     expect(loaded.externalConfig).toBeNull();
     expect(loaded.stateDir).toBe(join(main, REAL.state_dir as string));
-    expect(loaded.worktreesDir).toBe(join(main, REAL.worktrees_dir as string));
+    expect(loaded.worktreesDir).toBe(join(main, SOLO.worktrees_dir));
   });
 
   it("the checked-in factory.config.json loads with its content unchanged, as the checked-in file and as --config", async () => {

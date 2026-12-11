@@ -257,6 +257,20 @@ describe("the suggest schedule action", () => {
     expect(prompt).toMatch(/names that flow's steps in their order/);
   });
 
+  it("writes each of the six kinds with its proposed object as JSON text, and an unknown kind as feedback; the prompt names every kind", async () => {
+    const { store } = await newStore();
+    await store.addActivityEvents([event("ci.example", "Build", ago(1))]);
+    const proposed = { default: "Open with a summary", exception: "", scope: "chat" };
+    const parsed = { suggestions: [...SUGGEST_SCHEMA.properties.suggestions.items.properties.kind.enum, "bogus"].map((kind) => ({ kind, title: `T ${kind}`, body: "One sentence.", evidence: "[1]", proposed })) };
+    const llm: LLMProvider = { async complete() { return { text: JSON.stringify(parsed), parsed, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 } }; } };
+    await route(store, llm, { suggestions_max_per_run: 10 })(SCHEDULE, NOW, ports().p);
+    const stored = (await store.listSuggestions(100)).reverse();
+    expect(stored.map((x) => x.kind)).toEqual(["feedback", "link", "skill", "plugin", "automate", "rule", "feedback"]);
+    expect(stored.every((x) => JSON.parse(x.proposed_action).scope === "chat")).toBe(true);
+    const prompt = await readFile(SUGGEST_PROMPT, "utf8");
+    for (const kind of ["automate", "rule", "skill", "plugin", "feedback", "link"]) expect(prompt).toContain(`\`"${kind}"\``);
+  });
+
   it("a second run of an occurrence writes no title twice", async () => {
     const { store } = await newStore();
     await store.addActivityEvents([event("ci.example", "Build", ago(1))]);

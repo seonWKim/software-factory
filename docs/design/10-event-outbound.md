@@ -1,5 +1,20 @@
 # 10. Event-driven factory: outbound, run roles and hooks
 
+- **A Rule of Two approval counts only when the owner sent it, not an agent session** (decision changed 2026-12-06,
+  wi_c5b99aee; replaces "the newest change by a person (`user` actor) is a person's approval", see History). The
+  owner's terminal and an agent session (the coordinator's, say) use the same CLI and the same identity, so the CLI
+  reads an agent-session marker from its environment: `SF_AGENT_SESSION` set, `CLAUDECODE=1` (Claude Code sets it in
+  every agent shell) or `CODEX_SANDBOX` set (`agentSession`, `src/cli/support.ts`). With a marker, every command row
+  it writes stores `write_origin` `agent`; without one, the owner's `human_command` as before. The command is
+  applied as any command, and the controller tags the state change it makes `write_origin: agent` (`AGENT_ORIGIN`,
+  `src/controller/units/commands/held-writes.ts`). `personApproved` skips such a change: it is neither a person's
+  approval nor auto mode's, so the change before it decides. An agent session's `/approve` on a Rule of Two hold is
+  recorded (`rule_of_two_approved`) but the run stays held until the owner's own `/approve`. A run agent's write the
+  permission gate already ran is told apart by its row's origin (`agent`, not `cli`) and stays unapplied.
+  `factory stats` prints the Rule of Two approvals of the last 30 days, the owner's and agent sessions', counted from
+  the stored `approve` command rows (`countApprovalsByOrigin`); earlier rows keep the origin they were stored with
+  (no backfill). The marker is self-reported: the factory reads it, it cannot prove it. Setting it in the agent
+  launcher is a follow-up.
 - **The worker announces a run's intents on its own bus** (decision changed 2026-12-06, owner goal "runs on the
   bus"; replaces "the controller's outbox step announced every intent the worker recorded", see History). The
   worker has a component bus (`src/worker/bus.ts`: `bus.component({ db, component: "worker", ... })`, its topic
@@ -171,8 +186,9 @@
   checks the Rule of Two** (owner decision 2026-11-09): every run the controller queues passes
   `TransitionsUnit.decide`, which asks `ruleOfTwoRefusal` before the budget check. A run whose role holds all three
   facts is queued only when a person approved the item: of its state changes, the decision being made included, the
-  newest one by a person (`user` actor: `/approve`, `/retry`, `/resolve`, ...) or by auto mode (`system:auto`) is a
-  person's (`personApproved`). Otherwise the run is held: the decision's other effects stand (an auto approval is
+  newest one by the owner (`user` actor: `/approve`, `/retry`, `/resolve`, ...; an agent session's command is skipped,
+  decision changed 2026-12-06, see the first decision above) or by auto mode (`system:auto`) is a person's
+  (`personApproved`). Otherwise the run is held: the decision's other effects stand (an auto approval is
   still recorded as `spec_approved`), the item blocks with `blocked_on: human`, `blocked_reason: rule_of_two` (no new
   stage), the held run's kind, key, input and not-before go on that state change's detail (`held_by: rule_of_two`),
   and one comment says why and what to reply. A person's `/approve` (`rule_of_two_approved`, the person as actor, a

@@ -153,6 +153,24 @@ describe("Suggestions page", () => {
     await waitFor(() => expect(dialog().textContent).toContain("Could not send your answer: No acting user."), SLOW);
   });
 
+  it("says under each new row what Accept does for its kind, and that Dismiss keeps the title out for 30 days", async () => {
+    current = [
+      row({ id: "sug_a", kind: "automate", title: "A" }),
+      row({ id: "sug_f", kind: "feedback", title: "F" }),
+      row({ id: "sug_l", kind: "link", title: "L" }),
+      row({ id: "sug_x", kind: "link", title: "X", state: "accepted" }),
+    ];
+    show();
+    await screen.findByRole("list", { name: "New" }, SLOW);
+    const line = (id: string) => [...item(id).querySelectorAll("p")].map((p) => p.textContent);
+    expect(line("sug_a")).toContain("If you accept: the factory marks this accepted. It does not create the task yet.");
+    expect(line("sug_f")).toContain("If you accept: the factory marks this accepted. It does not record the feedback yet.");
+    expect(line("sug_l")).toContain("If you accept: the factory marks this accepted. It does not link the items yet.");
+    expect(line("sug_x").some((x) => x?.startsWith("If you accept"))).toBe(false);
+    fireEvent.click(within(item("sug_a")).getByRole("button", { name: /^Dismiss/ }));
+    expect(dialog().textContent).toContain("Closes this suggestion as dismissed. You cannot undo this. The factory does not suggest the same title again for 30 days.");
+  });
+
   it("with none at all, says how to turn on an activity source and links to Settings → My day", async () => {
     current = [];
     show();
