@@ -74,6 +74,11 @@ describe("failingTestsAndSuites", () => {
     "(node:123) ExperimentalWarning: SQLite is an experimental feature",
   ].join("\n");
 
+  it("a vitest suite message ending in a quote keeps the quote", () => {
+    const text = [" FAIL  tests/a.test.ts [ tests/a.test.ts ]", "Error: Cannot find module './x'"].join("\n");
+    expect(failingTestsAndSuites(text, 10)).toEqual(["tests/a.test.ts > (suite failed): Cannot find module './x'"]);
+  });
+
   it("one failed suite and no failed test names the file and its first error line", () => {
     expect(failingTestsAndSuites(suiteOnly, 10)).toEqual(["tests/ui-calendar-page.test.tsx > (suite failed): Cannot bundle Node.js built-in node:sqlite"]);
   });

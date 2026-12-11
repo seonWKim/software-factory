@@ -88,6 +88,7 @@ export function failingTestsAndSuites(text: string, max: number): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   let open: number | null = null;
+  let openIsNode = false;
   for (const line of stripAnsi(text).split("\n")) {
     const node = nodeFailName(line);
     const test = failName(line) ?? gradleFailName(line) ?? node;
@@ -97,20 +98,26 @@ export function failingTestsAndSuites(text: string, max: number): string[] {
       const key = test ?? `${suite} > (suite failed)`;
       if (seen.has(key)) {
         // Node's spec reporter repeats a failed test in its summary, where the error sits under it.
-        if (node !== null && out.includes(key)) open = out.indexOf(key);
+        if (node !== null && out.includes(key)) {
+          open = out.indexOf(key);
+          openIsNode = true;
+        }
         continue;
       }
       if (out.length === max) break;
       seen.add(key);
       out.push(key);
-      if (suite !== null || node !== null) open = out.length - 1;
+      if (suite !== null || node !== null) {
+        open = out.length - 1;
+        openIsNode = node !== null;
+      }
       continue;
     }
     if (open === null) continue;
     const t = line.trim();
     if (t.startsWith("⎯")) open = null;
     else if (ASSERTION_LINE.test(t) || /^error:\s/.test(t)) {
-      out[open] = `${out[open]}: ${messageOf(t.replace(/^error:\s*['"]?|['"]$/g, ""))}`;
+      out[open] = `${out[open]}: ${messageOf(openIsNode ? t.replace(/^error:\s*['"]?|['"]$/g, "") : t)}`;
       open = null;
     }
   }
