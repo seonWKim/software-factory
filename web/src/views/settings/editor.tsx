@@ -22,10 +22,10 @@ import type { PermissionMode } from "../../../../src/shared/stores/permission-mo
 const TIERS = ["cheap", "standard", "strong"] as const;
 /** permission_mode's values, tightest first (design 08-permissions), with their segment labels; the type keeps them in step with the server's. */
 const PERMISSION_SEGMENTS = [
-  { id: "ask_all", label: "settings.permissionMode.ask_all" },
-  { id: "ask_irreversible", label: "settings.permissionMode.ask_irreversible" },
-  { id: "full", label: "settings.permissionMode.full" },
-] as const satisfies readonly { id: PermissionMode; label: MessageKey }[];
+  { id: "ask_all", label: "settings.permissionMode.ask_all", current: "settings.permissionMode.current.ask_all" },
+  { id: "ask_irreversible", label: "settings.permissionMode.ask_irreversible", current: "settings.permissionMode.current.ask_irreversible" },
+  { id: "full", label: "settings.permissionMode.full", current: "settings.permissionMode.current.full" },
+] as const satisfies readonly { id: PermissionMode; label: MessageKey; current: MessageKey }[];
 /** message_style (design 04-agents): what it does in one line, and an example. */
 const STYLE_HINT = t("settings.styleHint");
 const STYLE_EXAMPLE = t("settings.styleExample");
@@ -142,7 +142,7 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
             else void save(JSON.stringify(m));
           }}
         />
-        {PERMISSION_SEGMENTS.some((m) => m.id === stored) && <p className="text-sm text-text-2 text-pretty">{t(`settings.permissionMode.current.${stored}`)}</p>}
+        {PERMISSION_SEGMENTS.filter((m) => m.id === stored).map((m) => <p key={m.id} className="text-sm text-text-2 text-pretty">{t(m.current)}</p>)}
         {pendingFull && (
           <Dialog
             title={t("settings.permissionMode.confirmTitle")}
