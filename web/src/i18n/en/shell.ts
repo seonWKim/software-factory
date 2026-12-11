@@ -61,7 +61,7 @@ export const shell = {
   "topbar.modeLink": "Mode: {mode}. Change it in Settings",
   "theme.label": "Theme",
   "theme.title": "Appearance",
-  "theme.hint": "How the dashboard looks in this browser. System follows your computer's light or dark setting.",
+  "theme.hint": "How the dashboard looks, the same in every browser. System follows your computer's light or dark setting.",
   "theme.system": "System",
   "theme.light": "Light",
   "theme.dark": "Dark",
