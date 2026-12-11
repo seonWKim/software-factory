@@ -326,6 +326,11 @@ export type ItemsTranscriptOutput = { [key: string]: unknown };
 /** A page of one run's stored transcript (part, filter, offset, tail=1 for the end); 404 for an unknown item or run, 400 for a bad filter or offset. (GET /api/v1/items/:id/runs/:run/transcript, permission read) */
 export const itemsTranscript = (input: ItemsTranscriptInput): Promise<ItemsTranscriptOutput> => { const { id: _id, run: _run, ...rest } = input; return getJson<ItemsTranscriptOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/runs/${encodeURIComponent(input.run)}/transcript` + query(rest)); };
 
+export type MigrateContractInput = { "confirm"?: boolean; "dry_run"?: boolean };
+export type MigrateContractOutput = { [key: string]: unknown };
+/** Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded). (POST /api/v1/migrate/contract, permission owner) */
+export const migrateContract = (token: string, input: MigrateContractInput, signal?: AbortSignal) => postJson<MigrateContractOutput & { error?: string }>("/api/v1/migrate/contract", token, input, signal);
+
 export type MigrateRunInput = { "confirm"?: boolean };
 export type MigrateRunOutput = { [key: string]: unknown };
 /** Migrate now: without confirm the dry run (200 with what would change); with confirm: true the migration starts in the background (202). 403 for anyone but the owner, 409 with no live supervisor or a migration under way. (POST /api/v1/migrate, permission owner) */
