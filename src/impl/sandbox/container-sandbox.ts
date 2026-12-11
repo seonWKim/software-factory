@@ -16,7 +16,9 @@ import { cp, lstat, mkdir, readFile, readdir, rm, stat } from "node:fs/promises"
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { sha256Hex } from "../../shared/hash.js";
 import type { ExecOptions, ExecResult, FolderEnd, SandboxHandle, SandboxSpec } from "../../shared/sandbox.js";
-import { errorText, type LogFields, type Logger } from "../../shared/log.js";
+import { errorText, type Logger } from "../../shared/log.js";
+import { isUnder, normalize } from "../../shared/tools/paths.js";
+import { GATE_HOOKS_DIR } from "../runner/gate-hooks.js";
 import { NoOpSandbox, type ProcessRunner } from "./noop-sandbox.js";
 
 /** The engine's CLI (owner decision 1, 2026-12-05). */
@@ -31,8 +33,8 @@ export const PRUNE_EVERY_MS = 60 * 60 * 1000;
 export const CONTAINER_DIR = ".container";
 /** The run-deps folder name under the state dir (src/compose.ts, runDepsDir). */
 const RUN_DEPS = "run-deps";
-/** Gate hook folders under the Claude config dir (src/impl/runner/gate-hooks.ts, GATE_HOOKS_DIR). */
-const GATE_HOOKS = "gate-hooks";
+/** The most disk the plugin's labelled images may use together (owner decision 2b: a cap with no setting). */
+export const IMAGE_DISK_CAP_BYTES = 20 * 1024 ** 3;
 /** Environment names the engine CLI itself reads: passed with their value, never as the client's own. */
 const CLIENT_KEYS: ReadonlySet<string> = new Set(["HOME", "TMPDIR"]);
 
@@ -76,19 +78,7 @@ function clientEnv(): Record<string, string> {
   return env;
 }
 
-/** One JSON line per event on stderr, stamped by `clock`: the plugin's logger (the sandbox context carries none). */
-export function stderrLogger(clock: { now(): Date }, component: string): Logger {
-  const write = (level: string) => (msg: string, fields?: LogFields): void => {
-    process.stderr.write(`${JSON.stringify({ at: clock.now().toISOString(), level, component, msg, ...fields })}\n`);
-  };
-  return { info: write("info"), warn: write("warn"), error: write("error") };
-}
-
-const inside = (child: string, parent: string): boolean => {
-  const rel = relative(resolve(parent), resolve(child));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-};
-const overlaps = (a: string, b: string): boolean => inside(a, b) || inside(b, a);
+const overlaps = (a: string, b: string): boolean => isUnder(normalize(a), normalize(b)) || isUnder(normalize(b), normalize(a));
 
 /**
  * Why `mounts` may not be used, or null. `exempt` host paths (the run's run-deps entries) may lie inside the state
@@ -99,7 +89,7 @@ export function mountRefusal(mounts: readonly Mount[], o: Pick<ContainerOptions,
     if (!isAbsolute(m.host) || m.host.includes(",") || m.target.includes(",")) return `container mount ${m.host}: not an absolute path without commas`;
     for (const d of [...o.deny_paths, o.secrets_dir]) if (overlaps(m.host, d)) return `container mount ${m.host} overlaps the denied path ${d}`;
     if (!exempt.has(m.host) && overlaps(m.host, o.state_dir)) return `container mount ${m.host} overlaps the state folder ${o.state_dir}`;
-    if (inside(o.home, m.host)) return `container mount ${m.host} is or holds the owner's home ${o.home}`;
+    if (isUnder(normalize(o.home), normalize(m.host))) return `container mount ${m.host} is or holds the owner's home ${o.home}`;
   }
   return null;
 }
@@ -152,6 +142,8 @@ export class ContainerSandbox extends NoOpSandbox {
   private readonly image: string;
   private readonly label: string;
   private lastPrune = Number.NEGATIVE_INFINITY;
+  /** The ID of the image in use, from the last `ready` check: never removed by the disk cap. */
+  private imageId = "";
   private readonly engine: ProcessRunner;
 
   /** `engine` runs the engine CLI on the host; absent, it runs as `noop` runs a command (`git` likewise). */
@@ -239,6 +231,29 @@ export class ContainerSandbox extends NoOpSandbox {
       if (!(await stat(join(this.worktreesDir, id)).catch(() => null))) await this.engine([ENGINE, "rm", "--force", name], { cwd: this.worktreesDir, env });
     }
     for (const what of ["image", "volume", "network"]) await this.engine([ENGINE, what, "prune", "--force", "--filter", `label=${LABEL}`], { cwd: this.worktreesDir, env });
+    await this.capImages();
+  }
+
+  /**
+   * Keeps the labelled images under IMAGE_DISK_CAP_BYTES (owner decision 2b): the image in use counts first and is
+   * always kept, then the others newest first; each one that would pass the cap is removed. An image a container
+   * still uses fails to remove and stays.
+   */
+  private async capImages(): Promise<void> {
+    const env = clientEnv();
+    const listed = await this.engine([ENGINE, "image", "ls", "--no-trunc", "--quiet", "--filter", `label=${LABEL}`], { cwd: this.worktreesDir, env });
+    const ids = [...new Set(listed.exit_code === 0 ? listed.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [])];
+    if (ids.length === 0) return;
+    const sized = await this.engine([ENGINE, "image", "inspect", "--format", "{{.Size}}", ...ids], { cwd: this.worktreesDir, env });
+    if (sized.exit_code !== 0) return;
+    const sizes = sized.stdout.split("\n").map((l) => Number(l.trim())).filter((n) => Number.isFinite(n));
+    if (sizes.length !== ids.length) return;
+    const order = ids.map((id, i) => ({ id, size: sizes[i]! })).sort((a, b) => Number(b.id === this.imageId) - Number(a.id === this.imageId));
+    let used = 0;
+    for (const { id, size } of order) {
+      if (id === this.imageId || used + size <= IMAGE_DISK_CAP_BYTES) used += size;
+      else await this.engine([ENGINE, "image", "rm", id], { cwd: this.worktreesDir, env });
+    }
   }
 
   private async pruneIfDue(): Promise<void> {
@@ -256,6 +271,7 @@ export class ContainerSandbox extends NoOpSandbox {
     if (version.exit_code !== 0) throw new ContainerEngineMissing(version.stderr.trim().slice(0, 200) || `exit ${version.exit_code}`);
     const image = await this.engine([ENGINE, "image", "inspect", "--format", "{{.Id}}", this.image], { cwd: this.worktreesDir, env });
     if (image.exit_code !== 0) throw new Error(`the container image ${this.image} is missing: build it with \`${ENGINE} build -t ${this.image} src/impl/sandbox/container\` (docs/plugins/sandbox.md)`);
+    this.imageId = image.stdout.trim();
   }
 
   private async engineOk(argv: string[]): Promise<void> {
@@ -291,11 +307,13 @@ export class ContainerSandbox extends NoOpSandbox {
    */
   private async syncRunHome(handle: SandboxHandle, env: Readonly<Record<string, string>>): Promise<void> {
     const home = env.HOME;
-    if (!home || !inside(home, this.o.homes_dir) || resolve(home) === resolve(this.o.homes_dir)) return;
+    if (!home || !isAbsolute(home)) return;
+    const root = normalize(this.o.homes_dir);
+    if (!isUnder(normalize(home), root) || normalize(home) === root) return;
     const run = relative(this.o.homes_dir, home);
     const own = join(this.worktreesDir, CONTAINER_DIR, handle.id);
     await copyPlain(home, join(own, "homes", run));
-    await copyPlain(join(this.o.claude_config_dir, GATE_HOOKS, run), join(own, "claude-config", GATE_HOOKS, run));
+    await copyPlain(join(this.o.claude_config_dir, GATE_HOOKS_DIR, run), join(own, "claude-config", GATE_HOOKS_DIR, run));
   }
 }
 

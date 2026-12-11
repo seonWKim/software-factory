@@ -7,7 +7,7 @@ import type { ExecResult } from "../src/shared/sandbox.js";
 import type { ProcessRunner } from "../src/impl/sandbox/noop-sandbox.js";
 import { cacheKey } from "../src/worker/install-cache.js";
 import {
-  CONTAINER_DIR, ContainerEngineMissing, ContainerSandbox, type ContainerOptions, LABEL, type Mount, PRUNE_EVERY_MS, execArgv, innerSandboxOff, mountRefusal,
+  CONTAINER_DIR, ContainerEngineMissing, ContainerSandbox, type ContainerOptions, IMAGE_DISK_CAP_BYTES, LABEL, type Mount, PRUNE_EVERY_MS, execArgv, innerSandboxOff, mountRefusal,
 } from "../src/impl/sandbox/container-sandbox.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -214,6 +214,25 @@ describe("ContainerSandbox", { timeout: 30_000 }, () => {
     now += PRUNE_EVERY_MS;
     await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
     expect(e.sub("ps")).toHaveLength(2);
+  });
+
+  it("caps the labelled images' disk use: keeps newest first and the image in use, removes the rest over the cap", async () => {
+    const w = world();
+    const GiB = 1024 ** 3;
+    const sizes: Record<string, number> = { "sha256:cur": 15 * GiB, "sha256:mid": 10 * GiB, "sha256:old": GiB };
+    const e = engine({
+      image: async (argv) => {
+        if (argv[2] === "inspect" && argv.includes("{{.Id}}")) return ok("sha256:cur\n"); // the image in use
+        if (argv[2] === "ls") return ok("sha256:mid\nsha256:cur\nsha256:old\n");
+        if (argv[2] === "inspect") return ok(argv.slice(5).map((id) => String(sizes[id])).join("\n"));
+        return ok();
+      },
+    });
+    const sbx = new ContainerSandbox(w.worktrees, w.o, e.run);
+    await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    expect(IMAGE_DISK_CAP_BYTES).toBeGreaterThan(sizes["sha256:cur"]!);
+    expect(e.sub("image").filter((c) => c[2] === "ls")).toEqual([["docker", "image", "ls", "--no-trunc", "--quiet", "--filter", `label=${LABEL}`]]);
+    expect(e.sub("image").filter((c) => c[2] === "rm")).toEqual([["docker", "image", "rm", "sha256:mid"]]);
   });
 
   it("calls the engine only from its implementation file, and only the plugin descriptor imports it", () => {
