@@ -24,14 +24,12 @@ import { FactoryRevision, RevisionBanner, StopAllAgents, UnpushedMerges, UpdateN
 import { TranscriptView, transcriptRoute } from "./views/transcript.js";
 import { RulesPage } from "./views/rules.js";
 import { ProposalsPage } from "./views/proposals.js";
-import { SuggestionsPage } from "./views/suggestions.js";
 import { CalendarPage } from "./views/calendar.js";
 import { TasksPage } from "./views/tasks.js";
 
 const VIEWS: Record<string, () => JSX.Element> = {
   tasks: TasksPage,
   calendar: CalendarPage,
-  suggestions: SuggestionsPage,
   chat: ChatPage,
   health: HealthPage,
   rules: RulesPage,

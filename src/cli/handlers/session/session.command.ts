@@ -1,5 +1,3 @@
-import { buildSessionParts } from "../../../compose.js";
-import { SESSION_USAGE, parseSessionArgs, runSession, sessionAwake, sessionDeps, sessionWho } from "../../../session-cmd.js";
 import { defineCommand } from "../../command.js";
 import { cliEnvironment, stopOnSignals } from "../../support.js";
 
@@ -9,6 +7,7 @@ export default defineCommand({
                an interactive task: you handle a work item in your own LLM session; a worker's gates at finish (SET_UP.md).
                \`session\` is the same command`,
   async run(args, ctx) {
+    const { SESSION_USAGE, parseSessionArgs, runSession, sessionAwake, sessionDeps, sessionWho } = ctx.wiring.session;
     const action = parseSessionArgs([...args]);
     if ("error" in action) {
       console.log(`${action.error}\n${SESSION_USAGE}`);
@@ -16,7 +15,7 @@ export default defineCommand({
     }
     const loaded = await ctx.load();
     const who = sessionWho(loaded, await cliEnvironment(loaded.root));
-    const parts = await buildSessionParts(loaded);
+    const parts = await ctx.wiring.buildSessionParts(loaded);
     try {
       const awake = await sessionAwake(loaded, parts.clock);
       return await runSession(sessionDeps(parts, loaded.stateDir, stopOnSignals(), who, awake), action);

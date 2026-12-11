@@ -6,6 +6,7 @@ import { Dialog, announceStatus } from "../components/ui/dialog.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
 import { Input, PASSWORD } from "../components/ui/input.js";
+import { ErrorNote } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 
 // The Add model credential dialog (design 09-status-page): one masked field per secret the agent runner declares for
@@ -57,11 +58,10 @@ export function ModelCredentialDialog({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
-  const loadError = view.isError ? t("common.couldNotLoad", { message: view.error instanceof Error ? view.error.message : String(view.error) }) : null;
   return (
     <Dialog title={t("needs.credentialTitle")} consequence={t("needs.credentialConsequence")} confirmLabel={t("needs.credentialSave")}
-      confirmDisabled={busy || !v || Object.keys(filled).length === 0} error={error ?? loadError} onConfirm={() => void save()} onClose={onClose}>
-      {v === undefined ? (!loadError && <p className="text-sm">{t("common.loading")}</p>) : (
+      confirmDisabled={busy || !v || Object.keys(filled).length === 0} error={error} onConfirm={() => void save()} onClose={onClose}>
+      {view.isError ? <ErrorNote error={view.error} /> : v === undefined ? <p className="text-sm">{t("common.loading")}</p> : (
         <div data-credential-fields className="flex min-w-0 flex-col gap-3">
           {v.secrets.length > 1 && <p className="text-sm text-pretty">{t("needs.credentialOneOf")}</p>}
           {v.secrets.map((n) => {

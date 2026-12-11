@@ -7,6 +7,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { TASK_CREATE_PATH } from "../src/ui/tasks-api.js";
+import { shortTaskId } from "../src/core/tasks.js";
 import { silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
@@ -149,7 +150,7 @@ describe("POST /api/v1/tasks/create (the dashboard's create flow)", () => {
     });
     expect(await s.store.listTaskProjectSlugs([ID])).toEqual({ [ID]: ["improve-factory"] });
     const listed = await s.cli("list", "--project", "improve-factory");
-    expect(listed.lines.some((l) => l.includes(ID))).toBe(true);
+    expect(listed.lines.some((l) => l.startsWith(`${shortTaskId(ID)}\t`))).toBe(true);
     const before = await s.snapshot();
     const again = await s.post(body);
     expect(JSON.parse(again.body)).toEqual({ ...v, created: false });

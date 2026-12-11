@@ -87,7 +87,7 @@ describe("app pages", () => {
     const side = screen.getByRole("complementary", { name: "Sidebar" });
     const links = [...side.querySelectorAll("a")].filter((a) => a.getAttribute("href")?.startsWith("/app/") && a.getAttribute("href") !== "/app/");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Chat", "/app/chat"], ["Tasks", "/app/tasks"], ["Calendar", "/app/calendar"], ["Suggestions", "/app/suggestions"], ["Health", "/app/health"],
+      ["Chat", "/app/chat"], ["Tasks", "/app/tasks"], ["Calendar", "/app/calendar"], ["Health", "/app/health"],
       ["Rules", "/app/rules"], ["Plugins", "/app/plugins"], ["Settings", "/app/settings"],
     ]);
     for (const gone of ["Work", "Activity", "Failures", "Spend", "Runners", "Data"]) expect(within(side).queryByRole("link", { name: gone })).toBeNull();
@@ -129,6 +129,11 @@ describe("app pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Calendar" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Schedules" }).getAttribute("aria-checked")).toBe("true");
     expect(within(side).queryByRole("link", { name: "Schedules" })).toBeNull();
+  });
+
+  it("/app/suggestions redirects to the Suggestions tab of Plugins and keeps its query; Suggestions is not in the sidebar", () => {
+    expect(redirectFor("/app/suggestions")).toBe("/app/plugins?tab=suggestions");
+    expect(redirectFor("/app/suggestions", "?x=1")).toBe("/app/plugins?tab=suggestions&x=1");
   });
 
   it("/app/workers redirects to Health's Runs tab and keeps its query; Workers is not in the sidebar; /app/users is not an old path", async () => {

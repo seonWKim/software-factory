@@ -60,6 +60,6 @@ It edits only the page's own design file: `docs/design/09-dashboard-<page>.md` a
 These add to the generic prompts in `prompts/`.
 
 - Dependencies: already installed, and the sandbox has no network: never run `npm install`, `npm ci`, or `npx` for a package that is not installed.
-- Migration table lists: when the allowed paths hold a migration, you may also edit the table-name list lines (and only those) in `tests/store-contract.test.ts` (`DOMAIN_TABLES`), `tests/state/contract-migrations.test.ts` and `src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.ts` (`RETIRED`), without asking (design 04-pre-push-gates).
+- Migration table lists: when the allowed paths hold a migration, you may also edit the table-name list lines (and only those) in `tests/store-contract.test.ts` (`DOMAIN_TABLES`) and `src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.ts` (`RETIRED`), without asking (design 04-pre-push-gates).
 - Generated files are regenerated on a conflict, never hand-merged: for `docs/settings.md` or `docs/settings/`, run `npm run settings:catalog`.
 - Merge conflicts in `docs/design.md`, `docs/design/*.md`, `docs/plugins/*.md` and `SET_UP.md`: keep both sides' sections. If both added a current decision at the top of a topic file, put them newest first by decision date. If both edited the same paragraph, combine the edits into one, keeping both sides' History lines.

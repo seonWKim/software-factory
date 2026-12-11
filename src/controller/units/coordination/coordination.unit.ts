@@ -374,7 +374,7 @@ export class CoordinationUnit {
       switch (v.kind) {
         case "clear":
           return it.blocked_on === "dependency"
-            ? { patch: { blocked_on: "none", blocked_reason: null }, actor: SYSTEM, reason: "dependency_released" }
+            ? this.c.unit("commands").releaseHold(it, { patch: { blocked_on: "none", blocked_reason: null }, actor: SYSTEM, reason: "dependency_released" })
             : null;
         case "wait": {
           const reason = dependencyReason(v.open, it.source.id, labels);

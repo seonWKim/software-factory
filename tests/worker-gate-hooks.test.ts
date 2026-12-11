@@ -47,9 +47,20 @@ describe("worker: gate hooks in the run spec", () => {
       check_env: {},
       stop_checks: AGENT_STOP_CHECKS_DEFAULT,
       stop_blocks_used: 0,
+      results: expect.any(Object),
     });
     expect(AGENT_STOP_CHECKS_DEFAULT).toBe(3);
     expect(main!.gate_hooks!.allowed_paths).toEqual([".github/workflows/"]);
+  });
+
+  it("the Stop check results are bound to the run's item in the store: what the hooks store, the store keeps for that item", async () => {
+    const f = await pipeline();
+    const item = await f.submit();
+    await f.step();
+    const results = implementSpecs(f)[0]!.gate_hooks!.results!;
+    expect(await results.put("h1", "c1", { passed: true })).toBe(true);
+    expect(await f.store.getStopCheckResult({ work_item_id: item.id, head_sha: "h1", checks: "c1" })).toEqual({ passed: true });
+    expect(await results.get("h1", "c1")).toEqual({ passed: true });
   });
 
   it("agent_stop_checks sets the cap", async () => {
@@ -241,7 +252,8 @@ describe("worker: the Stop check's limit", () => {
     const item = await f.submit();
     await f.step();
     const [run] = await f.runs(item, "implement");
-    expect(run!.outcome).toMatchObject({ status: "failed", error_code: "agent_failed" });
+    // An infra failure with its own code (design 04-pre-push-gates): retried with backoff, toward max_restart.
+    expect(run!.outcome).toMatchObject({ status: "failed", error_code: STOP_CHECK_TIMED_OUT, infra: true });
     const detail = (run!.outcome as { detail: string }).detail;
     expect(detail).toContain("`npm test`");
     expect(detail).toContain("2400000 ms limit");

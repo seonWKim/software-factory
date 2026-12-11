@@ -10,4 +10,5 @@ export const REDIRECTS: Readonly<Record<string, string>> = {
   activity: "health?tab=activity",
   routines: "calendar?tab=schedules",
   schedules: "calendar?tab=schedules",
+  suggestions: "plugins?tab=suggestions",
 };

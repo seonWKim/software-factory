@@ -1,5 +1,6 @@
 ## History
 
+- **Task commands take only the exact ID** (until 2026-12-11, the short task IDs decision above). Before: every task command passed its token to the store as is, so a short ID got `no task <token>`; the CLI made `tk_` and a dashed UUID while the dashboard made `tk_` and 32 hex characters; a task row was the full ID, title, `due_date due_time`, priority, list, projects and recurrence, `-` for each unset one, then `sub of <full parent ID>`.
 - **No calendar** (until 2026-11-12, the calendar decision above). The factory read no calendar and had no table for one.
 - **The dashboard has no quick-add form** (until 2026-11-12). The route's callers were the desktop quick-add box only, and the Tasks page told the owner to use `factory task add <words>`. The Tasks page now has a quick-add form.
 - **No route stored a task** (until 2026-11-12): only `factory task add` and the chat command did. The desktop quick-add box needed one, so `POST /api/v1/tasks` was added beside them.
