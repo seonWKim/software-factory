@@ -294,10 +294,10 @@ CREATE TABLE controller_held_writes (
 CREATE TABLE controller_host_samples (
       slot_at              TEXT PRIMARY KEY,
       sampled_at           TEXT NOT NULL,
-      swap_used_bytes      INTEGER NOT NULL,
-      swap_total_bytes     INTEGER NOT NULL,
+      swap_used_mb         INTEGER NOT NULL,
+      swap_total_mb        INTEGER NOT NULL,
       free_memory_percent  INTEGER NOT NULL,
-      top_processes        TEXT NOT NULL
+      processes            TEXT NOT NULL
     );
 
 CREATE TABLE controller_improve_proposals (

@@ -1,20 +1,20 @@
 // How much memory and swap the host has left, and which processes hold the most (docs/plugins/host-metrics.md; phase 1 of the
 // host memory alarms). Names only: a plugin never reads or keeps a command line, which may carry a secret.
 
-/** One process name (the last path segment of its executable) and the memory its processes hold, in bytes. */
+/** One process name (the last path segment of its executable) and the memory its processes hold, in whole megabytes. */
 export interface HostProcess {
   name: string;
-  resident_bytes: number;
-  compressed_bytes: number;
+  rss_mb: number;
+  compressed_mb: number;
 }
 
-/** One reading of the host. `top_processes`: at most 5, the most resident memory first. */
+/** One reading of the host, memory in whole megabytes. `processes`: at most 5, the most resident memory first. */
 export interface HostSample {
-  swap_used_bytes: number;
-  swap_total_bytes: number;
+  swap_used_mb: number;
+  swap_total_mb: number;
   /** 0 to 100. */
   free_memory_percent: number;
-  top_processes: HostProcess[];
+  processes: HostProcess[];
 }
 
 export interface HostMetrics {

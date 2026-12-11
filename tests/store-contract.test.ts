@@ -212,4 +212,36 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect((await store.listTables()).map((t) => t.name)).toContain("worker_runs");
     });
   });
+
+  describe("controller_host_samples (docs/plugins/host-metrics.md)", () => {
+    const sample = (used: number) => ({ swap_used_mb: used, swap_total_mb: 2048, free_memory_percent: 40, processes: [{ name: "fseventsd", rss_mb: 5, compressed_mb: 1 }] });
+    const rows = async (store: Awaited<ReturnType<typeof make>>["store"]) =>
+      (await store.listTableRows({ table: "controller_host_samples" }))!.rows.sort((a, b) => String(a.slot_at).localeCompare(String(b.slot_at)));
+
+    it("keeps one sample per 10-minute slot, keyed by slot_at: the first one written", async () => {
+      const { store, clock } = await make();
+      clock.set("2026-12-11T10:03:00.000Z");
+      expect(await store.writeHostSample(sample(1))).toBe(true);
+      clock.set("2026-12-11T10:09:59.000Z");
+      expect(await store.writeHostSample(sample(2))).toBe(false);
+      clock.set("2026-12-11T10:10:00.000Z");
+      expect(await store.writeHostSample(sample(3))).toBe(true);
+      expect(await rows(store)).toEqual([
+        { slot_at: "2026-12-11T10:00:00.000Z", sampled_at: "2026-12-11T10:03:00.000Z", swap_used_mb: 1, swap_total_mb: 2048, free_memory_percent: 40, processes: JSON.stringify(sample(1).processes) },
+        { slot_at: "2026-12-11T10:10:00.000Z", sampled_at: "2026-12-11T10:10:00.000Z", swap_used_mb: 3, swap_total_mb: 2048, free_memory_percent: 40, processes: JSON.stringify(sample(3).processes) },
+      ]);
+    });
+
+    it("prunes the samples whose slot started before the given age, and keeps the rest", async () => {
+      const { store, clock } = await make();
+      clock.set("2026-11-30T23:55:00.000Z");
+      await store.writeHostSample(sample(1));
+      clock.set("2026-12-01T00:00:00.000Z");
+      await store.writeHostSample(sample(2));
+      clock.set("2026-12-08T00:00:00.000Z");
+      expect(await store.pruneHostSamples(7 * 24 * 3600_000)).toBe(1);
+      // Exactly 7 days old is kept: only a slot that started before the cut goes.
+      expect((await rows(store)).map((r) => r.swap_used_mb)).toEqual([2]);
+    });
+  });
 });

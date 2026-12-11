@@ -1,6 +1,6 @@
 # HostMetrics
 
-What it does: reads how much memory and swap the host has left, and which processes hold the most. `sample()` returns swap used and total (bytes), free memory percent (0 to 100) and the top 5 process names by resident memory, each with its resident and compressed memory (bytes); or null when the host cannot be read. It never throws. Samples are stored one per 10-minute slot in `controller_host_samples` (`writeHostSample`, insert-or-ignore by `slot_at`; `pruneHostSamples` deletes the old ones).
+What it does: reads how much memory and swap the host has left, and which processes hold the most. `sample()` returns `swap_used_mb` and `swap_total_mb` (whole megabytes), `free_memory_percent` (0 to 100) and `processes`: the top 5 process names by resident memory, each `{ name, rss_mb, compressed_mb }` in whole megabytes; or null when the host cannot be read. It never throws. Samples are stored one per 10-minute slot in `controller_host_samples` (`writeHostSample`, insert-or-ignore by `slot_at`, `processes` as a JSON array; `pruneHostSamples` deletes the old ones).
 
 Phase 1 of the host memory alarms: the interface, its plugins and the store table only. Nothing calls `sample()`, `writeHostSample` or `pruneHostSamples` yet; phase 2 samples on the controller's poll and raises the alarms.
 
@@ -8,7 +8,7 @@ Privacy: a plugin keeps only each process's name (the last path segment of its e
 
 Plugins:
 
-- `darwin`: `DarwinHostMetrics` (macOS). On each `sample()` it runs these through the command runner its context gives (`runProcess`), each with a 30-second timeout, in `/`, with only `PATH=/usr/sbin:/usr/bin:/bin` and `LANG=C` (macOS's own tool folders, and a locale whose output always parses the same):
+- `darwin`: `DarwinHostMetrics` (macOS). On each `sample()` it runs these through the command runner its context gives (`runProcess`), each with a 30-second timeout, in `/`, with only `PATH=/usr/sbin:/usr/bin:/bin` and `LANG=C` (no HOME, no inherited variable, no secret) (macOS's own tool folders, and a locale whose output always parses the same):
   - `sysctl vm.swapusage`: swap `total` and `used`.
   - `ps -Ao rss=,comm=`: resident memory per process, summed per name.
   - `memory_pressure`: its `System-wide memory free percentage` line.
