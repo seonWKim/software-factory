@@ -165,22 +165,22 @@ describe("Rules page", () => {
     await show();
     await waitFor(() => expect(document.querySelector('[data-proposal="sp_1"]')).not.toBeNull(), SLOW);
     // Exactly two regions, in this order; no tablist.
-    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Waiting for you", "In effect"]);
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Waiting for you", "Auto-approve", "In effect"]);
     // Suggest sits in the In effect card's title line, not on a line of its own under it.
     const suggest = within(section("In effect")).getByRole("button", { name: "Suggest" });
     expect(suggest.closest("section")!.querySelector("h2")!.parentElement!.contains(suggest)).toBe(true);
     expect(screen.queryByRole("tablist")).toBeNull();
-    // In effect: the standing rule that is on, then the applied rules.
+    // In effect: the applied rules only; the standing rule is a row of Auto-approve.
     const effect = within(section("In effect")).getByRole("list", { name: "In effect" });
     const rows = [...effect.querySelectorAll<HTMLElement>(":scope > li")];
-    expect(rows.map((r) => r.dataset.rule ?? r.dataset.applied ?? "raw")).toEqual(["spec-t1", "C-001", "C-002", "raw"]);
+    expect(rows.map((r) => r.dataset.rule ?? r.dataset.applied ?? "raw")).toEqual(["C-001", "C-002", "raw"]);
     expect(rows.every((r) => r.matches("[data-list-row]"))).toBe(true);
-    expect(within(section("In effect")).getByText("Approves risk level 1 plans for you")).not.toBeNull();
-    // Waiting for you: the standing proposal, then candidates, then structure proposals, each group a list of its own.
+    expect([...section("Auto-approve").querySelectorAll<HTMLElement>("li")].map((r) => r.dataset.proposal ?? r.dataset.rule)).toEqual(["sp_1", "spec-t1"]);
+    // Waiting for you: candidates, then structure proposals, each group a list of its own.
     const waiting = section("Waiting for you");
-    expect([...waiting.querySelectorAll("ul")].map((u) => u.getAttribute("aria-label"))).toEqual(["Turn on auto-approve", "New rules for your agents", "Changes to the factory's files"]);
+    expect([...waiting.querySelectorAll("ul")].map((u) => u.getAttribute("aria-label"))).toEqual(["New rules for your agents", "Changes to the factory's files"]);
     const wrows = [...waiting.querySelectorAll<HTMLElement>("ul > li")];
-    expect(wrows.map((r) => r.dataset.proposal ?? r.dataset.rule)).toEqual(["sp_1", "C-012", "P-0007"]);
+    expect(wrows.map((r) => r.dataset.proposal ?? r.dataset.rule)).toEqual(["C-012", "P-0007"]);
     expect(wrows.every((r) => r.matches("[data-list-row]"))).toBe(true);
     // The waiting count is a Badge beside the title, counting the standing proposal too.
     const badge = document.querySelector<HTMLElement>("[data-waiting]")!;
@@ -212,16 +212,15 @@ describe("Rules page", () => {
     expect((await openDetails()).querySelector("[data-improve-link]")).toBeNull();
   });
 
-  it("a standing rule that is off sits under Details, with its switch; In effect says so when nothing is on", async () => {
+  it("a standing rule that is off sits in Auto-approve, with its switch; In effect says so when nothing is written", async () => {
     s.standing = {
       as_of: AT, csrf_token: TOKEN,
       rules: [{ rule: "spec-t1", gate: "spec", tier: 1, threshold: 3, enabled: false, set_by: null, created_at: null, updated_at: null, last_fired_at: null, recent: [] }],
       proposals: [],
     };
     await show();
-    const details = await openDetails();
-    await waitFor(() => expect(details.querySelector('[data-standing-off] [data-rule="spec-t1"]')).not.toBeNull(), SLOW);
-    expect(within(details).getByRole("switch", { name: "Approves risk level 1 plans for you" })).not.toBeNull();
+    await waitFor(() => expect(section("Auto-approve").querySelector('[data-rule="spec-t1"]')).not.toBeNull(), SLOW);
+    expect(within(section("Auto-approve")).getByRole("switch", { name: "Approves risk level 1 plans for you" })).not.toBeNull();
     expect(section("In effect").querySelector('[data-rule="spec-t1"]')).toBeNull();
     expect(section("In effect").querySelector("[data-in-effect-empty]")!.textContent).toBe("No rule is in effect yet.");
   });
