@@ -19,7 +19,7 @@ import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
 import type { MergeIO } from "./mechanical.js";
 import type { ToolSpec } from "../shared/tools/types.js";
 import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
-import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js";
+import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, STOP_CHECK_TIMED_OUT, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js"; import { stopCheckResults } from "./stop-check-results.js";
 import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
@@ -709,7 +709,7 @@ export class Worker {
       on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
       ...declared,
       ...role,
-      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot
+      ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(this.d.store, run) }, test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
       ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
@@ -753,9 +753,9 @@ export class Worker {
     // A run refused before its agent started: a model request that could not reach its host (`network_unavailable`, the network pause, retried), or `extra_deny_paths` set with no OS sandbox (`os_sandbox_required`, core/extra-deny-paths.ts, design 05-sandbox.md; spelled here as worker/ adds no core/ import; not retried).
     const notStarted = [NETWORK_UNAVAILABLE, "os_sandbox_required"].find((code) => result.status === "failed" && result.error?.startsWith(`${code}: `));
     if (notStarted) throw new RunFailure(notStarted, result.error!.slice(notStarted.length + 2), notStarted === NETWORK_UNAVAILABLE);
-    if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); tail scanned on its own, null when flagged.
-      const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean;
-      throw new RunFailure(`agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out", { output_tail: clean ? out : null } as RunFailure["extra"]);
+    if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); a Stop check past its limit is infra, retried with backoff (04-pre-push-gates); tail scanned on its own, null when flagged.
+      const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean, stopTimedOut = result.error?.startsWith(`${STOP_CHECK_TIMED_OUT}: `) === true;
+      throw new RunFailure(stopTimedOut ? STOP_CHECK_TIMED_OUT : `agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out" || stopTimedOut, { output_tail: clean ? out : null } as RunFailure["extra"]);
     }
     await this.packChecks("after_agent", run, item, handle, signal);
     return result;
