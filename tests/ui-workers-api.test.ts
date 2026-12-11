@@ -20,7 +20,7 @@ function fakeStore() {
   const items = new Map<WorkItemId, WorkItem>();
   const runs: Run[] = [];
   const edges: DependencyEdge[] = [];
-  const attempts: { run_id: string }[] = [];
+  const attempts: Record<string, unknown>[] = [];
   const uses: object[] = [];
   const reads = {
     async getWorkItem(id: WorkItemId) { return items.get(id) ?? null; },
@@ -39,7 +39,7 @@ function fakeStore() {
   }) as unknown as FactoryStore;
   return {
     store,
-    attempt(a: { run_id: string }) { attempts.push({ status: "succeeded", finished_at: null, error_code: null, failure_class: null, tokens: 0, ...a }); },
+    attempt(a: Record<string, unknown>) { attempts.push({ status: "succeeded", finished_at: null, error_code: null, failure_class: null, tokens: 0, ...a }); },
     use(u: object) { uses.push(u); },
     item(id: string, over: Partial<WorkItem> = {}) {
       items.set(id as WorkItemId, { id, title: `Title ${id}`, stage: "RUNNING", blocked_reason: null, parent_id: null, source: { type: "local", id: `src-${id}`, link: "" }, updated_at: NOW, ...over } as WorkItem);
