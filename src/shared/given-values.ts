@@ -44,13 +44,12 @@ const ANSWER_SYNTAX = /^(?:\d+|N)\s*:\s*(?:<answer>|answer)$/i;
 
 /**
  * A code span that points at something rather than stating a value: a repo-style path (a slash, a file extension,
- * optionally `:N`, `:N-M` or `#LN`), a factory ID (`wi_`, `run_`, `al_`, `tk_`, `cmd_`, `pj_` and 8+ hex digits or a
- * uuid) or a ledger id (`T-20261208-d5dd`).
+ * optionally `:N`, `:N-M` or `#LN`) or a factory ID (`wi_`, `run_`, `al_`, `tk_`, `cmd_`, `pj_` and 8+ hex digits or a
+ * uuid).
  */
 const REFERENCE = [
   /^[^\s]*\/[^\s/]*\.[a-z0-9]+(?::\d+(?:-\d+)?|#L\d+)?$/i,
   /^(?:wi|run|al|tk|cmd|pj)_(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{8,})$/,
-  /^[A-Z]-\d{8}-[0-9a-f]{4,}$/,
 ];
 const isReference = (v: string): boolean => REFERENCE.some((r) => r.test(v));
 
