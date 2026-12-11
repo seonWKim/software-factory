@@ -79,7 +79,7 @@ const MAX_ERROR = 200;
 
 async function runSteps(deps, run, at, fail) {
   const steps = run.steps;
-  if (steps.length === 0) return finish(deps, run.id, "done", "the run has no steps");
+  if (steps.length === 0) return finish(deps, run.id, "done", NO_REASON);
   const before = await stopReason(deps, steps[0].url);
   if (before !== null) return fail(before);
   const tab = await deps.chrome.tabs.create({ url: steps[0].url, active: false });
@@ -99,8 +99,11 @@ async function runSteps(deps, run, at, fail) {
     }
     await postStepResult(deps, run.id, index + 1, { ok: true, url: await urlOf(deps, tab.id) });
   }
-  return finish(deps, run.id, "done", `all ${steps.length} steps ran`);
+  return finish(deps, run.id, "done", NO_REASON);
 }
+
+/** A run that finishes done has no reason; the finish route takes a string, so it is empty. No screenshot is taken. */
+const NO_REASON = "";
 
 async function finish(deps, id, status, reason) {
   await finishRun(deps, id, status, reason);

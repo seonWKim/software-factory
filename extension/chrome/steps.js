@@ -88,6 +88,7 @@ globalThis.mydaySteps = (() => {
    * reason }` for an action it does not run or a control it cannot find. It reads no value, as the reporting side.
    */
   function run(root, step) {
+    if (["input", "select"].includes(step?.action)) return { ok: false, reason: "fill and select are not supported yet" };
     if (!RUN_ACTIONS.includes(step?.action)) return { ok: false, reason: `${step?.action} steps are not run yet` };
     const el = getByRole(root, step.role, { name: step.name });
     if (el === null) return { ok: false, reason: `control not found: ${step.role} "${step.name}"` };
