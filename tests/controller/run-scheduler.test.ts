@@ -26,7 +26,7 @@ async function setup() {
 /** A controller over `store` with only the run-scheduler unit and a `workers` cap; `sent` holds every published draft. */
 function controller(store: SqlFactoryStore, clock: FakeClock, cap: { workers: number }) {
   const sent: Draft[] = [];
-  const settings = { config: () => config, workers: () => cap.workers, refresh: async () => {} };
+  const settings = { config: () => config, workers: () => cap.workers, projectWorkers: () => null, refresh: async () => {} };
   const deps = { store, clock, config, scanner: cleanScanner, log: silent, auth: {}, settings, sources: [] } as unknown as ControllerDeps;
   const none = async () => { throw new Error("not used"); };
   const emit = async (d: Draft) => void sent.push(d);
