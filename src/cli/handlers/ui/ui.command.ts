@@ -102,6 +102,8 @@ export default defineCommand({
         // POST /api/v1/evals/<skill>/runs: Run now, `eval run` through runSkillEval.
         ...(ctx.authoring?.importCases && ctx.trySkillEvalCase && { evals: uiEvals({ ...ctx.authoring, importCases: ctx.authoring.importCases }, ctx.trySkillEvalCase) }),
         ...(parts.changes && { changes: parts.changes }),
+        // POST /api/v1/land (land.branch): `factory land`, as the CLI identity with the owner check.
+        land: parts.land,
       },
       uiPort(loaded.file.ui),
     );
