@@ -19,6 +19,8 @@ import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { Logger } from "../shared/log.js";
 import type { SettingsLayers } from "../shared/settings-values.js";
 import type { PROJECT_SETTABLE_KEYS, SettableKey } from "../shared/settings-keys.js";
+import type { AddScheduleInput, ScheduleResult } from "../core/schedule.js";
+import type { ScheduleStore } from "../shared/stores/schedule.js";
 import { loadedIdentity } from "./support.js";
 
 export type { CliIdentity } from "../shared/cli-identity.js";
@@ -35,6 +37,12 @@ export type Loaded = ConstructorParameters<typeof Plugins>[0];
 /** The plugin registry over a loaded config, and what its factories build. */
 type PluginSet = InstanceType<typeof Plugins>;
 type Clock = Awaited<ReturnType<PluginSet["clock"]>>;
+
+/** The UI parts `buildUiParts` makes, as far as `migrate --contract` reads them (the scanner and the close). */
+export interface UiPartsLike {
+  readonly scanner: EgressScanner;
+  close(): Promise<void>;
+}
 
 /** The app `build` makes (src/compose.ts Built), as far as `factory status` reads it. */
 export interface BuiltApp {
@@ -144,6 +152,21 @@ export interface CliWiring {
   readonly build: (loaded: Loaded) => Promise<BuiltApp>;
   /** The settings base of a loaded config. */
   readonly settingsBase: (loaded: Loaded) => SettingsBase;
+  /** Loads factory.config.json from a root (src/load-config.ts). */
+  readonly loadConfig: (
+    root?: string,
+    opts?: { registry?: Loaded["registry"]; codeRoot?: string | undefined; configFile?: string | undefined; platform?: string | undefined; text?: string },
+  ) => Promise<Loaded>;
+  /** The project of a local-only repo, with no forge call. */
+  readonly localProject: (repo: { owner: string; name: string }) => ProjectRef;
+  /** The OS sandbox the selected runners get, probed. */
+  readonly sandboxEnforcement: (loaded: Pick<Loaded, "plugins">) => Promise<Record<"reads" | "writes" | "network", { enforced: boolean; why: string }>>;
+  /** Adds one schedule once its cadence and action check out (src/core/schedule.ts). */
+  readonly addSchedule: (store: Pick<ScheduleStore, "addSchedule">, input: AddScheduleInput, now: Date) => Promise<ScheduleResult>;
+  /** Whether the controller queues the daily improve run (`improver.daily_trigger`). */
+  readonly dailyTriggerOn: (c: { daily_trigger?: boolean } | undefined) => boolean;
+  /** The UI's parts over a loaded config, as `migrate --contract` calls the capability in process. */
+  readonly buildUiParts: (loaded: Loaded, opts: { identity: CliIdentity }) => Promise<UiPartsLike>;
   /** Resolves a repo's project through the forge. */
   readonly resolveProject: (github: Awaited<ReturnType<PluginSet["githubApi"]>>, repo: { owner: string; name: string }) => Promise<ProjectRef>;
   /** The doctor checks (`factory doctor`): the exit code. */
