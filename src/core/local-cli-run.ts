@@ -1,7 +1,7 @@
 import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
-import { settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, refusalText } from "../shared/commands.js";
+import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, refusalText } from "../shared/commands.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
 import { verdictRefusal } from "../shared/verdict.js";
@@ -215,7 +215,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       if ("lines" in item) return item;
       const name = a.command === MERGE_COMMAND ? `${cli} merge` : `/${a.command}`;
       // The controller's phase check, before any write: the same refusal it would post (issues #528, #523).
-      const runs = a.command === "approve" ? await d.store.listRuns(item.id) : [], capped = a.command === "approve" && d.caps ? overCapApproval(overCap(item, runs, await d.store.listStateChanges(item.id), latestSpec(runs), await d.caps(item.project)), { kind: "user", id: user }, a.text, null) : null; // over the caps: the controller's own refusal (design 04-split-specs)
+      const runs = a.command === "approve" || a.command === "note" ? await d.store.listRuns(item.id) : [], capped = a.command === "approve" && d.caps ? overCapApproval(overCap(item, runs, await d.store.listStateChanges(item.id), latestSpec(runs), await d.caps(item.project)), { kind: "user", id: user }, a.text, null) : null; // over the caps: the controller's own refusal (design 04-split-specs)
       const refused = a.command === "approve" ? approveRefusal(item) ?? capped?.refuse ?? null : a.command === "verdict" ? verdictRefusal(item) : a.command === "note" && item.stage === "CLOSED" ? CLOSED_REFUSAL : null;
       // A late `/approve` names the approval that came first (who, when, from which source), not a bare refusal.
       if (refused !== null) return fail(refusalText(name, a.command === "approve" ? approvedRefusal(refused, await d.store.listStateChanges(item.id)) : refused));
@@ -230,7 +230,8 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       const mirror = a.command !== "verdict" && a.command !== MERGE_COMMAND && item.source.type !== "local" && item.source.type !== d.origin;
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: a.command, args, ...(mirror ? { mirror } : {}), write_origin: d.write_origin ?? "human_command" });
       const decisions = "answers" in d.answers.detail(ans.answers) ? ans.answers.map((x, i) => `${i + 1}. ${x.question} → ${x.answer === null ? "(no answer and no default)" : `${x.answer} (${x.accepted_default ? "default taken" : "your answer"})`}`) : [];
-      return { code: 0, lines: [`stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``, ...decisions] };
+      const nextRun = a.command === "note" ? noteNextRunLine(runs) : null;
+      return { code: 0, lines: [`stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``, ...(nextRun === null ? [] : [nextRun]), ...decisions] };
     }
     case "confirm": {
       const rows = await d.store.listCommandProposals(a.proposal);
