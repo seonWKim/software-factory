@@ -16,8 +16,7 @@ import { cp, lstat, mkdir, readFile, readdir, rm, stat } from "node:fs/promises"
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { sha256Hex } from "../../shared/hash.js";
 import type { ExecOptions, ExecResult, FolderEnd, SandboxHandle, SandboxSpec } from "../../shared/sandbox.js";
-import type { Logger } from "../../shared/log.js";
-import { baseEnv, runProcess } from "../process/run-process.js";
+import { errorText, type LogFields, type Logger } from "../../shared/log.js";
 import { NoOpSandbox, type ProcessRunner } from "./noop-sandbox.js";
 
 /** The engine's CLI (owner decision 1, 2026-12-05). */
@@ -67,6 +66,24 @@ export interface ContainerOptions {
   readonly user?: string;
 }
 
+/** The engine client's own environment: the worker's LANG, PATH, HOME and TMPDIR, nothing else (as `noop` runs git). */
+function clientEnv(): Record<string, string> {
+  const env: Record<string, string> = { LANG: process.env.LANG ?? "C.UTF-8" };
+  for (const key of ["PATH", "HOME", "TMPDIR"]) {
+    const v = process.env[key];
+    if (v) env[key] = v;
+  }
+  return env;
+}
+
+/** One JSON line per event on stderr, stamped by `clock`: the plugin's logger (the sandbox context carries none). */
+export function stderrLogger(clock: { now(): Date }, component: string): Logger {
+  const write = (level: string) => (msg: string, fields?: LogFields): void => {
+    process.stderr.write(`${JSON.stringify({ at: clock.now().toISOString(), level, component, msg, ...fields })}\n`);
+  };
+  return { info: write("info"), warn: write("warn"), error: write("error") };
+}
+
 const inside = (child: string, parent: string): boolean => {
   const rel = relative(resolve(parent), resolve(child));
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
@@ -106,7 +123,7 @@ export function runArgv(name: string, label: string, image: string, mounts: read
  * off inside the container (owner decision 3: the container is the one boundary).
  */
 export function execArgv(name: string, cwd: string, cmd: readonly string[], env: Readonly<Record<string, string>>, stdin: boolean): { argv: string[]; env: Record<string, string> } {
-  const client = baseEnv();
+  const client = clientEnv();
   const flags: string[] = [];
   for (const [k, v] of Object.entries(env)) {
     if (k === "PATH") continue;
@@ -135,9 +152,12 @@ export class ContainerSandbox extends NoOpSandbox {
   private readonly image: string;
   private readonly label: string;
   private lastPrune = Number.NEGATIVE_INFINITY;
+  private readonly engine: ProcessRunner;
 
-  constructor(worktreesDir: string, private readonly o: ContainerOptions, private readonly engine: ProcessRunner = runProcess, git: ProcessRunner = runProcess) {
+  /** `engine` runs the engine CLI on the host; absent, it runs as `noop` runs a command (`git` likewise). */
+  constructor(worktreesDir: string, private readonly o: ContainerOptions, engine?: ProcessRunner, git?: ProcessRunner) {
     super(worktreesDir, git, undefined, { local: o.local === true });
+    this.engine = engine ?? ((cmd, { cwd, ...rest }) => super.exec({ id: "", workdir: cwd }, cmd, rest));
     this.image = o.image ?? DEFAULT_IMAGE;
     this.label = `${LABEL}=${sha256Hex(resolve(worktreesDir), 12)}`;
   }
@@ -168,7 +188,7 @@ export class ContainerSandbox extends NoOpSandbox {
       ];
       const why = mountRefusal(mounts, this.o, new Set(deps));
       if (why) throw new Error(why);
-      const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, this.o.user), { cwd: this.worktreesDir, env: baseEnv() });
+      const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, this.o.user), { cwd: this.worktreesDir, env: clientEnv() });
       if (r.exit_code !== 0) throw new Error(`${ENGINE} run failed: ${r.stderr.trim().slice(0, 300)}`);
     } catch (err) {
       await this.destroy(handle);
@@ -202,7 +222,7 @@ export class ContainerSandbox extends NoOpSandbox {
 
   /** Removes the run's container (owner decision 2b), its own home folder, then the run folder as `noop` does. Idempotent. */
   override async destroy(handle: SandboxHandle, end?: FolderEnd): Promise<void> {
-    await this.engine([ENGINE, "rm", "--force", containerName(handle.id)], { cwd: this.worktreesDir, env: baseEnv() }).catch(() => null);
+    await this.engine([ENGINE, "rm", "--force", containerName(handle.id)], { cwd: this.worktreesDir, env: clientEnv() }).catch(() => null);
     await rm(join(this.worktreesDir, CONTAINER_DIR, handle.id), { recursive: true, force: true });
     await super.destroy(handle, end);
   }
@@ -212,7 +232,7 @@ export class ContainerSandbox extends NoOpSandbox {
    * died before `destroy`), then the dangling images, volumes and networks carrying the plugin's label.
    */
   async prune(): Promise<void> {
-    const env = baseEnv();
+    const env = clientEnv();
     const listed = await this.engine([ENGINE, "ps", "--all", "--filter", `label=${this.label}`, "--format", "{{.Names}}"], { cwd: this.worktreesDir, env });
     for (const name of listed.exit_code === 0 ? listed.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : []) {
       const id = name.replace(/^sf-/, "");
@@ -225,12 +245,12 @@ export class ContainerSandbox extends NoOpSandbox {
     const now = this.o.clock.now().getTime();
     if (now - this.lastPrune < PRUNE_EVERY_MS) return;
     this.lastPrune = now;
-    await this.prune().catch((err: unknown) => this.o.log?.warn("container sandbox: prune failed", { error: err instanceof Error ? err.message.slice(0, 300) : "unknown" }));
+    await this.prune().catch((err: unknown) => this.o.log?.warn("container sandbox: prune failed", { error: errorText(err) }));
   }
 
   /** Throws ContainerEngineMissing when the engine CLI or its daemon is not there, and a build hint when the image is missing. */
   private async ready(): Promise<void> {
-    const env = baseEnv();
+    const env = clientEnv();
     const version = await this.engine([ENGINE, "version", "--format", "{{.Server.Version}}"], { cwd: this.worktreesDir, env })
       .catch((err: unknown) => { throw new ContainerEngineMissing(err instanceof Error ? err.message.slice(0, 200) : "could not run"); });
     if (version.exit_code !== 0) throw new ContainerEngineMissing(version.stderr.trim().slice(0, 200) || `exit ${version.exit_code}`);
@@ -239,7 +259,7 @@ export class ContainerSandbox extends NoOpSandbox {
   }
 
   private async engineOk(argv: string[]): Promise<void> {
-    const r = await this.engine(argv, { cwd: this.worktreesDir, env: baseEnv() });
+    const r = await this.engine(argv, { cwd: this.worktreesDir, env: clientEnv() });
     if (r.exit_code !== 0) throw new Error(`${argv.slice(0, 2).join(" ")} failed: ${r.stderr.trim().slice(0, 300)}`);
   }
 
