@@ -308,7 +308,7 @@ export const itemsGet = (input: ItemsGetInput): Promise<ItemsGetOutput> => { con
 
 export type ItemsGraphInput = { "window"?: string };
 export type ItemsGraphOutput = { [key: string]: unknown };
-/** The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
+/** The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
 export const itemsGraph = (input: ItemsGraphInput): Promise<ItemsGraphOutput> => getJson<ItemsGraphOutput>("/api/v1/items/graph" + query(input));
 
 export type ItemsListInput = { "state"?: string; "stage"?: string; "tier"?: string; "kind"?: string; "unblocks"?: string; "closed"?: string; "q"?: string; "project"?: string; "blocked_on"?: string };
@@ -498,7 +498,7 @@ export const rulesVerdict = (token: string, input: RulesVerdictInput, signal?: A
 
 export type RunsListInput = { "window"?: string };
 export type RunsListOutput = { [key: string]: unknown };
-/** The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take. (GET /api/v1/runs, permission read) */
+/** The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take. (GET /api/v1/runs, permission read) */
 export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
 export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
