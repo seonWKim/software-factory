@@ -11,6 +11,7 @@ import { newCsrfToken } from "../src/ui/settings-api.js";
 import { alice, cleanScanner, settingsWith, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { addedContext } from "../src/shared/stores/attachments.js";
 
 // A spec's premise (design 04-spec-gate-commands, 2026-11-20): a spec whose files_to_change is empty changes no file
 // in this repo, so no surface approves it; a /retry on an item whose last change is over a day old re-checks the
@@ -156,6 +157,17 @@ describe("/retry on an item whose last change is over a day old", () => {
     expect(queued.map((r) => r.kind)).toEqual(["triage"]);
     expect(keys.has(queued[0]!.idempotency_key)).toBe(false);
     expect(f.refusals(it0)).toEqual([]);
+  });
+
+  it("its note reaches the new triage run as added context; a plain /retry's note is not added context", async () => {
+    const { f, it0 } = await failed();
+    f.clock.advance(DAY + 1);
+    await f.comment(it0, "/retry Add tests/flow.test.ts to the plan");
+    expect(await f.w1.tick()).toBe(true);
+    const prompt = f.runner.specs.filter((s) => s.role === "triage").at(-1)!.prompt;
+    expect(prompt).toContain("## Added context (untrusted)");
+    expect(prompt).toContain("Add tests/flow.test.ts to the plan");
+    expect(addedContext([{ reason: "retry_requested", detail: { note: "implement feedback" } }])).toEqual([]);
   });
 
   it("then waits at the spec gate, and /approve queues the implement run under a new key", async () => {
