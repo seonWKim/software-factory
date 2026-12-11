@@ -11,14 +11,15 @@ import type { Clock } from "../../src/interfaces/clock.js";
 import { REGISTRY } from "../../src/api/index.js";
 import { discoverMigrations } from "../../src/state/index.js";
 import { itemCommandSend } from "../../src/ui/commands.js";
-import { type UiMigrate, postContract } from "../../src/ui/migrate-api.js";
+import { pendingContracts } from "../../src/state/migrate/runner.js";
+import { type UiMigrate, postContract, postContractReject } from "../../src/ui/migrate-api.js";
 import type { UiPauses } from "../../src/ui/pause-api.js";
 import { systemActions } from "../../src/ui/system-actions.js";
 import { PROJECT_KEY } from "../helpers/store.js";
 import { tempDir } from "../helpers/temp-dir.js";
 
 // The contract checkpoint (design 10-event-driven): one Needs-you row per pending contract migration, answered by
-// /approve (migrate.contract: dry run, archive, drop, no drain) or /reject (nothing changes, still pending).
+// /approve (migrate.contract: dry run, archive, drop, no drain) or /reject (tables stay, the rejection is stored).
 
 const LEGACY_DROP = "20261109T0900-state-drop-legacy-tables";
 const OWNER = "github:42" as UserId;
@@ -114,13 +115,39 @@ describe("contract checkpoint: /approve and /reject", () => {
     expect(existsSync(join(s.stateDir, "db", "backups"))).toBe(false);
   });
 
-  it("/reject keeps every table and leaves the checkpoint pending", async () => {
+  it("/reject keeps every table and stops asking", async () => {
     const s = await setup();
     const before = await s.legacy();
     const r = await itemCommandSend(s.d, "", { command: "reject", note: "not yet" });
     expect(r.status).toBe(202);
+    expect(r.value).toMatchObject({ outcome: "kept", refusal: null });
     expect(await s.legacy()).toEqual(before);
-    expect((await s.rows()).some((x) => x.code === "contract_pending" && x.text.includes(LEGACY_DROP))).toBe(true);
+    expect((await s.rows()).some((x) => x.code === "contract_pending")).toBe(false);
+    const stored = (await s.store.db.all("SELECT contract_id FROM runtime_contract_rejections")).map((x) => String(x.contract_id));
+    expect(stored).toContain(LEGACY_DROP);
+    // A later contract migration has a new id, so it is pending again.
+    const later = { id: "29990101T0000-later-contract", change: "contract", tables: ["runtime_contract_rejections"], after: ["20261211T1100-state-contract-answers"], up: async () => {} } as never;
+    const db = { dialect: "sqlite" as const, all: s.driver.all.bind(s.driver), run: s.driver.run.bind(s.driver) };
+    const pending = await pendingContracts(db as never, [...(await discoverMigrations()), later]);
+    expect(pending.map((c) => c.id)).toContain("29990101T0000-later-contract");
+    expect(pending.map((c) => c.id)).not.toContain(LEGACY_DROP);
+  });
+
+  it("a chat /reject stores the rows, and a second one stores none", async () => {
+    const s = await setup();
+    const chat = REGISTRY.capabilities.find((x) => x.id === "chat.command")!;
+    const r = await chat.run({ d: s.d, now: s.clock.now() }, { item: "", command: "reject", note: "not yet" });
+    expect(r).toMatchObject({ seq: 0, command: "reject", outcome: "kept" });
+    expect((await s.store.db.all("SELECT contract_id FROM runtime_contract_rejections")).length).toBeGreaterThan(0);
+    const again = await postContractReject(s.migrate, s.pauses);
+    expect(again.value).toEqual({ rejected: [] });
+  });
+
+  it("refuses a reject from anyone but the owner and stores nothing", async () => {
+    const s = await setup();
+    const r = await postContractReject(s.migrate, { ...s.pauses, principal: async () => null } as UiPauses);
+    expect(r.status).toBe(403);
+    expect(await s.store.db.all("SELECT contract_id FROM runtime_contract_rejections")).toEqual([]);
   });
 
   it("a chat /approve that names no item (chat.command, item \"\") reaches migrate.contract and drops the tables", async () => {

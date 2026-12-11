@@ -48,7 +48,7 @@ force.
   <approver>`: the caller's user id; on the CLI git `user.email`, OS user, `anonymous`), then dropped; the
   run's finish time is `finished_at` in `runtime_schema_migrations`. With no backup folder the drop is refused (D4). No
   drain: a contract drops only tables no live code uses. A busy database (`database is locked`)
-  retries the whole approval (three attempts, waits on the `Clock`); a rerun changes nothing. **`/reject`** keeps every table and leaves the checkpoint pending.
+  retries the whole approval (three attempts, waits on the `Clock`); a rerun changes nothing. **`/reject`** (decision changed 2026-12-11; see History) keeps every table and stores each pending contract id in `runtime_contract_rejections` (`contract_id`, `rejected_at`; capability `migrate.contract-reject`, `POST /api/v1/migrate/contract/reject`, owner), and the checkpoint skips the ids that table holds. A new contract migration has a new id, so it asks again. `/approve` still runs a rejected contract.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
   merge and the change-ref rebuild (`20261112T1200`), finds every `legacy_*` table in `sqlite_master` and maps each
   to its current table (`LEGACY_TABLES`: the renames, both command tables into `inbound_commands` by `command_key`,
