@@ -19,10 +19,12 @@ import { SANDBOX_LINES, type SandboxEnforcement, probeOsSandbox } from "./impl/r
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
 import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";
-import type { SecretName, SecretStore } from "./shared/secret-store.js";
+import { type SecretName, type SecretStore, secretName } from "./shared/secret-store.js";
 import { type ConnectContext, selectedRunners } from "./plugin-api.js";
 import { REGISTRY, type SecretDeclaration, connectHooks, createPlugin, declaredSecrets, selectedSetups } from "./plugins.js";
 import type { Ask } from "./cli/handlers/setup/ask.js";
+import { LOCAL_KEY_FILE, PASSPORT_KEY, localKeyFile } from "./identity/index.js";
+import { newPassportKey } from "./identity/plugins/local/local-key.js";
 import { storeRunAttemptChecks } from "./worker/migrations/run-attempt-status.js";
 
 export const MAX_TOKEN_DAYS = 30;
@@ -32,12 +34,13 @@ export const MAX_TOKEN_DAYS = 30;
  * when GitHub is off: no GitHub plugin selected (`local_only`), or setup's GitHub answer `no` in `github` (a declined
  * config diff leaves the file selecting it). Its credentials are built only for a GitHub plugin, so with GitHub off
  * GITHUB_TOKEN or GITHUB_APP_ID is never read, though `github_auth` stays selected for turning it back on.
+ * SF_PASSPORT_KEY is left out: setup makes it and migrate copies it (passportKeyStep), and doctor has its own line.
  */
 export function neededSecrets(
   loaded: Pick<Loaded, "registry" | "plugins" | "config">,
   github = loaded.config.local_only !== true,
 ): SecretDeclaration[] {
-  const declared = declaredSecrets(loaded.registry, loaded.plugins);
+  const declared = declaredSecrets(loaded.registry, loaded.plugins).filter((d) => d.name !== PASSPORT_KEY);
   if (github) return declared;
   const unread = new Set((loaded.registry.github_auth.secrets[loaded.plugins.github_auth] ?? []).map((d) => d.name));
   return declared.filter((d) => !unread.has(d.name));
@@ -98,6 +101,7 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
   const secrets = await plugins.secrets();
   // One check per secret the selected plugins declare (or per group of alternatives).
   checks.push(...(await secretChecks(neededSecrets(loaded, github), secrets, SECRET_WORDS)));
+  checks.push(await passportKeyCheck(loaded));
   checks.push(anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
 
   const claude = await runProcess(["claude", "--version"], { cwd: loaded.root, env: baseEnv() }).catch(() => null);
@@ -151,6 +155,18 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
  * ANTHROPIC_API_KEY in this shell. Unset is the good state: an API key in the shell would override the subscription
  * token the agents use. Takes the variable's value only to test it; the message never carries it.
  */
+/** The passport key step of the state folder's passport.key against the secret file's SF_PASSPORT_KEY. */
+export const passportKeyStep = (loaded: Pick<Loaded, "stateDir" | "secretsFile">) =>
+  localKeyFile(join(loaded.stateDir, LOCAL_KEY_FILE), PASSPORT_KEY).step(loaded.secretsFile);
+
+/** Doctor's one SF_PASSPORT_KEY line: ok when it and passport.key hold the same key. Never prints a value. */
+export async function passportKeyCheck(loaded: Pick<Loaded, "stateDir" | "secretsFile">): Promise<Check> {
+  const { key, secret } = await passportKeyStep(loaded).read();
+  return key !== null && key === secret
+    ? { ok: true, msg: `${PASSPORT_KEY} and ${LOCAL_KEY_FILE} hold the same key` }
+    : { ok: false, msg: `${PASSPORT_KEY} and ${LOCAL_KEY_FILE} do not hold the same key`, fix: "run npm run migrate" };
+}
+
 export function anthropicKeyCheck(value: string | undefined): Check {
   return value
     ? { ok: false, msg: "ANTHROPIC_API_KEY is set in this shell: run `unset ANTHROPIC_API_KEY` (agents must use CLAUDE_CODE_OAUTH_TOKEN)" }
@@ -404,9 +420,29 @@ export const secretFileStep: SetupStep<SetupState> = {
       return { ok: false, stop: true, line: "secret file not written: setup needs it (run npm run setup again)" };
     }
     await ensureSecretFile(file, join(loaded.root, ".env.example"), neededSecrets(loaded, github).map((d) => d.name), io.print);
+    await ensurePassportKey(loaded, io.print);
     return { ok: true, line: `${file} is ready (folder 700, file 600, outside the repository)` };
   },
 };
+
+/**
+ * The passport key in setup (design 08-permissions): a new key in SF_PASSPORT_KEY and passport.key when neither holds
+ * one; passport.key from SF_PASSPORT_KEY when only the secret file holds it. A passport.key alone is left for
+ * `npm run migrate`, and a set value is never overwritten. Prints no key.
+ */
+async function ensurePassportKey(loaded: Pick<Loaded, "stateDir" | "secretsFile">, print: (line: string) => void): Promise<void> {
+  const step = passportKeyStep(loaded);
+  const { key, secret } = await step.read();
+  if (key !== null) {
+    if (key !== secret) print(`   ${LOCAL_KEY_FILE} is not in ${PASSPORT_KEY} yet: run npm run migrate`);
+    return;
+  }
+  const value = secret ?? newPassportKey();
+  if (secret === null) await setSecret(loaded.secretsFile, secretName(PASSPORT_KEY), value);
+  await mkdir(loaded.stateDir, { recursive: true, mode: 0o700 });
+  await step.writeKeyFile(value);
+  print(secret === null ? `   made a new passport key in ${PASSPORT_KEY} and ${LOCAL_KEY_FILE}` : `   wrote ${LOCAL_KEY_FILE} from ${PASSPORT_KEY}`);
+}
 
 export const pluginSetupStep: SetupStep<SetupState> = {
   name: "plugin-setup",
