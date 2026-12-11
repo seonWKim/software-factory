@@ -106,9 +106,9 @@ describe("Plugins page", () => {
     await waitFor(() => expect(screen.getByText("docs-search")).toBeTruthy());
   });
 
-  it("has MCP, Skills, Tools and Models tabs; MCP is selected by default and lists each server's source, status and action", async () => {
+  it("has MCP, Skills, Suggestions, Tools and Models tabs, Suggestions after Skills; MCP is selected by default and lists each server's source, status and action", async () => {
     show();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["MCP", "Skills", "Tools", "Models"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["MCP", "Skills", "Suggestions", "Tools", "Models"]);
     const table = await screen.findByRole("table", { name: "MCP" });
     expect(selected()).toBe("MCP");
     const rows = rowsOf(table);
@@ -163,6 +163,17 @@ describe("Plugins page", () => {
     } finally {
       capabilities.capabilities.pop();
     }
+  });
+
+  it("the Suggestions tab is drawn without waiting for the plugins read and has no search box", async () => {
+    history.replaceState(null, "", "/app/plugins?tab=suggestions");
+    view = { as_of: null, pending: true, failed: false, csrf_token: null } as unknown as PluginsView;
+    show();
+    expect(selected()).toBe("Suggestions");
+    await waitFor(() => expect(screen.queryByLabelText("Plugin list")).toBeNull());
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    expect(screen.getByRole("searchbox")).toBeTruthy();
   });
 
   it("opening /app/plugins?tab=models selects Models", async () => {

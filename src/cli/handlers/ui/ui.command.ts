@@ -1,13 +1,9 @@
 import { join } from "node:path";
-import { Plugins, buildUiParts, uiPort } from "../../../compose.js";
 import { FORGE_BUDGET_PLUGIN } from "../../../impl/github/github-client.js";
 import { SUPERVISOR_STATUS_FILE } from "../../../shared/updater.js";
-import { createPlugin, selectedSources } from "../../../plugins.js";
-import { doctorChecks } from "../../../setup.js";
 import { SUPERVISED_ENV } from "../../../shared/updater.js";
 import { modelStallChecks, projectKeyChecks, readFactoryStatus } from "../../../ui/factory-status.js";
 import { HealthMonitor, syncChecks } from "../../../ui/health.js";
-import { startUi } from "../../../ui/server.js";
 import { LastChecks, checkoutRevision, olderThanFactory, serverRevision, watchRevision } from "../../../ui/system-actions.js";
 import { type SkillEvalRunFn, type SkillEvalTryFn, defineCommand } from "../../command.js";
 import type { SkillEvalAuthoring } from "../../../runtime/index.js";
@@ -22,7 +18,7 @@ export default defineCommand({
     // An ID, never a display name: the same local identity as the CLI's (issue #318), so the owner check sees one
     // user for the UI and the terminal.
     const identity = await ctx.identity();
-    const parts = await buildUiParts(loaded, { identity });
+    const parts = await ctx.wiring.buildUiParts(loaded, { identity });
     // The last health run, kept for Needs you: the token's days without a GitHub call per poll.
     const lastChecks = new LastChecks();
     const revision = await serverRevision(loaded.codeRoot);
@@ -47,16 +43,16 @@ export default defineCommand({
       ...(ctx.runSkillEval && { run: (store: Parameters<SkillEvalRunFn>[0], r: Parameters<SkillEvalRunFn>[2]) => ctx.runSkillEval!(store, loaded, r) }),
       source: {
         configured: loaded.plugins.eval_source, registered: Object.keys(loaded.registry.eval_source.plugins), settings: parts.tacit.settings,
-        open: (name: string) => createPlugin(loaded.registry, "eval_source", name, new Plugins(loaded).base),
+        open: (name: string) => ctx.wiring.createPlugin(loaded.registry, "eval_source", name, new ctx.wiring.Plugins(loaded).base),
       },
     });
-    const ui = await startUi(
+    const ui = await ctx.wiring.startUi(
       {
         store: parts.store,
         scanner: parts.scanner,
         clock: parts.clock,
         lease_ms: loaded.config.lease_ms,
-        plugins: { issues: selectedSources(loaded.plugins).includes("github-issues") ? "github" : null },
+        plugins: { issues: ctx.wiring.selectedSources(loaded.plugins).includes("github-issues") ? "github" : null },
         // The activity intake and day.* (design 08-activity): the configured source, which the one resolver
         // (src/activity/selected-source.ts) falls back to per request when the integrations entry names none, and the
         // lists its events go through.
@@ -70,7 +66,7 @@ export default defineCommand({
             ...(await projectKeyChecks(parts.store, loaded.config.repo)),
             // The GitHub sync line: the shared budget and the sync lease holder, read from the store (design 05-coordination).
             ...(loaded.config.local_only === true ? [] : await syncChecks(parts.store, loaded.config.repo, FORGE_BUDGET_PLUGIN, parts.clock.now())),
-            ...(await doctorChecks(loaded)),
+            ...(await ctx.wiring.doctorChecks(loaded)),
           ]),
           parts.clock,
         ),
@@ -82,7 +78,7 @@ export default defineCommand({
         // The Settings page (GET and POST /api/v1/settings): the same checks as `factory settings`, no forge call.
         settings: parts.settings,
         // The configured shared storage, read only by the transcript view (byte ranges, design §9).
-        storage: await createPlugin(loaded.registry, "storage", loaded.plugins.storage, new Plugins(loaded).base),
+        storage: await ctx.wiring.createPlugin(loaded.registry, "storage", loaded.plugins.storage, new ctx.wiring.Plugins(loaded).base),
         // Item commands (POST /api/v1/items/:id/commands): recorded as ui.user_id, or this machine's CLI identity, for the controller to apply.
         commands: parts.commands,
         // Names where the pages show user ids (identity_profiles, read by id; ids stay what is stored).
@@ -102,8 +98,10 @@ export default defineCommand({
         // POST /api/v1/evals/<skill>/runs: Run now, `eval run` through runSkillEval.
         ...(ctx.authoring?.importCases && ctx.trySkillEvalCase && { evals: uiEvals({ ...ctx.authoring, importCases: ctx.authoring.importCases }, ctx.trySkillEvalCase) }),
         ...(parts.changes && { changes: parts.changes }),
+        // POST /api/v1/land (land.branch): `factory land`, as the CLI identity with the owner check.
+        land: parts.land,
       },
-      uiPort(loaded.file.ui),
+      ctx.wiring.uiPort(loaded.file.ui),
     );
     const { actor, source } = parts.commands;
     const actsAs = actor === null ? "nobody: set ui.user_id" : `${actor} from ${source}`;

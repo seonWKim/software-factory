@@ -18,7 +18,7 @@ describe("app shell", () => {
     expect(screen.queryByRole("navigation", { name: "Factory" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Needs you" })).toBeNull();
     const tasks = screen.getByRole("navigation", { name: "Tasks" });
-    expect([...tasks.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Chat", "Tasks4", "Calendar", "Suggestions"]);
+    expect([...tasks.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Chat", "Tasks4", "Calendar"]);
     const nav = screen.getByRole("navigation", { name: "System" });
     expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Health"]);
     fireEvent.click(within(nav).getByText("Health"));
@@ -226,7 +226,7 @@ describe("sidebar", () => {
       expect(nav.getAttribute("aria-label")).toBe(name);
     }
     const links = (name: string) => within(screen.getByRole("navigation", { name })).getAllByRole("link").map((a) => a.textContent);
-    expect(links("Tasks")).toEqual(["Chat", "Tasks", "Calendar", "Suggestions"]);
+    expect(links("Tasks")).toEqual(["Chat", "Tasks", "Calendar"]);
     expect(links("System")).toEqual(["Health"]);
     expect(links("Setup")).toEqual(["Rules", "Plugins", "Settings"]);
     expect(document.querySelector("aside details, aside summary, aside [data-chevron]")).toBeNull();
@@ -368,7 +368,7 @@ describe("top bar", () => {
   });
 
   it("the mode chip tooltip says what auto does, on hover and on focus, and keeps an auto stop's reason above it", async () => {
-    const AUTO = "Auto approves plans below risk level 4 and merges reviewed local changes up to the auto-merge risk level. Risk level: high (4) and the gate list (changes to protected areas) wait for a person.";
+    const AUTO = "On: the factory approves plans and merges safe changes itself, up to the chosen risk level.";
     const row = { key: "mode", description: "", kind: "mode", value: "manual", source: "default", file_value: null, default_value: "manual", applies_at: "", project_settable: false, projects: [] };
     const view = { as_of: AT, csrf_token: "c", repo: "o/r", project: null, project_keys: [], keys: [row], pr_only: [], ignored: [], history: [] };
     (RESPONSES as Record<string, unknown>)["/api/v1/settings"] = view;

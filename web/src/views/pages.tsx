@@ -506,19 +506,28 @@ function TimelineRow({ entry, now, viewer }: { entry: TimelineEntry; now: number
   );
 }
 
+const RUN_STEP: Partial<Record<string, MessageKey>> = { triage: "runners.step.triage", implement: "runners.step.implement", review: "runners.step.review" };
+
+/** A run's step in words: triage, implement and review have their own keys; other kinds keep their usual label. */
+function runStep(kind: string): string {
+  const key = RUN_STEP[kind];
+  return key ? t(key) : runKindLabel(kind);
+}
+
 /**
- * One live worker process. While another process drains (an update), a live row reads "New version · …" and the
- * draining one "Old version · finishing N tasks" with the pill "Stops when done"; with none draining the row is
- * "This Mac · running 3 of 3". The pid, max slots, host and worker number are behind a Details toggle.
+ * One live worker process. While another process drains (an update), a live row reads "New version · idle, 10 tasks
+ * free" or "working on 4 of 10 tasks" and the draining one "Old version · finishing 10 tasks" with a pill; with none
+ * draining the line has no version words. The host label leads only when the processes are on more than one host.
+ * The pid, max slots, worker number and process id are behind a Details toggle.
  */
-function ProcessRow({ p, local, updating, items, now }: { p: WorkerProcess; local: boolean; updating: boolean; items: ReadonlyMap<string, ItemRow>; now: number }) {
+function ProcessRow({ p, local, updating, manyHosts, items, now }: { p: WorkerProcess; local: boolean; updating: boolean; manyHosts: boolean; items: ReadonlyMap<string, ItemRow>; now: number }) {
   const draining = p.slots === 0;
-  const host = local ? t("runners.thisHost") : p.host;
   const worker = (p as WorkerProcess & { index_base?: number }).index_base ?? 0;
-  const line = draining ? t(p.busy === 1 ? "runners.oldLineOne" : "runners.oldLine", { busy: p.busy })
-    : !updating ? t("runners.line", { host, busy: p.busy, slots: p.slots })
-    : p.busy === 0 ? t(p.slots === 1 ? "runners.liveIdleOne" : "runners.liveIdle", { slots: p.slots })
-    : t(p.slots === 1 ? "runners.liveBusyOne" : "runners.liveBusy", { busy: p.busy, slots: p.slots });
+  const free = p.slots - p.busy;
+  const state = draining ? t(p.busy === 1 ? "runners.oldLineOne" : "runners.oldLine", { busy: p.busy })
+    : p.busy === 0 ? t(free === 1 ? "runners.idleOne" : "runners.idle", { free })
+    : t(p.slots === 1 ? "runners.workingOne" : "runners.working", { busy: p.busy, slots: p.slots });
+  const line = [manyHosts ? (local ? t("runners.thisHost") : p.host) : "", updating && !draining && p.busy === 0 ? t("runners.newVersion") : "", state].filter(Boolean).join(" · ");
   return (
     <li data-testid="worker-process" className="rounded-control border border-border px-3 py-2">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
@@ -526,16 +535,16 @@ function ProcessRow({ p, local, updating, items, now }: { p: WorkerProcess; loca
         <span className="tabular-nums text-text-2"><When at={p.started_at} now={now} label="runners.started" /></span>
         {draining && <StatusBadge state="draining">{t("runners.draining")}</StatusBadge>}
       </div>
-      <Disclosure lazy summary={t("runners.detailsToggle")}>
-        <p className="text-xs tabular-nums">{t("runners.detailsBody", { pid: p.pid, max: p.max_slots, host: p.host, worker })}</p>
-      </Disclosure>
+      <RawDetails className="text-xs">
+        <p className="tabular-nums">{t("runners.detailsBody", { pid: p.pid, max: p.max_slots, worker, process: p.process_id })}</p>
+      </RawDetails>
       {p.runs.length > 0 && (
         <ul aria-label={t("runners.runsOf", { host: p.host, pid: p.pid })} className="mt-1 space-y-0.5 text-xs">
           {p.runs.map((r) => (
             <li key={r.id} className="flex flex-wrap items-baseline gap-x-3">
               <Link href={itemPath(r.work_item_id)} data-row-title className={LINK_CLASS}>{items.get(r.work_item_id)?.title || r.work_item_id}</Link>
               <span aria-hidden>·</span>
-              <span>{runKindLabel(r.kind)}</span>
+              <span>{runStep(r.kind)}</span>
               <span aria-hidden>·</span>
               <span className="tabular-nums"><When at={r.started_at} now={now} label="runners.runLine" /></span>
             </li>
@@ -584,9 +593,9 @@ export function RunnersTab() {
           <EmptyState title={t("runners.none")} />
         ) : (
           <>
-            {updating && <p data-testid="update-summary" className="mb-2 text-sm">{t(drainingBusy === 1 ? "runners.updatingOne" : "runners.updating", { n: drainingBusy })}</p>}
+            {updating && <p data-testid="update-summary" className="mb-2 text-sm">{t(drainingBusy === 1 ? "runners.updatingOne" : "runners.updating", { tasks: drainingBusy })}</p>}
             <ul aria-label={t("runners.processes")} className="space-y-2">
-              {processes.map((p) => <ProcessRow key={p.process_id} p={p} local={p.host === thisHost} updating={updating} items={map} now={now} />)}
+              {processes.map((p) => <ProcessRow key={p.process_id} p={p} local={p.host === thisHost} updating={updating} manyHosts={new Set(processes.map((p) => p.host)).size > 1} items={map} now={now} />)}
             </ul>
           </>
         )}

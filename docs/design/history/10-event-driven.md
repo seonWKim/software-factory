@@ -1,5 +1,18 @@
 ## History
 
+- **A passed check was redone on any moved base** (decision changed 2026-12-11, wi_af4124eb; changes "The merge queue").
+  Before: a base that moved after an entry's check passed (a hand push, a merge outside the queue) was found at the
+  landing, which sent the entry and every entry checked with it back to be checked, whatever the move changed; the
+  restart on a moved base (2026-12-06, wi_d92f558f) did the same for a checking entry. 4 of 22 items were checked 2 or
+  3 times, the worst 213 minutes in 3 checks (host-load note, 2026-12-06). Now a passed entry keeps its result when
+  the new base commits cannot reach its tests; a checking entry keeps the restart.
+- **The base push carry-over** (moved here from "The base push" on 2026-12-11, wi_af4124eb, size cap; no decision
+  changed). The `outbound_base_pushes` table and the outbox step's base push step are gone from the code; the table
+  stays until the contract migration `20261109T1215-outbound-drop-base-pushes` drops it (`migrate --contract`). A row
+  still pending there at the upgrade becomes the `push_base` action the merge would have stored, under its key, to the
+  `local` host's base push destination (`git:local:<base>:push`, `20261109T1200-outbound-carry-base-pushes`; a
+  migration knows no host id), which every controller flushes.
+- **`/reject` on the contract checkpoint** (decision changed 2026-12-11; changes "The checkpoint"). Before: `/reject` kept every table and left the checkpoint pending, so it asked again on every read until the owner approved. Now the rejected ids are stored and the checkpoint stays quiet until a new contract migration lands.
 - **One merge-check run per queue entry** (decision changed 2026-12-11, wi_90fde541; changes "The merge queue").
   Before: each entry had its own run, merging the entries ahead and itself; a conflict or red ended that one run, the
   queue landed only the head and rebuilt the entries behind it, so five waiting items cost five or more full test runs
@@ -125,3 +138,6 @@
   reviewed key, so a MySQL replica started with its own `--config` took `hooks` from that file; `hooks: []` there
   skipped the owner's `before_merge` veto whenever that replica landed the merge queue.
 - Decision changed 2026-11-12 (issue #646): the generated table list is `schema/sqlite.sql` only; the unread `schema/mysql.sql` snapshot is deleted.
+- Decision changed 2026-12-10 (wi_7f6caf83): a change enters the merge queue only as an item that a review or a worker run set to merge_pending; a branch built by hand had no item and was pushed to the base directly. Now `factory land <branch>` stores that item and the land unit enters it.
+- Earlier changes to the merge queue decision, moved from the topic file's header: 2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; 2026-11-23, a failed suite counts in `failing_tests`; 2026-11-16, a merged result that fails its checks is sent back to implement; 2026-11-09, the landing is an outbound delivery.
+- Not built yet in the merge queue (moved from the topic file 2026-12-10): a `paused` state (dropped until a command needs it; neither this design nor the RFC names one), cancelling a removed entry's queued check run (its result changes nothing; it only uses a worker), batches with bisect and partitions; the `github-change` merge delivery (the factory merges no PR today; a person merges it on the forge).

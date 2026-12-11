@@ -1,9 +1,8 @@
 import { resolve } from "node:path";
-import { type CliIdentity, type FactoryStore, type Loaded, Plugins, localAuth } from "../../../compose.js";
 import { storeSql } from "../../../impl/store/sql/store-sql.js";
 import { type ApprovalRequest, PackApprovalsStore, approvalLine, changeApproval } from "../../../packs/pack-approvals.store.js";
 import { PackEntriesStore, addLine, addPack } from "../../../packs/pack-entries.store.js";
-import { defineCommand } from "../../command.js";
+import { type CliIdentity, type CliWiring, type FactoryStore, type Loaded, defineCommand } from "../../command.js";
 
 const USAGE = "usage: npm run factory -- pack add <path> | npm run factory -- pack approve|revoke <tool|mcp_server> <name> [<description_hash>]";
 
@@ -23,8 +22,9 @@ interface Opened {
   loaded: Loaded;
   user: CliIdentity["user"];
   store: FactoryStore;
-  scanner: Awaited<ReturnType<Plugins["scanner"]>>;
+  scanner: Awaited<ReturnType<InstanceType<CliWiring["Plugins"]>["scanner"]>>;
   now: () => string;
+  wiring: Pick<CliWiring, "localAuth">;
 }
 
 export default defineCommand({
@@ -45,10 +45,10 @@ export default defineCommand({
     const { user } = await ctx.identity();
     return ctx.withStore(async (store, loaded) => {
       // The configured clock and egress scanner, through the same registry as build() (design 11-packs).
-      const p = new Plugins(loaded);
+      const p = new ctx.wiring.Plugins(loaded);
       const clock = await p.clock();
       const scanner = await p.scanner(await p.secrets());
-      const o: Opened = { loaded, user, store, scanner, now: () => clock.now().toISOString() };
+      const o: Opened = { loaded, user, store, scanner, now: () => clock.now().toISOString(), wiring: ctx.wiring };
       return cmd.sub === "add" ? await add(o, cmd.path) : await approval(o, cmd);
     });
   },
@@ -65,7 +65,7 @@ async function add(o: Opened, path: string): Promise<number> {
 /** Solo: the local auth plugin's owner check, no external account. The row stores the CLI identity's user ID. */
 async function approval(o: Opened, r: ApprovalRequest): Promise<number> {
   const db = storeSql(o.store);
-  const auth = await localAuth(o.loaded, o.store);
+  const auth = await o.wiring.localAuth(o.loaded, o.store);
   const result = await changeApproval({ auth, entries: new PackEntriesStore(db, o.now), approvals: new PackApprovalsStore(db, o.now), user_id: o.user }, r);
   (result.ok ? console.log : console.error)(approvalLine(r, result));
   return result.ok ? 0 : 1;

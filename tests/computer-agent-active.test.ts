@@ -63,6 +63,13 @@ describe("computer.agent-active", () => {
     expect((await read(none.d, { token })).status).toBe(404);
   });
 
+  it("answers 200 for a paired token when only the integrations entry names the source", async () => {
+    const none = await setup(null);
+    await none.store.setSettingOverride({ key: "integrations", project: "", value: JSON.stringify({ activity_source: "browser" }), actor: OWNER });
+    const token = await pair(none.d);
+    expect(await read(none.d, { token })).toMatchObject({ status: 200, value: { agent_active: null } });
+  });
+
   it("reports an active run only between its start and its end, with since and ends_at and nothing else", async () => {
     const { store, clock, d } = await setup();
     const token = await pair(d);

@@ -7,8 +7,31 @@ import type { CliEnvironment, CliIdentity } from "../shared/cli-identity.js";
 import type { Plugins } from "../plugin-set.js";
 import type { Routine, RoutineFields } from "../shared/stores/routines.js";
 import type { AuthAction, AuthProvider } from "../shared/auth-provider.js";
-import type { UserId } from "../shared/types.js";
+import type { UserId, WorkItem } from "../shared/types.js";
 import type { Authored, SkillEvalAuthoring, TriedCase } from "../runtime/index.js";
+import type { LoadedConfig } from "../shared/config-types.js";
+import type { ModelTable } from "../shared/model-choice.js";
+import type { ProjectRef } from "../shared/project.js";
+import type { RoleDescriptor } from "../shared/role.js";
+import type { Sandbox } from "../shared/sandbox.js";
+import type { AgentRunner } from "../shared/agent-runner.js";
+import type { EgressScanner } from "../shared/egress-scanner.js";
+import type { Logger } from "../shared/log.js";
+import type { SettingsLayers } from "../shared/settings-values.js";
+import type { PROJECT_SETTABLE_KEYS, SettableKey } from "../shared/settings-keys.js";
+import type { AddScheduleInput, ScheduleResult } from "../core/schedule.js";
+import type { ScheduleStore } from "../shared/stores/schedule.js";
+import type { KeepAwake } from "../shared/keep-awake.js";
+import type { RoleStates } from "../shared/updater.js";
+export type { CleanupStore } from "../cleanup/index.js";
+import type { CleanupStore, PassResult } from "../cleanup/index.js";
+import type { Check } from "../core/health-check.js";
+import type { SkillStarter } from "../core/skill-eval-starter.js";
+import type { UiDeps } from "../ui/deps.js";
+import type { UiPauses } from "../ui/pause-api.js";
+import type { MigrateDeps, UiMigrate } from "../ui/migrate-api.js";
+import type { ApiDeps } from "../ui/api.js";
+import type { EvalsWriteDeps } from "../ui/evals-api.js";
 import { loadedIdentity } from "./support.js";
 
 export type { CliIdentity } from "../shared/cli-identity.js";
@@ -22,10 +45,136 @@ export type RoutineWrite = "add" | "edit" | "pause" | "resume" | "delete" | "run
 /** The loaded config, as the plugin registry takes it. */
 export type Loaded = ConstructorParameters<typeof Plugins>[0];
 
+/** The plugin registry over a loaded config, and what its factories build. */
+type PluginSet = InstanceType<typeof Plugins>;
+type Clock = Awaited<ReturnType<PluginSet["clock"]>>;
+
+/** The UI parts `buildUiParts` makes, as far as `migrate --contract` reads them (the scanner and the close). */
+export interface UiPartsLike extends Required<Pick<UiDeps, "land" | "settings" | "commands" | "displayNames" | "tacit" | "skillImprove">> {
+  readonly clock: Clock;
+  readonly store: FactoryStore;
+  readonly scanner: EgressScanner;
+  readonly pauses: UiPauses;
+  readonly migrate: UiMigrate;
+  readonly changes: UiDeps["changes"];
+  readonly starter: SkillStarter;
+  close(): Promise<void>;
+}
+
+/** Opens an eval source plugin by name (the Evals card's import). */
+type EvalSourceOpen = NonNullable<EvalsWriteDeps["evals"]>["source"]["open"];
+
+/** The status page `startUi` starts (src/ui/server.ts UiServer). */
+export interface UiServerLike { readonly address: string; readonly port: number; close(): Promise<void> }
+/** What `startUi` takes (src/ui/server.ts ServerDeps), from its own parts. */
+export type UiServerDeps = ApiDeps & MigrateDeps & EvalsWriteDeps;
+
+/** What `factory session` builds (src/compose.ts SessionParts), as far as the handler reads it; the rest passes through to `sessionDeps`. */
+export interface SessionPartsLike { readonly clock: Clock; close(): Promise<void> }
+/** Values only the session functions read: the handler passes them on and reads no field. */
+export type SessionActionLike = { readonly cmd: string };
+export type SessionWhoLike = object;
+export type SessionCmdDepsLike = object;
+
+/** The app `build` makes (src/compose.ts Built), as far as `factory status` reads it. */
+export interface BuiltApp {
+  readonly project: { readonly key: string };
+  readonly controller: { run(signal: AbortSignal): Promise<void> };
+  readonly worker: { run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> };
+  readonly loaded: Loaded;
+  readonly clock: Clock;
+  readonly store: FactoryStore;
+  readonly secrets: Awaited<ReturnType<PluginSet["secrets"]>>;
+  close(): Promise<void>;
+}
+
+/** The supervisor's end of the IPC channel (src/supervisor.ts DrainChannel). */
+export interface DrainChannelLike {
+  onDrain(cb: () => void): void;
+  acknowledge(): Promise<void>;
+  roles?(roles: RoleStates): void;
+}
+
+/** The config file's settings (src/core/settings.ts SettingsBase). */
+export interface SettingsBase {
+  file: Partial<Record<Exclude<SettableKey, (typeof PROJECT_SETTABLE_KEYS)[number]>, unknown>>;
+  layers: SettingsLayers;
+  max_workers?: number;
+}
+
+/** The shared storage plugin (src/interfaces/shared-storage.ts SharedStorage). */
+export interface SharedStorage {
+  put(key: string, data: Uint8Array): Promise<void>;
+  get(key: string): Promise<Uint8Array | null>;
+  list(prefix: string): Promise<string[]>;
+  delete(key: string): Promise<void>;
+  getRange?(key: string, start: number, end: number): Promise<{ bytes: Uint8Array; size: number } | null>;
+}
+
+/** A pause `factory resume` ends (src/resume-cmd.ts ResumablePause). */
+export type ResumablePause = "rate_limit" | "forge_auth" | "preflight_access" | "model_stall" | "owner";
+/** What `factory resume` and `factory stop` act with (src/resume-cmd.ts ResumeDeps and StopDeps). */
+export interface ResumeCall {
+  store: FactoryStore;
+  /** Who acts, as an ID. */
+  actor: string;
+  log: Logger;
+  refusal: () => Promise<string | null>;
+}
+/** One command's exit code and printed lines. */
+export interface CodeLines { code: number; lines: string[] }
+
+/** The golden shapes of src/golden.ts, restated so this file imports no root module. */
+export type GoldenExpect = "should_flag" | "should_pass";
+export interface GoldenRate { numerator: number; denominator: number; value: number | null }
+export interface GoldenRates { pass_rate: GoldenRate; catch_rate: GoldenRate; false_alarm_rate: GoldenRate }
+export interface GoldenStability { replays: number; pass_k: GoldenRate | null; unstable: string[] }
+export interface GoldenCaseResult {
+  id: string;
+  expect: GoldenExpect;
+  verdict: "bug" | "pass" | "errored";
+  findings: string[];
+  input_tokens: number; output_tokens: number; wall_ms: number;
+}
+export interface GoldenReport extends GoldenStability {
+  role: string;
+  counts: Record<GoldenExpect, { total: number; completed: number; flagged: number; errored: number }>;
+  rates: GoldenRates;
+  cases: GoldenCaseResult[];
+  totals: Pick<GoldenCaseResult, "input_tokens" | "output_tokens" | "wall_ms">;
+  results_file: string;
+}
+export interface GoldenCompareReport {
+  role: string;
+  outcome: "pass" | "fail" | "skipped";
+  reason: string | null;
+  margin: number;
+  prompts: string[];
+  base: GoldenRates | null;
+  head: GoldenRates | null;
+  base_stability: GoldenStability | null;
+  head_stability: GoldenStability | null;
+  record_file: string;
+}
+/** What a golden replay runs with (src/golden.ts GoldenRunDeps). */
+export interface GoldenRunDeps {
+  rolesDir: string;
+  roles: { get(name: string): RoleDescriptor | null };
+  prompt(file: string): Promise<string>;
+  resultsDir: string;
+  sandbox: Sandbox;
+  runner: AgentRunner;
+  scanner: EgressScanner;
+  clock: Clock;
+  config: Pick<LoadedConfig, "repo" | "deny_paths" | "run_timeout_ms" | "agent_git_identity">;
+  model_by?: ModelTable;
+  signal?: AbortSignal;
+}
+
 /**
  * The root functions a command needs, built once by main.ts (src/cli-wiring.ts buildCliWiring). The types are restated
- * from core and interface types, so this file makes no value import from a root module; the builder assigns the
- * compose values to these fields, so the compiler checks the two agree.
+ * from shared and plugin types, so this file imports no root module (no value import, no type query); the builder
+ * assigns the root values to these fields, so the compiler checks the two agree.
  */
 export interface CliWiring {
   /** The plugin registry over a loaded config. */
@@ -41,6 +190,95 @@ export interface CliWiring {
   ) => Promise<{ ok: true; routine: Routine } | { ok: false; problem: string }>;
   /** Opens the default store (the stats store) over a loaded config. */
   readonly buildStatsStore: (loaded: Loaded) => Promise<FactoryStore>;
+  /** Builds the whole app over a loaded config (status, improve, dev); `signal` stops its loops. */
+  readonly build: (loaded: Loaded, opts?: { signal?: AbortSignal }) => Promise<BuiltApp>;
+  /** The settings base of a loaded config. */
+  readonly settingsBase: (loaded: Loaded) => SettingsBase;
+  /** Loads factory.config.json from a root (src/load-config.ts). */
+  readonly loadConfig: (
+    root?: string,
+    opts?: { registry?: Loaded["registry"]; codeRoot?: string | undefined; configFile?: string | undefined; platform?: string | undefined; text?: string },
+  ) => Promise<Loaded>;
+  /** The project of a local-only repo, with no forge call. */
+  readonly localProject: (repo: { owner: string; name: string }) => ProjectRef;
+  /** The OS sandbox the selected runners get, probed. */
+  readonly sandboxEnforcement: (loaded: Pick<Loaded, "plugins">) => Promise<Record<"reads" | "writes" | "network", { enforced: boolean; why: string }>>;
+  /** Adds one schedule once its cadence and action check out (src/core/schedule.ts). */
+  readonly addSchedule: (store: Pick<ScheduleStore, "addSchedule">, input: AddScheduleInput, now: Date) => Promise<ScheduleResult>;
+  /** Whether the controller queues the daily improve run (`improver.daily_trigger`). */
+  readonly dailyTriggerOn: (c: { daily_trigger?: boolean } | undefined) => boolean;
+  /** The UI's parts over a loaded config (`ui`, `improve skill`, and `migrate --contract` calls the capability in process). */
+  readonly buildUiParts: (loaded: Loaded, opts: { identity: CliIdentity }) => Promise<UiPartsLike>;
+  /** The Rules page's skill verdict (`improve skill`). */
+  readonly writeSkillVerdict: (d: UiPartsLike, p: UiPauses, body: unknown) => Promise<{ status: number; value: unknown }>;
+  /** The parts `factory session` runs on. */
+  readonly buildSessionParts: (loaded: Loaded) => Promise<SessionPartsLike>;
+  /** The port the status page listens on, from the config file's ui block. */
+  readonly uiPort: (ui: Loaded["file"]["ui"]) => number;
+  /** The names of the selected intake sources. */
+  readonly selectedSources: (plugins: Loaded["plugins"]) => readonly string[];
+  /** The health checks of `factory doctor`, without a model call. */
+  readonly doctorChecks: (loaded: Loaded) => Promise<Check[]>;
+  /** Starts the status page. */
+  readonly startUi: (d: UiServerDeps, port: number) => Promise<UiServerLike>;
+  /** This host's cleaner over a loaded config (`factory cleanup`). */
+  readonly hostCleaner: (loaded: Loaded, store: CleanupStore, clock: Clock) => Promise<{ enabled(): boolean; sweep(o: { dryRun: boolean }): Promise<PassResult> }>;
+  /** The printed lines of one sweep. */
+  readonly cleanupReport: (r: PassResult, dryRun: boolean) => string[];
+  /** `factory interactive` (src/session-cmd.ts). */
+  readonly session: {
+    readonly SESSION_USAGE: string;
+    readonly parseSessionArgs: (args: readonly string[]) => SessionActionLike | { error: string };
+    // Method signatures: the real functions take the full shapes, which this file restates only as far as the handler reads.
+    runSession(d: SessionCmdDepsLike, a: SessionActionLike): Promise<number>;
+    readonly sessionAwake: (loaded: Loaded, clock: Clock) => Promise<KeepAwake>;
+    sessionDeps(p: SessionPartsLike, stateDir: string, stop: AbortSignal, who: SessionWhoLike, awake: KeepAwake): SessionCmdDepsLike;
+    readonly sessionWho: (loaded: Loaded, env: CliEnvironment) => SessionWhoLike;
+  };
+  /** `factory dev` (src/supervisor.ts). */
+  readonly dev: {
+    readonly processChannel: () => DrainChannelLike;
+    readonly runDev: (loaded: Loaded, inPlace: (signal: AbortSignal, roles: (roles: RoleStates) => void) => Promise<void>) => Promise<number>;
+    readonly runDevChild: (app: BuiltApp, channel: DrainChannelLike, stop: AbortSignal, log: Logger) => Promise<"drained" | "stopped">;
+    readonly runRoles: (app: BuiltApp, stop: AbortSignal, o: { log: Logger; report: (roles: RoleStates) => void }) => Promise<void>;
+  };
+  /** Resolves a repo's project through the forge. */
+  readonly resolveProject: (github: Awaited<ReturnType<PluginSet["githubApi"]>>, repo: { owner: string; name: string }) => Promise<ProjectRef>;
+  /** The doctor checks (`factory doctor`): the exit code. */
+  readonly doctor: (loaded: Loaded, openStore: (l: Loaded) => Promise<FactoryStore>, opts?: { llm?: boolean }) => Promise<number>;
+  /** Builds the configured shared storage plugin (`factory plugins`). */
+  readonly createPlugin: {
+    (registry: Loaded["registry"], kind: "storage", name: string, ctx: PluginSet["base"]): Promise<SharedStorage>;
+    (registry: Loaded["registry"], kind: "eval_source", name: string, ctx: PluginSet["base"]): ReturnType<EvalSourceOpen>;
+  };
+  /** `factory resume` and `factory stop` (src/resume-cmd.ts). */
+  readonly resume: {
+    readonly RESUME_USAGE: string;
+    readonly parseResumeArgs: (args: readonly string[]) => { pauses: ResumablePause[] } | { error: string };
+    readonly runResume: (d: ResumeCall, a: { pauses: readonly ResumablePause[] }) => Promise<CodeLines>;
+    readonly runStop: (d: ResumeCall) => Promise<CodeLines>;
+  };
+  /** `factory golden` (src/golden.ts). */
+  readonly golden: {
+    readonly addCase: (
+      deps: { store: FactoryStore; project: ProjectRef; github: { pullDiff(pr: number): Promise<string> }; scanner: EgressScanner; rolesDir: string },
+      opts: { pr: string; role: string; expect?: string; force?: boolean },
+    ) => Promise<{ dir: string; case: { expect: GoldenExpect; outcome: string } }>;
+    readonly buildGoldenRunDeps: (p: PluginSet, loaded: Loaded) => Promise<GoldenRunDeps>;
+    readonly compareCases: (deps: GoldenRunDeps, opts: { role: string; basePrompt: string; changed: readonly string[] | null; replays?: number }) => Promise<GoldenCompareReport>;
+    readonly formatCompare: (r: GoldenCompareReport) => string;
+    readonly formatReport: (report: GoldenReport) => string;
+    readonly genTriageDrafts: (
+      deps: { item(id: string): Promise<{ stage: string; spec: string } | null>; llm: Awaited<ReturnType<PluginSet["llm"]>>; scanner: EgressScanner; draftsDir: string },
+      opts: { from: string; force: boolean },
+    ) => Promise<{ dir: string; drafts: readonly { persona: string }[] }>;
+    readonly parseAddArgs: (args: readonly string[]) => { pr: string; role: string; expect?: string; force?: boolean };
+    readonly parseCompareArgs: (args: readonly string[]) => { role: string; base: string; since?: string; all: boolean };
+    readonly parseGenArgs: (args: readonly string[]) => { from: string; force: boolean };
+    readonly parseRunArgs: (args: readonly string[]) => { role: string };
+    readonly renderSpec: (item: WorkItem) => string;
+    readonly runCases: (deps: GoldenRunDeps, opts: { role: string; prompts?: readonly string[]; ids?: readonly string[]; replays?: number }) => Promise<GoldenReport>;
+  };
 }
 
 /** What a command is called with: by main.ts, by another command (setup runs settings) or by a test. */

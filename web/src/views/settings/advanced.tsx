@@ -21,6 +21,7 @@ import { Description, SettingsRow } from "../settings-row.js";
 import { withNodes } from "../standing.js";
 import { RawDetails } from "../display.js";
 import { Editor, choiceLabel } from "./editor.js";
+import { MODE_ANCHOR } from "./general.js";
 import { ADVANCED_GROUPS, appliesKey, groupOf, keyRank } from "./advanced-groups.js";
 import { SHORT_OBJECT, asObject, entries, modelSummary, stringOf, summaryOf } from "./values.js";
 import { Disclosure } from "../../components/ui/disclosure.js";
@@ -113,6 +114,9 @@ function LearnedLayer({ row, learned, view }: { row: SettingRow; learned: Learne
 
 /** The keys a section of their own edits (Notices, Calendar); their table rows point there instead of a generic editor that does not fit. */
 const SECTION_KEYS: Readonly<Record<string, MessageKey>> = { notice_kinds: "settings.editUnderNotices", quiet_hours: "settings.editUnderNotices", calendar: "settings.editUnderCalendar" };
+
+/** Keys set only on General's Auto mode card (design 09-dashboard-settings): their row is one link there, no control. */
+const ON_GENERAL: ReadonlySet<string> = new Set(["mode", "auto_merge_max_tier"]);
 
 /** Where a key's value comes from, in plain words: changed on this page, the config file, or the built-in default. */
 const SOURCE_WORD: Readonly<Record<string, MessageKey>> = { override: "settings.sourceChanged", file: "settings.sourceFile", default: "settings.sourceDefault" };
@@ -258,6 +262,7 @@ function ValueCell({ row, view, projectReset }: { row: SettingRow; view: Setting
   const learned = view.project === null ? undefined : ((row as SettingRow & { learned?: LearnedValue[] }).learned ?? []).find((l) => l.project === view.project);
   const label = keyLabel(row.key);
   const projectLabel = t("settings.keyFor", { key: label, project: view.repo });
+  if (ON_GENERAL.has(row.key)) return <Link href={`${BASE}settings?tab=general#${MODE_ANCHOR}`} className={LINK_CLASS}>{t("settings.setOnGeneral")}</Link>;
   return (
     <>
       {row.key === "model_by" && <ModelSummary value={row.value} />}

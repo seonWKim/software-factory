@@ -1,9 +1,27 @@
 // The root functions the CLI commands use, gathered once for main.ts to pass to every command call (ctx.wiring).
 // The fields are typed by CliWiring (src/cli/command.ts), so the compiler checks they agree with src/compose.ts.
 
-import { Plugins, buildStatsStore, localAuth, ownerRefusal, writeRoutine } from "./compose.js";
+import { Plugins, addSchedule, build, buildSessionParts, buildStatsStore, buildUiParts, cleanupReport, dailyTriggerOn, hostCleaner, localAuth, ownerRefusal, resolveProject, uiPort, writeRoutine, writeSkillVerdict } from "./compose.js";
+import { settingsBase } from "./core/settings-base.js";
+import * as golden from "./golden.js";
+import { createPlugin, selectedSources } from "./plugins.js";
+import { RESUME_USAGE, parseResumeArgs, runResume, runStop } from "./resume-cmd.js";
+import { loadConfig, localProject, sandboxEnforcement } from "./load-config.js";
+import { SESSION_USAGE, parseSessionArgs, runSession, sessionAwake, sessionDeps, sessionWho } from "./session-cmd.js";
+import { doctor, doctorChecks } from "./setup.js";
+import { processChannel, runDev, runDevChild, runRoles } from "./supervisor.js";
+import { startUi } from "./ui/server.js";
 import type { CliWiring } from "./cli/command.js";
 
 export function buildCliWiring(): CliWiring {
-  return { Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore };
+  const { addCase, buildGoldenRunDeps, compareCases, formatCompare, formatReport, genTriageDrafts, parseAddArgs, parseCompareArgs, parseGenArgs, parseRunArgs, renderSpec, runCases } = golden;
+  return {
+    Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore, build, settingsBase, resolveProject, doctor, createPlugin,
+    loadConfig, localProject, sandboxEnforcement, addSchedule, dailyTriggerOn, buildUiParts,
+    writeSkillVerdict, buildSessionParts, uiPort, selectedSources, doctorChecks, startUi, hostCleaner, cleanupReport,
+    session: { SESSION_USAGE, parseSessionArgs, runSession, sessionAwake, sessionDeps, sessionWho },
+    dev: { processChannel, runDev, runDevChild, runRoles },
+    resume: { RESUME_USAGE, parseResumeArgs, runResume, runStop },
+    golden: { addCase, buildGoldenRunDeps, compareCases, formatCompare, formatReport, genTriageDrafts, parseAddArgs, parseCompareArgs, parseGenArgs, parseRunArgs, renderSpec, runCases },
+  };
 }

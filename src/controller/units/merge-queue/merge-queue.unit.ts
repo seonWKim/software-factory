@@ -21,15 +21,14 @@
 
 import { sha256Hex } from "../../../shared/hash.js";
 import { runKey } from "../../../shared/policy.js";
-import type { EntryFields, MergeQueue, MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
-import { MergeQueueStore } from "../../actors/merge-queue/merge-queue.store.js";
+import { MergeQueueStore, type EntryFields, type MergeQueue, type MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
 import { BATCH_CAP, BATCH_KEY, decideBatch } from "../../actors/merge-queue/merge-queue.batch.js";
 import { LIVE_ENTRY_STATES } from "../../actors/merge-queue-entry/merge-queue-entry.actor.js";
 import { mergeOutcome, type ActionRow } from "../../../outbound/index.js";
 import { MERGE_CHECK_TIMED_OUT } from "../../topics/controller-events.topic.js";
 import { AUTO, SYSTEM } from "../support.js";
-import type { Ctx } from "../context.js";
-import { controllerUnit } from "../context.js";
+import { baseMoveKeeps, checkedSelection } from "./base-move.js";
+import { controllerUnit, type Ctx } from "../context.js";
 import type { UnitOperations } from "../../router/unit.js";
 
 // The legacy types through the units that own them, so this unit imports no legacy module.
@@ -383,11 +382,22 @@ export class MergeQueueUnit {
     }
     const item = await lm.item(id);
     const head = item ? (e.heads[lm.branchOf(item)] ?? null) : null;
-    const r = await lm.requestMerge(id, e.entered_by, key, { entry_id: e.entry_id, run_key: e.run_key }, e.base_sha, head);
+    const r = await lm.requestMerge(id, e.entered_by, key, { entry_id: e.entry_id, run_key: e.run_key }, await this.keptBase(e, head), head);
     if (r === "requested") return true;
     if (r === "landed") return this.landed(e, (await lm.item(id))?.merge_sha ?? null);
     await this.leave(e, r, true);
     return false;
+  }
+
+  /** The base the landing expects: the new tip when the base moved and the passed entry's check holds (`baseMoveKeeps`), else the checked base. */
+  private async keptBase(e: MergeQueueEntry, head: string | null): Promise<string | null> {
+    const tip = await this.c.unit("local-merge").baseTip();
+    if (tip === null || e.base_sha === null || e.base_sha === tip || head === null || e.batch_id !== null || (await this.behind(e)).length > 0) return e.base_sha;
+    const run = (await this.c.k.reader.listRuns(e.work_item_id as WorkItemId)).find((r) => r.idempotency_key === e.run_key);
+    const d = await baseMoveKeeps({ d: this.c.k.d, repo: this.c.k.cfg.repo.path, base_branch: this.c.k.cfg.repo.base_branch, selection: this.c.k.cfg.repo.test_selection, base_sha: e.base_sha, tip, head, checked: checkedSelection(run) });
+    const kept = d.keep && await this.store().move(e.entry_id, "merging", "merging", { base_sha: tip });
+    this.c.k.d.log.info(kept ? "merge check kept: the base moved where its tests do not reach" : "merge check redone: the base moved", { work_item_id: e.work_item_id, entry_id: e.entry_id, checked: e.base_sha, tip, ...(d.keep ? {} : { why: d.why }) });
+    return kept ? tip : e.base_sha;
   }
 
   /**

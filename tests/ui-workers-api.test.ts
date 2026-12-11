@@ -20,6 +20,8 @@ function fakeStore() {
   const items = new Map<WorkItemId, WorkItem>();
   const runs: Run[] = [];
   const edges: DependencyEdge[] = [];
+  const attempts: Record<string, unknown>[] = [];
+  const uses: object[] = [];
   const reads = {
     async getWorkItem(id: WorkItemId) { return items.get(id) ?? null; },
     async listRunsByStatus(statuses: readonly string[]) { return runs.filter((r) => statuses.includes(r.status)); },
@@ -29,12 +31,16 @@ function fakeStore() {
     },
     async listDependencyEdges() { return edges; },
     async listRunSlotTimes() { return {}; },
+    async listRunAttempts(id: WorkItemId) { return attempts.filter((a) => runs.some((r) => r.id === a.run_id && r.work_item_id === id)); },
+    async listTestSlotUse() { return uses; },
   };
   const store = new Proxy(reads, {
     get: (t, k) => (k in t ? t[k as keyof typeof t] : () => { throw new Error(`write or unexpected read: ${String(k)}`); }),
   }) as unknown as FactoryStore;
   return {
     store,
+    attempt(a: Record<string, unknown>) { attempts.push({ status: "succeeded", finished_at: null, error_code: null, failure_class: null, tokens: 0, ...a }); },
+    use(u: object) { uses.push(u); },
     item(id: string, over: Partial<WorkItem> = {}) {
       items.set(id as WorkItemId, { id, title: `Title ${id}`, stage: "RUNNING", blocked_reason: null, parent_id: null, source: { type: "local", id: `src-${id}`, link: "" }, updated_at: NOW, ...over } as WorkItem);
     },
@@ -101,11 +107,35 @@ describe("GET /api/v1/runs", () => {
     expect(hour.runs.map((r: { id: string }) => r.id)).toEqual(expect.arrayContaining(["r_run", "r_q", "r_done"]));
   });
 
+  it("the 7d window reaches back 7 days", async () => {
+    const { status, body } = await get(deps(seeded().store), "/api/v1/runs?window=7d");
+    expect(status).toBe(200);
+    expect(body.window).toBe("7d");
+    expect(body.runs.map((r: { id: string }) => r.id)).toContain("r_old");
+  });
+
+  it("lists each run's attempts with host, slot (split from worker_id), times, and test-slot waits and holds", async () => {
+    const f = seeded();
+    f.attempt({ run_id: "r_done", attempt: 1, worker_id: "my:host:123:2", started_at: ago(2 * HOUR), finished_at: ago(HOUR) });
+    f.attempt({ run_id: "r_run", attempt: 1, worker_id: null, started_at: ago(HOUR) });
+    f.use({ what: "wait", run_id: "r_done", attempt: 1, kind: "implement", round: "stop", ms: 1, started_at: ago(110 * 60_000), ended_at: ago(100 * 60_000), cap: 1 });
+    f.use({ what: "hold", run_id: "r_done", attempt: 1, kind: "implement", round: "stop", ms: 1, started_at: ago(100 * 60_000), ended_at: ago(90 * 60_000), cap: 1 });
+    f.use({ what: "hold", run_id: "r_done", attempt: 2, kind: "implement", round: "stop", ms: 1, started_at: ago(50 * 60_000), ended_at: ago(40 * 60_000), cap: 1 });
+    const { body } = await get(deps(f.store), "/api/v1/runs?window=6h");
+    const done = body.runs.find((r: { id: string }) => r.id === "r_done");
+    expect(done.attempts).toEqual([
+      expect.objectContaining({ attempt: 1, host: "my:host", slot: 2, started_at: ago(2 * HOUR), finished_at: ago(HOUR),
+        waits: [{ started_at: ago(110 * 60_000), ended_at: ago(100 * 60_000) }], holds: [{ started_at: ago(100 * 60_000), ended_at: ago(90 * 60_000) }] }),
+    ]);
+    const running = body.runs.find((r: { id: string }) => r.id === "r_run");
+    expect(running.attempts).toEqual([expect.objectContaining({ host: null, slot: null, waits: [], holds: [] })]);
+  });
+
   it("any other window is a 400", async () => {
-    for (const w of ["7d", "", "6H", "1"]) {
+    for (const w of ["30d", "", "6H", "1"]) {
       const { status, body } = await get(deps(seeded().store), `/api/v1/runs?window=${w}`);
       expect(status, w).toBe(400);
-      expect(body.error).toMatch(/1h, 6h or 24h/);
+      expect(body.error).toMatch(/1h, 6h, 24h or 7d/);
     }
   });
 });
@@ -162,7 +192,7 @@ describe("GET /api/v1/items/graph", () => {
   it("is not read as an item id, and any other window is a 400", async () => {
     const { status } = await get(deps(seeded().store), "/api/v1/items/graph");
     expect(status).toBe(200);
-    for (const w of ["7d", "x"]) expect((await get(deps(seeded().store), `/api/v1/items/graph?window=${w}`)).status).toBe(400);
+    for (const w of ["30d", "x"]) expect((await get(deps(seeded().store), `/api/v1/items/graph?window=${w}`)).status).toBe(400);
   });
 
   it("is read-only: a POST is refused", async () => {

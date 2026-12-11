@@ -12,6 +12,7 @@ import { pendingIn } from "../src/impl/updater/git-worktree.plugin.js";
 import { CODE_ROOT_ENV, type CommandRunner } from "../src/shared/updater.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { checkLine, doctor, doctorChecks } from "../src/setup.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { buildStatsStore } from "../src/compose.js";
 import { createUpdater } from "../src/supervisor.js";
 import { recordingLog } from "./helpers/fakes/config.js";
@@ -167,7 +168,7 @@ describe("external config: state inside a denied folder (issue #471)", () => {
 
     const { default: command } = await import("../src/cli/handlers/doctor/doctor.command.js");
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const ctx = { load: () => loadConfig(main, { configFile: file }) } as unknown as Parameters<typeof command.run>[1];
+    const ctx = { load: () => loadConfig(main, { configFile: file }), wiring: buildCliWiring() } as unknown as Parameters<typeof command.run>[1];
     expect(await command.run([], ctx)).toBe(1);
     const lines = log.mock.calls.map((c) => String(c[0]));
     expect(lines.filter((l) => l.startsWith("FAIL  state_dir "))).toHaveLength(1);
