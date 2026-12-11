@@ -11,7 +11,7 @@ describe("CLI wiring", () => {
     const w = buildCliWiring();
     expect(w).toMatchObject({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
     const sorted = (o: object) => Object.keys(o).sort();
-    expect(sorted(w)).toEqual(["Plugins", "build", "buildStatsStore", "createPlugin", "doctor", "golden", "localAuth", "ownerRefusal", "resolveProject", "resume", "settingsBase", "writeRoutine"]);
+    expect(sorted(w)).toEqual(["Plugins", "addSchedule", "build", "buildStatsStore", "buildUiParts", "createPlugin", "dailyTriggerOn", "doctor", "golden", "loadConfig", "localAuth", "localProject", "ownerRefusal", "resolveProject", "resume", "sandboxEnforcement", "settingsBase", "writeRoutine"]);
     expect(sorted(w.resume)).toEqual(["RESUME_USAGE", "parseResumeArgs", "runResume", "runStop"]);
     expect(sorted(w.golden)).toEqual(["addCase", "buildGoldenRunDeps", "compareCases", "formatCompare", "formatReport", "genTriageDrafts", "parseAddArgs", "parseCompareArgs", "parseGenArgs", "parseRunArgs", "renderSpec", "runCases"]);
   });
@@ -36,6 +36,15 @@ describe("CLI wiring", () => {
     const src = read("src/main.ts");
     expect(src.match(/buildCliWiring\(\)/g)).toHaveLength(1);
     expect(src).toMatch(/\bwiring,/);
+  });
+
+  it("settings, guided setup, migrate and pack import no compose module, static or dynamic, and use ctx.wiring", () => {
+    for (const p of ["settings/settings.command.ts", "setup/guided.ts", "migrate/migrate.command.ts", "pack/pack.command.ts"]) {
+      const src = read(`src/cli/handlers/${p}`);
+      expect(src, p).not.toMatch(/^import (?!type\b)[^;]*from\s+["']\.\.\/\.\.\/\.\.\/compose\.js["']/m);
+      expect(src, p).not.toMatch(/import\(\s*["']\.\.\/\.\.\/\.\.\/compose\.js["']\s*\)/);
+      expect(src, p).toContain("wiring");
+    }
   });
 
   it("attach, alarm, routine and local take the root values from ctx.wiring, not command.ts", () => {

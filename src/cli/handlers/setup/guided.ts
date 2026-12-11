@@ -7,7 +7,7 @@
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type CliIdentity, type FactoryStore, type Loaded, Plugins, addSchedule, buildStatsStore, dailyTriggerOn, settingsBase } from "../../../compose.js";
+import type { CliIdentity, CliWiring, FactoryStore, Loaded } from "../../command.js";
 import { resolveSettings } from "../../../core/settings.js"; import { AUTO_MERGE_TIER_MAX, MODES, type Mode } from "../../../shared/settings-keys.js";
 import { ProfileStore, checkDisplayName } from "../../../identity/index.js";
 import { storeSql } from "../../../impl/store/sql/store-sql.js";
@@ -199,14 +199,14 @@ const GITHUB_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new
  * Every secret the selected plugins declare (less GitHub's with GitHub off) that is missing or rotated, asked in
  * this run with hidden input. Under `--yes` nothing is read: the missing ones are the ✗ line.
  */
-const secretsStep: SetupStep<SetupState> = {
+const secretsStep: SetupStep<GuidedState> = {
   name: "secrets",
   title: "Secrets",
   why: "The credentials the selected plugins declare; each missing one is asked with hidden input and written only to the secret file.",
-  async run({ loaded, github, rotate }, io) {
+  async run({ loaded, github, rotate, ctx }, io) {
     const declared = neededSecrets(loaded, github);
     io.print(`   Needed: ${declared.map((d) => d.name).join(", ") || "none"}`);
-    let missing = await secretsToPrompt(declared, await new Plugins(loaded).secrets(), rotate);
+    let missing = await secretsToPrompt(declared, await new ctx.wiring.Plugins(loaded).secrets(), rotate);
     if (missing.length === 0) {
       if (!(await io.ask.yesNo("   Every needed secret is set. Replace one?", false))) return { ok: true, line: "every needed secret is set" };
       const options = declared.map((d) => d.name);
@@ -245,7 +245,7 @@ const databaseStep: SetupStep<GuidedState> = {
     if (!(await io.ask.yesNo(`   Create or update the SQLite store under ${join(s.loaded.stateDir, "db")}?`, true))) {
       return { ok: false, stop: true, line: "no store: the factory needs one (run npm run setup again)" };
     }
-    const store = await openStore(s.loaded, io.print);
+    const store = await openStore(s.loaded, io.print, s.ctx.wiring);
     if (!store) return { ok: false, stop: true, line: "the store is not ready: fix the line above, then run npm run setup again" };
     await store.close();
     return { ok: true, line: "SQLite store ready" };
@@ -253,11 +253,11 @@ const databaseStep: SetupStep<GuidedState> = {
 };
 
 /** Puts back once the settings overrides a teardown saved (design 08-teardown); a store with settings keeps its own. */
-const savedSettingsStep: SetupStep<SetupState> = {
+const savedSettingsStep: SetupStep<GuidedState> = {
   name: "saved-settings", title: "Saved settings", why: "Runtime settings saved by a teardown come back once into a new store.",
-  async run({ loaded }, io) {
+  async run({ loaded, ctx }, io) {
     if (!(await io.ask.yesNo("   Restore the settings the last teardown saved, if this store has none?", true))) return { ok: true, line: "not restored" };
-    const store = await openStore(loaded, io.print);
+    const store = await openStore(loaded, io.print, ctx.wiring);
     if (!store) return { ok: false, line: "skipped: the store is not ready" };
     return { ok: true, line: await restoreOverrides(store, teardownSaveDir(loaded)).finally(() => store.close()) };
   },
@@ -309,12 +309,12 @@ export async function registerYou(d: YouDeps): Promise<{ ok: boolean; lines: str
   return { ok: true, lines };
 }
 
-const youStep: SetupStep<SetupState> = {
+const youStep: SetupStep<GuidedState> = {
   name: "you",
   title: "You",
   why: "Your display name, stored once against your ID; the first person to register becomes the owner.",
-  async run({ loaded }, io) {
-    const store = await openStore(loaded, io.print);
+  async run({ loaded, ctx }, io) {
+    const store = await openStore(loaded, io.print, ctx.wiring);
     if (!store) return { ok: false, line: "skipped: the store is not ready (run npm run migrate if the line above says so, then npm run setup)" };
     try {
       const r = await registerYou({
@@ -323,7 +323,7 @@ const youStep: SetupStep<SetupState> = {
         identity: await loadedIdentity(loaded),
         gitName: await gitUserName(loaded.root),
         ask: io.ask,
-        now: (await new Plugins(loaded).clock()).now().toISOString(),
+        now: (await new ctx.wiring.Plugins(loaded).clock()).now().toISOString(),
       });
       for (const line of r.lines.slice(1)) io.print(line);
       return { ok: r.ok, line: r.lines[0]!.trim() };
@@ -345,7 +345,7 @@ const modeStep: SetupStep<GuidedState> = {
   title: "Mode",
   why: "manual: a person approves every spec and merges every change. auto: the factory approves and merges below tier 4, off the gate list.",
   async run(s, io) {
-    const now = (await currentMode(s.loaded, io.print)) ?? BUILT_IN_MODE;
+    const now = (await currentMode(s.loaded, io.print, s.ctx.wiring)) ?? BUILT_IN_MODE;
     const mode = await io.ask.choose("   Mode", MODES, now.mode);
     const tiers = Array.from({ length: AUTO_MERGE_TIER_MAX + 1 }, (_, i) => String(i));
     const tier = Number(await io.ask.choose("   auto_merge_max_tier: the highest tier auto mode merges by itself (0: none)", tiers, String(now.auto_merge_max_tier)));
@@ -353,7 +353,7 @@ const modeStep: SetupStep<GuidedState> = {
   },
 };
 
-type ScheduleInput = Parameters<typeof addSchedule>[1];
+type ScheduleInput = Parameters<CliWiring["addSchedule"]>[1];
 
 /** A schedule only setup adds (design 08-schedules-actions): its ID, title, action and cadence. */
 interface SetupSchedule {
@@ -381,6 +381,7 @@ const SUMMARY_SCHEDULES: readonly SetupSchedule[] = (["morning", "evening"] as c
 }));
 
 interface SetupScheduleDeps {
+  wiring: Pick<CliWiring, "addSchedule" | "dailyTriggerOn">;
   store: Pick<FactoryStore, "listSchedules" | "addSchedule" | "getOwner">;
   plugins: Pick<Loaded["plugins"], "schedule_action">;
   /** The machine's IANA zone: the schedule's wall clock. */
@@ -405,7 +406,7 @@ async function addSetupSchedule(d: SetupScheduleDeps, s: SetupSchedule): Promise
     d.print(`   warning: plugins.schedule_action is not "routed", so ${s.id} does not run until it is`);
   }
   const { when, ...fields } = s;
-  const r = await addSchedule(d.store, { ...fields, zone: d.zone, created_by: owner }, d.now);
+  const r = await d.wiring.addSchedule(d.store, { ...fields, zone: d.zone, created_by: owner }, d.now);
   return r.ok ? { ok: true, line: `added schedule ${s.id} (${s.title}, ${when} ${d.zone})` } : { ok: false, line: `schedule ${s.id} not added: ${r.problem}` };
 }
 
@@ -414,7 +415,7 @@ async function addSetupSchedule(d: SetupScheduleDeps, s: SetupSchedule): Promise
  * owner) once, when `improver.daily_trigger` is off; nothing when the flag is on or the ID is stored.
  */
 export async function addImproveSchedule(d: ImproveScheduleDeps): Promise<StepResult> {
-  if (dailyTriggerOn(d.config.improver)) return { ok: true, line: "improver.daily_trigger is on: the controller queues the daily improve run, no schedule added" };
+  if (d.wiring.dailyTriggerOn(d.config.improver)) return { ok: true, line: "improver.daily_trigger is on: the controller queues the daily improve run, no schedule added" };
   return addSetupSchedule(d, IMPROVE_SCHEDULE);
 }
 
@@ -435,12 +436,12 @@ function scheduleStep(name: string, title: string, why: string, question: string
     name, title, why,
     async run(s, io) {
       if (!(await io.ask.yesNo(question, true))) return { ok: false, line: "not checked (run npm run setup again)" };
-      const store = await openStore(s.loaded, io.print);
+      const store = await openStore(s.loaded, io.print, s.ctx.wiring);
       if (!store) return { ok: false, line: "skipped: the store is not ready" };
       try {
         return await add({
-          store, config: s.loaded.config, plugins: s.loaded.plugins, print: io.print,
-          zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: (await new Plugins(s.loaded).clock()).now(),
+          wiring: s.ctx.wiring, store, config: s.loaded.config, plugins: s.loaded.plugins, print: io.print,
+          zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: (await new s.ctx.wiring.Plugins(s.loaded).clock()).now(),
         });
       } finally {
         await store.close();
@@ -492,11 +493,11 @@ async function writeConfig(ctx: CommandCall, file: string, before: string, after
 }
 
 /** The store, opened and migrated; null (with the reason printed) when it is not ready yet. */
-async function openStore(loaded: Loaded, print: (line: string) => void) {
+async function openStore(loaded: Loaded, print: (line: string) => void, wiring: Pick<CliWiring, "buildStatsStore">) {
   await mkdir(join(loaded.stateDir, "db"), { recursive: true, mode: 0o700 });
-  let store: Awaited<ReturnType<typeof buildStatsStore>> | null = null;
+  let store: FactoryStore | null = null;
   try {
-    store = await buildStatsStore(loaded);
+    store = await wiring.buildStatsStore(loaded);
     await store.migrate();
     return store;
   } catch (err) {
@@ -507,11 +508,11 @@ async function openStore(loaded: Loaded, print: (line: string) => void) {
 }
 
 /** The global mode and auto-merge tier in effect (stored override, else the built-in default); null when the store is not ready. */
-async function currentMode(loaded: Loaded, print: (line: string) => void): Promise<ModeChoice | null> {
-  const store = await openStore(loaded, print);
+async function currentMode(loaded: Loaded, print: (line: string) => void, wiring: CliWiring): Promise<ModeChoice | null> {
+  const store = await openStore(loaded, print, wiring);
   if (!store) return null;
   try {
-    const g = resolveSettings(settingsBase(loaded), await store.listSettingOverrides()).global;
+    const g = resolveSettings(wiring.settingsBase(loaded), await store.listSettingOverrides()).global;
     return { mode: g.mode.value, auto_merge_max_tier: g.auto_merge_max_tier.value };
   } finally {
     await store.close();
@@ -520,7 +521,7 @@ async function currentMode(loaded: Loaded, print: (line: string) => void): Promi
 
 /** Sets each key that differs through `factory settings set`: the same approve_merge check and audit row. */
 async function applyMode(ctx: CommandCall, loaded: Loaded, choice: ModeChoice, print: (line: string) => void): Promise<StepResult> {
-  const now = await currentMode(loaded, print);
+  const now = await currentMode(loaded, print, ctx.wiring);
   if (now === null) return { ok: false, line: `mode not set; later: npm run factory -- settings set mode ${choice.mode}` };
   const settings = (await loadCommands()).get("settings")!;
   const later: string[] = [];
@@ -572,13 +573,13 @@ export async function connectSetup(ctx: CommandCall, r: ConnectRequest, deps?: C
     io.print(`setup: no plugin connects through "setup ${r.kind} ${r.command}"`);
     return 1;
   }
-  const store = await openStore(loaded, io.print);
+  const store = await openStore(loaded, io.print, ctx.wiring);
   if (!store) return 1;
   try {
     const out = await connectCalendar({
       loaded, store, name: found.name, disconnect: r.disconnect,
       actor: (await loadedIdentity(loaded)).user,
-      clock: given ?? (await new Plugins(loaded).clock()),
+      clock: given ?? (await new ctx.wiring.Plugins(loaded).clock()),
       io: { ask: { yesNo: (q, d) => io.ask.yesNo(q, d), hidden: (p) => io.secret(p) }, print: io.print, openBrowser: deps?.openBrowser ?? openBrowser },
     });
     const key = loaded.registry[found.kind].configKey;
