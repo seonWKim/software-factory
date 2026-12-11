@@ -77,17 +77,9 @@ force.
   components use it, else into its one component. `core/` and `interfaces/` may import `shared/`. `src/shared/` has
   a tier-3 floor, so moved core code keeps it. Plugin contracts used by two or more components live in `shared/`; one used
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
-  `ExternalIdentity.provider` is a string; a provider plugin checks its own names. Not moved (runs on the
+  `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log (`component-imports-legacy`), 2026-12-05: 299 → 125 by moving what components import from legacy files:
-    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
-    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
-    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
-    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
-    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
-    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
-    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
-    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
+  - Log of the 2026-12-05 move (`component-imports-legacy` 299 → 125, what moved and what stays in core): see History.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
@@ -162,18 +154,21 @@ force.
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
 - **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; earlier
-  changes: see History). A red check for failing checks names
+  changes 2026-12-06, 2026-12-01, 2026-11-23, 2026-11-16 and 2026-11-09: see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
   its exit text, the failing tests by name (`failing_tests`, a vitest test as `file > name`, a Gradle test, printed
   `<class> > <method> FAILED`, as `<class> > <method>`, and each failed suite, a file vitest fails
   before its tests run, as `file > (suite failed): <first error line>`, in output order, at most 10 in total, parsed
-  as the implement run's `checks_failed` does; a failure naming Gradle tests reruns only their classes once, and a passing rerun lists
-  them in `flaky_tests`) and the output tail (`output_tail`, at most 2000 characters, egress-scanned; a
+  as the implement run's `checks_failed` does; the rerun's file list still reads failed vitest tests only; with none, a
+  failure naming Gradle tests reruns only their classes once, one `--tests <class>` each, and a passing rerun lists
+  them in `flaky_tests`; the CI-log parser stays vitest-only) and the output tail (`output_tail`, at most 2000 characters, through the egress scan first; a
   flagged tail is withheld whole as null, the names are kept). The queue removes the entry with a reason naming the
   failing tests (with none, the command and its exit text) and sends the item back to an implement run as a loop
-  (`merge_check_failed`: loop_count + 1), whose prompt lists
-  the names (fenced, untrusted); at `max_loops` it blocks on a human (`max_loops`) with a message. The item moves first, conditionally on it still waiting for the merge, then the entry leaves, so a repeat
-  changes nothing. A conflict, an unrun check and a timeout keep the item at merge_pending, with no loop counted.
+  (`merge_check_failed`: stage RUNNING, loop_count + 1, one implement run keyed by the new loop), whose prompt lists
+  the names in a fenced, untrusted section; at `max_loops` it blocks on a human (`max_loops`) and the message says
+  so. The item moves first, conditionally on it still waiting for the merge, then the entry leaves, so a repeat
+  changes nothing. No base rerun first: a test that also fails on the base still sends the item back. A conflict, a
+  check run that could not run and a check that timed out keep the item at merge_pending, with no loop counted.
   **Batch check (2026-12-11, wi_90fde541):** with two or more entries waiting and none being checked, the queue takes
   the first 5 (`BATCH_CAP`, no setting) in queue order, gives them one `batch_id` (column
   `controller_merge_queue_entries.batch_id`, migration `20261211T1100-controller-merge-queue-batch`) and one run key
@@ -188,24 +183,26 @@ force.
   the `merge-queue` unit, one `MergeQueue` actor per project and base branch (state table
   `src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`,
   migrations `20261109T0300-controller-merge-queue` and `20261109T1030-controller-merge-queue-heads`; each entry is
-  a `MergeQueueEntry` actor). Entry: only
+  a `MergeQueueEntry` actor; the queue id is a hash of project and base, so any length fits a key). Entry: only
   a ready change (merge_pending: reviewed, its own checks green) approved by `factory merge` / the Merge button (the
-  approver role) or by auto mode where its tier allows,. A
+  approver role) or by auto mode where its tier allows, so a change waiting on a person is never in the queue. A
   branch that conflicts with the base is refused at once, as before. Check: each of the first `merge_queue.depth`
-  entries gets a `merge-check` run (`src/worker/runs/merge-check/`, no agent, no push), which merges
-  the branches of the entries ahead of it and then its own onto the base, records each
+  entries gets a `merge-check` run (`src/worker/runs/merge-check/`, no agent, no push), all out at once, which merges
+  the branches of the entries ahead of it and then its own onto the base in a fresh run folder, records each
   branch's head, and runs the install command and the checks there. `merge_queue.depth`
-  (PR only, 1 to 10): solo default 1 (RFC 0009),
-  enterprise speculative depth N. A green check passes the entry (`passed`, with its
+  (`src/controller/settings/merge-queue-depth.setting.ts`, PR only, 1 to 10): solo default 1 (RFC 0009),
+  enterprise speculative depth N, 2 typical (RFC 0015 §7). A green check passes the entry (`passed`, with its
   `heads`); the head lands once it passed. Landing: for an automatic entry, auto mode and the controller's service
   passport are checked again (a person may have switched to manual, a stop condition fired); then the
   `before_merge` hooks (a veto removes the entry with the hook's reason); then the merge leaves through outbound
-  (below), and it moves the base only while it is still at the commit the check expects (the checked base, else the commit the last entry ahead landed as) and the
+  (below), and it moves the base only while it is still at the commit the check expects (the checked base for an entry nothing was ahead of, else
+  the commit the last entry ahead landed as, which that landing writes on every entry checked with it ahead) and the
   branch is still at the head its check merged. So the tree that lands is the tree that was checked and no check
   runs again; a moved base or a commit on the branch meanwhile sends the entry and every entry checked with it ahead
   back to be checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
   another tip (a hand push) cancels the entry's runs, moves it back to queued at its place (conditional on its run),
-  rebuilds the entries behind it, and checks it again on the new tip in the same step. Not while the head has passed or lands. The landed merge is noted for the batched full suite on main (03-risk).
+  rebuilds the entries behind it, and checks it again on the new tip in the same step. Not while the head has passed
+  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
   - The landing as an outbound delivery (decision changed 2026-11-09, RFC 0015 M7/M8). `LocalMergeUnit.requestMerge`
     writes one `merge` action in the unit's commit (the kernel's `intent` write), keyed `merge:<entry>:<check run
     key>` (one per check, so an entry checked again after a moved base lands anew), to the destination

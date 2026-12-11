@@ -13,6 +13,16 @@
   2026-11-08 rule). Before: `src/core/`, `src/impl/` and `src/interfaces/` stayed where they were until the
   milestone that rebuilt them (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9), to avoid
   rewriting every import twice; 299 `component-imports-legacy` imports were left when those milestones had shipped.
+  - Log (`component-imports-legacy`), 2026-12-05, moved here from the topic file on 2026-12-11 (wi_90fde541, size cap):
+    299 → 125 by moving what components import from legacy files:
+    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
+    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
+    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
+    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
+    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
+    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
+    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
 - **A contract waited 14 days and `--waive-wait` was the only bypass** (decision changed 2026-12-07; changes "One contract
   migration copies missing `legacy_*` rows"). Before: `--contract` applied a contract only when every `after` migration
   was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, and `--contract --waive-wait` (also with `--dry-run`) skipped
