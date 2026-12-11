@@ -7,7 +7,7 @@ Open proposals and pressure points, for the reviewer to weigh. The RFCs are the 
 | Area | Today | Proposal |
 |---|---|---|
 | Maintenance | No regular GC, DRY or deprecation pass; done as manual sweeps | RFC 0001: Maintenance loop (garbage collection, DRY, deprecation) |
-| Sandbox dependencies | `noop`: a host worktree that can resolve `node_modules` from the owner's main checkout | RFC 0002: Sandboxes get dependencies from the lockfile, not the main checkout |
+| Sandbox dependencies | `noop`: every install and warm step clones the lockfile's cached `node_modules` (a miss installs in the warm step, never in an agent step), and this repo's run folders sit outside the checkout (`~/.worktrees/software-factory/runs`), so they cannot resolve a package from it (design 05-sandbox). Still open: a project whose `worktrees_dir` sits inside `repo.path` (the default `.worktrees`) can still resolve from its checkout, a cache miss still installs over the network, and only `noop` exists (no container sandbox) | RFC 0002: Sandboxes get dependencies from the lockfile, not the main checkout |
 | Coordination | An open PR waiting on a person still holds overlapping queued runs; `hold_policy` can time out a cost hold, but the default keeps it | RFC 0004: PRs waiting on a human don't hold other runs |
 | Self-update | A schema step stops the supervisor until `npm run migrate`, unless `updater.auto_migrate` (default false) is set | RFC 0005: Additive migrations don't stall an unattended factory |
 | Human waits | Some `blocked_reason` values list no command that moves the item | RFC 0007: Every human wait has a way forward |
