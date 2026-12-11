@@ -1,7 +1,3 @@
-import { availableParallelism } from "node:os";
-import { TestSlot } from "../worker/test-slot.js";
-import { testSlotCap } from "../worker/settings/test-slots.setting.js";
-import { recordTestSlotWait } from "../impl/store/sql/test-slots.js";
 import { refusalReply } from "../shared/owner-refusal.js";
 import { PrePushSelection } from "./checks.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { type GateEntry, checkedLines, commandText, installStep } from "../shared/checks.js"; import { cachedInstall } from "../worker/install-cache.js";
 import type { FactoryConfig } from "../shared/config-types.js";
@@ -47,8 +43,14 @@ interface SessionDeps {
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
   /** The run-side install cache folder (`<state_dir>/run-deps`); absent: the install command runs every start. */
   install_cache?: string;
-  /** The live settings for the test slot's cap and lease; absent: the host's cores and `config.lease_ms`. */
-  live?: { values(): { test_slots?: number | null; lease_ms: number } };
+  /** The host test slot for one finish (built by the composition root); absent: the checks run with no slot. */
+  slot?: (run_id: RunId, progress?: (line: string) => void) => FinishSlot;
+}
+
+/** A host test slot as the finish uses it: the checks run under it (round `interactive`), renewed each heartbeat. */
+export interface FinishSlot {
+  runChecks<R>(commands: GateEntry[], signal: AbortSignal, run: (cs: readonly GateEntry[], sig: AbortSignal) => Promise<{ results: R[]; failed: R | null }>, unwrap: undefined, round: "interactive"): Promise<{ results: R[]; failed: R | null }>;
+  renew(): Promise<void>;
 }
 
 /** How long a reservation holds: a constant, no setting. Past it the item goes to triage as usual. */
@@ -296,16 +298,9 @@ export class Sessions {
    * also on a failure. An abort while it waits ends with no results; the caller reads the signal.
    */
   private async checkUnderSlot<R>(run_id: RunId, commands: GateEntry[], signal: AbortSignal, progress: ((line: string) => void) | undefined, run: (cs: readonly GateEntry[], sig: AbortSignal) => Promise<{ results: R[]; failed: R | null }>): Promise<{ results: R[]; failed: R | null }> {
-    const { store, clock, config, live } = this.d;
-    const v = () => live?.values() ?? { test_slots: null, lease_ms: config.lease_ms };
-    const cap = () => testSlotCap(v().test_slots, availableParallelism());
-    const slot = new TestSlot({
-      store, clock, test_command: config.repo.test_command, cap, lease_ms: () => v().lease_ms,
-      recordWait: (holder, lease_ms) => recordTestSlotWait(store, clock.now(), { holder, lease_ms }),
-      use: { attempt: 1, kind: INTERACTIVE, record: (u) => store.recordTestSlotUse(u) },
-      warn: (msg, fields) => this.d.log.warn(msg, fields),
-      on_wait: async () => progress?.(`waiting for a test slot: ${(await store.listTestSlotHolds()).length} of ${cap()} in use`),
-    }, run_id);
+    const { clock, config } = this.d;
+    if (!this.d.slot) return run(commands, signal);
+    const slot = this.d.slot(run_id, progress);
     const stop = new AbortController();
     const beat = (async () => {
       while (!stop.signal.aborted) {

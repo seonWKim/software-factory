@@ -3,16 +3,19 @@ import { describe, expect, it } from "vitest";
 import { Sessions } from "../src/core/session.js";
 import { TEST_SLOT_POLL_MS } from "../src/worker/test-slot.js";
 import type { RunId } from "../src/shared/types.js";
+import { finishSlot } from "../src/session-cmd.js";
 import { started } from "./helpers/harness.js";
 
 const OTHER = "run_other" as RunId;
 const LEASE = 600_000;
 const ALL = ["2000-01-01T00:00:00.000Z", "2100-01-01T00:00:00.000Z"] as const;
 
+const slotOf = (h: Awaited<ReturnType<typeof started>>) => finishSlot({ store: h.store, clock: h.clock, config: h.cfg, live: { values: () => ({ test_slots: 1, lease_ms: LEASE }) } }, h.deps.log);
+
 async function fixture() {
   const h = await started();
   const lines: string[] = [];
-  const sessions = new Sessions({ ...h.deps, live: { values: () => ({ test_slots: 1, lease_ms: LEASE }) } });
+  const sessions = new Sessions({ ...h.deps, slot: slotOf(h) });
   const finish = () => sessions.finish({ progress: (l) => lines.push(l) });
   const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => setImmediate(r)); };
   const takeOther = () => h.store.takeTestSlot({ holder: OTHER, cap: 1, lease_ms: LEASE, merge_check: false });
@@ -69,7 +72,7 @@ describe("interactive finish and the host test slot", () => {
     const f = await fixture();
     await f.takeOther();
     const ctl = new AbortController();
-    const done = new Sessions({ ...f.h.deps, live: { values: () => ({ test_slots: 1, lease_ms: LEASE }) } }).finish({ signal: ctl.signal });
+    const done = new Sessions({ ...f.h.deps, slot: slotOf(f.h) }).finish({ signal: ctl.signal });
     await f.settle();
     ctl.abort();
     const r = await done;

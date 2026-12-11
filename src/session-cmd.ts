@@ -4,6 +4,11 @@
 
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { availableParallelism } from "node:os";
+import { TestSlot } from "./worker/test-slot.js";
+import { testSlotCap } from "./worker/settings/test-slots.setting.js";
+import { recordTestSlotWait } from "./impl/store/sql/test-slots.js";
+import { INTERACTIVE } from "./shared/policy.js";
 import type { Loaded, SessionParts } from "./compose.js";
 import { cliUserConfig } from "./shared/cli-user-config.js";
 import { type Logger, errorText } from "./shared/log.js";
@@ -184,6 +189,20 @@ export async function runSession(d: SessionCmdDeps, a: SessionAction): Promise<n
   return 0;
 }
 
+/** The finish's host test slot: the worker's `TestSlot` with round `interactive`, the cap and lease live (absent: the host's cores and `config.lease_ms`). */
+export function finishSlot(p: Pick<SessionParts, "store" | "clock" | "config" | "live">, log: Logger): NonNullable<ConstructorParameters<typeof Sessions>[0]["slot"]> {
+  const { store, clock, config, live } = p;
+  const v = () => live?.values() ?? { test_slots: null, lease_ms: config.lease_ms };
+  const cap = () => testSlotCap(v().test_slots, availableParallelism());
+  return (run_id, progress) => new TestSlot({
+    store, clock, test_command: config.repo.test_command, cap, lease_ms: () => v().lease_ms,
+    recordWait: (holder, lease_ms) => recordTestSlotWait(store, clock.now(), { holder, lease_ms }),
+    use: { attempt: 1, kind: INTERACTIVE, record: (u) => store.recordTestSlotUse(u) },
+    warn: (msg, fields) => log.warn(msg, fields),
+    on_wait: async () => progress?.(`waiting for a test slot: ${(await store.listTestSlotHolds()).length} of ${cap()} in use`),
+  }, run_id);
+}
+
 /**
  * The command's deps from the built parts and `who` (the CLI supplies the environment); the learned layer as a run's (08-settings).
  * The lease owner is never a worker id, so `workers pause` skips it.
@@ -192,7 +211,7 @@ export function sessionDeps(p: SessionParts, stateDir: string, stop: AbortSignal
   const { owner, name } = p.config.repo;
   const log = new ConsoleLogger(p.clock, "session");
   const sessions = new Sessions({
-    store: p.store, sandbox: p.sandbox, broker: p.broker, local: p.local, scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned, live: p.live, install_cache: p.install_cache,
+    store: p.store, sandbox: p.sandbox, broker: p.broker, local: p.local, scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned, slot: finishSlot(p, log), install_cache: p.install_cache,
     log, files: new FileSessionFiles(join(stateDir, "sessions")), issues: githubIssues(p.github, { owner, name }),
     // The host part is this machine's stable host id: a finished session's push and PR go to `git:<host id>:<branch>`.
     toolEnv: baseEnv(), owner: `session:${hostId(stateDir)}:${process.pid}`,
