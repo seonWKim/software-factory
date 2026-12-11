@@ -33,7 +33,7 @@
 // removal only an answered append makes); chat.send stores it on the turn's row.
 // continueChatTurn (chat.continue) resumes one through the same step loop with a fresh CHAT_MAX_STEPS budget: the
 // stored tool results are the model's history and no stored call runs again, the writes keep the stopped turn's id
-// (tk_<turn id>, pi_<turn id>_<n>), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
+// (tk_<turn id>; pi_ and sa_<turn id>_<n> counted after the stored calls), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
 
 import type { EgressChannel, EgressScanner } from "../shared/egress-scanner.js";
 import type { ChatTrajectory, ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
@@ -46,6 +46,7 @@ import {
 } from "./chat-agent-tools.js";
 import { windowHistory } from "./chat-history.js";
 import { utcDay } from "./spend.js";
+import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
 export const CHAT_MAX_STEPS = 6;
@@ -86,8 +87,8 @@ export interface ChatDeps {
 /** The file names of the images a scan finding kept from the model, in the order sent; on every result. */
 type Withheld = { images_withheld?: string[] };
 
-/** A write the turn held for the owner's Confirm (design 04-chat-agent): its held write's id and the chat tool that held it. Page data: the model never sees the id. */
-export interface HeldInTurn { id: string; tool: string }
+/** A write the turn held for the owner's Confirm (design 04-chat-agent): its held write's id, the chat tool that held it and a summary of what it holds, in the owner's words when the tool gave one. Page data: the model never sees the id or the summary. */
+export interface HeldInTurn { id: string; tool: string; summary?: string }
 
 export type ChatTurnResult = (
   /** `held`: the writes the turn held, in call order; absent when it held none. */
@@ -145,8 +146,8 @@ export const HELD_FOR_CONFIRM = "Held for the owner's Confirm: the page shows Co
  */
 function heldForModel(content: unknown, tool: string, held: HeldInTurn[]): unknown {
   if (typeof content !== "object" || content === null || (content as { outcome?: unknown }).outcome !== "held") return content;
-  const { held_write, message: _message, ...rest } = content as { held_write?: unknown; message?: unknown };
-  if (typeof held_write === "string") held.push({ id: held_write, tool });
+  const { held_write, summary, message: _message, ...rest } = content as { held_write?: unknown; summary?: unknown; message?: unknown };
+  if (typeof held_write === "string") held.push({ id: held_write, tool, ...(typeof summary === "string" && summary !== "" ? { summary } : {}) });
   return { ...rest, message: HELD_FOR_CONFIRM };
 }
 
@@ -293,8 +294,10 @@ async function runSteps(
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
   const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
-  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool({ store: d.store, scanner: d.scanner }, d.plugins, turn_id) : null;
-  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool({ store: d.store, scanner: d.scanner }, d.suggestions, turn_id) : null;
+  // A resumed turn's counted keys start after the calls its trajectory already made, so no write key is reused.
+  const made = (name: string) => turn.flatMap((m) => m.tool_calls ?? []).filter((c) => c.name === name).length;
+  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool({ store: d.store, scanner: d.scanner }, d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;
+  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool({ store: d.store, scanner: d.scanner }, d.suggestions, turn_id, made(CHAT_SUGGESTION_ANSWER.tool)) : null;
   const goal = canGate(d.store) ? computerGoalTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
   const writes = [add, plugins, answer, goal].filter((w): w is ChatWriteTool => w !== null);
   const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));

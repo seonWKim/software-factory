@@ -296,7 +296,7 @@ export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScann
         command: CHAT_ADD_TASK.command, args: [words], actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }) } };
       try {
         const task = await d.store.addTask({ ...parsed.task, id, created_by: CHAT_ACTOR });
         added = { id: task.id, title: task.title };
@@ -346,6 +346,13 @@ function pluginSelection(args: unknown): { sel: PluginSelectionInput; dry_run: b
   return { sel, dry_run: a.dry_run === true };
 }
 
+/** What an import holds, in the owner's words: `3 skills: a, b`; "items" when the kinds differ. */
+function importSummary(found: readonly { kind: string; name: string }[]): string {
+  const kinds = new Set(found.map((f) => f.kind));
+  const word = kinds.size === 1 ? `${[...kinds][0]}s` : "items";
+  return `${found.length} ${word}: ${found.map((f) => f.name).join(", ")}`;
+}
+
 /** The selection as the held write's words, CLI-like: `--source`, `--kind` and `--from` flags, then each item as `<kind>:<source>:<name>`. */
 const selectionWords = (sel: PluginSelectionInput): string[] => [
   ...(sel.sources ?? []).flatMap((x) => ["--source", x]), ...(sel.kinds ?? []).flatMap((x) => ["--kind", x]),
@@ -355,12 +362,13 @@ const selectionWords = (sel: PluginSelectionInput): string[] => [
 /**
  * plugins_import for the turn `turn_id`: the selection through `plugins.find` first (it writes nothing); a dry run
  * answers the found items there. Otherwise, with anything found, authorizeWrite as the agent's `plugins import` in a
- * chat turn (chat_tool plugins_import), keyed `pi_<turn_id>_<n>` for its nth call; held, it answers the held write's
+ * chat turn (chat_tool plugins_import), keyed `pi_<turn_id>_<n>` for its nth call, counted after `start` (the calls a
+ * resumed turn's stored trajectory already made, design 04-chat-agent, so no key is reused); held, it answers the held write's
  * `confirm <id>` and stores nothing; run, it stores the found items through `plugins.store` and answers each result,
  * with the named items not found as not_found.
  */
-export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string): ChatWriteTool {
-  let calls = 0;
+export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string, start = 0): ChatWriteTool {
+  let calls = start;
   return {
     descriptor: {
       name: CHAT_PLUGINS_IMPORT.tool,
@@ -399,7 +407,7 @@ export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<Egres
         chat_tool: CHAT_PLUGINS_IMPORT.tool, key: `pi_${turn_id}_${calls}`,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, summary: importSummary(scan.found) } };
       const stored = await plugins.store(scan.found.map(({ kind, source, name }) => ({ kind, source, name })));
       return { ok: true, content: { outcome: "imported", mode: gate.mode, results: [...stored.results, ...not_found], errors: [...scan.errors, ...stored.errors] } };
     },
@@ -423,13 +431,14 @@ export interface SuggestionAnswerer {
 
 /**
  * suggestion_answer for the turn `turn_id`: authorizeWrite as the agent's `suggestions answer` in a chat turn
- * (chat_tool suggestion_answer) with the owner's user ID as actor, keyed `sa_<turn_id>_<n>` for its nth call, its
+ * (chat_tool suggestion_answer) with the owner's user ID as actor, keyed `sa_<turn_id>_<n>` for its nth call (counted
+ * after `start`, as plugins_import's), its
  * words the id, the answer and the reason when given. Held, it answers the held write's `confirm <id>` and changes
  * nothing; run, suggestions.answer through `s.answer`: the stored suggestion, `already_answered` when it kept its first
  * answer, or the capability's refusal (an unknown id: "No such suggestion.") as the error.
  */
-export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string): ChatWriteTool {
-  let calls = 0;
+export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string, start = 0): ChatWriteTool {
+  let calls = start;
   return {
     descriptor: {
       name: CHAT_SUGGESTION_ANSWER.tool,
@@ -524,7 +533,7 @@ export function computerGoalTool(d: { store: ChatGateStore; scanner: Pick<Egress
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
       if (gate.outcome !== "held") throw new Error("computer run must be held in every mode");
-      first = { ok: true, content: { outcome: "held", held_write: gate.id, goal, steps, minutes, message: gate.reply } };
+      first = { ok: true, content: { outcome: "held", held_write: gate.id, summary: goal, goal, steps, minutes, message: gate.reply } };
       return first;
     },
   };

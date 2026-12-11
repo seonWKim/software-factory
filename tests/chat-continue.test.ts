@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAT } from "../src/api/capabilities/chat.js";
 import { CHAT_MAX_STEPS, type ChatDeps, type ChatTurnResult, chatTurn, continueChatTurn } from "../src/core/chat-agent.js";
-import { ChatToolBroker, type ChatTool, type PluginImport } from "../src/core/chat-agent-tools.js";
+import { ChatToolBroker, type ChatTool, type PluginImport, type SuggestionAnswerer } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse, LLMToolCall } from "../src/shared/llm-provider.js";
@@ -219,7 +219,7 @@ describe("chat.continue resumes the stored trajectory", () => {
     expect((await store.listChatMessages("s1")).at(-1)).toMatchObject({ role: "assistant", content: "You launch on Friday.\n\nSource: notes: plan.md." });
   });
 
-  it("keeps the stopped turn's id as its writes' key: tk_<turn id> and pi_<turn id>_<n>", async () => {
+  it("keeps the stopped turn's id as its writes' key, counting pi_ and sa_ keys after the stored calls", async () => {
     const { store, deps } = await core("ask_all");
     const plugins: PluginImport = {
       async find() {
@@ -229,14 +229,20 @@ describe("chat.continue resumes the stored trajectory", () => {
         throw new Error("held, never stored");
       },
     };
-    const first = await chatTurn(deps(scripted(loops(CHAT_MAX_STEPS, "notes"))), "s1", "Import deploy");
+    const suggestions: SuggestionAnswerer = {
+      owner: "local:owner" as UserId,
+      async answer() {
+        throw new Error("held, never answered");
+      },
+    };
+    const both = (): Step[] => [asks("plugins_import", { items: [{ kind: "skill", source: "claude", name: "deploy" }] }), asks("suggestion_answer", { id: "sg_1", answer: "accept" })];
+    const first = await chatTurn({ ...deps(scripted([...both(), ...loops(CHAT_MAX_STEPS - 2, "notes")])), plugins, suggestions }, "s1", "Import deploy");
     const t = trajectoryOf(first);
-    const llm = scripted([asks("plugins_import", { items: [{ kind: "skill", source: "claude", name: "deploy" }] }), asks("add_task", { words: "check deploy" }), { text: "Held both." }]);
-    const r = await continueChatTurn({ ...deps(llm), plugins }, "s1", "ct_1", t);
+    expect((await store.listHeldWrites(100)).map((w) => w.key).sort()).toEqual(["pi_ct_1_1", "sa_ct_1_1"]);
+    const llm = scripted([...both(), asks("add_task", { words: "check deploy" }), { text: "Held them." }]);
+    const r = await continueChatTurn({ ...deps(llm), plugins, suggestions }, "s1", "ct_1", t);
     expect(r.ok).toBe(true);
-    const keys = (await store.listHeldWrites(100)).map((w) => w.key);
-    expect(keys).toContain("pi_ct_1_1");
-    expect(keys).toContain("tk_ct_1");
+    expect((await store.listHeldWrites(100)).map((w) => w.key).sort()).toEqual(["pi_ct_1_1", "pi_ct_1_2", "sa_ct_1_1", "sa_ct_1_2", "tk_ct_1"]);
   });
 });
 
