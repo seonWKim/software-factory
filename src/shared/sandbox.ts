@@ -120,6 +120,13 @@ export interface Sandbox {
    */
   grepLocalFiles?(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null>;
   /**
+   * Read-only, from objects only (no checkout, no fetch, no write): a git function over the tree of the factory
+   * repo's local branch `ref`, with that branch's commit; null when the branch is missing. It runs `ls-files` (the
+   * tree's files) and `grep` (over the tree, paths repo-relative) and refuses every other verb. The merge queue's
+   * base-move rule walks the test graph of the new base with it (design 10-event-driven). Absent: that rule re-checks.
+   */
+  localTreeGit?(spec: { repo: string; ref: string }): Promise<{ commit: string; git: (args: string[]) => Promise<string> } | null>;
+  /**
    * Trusted, from objects only (no checkout, no fetch, no ref written): the factory repo's trusted base (`origin/<base_ref>`,
    * or the local branch when nothing fetches origin) with its committer time, and, given `head_sha`, what that head changes
    * against it as `git diff <base>...<head>` lists it: each file with its added and removed line counts, and, given `path`

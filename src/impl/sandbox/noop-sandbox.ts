@@ -236,11 +236,15 @@ export class NoOpSandbox implements Sandbox {
     return this.localCommit(spec.repo, spec.branch);
   }
 
-  /** `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only, no renames or textconv; null when a commit is missing. */
-  async localChangedFiles(spec: { repo: string; to: string; from?: string }): Promise<string[] | null> {
+  /**
+   * `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only, no renames or textconv; null
+   * when a commit is missing. `since_fork`: the three-dot form, what `to` changed since it left `from`.
+   */
+  async localChangedFiles(spec: { repo: string; to: string; from?: string; since_fork?: boolean }): Promise<string[] | null> {
     for (const sha of [spec.to, spec.from]) if (sha !== undefined && !/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
     const from = spec.from ?? `${spec.to}^1`;
-    const r = await this.git(spec.repo, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--end-of-options", from, spec.to, "--"], false);
+    const range = spec.since_fork && spec.from !== undefined ? [`${from}...${spec.to}`] : [from, spec.to];
+    const r = await this.git(spec.repo, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--end-of-options", ...range, "--"], false);
     return r.exit_code === 0 ? r.stdout.split("\0").filter((p) => p !== "").sort() : null;
   }
 
@@ -272,6 +276,26 @@ export class NoOpSandbox implements Sandbox {
     if (commit === null) return null;
     const r = await this.git(spec.repo, ["grep", "-l", "-z", "-w", "-F", "--no-textconv", "-e", spec.name, commit, "--", spec.path], false);
     return r.stdout.split("\0").filter((p) => p !== "").map((e) => e.slice(commit.length + 1)).sort();
+  }
+
+  /**
+   * A read-only git function over the tree of the local branch `ref`, from objects only: `ls-files` lists the tree
+   * (`ls-tree`) and `grep` searches it (`git grep <commit>`, the commit prefix cut from the paths); any other verb throws.
+   */
+  async localTreeGit(spec: { repo: string; ref: string }): Promise<{ commit: string; git: (args: string[]) => Promise<string> } | null> {
+    safeRef(spec.ref);
+    const commit = await this.localCommit(spec.repo, spec.ref);
+    if (commit === null) return null;
+    const git = async (args: string[]): Promise<string> => {
+      if (args[0] === "ls-files") return (await this.git(spec.repo, ["ls-tree", "-r", "--name-only", "-z", "--full-tree", commit])).stdout;
+      const dash = args.indexOf("--");
+      if (args[0] !== "grep" || dash === -1) throw new Error(`the tree read allows only ls-files and grep: ${JSON.stringify(args[0])}`);
+      if (args.slice(1, dash).some((a) => a.startsWith("-") && !/^-[zIEl]$/.test(a))) throw new Error("the tree read allows only the grep flags -z -I -E -l");
+      const r = await this.git(spec.repo, ["grep", "--no-textconv", ...args.slice(1, dash), commit, ...args.slice(dash)], false);
+      if (r.exit_code !== 0) throw gitError(["grep"], r);
+      return r.stdout.split(`${commit}:`).join("");
+    };
+    return { commit, git };
   }
 
   /**

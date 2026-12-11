@@ -28,6 +28,7 @@ import { LIVE_ENTRY_STATES } from "../../actors/merge-queue-entry/merge-queue-en
 import { mergeOutcome, type ActionRow } from "../../../outbound/index.js";
 import { MERGE_CHECK_TIMED_OUT } from "../../topics/controller-events.topic.js";
 import { AUTO, SYSTEM } from "../support.js";
+import { baseMoveKeeps } from "./base-move.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import type { UnitOperations } from "../../router/unit.js";
@@ -383,11 +384,37 @@ export class MergeQueueUnit {
     }
     const item = await lm.item(id);
     const head = item ? (e.heads[lm.branchOf(item)] ?? null) : null;
-    const r = await lm.requestMerge(id, e.entered_by, key, { entry_id: e.entry_id, run_key: e.run_key }, e.base_sha, head);
+    const base_sha = await this.keptBase(e, head);
+    const r = await lm.requestMerge(id, e.entered_by, key, { entry_id: e.entry_id, run_key: e.run_key }, base_sha, head);
     if (r === "requested") return true;
     if (r === "landed") return this.landed(e, (await lm.item(id))?.merge_sha ?? null);
     await this.leave(e, r, true);
     return false;
+  }
+
+  /**
+   * The base the landing expects. When the base moved since the check, a passed entry whose check cannot be affected
+   * keeps its result and expects the new tip (`baseMoveKeeps`, design 10-event-driven); any other entry, and any doubt
+   * (a batch, an entry checked with it behind, a missing run or a read that failed), keeps the checked base, so the
+   * landing finds the move and the entry is checked again.
+   */
+  private async keptBase(e: MergeQueueEntry, head: string | null): Promise<string | null> {
+    const lm = this.c.unit("local-merge");
+    const { repo } = this.c.k.cfg;
+    const tip = await lm.baseTip();
+    if (tip === null || e.base_sha === null || e.base_sha === tip || head === null || e.batch_id !== null) return e.base_sha;
+    if ((await this.behind(e)).length > 0) return e.base_sha;
+    const run = (await this.c.k.reader.listRuns(e.work_item_id as WorkItemId)).find((r) => r.idempotency_key === e.run_key);
+    const recorded = run?.outcome?.status === "succeeded" ? (run.outcome.data.test_selection as { full?: unknown; files?: unknown } | undefined) : undefined;
+    const checked = recorded && typeof recorded.full === "boolean" && Array.isArray(recorded.files) ? { full: recorded.full, files: recorded.files.map(String) } : null;
+    const d = await baseMoveKeeps({ sandbox: this.c.k.d.sandbox, repo: repo.path, base_branch: repo.base_branch, selection: repo.test_selection, base_sha: e.base_sha, tip, head, checked });
+    if (!d.keep) {
+      this.c.k.d.log.info("merge check redone: the base moved", { work_item_id: e.work_item_id, entry_id: e.entry_id, checked: e.base_sha, tip, why: d.why });
+      return e.base_sha;
+    }
+    if (!(await this.store().move(e.entry_id, "merging", "merging", { base_sha: tip }))) return e.base_sha;
+    this.c.k.d.log.info("merge check kept: the base moved where its tests do not reach", { work_item_id: e.work_item_id, entry_id: e.entry_id, checked: e.base_sha, tip });
+    return tip;
   }
 
   /**
