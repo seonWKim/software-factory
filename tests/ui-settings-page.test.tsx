@@ -510,11 +510,11 @@ describe("Settings page", () => {
     expect(within(rest!).getByRole("button", { name: `Reset ${keyLabel("max_loops")}` })).not.toBeNull();
   });
 
-  it("shows exactly three tabs, General selected by default, with Mode, Notices and Appearance and nothing from the other tabs", async () => {
+  it("shows exactly three tabs, General selected by default, with Auto mode, Notices and Appearance and nothing from the other tabs", async () => {
     await show("");
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["General", "Integrations", "Advanced"]);
     expect(selectedTab()).toBe("General");
-    expect(regions()).toEqual(["Mode", "Appearance"]);
+    expect(regions()).toEqual(["Auto mode", "Appearance"]);
     expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
   });
 
@@ -553,7 +553,7 @@ describe("Settings page", () => {
     expect(location.search).toBe("?tab=integrations");
     expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
-    expect(regions()).toEqual(["Mode", "Appearance"]);
+    expect(regions()).toEqual(["Auto mode", "Appearance"]);
     // A reload: a fresh page on the URL as it stands.
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     cleanup();
@@ -987,13 +987,19 @@ describe("Settings page: Mode lines, grouped Advanced keys and plain timing (des
     expect(rowOf(table, "model_by").querySelector("[data-model-summary]")!.textContent).toBe("Planning: cheap · Building: standard, strong from the 4th try");
   });
 
-  it("General shows Mode as three lines and the tier control with each level explained", async () => {
-    view.keys.push(row("auto_merge_max_tier", { value: "1" }));
-    afterEachReset = () => view.keys.pop();
+  it("General shows Auto mode once, with what off means beside it, and the tier control with each level explained; Advanced links there", async () => {
+    view.keys.push(
+      row("mode", { kind: "mode", value: '"manual"', project_settable: true, projects: [{ project: "github.com/o/r", value: '"manual"', source: "override" }] }),
+      row("auto_merge_max_tier", { value: "1" }),
+    );
+    afterEachReset = () => void view.keys.splice(-2);
     await show("general");
-    const lines = [...document.querySelectorAll("li")].map((l) => l.textContent);
-    expect(lines).toEqual(expect.arrayContaining(["Manual: you approve plans and merge.", "Back to manual on a red main, a crash loop or a budget checkpoint."]));
-    expect(lines.filter((l) => /^(Manual|Auto|Back to manual)/.test(l ?? ""))).toHaveLength(3);
+    const card = screen.getByRole("region", { name: "Auto mode" });
+    // The card title names the switch: no second "Mode" label.
+    expect(within(card).queryByText("Mode", { exact: true })).toBeNull();
+    expect(screen.getAllByRole("switch", { name: "Auto mode" })).toHaveLength(1);
+    expect(within(card).getByRole("switch", { name: "Auto mode" }).parentElement!.textContent).toBe("Off: you approve every plan and every merge");
+    expect(card.textContent).toContain("It switches itself off if the checks on your main branch fail, the factory keeps restarting, or an item reaches its spending limit.");
     expect(document.body.textContent).toContain("Merge on its own up to risk level…");
     const group = screen.getByRole("radiogroup", { name: /risk level/i });
     const radios = [...group.querySelectorAll<HTMLInputElement>("input[type=radio]")];
@@ -1002,8 +1008,16 @@ describe("Settings page: Mode lines, grouped Advanced keys and plain timing (des
     expect(new Set(radios.map((r) => r.name)).size).toBe(1);
     expect(screen.queryByRole("spinbutton", { name: /risk level/i })).toBeNull();
     expect(document.querySelector("[data-tier-levels]")).toBeNull();
-    expect(document.body.textContent).toContain("Risk level: high (4) and the gate list (changes to protected areas) always wait for a person.");
-    expect(document.body.textContent).not.toContain("Pick a risk level from 0 to 3");
+    expect(document.body.textContent).toContain("Changes that touch protected areas always wait for you.");
+    expect(document.body.textContent).not.toMatch(/red main|crash loop|gate list|risk level 4/i);
+    cleanup();
+    const table = await show("advanced");
+    expect(screen.queryAllByRole("switch", { name: /auto mode/i })).toHaveLength(0);
+    for (const key of ["mode", "auto_merge_max_tier"]) {
+      const cell = rowOf(table, key);
+      expect(within(cell).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([["Set on General", "/app/settings?tab=general#mode"]]);
+      expect(cell.querySelector("input, button[role=switch], [role=radiogroup]")).toBeNull();
+    }
   });
 
   it("the extra pages line reads More pages", async () => {
