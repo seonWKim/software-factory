@@ -2,7 +2,7 @@
 
 import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
 import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
-import { errorText } from "../../shared/log.js";
+import { errorText } from "../../shared/log.js"; import { applyNameCallers, changedNamesOf, importsName, PHASES_FEEDBACK_MARK, phasesFeedback } from "../../core/name-callers.js"; import type { AddedPath } from "../../shared/spec-comment.js";
 import { askDetail } from "../../shared/owner-asks.js";
 import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
 import type { Forge } from "../../shared/forge.js";
@@ -96,6 +96,12 @@ export type ControllerReader = Pick<Store, (typeof READS)[number]> & Pick<Contro
    * sandbox (no checkout, no fetch); null when the sandbox cannot list, the branch is missing or the read fails (logged).
    */
   baseFiles(path: string): Promise<readonly string[] | null>;
+  /**
+   * The answer with the src/ files that import each changed name added to `allowed_paths`, read from the base branch through the
+   * sandbox (no clone, no fetch; core/name-callers.ts). `phases` is the feedback that sends the spec back to triage once, when a
+   * name is over the cap and `prior` (the spec's last feedback) did not ask already.
+   */
+  nameCallers(answer: unknown, prior: string | null | undefined): Promise<{ answer: unknown; added: AddedPath[]; phases: string | null }>;
   /**
    * A finished routine run's routine, its finding texts, whether it cost more than the per-run cap, and its model
    * calls with the slot whose schedule run row they go on (null when that row is gone or holds them already); null
@@ -319,6 +325,25 @@ export class Kernel {
           d.log.warn("could not list the base branch's files", { path, error: errorText(err) });
           return null;
         }
+      },
+      nameCallers: async (answer, prior) => {
+        const sandbox = d.sandbox, importers = new Map<string, readonly string[]>();
+        const { repo } = this.live.config(), at = { repo: repo.path, ref: repo.base_branch };
+        for (const name of changedNamesOf(answer)) {
+          try {
+            const found: string[] = [];
+            for (const path of (await sandbox?.grepLocalFiles?.({ ...at, path: "src/", name })) ?? []) {
+              const file = await sandbox?.readLocalFile?.({ ...at, path });
+              if (file && importsName(file.text, name)) found.push(path);
+            }
+            importers.set(name, found);
+          } catch (err) {
+            d.log.warn("could not grep the base branch's files", { name, error: errorText(err) });
+          }
+        }
+        const r = applyNameCallers(answer, importers);
+        const asked = prior?.startsWith(PHASES_FEEDBACK_MARK) === true;
+        return { answer: r.answer, added: r.added, phases: r.over.length > 0 && !asked ? phasesFeedback(r.over) : null };
       },
     };
   }
