@@ -30,6 +30,7 @@
 // Lanes): the `pool` plugin's reserved folder, reset to the base for each check and keeping node_modules, so the
 // install step runs only when the merged result's package.json or package-lock.json differ from what it kept
 // (installKept). `destroy` says whether the run failed and whether its install passed, so the folder keeps or drops it.
+// Every result of a queue entry's check lists the item's gate grants (`gate_grants`, design 03-risk, 2026-12-05).
 
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity } from "../../support.js";
 import type { Worker } from "../../runner.js";
@@ -82,6 +83,31 @@ function inputOf(run: RunCall["run"]): Input {
     throw new RunFailure("invalid_input", "a merge-check run needs base_ref and branches, or a full suite with no branch and a commit sha or none");
   }
   return i;
+}
+
+/** A gate grant as the merge review lists it: the implement run it answered and the gate files it widened. */
+type GateGrant = { run_id: string; paths: string[] };
+
+/**
+ * The item's gate grants (design 03-risk, 2026-12-05): its stored retries the controller applied as a gate grant
+ * (`gate_grant` in the detail, src/controller/units/run-results/auto-grant.ts), oldest first. The full suite has none.
+ */
+async function gateGrants(w: Worker, c: RunCall): Promise<GateGrant[]> {
+  if (c.run.input?.merge_check?.full_suite) return [];
+  const out: GateGrant[] = [];
+  for (const ch of await w.d.store.listStateChanges(c.item.id)) {
+    if (ch.reason !== "retry_requested" || ch.detail?.gate_grant !== true) continue;
+    let paths: unknown;
+    try { paths = JSON.parse(String(ch.detail.added_paths ?? "[]")); } catch { paths = []; }
+    out.push({ run_id: String(ch.detail.run_id ?? ""), paths: Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string") : [] });
+  }
+  return out;
+}
+
+/** The merge-check result with the item's gate grants (`gate_grants`) when it has any, so the merge review lists each. */
+async function withGateGrants(w: Worker, c: RunCall, result: Promise<Record<string, unknown>>): Promise<Record<string, unknown>> {
+  const r = await result, gate_grants = await gateGrants(w, c);
+  return gate_grants.length > 0 ? { ...r, gate_grants } : r;
 }
 
 async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown>> {
@@ -259,5 +285,5 @@ export default defineRunKind({
   name: "merge-check",
   folder: false,
   timeouts: DEFAULT_TIMEOUTS,
-  execute: (w, c) => mergeCheck(w, c),
+  execute: (w, c) => withGateGrants(w, c, mergeCheck(w, c)),
 });

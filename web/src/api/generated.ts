@@ -336,6 +336,11 @@ export type MigrateContractOutput = { [key: string]: unknown };
 /** Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded). (POST /api/v1/migrate/contract, permission owner) */
 export const migrateContract = (token: string, input: MigrateContractInput, signal?: AbortSignal) => postJson<MigrateContractOutput & { error?: string }>("/api/v1/migrate/contract", token, input, signal);
 
+export type MigrateContractRejectInput = { [key: string]: never };
+export type MigrateContractRejectOutput = { [key: string]: unknown };
+/** Reject the pending contract migrations (`/reject`): every table stays, each pending contract id is stored in runtime_contract_rejections and the Needs-you checkpoint stops asking until a new contract migration lands (200 with the ids stored). `/approve` still runs a rejected contract. 403 for anyone but the owner. (POST /api/v1/migrate/contract/reject, permission owner) */
+export const migrateContractReject = (token: string, input: MigrateContractRejectInput, signal?: AbortSignal) => postJson<MigrateContractRejectOutput & { error?: string }>("/api/v1/migrate/contract/reject", token, input, signal);
+
 export type MigrateRunInput = { "confirm"?: boolean };
 export type MigrateRunOutput = { [key: string]: unknown };
 /** Migrate now: without confirm the dry run (200 with what would change); with confirm: true the migration starts in the background (202). 403 for anyone but the owner, 409 with no live supervisor or a migration under way. (POST /api/v1/migrate, permission owner) */

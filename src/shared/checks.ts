@@ -95,7 +95,8 @@ export const CHECKS_FAILED_RUN = "checks_failed";
 
 /**
  * The run failure code of an implement run whose check could not start its tools: a module under node_modules
- * or a tool binary is missing (issue #229), or the JDK or Gradle is missing or cannot be set up. An infrastructure failure: the code cannot fix the host's install,
+ * or a tool binary is missing (issue #229), or the JDK or Gradle is missing, too old or cannot be set up, or a port is
+ * already in use. An infrastructure failure: the code cannot fix the host's install,
  * so the fix step is skipped and the retry does not spend a task attempt.
  */
 export const TOOLCHAIN_MISSING = "toolchain_missing";
@@ -107,7 +108,7 @@ export const TOOLCHAIN_MISSING = "toolchain_missing";
 export const BASE_CHECKOUT_DIR = ".factory-base";
 
 /** The tool a missing-toolchain line is about, in the alert's words (design 03-risk). */
-type MissingTool = "the JDK" | "Gradle" | "the Node tools";
+type MissingTool = "the JDK" | "Gradle" | "the Node tools" | "the port";
 
 /** The patterns of a missing toolchain, each with the tool it is about. */
 const SETUP_LINES: readonly { readonly re: RegExp; readonly tool: MissingTool }[] = [
@@ -124,6 +125,11 @@ const SETUP_LINES: readonly { readonly re: RegExp; readonly tool: MissingTool }[
   { re: /JAVA_HOME is set to an invalid directory/, tool: "the JDK" },
   // Gradle finds no JDK for the toolchain the build asks for.
   { re: /No matching toolchain/, tool: "the JDK" },
+  // A JDK too old for the build: a class built for a newer one, or a javac older than the release asked for.
+  { re: /UnsupportedClassVersionError/, tool: "the JDK" },
+  { re: /error: invalid source release: \d+/, tool: "the JDK" },
+  // A port already in use is the host's, not the code's.
+  { re: /EADDRINUSE/, tool: "the port" },
   // The Gradle wrapper cannot download its distribution.
   { re: /Could not install Gradle/, tool: "Gradle" },
   { re: /UnknownHostException[^\n]*services\.gradle\.org/, tool: "Gradle" },
