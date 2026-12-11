@@ -45,6 +45,8 @@ export interface MergeGateParts extends Pick<GoldenGateDeps, "golden" | "rolesDi
   warn(msg: string, fields: Record<string, string>): void;
   /** Whether a repo-relative path is on the gate list (core/improver's isGatePath). */
   isGatePath(path: string): boolean;
+  /** The gate-list paths a change touched, as the merge's gate-list hold selects them (core/merge-gate's mergeGatePaths, with its pr_files cap). */
+  gatePaths(it: Pick<WorkItem, "pr_files" | "allowed_paths">): string[];
   /** A file's text on `branch`, or null when there is none (deleted, a folder, no way to read it). */
   read(branch: string, path: string): Promise<string | null>;
   /** checkChange's replay, with `prompts` (each changed prompt file's text, by file name) in place of the base's prompts. */
@@ -70,14 +72,21 @@ export function entityOf(path: string, isGatePath: (p: string) => boolean): stri
   return prompt ? `prompt:${prompt}` : role ? `role:${role}` : isGatePath(p) ? `gate:${p}` : null;
 }
 
-/** The files a change touched: its `pr_files`, or with none stored its allowed paths (as the merge's gate-list hold reads them). */
-const changedFiles = (it: Pick<WorkItem, "pr_files" | "allowed_paths">): readonly string[] => (it.pr_files !== null && it.pr_files.length > 0 ? it.pr_files : it.allowed_paths);
+/**
+ * The change's changed set: the gate-list paths the merge's gate-list hold selects (mergeGatePaths, which falls back to
+ * the allowed paths when `pr_files` is unknown or may be cut at its cap), plus the role descriptor files among its
+ * `pr_files` (its allowed paths when `pr_files` is unknown).
+ */
+const changedSet = (it: Pick<WorkItem, "pr_files" | "allowed_paths">, gatePaths: MergeGateParts["gatePaths"]): string[] => {
+  const files = it.pr_files !== null && it.pr_files.length > 0 ? it.pr_files : it.allowed_paths;
+  return [...gatePaths(it), ...files.filter((p) => ROLE_FILE.test(fileOf(p) ?? ""))];
+};
 
 /** The merge's golden gate from its parts. A change that touches no prompt, role or gate file reads nothing and replays nothing. */
 export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
   const entitiesOf = async (it: WorkItem, branch: string) => {
     const entities: GoldenEntity[] = [];
-    for (const path of new Set(changedFiles(it).map(fileOf))) {
+    for (const path of new Set(changedSet(it, parts.gatePaths).map(fileOf))) {
       const id = path === null ? null : entityOf(path, parts.isGatePath);
       // A file that cannot be read (deleted, unsafe for the sandbox) is no entity: the merge never throws on it.
       const content = id === null || path === null ? null : await parts.read(branch, path).catch(() => null);

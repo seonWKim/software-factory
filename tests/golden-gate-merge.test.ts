@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goldenConfig } from "../src/core/config.js";
 import { isGatePath } from "../src/core/improver.js";
+import { mergeGatePaths } from "../src/core/merge-gate.js";
 import { EVAL_REGRESSION, type ReplayResult, fingerprint } from "../src/controller/golden-gate/golden-gate.js";
 import type { GoldenMergeGate } from "../src/controller/golden-gate/merge-gate.js";
 import { goldenReplay } from "../src/golden.js";
@@ -107,7 +108,7 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
     const on = goldenConfig(file);
     const warnings: string[] = [];
     const replay = goldenReplay(plugins, loaded as Parameters<typeof goldenReplay>[1]);
-    const gate = on === null ? undefined : goldenMergeGate({ golden: on, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath, read, replay, now: () => clock.now().getTime(), warn: (m) => void warnings.push(m) });
+    const gate = on === null ? undefined : goldenMergeGate({ golden: on, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath, gatePaths: mergeGatePaths, read, replay, now: () => clock.now().getTime(), warn: (m) => void warnings.push(m) });
     const comments: string[] = [];
     const comment = async (_it: WorkItem, _key: string, body: string) => void comments.push(body);
     return { gate, store, runner, reads, comments, comment, warnings };
@@ -200,23 +201,38 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
     expect(w.runner.specs).toEqual([]);
   });
 
-  it("allowed paths read as files: a ./ path is read normalized, a glob or folder is skipped, a failed read is no file", async () => {
-    const w = await world(() => prompts.review);
-    const { item } = await w.store.createWorkItem({ source: { type: "local", id: "local-9", link: "local:local-9" }, requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
-    const r = await w.store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "setup", patch: { ...MERGE_PENDING, pr_files: [], allowed_paths: ["./prompts/review.md", "prompts/*.md", "prompts/", "prompts/triage.md"] } });
+  /** A merge-pending item with these changed files and allowed paths, and a gate that records its reads (`failing`: a path whose read throws). */
+  async function readsOf(w: Awaited<ReturnType<typeof world>>, n: number, pr_files: string[], allowed_paths: string[], failing: string[] = []) {
+    const { item } = await w.store.createWorkItem({ source: { type: "local", id: `local-${n}`, link: `local:local-${n}` }, requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
+    const r = await w.store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "setup", patch: { ...MERGE_PENDING, pr_files, allowed_paths } });
     if (!r.ok) throw new Error("setup failed");
     const reads: string[] = [];
     const gate = goldenMergeGate({
-      golden: { replays: 1, regression_margin: 0.05 }, rolesDir: join(tmp, "src", "worker", "roles"), store: w.store, isGatePath, now: () => 0, warn: () => undefined,
+      golden: { replays: 1, regression_margin: 0.05 }, rolesDir: join(tmp, "src", "worker", "roles"), store: w.store, isGatePath, gatePaths: mergeGatePaths, now: () => 0, warn: () => undefined,
       replay: async () => ({ cases: [] }),
       read: async (_ref, path) => {
         reads.push(path);
-        if (path !== "prompts/review.md") throw new Error(`unsafe path ${path}`);
+        if (failing.includes(path)) throw new Error(`unsafe path ${path}`);
         return prompts.review;
       },
     });
-    expect(await gate.status(r.item, "factory/wi_9")).toEqual({ state: "pending", entities: ["prompt:review.md"] });
-    expect(reads).toEqual(["prompts/review.md", "prompts/triage.md"]);
+    return { status: await gate.status(r.item, `factory/wi_${n}`), reads };
+  }
+
+  it("allowed paths read as files: a ./ path is read normalized, a glob or folder is skipped, a failed read is no file", async () => {
+    const w = await world(() => prompts.review);
+    expect(await readsOf(w, 9, [], ["./prompts/review.md", "prompts/*.md"])).toEqual({ status: { state: "pending", entities: ["prompt:review.md"] }, reads: ["prompts/review.md"] });
+    expect(await readsOf(w, 10, [], ["prompts/*.md", "./prompts/review.md"])).toEqual({ status: { state: "clear" }, reads: [] });
+    expect(await readsOf(w, 11, ["prompts/triage.md"], [], ["prompts/triage.md"])).toEqual({ status: { state: "clear" }, reads: ["prompts/triage.md"] });
+  });
+
+  it("a cut pr_files list (at the cap) still finds a changed prompt through the allowed paths, as mergeGatePaths reads them", async () => {
+    const w = await world(() => prompts.review);
+    // 500 files: the worker's cap, so the list may be cut and prompts/review.md is not in it.
+    const cut = Array.from({ length: 500 }, (_, i) => `src/ui/f${i}.ts`);
+    const { status, reads } = await readsOf(w, 12, cut, ["prompts/review.md", "src/ui/"]);
+    expect(status).toEqual({ state: "pending", entities: ["prompt:review.md"] });
+    expect(reads).toContain("prompts/review.md");
   });
 
   it("with no golden block there is no gate", async () => {
@@ -255,7 +271,7 @@ describe("the local merge reads the stored verdict; the golden-gate unit step ru
     const replays: { role: string; ids: readonly string[] }[] = [];
     const warnings: string[] = [];
     const inner = goldenMergeGate({
-      golden: { replays: 1, regression_margin: 0.05 }, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath,
+      golden: { replays: 1, regression_margin: 0.05 }, rolesDir: join(tmp, "src", "worker", "roles"), store, isGatePath, gatePaths: mergeGatePaths,
       now: () => clock.now().getTime(), warn: (m) => void warnings.push(m),
       read: async (_branch, path) => `text of ${path}`,
       replay: async (role, ids) => (replays.push({ role, ids }), { cases: ids.map((id): ReplayResult => ({ id, expect: "should_flag", verdict: result ?? "bug" })) }),

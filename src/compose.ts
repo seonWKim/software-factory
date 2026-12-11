@@ -15,7 +15,7 @@ import { summaryAction } from "./controller/units/schedule/plugins/summary/summa
 import { feedbackActionWith } from "./controller/units/schedule/plugins/feedback/feedback-action.js"; import { SUGGEST_PROMPT, suggestAction } from "./controller/units/schedule/plugins/suggest/suggest-action.js"; import { suggestDeps } from "./controller/units/schedule/plugins/suggest/suggest-deps.js";
 import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
-import { dailyTriggerOn, enqueueImprove, isGatePath } from "./core/improver.js";
+import { dailyTriggerOn, enqueueImprove, isGatePath } from "./core/improver.js"; import { mergeGatePaths } from "./core/merge-gate.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
 import { errorText, type Logger } from "./shared/log.js";
 import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
@@ -207,7 +207,7 @@ export async function build(
   // The one forge client of this build: every plugin that calls the forge gets it; only the broker and the forge (its
   // writes are outbound's, RFC 0015 M7) get credentials.
   const { credentials, api: github } = await p.githubAccess({ secrets, clock });
-  const sandbox = await p.sandbox(), goldenOn = goldenConfig(loaded.file), golden = goldenOn === null ? undefined : goldenMergeGate({ golden: goldenOn, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, now: () => clock.now().getTime(), warn: (m, f) => new ConsoleLogger(clock, "golden").warn(m, f), replay: goldenReplay(p, loaded), read: async (ref, path) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref, path }))?.text ?? null }); // the golden gate the local merge waits on (design 06-measurement); off with no `golden` block
+  const sandbox = await p.sandbox(), goldenOn = goldenConfig(loaded.file), golden = goldenOn === null ? undefined : goldenMergeGate({ golden: goldenOn, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, gatePaths: mergeGatePaths, now: () => clock.now().getTime(), warn: (m, f) => new ConsoleLogger(clock, "golden").warn(m, f), replay: goldenReplay(p, loaded), read: async (ref, path) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref, path }))?.text ?? null }); // the golden gate the local merge waits on (design 06-measurement); off with no `golden` block
 
   // One adapter per listed source; the controller routes each item to the one of its source type.
   const sources = [];
