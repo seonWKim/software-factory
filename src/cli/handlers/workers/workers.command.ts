@@ -1,4 +1,3 @@
-import { ownerRefusal } from "../../../compose.js";
 import { parseWorkersArgs, runWorkersCommand } from "../../../worker/index.js";
 import { defineCommand } from "../../command.js";
 
@@ -18,7 +17,7 @@ export default defineCommand({
     }
     const { user } = await ctx.identity();
     return ctx.withStore(async (store, loaded) => {
-      const r = await runWorkersCommand({ store, actor: user, refusal: ownerRefusal(loaded, store, user, "approve_spec") }, action);
+      const r = await runWorkersCommand({ store, actor: user, refusal: ctx.wiring.ownerRefusal(loaded, store, user, "approve_spec") }, action);
       for (const line of r.lines) (r.code === 0 ? console.log : console.error)(line);
       return r.code;
     });

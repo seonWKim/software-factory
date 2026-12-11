@@ -47,6 +47,23 @@ describe("output summary", () => {
 
 // A file vitest fails before its tests run is a failed suite; failing_tests lists it next to failed tests (design 10-event-driven).
 describe("failingTestsAndSuites", () => {
+  it("reads node spec ✖ lines with the assertion message from the summary", () => {
+    const out = ["▶ math", "  ✖ adds (0.5ms)", "  ✔ subtracts (0.1ms)", "✖ failing tests:", "", "✖ adds (0.5ms)", "  AssertionError [ERR_ASSERTION]: expected 3 to equal 4", "      at file.js:1:1"].join("\n");
+    expect(failingTestsAndSuites(out, 10)).toEqual(["adds: AssertionError [ERR_ASSERTION]: expected 3 to equal 4"]);
+  });
+
+  it("ignores a ✖ line without node's duration, such as ESLint's problem summary", () => {
+    const out = ["src/a.ts", "  1:1  error  'x' is unused  no-unused-vars", "", "✖ 3 problems (3 errors, 0 warnings)"].join("\n");
+    expect(failingTestsAndSuites(out, 10)).toEqual([]);
+  });
+
+  it("reads TAP not ok lines with the error line of their block, at most 300 characters", () => {
+    const out = ["ok 1 - fine", "not ok 2 - breaks # SKIP?", "  ---", `  error: '${"y".repeat(400)}'`, "  ..."].join("\n");
+    const [one] = failingTestsAndSuites(out, 10);
+    expect(one!.startsWith("breaks: yyy")).toBe(true);
+    expect(one!.length).toBe("breaks: ".length + 300);
+  });
+
   const suiteOnly = [
     "\u001b[31m⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯\u001b[39m",
     "",
@@ -56,6 +73,26 @@ describe("failingTestsAndSuites", () => {
     "⎯⎯⎯⎯⎯⎯⎯[1/1]⎯",
     "(node:123) ExperimentalWarning: SQLite is an experimental feature",
   ].join("\n");
+
+  it("a vitest suite message ending in a quote keeps the quote", () => {
+    const text = [" FAIL  tests/a.test.ts [ tests/a.test.ts ]", "Error: Cannot find module './x'"].join("\n");
+    expect(failingTestsAndSuites(text, 10)).toEqual(["tests/a.test.ts > (suite failed): Cannot find module './x'"]);
+  });
+
+  it("a vitest suite ignores a lowercase error: line, as before node parsing", () => {
+    const text = [" FAIL  tests/a.test.ts [ tests/a.test.ts ]", "error: something lowercase", "⎯⎯⎯"].join("\n");
+    expect(failingTestsAndSuites(text, 10)).toEqual(["tests/a.test.ts > (suite failed)"]);
+  });
+
+  it("a node assertion message ending in a quote keeps the quote", () => {
+    const out = ["✖ adds (0.5ms)", "  AssertionError: expected 'x'"].join("\n");
+    expect(failingTestsAndSuites(out, 10)).toEqual(["adds: AssertionError: expected 'x'"]);
+  });
+
+  it("a TAP error: value loses only its own quotes", () => {
+    const out = ["not ok 1 - breaks", "  ---", `  error: "it's 'x'"`, "  ..."].join("\n");
+    expect(failingTestsAndSuites(out, 10)).toEqual(["breaks: it's 'x'"]);
+  });
 
   it("one failed suite and no failed test names the file and its first error line", () => {
     expect(failingTestsAndSuites(suiteOnly, 10)).toEqual(["tests/ui-calendar-page.test.tsx > (suite failed): Cannot bundle Node.js built-in node:sqlite"]);

@@ -8,7 +8,12 @@ const COMPOSE = /from\s+["'][^"']*\/compose\.js["']/;
 
 describe("CLI wiring", () => {
   it("returns the compose values", () => {
-    expect(buildCliWiring()).toEqual({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
+    const w = buildCliWiring();
+    expect(w).toMatchObject({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
+    const sorted = (o: object) => Object.keys(o).sort();
+    expect(sorted(w)).toEqual(["Plugins", "addSchedule", "build", "buildStatsStore", "buildUiParts", "createPlugin", "dailyTriggerOn", "doctor", "golden", "loadConfig", "localAuth", "localProject", "ownerRefusal", "resolveProject", "resume", "sandboxEnforcement", "settingsBase", "writeRoutine"]);
+    expect(sorted(w.resume)).toEqual(["RESUME_USAGE", "parseResumeArgs", "runResume", "runStop"]);
+    expect(sorted(w.golden)).toEqual(["addCase", "buildGoldenRunDeps", "compareCases", "formatCompare", "formatReport", "genTriageDrafts", "parseAddArgs", "parseCompareArgs", "parseGenArgs", "parseRunArgs", "renderSpec", "runCases"]);
   });
 
   it("command.ts imports nothing from compose, re-exports no value, and opens the store through the wiring", () => {
@@ -19,10 +24,27 @@ describe("CLI wiring", () => {
     expect(src).toContain("call.openStore ?? call.wiring.buildStatsStore");
   });
 
+  it("the ops handlers import no root module at runtime", () => {
+    for (const h of ["status", "doctor", "stats", "link-code", "workers", "resume", "plugins", "golden"]) {
+      const src = read(`src/cli/handlers/${h}/${h}.command.ts`);
+      expect(src, h).not.toMatch(/^import (?!type\b)[^;]*from\s+["']\.\.\/\.\.\/\.\.\/(compose|setup|plugins|golden|resume-cmd)\.js["']/m);
+      expect(src, h).toContain("ctx.wiring");
+    }
+  });
+
   it("main.ts builds the wiring once and passes it to the call", () => {
     const src = read("src/main.ts");
     expect(src.match(/buildCliWiring\(\)/g)).toHaveLength(1);
     expect(src).toMatch(/\bwiring,/);
+  });
+
+  it("settings, guided setup, migrate and pack import no compose module, static or dynamic, and use ctx.wiring", () => {
+    for (const p of ["settings/settings.command.ts", "setup/guided.ts", "migrate/migrate.command.ts", "pack/pack.command.ts"]) {
+      const src = read(`src/cli/handlers/${p}`);
+      expect(src, p).not.toMatch(/^import (?!type\b)[^;]*from\s+["']\.\.\/\.\.\/\.\.\/compose\.js["']/m);
+      expect(src, p).not.toMatch(/import\(\s*["']\.\.\/\.\.\/\.\.\/compose\.js["']\s*\)/);
+      expect(src, p).toContain("wiring");
+    }
   });
 
   it("attach, alarm, routine and local take the root values from ctx.wiring, not command.ts", () => {
@@ -40,5 +62,14 @@ describe("CLI wiring", () => {
   it("command.ts imports one legacy module (the plugin registry type), so the legacy-import budget does not grow", () => {
     const targets = [...read("src/cli/command.ts").matchAll(/from\s+"(\.\.\/[^"/]+\.js)"/g)].map((m) => m[1]);
     expect(targets).toEqual(["../plugin-set.js"]);
+  });
+
+  it("command.ts names no root module in an import() type query, and restates the new wiring types", () => {
+    const src = read("src/cli/command.ts");
+    expect(src).not.toMatch(/import\(\s*["']\.\.\/[^"'/]+\.js["']\s*\)/);
+    expect(src).not.toMatch(/import\(\s*["']\.\.\/core\//);
+    for (const t of ["interface BuiltApp", "interface SettingsBase", "interface SharedStorage", "type ResumablePause", "interface GoldenRunDeps", "interface GoldenReport", "interface GoldenCompareReport"]) {
+      expect(src, t).toContain(t);
+    }
   });
 });

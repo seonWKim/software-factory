@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHECK_COMMANDS_PLACEHOLDER, FORGE_PLACEHOLDER, SPLIT_PLACEHOLDERS, UI_CHECK_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
+import { CHECK_COMMANDS_PLACEHOLDER, FORGE_PLACEHOLDER, RELATED_CHECKS_PLACEHOLDER, SPLIT_PLACEHOLDERS, UI_CHECK_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -366,6 +366,30 @@ describe.each(CORE)("prompts/%s.md names the forge", (name) => {
     expect(out).not.toContain("{{");
     expect(out).not.toMatch(/pull request/i);
     expect(out).not.toMatch(/\bPR\b/);
+  });
+});
+
+describe("prompts/resolve.md runs related tests only", () => {
+  const text = prompt("resolve");
+  const ON_FILES = "on the test files your change reaches, as file arguments; never the whole suite";
+
+  it("uses {{related_checks}}, not the full check list, and says the test files related to your change", () => {
+    expect(text).toContain(RELATED_CHECKS_PLACEHOLDER);
+    expect(text).not.toContain(CHECK_COMMANDS_PLACEHOLDER);
+    expect(text).toContain("the test files related to your change");
+    expect(text).toContain("The factory runs the install and check commands itself");
+  });
+
+  it("a rendered prompt has the non-test checks in order, then the test command on files, and not the full list", () => {
+    const out = fillPrompt(text, repo({ check_commands: [["make", "check"], ["make", "lint"], ["make", "unit"]] }), "local");
+    expect(out).toContain(`\`make check\`, then \`make lint\`, then \`make unit\` ${ON_FILES}`);
+    expect(out).not.toContain("`make unit`, then");
+    expect(out).not.toContain("{{");
+  });
+
+  it("with no check other than test_command, only the test command sentence remains", () => {
+    const out = fillPrompt(text, repo({}), "local");
+    expect(out).toContain(`run, in this order: \`make unit\` ${ON_FILES}.`);
   });
 });
 

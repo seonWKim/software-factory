@@ -1,5 +1,5 @@
-// Composition root: the only place that picks implementations and wires the factory. Reading factory.config.json
-// lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
+// @companion-of component: wire a new component here, the only place that picks implementations.
+// Composition root: wires the factory. Reading factory.config.json lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
 // Environment (local / cloud) is chosen here; core code never branches on it.
 
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
@@ -11,7 +11,7 @@ import { routineQueue, scheduledAction } from "./core/controller-deps.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
 import { buildAction } from "./controller/units/schedule/plugins/build/build-action.js";
 import { checkPageAction } from "./controller/units/schedule/plugins/check-page/check-page-action.js";
-import { summaryAction } from "./controller/units/schedule/plugins/summary/summary-action.js"; import { automationAction } from "./controller/units/schedule/plugins/automation/automation-action.js"; import { holdOccurrenceAutomation } from "./controller/units/routines/automation-hold.js"; import { NO_AUTOMATION_CHAT } from "./shared/step-browser.js"; import { NO_OWNER_CHAT, summaryDeps } from "./core/summary.js";
+import { summaryAction } from "./controller/units/schedule/plugins/summary/summary-action.js"; import { automationAction } from "./controller/units/schedule/plugins/automation/automation-action.js"; import { holdOccurrenceAutomation } from "./controller/units/routines/automation-hold.js"; import { landBranch } from "./controller/units/land/land-request.js"; import { NO_AUTOMATION_CHAT } from "./shared/step-browser.js"; import { NO_OWNER_CHAT, summaryDeps } from "./core/summary.js";
 import { feedbackActionWith } from "./controller/units/schedule/plugins/feedback/feedback-action.js"; import { SUGGEST_PROMPT, suggestAction } from "./controller/units/schedule/plugins/suggest/suggest-action.js"; import { suggestDeps } from "./controller/units/schedule/plugins/suggest/suggest-deps.js";
 import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
@@ -32,7 +32,7 @@ import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
 import { feedbackGrants } from "./core/schedule-grants.js";
 import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
-import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js"; import { WorkerBus } from "./worker/bus.js"; import { announce } from "./outbound/index.js";
+import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js"; import { WorkerBus } from "./worker/bus.js"; import { runEndMessage } from "./worker/run-results.js"; import { announce } from "./outbound/index.js";
 import { type BrokerDeps, Plugins } from "./plugin-set.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
@@ -47,7 +47,7 @@ import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from 
 import { ProfileStore, startIdentity, type IdentityRuntime } from "./identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "./impl/auth/audited-auth.js";
 import { OwnerAuth } from "./core/authorize.js";
-import { storeSql } from "./impl/store/sql/store-sql.js";
+import { storeSql } from "./impl/store/sql/store-sql.js"; import { publishRunEndsOn } from "./impl/store/sql/run-ends.js";
 import type { RepoRef } from "./impl/github/github-client.js";
 // The GitHub forge's descriptor: the one GitHub module a config with no GitHub plugin loads (descriptors only).
 import { type RepoLookup, resolveProject } from "./impl/github/forge.plugin.js";
@@ -330,7 +330,7 @@ export async function build(
     prompts: loaded.prompts,
     log: new ConsoleLogger(clock, "worker"),
     toolEnv: baseEnv(), host_exec: runProcess, // the restart run's command, on the host in the base checkout (design 04-gate-commands)
-    install_cache: join(stateDir, "run-deps"), // cloned node_modules per lock file; the updater's deps/ is its own (design 05-sandbox)
+    install_cache: runDepsDir(stateDir), // cloned node_modules per lock file; the updater's deps/ is its own (design 05-sandbox)
     // Split over the runs running on this host at each claim as SF_TEST_WORKERS, so parallel test runs do not each take every CPU.
     cpus: availableParallelism(),
     models: { table: loaded.model_by, names: loaded.models },
@@ -339,7 +339,7 @@ export async function build(
     awake, capability, guidance: joinGuidance([new PackGuidance(loaded.packs), new LearnedRules(tacit)]), // packs' rules, then promoted rules (design 07)
     settings, learned,
     engines, ticks,
-    bus: new WorkerBus({ db: storeSql(store), consumerId: id_prefix, plugin: bus, announce }), // runs' intents announced on the worker's own bus with outbound's announce, so no worker file imports outbound (design 10-event-outbound)
+    bus: await publishRunEndsOn(store, new WorkerBus({ db: storeSql(store), consumerId: id_prefix, plugin: bus, announce }), runEndMessage), // runs' intents announced on the worker's own bus with outbound's announce, so no worker file imports outbound (design 10-event-outbound); each run's end goes to its worker_outbox in the end's transaction (design 10-event-bus)
     pack_checks: new PackCheckRunner(checks, { sandbox, audit: new SqlHookAudit(storeSql(store)), now: () => clock.now().toISOString() }),
     // A run's PR comment is a thread entry on this ref; outbound posts it (RFC 0015 M7).
     ...(forge ? { prRef: (pr: number) => forge.prRef(pr) } : {}),
@@ -433,7 +433,7 @@ export async function checkEnabledHooks(enabled: readonly string[], discovered?:
   }
 }
 
-export interface UiParts {
+export interface UiParts extends Required<Pick<import("./ui/deps.js").UiDeps, "land">> { // `land`: land.branch's owner check, project and git reads (design 10-event-driven)
   clock: Clock;
   store: FactoryStore;
   scanner: EgressScanner;
@@ -513,9 +513,9 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
     log: new ConsoleLogger(clock, "ui"),
   };
   const profiles = new ProfileStore(storeSql(store)), displayNames = (ids: readonly string[]) => profiles.displayNames(ids);
-  const tacit = await uiTacit(loaded.plugins.tacit, (n) => createPlugin(loaded.registry, "tacit", n, p.base), { config: loaded.config, base: settingsBase(loaded), source: store, log: new ConsoleLogger(clock, "tacit") });
+  const tacit = await uiTacit(loaded.plugins.tacit, (n) => createPlugin(loaded.registry, "tacit", n, p.base), { config: loaded.config, base: settingsBase(loaded), source: store, log: new ConsoleLogger(clock, "tacit") }); const land = (await import("./ui/land-api.js")).uiLand({ store, sandbox: sbx, repo: loaded.config.repo, user: opts.identity.user, request: landBranch, ownerRefusal: async () => refusalOf(await onProject(opts.identity.user, "approve_merge")), project: async () => (await settings.resolveProject())?.key ?? null }); // `factory land` (design 10-event-driven): the CLI identity as the owner, checked for approve_merge as the Merge button
   const migrate = (await import("./ui/migrate-api.js")).uiMigrate({ stateDir: loaded.stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }); // its GitHub client only for owner/name rows
-  return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
+  return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, land, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
 }
 
 const contextsCheck = (l: Loaded, home: string): import("./core/contexts.js").ContextsCheck => ({ home, expand: expandHome(home), real: (p) => { try { return realpathSync(p); } catch { return null; } }, repo: l.config.repo.path, state: l.stateDir, deny_paths: l.config.deny_paths }); // a runtime list is checked as load-config.ts checks the file's
@@ -546,11 +546,11 @@ export function ownerRefusal(loaded: Loaded, store: FactoryStore, user: UserId, 
 export type { CliEnvironment, CliIdentity, FactoryStore }; // for the CLI component (src/cli/command.ts)
 export { writeRoutine, type RoutineWrite } from "./core/check-page.js"; export type { Routine, RoutineFields } from "./shared/stores/routines.js"; // `factory routine`
 
+const runDepsDir = (stateDir: string): string => join(stateDir, "run-deps"); // run-side install cache: node_modules per lock file (design 05-sandbox)
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {
   clock: Clock; store: FactoryStore; scanner: EgressScanner; sandbox: Sandbox; broker: ToolBroker; auth: AuthProvider; github: GitHubApi; config: FactoryConfig;
-  local: LocalRoute; learned: LearnedSettingsSource;
-  close(): Promise<void>;
+  local: LocalRoute; learned: LearnedSettingsSource; install_cache: string; close(): Promise<void>;
 }
 
 /** build()'s parts a session uses, through the same registry; the broker is its only push and PR path. Live settings. */
@@ -573,7 +573,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const log = new ConsoleLogger(clock, "settings"), learned = new StoredLearnedSettings(store, log);
   const settings = new LiveSettings({ config, base: { ...settingsBase(loaded), layers: config.settings }, source: store, learned, log });
   await settings.refresh();
-  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, config: settings.config(), close: () => refreshed.then(() => store.close()) };
+  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, install_cache: runDepsDir(stateDir), config: settings.config(), close: () => refreshed.then(() => store.close()) };
 }
 
 /**

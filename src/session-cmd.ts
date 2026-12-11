@@ -192,7 +192,7 @@ export function sessionDeps(p: SessionParts, stateDir: string, stop: AbortSignal
   const { owner, name } = p.config.repo;
   const log = new ConsoleLogger(p.clock, "session");
   const sessions = new Sessions({
-    store: p.store, sandbox: p.sandbox, broker: p.broker, local: p.local, scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned,
+    store: p.store, sandbox: p.sandbox, broker: p.broker, local: p.local, scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned, install_cache: p.install_cache,
     log, files: new FileSessionFiles(join(stateDir, "sessions")), issues: githubIssues(p.github, { owner, name }),
     // The host part is this machine's stable host id: a finished session's push and PR go to `git:<host id>:<branch>`.
     toolEnv: baseEnv(), owner: `session:${hostId(stateDir)}:${process.pid}`,

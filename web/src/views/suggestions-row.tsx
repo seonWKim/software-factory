@@ -24,9 +24,11 @@ export type SuggestionRow = SuggestionsListOutput["suggestions"][number];
 /** The list's query key: useApi keys a read by its URL. */
 export const SUGGESTIONS_KEY = "/api/v1/suggestions";
 
-const KINDS: Readonly<Record<SuggestionRow["kind"], MessageKey>> = { automate: "suggestions.kind.automate", feedback: "suggestions.kind.feedback", link: "suggestions.kind.link" };
-const LEVEL: Readonly<Record<SuggestionRow["kind"], string>> = { automate: "info", feedback: "warn", link: "ok" };
-const STATES: Readonly<Record<Exclude<SuggestionRow["state"], "new">, MessageKey>> = { accepted: "suggestions.state.accepted", dismissed: "suggestions.state.dismissed" };
+const KINDS: Readonly<Record<SuggestionRow["kind"], MessageKey>> = { automate: "suggestions.kind.automate", feedback: "suggestions.kind.feedback", link: "suggestions.kind.link", skill: "suggestions.kind.skill", plugin: "suggestions.kind.plugin", rule: "suggestions.kind.rule" };
+const LEVEL: Readonly<Record<SuggestionRow["kind"], string>> = { automate: "info", feedback: "warn", link: "ok", skill: "info", plugin: "info", rule: "warn" };
+/** What Accept does today, by kind: it only marks the suggestion accepted. The other kinds say nothing yet. */
+const OUTCOMES = { automate: "suggestions.outcome.automate", feedback: "suggestions.outcome.feedback", link: "suggestions.outcome.link" } as const satisfies Partial<Record<SuggestionRow["kind"], MessageKey>>;
+const STATES: Readonly<Record<Exclude<SuggestionRow["state"], "new">, MessageKey>> = { accepted: "suggestions.state.accepted", dismissed: "suggestions.state.dismissed", became: "suggestions.state.became" };
 
 export function SuggestionItem({ s, token }: { s: SuggestionRow; token: string | null }) {
   const client = useQueryClient();
@@ -79,6 +81,7 @@ export function SuggestionItem({ s, token }: { s: SuggestionRow; token: string |
       }
     >
       <Clamp data-raw className="text-sm">{s.body}</Clamp>
+      {open && s.kind in OUTCOMES && <p className="text-xs text-pretty text-text-2">{t(OUTCOMES[s.kind as keyof typeof OUTCOMES])}</p>}
       <Disclosure summary={t("suggestions.evidence")}>
         <p data-raw className="text-xs text-pretty wrap-anywhere text-text-2">{s.evidence}</p>
       </Disclosure>

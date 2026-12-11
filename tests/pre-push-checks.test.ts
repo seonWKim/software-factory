@@ -10,6 +10,19 @@ import { CHECKS, LINT, SQLITE, TYPECHECK, commitFile, failsWhile, fixBy, removeF
 
 // Real git clone/push work per test: 2–5s each alone, more under a full parallel run, so 60 s.
 describe("implement run: checks before push, one fix step", { timeout: 60_000 }, () => {
+  it("the fix step lists the failing tests before the output tail", async () => {
+    const f = await setup({
+      implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
+      fix: fixBy("src/sqlite-fail.txt"),
+    });
+    await f.approveAndImplement();
+    const prompt = f.fixSteps[0]!.prompt;
+    const listed = prompt.indexOf("Failing tests:");
+    expect(listed).toBeGreaterThan(-1);
+    expect(prompt.slice(listed)).toContain("- `tests/store-contract.test.ts > sqlite > claims a run`");
+    expect(listed).toBeLessThan(prompt.lastIndexOf("FAIL tests/store-contract.test.ts"));
+  });
+
   for (const c of [
     { name: "a typecheck failure", file: "src/type-error.txt", cmd: TYPECHECK, say: "error TS2322" },
     { name: "a SQLite test failure", file: "src/sqlite-fail.txt", cmd: SQLITE, say: "FAIL tests/store-contract.test.ts > sqlite" },
@@ -52,6 +65,29 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
       expect(f.broker.prBody()).toContain(`Checked before push: \`${c.cmd.join(" ")}\` passed (after one fix step)`);
     });
   }
+
+  it("a failing test command: the fix step is told to run the related test files as file arguments, not the whole command", async () => {
+    const f = await setup({
+      repo: { test_command: SQLITE },
+      implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
+      fix: fixBy("src/sqlite-fail.txt"),
+    });
+    await f.approveAndImplement();
+    const prompt = f.fixSteps[0]!.prompt;
+    expect(prompt).toContain("run the test files related to your change yourself to confirm, as file arguments, never the whole test command");
+    expect(prompt).not.toContain(`run \`${SQLITE.join(" ")}\` yourself`);
+  });
+
+  it("any other failing command: the fix step still names it and tells the agent to run it", async () => {
+    const f = await setup({
+      implement: (wd) => commitFile(wd, "src/lint-fail.txt", "broken\n", "add a fault"),
+      fix: fixBy("src/lint-fail.txt"),
+    });
+    await f.approveAndImplement();
+    const prompt = f.fixSteps[0]!.prompt;
+    expect(prompt).toContain(`run \`${LINT.join(" ")}\` yourself to confirm`);
+    expect(prompt).not.toContain("never the whole test command");
+  });
 
   it("a successful run's PR body has a 'Checked before push' line per command, with its result", async () => {
     const f = await setup();
@@ -252,6 +288,15 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     const [run] = await f.implementRuns(item.id);
     expect(run!.outcome).toMatchObject({ status: "failed", error_code: "toolchain_missing", infra: true });
     expect(run!.outcome?.status === "failed" && run!.outcome.detail).toContain("JAVA_HOME is not set");
+    expect(f.fixSteps).toHaveLength(0);
+  });
+
+  it("a check that fails with a too-old JDK fails as toolchain_missing: no fix step", async () => {
+    const OLD = failsWhile("tests", "src/a.txt", "java.lang.UnsupportedClassVersionError: Foo has been compiled by a more recent version");
+    const f = await setup({ checks: [OLD] });
+    const item = await f.approveAndImplement();
+    const [run] = await f.implementRuns(item.id);
+    expect(run!.outcome).toMatchObject({ status: "failed", error_code: "toolchain_missing", infra: true });
     expect(f.fixSteps).toHaveLength(0);
   });
 

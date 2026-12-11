@@ -1,5 +1,5 @@
 import { refusalReply } from "../shared/owner-refusal.js";
-import { PrePushSelection } from "./checks.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { checkedLines, commandText } from "../shared/checks.js";
+import { PrePushSelection } from "./checks.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { type GateEntry, checkedLines, commandText, installStep } from "../shared/checks.js"; import { cachedInstall } from "../worker/install-cache.js";
 import type { FactoryConfig } from "../shared/config-types.js";
 import { requiredTier } from "../shared/diff-gate.js";
 import type { Logger } from "./log.js";
@@ -41,6 +41,8 @@ export interface IssueLookup { type: SourceType; issue(number: number): Promise<
 interface SessionDeps {
   store: FactoryStore; sandbox: Sandbox; broker: ToolBroker; scanner: EgressScanner; auth: AuthProvider; clock: Clock; config: FactoryConfig; log: Logger;
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
+  /** The run-side install cache folder (`<state_dir>/run-deps`); absent: the install command runs every start. */
+  install_cache?: string;
 }
 
 /** How long a reservation holds: a constant, no setting. Past it the item goes to triage as usual. */
@@ -167,6 +169,11 @@ export class Sessions {
 
     const branch = branchFor(it, cfg.branch_prefix);
     const handle = made ?? await routeFor(this.d, it).sandbox.create({ repo: cfg.repo.path, branch, base_ref: cfg.repo.base_branch });
+    // A new folder gets its dependencies as a worker's does (installStep, the run-side cache); a kept folder from a busy-wait retry has them.
+    if (!made) {
+      const bad = await this.install(handle);
+      if (bad) { await routeFor(this.d, it).sandbox.destroy(handle).catch(() => undefined); return bad; }
+    }
     const { actor } = c;
     const r = await this.d.store.startSession({ id: it.id, expected_version: it.version, actor, patch, reason: SESSION_STARTED, detail: { spec_source: source }, owner: this.d.owner, lease_ms: cfg.lease_ms, transcript_url: c.transcript_url, ...(cfg.coordination ? { coordination: cfg.coordination } : {}) });
     if (!r.ok && r.reason === "overlap") return { busy: await this.storeRefusal(r), handle };
@@ -182,6 +189,14 @@ export class Sessions {
     if (r.taken_over.length > 0) lines.push(`took over the item: cancelled the queued worker run${r.taken_over.length > 1 ? "s" : ""} ${r.taken_over.join(", ")}`);
     lines.push(`branch: ${branch}`, `run folder: ${handle.workdir}`, `lease until ${r.run.lease!.expires_at}; kept while this runs. Ctrl-C: the lease expires and the item is released.`);
     return { ok: true, file, lines: [...(c.created ? [`created work item ${it.id} for ${it.source.id}`] : []), ...lines, `finish with: factory interactive finish ${it.id}`] };
+  }
+
+  /** The install step in the new run folder, the way a worker's is; a refusal when it fails. */
+  private async install(handle: SandboxHandle): Promise<SessionResult | null> {
+    const cfg = this.d.config;
+    const run = (commands: GateEntry[]) => runChecks({ sandbox: this.d.sandbox, handle, commands, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal: new AbortController().signal, redact: [] });
+    const done = await installStep(cfg.repo, run, (go) => cachedInstall({ d: this.d }, handle, go));
+    return done?.failed ? refused(`refused: the install step \`${commandText(done.failed.command)}\` ${done.failed.how}`) : null;
   }
 
   private async startRefusal(item: WorkItem, withSpec: boolean): Promise<string | null> {
