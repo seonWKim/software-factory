@@ -64,6 +64,8 @@ export const work = {
   "items.filterGroup": "Filter {group} by state",
   "items.noMatch": "No work item matches this filter.",
   "items.label": "Work items",
+  "item.notFound": "This work item doesn't exist or was deleted.",
+  "item.backToWork": "Back to Work",
   "item.breadcrumb": "Breadcrumb",
   "item.untitled": "Untitled item",
   "item.phase": "Phase {phase} of",

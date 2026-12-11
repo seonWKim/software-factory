@@ -85,11 +85,11 @@ describe("Health page: Improve tab", () => {
       expect(r.querySelector("[data-group-title]")!.textContent).not.toMatch(FILE_PATH);
     }
     expect(rows[0]!.querySelector("[data-details]")!.textContent).toContain("2 runs");
-    expect(rows[0]!.querySelector("[data-filing]")!.textContent).toBe("filed: local:local-1");
-    expect(rows[1]!.querySelector("[data-filing]")!.textContent).toBe("not filed (a similar issue closed recently)");
-    expect(rows[2]!.querySelector("[data-filing]")!.textContent).toBe("not filed yet");
-    // An unmapped reason reads "not filed" with no code and no parentheses.
-    expect(rows[3]!.querySelector("[data-filing]")!.textContent).toBe("not filed");
+    expect(rows[0]!.querySelector("[data-filing]")!.textContent).toBe("Filed as local:local-1");
+    expect(rows[1]!.querySelector("[data-filing]")!.textContent).toBe("Not filed: a similar issue closed recently. Nothing for you to do.");
+    expect(rows[2]!.querySelector("[data-filing]")!.textContent).toBe("Not filed yet");
+    // An unmapped reason reads "Not filed" with no code and no parentheses.
+    expect(rows[3]!.querySelector("[data-filing]")!.textContent).toBe("Not filed");
     // The draft opens under "Draft and details", lazily.
     const toggle = within(rows[0]!).getByText("Draft and details").closest("summary")!;
     expect(rows[0]!.querySelector("[data-draft]")).toBeNull();
@@ -97,8 +97,19 @@ describe("Health page: Improve tab", () => {
     expect((await waitFor(() => rows[0]!.querySelector("[data-draft]")!)).textContent).toContain("a flaky port");
     expect(rows[0]!.querySelector("[data-draft]")!.textContent).toContain("pin the port");
     expect(rows[0]!.querySelector("code")!.textContent).toBe("checks_failed");
+    expect(within(rows[0]!).getByText("Technical detail").closest("[data-draft]")).toBeNull();
+    expect(within(rows[0]!).queryByText("Code")).toBeNull();
+    expect(s.querySelector("[data-improve-window]")!.nextElementSibling!.textContent).toBe("The factory files a task for each problem it can fix.");
     fireEvent.click(within(rows[2]!).getByText("Draft and details").closest("summary")!);
-    expect((await waitFor(() => rows[2]!.querySelector("[data-draft]")!)).textContent).toBe("no draft (held back for a possible secret)");
+    expect((await waitFor(() => rows[2]!.querySelector("[data-draft]")!)).textContent).toBe("No draft (held back for a possible secret)");
+  });
+
+  it("a linked group reads Already tracked in {ref}", async () => {
+    const g = { error_code: "l1", detail: "d", runs: 2, hotspot: false, draft: null, filing: { status: "linked" as const, reason: null, ref: "local:local-9", runs: null } };
+    rulesBody = { ...(rulesBody as object), improve: improve({ report: { ...report!, groups: [g] } }) };
+    await show("improve");
+    const s = await section();
+    expect(s.querySelector("[data-filing]")!.textContent).toBe("Already tracked in local:local-9");
   });
 
   it("a previous-local-day window reads Yesterday (date) with the group and run counts", async () => {
@@ -112,15 +123,16 @@ describe("Health page: Improve tab", () => {
     expect(s.querySelector("[data-improve-window]")!.textContent).toBe("Yesterday (Nov 18): 15 repeating problems across 12 runs");
   });
 
+  const CLEARED = new Set(["issue_cap", "comment_cap", "recently_closed", "in_flight", "open_item", "call_cap", "host_sleep"]);
   it.each(Object.entries(REASONS))("the filing reason %s reads as a plain phrase, and a draft note too", async (code, phrase) => {
     const g = (i: number) => ({ error_code: `c${i}`, detail: `g${i}`, runs: 2, hotspot: false, draft: { cause: null, fix: null, note: { status: "skipped", reason: code } }, filing: { status: "skipped" as const, reason: code, ref: null, runs: null } });
     rulesBody = { ...(rulesBody as object), improve: improve({ report: { ...report!, groups: [g(1)] } }) };
     await show("improve");
     const s = await section();
     const row = s.querySelector<HTMLElement>("[data-improve-group]")!;
-    expect(row.querySelector("[data-filing]")!.textContent).toBe(`not filed (${phrase})`);
+    expect(row.querySelector("[data-filing]")!.textContent).toBe(CLEARED.has(code) ? `Not filed: ${phrase}. Nothing for you to do.` : `Not filed: ${phrase}.`);
     fireEvent.click(within(row).getByText("Draft and details").closest("summary")!);
-    expect((await waitFor(() => row.querySelector("[data-draft]")!)).textContent).toBe(`no draft (${phrase})`);
+    expect((await waitFor(() => row.querySelector("[data-draft]")!)).textContent).toBe(`No draft (${phrase})`);
   });
 
   it("with no report it says so; with no run_now there is no Run now button", async () => {
@@ -131,12 +143,13 @@ describe("Health page: Improve tab", () => {
     expect(within(s).queryByRole("button", { name: "Check the last 24 hours now" })).toBeNull();
   });
 
-  it("Run now posts to POST /api/v1/improve/run with the x-csrf-token header; a 200 shows the run_id", async () => {
+  it("Run now posts to POST /api/v1/improve/run with the x-csrf-token header; a 200 shows a notice with no run id", async () => {
     await show("improve");
     const s = await section();
     expect(s.textContent).not.toContain("queues an improve run of the last 24 hours");
     fireEvent.click(within(s).getByRole("button", { name: "Check the last 24 hours now" }));
-    expect((await within(s).findByRole("status")).textContent).toBe("Improve run queued: run_queued_1");
+    expect((await within(s).findByRole("status")).textContent).toBe("Check started. The result appears here in a few minutes.");
+    expect(s.querySelector("[data-run-now]")!.textContent).not.toContain("run_");
     expect(posts.map((p) => p.url)).toEqual(["/api/v1/improve/run"]);
     expect(new Headers(posts[0]!.init.headers).get("x-csrf-token")).toBe(IMPROVE_TOKEN);
     expect(JSON.parse(String(posts[0]!.init.body))).toEqual({});

@@ -14,7 +14,7 @@ import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { localDateTime, relativeTime } from "../lib/format.js";
 
-// One row of the Suggestions page (design 09-dashboard-suggestions): the kind as a Badge, the title, a short body in
+// One row of the Suggestions tab (design 09-dashboard-suggestions): the kind as a Badge, the title, a short body in
 // Clamp and the evidence in a Disclosure. A new one shows Accept (primary) and Dismiss (secondary) side by side; Dismiss
 // opens a Dialog (the row keeps its height) with an optional reason. Both send suggestions.answer with the CSRF token. A
 // refusal shows on its own line under the row's content, or in the Dialog for Dismiss, which stays open.
@@ -24,9 +24,19 @@ export type SuggestionRow = SuggestionsListOutput["suggestions"][number];
 /** The list's query key: useApi keys a read by its URL. */
 export const SUGGESTIONS_KEY = "/api/v1/suggestions";
 
-const KINDS: Readonly<Record<SuggestionRow["kind"], MessageKey>> = { automate: "suggestions.kind.automate", feedback: "suggestions.kind.feedback", link: "suggestions.kind.link" };
-const LEVEL: Readonly<Record<SuggestionRow["kind"], string>> = { automate: "info", feedback: "warn", link: "ok" };
-const STATES: Readonly<Record<Exclude<SuggestionRow["state"], "new">, MessageKey>> = { accepted: "suggestions.state.accepted", dismissed: "suggestions.state.dismissed" };
+const KINDS: Readonly<Record<SuggestionRow["kind"], MessageKey>> = { automate: "suggestions.kind.automate", feedback: "suggestions.kind.feedback", link: "suggestions.kind.link", skill: "suggestions.kind.skill", plugin: "suggestions.kind.plugin", rule: "suggestions.kind.rule" };
+const LEVEL: Readonly<Record<SuggestionRow["kind"], string>> = { automate: "info", feedback: "warn", link: "ok", skill: "info", plugin: "info", rule: "warn" };
+/** What Accept does today, by kind: it only marks the suggestion accepted. The other kinds say nothing yet. */
+const OUTCOMES = { automate: "suggestions.outcome.automate", feedback: "suggestions.outcome.feedback", link: "suggestions.outcome.link" } as const satisfies Partial<Record<SuggestionRow["kind"], MessageKey>>;
+const STATES: Readonly<Record<Exclude<SuggestionRow["state"], "new">, MessageKey>> = { accepted: "suggestions.state.accepted", dismissed: "suggestions.state.dismissed", became: "suggestions.state.became" };
+
+/** What an answered suggestion became, from its kind and state; null for new and dismissed. The schedule ID follows
+ * scheduleIdOf in src/core/suggestion-accept.ts. The list carries no rule candidate ID. */
+function madeLine(s: SuggestionRow): string | null {
+  if (s.state === "became") return s.kind === "automate" ? t("suggestions.made.schedule", { id: `suggestion-${s.id}` }) : s.kind === "rule" ? t("suggestions.made.rule") : null;
+  if (s.state !== "accepted") return null;
+  return s.kind === "skill" || s.kind === "plugin" ? t("suggestions.made.noPath") : s.kind === "rule" ? t("suggestions.made.noLedger") : t("suggestions.made.recorded");
+}
 
 export function SuggestionItem({ s, token }: { s: SuggestionRow; token: string | null }) {
   const client = useQueryClient();
@@ -79,9 +89,11 @@ export function SuggestionItem({ s, token }: { s: SuggestionRow; token: string |
       }
     >
       <Clamp data-raw className="text-sm">{s.body}</Clamp>
+      {open && s.kind in OUTCOMES && <p className="text-xs text-pretty text-text-2">{t(OUTCOMES[s.kind as keyof typeof OUTCOMES])}</p>}
       <Disclosure summary={t("suggestions.evidence")}>
         <p data-raw className="text-xs text-pretty wrap-anywhere text-text-2">{s.evidence}</p>
       </Disclosure>
+      {madeLine(s) && <p data-made className="text-xs text-pretty wrap-anywhere text-text-2">{madeLine(s)}</p>}
       {!open && s.answer_reason && <p data-raw className="text-xs text-pretty wrap-anywhere text-text-2">{t("suggestions.reasonSaid", { reason: s.answer_reason })}</p>}
       {open && token === null && <p className="text-xs text-pretty text-text-2">{t("suggestions.noAnswer")}</p>}
       {note && <p role="alert" className="text-xs text-pretty break-words text-text-2">{note}</p>}

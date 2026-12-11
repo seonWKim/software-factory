@@ -7,9 +7,6 @@ import { DepSource, setup } from "./helpers/coordination-setup.js";
 
 const WORKER = "src/worker/runner.ts";
 
-// claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-// The tests below call f.claimRun from tests/helpers/coordination-setup.ts.
-
 describe("coordination-cost holds (design §5, 2026-11-03)", () => {
   async function held() {
     const source = new DepSource();
@@ -17,8 +14,8 @@ describe("coordination-cost holds (design §5, 2026-11-03)", () => {
     for (let i = 1; i <= 6; i++) await f.store.recordConflicts({ project: PROJECT_KEY, paths: [WORKER], event_key: `e${i}` });
     const running = await f.item(92, { files_to_change: [WORKER] });
     const waiting = await f.item(7, { files_to_change: [WORKER] });
-    expect((await f.claimRun())?.work_item_id).toBe(running);
-    expect(await f.claimRun()).toBeNull();
+    expect((await f.claim())?.work_item_id).toBe(running);
+    expect(await f.claim()).toBeNull();
     return { ...f, source, running, waiting };
   }
 
@@ -46,7 +43,7 @@ describe("coordination-cost holds (design §5, 2026-11-03)", () => {
       reason: "coordination_approved",
       actor: { kind: "user", id: "github:1" },
     });
-    expect(await f.claimRun()).toMatchObject({ work_item_id: f.waiting, kind: "implement" });
+    expect(await f.claim()).toMatchObject({ work_item_id: f.waiting, kind: "implement" });
   });
 
   it("/approve on an implementing item whose run is not held is refused, naming the state", async () => {

@@ -23,7 +23,7 @@ type AdvancedGroupId = (typeof ADVANCED_GROUPS)[number]["id"];
  * until the key is listed once, in the group it belongs to.
  */
 export const GROUP_KEYS: Readonly<Record<AdvancedGroupId, readonly string[]>> = {
-  speed: ["workers", "test_slots", "worker_kinds"],
+  speed: ["workers", "project_workers", "test_slots", "worker_kinds"],
   cost: ["spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "models", "model_by"],
   safety: [
     // How far the factory goes on its own.

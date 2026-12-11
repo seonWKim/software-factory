@@ -8,6 +8,7 @@
 // so loading the controller never loads the capabilities and their handlers.
 
 import { automationTask } from "../../../shared/step-browser.js";
+import type { StateChangeDetail } from "../../../shared/types.js";
 import type { AuthUnit } from "../auth/auth.unit.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
@@ -20,22 +21,29 @@ type TypedGate = (args: string[]) => Promise<{ outcome: string; reason?: string;
 /** Replies a guard's refusal (`why`) where typed command `cmd` was written, as the commands unit replies any refused command. */
 type GuardReply = (cmd: InboxCommand, why: string) => Promise<void>;
 
+/**
+ * The state change detail of a command an agent session's CLI sent (write origin `agent`, design 10-event-outbound):
+ * applied as the owner's command, but personApproved (the transitions unit) does not count it for the Rule of Two.
+ */
+export const AGENT_ORIGIN = { write_origin: "agent" } as const satisfies StateChangeDetail;
+
 /** The gate's store and egress scanner, from the kernel's dependencies. */
 export function writeGateDeps(c: Ctx) {
   return { store: c.k.d.store, scanner: c.k.d.scanner };
 }
 
 /**
- * Whether the inbox applies command row `cmd`: an agent's row is a write the gate already ran (never applied again);
- * a typed command (`human_command`) first passes `gate`, the guards an agent write passes, in every mode (a secret
+ * Whether the inbox applies command row `cmd`: a run agent's write (origin `agent`) is one the gate already ran (never
+ * applied again); a typed command (write origin `human_command`, or `agent` from an agent session's CLI, design
+ * 10-event-outbound) first passes `gate`, the guards an agent write passes, in every mode (a secret
  * read, the egress scan of its name and arguments), else its row is stored handled with the refusal, which is logged
  * and replied where it was typed (`reply`).
  * Any other row (an app request, a row from before write origins) applies as before. Safe to run twice: the scan is
  * the same, and a row refused already stays as it is.
  */
 export async function inboxApplies(c: Ctx, cmd: InboxCommand, gate: TypedGate, reply: GuardReply): Promise<boolean> {
-  if (cmd.write_origin === "agent") return false;
-  if (cmd.write_origin !== "human_command") return true;
+  if (cmd.origin === "agent") return false;
+  if (cmd.write_origin === undefined) return true;
   const d = await gate(Object.values(cmd.args).map((v) => (typeof v === "string" ? v : JSON.stringify(v))));
   if (d.outcome !== "refused") return true;
   await c.k.d.store.refuseCommand(cmd.id, d.reason ?? d.outcome);

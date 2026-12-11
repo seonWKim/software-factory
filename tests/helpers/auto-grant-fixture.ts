@@ -1,6 +1,7 @@
 import { MAX_ORDINARY_GRANT } from "../../src/core/auto-grant.js";
 import { SETTABLE_DEFAULTS, LiveSettings, baseFromConfig } from "../../src/core/settings.js";
-import type { Run, WorkerId, WorkItem } from "../../src/shared/types.js";
+import type { Sandbox } from "../../src/shared/sandbox.js";
+import type { Run, Tier, WorkerId, WorkItem } from "../../src/shared/types.js";
 import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
@@ -24,7 +25,10 @@ export const askFor = (paths: readonly string[]) => ({ output: { needs_human: { 
 export const done = { output: { summary: "s", next_steps: "n" } };
 export const pass = { output: { verdict: "pass", tier: 2, findings: [], summary: "s" } };
 
-export async function factory(implement: (n: number) => object) {
+/** `tier`: the item's tier from triage (default the spec's); `files`: the base branch's files the controller reads (the gate grant's annotation check). */
+export type FactoryOpts = { tier?: Tier; files?: Record<string, string> };
+
+export async function factory(implement: (n: number) => object, opts: FactoryOpts = {}) {
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   const source = new FakeSource();
@@ -32,10 +36,12 @@ export async function factory(implement: (n: number) => object) {
   const scanner = new PatternEgressScanner(async () => []);
   const log = recordingLog();
   let calls = 0;
-  const runner = new FakeRunner({ triage: () => ({ output: triageSpec }), implement: () => implement(++calls), review: () => pass });
+  const runner = new FakeRunner({ triage: () => ({ output: { ...triageSpec, ...(opts.tier ? { tier: opts.tier } : {}) } }), implement: () => implement(++calls), review: () => pass });
+  const files = opts.files;
+  const sandbox = files && ({ readLocalFile: async ({ path }: { path: string }) => (path in files ? { commit: "base", text: files[path]! } : null) } as unknown as Sandbox);
   /** A controller process on the shared store: a restart or another worker builds a new one. */
   const controller = () => new ControllerRole({
-    store, source, forge: new FakeForge(null, broker.calls), auth: new FakeAuth(), clock, config, log, scanner,
+    store, source, forge: new FakeForge(null, broker.calls), auth: new FakeAuth(), clock, config, log, scanner, ...(sandbox ? { sandbox } : {}),
     settings: new LiveSettings({ config, base: baseFromConfig(config), source: store }),
   });
   let c = controller();

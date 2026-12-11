@@ -19,7 +19,7 @@ async function openSession(cap: SplitLimits | null) {
   sandbox.changedFiles = ["src/a/x.ts"];
   const sessions = new Sessions({
     store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock: new FakeClock(),
-    config: { ...config, coordination: DEFAULT_COORDINATION }, log: silent, files: new MemorySessionFiles(), issues: new FakeIssues({}),
+    config: { ...config, repo: { ...config.repo, install_command: ["sh", "-c", "exit 0"] }, coordination: DEFAULT_COORDINATION }, log: silent, files: new MemorySessionFiles(), issues: new FakeIssues({}),
     toolEnv: {}, owner: "session:host:1",
   });
   const { item } = await store.createWorkItem({ ...issue(1), title: "Item 1" }, system);
