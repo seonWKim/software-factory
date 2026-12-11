@@ -203,7 +203,7 @@ function checkDescriptor(file: string, d: unknown): PluginDescriptor {
     if (info.optional) throw bad(`${kind} plugins take no default: ${info.interface} is optional, selected only by "${info.configKey}"`);
     const platforms = (dflt as { platforms?: unknown } | null)?.platforms;
     const ok = dflt === true || (Array.isArray(platforms) && platforms.length > 0 && platforms.every((p) => typeof p === "string"));
-    if (!ok) throw bad('default must be true or { platforms: ["darwin", ...] }');
+    if (!ok) throw bad('default must be true or { platforms: [<process.platform values>] }');
   }
   return d as PluginDescriptor;
 }
