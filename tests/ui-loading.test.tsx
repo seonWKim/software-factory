@@ -72,8 +72,9 @@ describe("ErrorNote", () => {
     visible.querySelectorAll("details").forEach((d) => d.remove());
     expect(visible.textContent).not.toMatch(/\/api\/|HTTP \d{3}/);
     unmount();
-    render(createElement(ErrorNote, { error: new HttpError("/api/v1/items/x", 500, null) }));
+    const { container: bare } = render(createElement(ErrorNote, { error: new HttpError("/api/v1/items/x", 500, null) }));
     expect(screen.getByText("Something went wrong. Try again.")).toBeTruthy();
+    expect(bare.querySelector("details p")?.textContent).toBe("500: /api/v1/items/x");
   });
 
   it("shows Retry only when onRetry is given", () => {

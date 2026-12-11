@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { API, type RulesView, type SettingsView, useApi } from "../../api.js";
 import { Dialog } from "../../components/ui/dialog.js";
 import { Notice } from "../../components/ui/notice.js";
-import { Loading } from "../../components/ui/parts.js";
+import { ErrorNote, Loading } from "../../components/ui/parts.js";
 import { Tooltip } from "../../components/ui/menu.js";
 import { Switch } from "../../components/ui/switch.js";
 import { t } from "../../i18n/index.js";
@@ -29,11 +29,11 @@ function TurnOnDialog({ name, busy, error, onTurnOn, onClose }: { name: string; 
       consequence={t("settings.turnOnConsequence")}
       confirmLabel={t("settings.turnOn")}
       confirmDisabled={busy || !v || v.turn_on === null}
-      error={error ?? (rules.isError ? (rules.error instanceof Error ? rules.error.message : String(rules.error)) : null)}
+      error={error}
       onConfirm={() => v?.turn_on != null && onTurnOn(v.turn_on)}
       onClose={onClose}
     >
-      {!v ? !rules.isError && <Loading rows={2} label="loading.rules" onRetry={() => void rules.refetch()} /> : (
+      {rules.isError ? <ErrorNote error={rules.error} /> : !v ? <Loading rows={2} label="loading.rules" onRetry={() => void rules.refetch()} /> : (
         <>
           {v.home !== null && <AgentsHomePicker home={v.home} />}
           {v.judge !== null && <Notice tone="warn">{v.judge}</Notice>}
