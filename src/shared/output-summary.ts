@@ -116,12 +116,20 @@ export function failingTestsAndSuites(text: string, max: number): string[] {
     if (open === null) continue;
     const t = line.trim();
     if (t.startsWith("⎯")) open = null;
-    else if (ASSERTION_LINE.test(t) || /^error:\s/.test(t)) {
-      out[open] = `${out[open]}: ${messageOf(openIsNode ? t.replace(/^error:\s*['"]?|['"]$/g, "") : t)}`;
+    else if (ASSERTION_LINE.test(t) || (openIsNode && /^error:\s/.test(t))) {
+      out[open] = `${out[open]}: ${messageOf(openIsNode ? tapErrorValue(t) : t)}`;
       open = null;
     }
   }
   return out;
+}
+
+/** A TAP `error: '...'` line's value without its quotes; any other line as it is. */
+function tapErrorValue(t: string): string {
+  const quoted = /^error:\s*(['"])/.exec(t);
+  if (quoted === null) return t.replace(/^error:\s*/, "");
+  const rest = t.slice(quoted[0].length);
+  return rest.endsWith(quoted[1]!) ? rest.slice(0, -1) : rest;
 }
 
 /** A failing test and the first error line under its `FAIL` line (null when it has none). */
