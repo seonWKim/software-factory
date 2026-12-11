@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import { parseTriage } from "../src/shared/outputs.js";
 import { renderSpec } from "../src/shared/spec-comment.js";
-import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinStrings, pinTests, quotedStrings, removedPins } from "../src/worker/triage-pins.js";
+import { MAX_PIN_TESTS, MAX_PIN_TESTS_TOTAL, pinStrings, pinTests, quotedStrings } from "../src/worker/triage-pins.js";
 import type { Run, WorkItem } from "../src/shared/types.js";
 import type { Worker } from "../src/worker/runner.js";
 import type { RunCall } from "../src/worker/run-kind.js";
@@ -169,16 +169,8 @@ describe("the spec comment's tests that pin this", () => {
   });
 });
 
-describe("pinStrings and removedPins (the checks grant shares the pin rule, design 04-pre-push-gates)", () => {
+describe("pinStrings (the pin rule, design 04-triage)", () => {
   it("pinStrings gives each double-quoted string of four or more characters once, in order", () => {
     expect(pinStrings(`a("Fails on scope") b("ok") c('Single quoted') d("Fails on scope") e("Approve")`)).toEqual(["Fails on scope", "Approve"]);
-  });
-
-  it("removedPins gives the text's pin strings a removed diff line contains; added and header lines do not count", () => {
-    const text = `expect(a).toBe("Fails on scope"); expect(b).toBe("Kept label");`;
-    const diff = ["--- a/src/x.ts", "+++ b/src/x.ts", "@@ -1 +1 @@", '-  label: "Fails on scope now",', '+  label: "Kept label",'].join("\n");
-    expect(removedPins(text, diff)).toEqual(["Fails on scope"]);
-    expect(removedPins(text, ["--- a/Kept label", "+Fails on scope"].join("\n"))).toEqual([]);
-    expect(removedPins(`expect(a).toBe("ok");`, "-ok ok")).toEqual([]);
   });
 });
