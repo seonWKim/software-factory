@@ -140,18 +140,23 @@ const isStrs = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr)
 /** An exact file under tests/ (no folder, no glob): a name triage checks against the repo's files. */
 const isExactTestPath = (p: string): boolean => p.startsWith("tests/") && !/[*?[]/.test(p) && !p.includes(STAMP_PLACEHOLDER) && /\/[^/]*\.[^/]+$/.test(p);
 
-/** The decision that names one swap of an unknown test file for the closest existing one. */
-const swapDecision = (file: string, closest: string) => ({
-  question: `The spec named \`${file}\`, which does not exist; it now names \`${closest}\`, the closest existing test file by name. Keep the swap?`,
-  reason: "A check on a test file that does not exist fails as if the code were broken.", options: [], default: "keep the swap", owner_only: false,
+/** The decision that offers one swap of a planned test file for the closest existing one; the default creates the file. */
+const swapDecision = (file: string, closest: string, lines: string[]) => ({
+  question: `The spec plans \`${file}\`, which does not exist yet; \`${closest}\` is the closest existing test file by name. Edit the existing file instead?`,
+  reason: "A planned file that is new is created; an existing file with a close name is only right when the change edits it.",
+  options: [SWAP_NO, SWAP_YES], default: SWAP_NO, owner_only: false,
+  option_changes: [{ option: SWAP_YES, extra_paths: [closest], done_when: lines.filter((l) => l.includes(file)).map((l) => l.split(file).join(closest)) }],
 });
+const SWAP_NO = "no, create the file";
+const SWAP_YES = "yes, edit the existing file";
 
 /**
  * Triage's test file names against the repo's files (design 04-pre-push-gates), before parseTriage: each exact tests/
- * file in allowed_paths or files_to_change that `files` (the repo's tests/ files) lacks is replaced everywhere it is
- * named, done-when lines included, by the closest existing test file by name, and a decision names each swap. A name no
- * file is close to stays: a file the run creates. A done_checks test file is never swapped (design 04-triage): a missing
- * one is new or is sent back: `refusal` names it (checkFileRefusal). Anything else is left for parseTriage.
+ * file in allowed_paths or files_to_change that `files` (the repo's tests/ files) lacks, and that the answer's
+ * `new_files` does not list, gets a decision when an existing test file is close by name: the default creates the file
+ * and the spec text keeps the planned name; "yes" edits the closest file (`extra_paths`, done-when lines renamed). A
+ * name no file is close to stays. A done_checks test file is never swapped (design 04-triage): a missing one is new or
+ * is sent back: `refusal` names it (checkFileRefusal). Anything else is left for parseTriage.
  */
 export function checkTestFiles(v: unknown, files: readonly string[]): { answer: unknown; refusal: string | null } {
   return { answer: swapTestFiles(v, files), refusal: checkFileRefusal(v, files) };
@@ -160,20 +165,12 @@ export function checkTestFiles(v: unknown, files: readonly string[]): { answer: 
 function swapTestFiles(v: unknown, files: readonly string[]): unknown {
   if (!isRecord(v) || !(v.decisions === undefined || Array.isArray(v.decisions))) return v;
   const lists = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
-  const checked = new Set(lists(v.done_checks).flatMap((c) => (isRecord(c) && isStr(c.test_file) ? [c.test_file] : [])));
-  const named = [v.allowed_paths, v.files_to_change].flatMap((l) => (isStrs(l) ? l.filter((p) => isExactTestPath(p) && !checked.has(p)) : []));
-  const swap = new Map([...new Set(named)].flatMap((f) => { const c = files.includes(f) ? null : closestTestFile(f, files); return c ? [[f, c] as const] : []; }));
-  if (swap.size === 0) return v;
-  const path = (p: unknown) => (isStr(p) ? (swap.get(p) ?? p) : p);
-  const text = (t: unknown) => (isStr(t) ? [...swap].reduce((s, [from, to]) => s.split(from).join(to), t) : t);
-  const paths = (l: unknown) => (isStrs(l) ? [...new Set(l.map((p) => path(p) as string))] : l);
-  return {
-    ...v,
-    ...(Array.isArray(v.done_criteria) ? { done_criteria: v.done_criteria.map(text) } : {}),
-    ...(Array.isArray(v.done_checks) ? { done_checks: v.done_checks.map((c) => (isRecord(c) ? { ...c, line: text(c.line) } : c)) } : {}),
-    allowed_paths: paths(v.allowed_paths), files_to_change: paths(v.files_to_change),
-    decisions: [...lists(v.decisions), ...[...swap].map(([from, to]) => swapDecision(from, to))],
-  };
+  const skip = new Set([...lists(v.done_checks).flatMap((c) => (isRecord(c) && isStr(c.test_file) ? [c.test_file] : [])), ...(isStrs(v.new_files) ? v.new_files : [])]);
+  const named = [v.allowed_paths, v.files_to_change].flatMap((l) => (isStrs(l) ? l.filter((p) => isExactTestPath(p) && !skip.has(p)) : []));
+  const swap = [...new Set(named)].flatMap((f) => { const c = files.includes(f) ? null : closestTestFile(f, files); return c ? [[f, c] as const] : []; });
+  if (swap.length === 0) return v;
+  const lines = [...lists(v.done_criteria), ...lists(v.done_checks).map((c) => (isRecord(c) ? c.line : null))].filter(isStr);
+  return { ...v, decisions: [...lists(v.decisions), ...swap.map(([from, to]) => swapDecision(from, to, [...new Set(lines)]))] };
 }
 
 /**

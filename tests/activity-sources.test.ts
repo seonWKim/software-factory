@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { ActivityPost, ActivitySource, PostedActivityEvent } from "../src/activity/activity-source.js";
 import { activityPost, hostAllowed } from "../src/activity/record.js";
 import { ACTIVITY_DEFAULTS } from "../src/activity/config.js";
+import { selectedActivitySource } from "../src/activity/selected-source.js";
+import type { UiDeps } from "../src/ui/deps.js";
 import { PLUGIN_KINDS, REGISTRY, createPlugin, withPlugin } from "../src/plugins.js";
 import { newStore } from "./helpers/store.js";
 
@@ -74,5 +76,29 @@ describe("the skip list and the allow list", () => {
     expect(hostAllowed("any.where", { skip_hosts: [], allow_hosts: [] })).toBe(true);
     expect(hostAllowed("any.where", { skip_hosts: ["where"], allow_hosts: [] })).toBe(false);
     expect(hostAllowed("notbank.com", { skip_hosts: ["bank.com"], allow_hosts: [] })).toBe(true);
+  });
+});
+
+describe("the on source: one resolver (design 08-activity)", () => {
+  const on = (store: Awaited<ReturnType<typeof newStore>>["store"], entries: Record<string, string>) =>
+    store.setSettingOverride({ key: "integrations", project: "", value: JSON.stringify(entries), actor: "local:owner" });
+
+  it("is the integrations entry's activity_source, else the configured name, else null", async () => {
+    const { store } = await newStore();
+    const d = { store } as unknown as UiDeps;
+    expect(await selectedActivitySource(d, null)).toBeNull();
+    expect(await selectedActivitySource(d, "chrome")).toBe("chrome");
+    await on(store, { activity_source: "fake" });
+    expect(await selectedActivitySource(d, "chrome")).toBe("fake");
+    expect(await selectedActivitySource(d, null)).toBe("fake");
+  });
+
+  it("reads the setting on each call, so a change applies with no restart", async () => {
+    const { store } = await newStore();
+    const d = { store } as unknown as UiDeps;
+    await on(store, { activity_source: "fake" });
+    expect(await selectedActivitySource(d, null)).toBe("fake");
+    await on(store, {});
+    expect(await selectedActivitySource(d, "chrome")).toBe("chrome");
   });
 });

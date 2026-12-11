@@ -880,7 +880,7 @@
     "/api/v1/automation/{id}/run": {
       "post": {
         "operationId": "automation.run",
-        "summary": "Answer an accepted suggestion's confirm card (id: its held write): confirm first checks every stored step (the browse guards, the secret rule, a value for each input or select, the egress scanner); a refused step answers 409 naming its step number and nothing is handed over. Then it queues the run as one pending run and hands its steps and values to the selected step browser, which runs them in the owner's own Chrome: state running with run_id once a source claimed the run, else 409 with the reason; a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. save_task saves the steps as one task (tasks.create); save_schedule stores one schedule (ID automation-<id>, daily at 09:00 in the machine's zone) whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered, or when no step browser (plugins.step_browser) or no activity source (plugins.activity_source) is selected, 503 with no acting user.",
+        "summary": "Answer an accepted suggestion's confirm card (id: its held write): confirm first checks every stored step (the browse guards, the secret rule, a value for each input or select, the egress scanner); a refused step answers 409 naming its step number and nothing is handed over. Then it queues the run as one pending run and hands its steps and values to the selected step browser, which runs them in the owner's own Chrome: state running with run_id once a source claimed the run, else 409 with the reason; a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. save_task saves the steps as one task (tasks.create); save_schedule stores one schedule (ID automation-<id>, daily at 09:00 in the machine's zone) whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered, or when no step browser (plugins.step_browser) or no activity source is on (day.select-source, or plugins.activity_source), 503 with no acting user.",
         "tags": [
           "automation"
         ],
@@ -2042,7 +2042,10 @@
                             "enum": [
                               "automate",
                               "feedback",
-                              "link"
+                              "link",
+                              "skill",
+                              "plugin",
+                              "rule"
                             ]
                           },
                           "title": {
@@ -2065,7 +2068,8 @@
                             "enum": [
                               "new",
                               "accepted",
-                              "dismissed"
+                              "dismissed",
+                              "became"
                             ]
                           },
                           "answer_reason": {
@@ -2215,7 +2219,10 @@
                                     "enum": [
                                       "automate",
                                       "feedback",
-                                      "link"
+                                      "link",
+                                      "skill",
+                                      "plugin",
+                                      "rule"
                                     ]
                                   },
                                   "title": {
@@ -2238,7 +2245,8 @@
                                     "enum": [
                                       "new",
                                       "accepted",
-                                      "dismissed"
+                                      "dismissed",
+                                      "became"
                                     ]
                                   },
                                   "answer_reason": {
@@ -3857,6 +3865,99 @@
         }
       }
     },
+    "/api/v1/activity/sources/select": {
+      "post": {
+        "operationId": "day.select-source",
+        "summary": "Turn one activity source on: writes the integrations setting's activity_source entry through the settings write (with its audit record), so the intake, pairing and automation.run use it from the next request, with no restart. source null removes the entry, so plugins.activity_source in factory.config.json (or none) is on again. Answers the source written and the one now on (selected). 400 for a name that is not an available activity source (day.sources' available), 403 for anyone but the owner.",
+        "tags": [
+          "day"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "source"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "selected": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "selected"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/activity/sources/enabled": {
       "post": {
         "operationId": "day.set-source",
@@ -3936,7 +4037,7 @@
     "/api/v1/activity/sources": {
       "get": {
         "operationId": "day.sources",
-        "summary": "The paired activity sources (name, whether enabled, when paired, when one last posted), and the skip and allow host lists their events go through. An empty list while plugins.activity_source is left out.",
+        "summary": "The paired activity sources (name, whether enabled, when paired, when one last posted), the source that is on (selected: the integrations setting's activity_source, else plugins.activity_source; null when none), the registered activity sources day.select-source may turn on (available), and the skip and allow host lists their events go through. An empty sources list while no source is on.",
         "tags": [
           "day"
         ],
@@ -3984,6 +4085,22 @@
                         "additionalProperties": false
                       }
                     },
+                    "selected": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "available": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "skip_hosts": {
                       "type": "array",
                       "items": {
@@ -3999,6 +4116,8 @@
                   },
                   "required": [
                     "sources",
+                    "selected",
+                    "available",
                     "skip_hosts",
                     "allow_hosts"
                   ],
@@ -5358,6 +5477,66 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/migrate/contract": {
+      "post": {
+        "operationId": "migrate.contract",
+        "summary": "Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded).",
+        "tags": [
+          "migrate"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -8854,7 +9033,7 @@
     "/api/v1/suggestions/{id}/answer": {
       "post": {
         "operationId": "suggestions.answer",
-        "summary": "Answer a new suggestion (id): accept or dismiss, with an optional reason; recorded with the owner's user ID and the time. A suggestion already answered keeps its first answer (answered: false). 400 for any other answer, 404 for an unknown id, 503 with no acting user.",
+        "summary": "Answer a new suggestion (id): accept or dismiss, with an optional reason; recorded with the owner's user ID and the time. An accept makes what the suggestion names (a schedule, or a rule candidate through the Tacit ledger; a skill or plugin only records the answer) and moves it to became; reason says what was or was not made. A suggestion already answered keeps its first answer (answered: false). 400 for any other answer, 404 for an unknown id, 409 when creating the thing is refused (the suggestion stays new), 503 with no acting user.",
         "tags": [
           "suggestions"
         ],
@@ -8917,7 +9096,10 @@
                           "enum": [
                             "automate",
                             "feedback",
-                            "link"
+                            "link",
+                            "skill",
+                            "plugin",
+                            "rule"
                           ]
                         },
                         "title": {
@@ -8940,7 +9122,8 @@
                           "enum": [
                             "new",
                             "accepted",
-                            "dismissed"
+                            "dismissed",
+                            "became"
                           ]
                         },
                         "answer_reason": {
@@ -8988,11 +9171,22 @@
                         "answered_by"
                       ],
                       "additionalProperties": false
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "answered",
-                    "suggestion"
+                    "suggestion",
+                    "reason"
                   ],
                   "additionalProperties": false
                 }
@@ -9023,7 +9217,7 @@
     "/api/v1/suggestions": {
       "get": {
         "operationId": "suggestions.list",
-        "summary": "The factory's suggestions to its owner (kind automate, feedback or link; title, body, evidence, proposed action; state new, accepted or dismissed, with the answer's reason, time and user ID), newest first, at most limit (default 100, at most 1000).",
+        "summary": "The factory's suggestions to its owner (kind feedback, link, skill, plugin, automate (a schedule) or rule; title, body, evidence, proposed action; state new, accepted, dismissed or became, with the answer's reason, time and user ID), newest first, at most limit (default 100, at most 1000).",
         "tags": [
           "suggestions"
         ],
@@ -9059,7 +9253,10 @@
                             "enum": [
                               "automate",
                               "feedback",
-                              "link"
+                              "link",
+                              "skill",
+                              "plugin",
+                              "rule"
                             ]
                           },
                           "title": {
@@ -9082,7 +9279,8 @@
                             "enum": [
                               "new",
                               "accepted",
-                              "dismissed"
+                              "dismissed",
+                              "became"
                             ]
                           },
                           "answer_reason": {

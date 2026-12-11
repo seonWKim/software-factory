@@ -168,6 +168,7 @@ export const PR_ONLY_KEYS = [
 // What each key controls and when a change applies live in its `*.setting.ts` file (RFC 0015 M10), read through
 // the settings catalog (src/runtime); tests/settings-catalog.test.ts holds the key lists here and the catalog equal.
 
+// @companion-of settable-key: add the key to SETTABLE_DEFAULTS and the resolver; keep the key lists equal to the settings catalog.
 /** The built-in default of each settable key, in the form factory.config.json writes it (a key with a setting file read there reads it from that file). */
 export const SETTABLE_DEFAULTS: Readonly<Record<SettableKey, unknown>> = Object.freeze({
   max_attempts: BUILT_IN_SETTINGS.max_attempts,

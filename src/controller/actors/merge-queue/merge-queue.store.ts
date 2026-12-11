@@ -36,6 +36,8 @@ export interface MergeQueueEntry {
   readonly base_sha: string | null;
   /** Each branch's head its last green check merged (branch → sha): the landing merges only those commits. */
   readonly heads: Readonly<Record<string, string>>;
+  /** The batch whose one merge-check run checks it with the entries sharing this id (checking, passed), else null. */
+  readonly batch_id: string | null;
   /** Why it was removed (removed). */
   readonly reason: string | null;
   readonly version: number;
@@ -55,6 +57,7 @@ export interface EntryFields {
   readonly run_key?: string | null;
   readonly base_sha?: string | null;
   readonly heads?: Readonly<Record<string, string>>;
+  readonly batch_id?: string | null;
   readonly reason?: string | null;
 }
 
@@ -74,6 +77,7 @@ function entryOf(r: Row): MergeQueueEntry {
     detail: JSON.parse(String(r.detail)) as Record<string, unknown>,
     run_key: r.run_key == null ? null : String(r.run_key), base_sha: r.base_sha == null ? null : String(r.base_sha),
     heads: r.heads == null ? {} : (JSON.parse(String(r.heads)) as Record<string, string>),
+    batch_id: r.batch_id == null ? null : String(r.batch_id),
     reason: r.reason == null ? null : String(r.reason), version: Number(r.version),
   };
 }
@@ -161,6 +165,11 @@ export class MergeQueueStore {
     return r ? entryOf(r) : null;
   }
 
+  /** The entries whose merge-check run has the idempotency key `run_key`, in queue order (a batch's members share one). */
+  async byRunKey(run_key: string): Promise<MergeQueueEntry[]> {
+    return (await this.db.all("SELECT * FROM controller_merge_queue_entries WHERE run_key = ? ORDER BY seq", [run_key])).map(entryOf);
+  }
+
   /** Every entry of the item, oldest first (the status page and tests). */
   async ofItem(work_item_id: string): Promise<MergeQueueEntry[]> {
     const rows = await this.db.all("SELECT * FROM controller_merge_queue_entries WHERE work_item_id = ? ORDER BY seq", [work_item_id]);
@@ -179,9 +188,11 @@ export class MergeQueueStore {
     set: EntryFields = {},
     run_key?: string,
   ): Promise<boolean> {
-    const cols = Object.keys(set) as (keyof EntryFields)[];
+    // A batch ends with the check: an entry back in the queue is in none.
+    const fields: EntryFields = to === "queued" && !("batch_id" in set) ? { ...set, batch_id: null } : set;
+    const cols = Object.keys(fields) as (keyof EntryFields)[];
     const states: readonly MergeQueueEntryState[] = typeof from === "string" ? [from] : from;
-    const value = (c: keyof EntryFields) => (c === "heads" ? JSON.stringify(set.heads) : ((set[c] as string | null | undefined) ?? null));
+    const value = (c: keyof EntryFields) => (c === "heads" ? JSON.stringify(fields.heads) : ((fields[c] as string | null | undefined) ?? null));
     const n = await this.db.run(
       `UPDATE controller_merge_queue_entries SET state = ?, ${cols.map((c) => `${c} = ?, `).join("")}version = version + 1, updated_at = ?
        WHERE entry_id = ? AND state IN (${states.map(() => "?").join(", ")})${run_key === undefined ? "" : " AND run_key = ?"}`,

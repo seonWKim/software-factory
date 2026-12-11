@@ -3,7 +3,7 @@ import { DIFF_CHECK_MS } from "../src/worker/index.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { PROJECT, config, waitFor } from "./helpers/fakes/config.js";
-import { markGenerated } from "./helpers/gate-hooks-fixture.js";
+import { markGenerated } from "./helpers/gate-hooks-sandbox.js";
 import { pipeline } from "./helpers/harness.js";
 
 // The implement run's diff budget (design §4 Pre-push gates, issue #217): the prompt states the item's project's

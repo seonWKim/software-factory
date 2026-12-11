@@ -19,6 +19,13 @@ export interface SandboxSpec {
 /** The merge queue's lane: its merge-check runs (not the full suite) take the folder reserved for it, kept warm between checks. */
 export const MERGE_QUEUE_LANE = "merge-queue";
 
+/** Local mode: the factory repo's local base does not contain `origin/<base>`, so a run cut from it would be measured against an old commit. */
+export class BaseBehindOrigin extends Error {
+  constructor(readonly base: string) {
+    super(`local ${base} does not contain origin/${base}: it is behind origin, so a run would start from an old base`);
+  }
+}
+
 export interface SandboxHandle {
   readonly id: string;
   /**
@@ -107,6 +114,11 @@ export interface Sandbox {
    * migration timestamp check is off (triage, src/shared/migration-stamps.ts).
    */
   listLocalFiles?(spec: { repo: string; ref: string; path: string }): Promise<string[] | null>;
+  /**
+   * The files under the folder `path` in the local branch `ref` that hold `name` as a whole word, by `git grep` over
+   * objects (no clone, no fetch); null when the branch is missing. The caller reads their import statements.
+   */
+  grepLocalFiles?(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null>;
   /**
    * Trusted, from objects only (no checkout, no fetch, no ref written): the factory repo's trusted base (`origin/<base_ref>`,
    * or the local branch when nothing fetches origin) with its committer time, and, given `head_sha`, what that head changes
