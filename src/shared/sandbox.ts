@@ -232,3 +232,11 @@ export interface ReconcileStart {
 }
 
 export type NewBranchResult ={ created: true; sha: string } | { created: false; reason: "exists" | "base_moved" };
+
+/** The git argv a read-only tree read runs at `commit`: `ls-files` (as `ls-tree`) or `grep` with only -z -I -E -l, from objects only; any other verb throws. */
+export function treeGitArgv([verb, ...rest]: string[], commit: string): string[] {
+  const dash = rest.indexOf("--");
+  if (verb === "ls-files") return ["ls-tree", "-r", "--name-only", "-z", "--full-tree", commit];
+  if (verb !== "grep" || dash < 0 || rest.slice(0, dash).some((a) => a.startsWith("-") && !/^-[zIEl]$/.test(a))) throw new Error(`the tree read allows only ls-files and grep (flags -z -I -E -l): ${JSON.stringify(verb)}`);
+  return ["grep", "--no-textconv", ...rest.slice(0, dash), commit, ...rest.slice(dash)];
+}

@@ -30,7 +30,7 @@ function world(moved: Record<string, string | null>, own: Record<string, string>
   git(b.root, "commit", "--quiet", "--allow-empty", "-m", "base moves");
   const sandbox = new NoOpSandbox(tempDir("sf-base-move-"), undefined, undefined, { local: true });
   const spec = {
-    sandbox: sandbox as Sandbox, repo: b.root, base_branch: "main", selection: CFG, base_sha: b.base,
+    d: { sandbox: sandbox as Sandbox }, repo: b.root, base_branch: "main", selection: CFG, base_sha: b.base,
     tip: git(b.root, "rev-parse", "main"), head: git(b.root, "rev-parse", "work"), checked: CHECKED as { full: boolean; files: readonly string[] } | null,
   };
   return { b, sandbox, spec };
@@ -77,11 +77,11 @@ describe("baseMoveKeeps", () => {
     const w = world({ "docs/notes.md": "more notes\n" });
     // No tree read on the sandbox, a tree read that throws, a tree at another commit, an unknown tip or head.
     const noTree = Object.create(w.sandbox, { localTreeGit: { value: undefined } }) as Sandbox;
-    expect(await baseMoveKeeps({ ...w.spec, sandbox: noTree })).toMatchObject({ keep: false });
+    expect(await baseMoveKeeps({ ...w.spec, d: { sandbox: noTree } })).toMatchObject({ keep: false });
     const throws = Object.create(w.sandbox, { localTreeGit: { value: async () => { throw new Error("unreadable"); } } }) as Sandbox;
-    expect(await baseMoveKeeps({ ...w.spec, sandbox: throws })).toMatchObject({ keep: false, why: expect.stringContaining("unreadable") });
+    expect(await baseMoveKeeps({ ...w.spec, d: { sandbox: throws } })).toMatchObject({ keep: false, why: expect.stringContaining("unreadable") });
     const other = Object.create(w.sandbox, { localTreeGit: { value: async () => ({ commit: w.b.base, git: async () => "" }) } }) as Sandbox;
-    expect(await baseMoveKeeps({ ...w.spec, sandbox: other })).toMatchObject({ keep: false });
+    expect(await baseMoveKeeps({ ...w.spec, d: { sandbox: other } })).toMatchObject({ keep: false });
     const unknown = "0".repeat(40);
     expect(await baseMoveKeeps({ ...w.spec, tip: unknown })).toMatchObject({ keep: false });
     expect(await baseMoveKeeps({ ...w.spec, head: unknown })).toMatchObject({ keep: false });

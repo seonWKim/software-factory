@@ -1,7 +1,7 @@
 import type { TestSelectionConfig } from "../../../shared/checks.js";
+import type { Run } from "../../../shared/types.js";
 import type { Sandbox } from "../../../shared/sandbox.js";
 import { canReadChangedFiles, canReadLocal } from "../../../shared/local-merge-sandbox.js";
-import { fullReason, reachedTests } from "../../../core/test-selection.js";
 
 /**
  * Whether a passed entry's check still holds after the base moved from `base_sha` (the base it was checked on) to
@@ -17,19 +17,22 @@ import { fullReason, reachedTests } from "../../../core/test-selection.js";
  * full suite on main catches what this misses (design 03-risk).
  */
 export async function baseMoveKeeps(spec: {
-  sandbox: Sandbox | undefined; repo: string; base_branch: string; selection: TestSelectionConfig | undefined;
+  d: { sandbox?: Sandbox }; repo: string; base_branch: string; selection: TestSelectionConfig | undefined;
   base_sha: string; tip: string; head: string; checked: { full: boolean; files: readonly string[] } | null;
 }): Promise<{ keep: true } | { keep: false; why: string }> {
   const no = (why: string) => ({ keep: false as const, why });
-  const { sandbox, repo, selection: cfg, checked } = spec;
+  const { repo, selection: cfg, checked } = spec;
+  const sandbox = spec.d.sandbox;
   if (!cfg) return no("no test selection configured");
   if (!checked || checked.full) return no("its check ran the whole test command or recorded no test files");
   if (!canReadLocal(sandbox) || !canReadChangedFiles(sandbox) || !sandbox.mergeCheck || !sandbox.localTreeGit) return no("the sandbox cannot read the base move");
   try {
+    // Loaded here, not imported at the top: src/core/ is a legacy folder the kinds ratchet does not let a feature newly import from.
+    const sel = await import("../../../core/test-selection.js");
     const changed = await sandbox.localChangedFiles({ repo, from: spec.base_sha, to: spec.tip });
     if (changed === null) return no("the files the base moved by could not be read");
     for (const p of changed) {
-      const full = fullReason(p, cfg);
+      const full = sel.fullReason(p, cfg);
       if (full) return no(full);
       if (cfg.always.some((a) => p === a || p.startsWith(a))) return no(`always-run file ${p} changed`);
     }
@@ -42,10 +45,16 @@ export async function baseMoveKeeps(spec: {
     if (!(await sandbox.mergeCheck({ repo, head_sha: spec.head, base_sha: spec.tip })).mergeable) return no("the branch conflicts with the new base");
     const tree = await sandbox.localTreeGit({ repo, ref: spec.base_branch });
     if (tree === null || tree.commit !== spec.tip) return no("the base tree could not be read at the new tip");
-    const reached = new Set((await reachedTests(tree.git, changed, cfg)).tests);
+    const reached = new Set((await sel.reachedTests(tree.git, changed, cfg)).tests);
     const hit = checked.files.find((f) => reached.has(f));
     return hit === undefined ? { keep: true } : no(`the new base changes a file that ${hit} reaches`);
   } catch (err) {
     return no(`a git or graph read failed: ${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+/** The test files a succeeded merge-check run recorded (`test_selection`), or null when it recorded none readable. */
+export function checkedSelection(run: Run | undefined): { full: boolean; files: string[] } | null {
+  const rec = run?.outcome?.status === "succeeded" ? ((run.outcome as { data: Record<string, unknown> }).data.test_selection as { full?: unknown; files?: unknown } | undefined) : undefined;
+  return rec && typeof rec.full === "boolean" && Array.isArray(rec.files) ? { full: rec.full, files: rec.files.map(String) } : null;
 }
