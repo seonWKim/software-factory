@@ -10,6 +10,4 @@
   - **Refusals and reload.** A refused Accept shows on its own `role=alert` line under the row's content; a refused Dismiss shows in the Dialog, which stays open. A second answer to the same suggestion answers `answered: false`: the row says the first answer stands. After each answer the list is read again, so the row moves to Answered without a page reload. With no CSRF token the buttons are disabled and a line says only the owner can answer.
   - **Tests.** `tests/ui-suggestions-page.test.tsx` over a faked server; the sidebar lists in `tests/ui-shell.test.tsx` and `tests/ui-shell-pages.test.tsx`.
 
-## History
-
-Older decisions: [history/09-dashboard-suggestions.md](history/09-dashboard-suggestions.md).
+- Replaced decisions of this topic: [history/09-dashboard-suggestions.md](history/09-dashboard-suggestions.md).
