@@ -1,5 +1,6 @@
 ## History
 
+- **`/reject` on the contract checkpoint** (decision changed 2026-12-11; changes "The checkpoint"). Before: `/reject` kept every table and left the checkpoint pending, so it asked again on every read until the owner approved. Now the rejected ids are stored and the checkpoint stays quiet until a new contract migration lands.
 - **One merge-check run per queue entry** (decision changed 2026-12-11, wi_90fde541; changes "The merge queue").
   Before: each entry had its own run, merging the entries ahead and itself; a conflict or red ended that one run, the
   queue landed only the head and rebuilt the entries behind it, so five waiting items cost five or more full test runs
