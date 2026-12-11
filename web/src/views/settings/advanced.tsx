@@ -148,6 +148,7 @@ function KeyDetails({ row }: { row: SettingRow }) {
           { key: "applies", term: t("settings.colAppliesAt"), value: <span className="text-text-2">{t(appliesKey(row.applies_at))}</span> },
         ]}
       />
+      {row.key === "hold_policy" ? <p className="mt-2 text-text-2">{t("settings.holdApproveNote")}</p> : null}
     </Disclosure>
   );
 }
