@@ -34,21 +34,28 @@ import * as signals from "./signals.js";
 import * as evaluations from "./merge-evaluations.js";
 import * as proposals from "./command-proposals.js";
 import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import { readPermissionMode } from "../../../core/authorize.js";
-import { SqlRoutineStore } from "./routines.js"; import { RUN_END_PUBLISHER, type RunEnd, type RunEndPublisher, runEnd } from "./run-ends.js";
+import { SqlRoutineStore } from "./routines.js"; import { publishRunEnds } from "./run-ends.js";
 import { claimLock, endReservations, liveReservations, reservationOf } from "./reservations.js";
 import { type CoordContext, claimOrderSql, coordinationContext, releaseHolder, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
 import * as notices from "./notices.js";
 import * as alerts from "./alerts.js";
 import * as noticeMessages from "./notice-messages.js";
 import * as basePush from "./base-push.js";
-import * as posted from "./posted-comments.js"; import * as verdicts from "./verdicts.js"; import * as standing from "./standing-rules.js";
+import * as posted from "./posted-comments.js";
+import * as verdicts from "./verdicts.js";
+import * as standing from "./standing-rules.js";
 import { type StoreSteps, type StoreTime, insertOnce } from "./store-steps.js";
-import * as sessions from "./sessions.js"; import * as improve from "./improve-reports.js"; import * as deps from "./dependencies.js";
-import * as prHeads from "./pr-heads.js"; import * as merges from "./unreviewed-merges.js"; import * as intake from "./intake.js";
+import * as sessions from "./sessions.js";
+import * as improve from "./improve-reports.js";
+import * as deps from "./dependencies.js";
+import * as prHeads from "./pr-heads.js";
+import * as merges from "./unreviewed-merges.js";
+import * as intake from "./intake.js";
 import * as links from "./identity-links.js";
 import * as events_ from "./activity-events.js"; import * as flowSteps from "./flow-steps.js"; import * as pendingRuns from "./sql-automation-runs.js"; import * as computerRuns from "./computer-runs.js";
 import * as sync from "./github-sync.js";
-import * as health from "./worker-health.js"; import * as local from "./local-items.js";
+import * as health from "./worker-health.js";
+import * as local from "./local-items.js";
 import * as tables from "./tables.js"; import * as suggestions from "./suggestions.js"; import * as batch from "./item-batch-reads.js";
 
 /**
@@ -61,7 +68,6 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     super(db, () => clock.now().toISOString() as Timestamp);
   }
 
-  [RUN_END_PUBLISHER]: RunEndPublisher | undefined; // set by compose (attachRunEndPublisher)
   /** The store's time and its own transaction steps, for the method groups in their own modules (store-steps.ts). */
   private readonly time: StoreTime = { now: () => this.now(), after: (ms) => this.after(ms) };
   private readonly steps: StoreSteps = {
@@ -820,10 +826,8 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
          WHERE id = ? AND status = 'running' AND lease_token = ?`,
         [outcome.status, JSON.stringify(outcome), now, now, runId, token],
       );
-      if (completed === 1) await this.closeAttempt(tx, runId, token, outcome.status, now, outcome); // same tx: run and attempt never disagree
-      const run = completed === 1 ? (await this.selectRun(tx, runId))! : null;
-      if (run) await this[RUN_END_PUBLISHER]?.(tx, [runEnd(await this.selectItem(tx, run.work_item_id), run, outcome.status, now)]); // same tx: the end and its message commit together
-      return run ? { ok: true, run } : { ok: false, reason: "lease_lost" };
+      if (completed === 1) { await this.closeAttempt(tx, runId, token, outcome.status, now, outcome); await publishRunEnds(this, tx, [runId], now); } // same tx: run, attempt and the end's message never disagree
+      return completed === 1 ? { ok: true, run: (await this.selectRun(tx, runId))! } : { ok: false, reason: "lease_lost" };
     });
   }
 
@@ -857,7 +861,6 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
         infra: true,
       };
       const abandoned: AbandonedAttempt[] = [];
-      const ends: RunEnd[] = [];
       for (const run of expired) {
         const item = await this.selectItem(tx, run.work_item_id as WorkItemId);
         let outcome: AbandonedAttempt["outcome"];
@@ -881,7 +884,6 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
           if (moved === 1) {
             abandoned.push(abandonedAttempt(run, outcome));
             await this.closeAttempt(tx, run.id as RunId, Number(run.lease_token), "failed", now, lost);
-            ends.push(runEnd(item, run, "failed", now));
           }
           continue;
         } else if (Number(run.attempt) >= max_attempts) {
@@ -907,11 +909,9 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
         if (moved === 1) {
           abandoned.push(abandonedAttempt(run, outcome));
           await this.closeAttempt(tx, run.id as RunId, Number(run.lease_token), "lease_expired", now);
-          if (outcome === "failed" || outcome === "cancelled") ends.push(runEnd(item, run, outcome, now)); // a requeued run has not ended
         }
       }
-      if (ends.length > 0) await this[RUN_END_PUBLISHER]?.(tx, ends);
-      await leaseExpiryActivity(tx, now, abandoned, max_attempts); // one Activity row per run moved, in this transaction
+      await leaseExpiryActivity(tx, now, abandoned, max_attempts); await publishRunEnds(this, tx, abandoned.map((a) => a.run_id), now); // one Activity row per run moved and one end message per run ended (a requeued one has not), in this transaction
       return { ids: expired.map((r) => r.id as RunId), abandoned };
     });
     // After the commit, so a rolled-back expiry reports nothing.

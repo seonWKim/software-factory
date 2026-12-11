@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { topicTables } from "../src/bus/index.js";
-import { attachRunEndPublisher } from "../src/impl/store/sql/run-ends.js";
+import { attachRunEndPublisher, publishRunEndsOn } from "../src/impl/store/sql/run-ends.js";
 import type { Envelope } from "../src/shared/envelope.js";
 import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import type { Run } from "../src/shared/types.js";
@@ -13,8 +13,7 @@ import { claimRequested, queued, setup } from "./helpers/bus-claim.js";
 async function fixture() {
   const { store, clock } = await setup();
   const wb = new WorkerBus({ db: store.db, consumerId: "w", announce: async () => 0 });
-  await wb.bus();
-  attachRunEndPublisher(store, async (tx, ends) => (await wb.bus()).publish(tx, ends.map(runEndMessage)));
+  expect(await publishRunEndsOn(store, wb, runEndMessage)).toBe(wb); // compose's wiring
   const outbox = async () => (await store.db.all("SELECT envelope FROM worker_outbox ORDER BY seq")).map((r) => JSON.parse(String(r.envelope)) as Envelope);
   const claimed = async (n: number): Promise<Run> => {
     const run = await queued(store, clock, n);

@@ -3,7 +3,7 @@
 - **A run's end is published on runs.results by the worker** (since 2026-12-11; new decision: before, the controller
   learned of an end only by polling `listUnacknowledgedRuns`, which stays). `completeRun` writes one RunCompleted
   (succeeded) or RunFailed (failed, cancelled) to `worker_outbox` in the transaction that stores the end, through the
-  worker bus's publish that compose injects (`attachRunEndPublisher`); `src/worker/run-results.ts` builds the message,
+  worker bus's publish and the builder that compose injects (`publishRunEndsOn`); `src/worker/run-results.ts` builds the message,
   key `<run id>:<attempt>`, payload `run_id`, `attempt`, `kind`, `work_item_id`, `status`. The reaper writes RunFailed
   the same way for a run it abandons or cancels (a requeued run has not ended). A repeated end changes no row, so it
   writes no second message. The worker's own relay publishes it; the controller is not the relay.
