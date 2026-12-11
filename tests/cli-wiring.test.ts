@@ -11,7 +11,9 @@ describe("CLI wiring", () => {
     const w = buildCliWiring();
     expect(w).toMatchObject({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
     const sorted = (o: object) => Object.keys(o).sort();
-    expect(sorted(w)).toEqual(["Plugins", "addSchedule", "build", "buildStatsStore", "buildUiParts", "createPlugin", "dailyTriggerOn", "doctor", "golden", "loadConfig", "localAuth", "localProject", "ownerRefusal", "resolveProject", "resume", "sandboxEnforcement", "settingsBase", "writeRoutine"]);
+    expect(sorted(w)).toEqual(["Plugins", "addSchedule", "build", "buildSessionParts", "buildStatsStore", "buildUiParts", "cleanupReport", "createPlugin", "dailyTriggerOn", "dev", "doctor", "doctorChecks", "golden", "hostCleaner", "loadConfig", "localAuth", "localProject", "ownerRefusal", "resolveProject", "resume", "sandboxEnforcement", "selectedSources", "session", "settingsBase", "startUi", "uiPort", "writeRoutine", "writeSkillVerdict"]);
+    expect(sorted(w.session)).toEqual(["SESSION_USAGE", "parseSessionArgs", "runSession", "sessionAwake", "sessionDeps", "sessionWho"]);
+    expect(sorted(w.dev)).toEqual(["processChannel", "runDev", "runDevChild", "runRoles"]);
     expect(sorted(w.resume)).toEqual(["RESUME_USAGE", "parseResumeArgs", "runResume", "runStop"]);
     expect(sorted(w.golden)).toEqual(["addCase", "buildGoldenRunDeps", "compareCases", "formatCompare", "formatReport", "genTriageDrafts", "parseAddArgs", "parseCompareArgs", "parseGenArgs", "parseRunArgs", "renderSpec", "runCases"]);
   });
