@@ -42,6 +42,9 @@ describe("item page: DecisionCard", () => {
     await vi.waitFor(() => expect((ctx as HTMLButtonElement).disabled).toBe(false));
     expect(within(decide).getByRole("button", { name: "Attach" })).toBeTruthy();
     expect(within(decide).queryByRole("button", { name: "Revise" })).toBeNull();
+    const wrap = decide.querySelector("[data-decision-actions] [data-add-context]");
+    expect(wrap).toBeTruthy();
+    expect(wrap?.className).not.toMatch(/(^|\s)-?m[ty]-/);
     fireEvent.click(ctx);
     const dialog = await screen.findByRole("dialog");
     for (const f of ["In short", "Scope", "Allowed paths"]) expect(within(dialog).queryByText(f)).toBeNull();

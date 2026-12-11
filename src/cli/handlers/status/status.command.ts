@@ -22,7 +22,7 @@ export default defineCommand({
       }
       const state_changes = await app.store.listStateChanges(item.id);
       if (flag === "--json") console.log(JSON.stringify({ item, runs: await app.store.listRuns(item.id), state_changes }, null, 2));
-      else for (const line of trailLines(state_changes)) console.log(line);
+      else for (const line of trailLines(state_changes, { title: item.title, id: item.id, verdicts: await app.store.listVerdicts(item.id) })) console.log(line);
     } else {
       // While a stall pause is in effect (design §5 Restarts), say so above the table.
       const stall = await modelStallLine(app.store);

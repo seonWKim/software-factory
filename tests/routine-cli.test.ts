@@ -1,3 +1,4 @@
+import { writeRoutine } from "../src/core/check-page.js";
 import { describe, expect, it } from "vitest";
 import { ROUTINE_USAGE, type RoutineAction, parseRoutineArgs, routineLine, runRoutineCommand, scheduleEquivalent } from "../src/cli/handlers/routine/routine.js";
 import ROUTINE from "../src/cli/handlers/routine/routine.command.js";
@@ -7,6 +8,7 @@ import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // `factory routine` (design 08-routines): each write goes through the core's writeRoutine, as the routine API's.
 
@@ -24,7 +26,7 @@ function cli(store: FactoryStore, clock: FakeClock, o: { user?: UserId; refusal?
     const a = parseRoutineArgs(args);
     if ("error" in a) throw new Error(a.error);
     return runRoutineCommand({
-      store, user: o.user ?? ME, now: () => clock.now(),
+      store, user: o.user ?? ME, now: () => clock.now(), writeRoutine,
       refusal: async () => (o.asked?.push(args[0]!), o.refusal ?? null),
     }, a);
   };

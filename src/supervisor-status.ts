@@ -3,7 +3,7 @@
 
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { Logger } from "./core/log.js";
+import type { Logger } from "./shared/log.js";
 import type { SupervisorRequest, SupervisorStatus } from "./shared/updater.js";
 
 /**

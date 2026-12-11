@@ -12,8 +12,10 @@ import { tokenHash } from "../src/identity/passport/token.js";
 import { INGEST_PATH, STEPS_PATH } from "../src/ui/activity-ingest.js";
 import { type ServerDeps, respond } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
-import { cleanScanner } from "./helpers/fakes/config.js";
+import { cleanScanner, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import type { UiPauses } from "../src/ui/pause-api.js";
+import { newCsrfToken } from "../src/ui/settings-api.js";
 
 const OWNER = "local:owner" as UserId;
 const SOURCE = "browser";
@@ -189,11 +191,13 @@ describe("day.pair, day.sources and day.set-source", () => {
     expect(r.status).toBe(200);
     expect(r.value).toEqual({
       sources: [{ source: SOURCE, enabled: true, paired_at: "2026-12-04T10:00:00.000Z", last_event_at: null }],
+      selected: SOURCE,
+      available: expect.arrayContaining(["chrome"]),
       skip_hosts: LISTS.skip_hosts,
       allow_hosts: LISTS.allow_hosts,
     });
     const { d: none } = await setup(null);
-    expect((await callCapability(REGISTRY, none, "day.sources", {}, new Withholder(cleanScanner))).value).toMatchObject({ sources: [] });
+    expect((await callCapability(REGISTRY, none, "day.sources", {}, new Withholder(cleanScanner))).value).toMatchObject({ sources: [], selected: null });
   });
 
   it("day.set-source turns a paired source off and on, and answers 404 for a name that is not paired", async () => {
@@ -338,4 +342,64 @@ describe("activity.steps with activity.steps_scope", () => {
       expect(await store.listFlowSteps(10)).toEqual([]);
     });
   }
+});
+
+// day.select-source (design 08-activity, phase 1 of 2 of local-task-tk_805e9ef1): the owner turns one source on through
+// the integrations setting's activity_source entry, written by the settings write, and every reader takes it per request.
+describe("day.select-source", () => {
+  /** setup's deps with the owner check and the Settings write wired, as the dashboard's server has them. */
+  async function owned(source: string | null = null) {
+    const { store, d } = await setup(source);
+    await store.claimOwner(OWNER);
+    const csrfToken = newCsrfToken();
+    const pauses: UiPauses = { principal: async () => OWNER, authorize: async () => ({ allow: true }), csrfToken, log: silent };
+    const settings = { base: { file: {}, layers: { defaults: {}, projects: {} } }, repo: { owner: "o", name: "r" }, actor: OWNER, resolveProject: async () => null, csrfToken };
+    return { store, d: { ...d, pauses, settings } as unknown as ServerDeps };
+  }
+  /** The page's POST: on localhost, with its Origin and CSRF token. */
+  const select = async (d: ServerDeps, source: string | null) => {
+    const r = await respond(d, {
+      method: "POST", url: "/api/v1/activity/sources/select", host: "127.0.0.1:4310", origin: "http://127.0.0.1:4310", contentType: "application/json",
+      csrfToken: (d.pauses as UiPauses).csrfToken, body: JSON.stringify({ source }),
+    });
+    return { status: r.status, value: answer(r) };
+  };
+  const sources = async (d: ServerDeps) => (await callCapability(REGISTRY, d, "day.sources", {}, new Withholder(cleanScanner))).value as Record<string, unknown>;
+
+  it("is declared once, an owner POST at /api/v1/activity/sources/select, after day.set-source", () => {
+    expect(ACTIVITY.filter((c) => c.id === "day.select-source").map((c) => [c.method, c.path, c.permission])).toEqual([["POST", "/api/v1/activity/sources/select", "owner"]]);
+    const ids = ACTIVITY.map((c) => c.id);
+    expect(ids.indexOf("day.select-source")).toBe(ids.indexOf("day.set-source") + 1);
+    expect(registryWrites(REGISTRY, "/api/v1/activity/sources/select")).toBe(true);
+  });
+
+  it("writes the integrations entry with its audit record, and day.sources and the intake take it on the next request", async () => {
+    const { store, d } = await owned(null);
+    expect(await sources(d)).toMatchObject({ selected: null });
+    expect((await callWrite(REGISTRY, d, "day.pair", {}, OWNER)).status).toBe(404);
+    expect(await select(d, "chrome")).toMatchObject({ status: 200, value: { source: "chrome", selected: "chrome" } });
+    const row = (await store.listSettingOverrides()).find((o) => o.key === "integrations");
+    expect(JSON.parse(row!.value)).toEqual({ activity_source: "chrome" });
+    expect((await store.listSettingChanges(10)).find((c) => c.key === "integrations")).toMatchObject({ actor: OWNER, new_value: row!.value });
+    expect(await sources(d)).toMatchObject({ selected: "chrome", available: expect.arrayContaining(["chrome"]) });
+    expect(await callWrite(REGISTRY, d, "day.pair", {}, OWNER)).toMatchObject({ status: 200, value: { source: "chrome" } });
+  });
+
+  it("null removes the entry, so the configured source is on again, and keeps the other entries", async () => {
+    const { store, d } = await owned(SOURCE);
+    await store.setSettingOverride({ key: "integrations", project: "", value: JSON.stringify({ tacit: "none" }), actor: OWNER });
+    await select(d, "chrome");
+    expect(await sources(d)).toMatchObject({ selected: "chrome" });
+    expect(await select(d, null)).toMatchObject({ status: 200, value: { source: null, selected: SOURCE } });
+    const row = (await store.listSettingOverrides()).find((o) => o.key === "integrations");
+    expect(JSON.parse(row!.value)).toEqual({ tacit: "none" });
+  });
+
+  it("refuses a name that is not an available activity source, and writes nothing", async () => {
+    const { store, d } = await owned(null);
+    const r = await select(d, "nobody");
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.value)).toMatch(/available: .*chrome/);
+    expect((await store.listSettingOverrides()).find((o) => o.key === "integrations")).toBeUndefined();
+  });
 });

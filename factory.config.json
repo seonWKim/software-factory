@@ -137,7 +137,7 @@
     { "when": "src/worker/settings/", "also": ["docs/settings/worker.md"], "reason": "a setting change regenerates its owner's catalog page docs/settings/worker.md (npm run settings:catalog)" }
   ],
   "state_dir": ".factory",
-  "worktrees_dir": ".worktrees",
+  "worktrees_dir": "~/.worktrees/software-factory/runs",
   "ui": { "port": 4310 },
   "sandbox_pool": { "size": 10 },
   "stats": { "weights": { "none": 0, "minor": 1, "major": 3, "critical": 10 }, "min_sample": 10 },
