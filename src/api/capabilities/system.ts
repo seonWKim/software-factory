@@ -17,6 +17,18 @@ export const SYSTEM: readonly Declared[] = [
     run: wiredPost(migrates, async (d, i: Answer) => (await import("../../ui/migrate-api.js")).postMigrate(d.migrate!, d.pauses!, i)),
   }),
   declare({
+    id: "migrate.contract", area: "migrate", permission: "owner", method: "POST", path: "/api/v1/migrate/contract",
+    description: "Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded).",
+    input: object({ confirm: optional(boolean()), dry_run: optional(boolean()) }), output: OUT,
+    run: wiredPost(migrates, async (d, i: Answer) => (await import("../../ui/migrate-api.js")).postContract(d.migrate!, d.pauses!, i)),
+  }),
+  declare({
+    id: "migrate.contract-reject", area: "migrate", permission: "owner", method: "POST", path: "/api/v1/migrate/contract/reject",
+    description: "Reject the pending contract migrations (`/reject`): every table stays, each pending contract id is stored in runtime_contract_rejections and the Needs-you checkpoint stops asking until a new contract migration lands (200 with the ids stored). `/approve` still runs a rejected contract. 403 for anyone but the owner.",
+    input: object({}), output: OUT,
+    run: wiredPost(migrates, async (d) => (await import("../../ui/migrate-api.js")).postContractReject(d.migrate!, d.pauses!)),
+  }),
+  declare({
     id: "supervisor.read", area: "supervisor", permission: "read", method: "GET", path: "/api/v1/supervisor",
     description: "What Migrate now, Start and Restart now may do, each offer with its reason when it is not offered, and the page's CSRF token; 404 on a server with no supervisor.",
     input: object({}), output: OUT,

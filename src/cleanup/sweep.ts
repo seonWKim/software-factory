@@ -4,7 +4,7 @@
 // the item's history; a failed one is logged and left for the next pass. This file names no resource kind.
 
 import { closeChange } from "../shared/notices.js";
-import { errorText, type Logger } from "../core/log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import type { Run, Timestamp, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { CleanupConfig } from "./config.js";

@@ -41,14 +41,16 @@ type Open = "context" | "attach" | null;
  * The item's Add context and Attach buttons (a New or in-triage item, where `/revise` applies) in one ButtonRow with
  * `children` (the item's "…" menu), and the modal each opens. `send` is the item's command sender (`revise` with the text); `token` the page's CSRF token for Attach.
  */
-export function AddContextActions({ id, title, token, off, error, send, children }: {
+export function AddContextActions({ id, title, token, off, error, send, children, className }: {
   id: string; title: string; token: string | undefined; off: boolean; error: string | null; send: (text: string) => Promise<boolean>; children?: ReactNode;
+  /** Classes for the root wrapper (a caller that renders it on its own sets its margin here; none by default). */
+  className?: string;
 }) {
   const [open, setOpen] = useState<Open>(null);
   const back = useRef<HTMLDivElement>(null);
   const focus = { get current() { return back.current?.querySelector<HTMLElement>(`[data-action=${open === "attach" ? "attach" : "add-context"}]`) ?? null; } } as RefObject<HTMLElement | null>;
   return (
-    <div ref={back} data-add-context className="mt-2">
+    <div ref={back} data-add-context className={className}>
       <ButtonRow>
         <Button data-action="add-context" data-item={id} disabled={off} onClick={() => setOpen("context")}>
           {t("attach.addContext")}

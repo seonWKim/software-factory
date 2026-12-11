@@ -1,5 +1,11 @@
 ## History
 
+- **`/reject` on the contract checkpoint** (decision changed 2026-12-11; changes "The checkpoint"). Before: `/reject` kept every table and left the checkpoint pending, so it asked again on every read until the owner approved. Now the rejected ids are stored and the checkpoint stays quiet until a new contract migration lands.
+- **One merge-check run per queue entry** (decision changed 2026-12-11, wi_90fde541; changes "The merge queue").
+  Before: each entry had its own run, merging the entries ahead and itself; a conflict or red ended that one run, the
+  queue landed only the head and rebuilt the entries behind it, so five waiting items cost five or more full test runs
+  (122 checks in 7 days, about 10 minutes each, 8 red, throughput review 2026-12-05), and the speculative depth ran
+  several of them at once without sharing the test run. Now two or more waiting entries share one batch run.
 - **A check ran to the end on a moved base** (decision changed 2026-12-06, wi_d92f558f; changes "The merge queue").
   Before: a check stored no base while it ran (`base_sha` was written only with its green result), so a base that
   moved meanwhile was found only at the landing, after the full check, which then sent the entry back to be checked
@@ -8,6 +14,21 @@
   2026-11-08 rule). Before: `src/core/`, `src/impl/` and `src/interfaces/` stayed where they were until the
   milestone that rebuilt them (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9), to avoid
   rewriting every import twice; 299 `component-imports-legacy` imports were left when those milestones had shipped.
+  - Log (`component-imports-legacy`), 2026-12-05, moved here from the topic file on 2026-12-11 (wi_90fde541, size cap):
+    299 → 125 by moving what components import from legacy files:
+    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
+    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
+    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
+    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
+    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
+    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
+    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
+- **A contract waited 14 days and `--waive-wait` was the only bypass** (decision changed 2026-12-07; changes "One contract
+  migration copies missing `legacy_*` rows"). Before: `--contract` applied a contract only when every `after` migration
+  was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, and `--contract --waive-wait` (also with `--dry-run`) skipped
+  that age check, printing `waived the 14-day wait for <id> (applied N days ago)`; nothing asked the owner when a drop was
+  ready. Now a pending contract is a Needs-you checkpoint and `/approve` (`migrate.contract`) runs it at any age.
 - **The contract wait had no override** (decision changed 2026-12-05, owner approval to drop the `legacy_*` tables
   before 2026-12-09; changes "One contract migration copies missing `legacy_*` rows"). Before: `--contract` applied a
   contract only when every `after` migration was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, with no way

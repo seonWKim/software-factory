@@ -5,6 +5,7 @@
 // asks GitHub nothing (the token's days come from this process's last health run).
 
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -15,6 +16,10 @@ import type { FactoryStatus } from "./factory-status.js";
 import { type AutoStopNote, type ChatCheckResult, alarmCommand, alarmDetail, alarmFullText, alarmUntil, chatCheckResult, lastAutoStop, openAlarms, redMainDetail } from "./alarms.js";
 import type { ResumablePause } from "../resume-cmd.js";
 import { RESUME_IN_NEEDS_YOU, activePauses } from "./pause-api.js";
+import type { UiMigrate } from "./migrate-api.js";
+import { SqliteDriver } from "../impl/store/sqlite/sqlite-driver.js";
+import { type ContractCheckpoint, pendingContracts } from "../state/migrate/runner.js";
+import { CONTRACT_WINDOW_DAYS } from "../state/migrate/migration.js";
 import { MODEL_CREDENTIAL } from "../shared/policy.js";
 import { reconcileOf } from "../shared/sandbox.js";
 
@@ -27,7 +32,7 @@ const RECONCILE_READ = 200;
  */
 export const MODEL_CREDENTIAL_TITLE = "Add a model credential";
 
-export type SystemActionCode = "migration_pending" | "token_expiring" | "model_credential" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
+export type SystemActionCode = "migration_pending" | "contract_pending" | "token_expiring" | "model_credential" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
 
 export interface SystemAction {
   code: SystemActionCode;
@@ -94,6 +99,8 @@ export interface SystemDeps {
   revision?: string | null;
   /** The last health run of this process. */
   lastChecks?: LastChecks;
+  /** The UI's migrate parts: where the database file is, which the contract checkpoint reads. Absent: no contract row. */
+  migrate?: UiMigrate;
 }
 
 /**
@@ -166,6 +173,8 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
   // The dashboard action first (the row's Migrate now button), the CLI command as the fallback.
   if (migration) add("migration_pending", migration, "Migrate now, or factory migrate");
 
+  for (const c of await pendingContractRows(x.deps)) add("contract_pending", c.text, "/approve or /reject, or factory migrate --contract");
+
   const days = x.deps.lastChecks?.tokenDays() ?? null;
   if (typeof days === "number" && days < TOKEN_WARN_DAYS) {
     add("token_expiring", days <= 0 ? "The GitHub token has expired or expires today" : `The GitHub token expires in ${days} day${days === 1 ? "" : "s"}`, "npm run setup -- --rotate-github");
@@ -231,6 +240,38 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
     add("revision_mismatch", `UI server and factory differ: the UI runs ${short(server)}, the factory ${short(factoryRev)}`, "restart the older: `factory ui` or `factory dev`");
   }
   return out;
+}
+
+/** The pending contract migrations (the checkpoint's rows), read from the database file; none when it does not exist yet. */
+async function contractCheckpoints(stateDir: string): Promise<ContractCheckpoint[]> {
+  const file = join(stateDir, "db", "factory.db");
+  if (!existsSync(file)) return [];
+  const driver = new SqliteDriver(file);
+  try {
+    return await pendingContracts({ dialect: "sqlite", all: (s, p) => driver.all(s, p), run: (s, p) => driver.run(s, p) });
+  } finally {
+    await driver.close();
+  }
+}
+
+/**
+ * One Needs-you row per pending contract migration (not run, its `after` migrations applied), derived from the database:
+ * its tables with their row counts, the archive note, the end of the 14-day window and the proposal. /approve runs
+ * migrate.contract (dry run, archive, drop); /reject keeps the tables and the checkpoint pending. A read error lists nothing.
+ */
+async function pendingContractRows(deps: SystemDeps): Promise<{ text: string }[]> {
+  if (!deps.migrate) return [];
+  try {
+    return (await contractCheckpoints(deps.migrate.stateDir)).map((c) => {
+      const tables = c.tables.length === 0 ? "no tables left" : c.tables.map((t) => `${t.table} (${t.rows} row${t.rows === 1 ? "" : "s"})`).join(", ");
+      return {
+        text: `Contract ${c.id} drops ${tables}. Tables with rows are archived to db/backups first. The ${CONTRACT_WINDOW_DAYS}-day window ends ${c.window_end}. ` +
+          `Proposal: keep the tables until ${c.window_end}, then /approve; /reject keeps them and stops asking until a new contract migration lands.`,
+      };
+    });
+  } catch {
+    return [];
+  }
 }
 
 /**

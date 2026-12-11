@@ -6,7 +6,7 @@
 // module only.
 
 import type { Loaded } from "./load-config.js";
-import type { Logger } from "./core/log.js";
+import type { Logger } from "./shared/log.js";
 import type { ActivitySource } from "./activity/activity-source.js";
 import type { AgentRunner } from "./shared/agent-runner.js";
 import type { AutomationChat, StepBrowser } from "./shared/step-browser.js";
@@ -79,6 +79,7 @@ export interface Instances {
   step_browser: StepBrowser;
 }
 
+// @companion-of plugin-kind: add the new interface to Instances (and Contexts when its plugins need one).
 export type PluginKind = keyof Instances;
 
 /**

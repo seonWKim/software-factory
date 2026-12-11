@@ -286,6 +286,8 @@ export interface Loaded {
 
 /** The placeholder in prompts/*.md that names the project's pre-push checks. */
 export const CHECK_COMMANDS_PLACEHOLDER = "{{check_commands}}";
+/** The placeholder in prompts/resolve.md for the checks a session runs: the non-test checks, then the test command on related test files only. */
+export const RELATED_CHECKS_PLACEHOLDER = "{{related_checks}}";
 /** The placeholder in prompts/*.md that names where a change lives: the forge plugin, or "local" with none. */
 export const FORGE_PLACEHOLDER = "{{forge}}";
 export const TOOLCHAIN_PLACEHOLDER = "{{toolchain}}"; // the toolchain sentence (design 05-sandbox.md): empty with no toolchain block
@@ -301,9 +303,12 @@ export const SPLIT_PLACEHOLDERS = ["{{max_diff_lines}}", "{{max_diff_files}}", "
 export function fillPrompt(text: string, repo: FactoryConfig["repo"], forge: string, toolchain?: ToolchainConfig, limits: SplitLimits = BUILT_IN_SETTINGS): string {
   const t = splitThresholds(limits), sizes = [limits.max_diff_lines, limits.max_diff_files, t.lines, t.files];
   const checks = checkCommands(repo).map((c) => `\`${commandText(c)}\``).join(", then ");
+  const testText = commandText(repo.test_command);
+  const others = checkCommands(repo).map(commandText).filter((c) => c !== testText).map((c) => `\`${c}\`, then `).join("");
+  const related = `${others}\`${testText}\` on the test files your change reaches, as file arguments; never the whole suite`;
   const caches = toolchain && toolchain.caches.length > 0 ? ` (${toolchain.caches.map((c) => `\`${c}\``).join(", ")})` : "";
   const offline = toolchain ? ` They run offline: there is no network, and the toolchain caches${caches} are read-only, so build from what they hold and never write to or download into them.` : "";
-  return SPLIT_PLACEHOLDERS.reduce((out, p, i) => out.split(p).join(String(sizes[i])), text).split(CHECK_COMMANDS_PLACEHOLDER).join(checks).split(FORGE_PLACEHOLDER).join(forge).split(TOOLCHAIN_PLACEHOLDER).join(offline).split(UI_CHECK_PLACEHOLDER).join(uiCheckSentence(repo.ui_check));
+  return SPLIT_PLACEHOLDERS.reduce((out, p, i) => out.split(p).join(String(sizes[i])), text).split(CHECK_COMMANDS_PLACEHOLDER).join(checks).split(RELATED_CHECKS_PLACEHOLDER).join(related).split(FORGE_PLACEHOLDER).join(forge).split(TOOLCHAIN_PLACEHOLDER).join(offline).split(UI_CHECK_PLACEHOLDER).join(uiCheckSentence(repo.ui_check));
 }
 
 /** The source plugin whose PRs live on GitHub, and the forge it implies (issue #273). */
@@ -373,7 +378,9 @@ export async function loadConfig(
   const store = file.store ?? { type: "sqlite" };
   const stateBase = externalConfig === null ? root : dirname(externalConfig);
   const stateDir = resolve(stateBase, file.state_dir);
-  const worktreesDir = resolve(stateBase, file.worktrees_dir);
+  const home = process.env.HOME ?? "";
+  // A leading `~` is HOME, so run folders can sit outside the checkout (design 05-sandbox.md).
+  const worktreesDir = resolve(stateBase, expandHome(home)(file.worktrees_dir));
   const repoPath = resolve(root, file.repo.path);
   // The pack layers (design 11-packs.md): base (the code root), org (`packs.org`), project (`.factory/` in the
   // repo's main checkout) and learned (under the state dir). A missing layer is off. Their plugins and tools join a registry copy.
@@ -385,7 +392,6 @@ export async function loadConfig(
   if (!local) await checkGitHubSettings(file.github);
   const secretsFile = defaultSecretsFile();
 
-  const home = process.env.HOME ?? "";
   const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, health_command: rawHealth, test_selection: rawSelection,
     full_suite_every_merges: rawEvery, full_suite_max_wait_minutes: rawWait, ...fileRepo } = file.repo;
   const test_command = testCommand(file.repo.test_command);

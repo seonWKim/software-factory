@@ -1,5 +1,5 @@
-// Composition root: the only place that picks implementations and wires the factory. Reading factory.config.json
-// lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
+// @companion-of component: wire a new component here, the only place that picks implementations.
+// Composition root: wires the factory. Reading factory.config.json lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
 // Environment (local / cloud) is chosen here; core code never branches on it.
 
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
@@ -17,7 +17,7 @@ import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
 import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
-import { errorText, type Logger } from "./core/log.js";
+import { errorText, type Logger } from "./shared/log.js";
 import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
 import { forgeRoles } from "./core/local-merge.js"; import { canMergeLocal } from "./shared/local-merge-sandbox.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";
@@ -330,7 +330,7 @@ export async function build(
     prompts: loaded.prompts,
     log: new ConsoleLogger(clock, "worker"),
     toolEnv: baseEnv(), host_exec: runProcess, // the restart run's command, on the host in the base checkout (design 04-gate-commands)
-    install_cache: join(stateDir, "run-deps"), // cloned node_modules per lock file; the updater's deps/ is its own (design 05-sandbox)
+    install_cache: runDepsDir(stateDir), // cloned node_modules per lock file; the updater's deps/ is its own (design 05-sandbox)
     // Split over the runs running on this host at each claim as SF_TEST_WORKERS, so parallel test runs do not each take every CPU.
     cpus: availableParallelism(),
     models: { table: loaded.model_by, names: loaded.models },
@@ -546,11 +546,11 @@ export function ownerRefusal(loaded: Loaded, store: FactoryStore, user: UserId, 
 export type { CliEnvironment, CliIdentity, FactoryStore }; // for the CLI component (src/cli/command.ts)
 export { writeRoutine, type RoutineWrite } from "./core/check-page.js"; export type { Routine, RoutineFields } from "./shared/stores/routines.js"; // `factory routine`
 
+const runDepsDir = (stateDir: string): string => join(stateDir, "run-deps"); // run-side install cache: node_modules per lock file (design 05-sandbox)
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {
   clock: Clock; store: FactoryStore; scanner: EgressScanner; sandbox: Sandbox; broker: ToolBroker; auth: AuthProvider; github: GitHubApi; config: FactoryConfig;
-  local: LocalRoute; learned: LearnedSettingsSource;
-  close(): Promise<void>;
+  local: LocalRoute; learned: LearnedSettingsSource; install_cache: string; close(): Promise<void>;
 }
 
 /** build()'s parts a session uses, through the same registry; the broker is its only push and PR path. Live settings. */
@@ -573,7 +573,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const log = new ConsoleLogger(clock, "settings"), learned = new StoredLearnedSettings(store, log);
   const settings = new LiveSettings({ config, base: { ...settingsBase(loaded), layers: config.settings }, source: store, learned, log });
   await settings.refresh();
-  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, config: settings.config(), close: () => refreshed.then(() => store.close()) };
+  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, install_cache: runDepsDir(stateDir), config: settings.config(), close: () => refreshed.then(() => store.close()) };
 }
 
 /**

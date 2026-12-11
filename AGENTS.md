@@ -45,6 +45,10 @@ Read an index first, then only the topic files your change touches. A topic file
 - Keep it small: leave every change as small and clear as you found it. Delete what you replace (no dead code, unused exports, old paths). Reuse an existing helper, type or plugin before adding one; duplicated in three places, extract it. Deprecate a replaced feature in its topic file with a removal plan, then remove it. A new setting, state or code path needs a reason in its topic file.
 - Factory feature or local tool? If a factory user on another project would gain from it, it is a factory feature, built through the factory. If it only helps develop this repository, it is a Claude Code agent or skill under `.claude/` or a script under `scripts/`.
 
+## Companion annotations
+
+A registry or wiring file that a feature must also change carries one comment line: `@companion-of <glob or kind>: <what to add here>`. A token with `/` or `*` is a glob over tracked paths: the file is a companion of each changed file it matches. Any other token is a kind (lowercase words with hyphens): the file is a companion when triage names the kind in `change_kinds`. Triage adds the file to `allowed_paths`; a gate file still waits for the owner's merge. `path_companions` in `factory.config.json` is deprecated. Design: `docs/design/04-triage.md`.
+
 ## UI changes
 
 A change to `web/` reads `design-system/components.md`, `patterns.md`, `writing.md` (also for text the server writes for a page) and the last 40 active lines of `design-system/learnings.md` (skip a line a later `supersedes` line names). It composes from `web/src/components/ui/` and follows `design-system/dx.md` for build steps, checks and the PR checklist. Design tokens: `design-system/tokens.json` is the source; `web/src/tokens.css` is generated (`npm run build:tokens`, design `09-brand-and-tokens.md`).

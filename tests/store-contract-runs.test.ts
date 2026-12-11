@@ -6,7 +6,7 @@ import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { SKILL_DRAFT_STATES, type SkillDraftState } from "../src/shared/stores/skill-drafts.js";
-import { claimNext, claimRequested } from "./helpers/bus-claim.js";
+import { claim, claimNext, claimRequested, claimer, request } from "./helpers/bus-claim.js";
 import { newStore, human, issue, system, w1, w2, PROJECT_KEY, OTHER_PROJECT_KEY } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -416,19 +416,18 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     }
 
     it("only one worker claims a run", async () => {
-      const { store } = await queued();
-      // claimRun's own contract (one lease, its kinds): stays until phase 4 (0bae9ac2) removes claimRun.
+      const { store, clock, item } = await queued();
+      await request(store as SqlFactoryStore, clock, (await store.listRuns(item.id))[0]!);
       const [a, b] = await Promise.all([
-        store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: LEASE }),
-        store.claimRun({ worker_id: w2, kinds: ["triage"], lease_ms: LEASE }),
+        claim(claimer(store as SqlFactoryStore, clock, w1), ["triage"]),
+        claim(claimer(store as SqlFactoryStore, clock, w2), ["triage"]),
       ]);
       expect([a, b].filter(Boolean)).toHaveLength(1);
     });
 
     it("claims only the requested kinds", async () => {
-      const { store } = await queued();
-      // claimRun's own contract (one lease, its kinds): stays until phase 4 (0bae9ac2) removes claimRun.
-      expect(await store.claimRun({ worker_id: w1, kinds: ["review"], lease_ms: LEASE })).toBeNull();
+      const { store, clock } = await queued();
+      expect(await claimNext(store, clock, w1, ["review"])).toBeNull();
     });
 
     const ok = { status: "succeeded" as const, summary: "", data: { kept: true } };
