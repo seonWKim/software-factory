@@ -25,7 +25,7 @@ import { EntryDetail } from "./rules-detail.js";
 import { GIST, GROUPS, LIST, PROSE, ROW_PAD, VERDICTS, WRAP_TITLE, isClass, muted, proposalLine, waitPill } from "./rules-shared.js";
 import { SkillDrafts, waitingSkills } from "./rules-skills.js";
 import { VerdictDialog } from "./rules-verdict.js";
-import { ApprovalsSection, StandingProposal, StandingRule } from "./standing.js";
+import { ApprovalsSection } from "./standing.js";
 
 // The Rules page (design 09-dashboard-rules.md, issue #571; two sections since 2026-11-22, the owner's choice over
 // tabs): one PageHeader that says what the page is for, with the waiting count as a Badge beside the title, then in a
@@ -312,14 +312,11 @@ export function RulesPage() {
   const decided = v.entries.filter((e) => e.judged !== null);
   const applied = v.applied?.rules ?? [];
   const sv = standing.data;
-  const on = sv?.rules.filter((r) => r.enabled) ?? [];
-  const off = sv?.rules.filter((r) => !r.enabled) ?? [];
   const proposals = sv?.proposals ?? [];
   const standingToken = sv?.csrf_token ?? null;
   const waitCount = waiting.length + proposals.length + skills.length;
-  const inEffect = on.length + applied.length;
+  const inEffect = applied.length;
   const excerpts = v.excerpts;
-  const onRows = on.map((r) => <StandingRule key={r.rule} rule={r} token={standingToken} />);
   return (
     <div className="space-y-4">
       <PageHeader
@@ -337,16 +334,7 @@ export function RulesPage() {
       {v.judge !== null && <Notice tone="warn">{t("rules.readOnly")}{v.judge}</Notice>}
       {v.error !== null && <Notice tone="bad">{v.error}</Notice>}
       <Card title={t("rules.waitingForYou")}>
-        {waitCount === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
-        {proposals.length > 0 && (
-          <CardSection title={t("rules.turnOnProposals")}>
-            <ul aria-label={t("rules.turnOnProposals")} className={LIST}>
-              {proposals.map((p) => (
-                <StandingProposal key={p.id} proposal={p} token={standingToken} />
-              ))}
-            </ul>
-          </CardSection>
-        )}
+        {waiting.length + skills.length === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
         <SkillDrafts rows={skills} token={token} />
         {GROUPS.map((g) => {
           const entries = waiting.filter((e) => isClass(e.id) === g.classes);
@@ -364,12 +352,11 @@ export function RulesPage() {
         })}
         <HowPromoting skills={skills.length > 0} classes={waiting.some((e) => isClass(e.id))} proposals={waiting.some((e) => !isClass(e.id))} />
       </Card>
+      <ApprovalsSection />
       <Card title={t("rules.inEffect")} count={inEffect} action={hasAppliedTools(v.applied) && <Button onClick={() => setRound(round + 1)}>{t("rules.suggest")}</Button>}>
         {standing.isError && <ErrorNote error={standing.error} />}
         {v.applied !== null && (v.applied.rules.length > 0 || v.applied.elsewhere.length > 0) ? (
-          <Applied applied={v.applied} token={token} before={onRows.length > 0 ? onRows : undefined} query={query} round={round} />
-        ) : onRows.length > 0 ? (
-          <ul aria-label={t("rules.inEffect")} className={LIST}>{onRows}</ul>
+          <Applied applied={v.applied} token={token} query={query} round={round} />
         ) : (
           <p data-in-effect-empty className={muted}>{t("rules.appliedEmpty")}</p>
         )}
@@ -380,15 +367,6 @@ export function RulesPage() {
             <p data-improve-link className="text-sm">
               <Link href={`${BASE}health?tab=improve`} className={LINK_CLASS}>{t("rules.improveLink")}</Link>
             </p>
-          )}
-          {off.length > 0 && (
-            <DetailsPart title={t("rules.standingOff")} data-standing-off>
-              <ul aria-label={t("rules.standingOff")} className={LIST}>
-                {off.map((r) => (
-                  <StandingRule key={r.rule} rule={r} token={standingToken} />
-                ))}
-              </ul>
-            </DetailsPart>
           )}
           {decided.length > 0 && (
             <DetailsPart title={t("rules.decided", { count: decided.length })} data-decided>
