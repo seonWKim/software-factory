@@ -25,7 +25,7 @@ export const SETTABLE_KEYS = [
   "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count",
   "standing_approvals.threshold",
   "mode", "auto_merge_max_tier", "permission_mode",
-  "message_style", "notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "suggestions_max_per_run", "suggestions_window_days", "notify_channels", "integrations", "calendar", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope",
+  "message_style", "notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "suggestions_max_per_run", "suggestions_window_days", "notify_channels", "integrations", "calendar", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope", "appearance",
   "stall_ms", "probe_interval_ms", "auth_pause_ms", "max_coordination_cost", "hotspot_weight", "mechanical_weight", "intake_label", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "tool_grants", "conflict_hotspot_threshold",
   "worker_kinds", "agent_stop_check_ms", "coordinator",
 ] as const;
@@ -44,6 +44,13 @@ export const PROJECT_SETTABLE_KEYS = [...GATE_SETTABLE_KEYS, "mode", "auto_grant
 export const MODES = ["manual", "auto"] as const;
 
  export type Mode = (typeof MODES)[number];
+
+/** The dashboard's light or dark choice (design 08-settings, `appearance`): System follows the system colour scheme. Not the factory's `mode`. */
+export const APPEARANCE_MODES = ["system", "light", "dark"] as const;
+/** The dashboard's named palettes (design-system/tokens.json `themes`, plus the default gongbang, which has no override). */
+export const THEMES = ["gongbang", "nord", "rose-pine", "gruvbox", "high-contrast", "color-blind-safe"] as const;
+/** The owner's stored appearance: light or dark, the palette, and see-through panels (stored only for now). */
+export interface Appearance { mode: (typeof APPEARANCE_MODES)[number]; theme: (typeof THEMES)[number]; see_through: boolean }
 
 /** The highest `auto_merge_max_tier` the setting takes: tier 4 and up never merge automatically. */
 export const AUTO_MERGE_TIER_MAX = 3;
@@ -73,7 +80,7 @@ export interface SettableValues {
   auto_merge_max_tier: number;
   message_style: string;
   notice_kinds: NoticeKind[]; quiet_hours: string; review_time: string; summary_morning_time: string; summary_evening_time: string; suggestions_max_per_run: number; suggestions_window_days: number; notify_channels: string[];
-  integrations: Readonly<Record<string, string>>; calendar: readonly string[]; contexts: readonly ContextSetting[] | null; contexts_enabled: Readonly<Record<string, boolean>>; "activity.steps_hosts": readonly string[]; "activity.steps_scope": StepsScope; // interface → plugin name (no entry: the config's choice); calendar plugin names
+  integrations: Readonly<Record<string, string>>; calendar: readonly string[]; contexts: readonly ContextSetting[] | null; contexts_enabled: Readonly<Record<string, boolean>>; "activity.steps_hosts": readonly string[]; "activity.steps_scope": StepsScope; appearance: Appearance; // interface → plugin name (no entry: the config's choice); calendar plugin names
   stall_ms: number; probe_interval_ms: number; auth_pause_ms: number; conflict_hotspot_threshold: number;
   max_coordination_cost: number; hotspot_weight: number; mechanical_weight: number; tool_grants: ToolGrants; // run kind → granted tools (design 08-settings)
   intake_label: string | null; // null: no built-in default, and neither the file nor an override says

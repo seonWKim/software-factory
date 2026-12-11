@@ -362,12 +362,13 @@ const selectionWords = (sel: PluginSelectionInput): string[] => [
 /**
  * plugins_import for the turn `turn_id`: the selection through `plugins.find` first (it writes nothing); a dry run
  * answers the found items there. Otherwise, with anything found, authorizeWrite as the agent's `plugins import` in a
- * chat turn (chat_tool plugins_import), keyed `pi_<turn_id>_<n>` for its nth call; held, it answers the held write's
+ * chat turn (chat_tool plugins_import), keyed `pi_<turn_id>_<n>` for its nth call, counted after `start` (the calls a
+ * resumed turn's stored trajectory already made, design 04-chat-agent, so no key is reused); held, it answers the held write's
  * `confirm <id>` and stores nothing; run, it stores the found items through `plugins.store` and answers each result,
  * with the named items not found as not_found.
  */
-export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string): ChatWriteTool {
-  let calls = 0;
+export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string, start = 0): ChatWriteTool {
+  let calls = start;
   return {
     descriptor: {
       name: CHAT_PLUGINS_IMPORT.tool,
@@ -430,13 +431,14 @@ export interface SuggestionAnswerer {
 
 /**
  * suggestion_answer for the turn `turn_id`: authorizeWrite as the agent's `suggestions answer` in a chat turn
- * (chat_tool suggestion_answer) with the owner's user ID as actor, keyed `sa_<turn_id>_<n>` for its nth call, its
+ * (chat_tool suggestion_answer) with the owner's user ID as actor, keyed `sa_<turn_id>_<n>` for its nth call (counted
+ * after `start`, as plugins_import's), its
  * words the id, the answer and the reason when given. Held, it answers the held write's `confirm <id>` and changes
  * nothing; run, suggestions.answer through `s.answer`: the stored suggestion, `already_answered` when it kept its first
  * answer, or the capability's refusal (an unknown id: "No such suggestion.") as the error.
  */
-export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string): ChatWriteTool {
-  let calls = 0;
+export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string, start = 0): ChatWriteTool {
+  let calls = start;
   return {
     descriptor: {
       name: CHAT_SUGGESTION_ANSWER.tool,

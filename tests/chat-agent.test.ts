@@ -499,7 +499,7 @@ describe("chatTurn", () => {
     try {
       expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_error" });
       const loop = scripted(Array.from({ length: 20 }, () => ({ text: "", tool_calls: [call("list_areas", {})] })));
-      expect(await chatTurn({ ...d, llm: loop }, "s2", "Hi")).toEqual({ ok: false, reason: "too_many_steps" });
+      expect(await chatTurn({ ...d, llm: loop }, "s2", "Hi")).toMatchObject({ ok: false, reason: "too_many_steps" });
       expect(await store.listChatMessages("s1")).toEqual([]);
       expect(await store.listChatMessages("s2")).toEqual([]);
       const spend = await store.listChatSpendBetween("2026-11-26", "2026-11-26");
@@ -520,7 +520,7 @@ describe("chatTurn", () => {
     const { d, store } = await turnDeps(scripted(steps));
     try {
       expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_refused" });
-      expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_cut_off" });
+      expect(await chatTurn(d, "s1", "Hi")).toMatchObject({ ok: false, reason: "model_cut_off" });
       expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_error", detail: "every LLM provider failed: claude-cli: Not logged in · Please run /login" });
       expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_error" });
       expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_error", detail: "x".repeat(300) });

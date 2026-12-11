@@ -21,7 +21,7 @@
 
 **With a test slot, the Stop hook timeout and the claude exec backstop leave room for the slot wait (decision changed 2026-11-29, phase 4 of local-28caa30d; see History).** Both add `TEST_SLOT_WAIT_CEILING_MS` (2 h, `src/worker/test-slot.ts`) per Stop check (`hookLimits`); a longer wait is still cut. Without a slot both stay; `runDeadline` still ends runs and checks.
 
-**A full test run in a pre-push, merge or Stop check runs under a host test slot, and its time limits start at the grant** (decision changed 2026-11-28; current): moved to History, unchanged, for the size cap.
+**A full test run in a pre-push, merge or Stop check, or in an interactive finish, runs under a host test slot, and its time limits start at the grant** (decision changed 2026-12-12; adds interactive finish to the 2026-11-28 holders, which were pre-push, merge and Stop checks; full text of the 2026-11-28 decision: History). The finish's round is `interactive` (see 04-pre-push-gates).
 
 **A `checks_failed` run's failing tests that quote removed text are granted once** (decision changed 2026-11-25; replaced 2026-12-05 by the in-run grant, top): see History.
 

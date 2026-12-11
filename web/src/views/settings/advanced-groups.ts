@@ -37,7 +37,7 @@ export const GROUP_KEYS: Readonly<Record<AdvancedGroupId, readonly string[]>> = 
     "run_timeout_ms", "first_output_ms", "stall_ms", "agent_stop_check_ms",
     "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count", "conflict_hotspot_threshold",
   ],
-  notices: ["notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "notify_channels", "message_style", "suggestions_max_per_run", "suggestions_window_days"],
+  notices: ["notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "notify_channels", "message_style", "appearance", "suggestions_max_per_run", "suggestions_window_days"],
   context: ["contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope", "integrations", "calendar"],
   internals: ["lease_ms", "heartbeat_ms", "tick_ms", "poll_interval_ms", "probe_interval_ms", "max_coordination_cost", "hotspot_weight", "mechanical_weight"],
 };
