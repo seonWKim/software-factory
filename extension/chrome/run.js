@@ -1,6 +1,7 @@
 // The runner (design 09-my-day): while the service worker is awake it polls the claim route every 10 seconds, and runs
 // each claimed run in a new tab of its own, never in incognito and never in a tab of the owner's: it never reuses,
-// closes or navigates a tab it did not open. Each click or submit step finds its control in the page with
+// closes or navigates a tab it did not open. A step on another host than the run's tab shows is checked for access and
+// then loaded in the run's own tab (`tabs.update`, only ever on the tab it created). Each click or submit step finds its control in the page with
 // getByRole(role, { name }) (steps.js, injected into the run's tab), waits at most 10 seconds for a navigation or for the
 // network to go idle, and posts its result. A run stops with a reason when the owner paused the extension, when the
 // extension has no access to the page's host, or when a control is not found. `deps` is `{ chrome, fetch, now, sleep }`.
@@ -87,8 +88,9 @@ async function runSteps(deps, run, at, fail) {
   await loaded(deps, tab.id);
   for (const [index, step] of steps.entries()) {
     at.index = index;
-    const reason = await stopReason(deps, await urlOf(deps, tab.id));
+    const reason = await stopReason(deps, step.url);
     if (reason !== null) return fail(reason);
+    if (webPage(step.url)?.host !== webPage(await urlOf(deps, tab.id))?.host) await navigateTo(deps, tab.id, step.url);
     const nav = navigation(deps, tab.id);
     try {
       const result = await runStep(deps, tab.id, step);
@@ -151,6 +153,17 @@ async function loaded(deps, tabId) {
   const nav = navigation(deps, tabId, true);
   try {
     if ((await deps.chrome.tabs.get(tabId)).status === "complete") return;
+    await Promise.race([nav.done, deps.sleep(STEP_LIMIT_MS)]);
+  } finally {
+    nav.stop();
+  }
+}
+
+/** Navigates the run's own tab to a step on another host, and waits at most 10 seconds for it to load. */
+async function navigateTo(deps, tabId, url) {
+  const nav = navigation(deps, tabId);
+  try {
+    await deps.chrome.tabs.update(tabId, { url });
     await Promise.race([nav.done, deps.sleep(STEP_LIMIT_MS)]);
   } finally {
     nav.stop();

@@ -105,6 +105,7 @@ function runnerFakes(runs: Run[], o: { granted?: string[]; controls?: () => Item
   const store = new Map<string, unknown>([["token", "tok"], ["connected", true], ["paused", false]]);
   const granted = new Set(o.granted ?? ["https://docs.example.com/*"]);
   const created: Record<string, unknown>[] = [];
+  const updated: [number, { url: string }][] = [];
   const captured: unknown[] = [];
   const sleeps: number[] = [];
   const listeners = new Set<(id: number, change: { status?: string }) => void>();
@@ -128,6 +129,14 @@ function runnerFakes(runs: Run[], o: { granted?: string[]; controls?: () => Item
         return { ...t };
       },
       get: async (id: number): Promise<unknown> => ({ ...tabs.get(id)! }),
+      update: async (id: number, p: { url: string }): Promise<unknown> => {
+        updated.push([id, p]);
+        for (const fn of [...listeners]) fn(id, { status: "loading" });
+        tabs.get(id)!.url = p.url;
+        current = page(...controls());
+        for (const fn of [...listeners]) fn(id, { status: "complete" });
+        return { ...tabs.get(id)! };
+      },
       captureVisibleTab: async (...a: unknown[]) => { captured.push(a); return "data:"; },
       onUpdated: { addListener: (fn: never) => listeners.add(fn), removeListener: (fn: never) => listeners.delete(fn) },
     },
@@ -162,7 +171,7 @@ function runnerFakes(runs: Run[], o: { granted?: string[]; controls?: () => Item
     return { status: 200, json: async () => ({ recorded: true }) };
   };
   const deps = { chrome, fetch, now: () => new Date(), sleep: async (ms: number) => { sleeps.push(ms); } };
-  return { deps, store, created, captured, sleeps, injected, claims, results, listeners, done: () => current.done };
+  return { deps, store, created, updated, captured, sleeps, injected, claims, results, listeners, done: () => current.done };
 }
 
 const RUN: Run = {
@@ -258,6 +267,36 @@ describe("the runner", () => {
     ]);
   });
 
+  const TWO_HOSTS: Run = {
+    id: "pr_3",
+    steps: [
+      { action: "click", role: "button", name: "Save", url: "https://a.example/x" },
+      { action: "click", role: "button", name: "Save", url: "https://b.example/y" },
+    ],
+  };
+
+  it("stops with host not granted at a later step on another host, without running it on the page the tab still shows", async () => {
+    const r = runnerFakes([TWO_HOSTS], { granted: ["https://a.example/*"] });
+    const reason = "host not granted: b.example";
+    expect(await runner.poll(r.deps)).toEqual({ status: "failed", reason });
+    expect(r.done()).toEqual(["click BUTTON:Save"]);
+    expect(r.updated).toEqual([]);
+    expect(posted(r).slice(1)).toEqual([
+      ["pr_3/step", { token: "tok", step: 2, ok: false, reason }],
+      ["pr_3/finish", { token: "tok", status: "failed", reason }],
+    ]);
+  });
+
+  it("navigates only its own run tab to a later step on another granted host, then runs the step there", async () => {
+    const r = runnerFakes([TWO_HOSTS], { granted: ["https://a.example/*", "https://b.example/*"] });
+    expect(await runner.poll(r.deps)).toEqual({ status: "done", reason: "" });
+    expect(r.created).toHaveLength(1);
+    expect(r.updated).toEqual([[51, { url: "https://b.example/y" }]]);
+    expect(r.done()).toEqual(["click BUTTON:Save"]);
+    expect(r.results[1]!.body).toMatchObject({ step: 2, ok: true, url: "https://b.example/y" });
+    expect(r.listeners.size).toBe(0);
+  });
+
   it("stops with paused when the owner pauses during a run, and claims nothing while paused", async () => {
     const r = runnerFakes([RUN, RUN]);
     let first = true;
@@ -307,10 +346,12 @@ describe("the runner", () => {
     ]);
   });
 
-  it("never reuses, closes or navigates an owner tab, never asks for incognito and takes no screenshot: it only creates its own tab", () => {
+  it("never reuses, closes or navigates an owner tab, never asks for incognito and takes no screenshot: it only creates and updates its own tab", () => {
     for (const file of ["run.js", "background.js", "sync.js"]) {
       const code = readFileSync(join(DIR, file), "utf8");
-      expect(code, file).not.toMatch(/tabs\.(update|remove|query|discard|reload|goBack|goForward|move|captureVisibleTab)\b|windows\.create|incognito:\s*true/);
+      for (const call of code.match(/tabs\.update\([^,]*/g) ?? []) expect(call, file).toBe("tabs.update(tabId");
+      for (const call of code.match(/await navigateTo\([^,]*,[^,]*/g) ?? []) expect(call, file).toBe("await navigateTo(deps, tab.id");
+      expect(code, file).not.toMatch(/tabs\.(remove|query|discard|reload|goBack|goForward|move|captureVisibleTab)\b|windows\.create|incognito:\s*true/);
     }
     const manifest = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8")) as { incognito: string };
     expect(manifest.incognito).toBe("not_allowed");
