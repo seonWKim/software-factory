@@ -1,23 +1,26 @@
 // The implement run's pre-push checks and gates (design §4): the check rounds and their fix step, the base rerun,
 // the agent's gate hooks, and the scope, size and floor gates. Split out of implement.run.ts so parallel items
 // that change different parts of the run do not share one file.
-import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, diffGates, scopeGate, BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkCommands, checkedLinesText, commandText, doneCheckRound, failingTestFiles, toolchainMissing, withTestFiles, IMPLEMENT_SCHEMA, type NeedsHuman, parseImplement, removedPins, isCovered, sizeCaps, CHECKS_ENV, CHECKS_ENV_LIMIT, type Run, type WorkItem, type GateHooks, type PackRefusal, type SandboxHandle } from "./legacy-imports.js";
+import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, diffGates, scopeGate, BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkCommands, checkedLinesText, commandText, doneCheckRound, failingTestFiles, toolchainMissing, withTestFiles, IMPLEMENT_SCHEMA, type NeedsHuman, parseImplement, isCovered, sizeCaps, CHECKS_ENV, CHECKS_ENV_LIMIT, type Run, type WorkItem, type GateHooks, type PackRefusal, type SandboxHandle } from "./legacy-imports.js";
 import { type FixContext, NO_HOOKS, RunFailure, failingTestNames, gitIdentity, renderWorkItem, scopeReply, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
-import { outputLines } from "./conflict-ask.js";
+import { failingTestsOf, outputLines } from "./conflict-ask.js";
 
 /**
  * The pre-push checks of an implement run (design §4, decided 2026-11-03): `repo.check_commands` in order on
  * the committed branch, stopping at the first failure. A failure gets one fix step in the same run (the
  * implement prompt with the failing command and its output tail; the agent commits the fix), then the whole
  * list runs again. On a second failure the failing test files run again on the base commit (failsOnBase):
- * when they fail there too, the run fails with `checks_env`; otherwise one comment names the command and the
- * run fails with `checks_failed`, naming the failing tests and the fix step's needs_human reason first, and asking once
- * for every failing test file outside allowed_paths (outsideTests); the test paths that needs_human names and that
- * failed in this run are the ones offered for the grant (grantTests). Both rounds run in ratchet shrink mode (SHRINK_ENV). Returns the passing round's results and whether a
- * fix step ran; the caller commits the lowered lists, then runs the scope, size and floor gates again on the final diff.
+ * when they all fail there too, the run fails with `checks_env`. When every failing test file outside allowed_paths
+ * failed in this run and passes on the base, they are granted in the run (inRunGrant, design 04-pre-push-gates,
+ * 2026-12-05): the item's allowed_paths widen in the store and one more fix step runs, then the list again. Otherwise
+ * one comment names the command and the run fails with `checks_failed`, naming the failing tests and the fix step's
+ * needs_human reason first, and asking once for every failing test file outside allowed_paths (outsideTests). Every
+ * round runs in ratchet shrink mode (SHRINK_ENV). Returns the passing round's results, whether a fix step ran, and the
+ * item with the allowed_paths the run now has; the caller commits the lowered lists, then runs the scope, size and floor
+ * gates again on the final diff.
  */
-export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, s: FixContext, sel: PrePushSelection): Promise<{ results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined }> {
+export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, s: FixContext, sel: PrePushSelection): Promise<{ results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem }> {
   // Each round runs the test command on the test files its own diff reaches, plus the always-run list (design §4).
   // The item's done checks run in the same round, after the check list (doneCheckRound); their failure is a failed check.
   // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.
@@ -29,19 +32,23 @@ export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, hand
   };
   await cleanTree(w, handle);
   const first = await round();
-  if (!first.failed) return { results: first.results, fixed: false, done: done.results(first) };
+  if (!first.failed) return { results: first.results, fixed: false, done: done.results(first), item };
   // A missing install is the host's, not the branch's: no fix step, and an infra failure (issue #229).
   const missing = toolchainMissing(first.failed.tail);
   if (missing) throw new RunFailure(TOOLCHAIN_MISSING, `\`${ranText(w, first.failed)}\` could not start its tools: ${missing}`.slice(0, 500), true, { output_tail: first.failed.tail });
-  const ask = await fixStep(w, run, item, handle, signal, s, first.failed);
-  await cleanTree(w, handle);
-  const second = await round();
-  if (!second.failed) return { results: second.results, fixed: true, done: done.results(second) };
-  const onBase = second.failed.missing ? null : await failsOnBase(w, run, handle, signal, s.baseSha, second.failed);
-  if (onBase) return checksEnv(w, run, item, second.failed, onBase);
-  const outside = outsideTests(item, [first.failed, second.failed], ask?.paths ?? []);
-  const grant = await grantTests(w, handle, s.baseSha, item, second.failed, outside, ask?.paths ?? []);
-  return checksFailed(w, run, item, first.failed, second.failed, done.results(second), grant, ask?.reason, outside);
+  let ask = await fixStep(w, run, item, handle, signal, s, first.failed);
+  for (let granted = false; ; granted = true) {
+    await cleanTree(w, handle);
+    const next = await round();
+    if (!next.failed) return { results: next.results, fixed: true, done: done.results(next), item };
+    const base = next.failed.missing ? null : await failsOnBase(w, run, handle, signal, s.baseSha, next.failed);
+    if (base && base.files.every((f) => base.failing.has(f))) return checksEnv(w, run, item, next.failed, base.files);
+    const outside = outsideTests(item, [first.failed, next.failed], ask?.paths ?? []);
+    const widened = granted || !base ? null : await inRunGrant(w, run, item, outside, ask?.paths ?? [], base);
+    if (!widened) return checksFailed(w, run, item, first.failed, next.failed, done.results(next), ask?.reason, outside);
+    item = widened;
+    ask = await fixStep(w, run, item, handle, signal, s, next.failed, outside);
+  }
 }
 
 /**
@@ -63,13 +70,17 @@ export async function alreadyDoneChecks(w: Worker, run: Run, item: WorkItem, han
   } as RunFailure["extra"]);
 }
 
+/** The base rerun's result: a file missing on the base fails the round without being named, so only `passed` reads as passing. */
+type BaseRerun = { files: string[]; passed: boolean; failing: ReadonlySet<string> };
+
 /**
  * The base rerun (design §4, decided 2026-11-07): the test files `failed` names run again with the same
  * command and env, on a temporary detached worktree of `baseSha` inside the run folder (BASE_CHECKOUT_DIR),
- * removed afterwards. Returns the files when every one fails on the base too; null when the output names no
- * test file (no base run), when one of them passes or is missing on the base, or when the base run cannot start (logged): those stay `checks_failed`.
+ * removed afterwards. Returns the files it ran, whether the base round passed, and the files the base output names as
+ * failing; null when the output names no test file (no base run) or when the base run cannot start (logged): those stay
+ * `checks_failed`.
  */
-async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: AbortSignal, baseSha: string, failed: CheckResult): Promise<string[] | null> {
+async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: AbortSignal, baseSha: string, failed: CheckResult): Promise<BaseRerun | null> {
   const files = failingTestFiles(failed.tail);
   if (files.length === 0) return null;
   const cannotStart = (why: string) => {
@@ -85,11 +96,10 @@ async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: A
   }
   try {
     const round = await w.runCheckList(run, handle, signal, { commands: [withTestFiles(w.checkTools.ranEntry(failed), files)], cwd: BASE_CHECKOUT_DIR });
-    if (!round.failed) return null;
+    if (!round.failed) return { files, passed: true, failing: new Set() };
     const missing = round.failed.how.startsWith("could not run") ? round.failed.how : toolchainMissing(round.failed.tail);
     if (missing) return cannotStart(missing);
-    const alsoFailing = new Set(failingTestFiles(round.failed.tail));
-    return files.every((f) => alsoFailing.has(f)) ? files : null;
+    return { files, passed: false, failing: new Set(failingTestFiles(round.failed.tail)) };
   } finally {
     await removeBaseCheckout(w, handle);
   }
@@ -104,7 +114,8 @@ async function removeBaseCheckout(w: Worker, handle: SandboxHandle): Promise<voi
 /**
  * The fix step: one agent call with the implement prompt, write tools and the run's own git folder writable (as the merge step), for a failed
  * check or a before_finish pack check's refusal. The output tail goes through the egress scan first; a finding drops it from the prompt.
- * Returns the agent's needs_human answer, when it gave one: the check failure names its reason and grants the paths it names.
+ * After an in-run grant (`granted`), the prompt names the granted test files. Returns the agent's needs_human answer,
+ * when it gave one: the check failure names its reason and asks for the paths it names.
  */
 export async function fixStep(
   w: Worker,
@@ -114,8 +125,13 @@ export async function fixStep(
   signal: AbortSignal,
   s: FixContext,
   failed: CheckResult | PackRefusal,
+  granted: readonly string[] = [],
 ): Promise<NeedsHuman | undefined> {
   const output = await outputLines(w, "check" in failed ? failed.reason : failed.tail);
+  // The failing tests and their first assertion message come before the tail: the failing step can sit before it.
+  const named = "check" in failed ? [] : failingTestsOf(failed);
+  const testLines = named.length > 0 && (await w.d.scanner.scan("log", named.join("\n"))).clean
+    ? ["Failing tests:", ...named.map((t) => `- \`${t.replace(/`/g, "'")}\``), ""] : [];
   const cmd = "check" in failed ? failed.check : ranText(w, failed);
   const confirm = cmd === commandText(w.cfg.repo.test_command)
     ? "run the test files related to your change yourself to confirm, as file arguments, never the whole test command"
@@ -127,10 +143,12 @@ export async function fixStep(
       "",
       "check" in failed
         ? `Before its gates, the factory ran the pack check \`${cmd}\` on this branch and it refused. Your work is already committed. Find the cause, fix it and commit the fix. Do not rebase, reset, amend or push: the factory runs the pack checks again (refusals past the check's retries fail the run), then its checks and the scope, size and floor gates, and pushes only if all pass. Change only files under the allowed paths.`
-        : `Before pushing, the factory ran its checks on this branch and \`${cmd}\` failed (${failed.how})${checkedLinesText(failed)}. Your work is already committed. Its output below is what to fix: find the cause, fix it, ${confirm}, and commit the fix. Do not rebase, reset, amend or push: the factory runs every check again, then the scope, size and floor gates, and pushes only if all pass. This is the only fix step in this run. Change only files under the allowed paths.`,
+        : `Before pushing, the factory ran its checks on this branch and \`${cmd}\` failed (${failed.how})${checkedLinesText(failed)}. Your work is already committed. Its output below is what to fix: find the cause, fix it, ${confirm}, and commit the fix. Do not rebase, reset, amend or push: the factory runs every check again, then the scope, size and floor gates, and pushes only if all pass.${granted.length > 0 ? "" : " This is the only fix step in this run."} Change only files under the allowed paths.`,
       ...("missing" in failed && failed.missing ? ["", missingNote(failed.missing)] : []),
       ...("check" in failed ? [] : outsideNote(outsideTests(item, [failed], []))),
+      ...grantedNote(granted),
       "",
+      ...testLines,
       ...output,
     ].join("\n"),
     model_class: s.model,
@@ -164,12 +182,87 @@ function outsideNote(outside: readonly string[]): string[] {
 }
 
 /**
+ * The fix step's note after an in-run grant (design 04-pre-push-gates, 2026-12-05): the failing test files the factory
+ * added to the allowed paths, to update so they follow the change. None before a grant.
+ */
+function grantedNote(granted: readonly string[]): string[] {
+  if (granted.length === 0) return [];
+  return [
+    "",
+    `The factory added these failing test files to the allowed paths because they fail on this branch and pass on the base: ${granted.map((f) => `\`${f}\``).join(", ")}. Update them so they follow the change; this is one more fix step in this run.`,
+  ];
+}
+
+/**
  * The failing test files of `rounds` outside allowed_paths, the ones `asked` names first (in its order), then the rest in
  * output order: the run's one question names them all (design 04-pre-push-gates, 2026-11-30).
  */
 function outsideTests(item: WorkItem, rounds: readonly CheckResult[], asked: readonly string[]): string[] {
   const failed = [...new Set(rounds.flatMap((r) => failingTestFiles(r.tail)))].filter((f) => !isCovered(f, item.allowed_paths));
   return [...new Set([...asked.map((p) => p.trim()).filter((p) => failed.includes(p)), ...failed])];
+}
+
+/**
+ * The controller's grant key, per-item budget, in-run grant reason and gate grant key (controller/units/run-results/auto-grant.ts:
+ * AUTO_GRANT, MAX_AUTO_GRANTS, MAX_ORDINARY_FILES, IN_RUN_GRANT, GATE_GRANT), the same values: an import would cross components.
+ * tests/implement-checks-in-run-grant.test.ts reads the stored grant with the controller's.
+ */
+const AUTO_GRANT = "auto_grant";
+const MAX_AUTO_GRANTS = 3;
+const MAX_ORDINARY_FILES = 6;
+const IN_RUN_GRANT = "paths_auto_granted";
+const GATE_GRANT = "gate_grant";
+/** The actor of an in-run grant, the auto-grant job's (controller/background-jobs.ts). */
+const GRANT_ACTOR = { kind: "system", id: "system:auto-grant" } as const;
+
+/**
+ * The in-run grant (design 04-pre-push-gates, 2026-12-05): when auto_grant_test_paths is on for the project, every
+ * failing test file outside allowed_paths (`outside`) ran on the base and the base round passed (`base`; a file missing there fails it), they are all test
+ * paths (test_globs, off the gate list), the fix step asked for nothing else (a source file still asks the owner) and
+ * the item's earlier automatic grants leave room (MAX_AUTO_GRANTS grants, shared with the controller's needs-human
+ * grant; its gate grants are counted apart; test files add nothing to its MAX_ORDINARY_FILES total), the item's
+ * allowed_paths widen in the store: one `paths_auto_granted` state change with `auto_grant`, the run id and the added
+ * paths, and one comment naming each file. Returns the item as stored after it; null: no grant, the run asks as before.
+ */
+async function inRunGrant(w: Worker, run: Run, item: WorkItem, outside: readonly string[], asked: readonly string[], base: BaseRerun): Promise<WorkItem | null> {
+  if (outside.length === 0 || !base.passed || !outside.every((f) => base.files.includes(f))) return null;
+  if (asked.some((p) => !isCovered(p.trim(), item.allowed_paths) && !outside.includes(p.trim()))) return null;
+  const r = w.live.resolved();
+  if ((r.projects[item.project]?.auto_grant_test_paths ?? r.global.auto_grant_test_paths).value !== true || !w.live.testPathsOnly(outside)) return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await w.d.store.getWorkItem(item.id);
+    if (!current) return null;
+    const grants = (await w.d.store.listStateChanges(item.id)).filter((c) => c.detail?.[AUTO_GRANT] === true && c.detail?.[GATE_GRANT] !== true && ["retry_requested", IN_RUN_GRANT].includes(c.reason));
+    if (grants.some((g) => g.reason === IN_RUN_GRANT && g.detail?.run_id === run.id)) return current; // stored already: a rerun of this step
+    const added = outside.filter((f) => !isCovered(f, current.allowed_paths));
+    if (grants.length >= MAX_AUTO_GRANTS) return null; // test files only: none counts toward the ordinary-file total
+    const note = `${added.join(", ")} granted automatically in the run because they fail on this branch and pass on the base (auto_grant_test_paths)`;
+    const t = await w.d.store.transition({
+      id: item.id, expected_version: current.version, patch: { allowed_paths: [...current.allowed_paths, ...added] }, actor: GRANT_ACTOR, reason: IN_RUN_GRANT,
+      detail: { [AUTO_GRANT]: true, run_id: run.id, added_paths: JSON.stringify(added), note },
+    });
+    if (!t.ok) {
+      if (t.reason === "version_conflict") continue;
+      return null;
+    }
+    await w.comment(t.item, { pr: null, body: grantComment(added), marker: `<!-- factory:auto-grant:${run.id} -->` });
+    w.d.log.info("failing test files granted automatically in the run", { run_id: run.id, work_item_id: item.id, paths: added.join(" ") });
+    return t.item;
+  }
+  return null;
+}
+
+/** The in-run grant's comment: each granted file, and the item's grant budget. */
+function grantComment(added: readonly string[]): string {
+  return [
+    "## Factory: failing tests granted automatically",
+    "",
+    "The implement run's checks failed in test files outside the allowed paths. Each fails on this branch and passes on the base, so the factory added them to the allowed paths and the run goes on fixing them:",
+    "",
+    ...added.map((f) => `- \`${f.replace(/`/g, "'")}\``),
+    "",
+    `Granted automatically (\`auto_grant_test_paths\`); the review checks that the edits there only follow the change. Up to ${MAX_AUTO_GRANTS} automatic grants happen per item, at most ${MAX_ORDINARY_FILES} of their files ordinary (test files do not count): a later ask waits for you.`,
+  ].join("\n");
 }
 
 /** A check result's command as it is shown: its argv, then `(in <dir>/)` for a folder entry (design 04-gate-commands). */
@@ -224,42 +317,17 @@ const failedText = (w: Worker, r: CheckResult, max = Number.POSITIVE_INFINITY) =
 export const RATCHET_LISTS = "tests/architecture/known-violations/";
 const SHRINK_ENV = { env: { SF_RATCHET_SHRINK: "1" } };
 
-/** A failing test file the controller may grant on `checks_failed`, with the quoted strings of it that the branch diff removed. */
-type GrantTest = { file: string; quotes: string[] };
-
-/**
- * The failing test files the controller may grant once (design 04-pre-push-gates, 2026-11-25; the asked paths since
- * 2026-11-29): the paths of `outside` (outsideTests) that the fix step's needs_human names, else every test file the
- * second round's output names, all outside allowed_paths. Each one's text at HEAD quotes a string (the triage pin rule)
- * that a removed line of the branch diff contains. undefined: no file, one is covered or one quotes nothing removed.
- */
-async function grantTests(w: Worker, handle: SandboxHandle, baseSha: string, item: WorkItem, second: CheckResult, outside: readonly string[], asked: readonly string[]): Promise<GrantTest[] | undefined> {
-  const named = outside.filter((p) => asked.some((a) => a.trim() === p));
-  const files = named.length > 0 ? named : failingTestFiles(second.tail);
-  if (files.length === 0 || files.some((f) => isCovered(f, item.allowed_paths))) return undefined;
-  const diff = await w.gitRaw(handle, ["diff", "-U0", "--no-renames", `${baseSha}...HEAD`]);
-  if (diff.exit_code !== 0) return undefined;
-  const grants: GrantTest[] = [];
-  for (const file of files) {
-    const text = await w.gitRaw(handle, ["show", `HEAD:${file}`]);
-    const quotes = text.exit_code === 0 ? removedPins(text.stdout, diff.stdout) : [];
-    if (quotes.length === 0) return undefined;
-    grants.push({ file, quotes });
-  }
-  return grants;
-}
-
 /**
  * `checks_failed` (a task failure): one comment keyed on the run, naming the failing tests and the fix step's reason
  * right after its heading, then the failing test files outside allowed_paths with one reply allowing them all, then the
  * full command; nothing is pushed. The stored detail starts the same way, with the command cut to DETAIL_COMMAND_MAX,
  * so the names survive the detail's 500-character cut, and ends with the outside files (design 04-pre-push-gates).
  */
-async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckResult, second: CheckResult, done: DoneCheckResult[] | undefined, grant: GrantTest[] | undefined, reason: string | undefined, outside: readonly string[]): Promise<never> {
+async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckResult, second: CheckResult, done: DoneCheckResult[] | undefined, reason: string | undefined, outside: readonly string[]): Promise<never> {
   const cmd = ranText(w, second);
   const before = ranText(w, first);
   // The failing tests by name (design §5 Restarts), so the detail says what broke, not only the exit code.
-  const tests = failingTestNames(second.tail);
+  const tests = failingTestsOf(second);
   const said = reason?.trim().replace(/\s+/g, " ") ?? "";
   const body = [
     "## Factory pre-push checks: push blocked",
@@ -277,7 +345,6 @@ async function checksFailed(w: Worker, run: Run, item: WorkItem, first: CheckRes
   const prior = ` (before it: ${failedText(w, first, DETAIL_COMMAND_MAX)})`;
   throw new RunFailure(CHECKS_FAILED_RUN, checksFailedDetail(head, prior, outside), false, {
     output_tail: second.tail, ...(done ? { done_checks: done } : {}), // each done-when line's result, on the failed outcome
-    ...(grant ? { grant_tests: grant } : {}), // the test files the controller may grant once (auto-grant.ts checksGrant)
   } as RunFailure["extra"]);
 }
 

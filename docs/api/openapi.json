@@ -2500,7 +2500,7 @@
     "/api/v1/computer/agent-active": {
       "post": {
         "operationId": "computer.agent-active",
-        "summary": "Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "summary": "Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while no activity source is on (select one with day.select-source or set plugins.activity_source).",
         "tags": [
           "computer"
         ],
@@ -4810,7 +4810,7 @@
     "/api/v1/items/graph": {
       "get": {
         "operationId": "items.graph",
-        "summary": "The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
+        "summary": "The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
         "tags": [
           "items"
         ],
@@ -5509,6 +5509,68 @@
         }
       }
     },
+    "/api/v1/land": {
+      "post": {
+        "operationId": "land.branch",
+        "summary": "Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), reviewed first, then entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files).",
+        "tags": [
+          "land"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/migrate/contract": {
       "post": {
         "operationId": "migrate.contract",
@@ -5531,6 +5593,59 @@
                     "type": "boolean"
                   }
                 },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/migrate/contract/reject": {
+      "post": {
+        "operationId": "migrate.contract-reject",
+        "summary": "Reject the pending contract migrations (`/reject`): every table stays, each pending contract id is stored in runtime_contract_rejections and the Needs-you checkpoint stops asking until a new contract migration lands (200 with the ids stored). `/approve` still runs a rejected contract. 403 for anyone but the owner.",
+        "tags": [
+          "migrate"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
                 "required": [],
                 "additionalProperties": false
               }
@@ -7324,7 +7439,7 @@
     "/api/v1/runs": {
       "get": {
         "operationId": "runs.list",
-        "summary": "The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take.",
+        "summary": "The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take.",
         "tags": [
           "runs"
         ],

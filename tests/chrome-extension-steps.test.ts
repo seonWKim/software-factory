@@ -283,11 +283,16 @@ describe("no value is sent", () => {
   });
 
   it("content.js sends a step for a click, change, select and submit, and nothing for a password field or off a control", () => {
-    const listeners = new Map<string, (e: { target: unknown }) => void>();
+    const listeners = new Map<string, (e: { target: unknown; isTrusted?: boolean }) => void>();
     const sent: { type: string; step: Item }[] = [];
     const context: Record<string, unknown> = {
       location: { href: "https://docs.example.com/form" },
-      document: { addEventListener: (type: string, fn: (e: { target: unknown }) => void, capture: boolean) => { expect(capture).toBe(true); listeners.set(type, fn); } },
+      document: {
+        addEventListener: (type: string, fn: (e: { target: unknown; isTrusted?: boolean }) => void, capture: boolean) => {
+          expect(capture).toBe(true);
+          listeners.set(type, (e) => fn({ isTrusted: true, ...e }));
+        },
+      },
       chrome: { runtime: { sendMessage: async (m: { type: string; step: Item }) => { sent.push(m); } } },
     };
     loadSteps(context);
@@ -308,6 +313,24 @@ describe("no value is sent", () => {
       ["click", "button", "Send", 0], ["input", "textbox", "Title", 1], ["select", "combobox", "Size", 2], ["submit", "form", "Sign up", 3],
     ]);
     for (const m of sent) expect(Object.keys(m.step).sort()).toEqual(["action", "at", "name", "order", "role", "url"]);
+  });
+
+  it("content.js sends nothing for an event the page or the runner made, only for the owner's own", () => {
+    const listeners = new Map<string, (e: unknown) => void>();
+    const sent: unknown[] = [];
+    const context: Record<string, unknown> = {
+      location: { href: "https://docs.example.com/form" },
+      document: { addEventListener: (type: string, fn: (e: unknown) => void) => { listeners.set(type, fn); } },
+      chrome: { runtime: { sendMessage: async (m: unknown) => { sent.push(m); } } },
+    };
+    loadSteps(context);
+    runInNewContext(readFileSync(join(DIR, "content.js"), "utf8"), context);
+    const button = el("BUTTON", { "aria-label": "Save" });
+    listeners.get("click")!({ target: button, isTrusted: false });
+    listeners.get("click")!({ target: button });
+    expect(sent).toEqual([]);
+    listeners.get("click")!({ target: button, isTrusted: true });
+    expect(sent).toHaveLength(1);
   });
 });
 

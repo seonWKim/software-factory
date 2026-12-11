@@ -168,7 +168,7 @@ export const chatTurns = (input: ChatTurnsInput): Promise<ChatTurnsOutput> => ge
 
 export type ComputerAgentActiveInput = { "token"?: string };
 export type ComputerAgentActiveOutput = { "agent_active": { "since": string; "ends_at": string } | null };
-/** Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/computer/agent-active, permission source) */
+/** Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while no activity source is on (select one with day.select-source or set plugins.activity_source). (POST /api/v1/computer/agent-active, permission source) */
 export const computerAgentActive = (token: string, input: ComputerAgentActiveInput, signal?: AbortSignal) => postJson<ComputerAgentActiveOutput & { error?: string }>("/api/v1/computer/agent-active", token, input, signal);
 
 export type ComputerGoalInput = { "held_id": string };
@@ -308,7 +308,7 @@ export const itemsGet = (input: ItemsGetInput): Promise<ItemsGetOutput> => { con
 
 export type ItemsGraphInput = { "window"?: string };
 export type ItemsGraphOutput = { [key: string]: unknown };
-/** The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
+/** The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
 export const itemsGraph = (input: ItemsGraphInput): Promise<ItemsGraphOutput> => getJson<ItemsGraphOutput>("/api/v1/items/graph" + query(input));
 
 export type ItemsListInput = { "state"?: string; "stage"?: string; "tier"?: string; "kind"?: string; "unblocks"?: string; "closed"?: string; "q"?: string; "project"?: string; "blocked_on"?: string };
@@ -331,10 +331,20 @@ export type ItemsTranscriptOutput = { [key: string]: unknown };
 /** A page of one run's stored transcript (part, filter, offset, tail=1 for the end); 404 for an unknown item or run, 400 for a bad filter or offset. (GET /api/v1/items/:id/runs/:run/transcript, permission read) */
 export const itemsTranscript = (input: ItemsTranscriptInput): Promise<ItemsTranscriptOutput> => { const { id: _id, run: _run, ...rest } = input; return getJson<ItemsTranscriptOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/runs/${encodeURIComponent(input.run)}/transcript` + query(rest)); };
 
+export type LandBranchInput = { "branch": string; "title"?: string };
+export type LandBranchOutput = { [key: string]: unknown };
+/** Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), reviewed first, then entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files). (POST /api/v1/land, permission owner) */
+export const landBranch = (token: string, input: LandBranchInput, signal?: AbortSignal) => postJson<LandBranchOutput & { error?: string }>("/api/v1/land", token, input, signal);
+
 export type MigrateContractInput = { "confirm"?: boolean; "dry_run"?: boolean };
 export type MigrateContractOutput = { [key: string]: unknown };
 /** Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded). (POST /api/v1/migrate/contract, permission owner) */
 export const migrateContract = (token: string, input: MigrateContractInput, signal?: AbortSignal) => postJson<MigrateContractOutput & { error?: string }>("/api/v1/migrate/contract", token, input, signal);
+
+export type MigrateContractRejectInput = { [key: string]: never };
+export type MigrateContractRejectOutput = { [key: string]: unknown };
+/** Reject the pending contract migrations (`/reject`): every table stays, each pending contract id is stored in runtime_contract_rejections and the Needs-you checkpoint stops asking until a new contract migration lands (200 with the ids stored). `/approve` still runs a rejected contract. 403 for anyone but the owner. (POST /api/v1/migrate/contract/reject, permission owner) */
+export const migrateContractReject = (token: string, input: MigrateContractRejectInput, signal?: AbortSignal) => postJson<MigrateContractRejectOutput & { error?: string }>("/api/v1/migrate/contract/reject", token, input, signal);
 
 export type MigrateRunInput = { "confirm"?: boolean };
 export type MigrateRunOutput = { [key: string]: unknown };
@@ -488,7 +498,7 @@ export const rulesVerdict = (token: string, input: RulesVerdictInput, signal?: A
 
 export type RunsListInput = { "window"?: string };
 export type RunsListOutput = { [key: string]: unknown };
-/** The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take. (GET /api/v1/runs, permission read) */
+/** The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take. (GET /api/v1/runs, permission read) */
 export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
 export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };

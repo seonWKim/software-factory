@@ -1,7 +1,7 @@
 // The step builder (design 09-my-day): what the content script reads from a control the owner used on an opted-in
 // page. It reads only the control's role, its name (aria-label, else its label's text, else a button's or link's own
 // text, at most 80 characters) and the action; never a value, and never the text inside a field. A password field gives
-// no step. Pure: no chrome API and no page globals, so tests run it on plain objects.
+// no step. The runner (run.js) injects it too, to find a claimed step's control by getByRole and click or submit it. Pure: no chrome API and no page globals, so tests run it on plain objects.
 // A classic script, not a module: Chrome loads registered content scripts as classic scripts, in the extension's
 // isolated world, so it sets one global (unseen by the page) that content.js reads.
 
@@ -73,5 +73,51 @@ globalThis.mydaySteps = (() => {
     return { url, at, action, role: roleOf(el), name: nameOf(el), order };
   }
 
-  return Object.freeze({ ACTIONS, MAX_NAME, MESSAGE: "myday-step", controlOf, isPassword, nameOf, roleOf, stepFor });
+  /** The actions the runner can replay: input and select need typed values, which a claimed run does not carry yet. */
+  const RUN_ACTIONS = ["click", "submit"];
+
+  /** The first control under `root` whose role is `role` and whose name is `name`, as Playwright's getByRole, or null. */
+  function getByRole(root, role, { name }) {
+    const all = typeof root?.querySelectorAll === "function" ? [...root.querySelectorAll(`${CONTROL}, form`)] : [];
+    return all.find((el) => !isPassword(el) && roleOf(el) === role && nameOf(el) === name) ?? null;
+  }
+
+  /**
+   * Runs one claimed step on the page under `root`: finds its control with getByRole(role, { name }) and clicks it, or
+   * submits its form (the form itself, else the control's form, else a click). Answers `{ ok: true }`, or `{ ok: false,
+   * reason }` for an action it does not run or a control it cannot find. It reads no value, as the reporting side.
+   */
+  function run(root, step) {
+    if (["input", "select"].includes(step?.action)) return { ok: false, reason: "fill and select are not supported yet" };
+    if (!RUN_ACTIONS.includes(step?.action)) return { ok: false, reason: `${step?.action} steps are not run yet` };
+    const el = getByRole(root, step.role, { name: step.name });
+    if (el === null) return { ok: false, reason: `control not found: ${step.role} "${step.name}"` };
+    const form = tag(el) === "FORM" ? el : el.form;
+    if (step.action === "submit" && typeof form?.requestSubmit === "function") form.requestSubmit();
+    else el.click();
+    return { ok: true };
+  }
+
+  /**
+   * Waits until the page's finished network requests (`count`) stay the same for `quietMs`, at most `limitMs`.
+   * `sleep` and `now` are passed in, so tests run it with a fake clock. Answers whether the page went idle.
+   */
+  async function waitIdle({ count, sleep, now }, quietMs, limitMs) {
+    const end = now() + limitMs;
+    let last = count();
+    let quietSince = now();
+    while (now() < end) {
+      await sleep(Math.min(100, quietMs));
+      const n = count();
+      if (n !== last) {
+        last = n;
+        quietSince = now();
+      } else if (now() - quietSince >= quietMs) return true;
+    }
+    return false;
+  }
+
+  return Object.freeze({
+    ACTIONS, MAX_NAME, MESSAGE: "myday-step", controlOf, getByRole, isPassword, nameOf, roleOf, run, stepFor, waitIdle,
+  });
 })();

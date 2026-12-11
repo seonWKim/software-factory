@@ -31,7 +31,8 @@ describe("isCovered: a same-slug migration at any timestamp", () => {
 // Table-list files (design 04-pre-push-gates, 2026-11-25): wi_457bb850, wi_4a16d8f1 and wi_7b97a829 each added a
 // table by migration and stopped to ask for the store contract's DOMAIN_TABLES or the drop-legacy RETIRED list.
 describe("isCovered: the table-list files follow an allowed migration", () => {
-  const lists = ["tests/store-contract.test.ts", "tests/state/contract-migrations.test.ts", "src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.ts"];
+  const lists = ["tests/store-contract.test.ts", "src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.ts"];
+  const migration = "src/state/migrations/20261125T1200-state-new-table.migration.ts";
 
   it("covers every table-list file when an allowed path is a migration, stamped or <stamp>, in any component", () => {
     for (const migration of ["src/controller/migrations/<stamp>-controller-eval-gate.migration.ts", "src/state/migrations/20261125T1200-state-new-table.migration.ts", "src/calendar/migrations/20261125T0900-calendar-local-provider.migration.ts"]) {
@@ -45,6 +46,12 @@ describe("isCovered: the table-list files follow an allowed migration", () => {
       expect(isCovered(f, ["tests/20261125T1200-controller-eval-gate.test.ts"])).toBe(false);
     }
     expect(isCovered("tests/other-contract.test.ts", ["src/controller/migrations/20261125T1200-controller-eval-gate.migration.ts"])).toBe(false);
+  });
+
+  // wi_7e5fbd53 (2026-12-11): it holds no table list, and covering it held 9 migration items on each other.
+  it("does not cover tests/state/contract-migrations.test.ts unless an allowed path names it", () => {
+    expect(isCovered("tests/state/contract-migrations.test.ts", ["src/core/evals.ts", migration])).toBe(false);
+    expect(isCovered("tests/state/contract-migrations.test.ts", [migration, "tests/state/contract-migrations.test.ts"])).toBe(true);
   });
 });
 

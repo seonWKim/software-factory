@@ -66,6 +66,11 @@ const view: EfficiencyView = {
   left_out: { total: 3, cancelled: 1, rejected: 1, failed: 1 },
   runs_without_usage: 2,
   merges: tierRows,
+  flow: { waits: { open: { hours: 0, causes: {} } } },
+  capacity: { available_lane_hours: "not recorded", busy_lane_hours: 0, utilization: "not recorded", hours: [], busy_by_kind: {} },
+  run_waits: { runs: 0, hours: 0, causes: {} },
+  failures: { by_code: [] },
+  hotspots: { threshold: 3, files: [] },
 };
 
 /** The efficiency reads asked for, as their query strings. */

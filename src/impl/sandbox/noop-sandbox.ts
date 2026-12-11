@@ -3,7 +3,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs
 import { join, resolve } from "node:path";
 import type { BasePullResult, BaseSyncResult, BaseSyncSpec, LocalMergeResult, LocalMergeSpec, LocalRevertResult, LocalRevertSpec } from "../../shared/local-merge-sandbox.js";
 import {
-  BaseBehindOrigin, type ChangedFile, type ChangesRead, type ChangesSpec, type ExecOptions, type ExecResult, type FolderEnd, type NewBranchCommit, type NewBranchResult, type ReconcileSpec, type ReconcileStart, type Sandbox, type SandboxHandle, type SandboxSpec,
+  BaseBehindOrigin, treeGitArgv, type ChangedFile, type ChangesRead, type ChangesSpec, type ExecOptions, type ExecResult, type FolderEnd, type NewBranchCommit, type NewBranchResult, type ReconcileSpec, type ReconcileStart, type Sandbox, type SandboxHandle, type SandboxSpec,
 } from "../../shared/sandbox.js";
 import { LEASES_DIR, releaseLease, takeLease } from "../../shared/folder-lease.js";
 import { baseEnv, type RunProcessOptions, runProcess } from "../process/run-process.js";
@@ -209,9 +209,8 @@ export class NoOpSandbox implements Sandbox {
    * `moveBase`, which keeps any checkout of the base consistent. No push here, no hook.
    */
   async mergeLocal(spec: LocalMergeSpec): Promise<LocalMergeResult> {
-    for (const b of [spec.base_ref, spec.branch]) {
-      if (!SAFE_BRANCH.test(b) || b.includes("..")) throw new Error(`refusing to merge branch ${JSON.stringify(b)}`);
-    }
+    safeRef(spec.base_ref);
+    safeRef(spec.branch);
     const base = await this.localCommit(spec.repo, spec.base_ref);
     if (base === null) return { merged: false, refused: `the factory repo has no local branch \`${spec.base_ref}\`` };
     const head = await this.localCommit(spec.repo, spec.branch);
@@ -232,15 +231,14 @@ export class NoOpSandbox implements Sandbox {
 
   /** The commit of the local branch `branch` (null: none), with or without `local` (design §5 Merge conflict). No fetch. */
   async localBranch(spec: { repo: string; branch: string }): Promise<string | null> {
-    if (!SAFE_BRANCH.test(spec.branch) || spec.branch.includes("..")) throw new Error(`refusing to read branch ${JSON.stringify(spec.branch)}`);
+    safeRef(spec.branch);
     return this.localCommit(spec.repo, spec.branch);
   }
 
-  /** `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only, no renames or textconv; null when a commit is missing. */
-  async localChangedFiles(spec: { repo: string; to: string; from?: string }): Promise<string[] | null> {
+  /** `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only, no renames or textconv; null when a commit is missing. `since_fork`: three-dot, what `to` changed since it left `from`. */
+  async localChangedFiles(spec: { repo: string; to: string; from?: string; since_fork?: boolean }): Promise<string[] | null> {
     for (const sha of [spec.to, spec.from]) if (sha !== undefined && !/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
-    const from = spec.from ?? `${spec.to}^1`;
-    const r = await this.git(spec.repo, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--end-of-options", from, spec.to, "--"], false);
+    const from = spec.from ?? `${spec.to}^1`, r = await this.git(spec.repo, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--end-of-options", ...(spec.since_fork && spec.from !== undefined ? [`${from}...${spec.to}`] : [from, spec.to]), "--"], false);
     return r.exit_code === 0 ? r.stdout.split("\0").filter((p) => p !== "").sort() : null;
   }
 
@@ -272,6 +270,13 @@ export class NoOpSandbox implements Sandbox {
     if (commit === null) return null;
     const r = await this.git(spec.repo, ["grep", "-l", "-z", "-w", "-F", "--no-textconv", "-e", spec.name, commit, "--", spec.path], false);
     return r.stdout.split("\0").filter((p) => p !== "").map((e) => e.slice(commit.length + 1)).sort();
+  }
+
+  /** A read-only git function over the tree of local branch `ref`, from objects only (`treeGitArgv`: ls-files and grep); null when the branch is missing. */
+  async localTreeGit(spec: { repo: string; ref: string }): Promise<{ commit: string; git: (args: string[]) => Promise<string> } | null> {
+    safeRef(spec.ref);
+    const commit = await this.localCommit(spec.repo, spec.ref);
+    return commit === null ? null : { commit, git: async (args) => (await this.git(spec.repo, treeGitArgv(args, commit))).stdout.split(`${commit}:`).join("") };
   }
 
   /**

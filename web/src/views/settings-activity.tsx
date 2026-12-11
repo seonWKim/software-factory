@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useApi } from "../api.js";
 import { postSettings } from "../api/settings.js";
-import { type DaySourcesOutput, dayClear, dayPair, dayRecent, daySetSource, settingsRead, settingsSetStepsHosts, settingsStepsHosts } from "../api/generated.js";
+import { type DaySourcesOutput, dayClear, dayPair, dayRecent, daySelectSource, daySetSource, settingsRead, settingsSetStepsHosts, settingsStepsHosts } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { Card, CardSection } from "../components/ui/card.js";
 import { CopyText } from "../components/ui/copy.js";
@@ -21,6 +21,7 @@ import { cn } from "../lib/cn.js";
 import { When, useNow } from "./common.js";
 import { RawDetails } from "./display.js";
 import { SETTINGS_INTRO, SETTINGS_ROW, SETTINGS_ROWS } from "./settings/rows.js";
+import { IntegrationSwitch } from "./settings/integrations.js";
 import { withNodes } from "./standing.js";
 
 // The Settings page's Activity section (design 08-activity, 09-dashboard-settings), on the Integrations tab after
@@ -53,11 +54,34 @@ export function ActivitySection({ token }: { token: string }) {
   const [pairing, setPairing] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [cleared, setCleared] = useState<number | null>(null);
+  const [applying, setApplying] = useState(false);
+  const settings = useQuery({ queryKey: ["settings", "read"], queryFn: () => settingsRead({}) });
   if (view.isError) return <ErrorNote error={view.error} />;
   if (!view.data) return <Loading rows={1} label="loading.settings" onRetry={() => void view.refetch()} />;
   const sources = view.data.sources ?? [];
   const skip = view.data.skip_hosts ?? [];
   const allow = view.data.allow_hosts ?? [];
+  const selected = view.data.selected ?? null;
+  const available = view.data.available ?? [];
+  const row = settings.data?.integrations?.find((i) => i.kind === "activity_source");
+  const locked = row?.source === "config" && row?.plugin !== "none";
+
+  /** Turns `source` on (null: off); a refusal shows in the error line, an applying answer until the list is read again. */
+  const select = async (source: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await daySelectSource(token, { source });
+      if (!r.ok) setError(refusal(r));
+      else if ((r.value as { applying?: boolean }).applying === true) setApplying(true);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+      await view.refetch();
+      setApplying(false);
+    }
+  };
 
   const toggle = async (source: string, enabled: boolean) => {
     setBusy(true);
@@ -78,14 +102,28 @@ export function ActivitySection({ token }: { token: string }) {
       id="activity"
       title={t("settings.activityTitle")}
       count={sources.length}
-      action={<Button variant="secondary" disabled={busy} onClick={() => setPairing(true)}>{t("settings.activityPair")}</Button>}
+      action={
+        <span className="flex items-center gap-2">
+          {selected === null && <span className="text-xs text-text-2">{t("settings.activityTurnOnFirst")}</span>}
+          <Button variant="secondary" disabled={busy || selected === null} onClick={() => setPairing(true)}>{t("settings.activityPair")}</Button>
+        </span>
+      }
     >
       <p className={SETTINGS_INTRO}>{t("settings.activityHint")}</p>
+      {available.length > 0 && (
+        <ul className={SETTINGS_ROWS}>
+          {available.map((name) => (
+            <li key={name} data-available={name} className={cn(SETTINGS_ROW, "flex flex-wrap items-center gap-2")}>
+              <IntegrationSwitch kind="activity_source" name={name} on={name === selected} readOnly={locked} busy={busy} onChange={() => void select(name === selected ? null : name)} />
+              <span className="font-medium">{t("settings.activitySwitch", { name })}</span>
+              {locked && <span className="text-xs text-pretty text-text-2">{t("settings.integrationFromConfig")}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {applying && <p role="status" className="mt-2 text-xs text-text-2">{t("settings.activityApplying")}</p>}
       {sources.length === 0 ? (
-        <>
-          <p className="text-sm text-text-2">{t("settings.activityNone")}</p>
-          <RawDetails>{withNodes("settings.activityNoneKey", { key: <code>{"plugins.activity_source"}</code>, file: <code>{"factory.config.json"}</code> })}</RawDetails>
-        </>
+        <p className="text-sm text-text-2">{t("settings.activityNone")}</p>
       ) : (
         <ul className={SETTINGS_ROWS}>
           {sources.map((s) => (
@@ -98,10 +136,11 @@ export function ActivitySection({ token }: { token: string }) {
                   {s.last_event_at ? <When at={s.last_event_at} now={now} label="settings.activityLastEvent" /> : t("settings.activityNoEvent")}
                 </span>
               </span>
+              <span aria-hidden className="text-xs text-text-2">{t("settings.activityPause")}</span>
               <Switch
                 checked={s.enabled}
                 disabled={busy}
-                aria-label={t("settings.activitySwitch", { name: s.source })}
+                aria-label={t("settings.activityPauseLabel", { name: s.source })}
                 onCheckedChange={(next) => void toggle(s.source, next)}
               />
             </li>

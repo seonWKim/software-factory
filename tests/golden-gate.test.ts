@@ -341,7 +341,7 @@ describe("golden gate (eval on change)", () => {
 
     // A fresh gate (another worker) on the same store: zero runner calls for the unchanged entity.
     const again = await checkChange(w.gate(store), it0, [{ id: SKILL, content: GOOD_SKILL }]);
-    expect(again).toEqual({ outcome: "pass", ran: [], skipped: [SKILL], verdicts: [] });
+    expect(again).toEqual({ outcome: "pass", ran: [], skipped: [SKILL], unreplayed: [], verdicts: [] });
     expect(w.runner.specs.length).toBe(calls);
   });
 
@@ -406,7 +406,7 @@ describe("golden gate (eval on change)", () => {
     await seedImplementCase(w.rd.rolesDir);
     const it0 = await item(store);
     w.state.skill = BROKEN_SKILL;
-    expect(await checkChange(w.gate(store), it0, [{ id: SKILL, content: BROKEN_SKILL }])).toEqual({ outcome: "off", ran: [], skipped: [], verdicts: [] });
+    expect(await checkChange(w.gate(store), it0, [{ id: SKILL, content: BROKEN_SKILL }])).toEqual({ outcome: "off", ran: [], skipped: [], unreplayed: [], verdicts: [] });
     expect(w.runner.specs).toEqual([]);
     expect(w.comments).toEqual([]);
     expect((await store.getWorkItem(it0.id))!.version).toBe(it0.version);

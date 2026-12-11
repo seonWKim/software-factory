@@ -94,9 +94,9 @@ describe("test slots: release", () => {
 });
 
 describe("test_slots setting", () => {
-  it("absent, the cap is max(1, floor(cpus / 4)) for the cpus passed in; a set value is used as given", () => {
-    expect(testSlotCap(null, 16)).toBe(4);
-    expect(testSlotCap(null, 10)).toBe(2);
+  it("absent, the cap is max(1, floor(cpus / 3)) for the cpus passed in; a set value is used as given", () => {
+    expect(testSlotCap(null, 16)).toBe(5);
+    expect(testSlotCap(null, 10)).toBe(3);
     expect(testSlotCap(null, 4)).toBe(1);
     expect(testSlotCap(null, 3)).toBe(1);
     expect(testSlotCap(null, 1)).toBe(1);
@@ -107,7 +107,7 @@ describe("test_slots setting", () => {
 });
 
 // Stored slot waits (design 04-pre-push-tests): a merge-check's refused take writes its waiting row, a grant or a
-// release that ends a wait stores one worker_test_slot_waits row.
+// release that ends a wait deletes it. The ended wait's worker_test_slot_waits row is the slot's (design 04-pre-push-gates).
 async function waitFixture() {
   const { store, clock } = await newStore();
   let n = 0;
@@ -151,7 +151,7 @@ describe("test slots: stored waits", () => {
     expect(row?.expires_at).toBe(new Date(clock.now().getTime() + LEASE).toISOString());
   });
 
-  it("keeps waiting_since across re-records and stores one wait row at the grant", async () => {
+  it("keeps waiting_since across re-records and deletes the waiting row at the grant", async () => {
     const { store, clock, start, take, waitRows } = await waitFixture();
     const holder = await start("implement");
     const mc = await start("merge-check");
@@ -165,45 +165,25 @@ describe("test slots: stored waits", () => {
     clock.advance(5000);
     await store.releaseTestSlot(holder, clock.now().toISOString());
     expect(await take(mc, true)).toBe(true);
-    expect(await waitRows()).toEqual([{ run_id: mc, kind: "merge-check", waited_ms: 10_000, ended_at: clock.now().toISOString() }]);
     expect(await rows(store)).toEqual([{ holder: mc }]);
-    expect(await take(mc, true)).toBe(true); // a renewal ends no wait
-    expect((await waitRows()).length).toBe(1);
+    expect(await waitRows()).toEqual([]); // the ended wait's row is the slot's (tests/test-slot-waits.test.ts)
   });
 
-  it("a release ends the wait once; a take granted at its first try writes none; an expired waiter writes none", async () => {
+  it("a release deletes the waiting row; an expired waiting row goes with the next take", async () => {
     const { store, clock, start, take, waitRows } = await waitFixture();
     const holder = await start("implement");
     const mc = await start("merge-check");
     const gone = await start("merge-check");
     expect(await take(holder, false)).toBe(true);
-    expect(await waitRows()).toEqual([]);
     expect(await take(mc, true)).toBe(false);
     expect(await take(gone, true)).toBe(false);
     clock.advance(2000);
-    await store.releaseTestSlot(mc, clock.now().toISOString()); // the wait's abort
-    expect(await waitRows()).toEqual([expect.objectContaining({ run_id: mc, waited_ms: 2000 })]);
-    await store.releaseTestSlot(mc, clock.now().toISOString());
-    expect((await waitRows()).length).toBe(1);
+    expect(await store.releaseTestSlot(mc, clock.now().toISOString())).toBe(false); // the wait's abort
+    expect(await rows(store)).toEqual([{ holder }, { holder: `waiting:${gone}` }]);
     clock.advance(LEASE + 1);
     await store.releaseTestSlot(holder, clock.now().toISOString());
     expect(await take(holder, false)).toBe(true); // deletes the expired waiting row of `gone`
-    expect((await waitRows()).length).toBe(1);
     expect(await rows(store)).toEqual([{ holder }]);
-  });
-
-  it("lists the wait history newest first, at most the limit", async () => {
-    const { store, clock, start, take } = await waitFixture();
-    const holder = await start("implement");
-    const a = await start("merge-check");
-    const b = await start("merge-check");
-    await take(holder, false);
-    for (const id of [a, b]) {
-      await take(id, true);
-      clock.advance(1000);
-      await store.releaseTestSlot(id, clock.now().toISOString());
-    }
-    expect((await store.listTestSlotWaitHistory(10)).map((w) => w.run_id)).toEqual([b, a]);
-    expect((await store.listTestSlotWaitHistory(1)).map((w) => w.run_id)).toEqual([b]);
+    expect(await waitRows()).toEqual([]);
   });
 });

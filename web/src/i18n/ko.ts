@@ -2,12 +2,12 @@ import type { Catalog } from "./index.js";
 
 // Korean text. A partial catalog: a key it lacks shows in English (index.ts t()). It holds the Suggestions page so far.
 export const ko: Partial<Catalog> = {
-  "page.suggestions": "제안",
-  "suggestions.intro": "팩토리가 하루를 보며 알아차린 것을 제안합니다. 각 제안을 수락하거나 거절하세요. 답하기 전에는 아무것도 바뀌지 않습니다.",
   "suggestions.new": "새 제안",
   "suggestions.answered": "답한 제안",
   "suggestions.empty": "아직 제안이 없습니다",
-  "suggestions.emptyHelp": "제안은 팩토리가 보는 하루의 기록에서 나옵니다. 활동 소스를 켜려면 다음을 여세요:",
+  "suggestions.empty.noSource": "활동 소스를 켜야 팩토리가 하루를 볼 수 있습니다.",
+  "suggestions.empty.quiet": "지금 제안할 것이 없습니다",
+  "suggestions.empty.quietHelp": "팩토리가 하루를 살펴봤지만 제안할 만한 것을 찾지 못했습니다.",
   "suggestions.settingsLink": "설정 → 내 하루",
   "suggestions.kind.skill": "스킬",
   "suggestions.kind.plugin": "플러그인",
@@ -24,6 +24,11 @@ export const ko: Partial<Catalog> = {
   "suggestions.outcome.automate": "수락하면: 팩토리가 이 제안을 수락됨으로 표시합니다. 아직 작업을 만들지는 않습니다.",
   "suggestions.outcome.feedback": "수락하면: 팩토리가 이 제안을 수락됨으로 표시합니다. 아직 피드백을 기록하지는 않습니다.",
   "suggestions.outcome.link": "수락하면: 팩토리가 이 제안을 수락됨으로 표시합니다. 아직 항목을 연결하지는 않습니다.",
+  "suggestions.made.schedule": "만들어짐: 일정 {id}",
+  "suggestions.made.rule": "만들어짐: 규칙 > 당신을 기다림의 규칙 후보",
+  "suggestions.made.noPath": "만들어진 것 없음: 스킬이나 플러그인을 만드는 경로가 아직 없습니다.",
+  "suggestions.made.noLedger": "만들어진 것 없음: Tacit 장부가 꺼져 있습니다.",
+  "suggestions.made.recorded": "기록만 했습니다.",
   "suggestions.dismissConsequence": "이 제안을 거절한 것으로 닫습니다. 되돌릴 수 없습니다. 팩토리는 같은 제목의 제안을 30일 동안 다시 하지 않습니다.",
   "suggestions.reasonLabel": "이유 (선택)",
   "suggestions.reasonHelp": "맞지 않는 이유입니다. 답과 함께 저장됩니다.",
