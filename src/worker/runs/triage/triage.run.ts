@@ -1,4 +1,4 @@
-import { TRIAGE_SCHEMA, parseTriage } from "../../../shared/outputs.js"; import { pinTests } from "../../triage-pins.js"; import { checkTestFiles } from "../../../shared/done-checks.js";
+import { TRIAGE_SCHEMA, parseTriage } from "../../../shared/outputs.js"; import { annotationCompanions, annotationKinds, readAnnotations } from "../../../shared/companion-annotations.js"; import { pinTests } from "../../triage-pins.js"; import { checkTestFiles } from "../../../shared/done-checks.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
 import type { SandboxHandle } from "../../../shared/sandbox.js";
 import { ownerAnswersFor } from "../../../shared/command-notes.js";
@@ -79,16 +79,19 @@ async function triage(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle
     // A done-check test file the base lacks must be marked new and covered by allowed_paths (design 04-triage).
     // The base tests that hold a string the answer quotes, import a module it changes or assert on its lists or counts
     // join its paths, as "Tests that pin this" (design 04-triage).
+    // The `@companion-of` annotations of the base checkout (design 04-triage, 2026-12-07): the kinds triage may name, and the files they add.
+    const annotations = await readAnnotations(pinGit(w, handle));
     const parse = async (output: unknown) => {
       // A field the model wrote as a parameter tag inside the one before it is moved back first (design 04-triage, 2026-12-05).
       const pinned = await pinTests(recoverLeakedFields(output, TRIAGE_FIELDS), pinGit(w, handle));
       const checked = tests ? checkTestFiles(pinned, tests) : { answer: pinned, refusal: null };
-      const spec = parseTriage(checked.answer);
+      const spec = parseTriage(checked.answer, { kinds: annotationKinds(annotations) });
       if (!spec.ok) return { ...spec, retry: retryFor(spec.error) };
       if (checked.refusal) return { ok: false as const, error: checked.refusal, retry: RETRY.check_files };
       // The tests left out by the total pin cap (MAX_PIN_TESTS_TOTAL), kept on the answer so the spec states how many.
       const skipped = isRecord(pinned) && typeof pinned.pinned_skipped === "number" ? { pinned_skipped: pinned.pinned_skipped } : {};
-      return { ...spec, value: { ...spec.value, ...skipped } };
+      const annotated = annotationCompanions(annotations, spec.value.files_to_change, spec.value.change_kinds ?? []);
+      return { ...spec, value: { ...spec.value, ...skipped, ...(annotated.length > 0 ? { annotated_companions: annotated } : {}) } };
     };
     let result = await ask(prompt);
     let spec = await parse(result.output);

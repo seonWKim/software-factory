@@ -76,8 +76,7 @@ export const WRITE_TOOLS: readonly ToolSpec[] = [Bash, Read, Edit, Write, Glob, 
 /**
  * Shared tool specs by name, in the given order, for a role's list (roleSpec) and callers with their own fixed list
  * (canary, golden). Throws on a name the shared module does not define, so a typo cannot silently drop a tool.
- * `Browser` (design 05-browser) is built on `browser`, the selected backend's page read; with no backend it is left
- * out, so the role's tools are as they were before it named Browser.
+ * `Browser` (design 05-browser) needs `browser`, the selected backend's page read; with none it is left out.
  */
 export function toolsNamed(names: readonly string[], browser: ReadPage | null = null): ToolSpec[] {
   return names.flatMap((name) => {

@@ -38,3 +38,11 @@ export interface BrowserBackend {
   /** Opens `url` in a fresh profile under the run folder; rejects when the page does not load in time. */
   open(request: BrowserOpen): Promise<BrowserPage>;
 }
+
+/**
+ * One page read in the selected backend (src/browser/setup.ts `pageReader`, built by compose): routing and the site
+ * policy first, a fresh profile under `run_dir`, the page closed after. WorkerDeps carries it; the Browser tool
+ * (src/worker/tools/browser.ts) states the same shape, since worker/ does not import interfaces/ (dependency-direction).
+ */
+export type ReadPage = (ask: { url: string; run_dir: string; screenshot?: string | undefined }) =>
+  Promise<{ url: string; status: number | null; text: string; screenshot: string | null } | { refused: string }>;

@@ -34,6 +34,16 @@ describe("missingToolchain: the line and the tool of the pattern it matched", ()
     expect(missingToolchain("> No matching toolchains found for requested specification: {languageVersion=21}")?.tool).toBe("the JDK");
   });
 
+  it("a JDK too old for the build is the JDK; a port in use is the port", () => {
+    expect(missingToolchain("Exception: java.lang.UnsupportedClassVersionError: Foo has been compiled by a more recent version")?.tool).toBe("the JDK");
+    expect(missingToolchain("Main.java:1: error: invalid source release: 21")?.tool).toBe("the JDK");
+    expect(missingToolchain("Error: listen EADDRINUSE: address already in use :::3000")?.tool).toBe("the port");
+  });
+
+  it("an assertion failure is not a toolchain problem", () => {
+    expect(missingToolchain("AssertionError: expected 1 to be 2")).toBeNull();
+  });
+
   it("npm not found is the Node tools", () => {
     expect(missingToolchain("sh: 1: npm: not found")?.tool).toBe("the Node tools");
     expect(missingToolchain("bash: npm: command not found")?.tool).toBe("the Node tools");

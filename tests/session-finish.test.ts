@@ -3,7 +3,11 @@ import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { WorkItem } from "../src/shared/types.js";
 import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { config, recordingLog } from "./helpers/fakes/config.js";
+import type { FakeSandbox } from "./helpers/fakes/runner.js";
 import { AWS_SHAPED, type H, harness, started } from "./helpers/harness.js";
+
+/** The commands a finish ran: a session's first command is its start's install. */
+const ran = (sb: FakeSandbox) => sb.commands.slice(1);
 
 describe("session note and status", () => {
   it("stores a note after the egress scan; a flagged note is refused with the rule name and nothing is stored", async () => {
@@ -57,7 +61,7 @@ describe("session finish", () => {
     let h = await started();
     h.sandbox.changedFiles = ["src/a/x.ts", "README.md"];
     expect(await refusedOpen(h)).toMatch(/`npm test` not run[\s\S]*scope: files outside allowed_paths: README\.md/);
-    expect(h.sandbox.commands).toEqual([]);
+    expect(ran(h.sandbox)).toEqual([]);
     h = await started();
     h.sandbox.numstat = "1501\t0\tsrc/a/x.ts\0";
     expect(await refusedOpen(h)).toContain("size: the diff changes 1501 lines (limit max_diff_lines = 1500) in 1 files (limit max_diff_files = 40)");
@@ -105,7 +109,7 @@ describe("session finish", () => {
     const h = await started(["src/a/"], { config: selecting, log });
     h.sandbox.markers = GRAPH;
     expect((await h.sessions.finish({})).ok).toBe(true);
-    expect(h.sandbox.commands).toEqual(["npm test -- tests/x.test.ts tests/architecture/"]);
+    expect(ran(h.sandbox)).toEqual(["npm test -- tests/x.test.ts tests/architecture/"]);
     const run = (await h.runs(h.it0.id, "interactive"))[0]!;
     expect(log.lines.filter((l) => l.msg.startsWith("test selection"))).toEqual([{
       level: "info", msg: "test selection: 2 files, 1 reaching the 1 changed files, plus 1 always-run: tests/x.test.ts tests/architecture/", fields: { work_item_id: h.it0.id, run_id: run.id },
@@ -115,7 +119,7 @@ describe("session finish", () => {
     const whole = await started();
     whole.sandbox.markers = h.sandbox.markers;
     expect((await whole.sessions.finish({})).ok).toBe(true);
-    expect(whole.sandbox.commands).toEqual(["npm test"]);
+    expect(ran(whole.sandbox)).toEqual(["npm test"]);
   });
 
   it("a floor hit is refused with the paths and the required tier; the session stays open and no floor_blocked is written", async () => {
@@ -146,7 +150,7 @@ describe("session finish", () => {
     expect(h.sandbox.gitCalls.some((c) => /(^| )push( |$)/.test(c))).toBe(false); // no git push of its own
     // The gates in order: scope, then size and floor (one numstat), then the test command.
     const at = (p: string) => h.sandbox.gitCalls.findIndex((c) => c.startsWith(p));
-    expect([at("diff --name-only -z --no-renames basesha...HEAD") >= 0, at("diff --numstat -z -M basesha...HEAD") > at("diff --name-only"), h.sandbox.commands]).toEqual([true, true, ["npm test"]]);
+    expect([at("diff --name-only -z --no-renames basesha...HEAD") >= 0, at("diff --numstat -z -M basesha...HEAD") > at("diff --name-only"), ran(h.sandbox)]).toEqual([true, true, ["npm test"]]);
     expect([run.status, h.files.files.size]).toEqual(["succeeded", 0]);
     for (let i = 0; i < 2; i++) await h.deliver(); // applied once
     expect(await h.item(h.it0.id)).toMatchObject({ stage: "REVIEW", change_ref: "42", token_cost: 300, pr_files: ["src/a/x.ts"] });

@@ -6,7 +6,7 @@ import { branchFor, isCovered, parseAutoResolveKey } from "../../../shared/polic
 import { mergeAppendedConflicts } from "../../mechanical.js";
 import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../../../shared/resolve.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
-import { type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
+import { BaseBehindOrigin, type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
 import type { ToolCallContext } from "../../../shared/tool-broker.js";
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
 import { conflictAsk } from "../implement/conflict-ask.js";
@@ -45,7 +45,7 @@ async function resolve(w: Worker, run: Run, item: WorkItem, ctx: ToolCallContext
   // A base reconcile (design 05-sources): origin's base as fetched is merged into the item's branch, made from local main.
   const origin = reconcileOf(item) === null ? null : await startReconcile(w, sandbox, branch);
   const handle = await sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((err: unknown) => {
-    throw new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
+    throw err instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", err.message, true) : new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
   });
   try {
     // The sandbox starts a missing branch from base; a resolve must only ever touch the item's own branch.

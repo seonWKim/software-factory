@@ -182,19 +182,17 @@ export function AppliedSearch({ value, onChange }: { value: string; onChange: (q
 
 /**
  * The applied rules inside In effect: the promoted rules in the file's order (narrowed by `query`, the toolbar's
- * search), then the encoded-elsewhere lines. Nothing when the file has none. `before` (the standing rules' rows) leads
- * the same list. `round` is the page's Suggest count (Suggest sits in the card's title line); each press is a new round of reads.
+ * search), then the encoded-elsewhere lines. Nothing when the file has none. `round` is the page's Suggest count (Suggest sits in the card's title line); each press is a new round of reads.
  */
-export function Applied({ applied, token, before, query, round }: { applied: NonNullable<RulesView["applied"]>; token: string | null; before?: ReactNode; query: string; round: number }) {
+export function Applied({ applied, token, query, round }: { applied: NonNullable<RulesView["applied"]>; token: string | null; query: string; round: number }) {
   const { rules, elsewhere } = applied;
-  if (rules.length === 0 && elsewhere.length === 0) return before ? <ul aria-label={t("rules.inEffect")} className={LIST}>{before}</ul> : null;
+  if (rules.length === 0 && elsewhere.length === 0) return null;
   const q = query.trim().toLowerCase();
   const shown = rules.filter((r) => matches(r, q));
   return (
     <div className="space-y-2">
-      {(before || shown.length > 0) && (
+      {shown.length > 0 && (
         <ul aria-label={t("rules.inEffect")} className={LIST}>
-          {before}
           {shown.map((r, i) => (
             <AppliedCard key={r.id ?? `raw${i}`} rule={r} token={token} round={round} applied={rules} />
           ))}

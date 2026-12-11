@@ -65,6 +65,8 @@ interface StatsReport {
   interactive?: { runs: number; tokens: number };
   /** What the factory filed on itself in the last 30 days, per kind (design 07-self-improvement). Absent in reports built before it existed. */
   filings?: FilingKindRow[];
+  /** Rule of Two approvals (`approve` command rows) of the last 30 days, the owner's and agent sessions' (design 10-event-outbound). Absent in reports built before it existed. */
+  approvals?: { owner: number; agent: number };
 }
 
 /** The kinds of item the factory files on itself: a hot file, a recurring failure pattern, a promoted entity proposal. */
@@ -210,9 +212,23 @@ export async function collectAutonomy(store: Pick<FactoryStore, "listStatsRecord
   return aggregateAutonomy(await store.listStatsRecords([]));
 }
 
+/** The window of the Rule of Two approval counts: the last 30 days. */
+const APPROVAL_WINDOW_DAYS = 30;
+
+/** The Rule of Two approval lines of `factory stats`: the owner's and agent sessions' counts, then what they count. */
+function formatApprovals(a: { owner: number; agent: number }): string[] {
+  const window = `last ${APPROVAL_WINDOW_DAYS} days`;
+  return [
+    "",
+    `Rule of Two approvals by the owner (${window}): ${a.owner}`,
+    `Rule of Two approvals by agent sessions (${window}): ${a.agent}`,
+    "approvals: approve commands as stored, by the agent-session marker the CLI read (self-reported); approvals stored before the marker count as the owner's.",
+  ];
+}
+
 /** Reads through read-only store methods; the narrow type keeps every write method out of reach. */
 export async function collectStats(
-  store: Pick<FactoryStore, "listStatsRecords" | "listRunsByKind" | "listMergeEvaluations" | "listStateChanges" | "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">,
+  store: Pick<FactoryStore, "listStatsRecords" | "listRunsByKind" | "listMergeEvaluations" | "listStateChanges" | "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource" | "countApprovalsByOrigin">,
   config: StatsConfig,
 ): Promise<StatsReport> {
   const records = await store.listStatsRecords([STATS_REASONS.reject, STATS_REASONS.retry]);
@@ -222,7 +238,8 @@ export async function collectStats(
   const merges = await collectTierMerges(store);
   const owner = await collectOwnerFigures(store);
   const filings = await collectFilings(store);
-  return { config, tiers: aggregateStats(records, config), adopted: aggregateAdopted(records, config), autonomy, merges, owner, interactive, filings };
+  const { owner: byOwner, agent } = await store.countApprovalsByOrigin(APPROVAL_WINDOW_DAYS * DAY_MS);
+  return { config, tiers: aggregateStats(records, config), adopted: aggregateAdopted(records, config), autonomy, merges, owner, interactive, filings, approvals: { owner: byOwner, agent } };
 }
 
 /** The one Autonomy line of `factory stats`. */
@@ -321,6 +338,7 @@ export function formatStatsText(report: StatsReport): string {
     ...(report.merges ? formatTierMerges(report.merges) : []),
     ...(report.owner ? formatOwner(report.owner) : []),
     ...(report.filings ? formatFilings(report.filings) : []),
+    ...(report.approvals ? formatApprovals(report.approvals) : []),
   ].join("\n");
 }
 

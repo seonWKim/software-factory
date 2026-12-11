@@ -29,7 +29,7 @@ import { PROJECT_KEY, newStore } from "./helpers/store.js";
 type Mode = (typeof PERMISSION_MODES)[number];
 type Step = Pick<LLMResponse, "text" | "tool_calls">;
 const OWNER = "local:owner@example.com" as UserId;
-const sample = (n: number): NewSuggestion => ({ kind: "automate", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
+const sample = (n: number): NewSuggestion => ({ kind: "feedback", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
 
 /**
  * A model that calls suggestion_answer once with `args`, then replies with the tool's message (or its error), as a

@@ -92,7 +92,7 @@ export function VerdictDialog({ entry, applied, verdict, token, returnFocusTo, o
     <Dialog
       title={t("rules.dialogTitle", { label, title: entry.title })}
       consequence={t(promote ? "rules.consequencePromoteClass" : prose ? "rules.consequencePromoteBuild" : CONSEQUENCE[verdict])}
-      confirmLabel={t("rules.send", { label: label.toLowerCase() })}
+      confirmLabel={label}
       confirmDisabled={busy || reason.trim() === "" || (promote && Object.values(rule).includes("")) || (applies && lines.isPending)}
       danger={verdict === "reject"}
       error={error}
@@ -122,7 +122,7 @@ export function RetireDialog({ id, name, token, returnFocusTo, onClose }: { id: 
     <Dialog
       title={t("rules.dialogTitle", { label, title: name })}
       consequence={t(CONSEQUENCE.retire)}
-      confirmLabel={t("rules.send", { label: label.toLowerCase() })}
+      confirmLabel={label}
       confirmDisabled={busy || reason.trim() === ""}
       danger
       error={error}

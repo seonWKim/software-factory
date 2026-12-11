@@ -7,7 +7,7 @@ import type { Worker } from "../../runner.js";
 import { failingTestNames, fenced } from "../../support.js";
 
 /** A failed check, as runCheckList reports it. */
-type Failed = { readonly command: readonly string[]; readonly how: string; readonly tail: string };
+type Failed = { readonly command: readonly string[]; readonly how: string; readonly tail: string; readonly failing_tests?: readonly string[] };
 
 /** The rules the ask follows, from the legacy core modules implement-sync.ts already imports (legacy-imports.ts). */
 interface AskRules {
@@ -46,12 +46,17 @@ export function conflictAsk(failed: Failed | undefined, rules: AskRules): { reas
  */
 export async function conflictRetryLines(w: Worker, failed: Failed | undefined): Promise<string[]> {
   if (!failed) return [];
-  const tests = failingTestNames(failed.tail);
+  const tests = failingTestsOf(failed);
   return [
     "",
     ...(tests.length > 0 ? ["Failing tests:", ...tests.map((t) => `- \`${t.replace(/`/g, "'")}\``), ""] : []),
     ...(await outputLines(w, failed.tail)),
   ];
+}
+
+/** The failing tests of a failed check: those its whole output named (`failing_tests`), else those in its tail. */
+export function failingTestsOf(failed: Failed): readonly string[] {
+  return failed.failing_tests ?? failingTestNames(failed.tail);
 }
 
 /** A check's output for an agent prompt: fenced and labelled untrusted, after the egress scan; a finding withholds it. */

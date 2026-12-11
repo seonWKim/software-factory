@@ -17,7 +17,7 @@ import viteConfig from "../web/vite.config.js";
 import type { Why } from "../web/src/api.js";
 import { whyText } from "../web/src/lib/format.js";
 import { stateLabel } from "../src/shared/states.js";
-import { claimRequested } from "./helpers/bus-claim.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { LEASE, SECRET, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
 
@@ -389,8 +389,7 @@ describe("ui api: items for the tree (issue #295)", () => {
     const b = await make(store, 61, "Held");
     await enqueue(store, b, "implement", "h:b", { stage: "RUNNING", ...PATHS });
     expect((await claimRequested(store, clock, holder, w1))!.work_item_id).toBe(a.id);
-    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-    expect(await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE })).toBeNull();
+    expect(await claimNext(store, clock, w1, ["implement"])).toBeNull();
     expect(await store.listLatestClaimDecisions([])).toEqual(new Map());
     const batched = vi.spyOn(store, "listLatestClaimDecisions");
     const rows = await rowsOf(d);
@@ -408,8 +407,7 @@ describe("ui api: items for the tree (issue #295)", () => {
     const b = await make(store, 71, "Held");
     const heldRun = await enqueue(store, b, "implement", "h:b", { stage: "RUNNING", ...PATHS });
     const first = (await claimRequested(store, clock, holder, w1))!;
-    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-    expect(await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE })).toBeNull();
+    expect(await claimNext(store, clock, w1, ["implement"])).toBeNull();
     // The held run ends after the holder finishes; a new implement run (a fix) is queued for b.
     await store.completeRun(first.id, first.lease!.token, { status: "succeeded", summary: "ok", data: {} });
     const held = (await claimRequested(store, clock, heldRun, w1))!;

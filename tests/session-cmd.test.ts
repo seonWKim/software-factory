@@ -36,7 +36,7 @@ async function parts(store: FactoryStore, clock: FakeClock): Promise<{ parts: Se
     learned,
     parts: {
       clock, store, scanner: cleanScanner, sandbox, broker, auth: new FakeAuth(), github, config, local: { broker, sandbox } as unknown as SessionParts["local"],
-      learned, close: async () => {},
+      learned, install_cache: "/run-deps", close: async () => {},
     },
   };
 }

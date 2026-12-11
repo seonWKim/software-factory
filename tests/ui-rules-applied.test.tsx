@@ -43,7 +43,7 @@ describe("Rules page", () => {
     expect(raw.matches("[data-list-row]")).toBe(true);
     expect(raw.querySelector("p")!.textContent).toBe("A rule this page could not read");
     expect(raw.querySelector("details pre, details [data-value-block], details")!.textContent).toContain("## Notes\njust words");
-    expect(document.querySelector("[data-elsewhere]")!.textContent).toContain("Encoded elsewhere");
+    expect(document.querySelector("[data-elsewhere]")!.textContent).toContain("Already covered by other files");
     // The elsewhere lines go through Markdown: a list item, no raw "- ".
     expect(document.querySelector("[data-elsewhere]")!.textContent).toContain("C-009 → CLAUDE.md");
     expect(document.querySelector("[data-elsewhere] li")!.textContent).toBe("C-009 → CLAUDE.md");

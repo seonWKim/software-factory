@@ -57,9 +57,16 @@ export interface AttachmentStore {
 /** The `at` detail of added context: a `revise_queued` state change on a New or in-triage item (design 02-attachments). */
 export const AT_TRIAGE = "triage";
 
-/** Every context the owner added to the item while it was New or in triage, oldest first, from its state changes. */
+/**
+ * Every context the owner added to the item while it was New or in triage, oldest first, from its state changes: a
+ * queued `/revise`'s feedback, and the note of a `/retry` that sent the item back to triage to re-check its premise
+ * (design 02-attachments, 2026-12-11).
+ */
 export function addedContext(changes: readonly { reason: string; detail: Readonly<Record<string, unknown>> | null }[]): string[] {
-  return changes.flatMap((c) => (c.reason === "revise_queued" && c.detail?.at === AT_TRIAGE && typeof c.detail.feedback === "string" ? [c.detail.feedback] : []));
+  return changes.flatMap((c) => {
+    if (c.reason === "revise_queued" && c.detail?.at === AT_TRIAGE && typeof c.detail.feedback === "string") return [c.detail.feedback];
+    return c.reason === "retry_requested" && c.detail?.premise_recheck === true && typeof c.detail.note === "string" ? [c.detail.note] : [];
+  });
 }
 
 /** One line naming a stored attachment, as the CLI and the dashboard say it. */

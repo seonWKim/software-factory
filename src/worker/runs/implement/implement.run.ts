@@ -234,8 +234,8 @@ async function implementSteps(
     const lowered = await commitWorktree(w, handle, "Lower the shrunk known-violations counts", [RATCHET_LISTS]);
     if (checked.fixed || packFixed || lowered) {
       await countFixCommits();
-      // The fix commit goes through every gate again, on the final diff.
-      const postFixPrePush = await prePushGates(w, run, item, handle, sync.baseSha, conflicts);
+      // The fix commit goes through every gate again, on the final diff, with the allowed paths an in-run grant widened.
+      const postFixPrePush = await prePushGates(w, run, checked.item, handle, sync.baseSha, conflicts);
       if (postFixPrePush.floor) return floorBlock(postFixPrePush.floor);
     }
     // The merge and fix commits go into a bundle, so a worker that takes the run over after this step restores them.
@@ -432,7 +432,7 @@ async function postAgentBundle(w: Worker, run: Run, item: WorkItem, handle: Sand
   return saveBundle(w, run, item, handle, dirs, { revs: [`${from}..HEAD`], patch, what: "post-agent", suffix: ".post-agent" });
 }
 
-type Checked = { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined };
+type Checked = { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem };
 
 /** The journaled result of the post-agent step: an early end (a needs_human sync, a floor block), or what the push needs. */
 type PostAgent =

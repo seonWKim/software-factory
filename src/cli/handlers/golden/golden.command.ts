@@ -2,8 +2,6 @@ import { execFile } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { Plugins, resolveProject } from "../../../compose.js";
-import { addCase, buildGoldenRunDeps, compareCases, formatCompare, formatReport, genTriageDrafts, parseAddArgs, parseCompareArgs, parseGenArgs, parseRunArgs, renderSpec, runCases } from "../../../golden.js";
 import { ROLES_DIR } from "../../../runtime/index.js";
 import { storeProjectResolver } from "../../../ui/settings-api.js";
 import { defineCommand } from "../../command.js";
@@ -34,6 +32,8 @@ export default defineCommand({
     const [sub, ...rest] = argv;
     const args = [...rest];
     const loaded = await ctx.load();
+    const { Plugins, resolveProject, golden: g } = ctx.wiring;
+    const { addCase, buildGoldenRunDeps, compareCases, formatCompare, formatReport, genTriageDrafts, parseAddArgs, parseCompareArgs, parseGenArgs, parseRunArgs, renderSpec, runCases } = g;
     const p = new Plugins(loaded);
     const replays = (loaded.file as { golden?: { replays?: number } } | null)?.golden?.replays ?? 1; // golden.replays (default 1; startup already refused a bad value)
     if (sub === "add") {

@@ -43,6 +43,7 @@ import type { AuthDecision } from "../shared/auth-provider.js";
 import type { AppCommandRequest } from "../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../shared/command-notes.js";
 import type { UiDeps } from "./deps.js";
+import type { MigrateDeps } from "./migrate-api.js";
 import type { Pending } from "./priority.js";
 import { Withholder } from "./withhold.js";
 
@@ -148,11 +149,12 @@ export function parseCommand(body: unknown): PageRequest | { error: string } {
  * check and transition. The items.command and chat.command capabilities (design 04-chat-commands) both end here,
  * so a button in the chat sends exactly what the item page and a typed command send.
  */
-export async function itemCommandSend(d: UiDeps, id: string, body: unknown): Promise<CommandsResult> {
+export async function itemCommandSend(d: UiDeps & MigrateDeps, id: string, body: unknown): Promise<CommandsResult> {
   const c = d.commands;
   if (!c || c.actor === null) return err(503, COMMANDS_OFF);
   const parsed = parseCommand(body);
   if ("error" in parsed) return err(400, parsed.error);
+  if (id === "" || id === CONTRACT_TARGET) return contractCommand(d, parsed.command);
   const item = await d.store.getWorkItem(id as WorkItemId);
   if (!item) return err(404, "No such work item.");
   const key = `app:${randomUUID()}`;
@@ -162,6 +164,31 @@ export async function itemCommandSend(d: UiDeps, id: string, body: unknown): Pro
   const { request } = await d.store.recordAppCommandRequest({ key, actor: c.actor, command: parsed.command, args });
   const value = { request_id: request.key, seq: request.seq, command: request.command, work_item_id: item.id };
   return { status: 202, value: { ...value, ...(await applyNow(d, request, item)) } };
+}
+
+/** What the chat's `/approve` and `/reject` send as the item when they name none (or an empty item). */
+const CONTRACT_TARGET = "contract";
+
+/**
+ * `/approve` and `/reject` that name no item answer the contract checkpoint (Needs you, code contract_pending):
+ * approve runs migrate.contract (dry run, archive, drop; the caller's user id is the approver), reject keeps every table
+ * and stores the rejection (migrate.contract-reject), so the checkpoint stops asking. No request row is stored (`seq` 0): no controller handles it.
+ */
+async function contractCommand(d: MigrateDeps, command: string): Promise<CommandsResult> {
+  if (command !== "approve" && command !== "reject") return err(404, "No such work item.");
+  const value = { request_id: null, seq: 0, command, work_item_id: null };
+  if (!d.migrate || !d.pauses) return err(404, "No contract migration waits here.");
+  if (command === "reject") {
+    const { postContractReject } = await import("./migrate-api.js");
+    const rr = await postContractReject(d.migrate, d.pauses);
+    if (rr.status !== 200) return err(rr.status, (rr.value as { error?: string }).error ?? "The contract migration was not rejected.");
+    return { status: 202, value: { ...value, outcome: "kept", refusal: null } };
+  }
+  const { postContract } = await import("./migrate-api.js");
+  const r = await postContract(d.migrate, d.pauses, { confirm: true });
+  if (r.status !== 200) return err(r.status, (r.value as { error?: string }).error ?? "The contract migration was not run.");
+  const applied = (r.value as { applied: string[] }).applied;
+  return { status: 202, value: { ...value, outcome: applied.length === 0 ? "already_done" : "applied", refusal: null, applied } };
 }
 
 /** The commands the request path applies while the request is handled; every other one waits for the controller. */

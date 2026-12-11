@@ -9,6 +9,7 @@ import type { ToolGrants } from "./config-types.js";
 import type { RunKind } from "./types.js";
 import type { SettingsLayers } from "./settings-values.js";
 
+// @companion-of settable-key: add the new key to SETTABLE_KEYS (and to a project or gate list when it applies there).
 /** The keys `factory settings set` accepts. An allow-list: every other key is refused. */
 export const SETTABLE_KEYS = [
   "max_attempts",

@@ -17,7 +17,7 @@ import type { LogFields, Logger } from "./log.js";
 import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/types.js";
 import type { AgentRunner } from "../shared/agent-runner.js";
 import type { CapabilitySearch } from "../interfaces/capability-search.js";
-import type { ReadPage } from "../worker/tools/browser.js";
+import type { ReadPage } from "../interfaces/browser.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, RunIntent } from "../interfaces/factory-store.js";

@@ -14,6 +14,21 @@ export function stopOnSignals(): AbortSignal {
   return stop.signal;
 }
 
+/**
+ * Whether the CLI runs in an agent session (design 10-event-outbound, Rule of Two): `SF_AGENT_SESSION` set (the factory's
+ * own marker), `CLAUDECODE=1` (Claude Code sets it in every agent shell) or `CODEX_SANDBOX` set (Codex). Self-reported:
+ * the factory reads it, it cannot prove it.
+ */
+export function agentSession(env: Readonly<Record<string, string | undefined>>): boolean {
+  const set = (k: string) => (env[k] ?? "").trim() !== "";
+  return set("SF_AGENT_SESSION") || env.CLAUDECODE?.trim() === "1" || set("CODEX_SANDBOX");
+}
+
+/** The write origin every command row of this CLI stores: `agent` in an agent session, else the owner's `human_command`. */
+export function cliWriteOrigin(env: Readonly<Record<string, string | undefined>>): "agent" | "human_command" {
+  return agentSession(env) ? "agent" : "human_command";
+}
+
 /** What the environment says about the operator (issue #318): git's user.email in the repo, then the OS user. */
 export async function cliEnvironment(root: string): Promise<CliEnvironment> {
   let osUser: string | null = null;

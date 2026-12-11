@@ -6,6 +6,8 @@ The scales every dashboard component draws from. The source is `tokens.json`; `w
 
 Each colour has a light and a dark value; `.dark` on `<html>` switches them, so a class such as `bg-surface` is right in both themes.
 
+Named themes (Nord, Rosé Pine, Gruvbox, High contrast, Color-blind safe) are token overrides under `tokens.json` `themes`, written as `[data-theme="<slug>"]` blocks. Gongbang, the table's values, is the default and has no override. Components use the same classes; every theme passes the contrast checks in both modes.
+
 | Token | Class | Light | Dark | Use |
 |---|---|---|---|---|
 | `bg` | `bg-bg` | #F7F9F7 | #151917 | page background |

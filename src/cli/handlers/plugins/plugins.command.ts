@@ -1,10 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Plugins, settingsBase } from "../../../compose.js";
 import { type ImportSelection, foundLine, importLine, parseImportArgs, scanSelection, storeFound, viaCapabilityOf } from "../../../import/import-plugins.js";
 import { type Found, IMPORT_KINDS, IMPORT_SOURCES, type ScanResult } from "../../../import/scan.js";
-import { createPlugin } from "../../../plugins.js";
 import { capabilitySources } from "../../../ui/capabilities-api.js";
 import { PLUGIN_KINDS, type PluginKind, pluginLines, pluginRows } from "../../../ui/plugins-api.js";
 import { type CommandContext, defineCommand } from "../../command.js";
@@ -83,7 +81,7 @@ async function scan(ctx: CommandContext, cmd: ImportSelection): Promise<ScanResu
 async function list(ctx: CommandContext, kinds: readonly PluginKind[]): Promise<number> {
   const loaded = await ctx.load();
   // The configured clock, egress scanner (the Withholder), store and shared storage (last used), as `factory ui` builds them.
-  const p = new Plugins(loaded);
+  const p = new ctx.wiring.Plugins(loaded);
   const clock = await p.clock();
   const secrets = await p.secrets();
   const scanner = await p.scanner(secrets);
@@ -91,8 +89,8 @@ async function list(ctx: CommandContext, kinds: readonly PluginKind[]): Promise<
   const store = await p.store(secrets, clock);
   try {
     await store.migrate();
-    const storage = await createPlugin(loaded.registry, "storage", loaded.plugins.storage, p.base);
-    const rows = await pluginRows({ store, scanner, storage }, settingsBase(loaded), await capabilitySources(loaded, store));
+    const storage = await ctx.wiring.createPlugin(loaded.registry, "storage", loaded.plugins.storage, p.base);
+    const rows = await pluginRows({ store, scanner, storage }, ctx.wiring.settingsBase(loaded), await capabilitySources(loaded, store));
     for (const kind of kinds) {
       if (kinds.length > 1) console.log(`${HEADINGS[kind]}:`);
       const lines = pluginLines(rows, kind);

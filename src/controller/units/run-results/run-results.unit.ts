@@ -175,7 +175,19 @@ export class RunResultsUnit {
           const settings = this.c.k.settings(it.project), { floors } = settings, caps = await itemSizeCaps(this.c.k.reader, it.id, settings);
           // Migration timestamps, then path companions (design 04-triage.md): a new migration on a base branch's timestamp moves to the next free minute; companions on that answer, so one named only in
           // files_to_change is covered, and before the floor, which raises the tier or refuses a built-in rule's path.
-          const { answer, added } = applyCompanions(freeMigrationStamps(data.spec, takenStamps((await this.c.k.reader.baseFiles("src/")) ?? [])).answer, this.c.k.cfg.path_companions ?? [], floors);
+          const companioned = applyCompanions(freeMigrationStamps(data.spec, takenStamps((await this.c.k.reader.baseFiles("src/")) ?? [])).answer, this.c.k.cfg.path_companions ?? [], floors);
+          const callers = await this.c.k.reader.nameCallers(companioned.answer, it.spec_feedback);
+          const answer = callers.answer;
+          const added = [...companioned.added, ...callers.added];
+          // Over the cap, once: back to triage with the count and the cap, asking for phases (design 04-triage, 2026-12-10).
+          if (callers.phases !== null && it.revision_count < this.c.k.cfg.max_loops) {
+            const n = it.revision_count + 1;
+            return {
+              patch: { stage: "NEW", blocked_on: "none", blocked_reason: null, revision_count: n, spec_feedback: callers.phases, token_cost: tokens },
+              actor: SYSTEM, reason: "triaged", ack_run: run.id,
+              enqueue: { kind: "triage", idempotency_key: `${runKey(it, "triage")}:v${n}` },
+            };
+          }
           const parsed = parseTriage(answer, { check_commands: doneCheckCommands(this.c.k.cfg.repo) }); // done_checks required (design 04-triage); no caps: 1 or over 4 phases is refused, an oversize estimate with none waits at its size checkpoint below
           if (!parsed.ok) return this.retryOrBlock(it, run, "task", "invalid_output");
           const spec = parsed.value;

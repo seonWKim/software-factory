@@ -5,25 +5,35 @@
 // reason is formSubmissionGet or formSubmissionPost before the navigation's request starts, so a GET form submit
 // counts as a write too. Waits poll through the Clock's sleep; the backend's Clock deadline bounds each step.
 
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { HeadlessLaunch } from "./headless.js";
 
-const MAC_APPS = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"];
-const ON_PATH = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
+/** Chrome's or Chromium's app bundle in /Applications, with or without a vendor word before it. */
+const MAC_APP = /^(\S+ )?Chrom(e|ium)\.app$/;
+/** Chrome's or Chromium's binary on PATH, with or without a vendor prefix or a channel suffix. */
+const ON_PATH = /^([a-z]+-)?chrom(e|ium)(-stable|-browser)?$/;
 /** How often the driver looks again for Chrome's DevTools port and for a page's load. */
 const POLL_MS = 100;
+
+function firstIn(dir: string, match: RegExp): string | null {
+  try {
+    return readdirSync(dir).find((n) => match.test(n)) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** The installed Chrome or Chromium binary (CHROME_PATH first), or null when none is found. */
 export function findChrome(): string | null {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  const app = MAC_APPS.find((p) => existsSync(p));
-  if (app) return app;
-  for (const name of ON_PATH) {
-    const r = spawnSync("which", [name], { encoding: "utf8" });
-    if (r.status === 0 && r.stdout.trim() !== "") return r.stdout.trim();
+  const app = firstIn("/Applications", MAC_APP);
+  if (app) return join("/Applications", app, "Contents/MacOS", app.replace(/\.app$/, ""));
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    const name = dir === "" ? null : firstIn(dir, ON_PATH);
+    if (name) return join(dir, name);
   }
   return null;
 }

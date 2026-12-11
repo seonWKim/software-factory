@@ -82,6 +82,7 @@ export interface Instances {
   browser: BrowserBackend;
 }
 
+// @companion-of plugin-kind: add the new interface to Instances (and Contexts when its plugins need one).
 export type PluginKind = keyof Instances;
 
 /**

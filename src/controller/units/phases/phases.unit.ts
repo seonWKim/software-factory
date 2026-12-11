@@ -6,6 +6,7 @@ import { failureClass, runKey, sameStep, takenOver } from "../../../shared/polic
 import { specDecisionDetail } from "../../../shared/standing-rules.js";
 import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { GOAL_LIMIT, GOAL_QUESTION, PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
 import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
+import { isDependencySource } from "../../../shared/stores/coordination.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { type Decision, DELIVERY_FAILED, type Refusal, SYSTEM, completed, splitFiling, splitOpen, footerAfter } from "../support.js";
 import type { Ctx } from "../context.js";
@@ -220,7 +221,8 @@ export class PhasesUnit {
 
   /**
    * Phase `f.index` taken in as a work item under `ref`, linked to its parent, held after the first; keyed on `ref`.
-   * A local phase inherits its parent's `Depends on:` lines (withParentDependsOn).
+   * A local phase inherits its parent's `Depends on:` lines (withParentDependsOn) and their edges, written now, on
+   * every call, so its first implement run waits before any coordination pass (design 05-dependencies, 2026-12-05).
    */
   private async takeIn(it: WorkItem, actor: Actor, f: PhaseFiling, ref: SourceRef): Promise<SourceRef> {
     const title = phaseTitle(f.index, f.total, f.phase.title);
@@ -236,11 +238,24 @@ export class PhasesUnit {
         ...(f.prev ? {} : { enqueue: { kind: "triage" as const, idempotency_key: `${ref.type}:${ref.id}:triage` } }),
       },
     );
+    if (ref.type === "local") await this.recordPhaseDependsOn(item);
     if (created) {
       this.c.k.d.log.info("phase filed", { work_item_id: item.id, parent_work_item_id: it.id, phase: f.index, held: f.prev !== null });
       await this.c.unit("outbox").showStatus(item);
     }
     return ref;
+  }
+
+  /**
+   * The edges of local phase `item`, as the local source's dependencyLinks reads them from its `Depends on:` lines
+   * (each wi_ or tk_ id through localItemOf, by source id, each once), the phase itself left out; none written for
+   * none. Left unread (no read_at), so the next coordination pass still reads them, as recordDependsOn does.
+   */
+  private async recordPhaseDependsOn(item: WorkItem): Promise<void> {
+    const local = this.c.k.byType.get("local");
+    if (!local || !isDependencySource(local)) return;
+    const links = (await local.dependencyLinks(item.source)).filter((l) => l.depends_on !== item.source.id);
+    if (links.length > 0) await this.c.k.d.store.replaceDependencyEdges(item.id, links);
   }
 
   /**

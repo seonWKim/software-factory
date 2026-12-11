@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useUrlParam } from "../lib/url-param.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { API, type FailureGroup, type FailureRun, type Failures, type Items, useApi } from "../api.js";
+import { Disclosure } from "../components/ui/disclosure.js";
 import { Button } from "../components/ui/button.js";
 import { type Column, DataTable } from "../components/ui/data-table.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
@@ -69,7 +70,6 @@ export function FailureGroupView({ group, now, titles }: { group: FailureGroup; 
     { key: "item", header: t("col.item"), render: (r) => <Link href={itemPath(r.work_item_id)} data-raw className={LINK_CLASS}>{titles.get(r.work_item_id) ?? r.work_item_id}</Link> },
     { key: "attempt", header: t("col.attempt"), numeric: false, className: "tabular-nums", render: (r) => tryOf(r.attempt) },
     { key: "detail", header: t("col.detail"), className: "max-w-md text-xs break-words", render: (r) => (r.detail ? <span data-raw>{r.detail}</span> : "–") },
-    { key: "worker", header: t("col.worker"), render: (r) => <WorkerName id={r.worker} /> },
     { key: "when", header: t("col.when"), className: "tabular-nums whitespace-nowrap", render: (r) => <When at={r.finished_at} now={now} /> },
   ];
   return (
@@ -94,7 +94,12 @@ export function FailureGroupView({ group, now, titles }: { group: FailureGroup; 
       )}
       {open && (
         <div className="border-t border-border p-2">
-          <DataTable label={t("failures.runsFailed", { code: group.code })} columns={columns} rows={group.runs} rowKey={(r) => r.id} empty={t("failures.empty")} />
+          <DataTable label={t("failures.runsFailed", { title: copy.title })} columns={columns} rows={group.runs} rowKey={(r) => r.id} empty={t("failures.empty")} />
+          <Disclosure lazy summary={t("failures.workers")} className="px-1 pt-2 text-sm">
+            <ul className="space-y-1">
+              {group.runs.map((r) => <li key={r.id} className="flex flex-wrap gap-x-2"><span className="text-text-2">{titles.get(r.work_item_id) ?? r.work_item_id}</span><WorkerName id={r.worker} /></li>)}
+            </ul>
+          </Disclosure>
         </div>
       )}
     </li>

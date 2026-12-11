@@ -7,6 +7,7 @@ import { isGatePath } from "./improver.js";
 import { MAX_APPLIED_DEFAULTS } from "../shared/outputs.js";
 import { floorTier, isCovered } from "../shared/policy.js";
 import type { Floor } from "../shared/policy.js";
+import { type AnnotatedCompanion } from "../shared/companion-annotations.js";
 import { isRecord } from "../shared/is-record.js"; import { type PathCompanion } from "../shared/config-types.js"; import { type AddedPath } from "../shared/spec-comment.js";
 
 /** The keys a `path_companions` entry may have. */
@@ -180,6 +181,7 @@ function whenMatches(when: string, path: string): boolean {
  * The companion step, on the raw triage answer before parseTriage. Adds each companion path to the top-level
  * `allowed_paths` unless an allowed path already covers it: config entries whose `when` matches a
  * `files_to_change` path, the doc index folders (INDEX_FOLDERS) when an index is named in either list, and the
+ * paths the triage run read from companion annotations (`annotated_companions` on the answer; never refused, so a gate path waits for a person as a config entry's does), and the
  * built-in rules' paths for each `files_to_change` path, except a gate path or one under `floors` (the project's
  * tier floors, required so no caller skips the refusal). A config entry or built-in rule with a `reason` that added a path also adds
  * its note (`companionNote`) to the answer's `applied_defaults`, once per reason; notes that would pass
@@ -211,12 +213,19 @@ export function applyCompanions(answer: unknown, companions: readonly PathCompan
   for (const c of INDEX_FOLDERS) {
     if (files.includes(c.when) || answer.allowed_paths.includes(c.when)) for (const p of c.also) add(p, c.when);
   }
+  for (const c of annotatedCompanions(answer.annotated_companions)) addAll([c.path], c.because, c.reason);
   for (const f of files) {
     for (const rule of COMPANION_RULES) addAll(rule.also(f).filter((p) => !refusedCompanion(p, floors)), f, rule.reason);
   }
   if (added.length === 0) return { answer, added };
   const notes = withNotes(answer.applied_defaults, reasons);
   return { answer: { ...answer, allowed_paths: allowed, ...(notes ? { applied_defaults: notes } : {}) }, added };
+}
+
+/** The companions the triage run read from annotations (src/shared/companion-annotations.ts), kept on the answer; malformed entries are skipped. */
+function annotatedCompanions(v: unknown): AnnotatedCompanion[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((c): c is AnnotatedCompanion => isRecord(c) && isRepoPath(c.path) && typeof c.because === "string" && typeof c.reason === "string");
 }
 
 /** `applied_defaults` with one note per reason, or one shared note when they would pass the limit; null: unchanged. */

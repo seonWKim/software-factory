@@ -4,14 +4,14 @@
 import { browserConfig } from "../core/config.js";
 import type { Loaded } from "../load-config.js";
 import type { Contexts } from "../plugin-api.js";
-import { createPlugin } from "../plugins.js";
+import type { createPlugin } from "../plugins.js";
 import { type BrowserSetup, type PageAsk, type PageRead, readPage } from "./read-page.js";
 
 /** The selected BrowserBackend and the `browser.allow` hosts, or null while `browser.backend` is left out or `none`. */
-export async function selectBrowser(loaded: Pick<Loaded, "plugins" | "registry" | "file">, ctx: Contexts["browser"]): Promise<BrowserSetup | null> {
+export async function selectBrowser(loaded: Pick<Loaded, "plugins" | "registry" | "file">, ctx: Contexts["browser"], create: typeof createPlugin): Promise<BrowserSetup | null> {
   const name = loaded.plugins.browser;
   if (name === undefined) return null;
-  return { backend: await createPlugin(loaded.registry, "browser", name, ctx), allow: browserConfig(loaded.file).allow };
+  return { backend: await create(loaded.registry, "browser", name, ctx), allow: browserConfig(loaded.file).allow };
 }
 
 /** One page read bound to `setup` (the Browser tool's), or null with no backend, so no Browser tool is offered. */
