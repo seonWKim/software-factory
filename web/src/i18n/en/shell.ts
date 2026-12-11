@@ -18,7 +18,6 @@ export const shell = {
   "page.spend": "Spend",
   "page.rules": "Rules",
   "page.proposals": "Proposals",
-  "page.suggestions": "Suggestions",
   "page.settings": "Settings",
   "page.data": "Data",
   "page.plugins": "Plugins",

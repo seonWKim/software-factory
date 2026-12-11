@@ -1,7 +1,7 @@
 // An implement run's needs_human ask the controller answers itself, once per item (design 05-restarts): test paths
 // only (decided 2026-11-15) or a few ordinary files (2026-11-19, src/core/auto-grant.ts fewOrdinaryPaths), the owner's `/retry +paths` applied by the controller; or paths already allowed only
-// (decided 2026-11-16: a ratchet list or a path under allowed_paths), a plain retry that says they are allowed. A
-// checks_failed run's failing test files that quote text the branch removed get the same once-per-item grant (checksGrant, 2026-11-25).
+// (decided 2026-11-16: a ratchet list or a path under allowed_paths), a plain retry that says they are allowed. The
+// implement run's in-run grant of failing test files (worker implement-checks.ts inRunGrant, 2026-12-05) shares the limit.
 // Annotated gate files on a tier 3 or above item get a gate grant, counted apart, at most 3 files per item (gateGrant, design 03-risk, 2026-12-05).
 // Kept out of run-results.unit.ts, which may not grow (file budget); the path check (src/core/auto-grant.ts) is
 // reached through the live settings, so no new legacy import. Each grant's transition carries its `auto_grant`
@@ -10,7 +10,7 @@
 import { parseAnnotationLine } from "../../../shared/companion-annotations.js";
 import { activityOf, transcriptRef } from "../../background-jobs.js";
 import type { Ctx } from "../context.js";
-import { type Decision, type Run, type WipRef, type WorkItem, SYSTEM, footerAfter, keptWip, retry } from "../support.js";
+import { type Decision, SYSTEM, footerAfter, keptWip, retry } from "../support.js";
 import type { needsHuman } from "./notices.js";
 
 type Stop = Parameters<typeof needsHuman>;
@@ -20,8 +20,10 @@ export type Ask = { named: readonly string[]; asked: readonly string[]; reply: s
 
 /** The state change detail key that marks a retry the controller applied itself. */
 export const AUTO_GRANT = "auto_grant";
-/** At most this many automatic grants per item, of either kind; a later ask waits on the owner. Gate grants are counted apart. */
+/** At most this many automatic grants per item, of any kind (the in-run grant too); a later ask waits on the owner. Gate grants are counted apart. */
 const MAX_AUTO_GRANTS = 1;
+/** The state change reason of the worker's in-run grant (design 04-pre-push-gates, 2026-12-05), which widens a running item. */
+export const IN_RUN_GRANT = "paths_auto_granted";
 /** The state change detail key that marks a gate grant (design 03-risk, 2026-12-05); the merge review lists these. */
 export const GATE_GRANT = "gate_grant";
 /** Gate grants need an item at this tier or above: its merge waits for the owner anyway. */
@@ -31,9 +33,9 @@ const MAX_GATE_FILES = 3;
 
 const isGateGrant = (g: Pick<Change, "detail">): boolean => g.detail?.[GATE_GRANT] === true;
 
-/** The automatic grants among an item's stored state changes, oldest first. */
+/** The automatic grants among an item's stored state changes, oldest first: the controller's retries and the in-run grants. */
 export function autoGrants<C extends Pick<Change, "reason" | "detail">>(changes: readonly C[]): C[] {
-  return changes.filter((c) => c.reason === "retry_requested" && c.detail?.[AUTO_GRANT] === true);
+  return changes.filter((c) => (c.reason === "retry_requested" || c.reason === IN_RUN_GRANT) && c.detail?.[AUTO_GRANT] === true);
 }
 
 /** `auto_grant_test_paths` for `project`: its own value where it has one, else the global one. */
@@ -52,7 +54,7 @@ function switchedOn(c: Ctx, project: string): boolean {
  */
 export async function autoGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask, tokens: number): Promise<Decision | undefined> {
   const all = autoGrants(await c.k.reader.listStateChanges(stopped.id));
-  if (all.some((g) => g.detail?.run_id === run.id)) return null;
+  if (all.some((g) => g.reason === "retry_requested" && g.detail?.run_id === run.id)) return null;
   const gate = await gateGrant(c, stopped, run, ask, tokens, all.filter(isGateGrant));
   if (gate) return gate;
   if (all.filter((g) => !isGateGrant(g)).length >= MAX_AUTO_GRANTS) return undefined;
@@ -124,56 +126,6 @@ async function gateGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask, token
   c.k.d.log.info("gate files granted automatically because each is annotated on a tier 3 or above item", { work_item_id: stopped.id, run_id: run.id, paths: ask.asked.join(" ") });
   const activity = activityOf("auto_grant", { subject: stopped.id, outcome: "granted", reason: note, ref: transcriptRef(stopped.id, run.id) });
   return { ...d, patch: { ...d.patch, token_cost: tokens }, detail: { ...d.detail, run_id: run.id, [AUTO_GRANT]: true, [GATE_GRANT]: true }, ack_run: run.id, activity };
-}
-
-/** A test file the worker found grantable on `checks_failed` (implement-checks.ts grantTests), with the removed text it quotes. */
-type GrantTest = { file: string; quotes: string[] };
-
-/** The `grant_tests` of a failed implement run's outcome, when it has a well-formed list; else none. */
-function grantTests(run: Run): GrantTest[] {
-  const v = run.outcome?.status === "failed" ? (run.outcome as { grant_tests?: unknown }).grant_tests : undefined;
-  if (!Array.isArray(v)) return [];
-  const ok = v.every((g) => typeof g?.file === "string" && Array.isArray(g.quotes) && g.quotes.length > 0 && g.quotes.every((q: unknown) => typeof q === "string"));
-  return ok ? (v as GrantTest[]) : [];
-}
-
-/**
- * The checks grant (design 04-pre-push-gates, 2026-11-25): a `checks_failed` implement run whose every failing test
- * file is outside allowed_paths and quotes text the branch diff removed (`grant_tests`) gets those files once, as
- * `/retry +paths` widens them, when auto_grant_test_paths is on for the project, every file is a test path
- * (testPathsOnly) and the item had no automatic grant yet (MAX_AUTO_GRANTS, shared with the needs-human grant). The
- * retry starts a new step, so the granted run is not counted toward repeated_failure. undefined: retry or block as
- * before. null: this run's grant is stored already.
- */
-export async function checksGrant(c: Ctx, it: WorkItem, run: Run): Promise<Decision | undefined> {
-  const tests = grantTests(run), files = tests.map((g) => g.file);
-  if (files.length === 0) return undefined;
-  const grants = autoGrants(await c.k.reader.listStateChanges(it.id));
-  if (grants.some((g) => g.detail?.run_id === run.id)) return null;
-  if (grants.filter((g) => !isGateGrant(g)).length >= MAX_AUTO_GRANTS || !switchedOn(c, it.project) || !c.k.live.testPathsOnly(files)) return undefined;
-  const stopped: WorkItem = { ...it, blocked_on: "human", blocked_reason: "run_failed:implement:checks_failed" };
-  const note = `${files.join(", ")} granted automatically because the checks failed only in test files that quote text this change removed (auto_grant_test_paths)`;
-  // The implementer runs again on the kept commits (`continue`, design 05-restart-asks), not only the push retry's fix step.
-  const kept = keptWip(run), wip = kept && ({ ...kept, continue: true } as WipRef);
-  const d = retry(stopped, SYSTEM, "implement", note, c.unit("commands").widen(stopped, files), (k) => c.unit("run-results").kindLabel(k), wip);
-  if (!d || "refuse" in d) return undefined;
-  const failed = run.outcome?.status === "failed" ? run.outcome.detail.split(" after one fix step")[0]!.trim() : "";
-  const body = [
-    "## Factory: failing tests granted automatically",
-    "",
-    `The implement run's checks failed${failed ? ` (${failed})` : ""}, also after one fix step. Every failing test file is outside the allowed paths and quotes text this change removed, so the factory allowed them itself:`,
-    "",
-    ...tests.map((g) => `- \`${g.file}\` quotes ${g.quotes.map((q) => `"${q}"`).join(", ")}`),
-    "",
-    `Granted automatically (\`auto_grant_test_paths\`). The implementer runs again to update them; the review checks that the edits there only follow the change. ${ONCE}`,
-    "",
-    footerAfter(stopped, d.patch),
-  ].join("\n");
-  if (!(await c.k.d.scanner.scan("comment", body)).clean) return undefined;
-  await c.unit("outbox").comment(stopped, `auto-grant:${run.id}`, body);
-  c.k.d.log.info("failing test files granted automatically because they quote text the change removed", { work_item_id: it.id, run_id: run.id, paths: files.join(" ") });
-  const activity = activityOf("auto_grant", { subject: it.id, outcome: "granted", reason: note, ref: transcriptRef(it.id, run.id) });
-  return { ...d, detail: { ...d.detail, run_id: run.id, error_code: "checks_failed", [AUTO_GRANT]: true }, ack_run: run.id, activity };
 }
 
 const ONCE = "This happens once per item: a later ask waits for you.";

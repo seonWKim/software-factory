@@ -3150,7 +3150,7 @@ describe("pre-push checks that also fail on the base branch: checks_env", () => 
     const f = await setup({ prime: (s) => void (s.base = { exit: 0, stdout: "" }) });
     const [run] = await f.implementRuns();
     expect(run!.outcome).toMatchObject({ status: "failed", error_code: "checks_failed", infra: false });
-    expect(f.sandbox.baseRuns).toEqual(["npm test -- tests/flaky.test.ts"]);
+    expect(f.sandbox.baseRuns).toEqual(["npm test -- tests/flaky.test.ts", "npm test -- tests/flaky.test.ts"]);
     expect((await f.checkComments()).map((c) => c.body.split("\n")[0])).toEqual(["## Factory pre-push checks: push blocked"]);
     const scheduled = (await f.store.listStateChanges(f.item.id)).find((c) => c.reason === "run_retry_scheduled");
     expect(scheduled?.detail).toMatchObject({ error_code: "checks_failed", failure: "task", task_failures: 1 });

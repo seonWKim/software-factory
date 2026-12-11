@@ -9,7 +9,8 @@
 // src/core/capacity.ts.
 
 import type { MergeEvaluation } from "../shared/stores/merge-evaluation.js";
-import { type CapacityBlocks, type WorkersBase, capacityBlocks } from "./capacity.js";
+import { CAPACITY_TOP_FILES, type CapacityBlocks, type FileCount, type FileFigures, type WorkersBase, capacityBlocks } from "./capacity.js";
+import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
 import { type WaitInterval, type WaitSplit, waitCauses, waitSplit } from "./flow-waits.js";
 import { ownerAsks } from "./owner-asks.js";
 import { SPEND_KINDS, dayStart, weekStart } from "./spend.js"; import { DAY_MS } from "../shared/time.js";
@@ -425,6 +426,27 @@ export async function readEfficiency(store: EfficiencyStore, now: Date, range: T
     ...(workers ? { workers } : {}),
   }, range, ms);
   return { ...summarizeEfficiency(finished, closed, ms, range, open), ...blocks };
+}
+
+/** One hotspot file: the runs that touched it, the merged items that did and the holds on it. Null: not known. */
+export interface HotspotFile {
+  path: string;
+  runs: number;
+  merged_items: number | null;
+  holds: number | null;
+}
+
+/**
+ * The files with at least `threshold` runs over the period (`conflict_hotspot_threshold`, the report's hotspot
+ * rule), most runs first. A count is read from its top list: a path missing from a list that is not full has 0; from
+ * a full list it is below its last entry, so it is not known (null, never 0).
+ */
+export function hotspotFiles(files: Pick<FileFigures, "by_runs" | "by_merged" | "in_holds">, threshold: number = DEFAULT_HOTSPOT_THRESHOLD): HotspotFile[] {
+  const count = (list: readonly FileCount[], path: string): number | null =>
+    list.find((f) => f.path === path)?.count ?? (list.length >= CAPACITY_TOP_FILES ? null : 0);
+  return files.by_runs
+    .filter((f) => f.count >= threshold)
+    .map((f) => ({ path: f.path, runs: f.count, merged_items: count(files.by_merged, f.path), holds: count(files.in_holds, f.path) }));
 }
 
 /** Rows by their item, in the order read. */

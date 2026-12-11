@@ -4,10 +4,10 @@
   "adapter→legacy": 29,
   "adapter→root": 3,
   "engine→feature": 6,
-  "engine→root": 2,
+  "engine→root": 1,
   "feature→adapter": 24,
   "feature→engine": 41,
   "feature→feature": 16,
   "feature→legacy": 43,
-  "feature→root": 20
+  "feature→root": 11
 }

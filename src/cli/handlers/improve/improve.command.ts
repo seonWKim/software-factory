@@ -1,4 +1,3 @@
-import { build, buildUiParts, writeSkillVerdict } from "../../../compose.js";
 import { enqueueImprove } from "../../../core/improver.js";
 import { type CommandContext, defineCommand } from "../../command.js";
 
@@ -15,7 +14,7 @@ export default defineCommand({
   async run(args, ctx) {
     if (args[0] === "skill") return skillVerdict(args.slice(1), ctx);
     // The same enqueue as the controller's daily step, with a key of its own (design §7); a worker runs it.
-    const app = await build(await ctx.load());
+    const app = await ctx.wiring.build(await ctx.load());
     try {
       const { run } = await enqueueImprove(app, app.project.key, "manual");
       console.log(`improve run ${run.id} queued (window ${run.input?.improve?.window_start} to ${run.input?.improve?.window_end})`);
@@ -33,9 +32,9 @@ async function skillVerdict(args: readonly string[], ctx: CommandContext): Promi
     console.error(SKILL_USAGE);
     return 1;
   }
-  const parts = await buildUiParts(await ctx.load(), { identity: await ctx.identity() });
+  const parts = await ctx.wiring.buildUiParts(await ctx.load(), { identity: await ctx.identity() });
   try {
-    const r = await writeSkillVerdict(parts, parts.pauses, { id, verdict });
+    const r = await ctx.wiring.writeSkillVerdict(parts, parts.pauses, { id, verdict });
     const v = r.value as { state?: string; error?: string };
     if (r.status !== 200) {
       console.error(r.status === 400 ? `${v.error}\n${SKILL_USAGE}` : v.error);
