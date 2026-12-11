@@ -16,13 +16,15 @@ import { type FactoryStore, type GoldenFingerprint, type WorkItem, SYSTEM, foote
 export const EVAL_REGRESSION = "eval_regression";
 
 /** An entity a change touches: its id (`role:<name>` for a role's own cases) and its content, whose hash is its fingerprint. */
-interface GoldenEntity { id: string; content: string }
+export interface GoldenEntity { id: string; content: string }
 
 export interface GoldenGateDeps {
   /** `goldenConfig` of factory.config.json: null (no `golden` block) turns the gate off. */
   golden: { replays: number; regression_margin: number } | null;
   /** `<repo>/src/worker/roles`: each role's cases are under `<name>/golden/`. */
   rolesDir: string;
+  /** A role's prompt file (its descriptor's `prompt`, e.g. "review.md"), so `prompt:<file>` reaches that role's cases; absent or null: only `uses`. */
+  rolePrompt?(role: string): string | null;
   store: Pick<FactoryStore, "transition" | "getGoldenFingerprint" | "recordGoldenVerdict">;
   /** Replays `ids` of `role`'s cases `replays` times each, one result per replay: `runCases(deps, { role, ids, replays })` in src/golden.ts. */
   replay(role: string, ids: readonly string[], replays: number): Promise<{ cases: readonly ReplayResult[] }>;
@@ -36,13 +38,15 @@ interface GoldenGateResult {
   ran: string[];
   /** The entities not re-run: their content matches their last passing run. */
   skipped: string[];
+  /** The due entities whose every replay errored (the model or runner unavailable): no verdict is stored, so they stay due. */
+  unreplayed: string[];
   verdicts: GoldenFingerprint[];
 }
 
 interface CaseRef { role: string; id: string; uses: string[] }
 
 /** One replay of a case (golden's CaseResult): it passed when its verdict is what it expects; an errored replay fails. */
-interface ReplayResult { id: string; expect: "should_flag" | "should_pass"; verdict: "bug" | "pass" | "errored" }
+export interface ReplayResult { id: string; expect: "should_flag" | "should_pass"; verdict: "bug" | "pass" | "errored" }
 const passed = (r: ReplayResult) => r.verdict === (r.expect === "should_flag" ? "bug" : "pass");
 
 export const fingerprint = (content: string): string => sha256Hex(content);
@@ -58,8 +62,36 @@ export function listCases(rolesDir: string): CaseRef[] {
 
 const key = (c: CaseRef) => `${c.role}/${c.id}`;
 
-/** An entity's cases: its role's own (`role:<name>`), and every case whose `uses` names it. */
-const casesOf = (entity: string, cases: readonly CaseRef[]) => cases.filter((c) => entity === `role:${c.role}` || c.uses.includes(entity));
+/** An entity's cases: its role's own (`role:<name>`), every case of a role whose descriptor's prompt it is (`prompt:<file>`), and every case whose `uses` names it. */
+const casesOf = (entity: string, cases: readonly CaseRef[], rolePrompt: GoldenGateDeps["rolePrompt"]) =>
+  cases.filter((c) => entity === `role:${c.role}` || entity === `prompt:${rolePrompt?.(c.role) ?? ""}` || c.uses.includes(entity));
+
+type GateReads = Pick<GoldenGateDeps, "rolesDir" | "rolePrompt"> & { store: Pick<FactoryStore, "getGoldenFingerprint"> };
+
+/** Each entity's place: skipped (its content is its base's), due (it has cases: its fingerprint, stored row and cases), or neither (no case). */
+async function classify(deps: GateReads, entities: readonly GoldenEntity[]) {
+  const all = listCases(deps.rolesDir);
+  const due: { id: string; fingerprint: string; stored: GoldenFingerprint | null; base: number | null; cases: CaseRef[] }[] = [];
+  const skipped: string[] = [];
+  for (const e of entities) {
+    const fp = fingerprint(e.content);
+    const stored = await deps.store.getGoldenFingerprint(e.id);
+    const cases = casesOf(e.id, all, deps.rolePrompt);
+    if (stored?.base_fingerprint === fp) skipped.push(e.id);
+    else if (cases.length > 0) due.push({ id: e.id, fingerprint: fp, stored, base: stored?.base_rate ?? null, cases });
+  }
+  return { due, skipped };
+}
+
+/**
+ * A change's gate as stored, read without a replay: the entities with cases and no verdict at their content yet
+ * (`pending`: their replay is still to run), and the stored verdicts at their content.
+ */
+export async function gateState(deps: GateReads, entities: readonly GoldenEntity[]): Promise<{ pending: string[]; verdicts: GoldenFingerprint[] }> {
+  const { due } = await classify(deps, entities);
+  const at = due.flatMap((d) => (d.stored !== null && d.stored.fingerprint === d.fingerprint ? [d.stored] : []));
+  return { pending: due.filter((d) => !at.some((v) => v.entity_id === d.id)).map((d) => d.id), verdicts: at };
+}
 
 /**
  * The gate for one change of `it` that touches `entities`. An entity with no case, or whose fingerprint is its base's,
@@ -70,29 +102,27 @@ const casesOf = (entity: string, cases: readonly CaseRef[]) => cases.filter((c) 
  */
 export async function checkChange(deps: GoldenGateDeps, it: WorkItem, entities: readonly GoldenEntity[]): Promise<GoldenGateResult> {
   const golden = deps.golden;
-  if (!golden) return { outcome: "off", ran: [], skipped: [], verdicts: [] };
-  const all = listCases(deps.rolesDir);
-  const due: { id: string; fingerprint: string; base: number | null; cases: CaseRef[] }[] = [];
-  const skipped: string[] = [];
-  for (const e of entities) {
-    const fp = fingerprint(e.content);
-    const stored = await deps.store.getGoldenFingerprint(e.id);
-    const cases = casesOf(e.id, all);
-    if (stored?.base_fingerprint === fp) skipped.push(e.id);
-    else if (cases.length > 0) due.push({ id: e.id, fingerprint: fp, base: stored?.base_rate ?? null, cases });
-  }
+  if (!golden) return { outcome: "off", ran: [], skipped: [], unreplayed: [], verdicts: [] };
+  const { due, skipped } = await classify(deps, entities);
 
   const run = [...new Map(due.flatMap((d) => d.cases).map((c) => [key(c), c])).values()];
-  const replays = new Map<string, boolean[]>();
+  const replays = new Map<string, ReplayResult[]>();
   for (const role of new Set(run.map((c) => c.role))) {
     const ids = run.filter((c) => c.role === role).map((c) => c.id);
-    for (const r of (await deps.replay(role, ids, golden.replays)).cases) replays.set(`${role}/${r.id}`, [...(replays.get(`${role}/${r.id}`) ?? []), passed(r)]);
+    for (const r of (await deps.replay(role, ids, golden.replays)).cases) replays.set(`${role}/${r.id}`, [...(replays.get(`${role}/${r.id}`) ?? []), r]);
   }
 
   const verdicts: GoldenFingerprint[] = [];
+  const unreplayed: string[] = [];
   for (const d of due) {
+    const got = d.cases.flatMap((c) => replays.get(key(c)) ?? []);
+    // Every replay errored, or none came back: nothing was measured, so no verdict; the entity stays due and the merge waits.
+    if (got.every((r) => r.verdict === "errored")) {
+      unreplayed.push(d.id);
+      continue;
+    }
     // A case with no replay result counts as one failed replay.
-    const results = d.cases.map((c) => ({ key: key(c), passed: replays.get(key(c)) ?? [false] }));
+    const results = d.cases.map((c) => ({ key: key(c), passed: replays.get(key(c))?.map(passed) ?? [false] }));
     const runs = results.flatMap((r) => r.passed);
     const pass_rate = runs.filter(Boolean).length / runs.length;
     const failing_cases = results.filter((r) => r.passed.includes(false)).map((r) => r.key);
@@ -103,7 +133,7 @@ export async function checkChange(deps: GoldenGateDeps, it: WorkItem, entities: 
 
   const regressed = verdicts.filter((v) => v.verdict === "regression");
   if (regressed.length > 0) await block(deps, it, regressed, golden.regression_margin);
-  return { outcome: regressed.length > 0 ? "regression" : "pass", ran: run.map(key), skipped, verdicts };
+  return { outcome: regressed.length > 0 ? "regression" : "pass", ran: run.map(key), skipped, unreplayed, verdicts };
 }
 
 const rate = (r: number | null) => (r === null ? "n/a" : r.toFixed(3));
