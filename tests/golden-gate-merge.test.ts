@@ -166,6 +166,30 @@ describe("the replay action over golden run's parts (goldenReplay)", () => {
     expect(w.runner.specs.length - before).toBe(once);
   });
 
+  it("a finished replay releases its claim: two items change the same prompt, and A replays again at once", async () => {
+    const textA = prompts.review, textB = `${prompts.review}\n\nBe brief.`;
+    const texts: Record<string, string> = { "factory/wi_a": textA, "factory/wi_b": textB };
+    let branch = "factory/wi_a";
+    const w = await world(() => texts[branch]!);
+    const a = await changedItem(w.store, 1, ["prompts/review.md"]);
+    await w.gate!.start(a, "factory/wi_a", w.comment);
+    expect(await w.gate!.status(a, "factory/wi_a")).toEqual({ state: "clear" });
+
+    branch = "factory/wi_b";
+    const b = await changedItem(w.store, 2, ["prompts/review.md"]);
+    await w.gate!.start(b, "factory/wi_b", w.comment);
+    expect(await w.store.getGoldenFingerprint("prompt:review.md")).toMatchObject({ fingerprint: fingerprint(textB), verdict: "pass" });
+
+    // B's verdict overwrote the entity's row, so A is due again; its earlier claim no longer holds it back.
+    branch = "factory/wi_a";
+    expect(await w.gate!.status(a, "factory/wi_a")).toEqual({ state: "pending", entities: ["prompt:review.md"] });
+    const before = w.runner.specs.length;
+    await w.gate!.start(a, "factory/wi_a", w.comment);
+    expect(w.runner.specs.length - before).toBe(reviewCases.size);
+    expect(await w.gate!.status(a, "factory/wi_a")).toEqual({ state: "clear" });
+    expect(w.warnings).toEqual([]);
+  });
+
   it("a change that touches no prompt, role or gate path reads and replays nothing", async () => {
     const w = await world(() => "x");
     const it0 = await changedItem(w.store, 1, ["src/ui/server.ts", "tests/ui-api.test.ts"]);

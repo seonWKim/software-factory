@@ -20,7 +20,7 @@ export type GoldenStatus = { state: "clear" } | { state: "pending"; entities: st
 export interface GoldenMergeGate {
   /** The stored verdicts of the change's prompt, role and gate files at their text on `branch`; replays nothing. */
   status(it: WorkItem, branch: string): Promise<GoldenStatus>;
-  /** The replay action: claims the change's replay in the store (one per change content across replicas), replays its due cases and stores their verdicts. Never throws. */
+  /** The replay action: claims the change's replay in the store while it runs (one per change content across replicas), replays its due cases, stores their verdicts and releases the claim. Never throws. */
   start(it: WorkItem, branch: string, comment: Comment): Promise<void>;
 }
 
@@ -110,15 +110,23 @@ export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
         if (held?.key === key && parts.now() - (held.at ?? 0) < STALE_MS) return;
         claim = JSON.stringify({ key, at: parts.now() });
         if (!(await parts.store.advanceCursor(cursor, raw, claim))) return;
+        // Read under the claim: an entity already stored at its content (a replay that just ended) is not replayed again.
+        const roles = await rolePrompt();
+        const { pending } = await gateState({ rolesDir: parts.rolesDir, rolePrompt: roles, store: parts.store }, entities);
+        const due = entities.filter((e) => pending.includes(e.id));
+        if (due.length === 0) return;
+        // Every changed prompt's branch text, so a due role's replay runs the branch's prompts.
         const prompts = Object.fromEntries(entities.filter((e) => e.id.startsWith("prompt:")).map((e) => [e.id.slice("prompt:".length), e.content]));
         const r = await checkChange({
-          golden: parts.golden, rolesDir: parts.rolesDir, store: parts.store, comment, rolePrompt: await rolePrompt(),
+          golden: parts.golden, rolesDir: parts.rolesDir, store: parts.store, comment, rolePrompt: roles,
           replay: (role, ids, n) => parts.replay(role, ids, n, prompts),
-        }, it, entities);
+        }, it, due);
         if (r.outcome === "pass" && r.ran.length > 0) await comment(it, `golden-pass:${key.slice(0, 16)}`, `The golden cases of ${r.verdicts.map((v) => `\`${v.entity_id}\``).join(", ")} pass. Run \`factory merge ${it.id}\` to merge.`);
       } catch (err) {
         parts.warn("golden replay failed", { work_item_id: it.id, error: err instanceof Error ? err.message : String(err) });
-        // Released, so the next merge claims it again at once.
+      } finally {
+        // Released once the replay ends, passed or failed: the claim only guards a running replay. Another item can
+        // overwrite the entity's one verdict row, and this change's next `pending` must then replay again at once.
         if (claim !== null) await parts.store.advanceCursor(cursor, claim, JSON.stringify({ key: "", at: 0 })).catch(() => false);
       }
     },
