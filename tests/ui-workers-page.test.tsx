@@ -88,7 +88,7 @@ afterEach(() => {
 });
 
 /** snake_case tokens and the internal words of the plain-words list: pid, slots, override, draining, revision, HEAD, outbound, origin/main. */
-const INTERNAL_WORDS = /\b[a-z]+_[a-z_]+\b|\b(pid|slots?|override|draining|revision|HEAD|outbound)\b|origin\/main/i;
+const INTERNAL_WORDS = /\b[a-z]+_[a-z_]+\b|\b(pid|(?<!task )slots?|override|draining|revision|HEAD|outbound)\b|origin\/main/i;
 
 /** The page's text without its Details disclosures and code elements, text nodes joined by a space. */
 function visibleText(root: HTMLElement, skip?: string): string {
@@ -105,45 +105,66 @@ function show(page: FunctionComponent) {
 }
 
 describe("Health's Runners tab", () => {
-  it("shows a row per process; the draining one says it is finishing up, with its running count", async () => {
+  it("an update shows the summary, a New version row and an Old version row with the pill; details stay closed", async () => {
+    overrides["/api/v1/workers"] = { ...workers, processes: [proc(1, { host: "h", slots: 10, busy: 0, max_slots: 10 }), proc(2, { host: "h", slots: 0, busy: 10, idle: 0, max_slots: 10, index_base: 39 })] };
     show(WorkersPage);
     const rows = await screen.findAllByTestId("worker-process");
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.textContent).not.toContain("Finishing up before it stops");
-    expect(rows[1]!.textContent).not.toContain("draining");
+    expect(screen.getByTestId("update-summary").textContent).toBe("Updating to the new version: the old version finishes 10 tasks, then stops. New tasks start on the new version.");
+    expect(rows[0]!.querySelector("[data-line]")!.textContent).toBe("New version · idle, 10 tasks free");
+    expect(rows[1]!.querySelector("[data-line]")!.textContent).toBe("Old version · finishing 10 tasks");
     expect(rows[1]!.textContent).toContain("Finishing up before it stops");
-    expect(rows[1]!.querySelector("[data-line]")!.textContent).toBe("host-2 · running 2");
+    expect(rows[0]!.textContent).not.toContain("Finishing up before it stops");
+    expect(visibleText(document.body)).not.toMatch(/\bpid\b|worker 39|max slots/);
+    expect(rows[1]!.querySelectorAll("details")).toHaveLength(1);
+    expect(rows[1]!.querySelector("details")!.hasAttribute("open")).toBe(false);
+    fireEvent.click(within(rows[1]!).getByText("Details"));
+    expect(rows[1]!.textContent).toContain("pid 102 · max slots 10 · worker 39 · process h2:2");
   });
 
-  it("each row's main line is the host and running of slots; pid and max slots show only in its tooltip", async () => {
+  it("a busy live row reads working on of tasks with no version words, and a count of 1 is singular", async () => {
+    overrides["/api/v1/workers"] = { ...workers, processes: [proc(1, { host: "h", slots: 10, busy: 4 }), proc(2, { host: "h", slots: 0, busy: 1 }), proc(3, { host: "h", slots: 1, busy: 1 })] };
+    show(WorkersPage);
+    const rows = await screen.findAllByTestId("worker-process");
+    expect(rows[0]!.querySelector("[data-line]")!.textContent).toContain("working on 4 of 10 tasks");
+    expect(rows[0]!.querySelector("[data-line]")!.textContent).not.toMatch(/version/i);
+    expect(rows[1]!.querySelector("[data-line]")!.textContent).toContain("Old version · finishing 1 task");
+    expect(rows[2]!.querySelector("[data-line]")!.textContent).toContain("working on 1 of 1 task");
+    expect(screen.getByTestId("update-summary").textContent).toContain("finishes 1 task, then");
+  });
+
+  it("with no draining process each row is only working on or idle, with no version words, host or summary", async () => {
+    overrides["/api/v1/workers"] = { ...workers, processes: [proc(1, { runs: [{ id: "run_1", kind: "implement", work_item_id: "wi_1", worker_id: "h1:1:0", started_at: AT }] })] };
     show(WorkersPage);
     const first = (await screen.findAllByTestId("worker-process"))[0]!;
-    const line = first.querySelector("[data-line]") as HTMLElement;
-    expect(line.textContent).toBe("host-1 · running 1 of 3");
+    expect(first.querySelector("[data-line]")!.textContent).toBe("working on 1 of 3 tasks");
     expect(first.textContent).toContain("started");
-    expect(first.textContent).not.toContain("pid");
-    expect(first.querySelector("details")).toBeNull();
-    fireEvent.mouseEnter(line.parentElement!);
-    expect(within(first).getByRole("tooltip").textContent).toBe("pid 101 · max slots 4");
+    expect(visibleText(first)).not.toMatch(/version|pid/i);
+    expect(screen.queryByTestId("update-summary")).toBeNull();
     expect(within(first).getByRole("link", { name: "wi_1" }).getAttribute("href")).toBe("/app/items/wi_1");
+    cleanup();
+    overrides["/api/v1/workers"] = { ...workers, processes: [proc(1, { busy: 0 })] };
+    show(WorkersPage);
+    expect((await screen.findAllByTestId("worker-process"))[0]!.querySelector("[data-line]")!.textContent).toBe("idle, 3 tasks free");
   });
 
-  it("a run line reads title · kind · started time, on one baseline, with no worker name", async () => {
+  it("a run line reads title · step · started time, on one baseline, with no worker name", async () => {
+    overrides["/api/v1/workers"] = { ...workers, processes: [proc(1, { runs: [{ id: "run_1", kind: "implement", work_item_id: "wi_1", worker_id: "h1:1:0", started_at: AT }, { id: "run_2", kind: "triage", work_item_id: "wi_2", worker_id: "h1:1:1", started_at: AT }] })] };
     show(WorkersPage);
     const row = (await screen.findAllByTestId("worker-process"))[0]!;
     const lines = Array.from(row.querySelectorAll("ul li"));
-    expect(lines.length).toBeGreaterThan(0);
+    expect(lines).toHaveLength(2);
     for (const li of lines) expect(li.className).toContain("items-baseline");
     expect(lines[0]!.textContent).toMatch(/^wi_1\s*·\s*Implement\s*·\s*started /);
-    expect(lines[0]!.textContent).not.toMatch(/worker \d/);
+    expect(lines[1]!.textContent).toMatch(/^wi_2\s*·\s*Triage\s*·\s*started /);
+    expect(visibleText(row)).not.toMatch(/worker \d/);
   });
 
-  it("names the factory's own host This Mac; another host keeps its name", async () => {
+  it("names the factory's own host This Mac only when the processes are on more than one host", async () => {
     overrides["/api/v1/workers"] = { ...workers, processes: [proc(1, { pid: 7, busy: 3, idle: 0 }), proc(2)] };
     show(WorkersPage);
     const rows = await screen.findAllByTestId("worker-process");
-    expect(rows[0]!.querySelector("[data-line]")!.textContent).toBe("This Mac · running 3 of 3");
-    expect(rows[1]!.querySelector("[data-line]")!.textContent).toBe("host-2 · running 1 of 3");
+    expect(rows[0]!.querySelector("[data-line]")!.textContent).toBe("This Mac · working on 3 of 3 tasks");
+    expect(rows[1]!.querySelector("[data-line]")!.textContent).toBe("host-2 · working on 1 of 3 tasks");
   });
 
   it("states the factory line with the short version and a compact start time", async () => {
@@ -242,11 +263,13 @@ describe("Failures page", () => {
     const g = (await screen.findAllByTestId("failure-group"))[0]!;
     expect(within(g).queryByRole("table")).toBeNull();
     fireEvent.click(within(g).getByRole("button", { expanded: false }));
-    const table = within(g).getByRole("table", { name: "Runs failed with tests_failed" });
+    const table = within(g).getByRole("table", { name: /^Failed runs: (?!.*tests_failed)/ });
     expect(table.textContent).toContain("tests_failed detail 1");
     expect(table.querySelector("details")).toBeNull();
-    fireEvent.mouseEnter(table.querySelector("[data-id]")!.parentElement!);
-    expect(within(table).getByRole("tooltip").textContent).toBe("h1:1:0");
+    expect(table.textContent).not.toMatch(/worker \d/);
+    expect(g.textContent).not.toMatch(/worker /);
+    fireEvent.click(within(g).getAllByText("Details").at(-1)!);
+    expect(g.querySelector("details li [data-id]")).not.toBeNull();
     expect(within(table).getAllByRole("link", { name: "wi_9" })[0]!.getAttribute("href")).toBe("/app/items/wi_9");
   });
 

@@ -1,4 +1,3 @@
-import { Plugins, build, settingsBase } from "../../../compose.js";
 import { join } from "node:path";
 import { SUPERVISOR_STATUS_FILE } from "../../../shared/updater.js";
 import { modelStallLine, readFactoryStatus, roleLines } from "../../../ui/factory-status.js";
@@ -9,7 +8,7 @@ export default defineCommand({
   names: ["status"],
   usage: `  status [id] [--raw|--json]  one line per work item (short ID, title, state, what needs you); --raw the table, --json the list as JSON; an ID: its state_changes trail`,
   async run(args, ctx) {
-    const app = await build(await ctx.load());
+    const app = await ctx.wiring.build(await ctx.load());
     const flag = args.find((a) => a.startsWith("--"));
     const [target] = args.filter((a) => !a.startsWith("--"));
     if (target) {
@@ -42,14 +41,14 @@ export default defineCommand({
           import("../../../ui/needs-you.js"), import("../../../ui/priority.js"), import("../../../ui/settings-api.js"),
         ]);
         // The dashboard's own ranked rows (listRows), so the state words match its list.
-        const ctx = { store: app.store, w: new Withholder(await new Plugins(app.loaded).scanner(app.secrets)), now: app.clock.now(), lease_ms: app.loaded.config.lease_ms };
+        const rowCtx = { store: app.store, w: new Withholder(await new ctx.wiring.Plugins(app.loaded).scanner(app.secrets)), now: app.clock.now(), lease_ms: app.loaded.config.lease_ms };
         const ids = new Set(items.map((i) => i.id));
         // The owner line from the dashboard's own count: its system actions and its holding rule (review_time), on the same store.
-        const now = ctx.now;
+        const now = rowCtx.now;
         const actions = (await systemActions({ store: app.store, factory: null, deps: {}, now, dashboardRev: null })).map((a) => a.text);
-        const { value: review_time } = await effectiveGlobal({ store: app.store, settings: { base: settingsBase(app.loaded) } } as unknown as Parameters<typeof effectiveGlobal>[0], "review_time");
+        const { value: review_time } = await effectiveGlobal({ store: app.store, settings: { base: ctx.wiring.settingsBase(app.loaded) } } as unknown as Parameters<typeof effectiveGlobal>[0], "review_time");
         const count = await needsYouCount(app.store, actions, holdingNow(review_time, now));
-        for (const line of statusLines((await listRows(ctx, NO_FILTERS)).filter((r) => ids.has(r.item.id)), { count, actions })) console.log(line);
+        for (const line of statusLines((await listRows(rowCtx, NO_FILTERS)).filter((r) => ids.has(r.item.id)), { count, actions })) console.log(line);
       }
     }
     await app.close();

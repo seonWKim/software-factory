@@ -137,12 +137,13 @@
     { "when": "src/worker/settings/", "also": ["docs/settings/worker.md"], "reason": "a setting change regenerates its owner's catalog page docs/settings/worker.md (npm run settings:catalog)" }
   ],
   "state_dir": ".factory",
-  "worktrees_dir": ".worktrees",
+  "worktrees_dir": "~/.worktrees/software-factory/runs",
   "ui": { "port": 4310 },
   "sandbox_pool": { "size": 10 },
   "stats": { "weights": { "none": 0, "minor": 1, "major": 3, "critical": 10 }, "min_sample": 10 },
   "agent_git_identity": { "name": "software-factory implementer", "email": "software-factory@users.noreply.github.com" },
   "improver": { "schedule": "daily" },
   "chat_eval": { "schedule": "daily" },
+  "golden": { "replays": 1, "regression_margin": 0.05 },
   "slack": { "channels": ["C0CDEHN4HM5"] }
 }

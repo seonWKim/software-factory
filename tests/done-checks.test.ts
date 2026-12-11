@@ -172,12 +172,25 @@ describe("closestTestFile", () => {
     expect(closestTestFile(planned, ["tests/helpers/classifier.ts"])).toBeNull();
   });
 
-  it("still swaps a close rename in the same folder, with a decision naming the swap", () => {
+  it("keeps a close rename's planned name and offers the swap, default no", () => {
     expect(closestTestFile("tests/helpers/ui-health-check.ts", ["tests/helpers/ui-health-probe.ts"])).toBe("tests/helpers/ui-health-probe.ts");
-    const v = { done_criteria: ["the probe works"], allowed_paths: ["tests/helpers/ui-health-check.ts"], files_to_change: ["tests/helpers/ui-health-check.ts"] };
-    const r = checkTestFiles(v, ["tests/helpers/ui-health-probe.ts", "tests/ui-health-probe.ts", "tests/helpers/ui-health-probe.test.ts"]);
-    expect(r.answer).toMatchObject({ allowed_paths: ["tests/helpers/ui-health-probe.ts"], files_to_change: ["tests/helpers/ui-health-probe.ts"] });
-    expect((r.answer as { decisions: { question: string }[] }).decisions.map((d) => d.question)).toEqual([expect.stringContaining("it now names `tests/helpers/ui-health-probe.ts`")]);
+    const planned = "tests/helpers/ui-health-check.ts";
+    const v = { done_criteria: [`${planned} works`], allowed_paths: [planned], files_to_change: [planned] };
+    const r = checkTestFiles(v, ["tests/helpers/ui-health-probe.ts", "tests/ui-health-probe.ts"]);
+    const d = (r.answer as { decisions: { default: string; options: string[]; option_changes: unknown[] }[] }).decisions;
+    expect(r.answer).toMatchObject({ done_criteria: [`${planned} works`], allowed_paths: [planned], files_to_change: [planned] });
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({ default: "no, create the file", options: ["no, create the file", "yes, edit the existing file"] });
+    expect(d[0]?.option_changes).toEqual([{ option: "yes, edit the existing file", extra_paths: ["tests/helpers/ui-health-probe.ts"], done_when: ["tests/helpers/ui-health-probe.ts works"] }]);
+  });
+
+  it("skips a path listed in new_files, and never swaps a done-check file", () => {
+    const planned = "tests/helpers/ui-health-check.ts";
+    const files = ["tests/helpers/ui-health-probe.ts"];
+    const listed = { done_criteria: ["a"], allowed_paths: [planned], files_to_change: [planned], new_files: [planned] };
+    expect(checkTestFiles(listed, files).answer).toBe(listed);
+    const checked = { ...listed, new_files: undefined, done_checks: [{ line: "a", test_file: planned, new: true }] };
+    expect(checkTestFiles(checked, files).answer).toBe(checked);
   });
 
   it("is null when the best file shares less than half the name's words", () => {

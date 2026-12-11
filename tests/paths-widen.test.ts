@@ -129,7 +129,7 @@ describe("/paths during an interactive session", () => {
     const sandbox = new FakeSandbox();
     sandbox.changedFiles = ["src/a/x.ts", "tests/y.test.ts"];
     const sessions = new Sessions({
-      store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config, log: silent, files: new MemorySessionFiles(),
+      store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config: { ...config, repo: { ...config.repo, install_command: ["sh", "-c", "exit 0"] } }, log: silent, files: new MemorySessionFiles(),
       issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1",
     });
     const source = new FakeSource();

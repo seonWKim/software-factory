@@ -18,6 +18,7 @@ const RETIRED: Readonly<Record<string, string>> = {
   base_pushes: "replaced by outbound push_base actions; 20261109T1200 carried the pending ones",
   local_users: "the owner moved to identity_owner and the table was dropped (20261113T1500)",
   ext_packs_entries: "rebuilt with imported MCP servers as pointers (20261116T1300); its pack entries and the current row of each imported server were carried",
+  controller_suggestions: "rebuilt with the kinds skill, plugin and rule and the state became (20261210T1000); every row was carried as it was",
   ext_skill_refs: "rebuilt one row per source and path (20261116T1310); the newest row of each was carried",
   controller_schedules: "rebuilt with a nullable cadence and trigger_kind (20261125T1000); every row was carried, and a row deleted since stays deleted",
   controller_skill_eval_replays: "rebuilt with a replay number per replay (20261124T1300); every row was carried with none",

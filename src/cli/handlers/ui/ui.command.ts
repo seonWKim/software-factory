@@ -57,7 +57,9 @@ export default defineCommand({
         clock: parts.clock,
         lease_ms: loaded.config.lease_ms,
         plugins: { issues: selectedSources(loaded.plugins).includes("github-issues") ? "github" : null },
-        // The activity intake and day.* (design 08-activity): the configured source and the lists its events go through.
+        // The activity intake and day.* (design 08-activity): the configured source, which the one resolver
+        // (src/activity/selected-source.ts) falls back to per request when the integrations entry names none, and the
+        // lists its events go through.
         activity: { ...loaded.config.activity, source: loaded.plugins.activity_source ?? null },
         // The same checks as `factory doctor` (without --llm: opening the page makes no model call).
         // A stall pause (design §5 Restarts) shows first, as a failing row: `agents paused: model not answering since …`.
@@ -100,6 +102,8 @@ export default defineCommand({
         // POST /api/v1/evals/<skill>/runs: Run now, `eval run` through runSkillEval.
         ...(ctx.authoring?.importCases && ctx.trySkillEvalCase && { evals: uiEvals({ ...ctx.authoring, importCases: ctx.authoring.importCases }, ctx.trySkillEvalCase) }),
         ...(parts.changes && { changes: parts.changes }),
+        // POST /api/v1/land (land.branch): `factory land`, as the CLI identity with the owner check.
+        land: parts.land,
       },
       uiPort(loaded.file.ui),
     );
