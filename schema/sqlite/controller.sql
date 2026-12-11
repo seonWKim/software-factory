@@ -377,7 +377,7 @@ CREATE TABLE controller_merge_queue_entries (
     version       INTEGER NOT NULL,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
-  , heads TEXT);
+  , heads TEXT, batch_id TEXT);
 
 CREATE TABLE controller_merge_queues (
     queue_id     TEXT PRIMARY KEY,

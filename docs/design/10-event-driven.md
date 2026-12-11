@@ -161,7 +161,8 @@ force.
   and checked by the ToolBroker on every call. The controller decides a command under its passport (Identity checks
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
-- **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; before that
+- **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; before that
+  2026-12-06, wi_d92f558f, a check on a moved base restarts; before that
   2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
   merged result that fails its checks is sent back to implement; before that 2026-11-09, the landing is an outbound
   delivery; see History). A red check for failing checks names
@@ -179,6 +180,22 @@ force.
   so. The item moves first, conditionally on it still waiting for the merge, then the entry leaves, so a repeat
   changes nothing. No base rerun first: a test that also fails on the base still sends the item back. A conflict, a
   check run that could not run and a check that timed out keep the item at merge_pending, with no loop counted.
+  **Batch check (2026-12-11, wi_90fde541; replaces one `merge-check` run per entry for two or more waiting
+  entries):** when two or more entries wait and none is being checked (nor held on a red base), the queue takes the
+  first 5 (a constant, `BATCH_CAP`, no setting) in queue order and gives them one `batch_id` (a hash of the entries and
+  their versions, column `controller_merge_queue_entries.batch_id`, migration `20261211T1100-controller-merge-queue-batch`),
+  one run key (`<batch_id>:batch:`, which tells the run it is a batch) and one timer each. One `merge-check` run merges
+  their branches in order on a scratch copy of the base and runs the checks once. A branch that conflicts is dropped at
+  once (`dropped`, with its files; `included` lists the rest): its entry leaves and its own automatic resolve run starts
+  (design 05-merge-conflict), the others carry on without it and nothing behind it is rebuilt. Green: each included
+  entry becomes `passed` with its own checked head; the existing landing lands each as its own merge commit, in queue
+  order. Red for failing checks with one branch left blames it (`checksRed`: its own fix run); with more, the first
+  half is checked as a new batch (bisect) and the second half goes back to `queued` until that settles, then is checked
+  as the next batch. Fixes never happen inside a batch. A base red (`base_red`) blames no one: the first entry holds as
+  before. The batch replaces the speculative depth: `merge_queue.depth` applies only while one entry waits (or while a
+  solo check is out), and a single waiting entry is checked alone. Crash safety: the batch is on the entries, every
+  move is conditional on the state and run it leaves, the split is read from the run's own result, and the run key is
+  the batch's, so a restart or a second replica continues the same batch or bisect (`src/controller/actors/merge-queue/merge-queue.batch.ts`).
   A local change merges only through
   the `merge-queue` unit, one `MergeQueue` actor per project and base branch (state table
   `src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`,

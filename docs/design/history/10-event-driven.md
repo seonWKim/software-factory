@@ -1,5 +1,10 @@
 ## History
 
+- **One merge-check run per queue entry** (decision changed 2026-12-11, wi_90fde541; changes "The merge queue").
+  Before: each entry had its own run, merging the entries ahead and itself; a conflict or red ended that one run, the
+  queue landed only the head and rebuilt the entries behind it, so five waiting items cost five or more full test runs
+  (122 checks in 7 days, about 10 minutes each, 8 red, throughput review 2026-12-05), and the speculative depth ran
+  several of them at once without sharing the test run. Now two or more waiting entries share one batch run.
 - **A check ran to the end on a moved base** (decision changed 2026-12-06, wi_d92f558f; changes "The merge queue").
   Before: a check stored no base while it ran (`base_sha` was written only with its green result), so a base that
   moved meanwhile was found only at the landing, after the full check, which then sent the entry back to be checked
