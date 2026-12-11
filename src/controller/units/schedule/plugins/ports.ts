@@ -116,8 +116,8 @@ export interface SuggestEvent { seq: number; source: string; host: string; url: 
 export interface SuggestStep { source: string; url: string; at: string; action: string; role: string; name: string; order: number }
 /** A suggestion as the suggest action reads it and writes it (the store's Suggestion, matched by shape). */
 export interface SuggestRow {
-  id: string; kind: "automate" | "feedback" | "link"; title: string; body: string; evidence: string; proposed_action: string;
-  created_at: string; state: "new" | "accepted" | "dismissed"; answer_reason: string | null; answered_at: string | null;
+  id: string; kind: "automate" | "feedback" | "link" | "skill" | "plugin" | "rule"; title: string; body: string; evidence: string; proposed_action: string;
+  created_at: string; state: "new" | "accepted" | "dismissed" | "became"; answer_reason: string | null; answered_at: string | null;
 }
 export type NewSuggestRow = Pick<SuggestRow, "kind" | "title" | "body" | "evidence" | "proposed_action">;
 /** The one model call a suggest run makes: no tools, its answer as parsed JSON (`parsed` null when it is not), its tokens and cost. */

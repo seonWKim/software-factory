@@ -79,6 +79,7 @@ export interface Instances {
   step_browser: StepBrowser;
 }
 
+// @companion-of plugin-kind: add the new interface to Instances (and Contexts when its plugins need one).
 export type PluginKind = keyof Instances;
 
 /**
