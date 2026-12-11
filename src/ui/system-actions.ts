@@ -266,7 +266,7 @@ async function pendingContractRows(deps: SystemDeps): Promise<{ text: string }[]
       const tables = c.tables.length === 0 ? "no tables left" : c.tables.map((t) => `${t.table} (${t.rows} row${t.rows === 1 ? "" : "s"})`).join(", ");
       return {
         text: `Contract ${c.id} drops ${tables}. Tables with rows are archived to db/backups first. The ${CONTRACT_WINDOW_DAYS}-day window ends ${c.window_end}. ` +
-          `Proposal: keep the tables until ${c.window_end}, then /approve; /reject keeps them and leaves this pending.`,
+          `Proposal: keep the tables until ${c.window_end}, then /approve; /reject keeps them and stops asking until a new contract migration lands.`,
       };
     });
   } catch {

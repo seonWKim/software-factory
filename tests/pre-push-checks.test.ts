@@ -275,6 +275,15 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     expect(f.fixSteps).toHaveLength(0);
   });
 
+  it("a check that fails with a too-old JDK fails as toolchain_missing: no fix step", async () => {
+    const OLD = failsWhile("tests", "src/a.txt", "java.lang.UnsupportedClassVersionError: Foo has been compiled by a more recent version");
+    const f = await setup({ checks: [OLD] });
+    const item = await f.approveAndImplement();
+    const [run] = await f.implementRuns(item.id);
+    expect(run!.outcome).toMatchObject({ status: "failed", error_code: "toolchain_missing", infra: true });
+    expect(f.fixSteps).toHaveLength(0);
+  });
+
   it("checks_failed counts as a task failure toward max_attempts; the PR-check reason checks_failed is not used", async () => {
     const f = await setup({
       max_attempts: 2,

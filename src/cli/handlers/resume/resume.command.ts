@@ -1,6 +1,4 @@
-import { Plugins, ownerRefusal } from "../../../compose.js";
 import { ConsoleLogger } from "../../../impl/log/console-logger.js";
-import { RESUME_USAGE, parseResumeArgs, runResume, runStop } from "../../../resume-cmd.js";
 import { defineCommand } from "../../command.js";
 
 export default defineCommand({
@@ -19,17 +17,17 @@ export default defineCommand({
   async run(args, ctx) {
     const stop = ctx.name === "stop";
     // The pauses live in the store (design §5 Restarts); an unknown name is refused before the store opens.
-    const action = stop ? (args.length === 0 ? null : { error: "factory stop takes no arguments" }) : parseResumeArgs([...args]);
+    const action = stop ? (args.length === 0 ? null : { error: "factory stop takes no arguments" }) : ctx.wiring.resume.parseResumeArgs([...args]);
     if (action !== null && "error" in action) {
-      console.log(`${action.error}\n${stop ? "usage: factory stop" : RESUME_USAGE}`);
+      console.log(`${action.error}\n${stop ? "usage: factory stop" : ctx.wiring.resume.RESUME_USAGE}`);
       return 1;
     }
     // An ID, never a display name: the CLI identity, the one the owner check asks about.
     const { user } = await ctx.identity();
     return ctx.withStore(async (store, loaded) => {
-      const log = new ConsoleLogger(await new Plugins(loaded).clock(), ctx.name);
-      const d = { store, actor: user, log, refusal: ownerRefusal(loaded, store, user, "approve_spec") };
-      const r = action === null ? await runStop(d) : await runResume(d, action);
+      const log = new ConsoleLogger(await new ctx.wiring.Plugins(loaded).clock(), ctx.name);
+      const d = { store, actor: user, log, refusal: ctx.wiring.ownerRefusal(loaded, store, user, "approve_spec") };
+      const r = action === null ? await ctx.wiring.resume.runStop(d) : await ctx.wiring.resume.runResume(d, action);
       for (const line of r.lines) (r.code === 0 ? console.log : console.error)(line);
       return r.code;
     });
