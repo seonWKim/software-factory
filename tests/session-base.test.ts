@@ -35,7 +35,7 @@ async function absorbed() {
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commit(repo, { "src/a/x.ts": "a\n", "src/b/y.ts": "b\n", "src/b/w.ts": "w\n" }, "init");
-  const cfg: FactoryConfig = { ...config, repo: { ...config.repo, path: repo, test_command: ["sh", "-c", "exit 0"] } };
+  const cfg: FactoryConfig = { ...config, repo: { ...config.repo, path: repo, install_command: ["sh", "-c", "exit 0"], test_command: ["sh", "-c", "exit 0"] } };
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   const sandbox = new NoOpSandbox(join(root, "wt"), undefined, undefined, { local: true });
