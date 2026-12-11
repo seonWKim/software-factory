@@ -475,10 +475,10 @@ describe("Settings page", () => {
     afterEachReset = () => void view.keys.pop();
     const table = await show();
     const mode = rowOf(table, "permission_mode");
-    expect(mode.textContent).toContain("Permission mode");
+    expect(mode.textContent).toContain("When agents change things, ask me");
     const group = within(mode).getByRole("radiogroup", { name: keyLabel("permission_mode") });
     const segments = within(group).getAllByRole("radio");
-    expect(segments.map((s) => s.textContent)).toEqual(["Ask all", "Ask irreversible", "Full"]);
+    expect(segments.map((s) => s.textContent)).toEqual(["Every time", "Only if it can't be undone", "Never"]);
     expect(segments.map((s) => s.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
     fireEvent.click(segments[0]!);
     await waitFor(() => expect(posts).toHaveLength(1));
