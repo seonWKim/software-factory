@@ -18,7 +18,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.graph", area: "items", permission: "read", method: "GET", path: "/api/v1/items/graph",
-    description: "The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
+    description: "The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
     input: object({ window: optional(string()) }), output: OUT,
     run: (c, i) => viaApi(c, "/api/v1/items/graph", i),
   }),

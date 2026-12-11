@@ -4810,7 +4810,7 @@
     "/api/v1/items/graph": {
       "get": {
         "operationId": "items.graph",
-        "summary": "The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
+        "summary": "The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
         "tags": [
           "items"
         ],
@@ -7439,7 +7439,7 @@
     "/api/v1/runs": {
       "get": {
         "operationId": "runs.list",
-        "summary": "The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take.",
+        "summary": "The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take.",
         "tags": [
           "runs"
         ],
