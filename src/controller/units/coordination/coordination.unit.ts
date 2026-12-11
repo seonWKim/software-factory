@@ -9,6 +9,7 @@ import { type Actor, type DependencyState, type SourceType, type Timestamp, type
 import { ownerAnswersFor, storedAnswers } from "../../../shared/command-notes.js";
 import type { UnitOperations } from "../../router/unit.js";
 import { SYSTEM, completed, footerAfter, iso } from "../support.js";
+import { applyQueuedOnRelease } from "../commands/queued-revise.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 
@@ -374,7 +375,7 @@ export class CoordinationUnit {
       switch (v.kind) {
         case "clear":
           return it.blocked_on === "dependency"
-            ? { patch: { blocked_on: "none", blocked_reason: null }, actor: SYSTEM, reason: "dependency_released" }
+            ? applyQueuedOnRelease(this.c, it, { patch: { blocked_on: "none", blocked_reason: null }, actor: SYSTEM, reason: "dependency_released" })
             : null;
         case "wait": {
           const reason = dependencyReason(v.open, it.source.id, labels);
