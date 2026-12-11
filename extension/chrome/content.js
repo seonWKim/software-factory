@@ -9,7 +9,9 @@
   globalThis.mydayStepsListening = true;
   let order = 0;
 
-  function send(el, action) {
+  function send(e, el, action) {
+    // Only the owner's own actions: a click the runner replays (design 09-my-day) is not a step of theirs.
+    if (e.isTrusted !== true) return;
     const step = S.stepFor(el, action, { url: location.href, at: new Date().toISOString(), order });
     if (step === null) return;
     order += 1;
@@ -20,7 +22,7 @@
     }
   }
 
-  document.addEventListener("click", (e) => send(S.controlOf(e.target), "click"), true);
-  document.addEventListener("change", (e) => send(e.target, e.target?.tagName === "SELECT" ? "select" : "input"), true);
-  document.addEventListener("submit", (e) => send(e.target, "submit"), true);
+  document.addEventListener("click", (e) => send(e, S.controlOf(e.target), "click"), true);
+  document.addEventListener("change", (e) => send(e, e.target, e.target?.tagName === "SELECT" ? "select" : "input"), true);
+  document.addEventListener("submit", (e) => send(e, e.target, "submit"), true);
 })();

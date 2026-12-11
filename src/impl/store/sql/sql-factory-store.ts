@@ -34,7 +34,7 @@ import * as signals from "./signals.js";
 import * as evaluations from "./merge-evaluations.js";
 import * as proposals from "./command-proposals.js";
 import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import { readPermissionMode } from "../../../core/authorize.js";
-import { SqlRoutineStore } from "./routines.js";
+import { SqlRoutineStore } from "./routines.js"; import { publishRunEnds } from "./run-ends.js";
 import { claimLock, endReservations, liveReservations, reservationOf } from "./reservations.js";
 import { type CoordContext, claimOrderSql, coordinationContext, releaseHolder, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
 import * as notices from "./notices.js";
@@ -826,7 +826,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
          WHERE id = ? AND status = 'running' AND lease_token = ?`,
         [outcome.status, JSON.stringify(outcome), now, now, runId, token],
       );
-      if (completed === 1) await this.closeAttempt(tx, runId, token, outcome.status, now, outcome); // same tx: run and attempt never disagree
+      if (completed === 1) { await this.closeAttempt(tx, runId, token, outcome.status, now, outcome); await publishRunEnds(this, tx, [runId], now); } // same tx: run, attempt and the end's message never disagree
       return completed === 1 ? { ok: true, run: (await this.selectRun(tx, runId))! } : { ok: false, reason: "lease_lost" };
     });
   }
@@ -911,7 +911,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
           await this.closeAttempt(tx, run.id as RunId, Number(run.lease_token), "lease_expired", now);
         }
       }
-      await leaseExpiryActivity(tx, now, abandoned, max_attempts); // one Activity row per run moved, in this transaction
+      await leaseExpiryActivity(tx, now, abandoned, max_attempts); await publishRunEnds(this, tx, abandoned.map((a) => a.run_id), now); // one Activity row per run moved and one end message per run ended (a requeued one has not), in this transaction
       return { ids: expired.map((r) => r.id as RunId), abandoned };
     });
     // After the commit, so a rolled-back expiry reports nothing.
