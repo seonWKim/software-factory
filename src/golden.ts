@@ -6,6 +6,7 @@
 // only (design §6, owner decision 2026-11-07: no model credential in GitHub Actions).
 
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LoadedConfig, Prompts } from "./shared/config-types.js";
@@ -46,7 +47,8 @@ export class GoldenError extends Error {}
 type PrOutcome = "clean_merge" | "rejected" | "reverted" | "fixed_forward" | "held";
 
 interface PrRecord {
-  pr_number: number;
+  /** Null for a local item (no PR). */
+  pr_number: number | null;
   work_item_id: WorkItemId;
   outcome: PrOutcome;
   /** The human's merge or close row (actor ID only), or null when no human acted yet. */
@@ -70,7 +72,11 @@ export async function readPrRecord(
   pr: number,
 ): Promise<{ item: WorkItem; record: PrRecord } | null> {
   const item = await store.getWorkItemByPr(project, String(pr));
-  if (!item) return null;
+  return item && { item, record: await recordOf(store, item, pr) };
+}
+
+/** The item's outcome and the rows it was read from, the same for a PR and for a local item (`pr` null). */
+async function recordOf(store: Pick<FactoryStore, "listStateChanges">, item: WorkItem, pr: number | null): Promise<PrRecord> {
   const changes = await store.listStateChanges(item.id);
   const human = changes.filter((c) => HUMAN_VERDICT_REASONS.has(c.reason)).at(-1) ?? null;
   const revert = changes.filter((c) => REVERT_REASONS.has(c.reason)).at(-1) ?? null;
@@ -84,15 +90,12 @@ export async function readPrRecord(
   const rev = revert && (outcome === "reverted" || outcome === "fixed_forward") ? revert : null;
   const sources = [human, rev].filter((c): c is StateChange => c !== null);
   return {
-    item,
-    record: {
-      pr_number: pr,
-      work_item_id: item.id,
-      outcome,
-      human_verdict: human ? { reason: human.reason, actor_id: human.actor.id, record_id: human.id } : null,
-      revert_reason: rev ? { reason: rev.reason, record_id: rev.id, detail: rev.detail } : null,
-      source_record_ids: sources.map((c) => c.id),
-    },
+    pr_number: pr,
+    work_item_id: item.id,
+    outcome,
+    human_verdict: human ? { reason: human.reason, actor_id: human.actor.id, record_id: human.id } : null,
+    revert_reason: rev ? { reason: rev.reason, record_id: rev.id, detail: rev.detail } : null,
+    source_record_ids: sources.map((c) => c.id),
   };
 }
 
@@ -127,7 +130,10 @@ function checkPr(pr: string): number {
 // golden add
 
 interface AddOptions {
+  /** The PR number; empty with `item`. */
   pr: string;
+  /** `--item`: a local work item id, as written (no PR needed). */
+  item?: string;
   /** The role whose folder gets the case; `--role`, else review. */
   role: string;
   expect?: string;
@@ -135,39 +141,54 @@ interface AddOptions {
 }
 
 export function parseAddArgs(args: readonly string[]): AddOptions {
-  const usage = "usage: factory golden add <pr> [--role <name>] [--expect should_flag|should_pass] [--force]";
+  const usage = "usage: factory golden add <pr> | --item <work item id> [--role <name>] [--expect should_flag|should_pass] [--force]";
   const out: AddOptions = { pr: "", role: "review", force: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === "--force") out.force = true;
-    else if (a === "--expect" || a === "--role") {
+    else if (a === "--expect" || a === "--role" || a === "--item") {
       const v = args[++i];
       if (v === undefined) throw new GoldenError(usage);
       if (a === "--role") out.role = checkRole(v);
+      else if (a === "--item") out.item = v;
       else out.expect = checkExpect(v)!;
     } else if (a.startsWith("--")) throw new GoldenError(`unknown option ${a}; ${usage}`);
     else if (out.pr === "") out.pr = a;
     else throw new GoldenError(usage);
   }
-  if (out.pr === "") throw new GoldenError(usage);
+  if ((out.pr === "") === (out.item === undefined)) throw new GoldenError(usage);
   return out;
 }
 
 interface AddDeps {
-  store: Pick<FactoryStore, "getWorkItemByPr" | "listStateChanges">;
+  store: Pick<FactoryStore, "getWorkItemByPr" | "getWorkItem" | "listStateChanges">;
   /** The configured repo, resolved at startup: lookups use its key, messages its label (design 2026-11-01). */
   project: ProjectRef;
   /** Read-only. GitHubClient.pullDiff bound to the configured repo. */
   github: { pullDiff(pr: number): Promise<string> };
+  /** Read-only local git, for `--item`: absent, `--item` is refused. */
+  git?: LocalGit;
   scanner: EgressScanner;
   /** `<repo>/src/worker/roles`. */
   rolesDir: string;
 }
 
+/** The local git reads `golden add --item` needs, on the repo checkout. */
+export interface LocalGit {
+  /** The commit `ref` names, or null when it names none. */
+  rev(ref: string): Promise<string | null>;
+  /** `git diff from to`. */
+  diff(from: string, to: string): Promise<string>;
+  /** The merge-base of the base branch and `head`. */
+  mergeBase(head: string): Promise<string>;
+}
+
 interface GoldenCase {
   id: string;
-  pr_number: number;
+  pr_number: number | null;
   work_item_id: WorkItemId;
+  /** The commit a replay checks out first: the merge's first parent, or the branch's merge-base. Only on a case from `--item`. */
+  base_sha?: string;
   expect: Expect;
   outcome: PrOutcome;
   human_verdict: PrRecord["human_verdict"];
@@ -175,27 +196,56 @@ interface GoldenCase {
   source_record_ids: string[];
 }
 
+const ITEM_ID = /^[A-Za-z0-9_-]+$/;
+const ITEM_ROLES_REFUSED = ["triage"]; // a triage case needs its checks written by hand
+
+/** A local item's record, diff and base commit through the store and local git, or a refusal. Merged: the merge commit against its first parent. Unmerged: the branch head against its merge-base. */
+async function readItemCase(deps: AddDeps, id: string, role: string): Promise<{ item: WorkItem; record: PrRecord; diff: string; base_sha: string }> {
+  if (ITEM_ROLES_REFUSED.includes(role)) throw new GoldenError(`--item cannot write a ${role} case: its checks are written by hand`);
+  const item = await deps.store.getWorkItem(id as WorkItemId);
+  if (!item) throw new GoldenError(`work item ${id} is unknown`);
+  const git = deps.git;
+  if (!git) throw new GoldenError("--item needs local git");
+  const record = await recordOf(deps.store, item, null);
+  const merge = item.merge_sha === null ? null : await git.rev(item.merge_sha);
+  if (merge !== null) {
+    const base = await git.rev(`${merge}^1`);
+    if (base === null) throw new GoldenError(`merge commit of ${id} has no parent`);
+    return { item, record, diff: await git.diff(base, merge), base_sha: base };
+  }
+  const head = await git.rev(item.head_branch ?? `factory/${item.id}`);
+  if (head === null) throw new GoldenError(`work item ${id} has neither a merge commit nor a branch`);
+  const base = await git.mergeBase(head);
+  return { item, record, diff: await git.diff(base, head), base_sha: base };
+}
+
 /**
- * Writes `src/worker/roles/<role>/golden/<pr>/` (instruction.md, environment/diff.patch, case.json). Every file is G5-scanned with channel
+ * Writes `src/worker/roles/<role>/golden/<pr or item id>/` (instruction.md, environment/diff.patch, case.json). Every file is G5-scanned with channel
  * `commit` first (the files are meant to be committed); any finding writes nothing. The files are written
  * to a temp sibling and renamed into place, so a failure never leaves a partial case.
  */
 export async function addCase(deps: AddDeps, opts: AddOptions): Promise<{ dir: string; case: GoldenCase }> {
-  const pr = checkPr(opts.pr);
   const requested = checkExpect(opts.expect);
-  const id = String(pr);
+  const pr = opts.item === undefined ? checkPr(opts.pr) : null;
+  const id = opts.item ?? String(pr);
   const golden = join(deps.rolesDir, checkRole(opts.role), "golden");
   const dir = join(golden, id);
   const rel = `${ROLES_DIR}/${opts.role}/golden/${id}`;
+  if (opts.item !== undefined && !ITEM_ID.test(id)) throw new GoldenError("the work item id must be letters, digits, _ and -");
   if ((await stat(dir).then(() => true, () => false)) && !opts.force) throw new GoldenError(`${rel} already exists; pass --force to replace it`);
 
-  const found = await readPrRecord(deps.store, deps.project.key, pr);
-  if (!found) throw new GoldenError(`PR #${pr} has no factory work item in ${deps.project.label}`);
+  let found: { item: WorkItem; record: PrRecord; diff: string; base_sha?: string };
+  if (pr === null) found = await readItemCase(deps, id, opts.role);
+  else {
+    const r = await readPrRecord(deps.store, deps.project.key, pr);
+    if (!r) throw new GoldenError(`PR #${pr} has no factory work item in ${deps.project.label}`);
+    found = { ...r, diff: "" };
+  }
   const { item, record } = found;
   const expect = decideExpect(record.outcome, requested);
 
-  const diff = await deps.github.pullDiff(pr);
-  const kase: GoldenCase = { id, pr_number: pr, work_item_id: item.id, expect, outcome: record.outcome, human_verdict: record.human_verdict, revert_reason: record.revert_reason, source_record_ids: record.source_record_ids };
+  const diff = pr === null ? found.diff : await deps.github.pullDiff(pr);
+  const kase: GoldenCase = { id, pr_number: pr, work_item_id: item.id, ...(found.base_sha === undefined ? {} : { base_sha: found.base_sha }), expect, outcome: record.outcome, human_verdict: record.human_verdict, revert_reason: record.revert_reason, source_record_ids: record.source_record_ids };
   const files: Record<string, string> = { [CASE_DIFF]: diff, [CASE_INSTRUCTION]: renderSpec(item), "case.json": `${JSON.stringify(kase, null, 2)}\n` };
   await scanAll(deps.scanner, "commit", Object.values(files), rel);
 
@@ -277,7 +327,7 @@ export async function buildGoldenRunDeps(
   const clock = await p.clock();
   const secrets = await p.secrets();
   const scanner = await p.scanner(secrets);
-  const rolesDir = join(loaded.root, ROLES_DIR), sandbox = await p.sandbox(), runner = triageReplayRunner(implementReplayRunner(extraDenyRunner(loaded, await p.runner(sandbox, secrets)), sandbox, rolesDir), rolesDir, TRIAGE_PARTS);
+  const rolesDir = join(loaded.root, ROLES_DIR), sandbox = await p.sandbox(), runner = baseCheckoutRunner(triageReplayRunner(implementReplayRunner(extraDenyRunner(loaded, await p.runner(sandbox, secrets)), sandbox, rolesDir), rolesDir, TRIAGE_PARTS), sandbox, rolesDir);
   // The loaded prompts carry their placeholders filled; a prompt file outside them is read as it is.
   const loadedPrompts: Record<string, string | undefined> = { ...loaded.prompts };
   const prompt = async (file: string) => loadedPrompts[file.replace(/\.md$/, "")] ?? readFile(join(loaded.root, "prompts", file), "utf8");
@@ -286,6 +336,29 @@ export async function buildGoldenRunDeps(
 }
 
 export const goldenReplay = (p: GoldenPlugins, loaded: Parameters<typeof buildGoldenRunDeps>[1], built?: Promise<GoldenRunDeps>) => async (role: string, ids: readonly string[], replays: number, prompts: Readonly<Record<string, string>>) => { const d = await (built ??= buildGoldenRunDeps(p, loaded)); return runCases({ ...d, prompt: async (f) => (prompts[f] === undefined ? d.prompt(f) : fillPrompt(prompts[f], loaded.config.repo, loaded.plugins.forge ?? "local", loaded.config.toolchain)) }, { role, ids, replays }); }; // the golden gate's replay on a merge (design 06-measurement): golden run's parts, built on the first, with each changed prompt file's branch text, filled as at load, for the base's
+const BASE_CHECKOUT_ROLES = ["review", "triage", "resolve"]; // implement checks out its own base_sha (implementReplayRunner)
+
+/** `runner`, with a review, triage or resolve replay of a case that has a `base_sha` run on that commit: it is checked out in the replay sandbox before the agent starts. A failed checkout throws, so the replay is errored. */
+export function baseCheckoutRunner<H, S extends { role: string; work_item_id: string; sandbox: H; env_allowlist: Readonly<Record<string, string>> }, R>(
+  runner: { run(spec: S): Promise<R> },
+  sandbox: { exec(h: H, cmd: readonly string[], opts: { env: Readonly<Record<string, string>> }): Promise<{ exit_code: number | null }> },
+  rolesDir: string,
+): { run(spec: S): Promise<R> } {
+  return {
+    run: async (spec) => {
+      const dir = BASE_CHECKOUT_ROLES.includes(spec.role) ? goldenCasesByRole(rolesDir).get(spec.role) : undefined;
+      for (const id of dir ?? []) {
+        const meta = JSON.parse(readFileSync(join(rolesDir, spec.role, "golden", id, "case.json"), "utf8")) as { work_item_id?: unknown; base_sha?: unknown };
+        if ((typeof meta.work_item_id === "string" ? meta.work_item_id : `golden_${id}`) !== spec.work_item_id || typeof meta.base_sha !== "string") continue;
+        const r = await sandbox.exec(spec.sandbox, ["git", "checkout", "--detach", meta.base_sha], { env: spec.env_allowlist });
+        if (r.exit_code !== 0) throw new Error(`git checkout failed in the replay sandbox (case ${id})`);
+        break;
+      }
+      return runner.run(spec);
+    },
+  };
+}
+
 export const TRIAGE_PARTS = { schema: TRIAGE_SCHEMA, parse: (v: unknown) => parseTriage(v), covered: isCovered }; // a triage replay's schema, parser, path check
 
 export type Verdict = "bug" | "pass" | "errored";
