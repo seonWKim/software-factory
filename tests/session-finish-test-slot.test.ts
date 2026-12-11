@@ -10,7 +10,7 @@ const OTHER = "run_other" as RunId;
 const LEASE = 600_000;
 const ALL = ["2000-01-01T00:00:00.000Z", "2100-01-01T00:00:00.000Z"] as const;
 
-const slotOf = (h: Awaited<ReturnType<typeof started>>) => finishSlot({ store: h.store, clock: h.clock, config: h.cfg, live: { values: () => ({ test_slots: 1, lease_ms: LEASE }) } }, h.deps.log);
+const slotOf = (h: Awaited<ReturnType<typeof started>>) => finishSlot({ store: h.store, clock: h.clock, config: h.cfg, live: { values: () => ({ test_slots: 1, lease_ms: LEASE }) } as never }, h.deps.log);
 
 async function fixture() {
   const h = await started();
