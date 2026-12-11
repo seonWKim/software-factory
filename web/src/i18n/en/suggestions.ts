@@ -1,6 +1,5 @@
 // English text, area: suggestions. A key's prefix (before its first dot) belongs to this file only.
 export const suggestions = {
-  "suggestions.intro": "What the factory noticed in your day and suggests. Accept or dismiss each one; nothing changes until you answer.",
   "suggestions.new": "New",
   "suggestions.answered": "Answered",
   "suggestions.empty": "No suggestions yet",
@@ -26,6 +25,11 @@ export const suggestions = {
   "suggestions.outcome.automate": "If you accept: the factory marks this accepted. It does not create the task yet.",
   "suggestions.outcome.feedback": "If you accept: the factory marks this accepted. It does not record the feedback yet.",
   "suggestions.outcome.link": "If you accept: the factory marks this accepted. It does not link the items yet.",
+  "suggestions.made.schedule": "Made: schedule {id}",
+  "suggestions.made.rule": "Made: rule candidate in Rules > Waiting for you",
+  "suggestions.made.noPath": "Nothing made: no skill or plugin creation path exists yet.",
+  "suggestions.made.noLedger": "Nothing made: the Tacit ledger is off.",
+  "suggestions.made.recorded": "Recorded only.",
   "suggestions.dismissConsequence": "Closes this suggestion as dismissed. You cannot undo this. The factory does not suggest the same title again for 30 days.",
   "suggestions.reasonLabel": "Reason (optional)",
   "suggestions.reasonHelp": "Why this does not fit. It is kept with your answer.",
