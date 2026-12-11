@@ -16,6 +16,9 @@
 // The batched full suite on main (design 03-risk) is a merge-check run too (`full_suite` in its input): it merges no
 // branch, checks out the tip the controller pinned, runs the whole check list (no selection, the same one rerun of
 // failing test files) and the UI check when the controller said so, with no rerun on the base: the tip is the base.
+// A batch check (design 10-event-driven, 2026-12-11) is a run whose key carries `:batch:`: the merge queue puts up to 5
+// entries in it. A branch that conflicts is dropped (merge aborted) and named in the result (`dropped`, with its
+// files; `included`, the branches merged), and the checks run once on the rest; no branch left is a red `conflict`.
 // With `repo.check_tz` (design §4), every command here (install, checks, UI check, base UI rerun) runs with TZ set to
 // that zone, so a test that passes only in the machine's zone fails before merge; absent, no TZ is set.
 // Install and checks run on the project's Node major (.nvmrc, else package.json engines; node-version.ts); a project
@@ -64,6 +67,8 @@ const checkEnv = (w: Worker): Record<string, string> => (w.cfg.repo.check_tz ? {
 type Input = NonNullable<NonNullable<RunCall["run"]["input"]>["merge_check"]>;
 /** A full commit sha: only these reach git as the full suite's tip. */
 const SHA = /^[0-9a-f]{40,64}$/;
+/** A batch check's run key carries this (merge-queue unit): the run drops a conflicting branch and goes on instead of ending red. */
+const BATCH_KEY = ":batch:";
 
 /**
  * What the merge queue put in the run's input: the base, and the branches to merge onto it in order (this one last);
@@ -94,6 +99,10 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     const base_sha = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
     // Each branch's head as merged here: the landing merges only these commits (one made meanwhile is checked again).
     const heads: Record<string, string> = {};
+    // A batch (design 10-event-driven): a branch that conflicts is dropped and reported, the rest are checked once.
+    const batch = run.idempotency_key.includes(BATCH_KEY);
+    const dropped: { branch: string; conflicts: string[] }[] = [];
+    const included: string[] = [];
     for (const branch of branches) {
       heads[branch] = (await w.git(handle, ["rev-parse", "--verify", "--end-of-options", `origin/${branch}^{commit}`])).trim();
       const merge = await w.gitRaw(
@@ -101,11 +110,18 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
         [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", `Merge ${branch} (merge check)`, `origin/${branch}`],
         gitIdentity(w.cfg.agent_git_identity),
       );
-      if (merge.exit_code === 0) continue;
+      if (merge.exit_code === 0) {
+        included.push(branch);
+        continue;
+      }
       const conflicts = (await w.git(handle, ["diff", "--name-only", "-z", "--diff-filter=U"])).split("\0").filter(Boolean);
       if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
-      return { result: "red", why: "conflict", branch, conflicts, base_sha };
+      if (!batch) return { result: "red", why: "conflict", branch, conflicts, base_sha };
+      await w.gitRaw(handle, [...NO_HOOKS, "merge", "--abort"], gitIdentity(w.cfg.agent_git_identity));
+      dropped.push({ branch, conflicts });
+      delete heads[branch];
     }
+    if (batch && included.length === 0) return { result: "red", why: "conflict", dropped, included, base_sha };
     const merged_sha = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
     // The install command first, then the configured checks (checkList: its failing test files get one rerun), as the
     // local merge ran them, then the UI check where Chrome can start (not in the agent sandbox) when the merged result
@@ -122,7 +138,8 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     // The same for the JDK: the result and the worker log carry one text, and a project naming no JDK is said, never silent.
     const jdkUsed = jdk ? `JDK ${await checkJdk(w, handle, jdk)} (${jdk.from})` : "no JDK was named in .java-version or the root Gradle toolchain";
     w.d.log.info(`merge check runs on ${jdkUsed}`, { run_id: run.id });
-    const red = async (failed: Failed, ui = false) => ({ result: "red", why: "checks", ...(await failure(w, failed, ui)), base_sha, merged_sha, node: nodeUsed, jdk: jdkUsed });
+    const batchInfo = batch ? { dropped, included } : {};
+    const red = async (failed: Failed, ui = false) => ({ result: "red", why: "checks", ...(await failure(w, failed, ui)), base_sha, merged_sha, node: nodeUsed, jdk: jdkUsed, ...batchInfo });
     const runOn = async (commands: readonly GateEntry[]) => {
       // The full test command runs under the run's host test slot (design 04-pre-push-gates), matched off its Node wrapper.
       const r = await w.runCheckList(run, handle, signal, { commands: commands.map((c) => viaNode(node, c)), env: checkEnv(w), slot: offNodeEntry });
@@ -146,11 +163,11 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     const uiFailed = uiCheck ? (await runOn(uiCheck)).failed : null;
     if (uiFailed) {
       const onBase = full ? null : await baseUiCheck(w, c, base_ref, base_sha, uiCheck!, node);
-      if (onBase) return { result: "red", why: "base_red", ...(await failure(w, onBase, true)), base_sha, node: nodeUsed, jdk: jdkUsed };
+      if (onBase) return { result: "red", why: "base_red", ...(await failure(w, onBase, true)), base_sha, node: nodeUsed, jdk: jdkUsed, ...batchInfo };
       return { ...(await red(uiFailed, true)), ...test_selection };
     }
     const flaky = list.flaky.length > 0 ? { flaky_tests: list.flaky } : {};
-    return { result: "green", base_sha, merged_sha, heads, node: nodeUsed, jdk: jdkUsed, ...flaky, ...test_selection };
+    return { result: "green", base_sha, merged_sha, heads, node: nodeUsed, jdk: jdkUsed, ...batchInfo, ...flaky, ...test_selection };
   } catch (err) {
     end = { failed: true };
     throw err;

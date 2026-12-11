@@ -79,15 +79,7 @@ force.
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
   `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log (`component-imports-legacy`), 2026-12-05: 299 → 125 by moving what components import from legacy files:
-    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
-    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
-    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
-    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
-    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
-    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
-    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
-    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
+  - Log of the 2026-12-05 move (`component-imports-legacy` 299 → 125, what moved and what stays in core): see History.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
@@ -161,10 +153,8 @@ force.
   and checked by the ToolBroker on every call. The controller decides a command under its passport (Identity checks
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
-- **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; before that
-  2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
-  merged result that fails its checks is sent back to implement; before that 2026-11-09, the landing is an outbound
-  delivery; see History). A red check for failing checks names
+- **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; earlier
+  changes 2026-12-06, 2026-12-01, 2026-11-23, 2026-11-16 and 2026-11-09: see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
   its exit text, the failing tests by name (`failing_tests`, a vitest test as `file > name`, a Gradle test, printed
   `<class> > <method> FAILED`, as `<class> > <method>`, and each failed suite, a file vitest fails
@@ -179,6 +169,16 @@ force.
   so. The item moves first, conditionally on it still waiting for the merge, then the entry leaves, so a repeat
   changes nothing. No base rerun first: a test that also fails on the base still sends the item back. A conflict, a
   check run that could not run and a check that timed out keep the item at merge_pending, with no loop counted.
+  **Batch check (2026-12-11, wi_90fde541):** with two or more entries waiting and none being checked, the queue takes
+  the first 5 (`BATCH_CAP`, no setting) in queue order, gives them one `batch_id` (column
+  `controller_merge_queue_entries.batch_id`, migration `20261211T1100-controller-merge-queue-batch`) and one run key
+  (`<batch_id>:batch:`). One `merge-check` run merges their branches in order on a scratch copy of the base and runs
+  the checks once. A conflicting branch is dropped at once (`dropped`; `included` lists the rest): its entry leaves and
+  its own resolve run starts (05-merge-conflict); the others carry on. Green: each included entry becomes `passed` with
+  its own head and lands as its own merge commit, in queue order. Red (`checks`): one branch left is blamed (`checksRed`,
+  its own fix run); more, the first half is a new batch (bisect), the second waits `queued`. Fixes
+  never happen inside a batch; `base_red` blames no one. `merge_queue.depth` applies only while one entry waits (checked
+  alone). The batch is on the entries and every move is conditional, so a restart or replica continues it.
   A local change merges only through
   the `merge-queue` unit, one `MergeQueue` actor per project and base branch (state table
   `src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`,
