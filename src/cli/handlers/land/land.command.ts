@@ -1,4 +1,3 @@
-import { canReadLocal, canMergeLocal } from "../../../shared/local-merge-sandbox.js";
 import { defineCommand } from "../../command.js";
 
 const USAGE = "usage: factory land <branch> [--title <t>]";
@@ -16,48 +15,34 @@ export default defineCommand({
   usage: `  land <branch> [--title <t>]
                land a hand-built local branch through the merge queue (use this instead of pushing it to the base
                branch: a direct push moves the base under the queue and restarts its running checks): stores one
-               owner-approved local item for the branch's current head (a second run for the same head finds it) and
-               the controller enters it in the merge queue, which lands it only after its merge check is green. A
-               branch that conflicts with the base is refused at once with the conflicting files. Needs approve_merge
-               (the owner check); logged with the CLI identity`,
+               owner-approved local item for the branch's current head (a second run for the same head finds it),
+               reviews it first, and the controller then enters it in the merge queue, which lands it only after its
+               merge check is green. A branch that conflicts with the base is refused at once with the conflicting
+               files. Needs approve_merge (the owner check); logged with the CLI identity`,
   async run(args, ctx) {
     const parsed = parseLandArgs(args);
     if ("error" in parsed) {
       console.error(`${parsed.error}\n${USAGE}`);
       return 1;
     }
-    // An ID, never a display name: the CLI identity, the one the owner check asks about.
-    const { user } = await ctx.identity();
-    return ctx.withStore(async (store, loaded) => {
-      const refusal = await ctx.wiring.ownerRefusal(loaded, store, user, "approve_merge")();
-      if (refusal !== null) {
-        console.error(refusal);
+    // The land.branch capability, called in process over the dashboard's deps (headless first): the same request as
+    // POST /api/v1/land, as the CLI identity. Imported here: the dashboard modules are legacy to the CLI component.
+    const [{ buildUiParts }, { REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([
+      import("../../../compose.js"), import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
+    ]);
+    const parts = await buildUiParts(await ctx.load(), { identity: await ctx.identity() });
+    try {
+      const d = parts as unknown as import("../../../ui/server.js").ServerDeps;
+      const r = await registryWrite(REGISTRY, d, "/api/v1/land", parsed, new Withholder(parts.scanner));
+      const v = r.value as { error?: string; work_item_id?: string; created?: boolean; head_sha?: string };
+      if (r.status !== 200) {
+        console.error(v.error ?? `refused (${r.status})`);
         return 1;
       }
-      // Imported here, not at the top: the dashboard modules are legacy to the CLI component (dependency-direction ratchet).
-      const [{ landBranch }, { storeProjectResolver }] = await Promise.all([import("../../../ui/land-api.js"), import("../../../ui/settings-api.js")]);
-      const { owner, name, path, base_branch } = loaded.config.repo;
-      const project = (await storeProjectResolver(store, { owner, name })())?.key;
-      if (!project) {
-        console.error("no project key is stored yet; start the factory once first");
-        return 1;
-      }
-      const sandbox = await new ctx.wiring.Plugins(loaded).sandbox();
-      if (!canMergeLocal(sandbox) || !canReadLocal(sandbox)) {
-        console.error("this factory's sandbox cannot read local branches, so a branch cannot be landed from here");
-        return 1;
-      }
-      const git = {
-        head: (branch: string) => sandbox.localBranch({ repo: path, branch }),
-        conflicts: (branch: string) => sandbox.localConflicts({ repo: path, base_ref: base_branch, branch }),
-      };
-      const r = await landBranch({ store, git, user, project, base: base_branch }, parsed);
-      if (!r.ok) {
-        console.error(r.error);
-        return 1;
-      }
-      console.log(`${r.created ? "queued" : "already queued"} ${r.id} for \`${parsed.branch}\` at ${r.head_sha.slice(0, 12)} as ${user}; the controller enters it in the merge queue on its next tick and it lands after a green merge check, see \`factory task show ${r.id}\``);
+      console.log(`${v.created ? "queued" : "already queued"} ${v.work_item_id} for \`${parsed.branch}\` at ${String(v.head_sha).slice(0, 12)}: it is reviewed first, then enters the merge queue and lands after a green merge check, see \`factory task show ${v.work_item_id}\``);
       return 0;
-    });
+    } finally {
+      await parts.close();
+    }
   },
 });

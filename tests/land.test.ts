@@ -13,9 +13,12 @@ import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
-import { LAND_REQUESTED as UNIT_REQUESTED } from "../src/controller/units/land/land.unit.js";
-import { LAND_REQUESTED, landBranch, landPost } from "../src/ui/land-api.js";
+import { LAND_REQUESTED } from "../src/controller/units/land/land-request.js";
+import { landBranch, landPost, uiLand } from "../src/ui/land-api.js";
 import { REGISTRY } from "../src/api/index.js";
+import { registryWrite } from "../src/api/registry.js";
+import { Withholder } from "../src/ui/withhold.js";
+import type { ServerDeps } from "../src/ui/server.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { BACKENDS } from "./helpers/store.js";
@@ -57,7 +60,7 @@ async function factory(backend: (typeof BACKENDS)[number], test: string[] = ["sh
   });
   const broker = new LocalToolBroker({ store, scanner: cleanScanner, branchPrefix: cfg.branch_prefix, repoPath: repo });
   const worker = new Worker({
-    id: "w1" as WorkerId, store, sandbox, runner: new FakeRunner({}), broker, storage: new MemoryStorage(), clock, config: cfg, prompts,
+    id: "w1" as WorkerId, store, sandbox, runner: new FakeRunner({ review: () => ({ output: { verdict: "pass", tier: 2, findings: [], summary: "s" } }) }), broker, storage: new MemoryStorage(), clock, config: cfg, prompts,
     log: silent, scanner: cleanScanner, toolEnv: { PATH: process.env.PATH ?? "", HOME: root, GIT_CONFIG_GLOBAL: "/dev/null" }, awake: new NoKeepAwake(),
   });
   // The CLI's wiring: the sandbox's local reads on the factory repo.
@@ -75,25 +78,32 @@ async function factory(backend: (typeof BACKENDS)[number], test: string[] = ["sh
     while (await worker.tick()) await controller.tickRuns();
     await controller.tickRuns();
   };
-  return { repo, store, controller, deps, step, tickLand, branch };
+  return { repo, store, controller, deps, step, tickLand, branch, sandbox, project };
 }
 
 for (const backend of BACKENDS) {
   describe(`factory land (${backend.name})`, { timeout: 120_000 }, () => {
-    it("creates an owner-approved item in the merge queue, and lands it only after a green merge check", async () => {
+    it("creates an owner-approved item, reviews it first, enters it in the merge queue, and lands it only after a green merge check", async () => {
       const f = await factory(backend);
       f.branch("hand/one", "one.txt", "1\n");
       const r = await landBranch(f.deps, { branch: "hand/one", title: "Land one" });
       expect(r).toMatchObject({ ok: true, created: true });
       if (!r.ok) return;
-      expect(await f.store.getWorkItem(r.id)).toMatchObject({ title: "Land one", head_branch: "hand/one", change_ref: null, stage: "REVIEW", blocked_reason: "merge_pending", requester_id: ME });
+      // Review first (the approved decision): waiting for its review run, not yet for its merge.
+      expect(await f.store.getWorkItem(r.id)).toMatchObject({ title: "Land one", head_branch: "hand/one", change_ref: null, stage: "REVIEW", blocked_on: "none", requester_id: ME });
       const requested = (await f.store.listStateChanges(r.id)).at(-1)!;
       expect(requested).toMatchObject({ reason: LAND_REQUESTED, actor: { kind: "user", id: ME } });
+      expect((await f.store.listRuns(r.id)).map((x) => [x.kind, x.status])).toEqual([["review", "queued"]]);
 
       const mainBefore = git(f.repo, "rev-parse", "main");
+      const queue = await f.controller.unit("merge-queue");
+      await f.tickLand();
+      expect(await queue.entries(r.id)).toEqual([]);
+      // The review runs and passes; the next tick enters the item in the queue.
+      await f.step();
+      expect((await f.store.listStateChanges(r.id)).map((c) => c.reason)).toContain("review_passed");
       await f.tickLand();
       // In the queue (checking), approved by the owner, and the base has not moved: the check has not been green yet.
-      const queue = await f.controller.unit("merge-queue");
       expect((await queue.entries(r.id)).map((e) => e.state)).toEqual(["checking"]);
       expect((await f.store.listStateChanges(r.id)).find((c) => c.reason === "merge_requested")).toMatchObject({ actor: { kind: "user", id: ME } });
       expect(git(f.repo, "rev-parse", "main")).toBe(mainBefore);
@@ -111,8 +121,11 @@ for (const backend of BACKENDS) {
       const r = await landBranch(f.deps, { branch: "hand/bad" });
       expect(r.ok).toBe(true);
       const mainBefore = git(f.repo, "rev-parse", "main");
+      // The review, then the queue and its merge check.
+      await f.step();
       await f.step();
       expect(git(f.repo, "rev-parse", "main")).toBe(mainBefore);
+      if (r.ok) expect((await f.store.listRuns(r.id)).find((x) => x.kind === "merge-check")?.outcome).toMatchObject({ status: "succeeded", data: { result: "red" } });
       if (r.ok) expect(await f.store.getWorkItem(r.id)).not.toMatchObject({ stage: "CLOSED", close_reason: "completed" });
     });
 
@@ -144,6 +157,9 @@ for (const backend of BACKENDS) {
       expect(b).toMatchObject({ ok: true, created: false });
       if (!a.ok || !b.ok) return;
       expect(b.id).toBe(a.id);
+      // One review for the head, however often it is asked for.
+      expect((await f.store.listRuns(a.id)).filter((x) => x.kind === "review")).toHaveLength(1);
+      await f.step();
       await f.tickLand();
       await f.tickLand();
       const c = await landBranch(f.deps, { branch: "hand/twice" });
@@ -155,15 +171,16 @@ for (const backend of BACKENDS) {
       expect(await f.store.getWorkItem(a.id)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
     });
 
-    it("finishes an item a run left half made (the placeholder change_ref), and the unit and the request name the same reason", async () => {
+    it("finishes an item a run left half made (the placeholder change_ref)", async () => {
       const f = await factory(backend);
       f.branch("hand/half", "half.txt", "h\n");
-      expect(UNIT_REQUESTED).toBe(LAND_REQUESTED);
       const deps = { ...f.deps, store: { ...f.store, createWorkItem: f.store.createWorkItem.bind(f.store), getWorkItemBySource: f.store.getWorkItemBySource.bind(f.store), transition: async () => { throw new Error("died"); } } as unknown as typeof f.store };
       await expect(landBranch(deps, { branch: "hand/half" })).rejects.toThrow("died");
       const again = await landBranch(f.deps, { branch: "hand/half" });
       expect(again).toMatchObject({ ok: true, created: false });
-      if (again.ok) expect(await f.store.getWorkItem(again.id)).toMatchObject({ change_ref: null, blocked_reason: "merge_pending" });
+      if (!again.ok) return;
+      expect(await f.store.getWorkItem(again.id)).toMatchObject({ change_ref: null, blocked_on: "none" });
+      expect((await f.store.listRuns(again.id)).map((x) => x.kind)).toContain("review");
     });
 
     it("the capability answers the same request: 400 with no branch, 200 with the item", async () => {
@@ -175,6 +192,23 @@ for (const backend of BACKENDS) {
       expect(ok).toMatchObject({ status: 200, value: { created: true } });
       expect(await landPost({ deps: async () => ({ refusal: "not the owner" }) }, { branch: "hand/api" })).toMatchObject({ status: 403 });
       expect(REGISTRY.capabilities.filter((c) => c.id === "land.branch")).toHaveLength(1);
+    });
+
+    it("the server's route lands through the wired deps (as `factory land` calls it), and is a 405 with none", async () => {
+      const f = await factory(backend);
+      f.branch("hand/route", "route.txt", "r\n");
+      const w = new Withholder(cleanScanner);
+      const wire = (ownerRefusal: string | null) => uiLand({
+        store: f.store, sandbox: f.sandbox, repo: { path: f.repo, base_branch: "main" }, user: ME,
+        ownerRefusal: async () => ownerRefusal, project: async () => f.project.key,
+      });
+      const at = (land?: ReturnType<typeof uiLand>) => ({ store: f.store, clock: new FakeClock(), ...(land && { land }) }) as unknown as ServerDeps;
+      expect(await registryWrite(REGISTRY, at(), "/api/v1/land", { branch: "hand/route" }, w)).toMatchObject({ status: 405 });
+      expect(await registryWrite(REGISTRY, at(wire("not the owner")), "/api/v1/land", { branch: "hand/route" }, w)).toMatchObject({ status: 403 });
+      const ok = await registryWrite(REGISTRY, at(wire(null)), "/api/v1/land", { branch: "hand/route", title: "Route" }, w);
+      expect(ok).toMatchObject({ status: 200, value: { created: true } });
+      const id = (ok.value as { work_item_id: string }).work_item_id;
+      expect((await f.store.listStateChanges(id as never)).map((c) => c.reason)).toContain(LAND_REQUESTED);
     });
   });
 }
