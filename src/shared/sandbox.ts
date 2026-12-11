@@ -19,6 +19,13 @@ export interface SandboxSpec {
 /** The merge queue's lane: its merge-check runs (not the full suite) take the folder reserved for it, kept warm between checks. */
 export const MERGE_QUEUE_LANE = "merge-queue";
 
+/** Local mode: the factory repo's local base does not contain `origin/<base>`, so a run cut from it would be measured against an old commit. */
+export class BaseBehindOrigin extends Error {
+  constructor(readonly base: string) {
+    super(`local ${base} does not contain origin/${base}: it is behind origin, so a run would start from an old base`);
+  }
+}
+
 export interface SandboxHandle {
   readonly id: string;
   /**

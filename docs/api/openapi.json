@@ -2042,7 +2042,10 @@
                             "enum": [
                               "automate",
                               "feedback",
-                              "link"
+                              "link",
+                              "skill",
+                              "plugin",
+                              "rule"
                             ]
                           },
                           "title": {
@@ -2065,7 +2068,8 @@
                             "enum": [
                               "new",
                               "accepted",
-                              "dismissed"
+                              "dismissed",
+                              "became"
                             ]
                           },
                           "answer_reason": {
@@ -2215,7 +2219,10 @@
                                     "enum": [
                                       "automate",
                                       "feedback",
-                                      "link"
+                                      "link",
+                                      "skill",
+                                      "plugin",
+                                      "rule"
                                     ]
                                   },
                                   "title": {
@@ -2238,7 +2245,8 @@
                                     "enum": [
                                       "new",
                                       "accepted",
-                                      "dismissed"
+                                      "dismissed",
+                                      "became"
                                     ]
                                   },
                                   "answer_reason": {
@@ -5358,6 +5366,66 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/migrate/contract": {
+      "post": {
+        "operationId": "migrate.contract",
+        "summary": "Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded).",
+        "tags": [
+          "migrate"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -8658,7 +8726,7 @@
     "/api/v1/suggestions/{id}/answer": {
       "post": {
         "operationId": "suggestions.answer",
-        "summary": "Answer a new suggestion (id): accept or dismiss, with an optional reason; recorded with the owner's user ID and the time. A suggestion already answered keeps its first answer (answered: false). 400 for any other answer, 404 for an unknown id, 503 with no acting user.",
+        "summary": "Answer a new suggestion (id): accept or dismiss, with an optional reason; recorded with the owner's user ID and the time. An accept makes what the suggestion names (a schedule, or a rule candidate through the Tacit ledger; a skill or plugin only records the answer) and moves it to became; reason says what was or was not made. A suggestion already answered keeps its first answer (answered: false). 400 for any other answer, 404 for an unknown id, 409 when creating the thing is refused (the suggestion stays new), 503 with no acting user.",
         "tags": [
           "suggestions"
         ],
@@ -8721,7 +8789,10 @@
                           "enum": [
                             "automate",
                             "feedback",
-                            "link"
+                            "link",
+                            "skill",
+                            "plugin",
+                            "rule"
                           ]
                         },
                         "title": {
@@ -8744,7 +8815,8 @@
                           "enum": [
                             "new",
                             "accepted",
-                            "dismissed"
+                            "dismissed",
+                            "became"
                           ]
                         },
                         "answer_reason": {
@@ -8792,11 +8864,22 @@
                         "answered_by"
                       ],
                       "additionalProperties": false
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "answered",
-                    "suggestion"
+                    "suggestion",
+                    "reason"
                   ],
                   "additionalProperties": false
                 }
@@ -8827,7 +8910,7 @@
     "/api/v1/suggestions": {
       "get": {
         "operationId": "suggestions.list",
-        "summary": "The factory's suggestions to its owner (kind automate, feedback or link; title, body, evidence, proposed action; state new, accepted or dismissed, with the answer's reason, time and user ID), newest first, at most limit (default 100, at most 1000).",
+        "summary": "The factory's suggestions to its owner (kind feedback, link, skill, plugin, automate (a schedule) or rule; title, body, evidence, proposed action; state new, accepted, dismissed or became, with the answer's reason, time and user ID), newest first, at most limit (default 100, at most 1000).",
         "tags": [
           "suggestions"
         ],
@@ -8863,7 +8946,10 @@
                             "enum": [
                               "automate",
                               "feedback",
-                              "link"
+                              "link",
+                              "skill",
+                              "plugin",
+                              "rule"
                             ]
                           },
                           "title": {
@@ -8886,7 +8972,8 @@
                             "enum": [
                               "new",
                               "accepted",
-                              "dismissed"
+                              "dismissed",
+                              "became"
                             ]
                           },
                           "answer_reason": {

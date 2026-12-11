@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { chmod, cp, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { BasePullResult, BaseSyncResult, BaseSyncSpec, LocalMergeResult, LocalMergeSpec, LocalRevertResult, LocalRevertSpec } from "../../shared/local-merge-sandbox.js";
-import type {
-  ChangedFile, ChangesRead, ChangesSpec, ExecOptions, ExecResult, FolderEnd, NewBranchCommit, NewBranchResult, ReconcileSpec, ReconcileStart, Sandbox, SandboxHandle, SandboxSpec,
+import {
+  BaseBehindOrigin, type ChangedFile, type ChangesRead, type ChangesSpec, type ExecOptions, type ExecResult, type FolderEnd, type NewBranchCommit, type NewBranchResult, type ReconcileSpec, type ReconcileStart, type Sandbox, type SandboxHandle, type SandboxSpec,
 } from "../../shared/sandbox.js";
 import { LEASES_DIR, releaseLease, takeLease } from "../../shared/folder-lease.js";
 import { baseEnv, type RunProcessOptions, runProcess } from "../process/run-process.js";
@@ -85,14 +85,15 @@ export class NoOpSandbox implements Sandbox {
     return { id, workdir, base_sha: trusted.base_sha };
   }
 
-  /** A run folder's inputs from the factory repo, never from a folder an agent wrote. All of origin/* is fetched first, so an existing factory/<id> branch can be resumed; local: no fetch. */
+  /** A run folder's inputs from the factory repo, never from a folder an agent wrote. All of origin/* is fetched first, so an existing factory/<id> branch can be resumed; local: no fetch, but a local base moved back behind refs/remotes/origin/<base> throws BaseBehindOrigin (a diverged base is a reconcile start, design 05-sources). */
   protected async trusted(spec: SandboxSpec): Promise<TrustedInputs> {
     const hooks = await this.emptyHooks(); // makes the worktrees dir too
     if (!this.opts.local) await this.fetch(spec.repo, ["fetch", "--quiet", "--prune", "origin"]);
     const common = (await this.git(spec.repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
     const base_sha = (await this.git(spec.repo, ["rev-parse", "--verify", "--end-of-options", `${this.baseRef(spec.base_ref)}^{commit}`])).stdout.trim();
-    const url = this.opts.local ? null : await this.git(spec.repo, ["remote", "get-url", "origin"], false);
-    return { hooks, common, base_sha, url: url && url.exit_code === 0 && url.stdout.trim() ? url.stdout.trim() : null };
+    const tracking = this.opts.local ? await this.git(spec.repo, ["rev-parse", "--verify", "--quiet", "--end-of-options", `refs/remotes/origin/${spec.base_ref}^{commit}`], false) : null;
+    if (tracking?.exit_code === 0 && !(await this.isAncestor(spec.repo, tracking.stdout.trim(), base_sha)) && (await this.isAncestor(spec.repo, base_sha, tracking.stdout.trim()))) throw new BaseBehindOrigin(spec.base_ref);
+    return { hooks, common, base_sha, url: (this.opts.local ? "" : (await this.git(spec.repo, ["remote", "get-url", "origin"], false)).stdout.trim()) || null };
   }
 
   /** Makes `workdir` the run's clone (a new git folder unless a pool slot keeps its scrubbed one), checked out with `--force` so only differing files are written. */
