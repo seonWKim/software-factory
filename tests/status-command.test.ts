@@ -8,6 +8,7 @@ import { REASON_WORDS } from "../src/cli/handlers/status/reason-words.js";
 import type { Timestamp } from "../src/shared/types.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // The store the mocked `build` hands the status command; set by each test.
 let current: { store: FactoryStore; clock: FakeClock };
@@ -63,7 +64,7 @@ describe("factory status command", () => {
     vi.spyOn(console, "table").mockImplementation(() => {});
     const loaded = { root: "/x", stateDir: "/x", file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true, settings: { defaults: {}, projects: {} } } } as unknown as Loaded;
     const cmd = (await loadCommands()).get("status")!;
-    expect(await cmd.run(args, { name: "status", usage: "", load: async () => loaded })).toBe(0);
+    expect(await cmd.run(args, { name: "status", usage: "", wiring: buildCliWiring(), load: async () => loaded })).toBe(0);
     return out;
   }
 

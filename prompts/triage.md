@@ -88,6 +88,14 @@ Produce:
   halfway. Name a new migration and its test by slug, with the timestamp written as `<stamp>` (for example
   `src/<component>/migrations/<stamp>-<component>-<slug>.migration.ts` and `tests/<stamp>-<component>-<slug>.test.ts`):
   the implementer takes the next free timestamp. Check its done-when line with a check command, not a `<stamp>` test file.
+- change_kinds (optional): the kinds of change the spec makes, from this list: store-read (a controller unit reads a new
+  store method), settable-key (a new key for `factory settings set`), component (a new component wired in the
+  composition root), command (a new chat or CLI command) and plugin-kind (a new plugin interface). A file that
+  carries `@companion-of <glob or kind>: <what to add here>` is added to allowed_paths when a files_to_change path
+  matches its glob or its kind is named here (design 04-triage). Name only these kinds.
+- new_files (optional): each `tests/` path the plan creates (its "New files:" list, or the target of a "move ... to <path>"). List
+  it here and in allowed_paths too. A `tests/` path in allowed_paths that is missing and not listed here may be offered as an
+  edit of a close existing file.
 - files_to_change: every repo-relative file or directory the done criteria require creating or editing
   (not files you only read). Each entry equals an allowed_paths entry or sits under one ending in `/`;
   an output where allowed_paths does not cover files_to_change is rejected.

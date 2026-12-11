@@ -2,7 +2,7 @@
 
 import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
 import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
-import { errorText } from "../../core/log.js";
+import { errorText } from "../../shared/log.js";
 import { askDetail } from "../../shared/owner-asks.js";
 import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
 import type { Forge } from "../../shared/forge.js";
@@ -56,6 +56,7 @@ export async function newestModeChange(store: Pick<Store, "listSettingChanges">,
   return (await store.listSettingChanges(MODE_CHANGES_READ)).find((c) => c.key === "mode" && (level === undefined || c.project === level)) ?? null;
 }
 
+// @companion-of store-read: add the new store read method name to READS when a controller unit reads it.
 /**
  * The store reads a pure unit's `load` may use (RFC 0015 §6.2). Each a plain read that writes and locks nothing, but
  * planRunRequests: under the claim lock it records the claim decisions, idempotently (design 05-dependencies).

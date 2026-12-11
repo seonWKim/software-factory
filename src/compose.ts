@@ -1,5 +1,5 @@
-// Composition root: the only place that picks implementations and wires the factory. Reading factory.config.json
-// lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
+// @companion-of component: wire a new component here, the only place that picks implementations.
+// Composition root: wires the factory. Reading factory.config.json lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
 // Environment (local / cloud) is chosen here; core code never branches on it.
 
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
@@ -17,7 +17,7 @@ import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
 import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
-import { errorText, type Logger } from "./core/log.js";
+import { errorText, type Logger } from "./shared/log.js";
 import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
 import { forgeRoles } from "./core/local-merge.js"; import { canMergeLocal } from "./shared/local-merge-sandbox.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";

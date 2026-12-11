@@ -29,6 +29,7 @@ import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";
 import { fixture, load, loadError, temp, write } from "./helpers/git-fixture.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // Every way to start a process, as pass-through spies: the pack add must call none of them (the fake process runner).
 vi.mock("node:child_process", async (original) => {
@@ -308,7 +309,7 @@ describe("packs: approvals, the pin and the grant check", () => {
     vi.spyOn(console, "log").mockImplementation((line: string) => void out.push(line));
     vi.spyOn(console, "error").mockImplementation((line: string) => void out.push(line));
     try {
-      const ctx = { name: "pack", usage: "", load: () => load(f.codeRoot) };
+      const ctx = { name: "pack", usage: "", wiring: buildCliWiring(), load: () => load(f.codeRoot) };
       expect(await packCommand.run(["add", path], ctx)).toBe(0);
       expect(await packCommand.run(["approve", "tool", "docs-reader"], ctx)).toBe(0);
       expect(out[1]).toMatch(/^approved tool docs-reader \(description_hash [0-9a-f]{12}\)$/);
