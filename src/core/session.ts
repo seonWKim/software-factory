@@ -2,7 +2,7 @@ import { refusalReply } from "../shared/owner-refusal.js";
 import { PrePushSelection } from "./checks.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { type GateEntry, checkedLines, commandText, installStep } from "../shared/checks.js"; import { cachedInstall } from "../worker/install-cache.js";
 import type { FactoryConfig } from "../shared/config-types.js";
 import { requiredTier } from "../shared/diff-gate.js";
-import type { Logger } from "./log.js";
+import type { Logger } from "../shared/log.js";
 import { parseTriage } from "../shared/outputs.js";
 import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, branchFor, effectiveTier, floorTier } from "../shared/policy.js";
 import { NumstatError, diffGates, scopeGate } from "../shared/pre-push.js";

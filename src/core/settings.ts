@@ -2,7 +2,7 @@ import type { Budgets } from "../shared/budget.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS, coordinationProblems, toolGrantsShape } from "./config.js"; import { type FactoryConfig } from "../shared/config-types.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; 
 import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
-import { errorText, type Logger } from "./log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import { parseMessageStyle, withMessageStyle } from "./message-style.js";
 import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS } from "../shared/stores/notifications.js";
 import { DEFAULT_MODEL_BY, MODEL_RUN_KINDS, type ModelNames, type ModelTable, TIER_KEYS, parseModelBy, parseModels } from "../shared/model-choice.js";
