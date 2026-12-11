@@ -73,7 +73,11 @@ Row-shaped placeholders while the first read is in flight. Prop `rows` (default 
 
 ## ErrorNote
 
-The "Could not load" message in the `bad` tone, role alert.
+A failed read in the `bad` tone, role alert. A server error (`HttpError`) shows the server's `error` text, or "Something went wrong. Try again." when it sent none, with `ErrorDetails` under it; any other error shows "Could not load: {message}". No API route or HTTP status in its visible text.
+
+## ErrorDetails
+
+The status and raw message of a server error (`HttpError`) behind a "Details" `Disclosure` (`parts.tsx`). `ErrorNote` puts it under its text; a page's own error state (the item page's not-found `EmptyState`) puts it under that, never a hand-written copy.
 
 ## PageHeader
 

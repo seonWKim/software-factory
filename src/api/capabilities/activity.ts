@@ -2,9 +2,11 @@
 // The query stays in src/ui/activity-api.ts; the handler is imported inside the run, so scripts/gen-api.mjs, which loads
 // this file with Node's type stripping, never loads it. The owner's day (design 08-activity): day.recent and day.clear
 // read and clear the stored activity events; day.sources, day.pair and day.set-source list, pair and switch the
-// paired sources; activity.ingest is where a source posts its events, authorized by its pairing token in the body
-// (src/ui/activity-ingest.ts sends its path here without the Origin and CSRF checks). The intake, day.pair and
-// day.set-source answer 404 while plugins.activity_source is left out. activity.steps is where a paired source posts
+// paired sources; day.select-source turns one source on through the integrations setting; activity.ingest is where a
+// source posts its events, authorized by its pairing token in the body (src/ui/activity-ingest.ts sends its path here
+// without the Origin and CSRF checks). Every handler takes the on source per request from the one resolver
+// (src/activity/selected-source.ts: the integrations entry, else plugins.activity_source), so a switch needs no
+// restart; the intake, day.pair and day.set-source answer 404 while no source is on. activity.steps is where a paired source posts
 // page steps (design 08-activity): only the step fields are taken, and a step is stored only on a host the owner opted
 // in (activity.steps_hosts, settings.steps-hosts), or on any host when activity.steps_scope is all, and never on the
 // skip list or off a non-empty allow list; typed text is never one of its fields.
@@ -33,7 +35,7 @@ const EVENT = object({
 });
 const SOURCE = object({ source: string(), enabled: boolean(), paired_at: string(), last_event_at: nullable(string()) });
 const POSTED = object({ host: string(), at: string(), url: optional(string()), title: optional(string()), kind: optional(oneOf(KINDS)), duration_ms: optional(integer()) });
-const NO_SOURCE = "No activity source is configured: set plugins.activity_source.";
+const NO_SOURCE = "No activity source is configured: select one (day.select-source) or set plugins.activity_source.";
 /** A step's actions (design 08-activity): a control clicked, filled in, submitted or picked from. */
 const ACTIONS = ["click", "input", "submit", "select"] as const;
 /** The longest control name stored; a longer one is cut to it. */
@@ -47,7 +49,8 @@ const PENDING_RUN = object({
 
 /** The claimed run `id` the token's source holds, or the refusal: the token's, 404 for an unknown run, 409 for one it does not hold. */
 async function heldRun(c: CapabilityCtx, token: string | undefined, id: string): Promise<{ source: string; run: PendingRun } | Refusal> {
-  if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+  const on = await onSource(c);
+  if (typeof on !== "string") return on;
   const source = await pairedSource(c, token);
   if (typeof source !== "string") return source;
   const run = await c.d.store.getPendingRun(id);
@@ -56,8 +59,16 @@ async function heldRun(c: CapabilityCtx, token: string | undefined, id: string):
   return { source, run };
 }
 
-/** The configured source's name, or the 404 while plugins.activity_source is left out. */
-const configured = (c: CapabilityCtx): string | Refusal => c.d.activity?.source ?? refuse(404, NO_SOURCE);
+/** The on source's name (the integrations entry, else plugins.activity_source), read per request; null when none is on. */
+async function selected(c: CapabilityCtx): Promise<string | null> {
+  return (await import("../../activity/selected-source.js")).selectedActivitySource(c.d, c.d.activity?.source);
+}
+
+/** The on source's name, or the 404 while none is on. */
+const onSource = async (c: CapabilityCtx): Promise<string | Refusal> => (await selected(c)) ?? refuse(404, NO_SOURCE);
+
+/** The registered ActivitySource plugin names: the ones the integrations entry may name (src/plugins.ts checkIntegrations). */
+const availableSources = async (): Promise<string[]> => Object.keys((await import("../../plugins.js")).REGISTRY.activity_source.plugins);
 
 /** The enabled source the pairing token names, or the refusal: 401 for a missing or unknown token, 403 for a source turned off. */
 async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
@@ -120,10 +131,14 @@ export const ACTIVITY: readonly Declared[] = [
   }),
   declare({
     id: "day.sources", area: "day",
-    description: "The paired activity sources (name, whether enabled, when paired, when one last posted), and the skip and allow host lists their events go through. An empty list while plugins.activity_source is left out.",
+    description: "The paired activity sources (name, whether enabled, when paired, when one last posted), the source that is on (selected: the integrations setting's activity_source, else plugins.activity_source; null when none), "
+      + "the registered activity sources day.select-source may turn on (available), and the skip and allow host lists their events go through. An empty sources list while no source is on.",
     permission: "read", method: "GET", path: "/api/v1/activity/sources", input: object({}),
-    output: object({ sources: array(SOURCE), skip_hosts: array(string()), allow_hosts: array(string()) }),
-    run: async (c) => ({ sources: c.d.activity?.source ? await c.d.store.listActivitySources() : [], ...(await hostLists(c)) }),
+    output: object({ sources: array(SOURCE), selected: nullable(string()), available: array(string()), skip_hosts: array(string()), allow_hosts: array(string()) }),
+    run: async (c) => {
+      const on = await selected(c);
+      return { sources: on === null ? [] : await c.d.store.listActivitySources(), selected: on, available: await availableSources(), ...(await hostLists(c)) };
+    },
   }),
   declare({
     id: "day.pair", area: "day",
@@ -131,7 +146,7 @@ export const ACTIVITY: readonly Declared[] = [
     permission: "owner", method: "POST", path: "/api/v1/activity/sources/pair", input: object({}),
     output: object({ source: string(), token: string() }),
     run: async (c) => {
-      const source = configured(c);
+      const source = await onSource(c);
       if (typeof source !== "string") return source;
       const { randomBytes } = await import("node:crypto");
       const { tokenHash } = await import("../../identity/passport/token.js");
@@ -146,10 +161,30 @@ export const ACTIVITY: readonly Declared[] = [
     permission: "owner", method: "POST", path: "/api/v1/activity/sources/enabled", input: object({ source: string(), enabled: boolean() }),
     output: object({ source: string(), enabled: boolean() }),
     run: async (c, i) => {
-      const source = configured(c);
+      const source = await onSource(c);
       if (typeof source !== "string") return source;
       if (!(await c.d.store.setActivitySourceEnabled(i.source, i.enabled))) return refuse(404, `No activity source ${i.source} is paired.`);
       return { source: i.source, enabled: i.enabled };
+    },
+  }),
+  declare({
+    id: "day.select-source", area: "day",
+    description: "Turn one activity source on: writes the integrations setting's activity_source entry through the settings write (with its audit record), so the intake, pairing and automation.run use it from the next request, with no restart. "
+      + "source null removes the entry, so plugins.activity_source in factory.config.json (or none) is on again. Answers the source written and the one now on (selected). "
+      + "400 for a name that is not an available activity source (day.sources' available), 403 for anyone but the owner.",
+    permission: "owner", method: "POST", path: "/api/v1/activity/sources/select", input: object({ source: nullable(string()) }),
+    output: object({ source: nullable(string()), selected: nullable(string()) }),
+    run: async (c, i) => {
+      const s = c.d.settings; // write-routes.ts serves the registry's writes only with pauses wired
+      if (c.d.pauses === undefined || s === undefined) return refuse(404, "Not found.");
+      const available = await availableSources();
+      if (i.source !== null && !available.includes(i.source)) return refuse(400, `No activity source ${JSON.stringify(i.source)}; available: ${available.join(", ") || "none"}.`);
+      const [{ effectiveGlobal, writeSettings }, { answerOf }] = await Promise.all([import("../../ui/settings-api.js"), import("../../ui/api.js")]);
+      const { activity_source: _old, ...others } = (await effectiveGlobal(c.d, "integrations")).value;
+      const entries = i.source === null ? others : { ...others, activity_source: i.source };
+      const written = answerOf<{ ok: boolean }>(await writeSettings(c.d, s, { action: "set", key: "integrations", value: JSON.stringify(entries) }));
+      if ("status" in written) return written;
+      return { source: i.source, selected: await selected(c) };
     },
   }),
   declare({
@@ -158,7 +193,8 @@ export const ACTIVITY: readonly Declared[] = [
     permission: "source", method: "POST", path: "/api/v1/activity/ingest", input: object({ token: optional(string()), events: array(POSTED) }),
     output: object({ stored: number(), skipped: number(), skip_hosts: array(string()), allow_hosts: array(string()), steps_hosts: array(string()), steps_scope: oneOf(["all", "listed"] as const) }),
     run: async (c, i) => {
-      if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+      const on = await onSource(c);
+      if (typeof on !== "string") return on;
       const negative = i.events.findIndex((e) => e.duration_ms !== undefined && e.duration_ms < 0);
       if (negative >= 0) return refuse(400, `events[${negative}].duration_ms must be 0 or more.`);
       const source = await pairedSource(c, i.token);
@@ -176,7 +212,8 @@ export const ACTIVITY: readonly Declared[] = [
     permission: "source", method: "POST", path: "/api/v1/activity/steps", input: object({ token: optional(string()), steps: array(STEP) }),
     output: object({ stored: number(), skipped: number() }),
     run: async (c, i) => {
-      if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+      const on = await onSource(c);
+      if (typeof on !== "string") return on;
       const negative = i.steps.findIndex((s) => s.order < 0);
       if (negative >= 0) return refuse(400, `steps[${negative}].order must be 0 or more.`);
       const source = await pairedSource(c, i.token);
@@ -200,7 +237,8 @@ export const ACTIVITY: readonly Declared[] = [
     permission: "source", method: "POST", path: "/api/v1/automation/pending", input: object({ token: optional(string()) }),
     output: object({ run: nullable(PENDING_RUN) }),
     run: async (c, i) => {
-      if (!c.d.activity?.source) return refuse(404, NO_SOURCE);
+      const on = await onSource(c);
+      if (typeof on !== "string") return on;
       const source = await pairedSource(c, i.token);
       if (typeof source !== "string") return source;
       return { run: await c.d.store.claimPendingRun(source) };

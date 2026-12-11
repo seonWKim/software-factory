@@ -23,14 +23,21 @@ type Hold = Omit<TransitionInput, "id" | "expected_version" | "enqueue"> & { che
 const STATUS_FIELDS = ["stage", "blocked_on", "blocked_reason", "close_reason", "change_ref"] as const;
 
 /**
+ * Whether change `c` was made by an agent session's command (design 10-event-outbound, Rule of Two): the commands
+ * unit tags it `write_origin: agent` (AGENT_ORIGIN, held-writes.ts). A user actor, but not the owner's own approval.
+ */
+const fromAgentSession = (c: { detail?: StateChangeDetail | null }) => c.detail?.write_origin === "agent";
+
+/**
  * Whether a person approved the item's runs (RFC 0015 §8), from its state changes in order with the decision being
  * made last: the newest change by a person or by auto mode decides. A person's command approves; auto mode's approval
- * does not. With neither (manual mode: the dials, a standing rule, a parent's approval) the item runs as before.
+ * does not. A command an agent session sent (fromAgentSession) does not count either way: it is skipped. With neither
+ * (manual mode: the dials, a standing rule, a parent's approval) the item runs as before.
  */
-export function personApproved(changes: readonly Pick<StateChange, "actor">[]): boolean {
+export function personApproved(changes: readonly (Pick<StateChange, "actor"> & { detail?: StateChangeDetail | null })[]): boolean {
   for (let i = changes.length - 1; i >= 0; i--) {
-    const a = changes[i]!.actor;
-    if (a.kind === "user") return true;
+    const c = changes[i]!, a = c.actor;
+    if (a.kind === "user" && !fromAgentSession(c)) return true;
     if (a.kind === "system" && a.id === AUTO.id) return false;
   }
   return true;
@@ -121,7 +128,7 @@ export class TransitionsUnit {
   async ruleOfTwoRefusal(it: WorkItem, d: NonNullable<Decision>): Promise<string | null> {
     const role = d.enqueue ? (await loadRoles()).get(d.enqueue.kind) : null;
     if (!role || !holdsAllFacts(role.rule_of_two)) return null;
-    const changes = d.actor.kind === "user" ? [] : await this.c.k.reader.listStateChanges(it.id);
+    const changes = d.actor.kind === "user" && !fromAgentSession(d) ? [] : await this.c.k.reader.listStateChanges(it.id);
     return ruleOfTwoRefusal(role, { person_approved: personApproved([...changes, d]) });
   }
 
