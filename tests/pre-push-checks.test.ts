@@ -53,6 +53,29 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     });
   }
 
+  it("a failing test command: the fix step is told to run the related test files as file arguments, not the whole command", async () => {
+    const f = await setup({
+      repo: { test_command: SQLITE },
+      implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
+      fix: fixBy("src/sqlite-fail.txt"),
+    });
+    await f.approveAndImplement();
+    const prompt = f.fixSteps[0]!.prompt;
+    expect(prompt).toContain("run the test files related to your change yourself to confirm, as file arguments, never the whole test command");
+    expect(prompt).not.toContain(`run \`${SQLITE.join(" ")}\` yourself`);
+  });
+
+  it("any other failing command: the fix step still names it and tells the agent to run it", async () => {
+    const f = await setup({
+      implement: (wd) => commitFile(wd, "src/lint-fail.txt", "broken\n", "add a fault"),
+      fix: fixBy("src/lint-fail.txt"),
+    });
+    await f.approveAndImplement();
+    const prompt = f.fixSteps[0]!.prompt;
+    expect(prompt).toContain(`run \`${LINT.join(" ")}\` yourself to confirm`);
+    expect(prompt).not.toContain("never the whole test command");
+  });
+
   it("a successful run's PR body has a 'Checked before push' line per command, with its result", async () => {
     const f = await setup();
     await f.approveAndImplement();

@@ -87,11 +87,36 @@ describe("run scheduler", () => {
     const c = controller(store, clock, { workers: 3 });
     await c.tick();
     expect(c.sent).toEqual([]);
-    // Read-only: the scheduler writes no claim decision.
-    expect(await store.listClaimDecisions(b)).toEqual([]);
+    // The plan records the held run's claim decision, as claimRun does: holder, cost and the hold's start.
+    const held = { run_id: (await runOf(store, b)).id, decision: "held", holder_work_item_id: a, holder_kind: "running", cost: 3, threshold: 2.5, held_since: clock.now().toISOString(), approved_by: null };
+    expect(await store.listClaimDecisions(b)).toEqual([expect.objectContaining({ ...held, at: clock.now().toISOString() })]);
+    // A later tick with the same decision writes nothing: the hold keeps its start and the row its time.
+    const at = clock.now().toISOString();
+    clock.advance(60_000);
+    await c.tick();
+    expect(await store.listClaimDecisions(b)).toEqual([expect.objectContaining({ ...held, at })]);
     await store.completeRun(first.id, first.lease!.token, { status: "succeeded", summary: "", data: {} });
     await c.tick();
     expect(requested(c.sent)).toEqual([(await runOf(store, b)).id]);
+  });
+
+  it("a run_after_minutes hold times out on the time it started, with no claimRun", async () => {
+    const { store, clock } = await setup();
+    const files = { files_to_change: [WORKER], allowed_paths: ["src/worker/"] };
+    const a = await item(store, clock, 1, "implement", files);
+    const b = await item(store, clock, 2, "implement", files);
+    await claim(store, clock, a);
+    const c = controller(store, clock, { workers: 3 });
+    await c.tick(); // the hold starts: the default hold_policy runs it after 120 minutes
+    const start = clock.now().toISOString();
+    clock.advance(119 * 60_000);
+    await c.tick();
+    expect(c.sent).toEqual([]);
+    expect((await store.listClaimDecisions(b))[0]).toMatchObject({ decision: "held", held_since: start });
+    clock.advance(60_000);
+    await c.tick();
+    expect(requested(c.sent)).toEqual([(await runOf(store, b)).id]);
+    expect((await store.listClaimDecisions(b))[0]).toMatchObject({ decision: "timed_out", held_since: start });
   });
 
   it("an open PR holds an overlapping run; an older held run holds a newer one", async () => {

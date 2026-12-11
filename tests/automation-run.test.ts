@@ -276,6 +276,15 @@ describe("plugins.step_browser selects the step browser Confirm hands runs to", 
     expect([fake.runs, await h.queued()]).toEqual([[], null]);
   });
 
+  it("with plugins.activity_source left out, an integrations entry turns a source on for the next Confirm, with no restart", async () => {
+    const h = await harness();
+    const fake = new FakeStepBrowser();
+    selectStepBrowser({ registry: withPlugin(PLUGINS, "step_browser", "fake", () => fake), plugins: { step_browser: "fake" } as never }, ctxOf(h));
+    await h.store.setSettingOverride({ key: "integrations", project: "", value: JSON.stringify({ activity_source: "chrome" }), actor: OWNER });
+    expect(await callWrite(REGISTRY, h.d, AUTOMATION_CAPABILITY, { id: h.held.id, answer: "confirm", values: MONTH }, OWNER)).toMatchObject({ status: 200, value: { state: "running" } });
+    expect(fake.runs.map((r) => r.steps)).toEqual([STEPS]);
+  });
+
   it("left out selects none: the declared capability refuses Confirm and queues nothing", async () => {
     const h = await harness();
     selectStepBrowser({ registry: PLUGINS, plugins: {} as never }, ctxOf(h));

@@ -266,7 +266,9 @@ export async function pauseImplement(
     ctx.lease_token,
   );
   if (!h.ok) throw new RunFailure("lease_lost", "lease lost while writing the pause handoff", true);
-  p.resume = { host: w.host, folder: handle.id, base_sha: handle.base_sha ?? null, start_sha: start, head, bundle };
+  // The final answer, when the pause came after it: a resume then skips the agent. Stored only when it scans clean (G5).
+  const answer = p.answer != null && (await w.d.scanner.scan("handoff", JSON.stringify(p.answer))).clean ? { answer: p.answer } : {};
+  p.resume = { host: w.host, folder: handle.id, base_sha: handle.base_sha ?? null, start_sha: start, head, bundle, ...answer };
   return p;
 }
 

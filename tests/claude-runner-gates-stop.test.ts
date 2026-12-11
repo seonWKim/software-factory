@@ -43,15 +43,18 @@ for (const mode of MODES) describe(`gate hooks: Stop test selection (${mode})`, 
     expect(result.gate_blocks).toEqual([{ hook: "stop", check: "npm test -- tests/a.test.ts tests/always.test.ts", attempt: 1 }]);
   });
 
-  for (const [file, why] of [["src/hub.ts", "full: hub file src/hub.ts changed"], ["package.json", "full: global file package.json changed (full list: package.json)"]] as const) {
-    it(`a change to ${file} runs the full test command, with the reason`, async () => {
+  // The Stop check never goes full (decision 2026-12-07): a hub or full-list file is walked like any changed file.
+  for (const [file, run] of [
+    ["src/hub.ts", "npm test -- tests/a.test.ts tests/b.test.ts tests/always.test.ts"],
+    ["package.json", "npm test -- tests/a.test.ts tests/always.test.ts"],
+  ] as const) {
+    it(`a change to ${file} runs the tests reaching it plus the always-run list, not the full test command`, async () => {
       const f = setup("implement", { ...GATES, selection: selection() });
       oneFile(f);
       f.sandbox.changed = ["src/a.ts", file];
       f.sandbox.agent = stopper([]);
-      const result = await drive(f, mode);
-      expect(npm(f)).toEqual(["npm run typecheck", "npm test"]);
-      expect(result.stop_selections).toEqual([`test selection: ${why}`]);
+      await drive(f, mode);
+      expect(npm(f)).toEqual(["npm run typecheck", run]);
     });
   }
 

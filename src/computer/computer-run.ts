@@ -13,6 +13,8 @@
 // once. It starts only from a confirmed `computer run` held write (src/api/capabilities/computer.ts computer.goal).
 // Each step that ran is stored as it happens (stepWords: the action in plain words, never typed text the model marks
 // sensitive, with the screenshot the model saw), so computer.progress and the chat show the run live.
+// Each skip-list check also records the app in front on the slot row, so computer.agent-active tells the Chrome extension
+// a run is active only while Chrome is in front.
 // Both runs start the plugin's overlay (Computer.startOverlay) only once they hold the slot, with its lease, and stop it
 // before they release the slot, so a refused run never shows it and an ended one never keeps it.
 
@@ -127,6 +129,12 @@ function planLine(a: ComputerAction): string | { problem: string } {
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/** Records the app in front on the run's slot row (computer.agent-active reads it), then answers skipReason. */
+async function frontCheck(d: ComputerRunDeps, run_id: string, apps: readonly ComputerApp[]): Promise<string | null> {
+  await d.store.setComputerRunFrontApp(run_id, apps.find((a) => a.front)?.name ?? null);
+  return skipReason(apps, d.banks ?? []);
+}
+
 /** Why the app in front stops the run, or null: a skip-listed app, or a window whose title names a listed bank. */
 function skipReason(apps: readonly ComputerApp[], banks: readonly string[]): string | null {
   const front = apps.find((a) => a.front);
@@ -179,7 +187,7 @@ export async function runComputer(d: ComputerRunDeps, actions: readonly Computer
       // A computer that refuses listApps (the macos plugin off macOS) stops the run with its reason, not a rejection.
       const apps = await d.computer.listApps().catch((err: Error) => err);
       if (apps instanceof Error) return stop(step, apps.message);
-      const skipped = skipReason(apps, d.banks ?? []);
+      const skipped = await frontCheck(d, run_id, apps);
       if (skipped) return stop(step, skipped);
       try {
         const why = await act(d, d.computer, a, step, observations);
@@ -385,7 +393,7 @@ export async function runComputerGoal(d: ComputerGoalDeps, g: ComputerGoal): Pro
         const stop = (why: string) => end("stopped", `Step ${step}: ${why}.`);
         const cap = capReached(step);
         if (cap) return stop(cap);
-        const skipped = skipReason(await c.listApps(), d.banks ?? []);
+        const skipped = await frontCheck(d, g.run_id, await c.listApps());
         if (skipped) return stop(skipped);
         const shot = await c.screenshot();
         const found = await findings(d.scanner, shot.image);
@@ -409,7 +417,7 @@ export async function runComputerGoal(d: ComputerGoalDeps, g: ComputerGoal): Pro
         if (typeof line !== "string") return stop(line.problem);
         const late = capReached(step);
         if (late) return stop(late);
-        const again = skipReason(await c.listApps(), d.banks ?? []);
+        const again = await frontCheck(d, g.run_id, await c.listApps());
         if (again) return stop(again);
         const out: Observation[] = [];
         try {

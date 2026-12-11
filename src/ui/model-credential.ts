@@ -10,7 +10,7 @@
 // passes in (rules-api.ts ownerOf: the store's owner only); every refusal comes before any write. Write-only: no value is returned, logged or stored in the store;
 // answers and log lines name secrets, never values.
 
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { PauseDeps } from "./pause-api.js";
 import { Withholder } from "./withhold.js";

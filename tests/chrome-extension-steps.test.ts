@@ -1,5 +1,5 @@
 // The Chrome extension's flow steps (design 09-my-day): the worker registers content.js only for the opted-in hosts it
-// has access to; the script reports clicks, inputs, submits and selects with only the control's role and name, never a
+// has access to (every site under steps_scope "all", after the all-sites grant); the script reports clicks, inputs, submits and selects with only the control's role and name, never a
 // value, and nothing for a password field; the worker drops a step in incognito, while paused or off the opt-in list,
 // and posts the rest from their own queue to POST /api/v1/activity/steps with the visits' batches and backoff.
 
@@ -33,8 +33,16 @@ const sync = (await import(pathToFileURL(join(DIR, "sync.js")).href)) as {
   onAlarm(d: Deps, alarm: { name: string }): Promise<void>;
   setPaused(d: Deps, paused: boolean): Promise<string>;
   backoffMinutes(attempts: number): number;
+  ALL_SITES: string[];
+  stepsView(d: Deps): Promise<{ scope: string; hosts: { host: string; granted: boolean }[]; allSites: boolean }>;
+  syncContentScripts(d: Deps): Promise<string[]>;
 };
-const filter = (await import(pathToFileURL(join(DIR, "filter.js")).href)) as { STEP_ACTIONS: string[]; MAX_NAME: number };
+type StepOpts = { lists: unknown; stepsHosts: string[]; stepsScope?: string | undefined; paused: boolean; url: string; at: string };
+const filter = (await import(pathToFileURL(join(DIR, "filter.js")).href)) as {
+  STEP_ACTIONS: string[];
+  MAX_NAME: number;
+  stepFor(raw: unknown, tab: Tab, win: unknown, o: StepOpts): Item | null;
+};
 
 type Steps = {
   ACTIONS: string[];
@@ -55,12 +63,13 @@ const WIN = { id: 1, incognito: false };
 const tab = (url: string, more: Partial<Tab> = {}): Tab => ({ id: 7, url, incognito: false, windowId: 1, ...more });
 
 /** A fake chrome (storage, alarms, badge, windows, permissions, scripting) and a fake factory for both routes. */
-function fakes(stepsHosts: string[] = ["docs.example.com"], granted: string[] = stepsHosts) {
+function fakes(stepsHosts: string[] = ["docs.example.com"], granted: string[] = stepsHosts, scope?: string) {
   const store = new Map<string, unknown>();
   const alarms = new Map<string, Record<string, number>>();
   const registered = new Map<string, { id: string; matches: string[]; js: string[] }>();
   const posts: { url: string; body: Record<string, unknown> & { token: string } }[] = [];
-  const state = { down: false, stepsHosts, granted: new Set(granted.flatMap((h) => [`*://*.${h}/*`])), windows: new Map([[1, WIN]]) };
+  const state = { down: false, stepsHosts, scope, allSites: false, granted: new Set(granted.flatMap((h) => [`*://*.${h}/*`])), windows: new Map([[1, WIN]]) };
+  const allSite = (o: string) => state.allSites && ["http://*/*", "https://*/*"].includes(o);
   const chrome = {
     runtime: { id: "ext" },
     storage: { local: {
@@ -70,7 +79,7 @@ function fakes(stepsHosts: string[] = ["docs.example.com"], granted: string[] = 
     alarms: { get: async (n: string) => alarms.get(n), create: async (n: string, o: Record<string, number>) => { alarms.set(n, o); } },
     action: { setBadgeText: async () => undefined },
     windows: { get: async (id: number) => { const w = state.windows.get(id); if (!w) throw new Error("No window"); return w; } },
-    permissions: { contains: async ({ origins }: { origins: string[] }) => origins.every((o) => state.granted.has(o)) },
+    permissions: { contains: async ({ origins }: { origins: string[] }) => origins.every((o) => allSite(o) || state.granted.has(o)) },
     scripting: {
       getRegisteredContentScripts: async ({ ids }: { ids: string[] }) => ids.flatMap((id) => (registered.has(id) ? [structuredClone(registered.get(id)!)] : [])),
       registerContentScripts: async (scripts: { id: string; matches: string[]; js: string[] }[]) => {
@@ -85,7 +94,7 @@ function fakes(stepsHosts: string[] = ["docs.example.com"], granted: string[] = 
     posts.push({ url, body });
     const answer = url.endsWith(sync.STEPS_PATH)
       ? { stored: (body.steps as Item[]).length, skipped: 0 }
-      : { stored: (body.events as Item[]).length, skipped: 0, ...LISTS, steps_hosts: state.stepsHosts };
+      : { stored: (body.events as Item[]).length, skipped: 0, ...LISTS, steps_hosts: state.stepsHosts, ...(state.scope === undefined ? {} : { steps_scope: state.scope }) };
     return { status: 200, json: async () => answer };
   };
   let clock = Date.parse("2026-12-04T09:00:00.000Z");
@@ -623,5 +632,106 @@ describe("the runner", () => {
     }
     const manifest = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8")) as { incognito: string };
     expect(manifest.incognito).toBe("not_allowed");
+  });
+});
+
+// Scope "all" (phase 2 of 3 of local-task-tk_3d9a04e5): the intake answer's steps_scope lets steps through on any host
+// the skip and allow lists let through, and the content script runs on every site only after one all-sites grant.
+describe("steps_scope all", () => {
+  const raw = { action: "click", role: "button", name: "Save", order: 0, at: AT };
+  const opts = (url: string, more: Partial<StepOpts> = {}): StepOpts => ({ lists: LISTS, stepsHosts: [], stepsScope: "all", paused: false, url, at: AT, ...more });
+
+  it("stepFor keeps an unlisted host, and drops a skip-list host and every step while paused", () => {
+    expect(filter.stepFor(raw, tab("https://unlisted.example/"), WIN, opts("https://unlisted.example/"))).toMatchObject({ url: "https://unlisted.example/" });
+    expect(filter.stepFor(raw, tab("https://bank.com/"), WIN, opts("https://bank.com/"))).toBeNull();
+    expect(filter.stepFor(raw, tab("https://login.bank.com/"), WIN, opts("https://login.bank.com/"))).toBeNull();
+    expect(filter.stepFor(raw, tab("https://unlisted.example/"), WIN, opts("https://unlisted.example/", { paused: true }))).toBeNull();
+    expect(filter.stepFor(raw, tab("https://unlisted.example/", { incognito: true }), WIN, opts("https://unlisted.example/"))).toBeNull();
+    expect(filter.stepFor(raw, tab("https://unlisted.example/"), WIN, opts("https://unlisted.example/", { stepsScope: "listed" }))).toBeNull();
+    expect(filter.stepFor(raw, tab("https://unlisted.example/"), WIN, opts("https://unlisted.example/", { stepsScope: undefined }))).toBeNull();
+  });
+
+  it("stores steps_scope from the intake answer, listed when it has none", async () => {
+    const f = await paired(["docs.example.com"], ["docs.example.com"], "all");
+    expect(f.store.get("steps_scope")).toBe("all");
+    f.state.scope = "listed";
+    await sync.onAlarm(f.deps, { name: sync.REFRESH_ALARM });
+    expect(f.store.get("steps_scope")).toBe("listed");
+    f.state.scope = "all";
+    await sync.onAlarm(f.deps, { name: sync.REFRESH_ALARM });
+    f.state.scope = undefined;
+    await sync.onAlarm(f.deps, { name: sync.REFRESH_ALARM });
+    expect(f.store.get("steps_scope")).toBe("listed");
+  });
+
+  it("queues a step on an unlisted host but none from a skip-list host or while paused", async () => {
+    const f = await paired([], [], "all");
+    expect(await sync.onStepMessage(f.deps, message(), sender(tab("https://bank.com/")))).toBe(false);
+    expect(await sync.onStepMessage(f.deps, message(), sender(tab("https://unlisted.example/a")))).toBe(true);
+    await sync.setPaused(f.deps, true);
+    expect(await sync.onStepMessage(f.deps, message(), sender(tab("https://unlisted.example/b")))).toBe(false);
+    expect(queuedSteps(f).map((s) => s.url)).toEqual(["https://unlisted.example/a"]);
+  });
+
+  it("registers nothing without the all-sites grant, and every host once it is given", async () => {
+    const f = await paired(["docs.example.com"], [], "all");
+    expect(f.registered.size).toBe(0);
+    expect(await sync.stepsView(f.deps)).toEqual({ scope: "all", hosts: [], allSites: false });
+    f.state.allSites = true;
+    expect(await sync.syncContentScripts(f.deps)).toEqual(["*://*/*"]);
+    const script = f.registered.get(sync.CONTENT_SCRIPT_ID)!;
+    expect(script.matches).toEqual(["*://*/*"]);
+    expect(script.js).toEqual(["steps.js", "content.js"]);
+    expect(await sync.stepsView(f.deps)).toEqual({ scope: "all", hosts: [], allSites: true });
+    expect(sync.ALL_SITES).toEqual(["http://*/*", "https://*/*"]);
+    const manifest = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8")) as { optional_host_permissions: string[] };
+    for (const o of sync.ALL_SITES) expect(manifest.optional_host_permissions).toContain(o);
+  });
+
+  it("an opted-in host's own grant does not register anything under scope all", async () => {
+    const f = await paired(["docs.example.com"], ["docs.example.com"], "all");
+    expect(f.registered.size).toBe(0);
+    expect(await sync.syncContentScripts(f.deps)).toEqual([]);
+  });
+
+  it("removes the all-sites script when the grant is taken back or the scope goes back to listed", async () => {
+    const f = fakes(["docs.example.com"], ["docs.example.com"], "all");
+    f.state.allSites = true;
+    await sync.pair(f.deps, "tok");
+    expect(f.registered.get(sync.CONTENT_SCRIPT_ID)!.matches).toEqual(["*://*/*"]);
+    f.state.allSites = false;
+    await sync.syncContentScripts(f.deps);
+    expect(f.registered.has(sync.CONTENT_SCRIPT_ID)).toBe(false);
+
+    f.state.allSites = true;
+    await sync.syncContentScripts(f.deps);
+    f.state.scope = "listed";
+    await sync.onAlarm(f.deps, { name: sync.REFRESH_ALARM });
+    expect(f.registered.get(sync.CONTENT_SCRIPT_ID)!.matches).toEqual(["*://*.docs.example.com/*"]);
+    expect(await sync.stepsView(f.deps)).toEqual({ scope: "listed", hosts: [{ host: "docs.example.com", granted: true }], allSites: false });
+  });
+
+  it("a flush drops, unsent, a queued step the stored scope and lists now refuse", async () => {
+    const f = await paired(["docs.example.com"], ["docs.example.com"], "all");
+    await sync.onStepMessage(f.deps, message(), sender(tab("https://unlisted.example/a")));
+    await sync.onStepMessage(f.deps, message(), sender(tab("https://docs.example.com/b")));
+    expect(queuedSteps(f).map((s) => s.url)).toEqual(["https://unlisted.example/a", "https://docs.example.com/b"]);
+    f.state.scope = "listed";
+    await sync.onAlarm(f.deps, { name: sync.REFRESH_ALARM });
+    expect(stepPosts(f).flatMap((p) => p.body.steps as Item[]).map((s) => s.url)).toEqual(["https://docs.example.com/b"]);
+    expect(queuedSteps(f)).toEqual([]);
+  });
+
+  it("the popup has one Allow all sites control for scope all, asked for from the click, and host rows only for listed", () => {
+    const html = readFileSync(join(DIR, "popup.html"), "utf8");
+    expect(html).toContain('<button id="allow-all" type="button" hidden>Allow all sites</button>');
+    expect(html.indexOf('id="allow-all"')).toBeGreaterThan(html.indexOf('id="steps"'));
+    expect(html.match(/id="allow-all"/g)).toHaveLength(1);
+    const js = readFileSync(join(DIR, "popup.js"), "utf8");
+    expect(js).toMatch(/import \{[^}]*\bstepsView\b[^}]*\} from "\.\/sync\.js"/);
+    expect(js).toMatch(/import \{[^}]*\bALL_SITES\b[^}]*\} from "\.\/sync\.js"/);
+    expect(js).toContain("All sites allowed");
+    expect(js).toContain('$("allow-all").addEventListener("click", () => ask(ALL_SITES));');
+    expect(js).toMatch(/const ask = \(origins\) => chrome\.permissions\.request\(\{ origins \}\)/);
   });
 });

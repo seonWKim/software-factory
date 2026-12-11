@@ -1,9 +1,10 @@
 // The sender (design 09-my-day): queues page events and flow steps in chrome.storage.local, each in its own queue,
 // posts each queue in batches with the paired token (events to the intake, steps to the steps route), retries with
 // backoff through chrome.alarms, keeps pairing, pause and the badge, and registers the content script for the opted-in
-// hosts. Every piece of state is in chrome.storage.local, because a Manifest V3 service worker can stop at any time;
+// hosts (every site under steps_scope "all", once the owner grants all sites). Every piece of state is in chrome.storage.local, because a Manifest V3 service worker can stop at any time;
 // nothing here waits on the factory before the browser goes on. `deps` is `{ chrome, fetch, now }`, so tests pass fakes.
 
+import { AGENT_ACTIVE_PATH, AGENT_ALARM, AGENT_POLL_MINUTES, applyActive, expire } from "./agent-group.js";
 import { eventFor, hostAllowed, stepFor, stepHostAllowed, webPage } from "./filter.js";
 
 /** The intake route, for page events; its answer carries the lists. */
@@ -38,7 +39,7 @@ export const STEP_MESSAGE = "myday-step";
 
 /** The stored state, each key with its default. */
 const DEFAULTS = {
-  token: "", base: DEFAULT_BASE, queue: [], lists: null, steps_hosts: [], paused: false, connected: false, attempts: 0,
+  token: "", base: DEFAULT_BASE, queue: [], lists: null, steps_hosts: [], steps_scope: "listed", paused: false, connected: false, attempts: 0,
   steps_queue: [], steps_attempts: 0,
 };
 
@@ -54,7 +55,7 @@ const STEPS = {
   queue: "steps_queue", attempts: "steps_attempts", path: STEPS_PATH, field: "steps", alarm: STEPS_FLUSH_ALARM,
   keeps: (step, s) => {
     const page = webPage(step.url);
-    return page !== null && stepHostAllowed(page.hostname, s.lists, s.steps_hosts);
+    return page !== null && stepHostAllowed(page.hostname, s.lists, s.steps_hosts, s.steps_scope);
   },
 };
 const LANES = [VISITS, STEPS];
@@ -115,7 +116,7 @@ export function recordStep(deps, raw, tab, win, url) {
     const s = await load(deps);
     if (s.token === "" || s.lists === null) return false;
     const at = deps.now().toISOString();
-    const step = stepFor(raw, tab, win, { lists: s.lists, stepsHosts: s.steps_hosts, paused: s.paused, url, at });
+    const step = stepFor(raw, tab, win, { lists: s.lists, stepsHosts: s.steps_hosts, stepsScope: s.steps_scope, paused: s.paused, url, at });
     return step !== null && enqueue(deps, s, STEPS, step);
   });
 }
@@ -174,11 +175,15 @@ async function post(deps, s, path, fields) {
 const listsOf = (body) =>
   body && Array.isArray(body.skip_hosts) && Array.isArray(body.allow_hosts) ? { skip_hosts: body.skip_hosts, allow_hosts: body.allow_hosts } : null;
 
-/** The lists and the opt-in hosts of an intake answer to store, or null when it has no lists. */
+/** The lists, the opt-in hosts and the steps scope of an intake answer to store, or null when it has no lists. */
 function answerLists(body) {
   const lists = listsOf(body);
   if (lists === null) return null;
-  return { lists, ...(Array.isArray(body.steps_hosts) ? { steps_hosts: body.steps_hosts } : {}) };
+  return {
+    lists,
+    ...(Array.isArray(body.steps_hosts) ? { steps_hosts: body.steps_hosts } : {}),
+    steps_scope: body.steps_scope === "all" ? "all" : "listed",
+  };
 }
 
 /** Counts a failure of the lane and sets its retry alarm by backoff. */
@@ -232,11 +237,16 @@ async function dropIds(deps, lane, ids) {
   await save(deps, { [lane.queue]: s[lane.queue].filter((e) => !ids.has(e.q)) });
 }
 
+/** The all-sites grant: the manifest's optional host permissions, asked for once under steps_scope "all". */
+export const ALL_SITES = ["http://*/*", "https://*/*"];
+/** The content script's match pattern for every site, once the all-sites grant is given. */
+const EVERY_SITE = ["*://*/*"];
+
 /** The match patterns of an opted-in host: the host and every host under it, on http and https. */
 export const originsFor = (host) => [`*://*.${host}/*`];
 
 /** The opted-in hosts, each with whether the owner gave the extension access to it. Empty before pairing. */
-export async function stepHostsAccess(deps) {
+async function stepHostsAccess(deps) {
   const s = await load(deps);
   if (s.token === "") return [];
   const hosts = s.steps_hosts.filter((h) => typeof h === "string" && /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(h));
@@ -246,21 +256,38 @@ export async function stepHostsAccess(deps) {
 }
 
 /**
- * Registers the content script for exactly the opted-in hosts the extension has access to, replacing what was
- * registered before: a host removed from the list, or whose access was taken back, loses it here; with none left,
- * nothing is registered and no page runs extension code. Returns the hosts it registered.
+ * What the popup shows for steps: the stored scope; under "all" (when paired) whether the all-sites grant is given and
+ * no host rows; under "listed" each opted-in host with its access.
+ */
+export async function stepsView(deps) {
+  const s = await load(deps);
+  if (s.steps_scope === "all") {
+    const allSites = s.token !== "" && (await deps.chrome.permissions.contains({ origins: ALL_SITES }));
+    return { scope: "all", hosts: [], allSites };
+  }
+  return { scope: "listed", hosts: await stepHostsAccess(deps), allSites: false };
+}
+
+/**
+ * Registers the content script, replacing what was registered before: under steps_scope "all" for every site once the
+ * all-sites grant is given, else for exactly the opted-in hosts the extension has access to. A host removed from the
+ * list, access taken back or a scope change loses it here; with no match left, nothing is registered and no page runs
+ * extension code. Returns the match patterns it registered.
  */
 export async function syncContentScripts(deps) {
-  const hosts = (await stepHostsAccess(deps)).filter((a) => a.granted).map((a) => a.host);
+  const view = await stepsView(deps);
+  const matches = view.scope === "all"
+    ? (view.allSites ? EVERY_SITE : [])
+    : view.hosts.filter((a) => a.granted).flatMap((a) => originsFor(a.host));
   const scripting = deps.chrome.scripting;
   const registered = await scripting.getRegisteredContentScripts({ ids: [CONTENT_SCRIPT_ID] });
   if (registered.length > 0) await scripting.unregisterContentScripts({ ids: [CONTENT_SCRIPT_ID] });
-  if (hosts.length > 0) {
+  if (matches.length > 0) {
     await scripting.registerContentScripts([
-      { id: CONTENT_SCRIPT_ID, matches: hosts.flatMap(originsFor), js: CONTENT_FILES, runAt: "document_idle", allFrames: false, persistAcrossSessions: true },
+      { id: CONTENT_SCRIPT_ID, matches, js: CONTENT_FILES, runAt: "document_idle", allFrames: false, persistAcrossSessions: true },
     ]);
   }
-  return hosts;
+  return matches;
 }
 
 /** `syncContentScripts`, kept from stopping the work around it when Chrome refuses (the queues and lists go on). */
@@ -280,13 +307,14 @@ export async function pair(deps, token, base = DEFAULT_BASE) {
   await save(deps, { token: token.trim(), base: base.trim().replace(/\/+$/, "") || DEFAULT_BASE, connected: false });
   const connected = await refreshLists(deps);
   await deps.chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
+  await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
   if (connected) await scheduleFlushes(deps);
   return status(deps);
 }
 
 /**
- * Fetches the skip, allow and opt-in lists by posting an empty batch to the intake (an answer without them marks it
- * not connected), then registers the content script for the opted-in hosts as they are now.
+ * Fetches the skip, allow and opt-in lists and the steps scope by posting an empty batch to the intake (an answer
+ * without the lists marks it not connected), then registers the content script for the scope and hosts as they are now.
  */
 export async function refreshLists(deps) {
   const s = await load(deps);
@@ -347,8 +375,24 @@ async function showBadge(deps, paused) {
   await deps.chrome.action.setBadgeText({ text: paused ? PAUSED_BADGE : "" });
 }
 
+/**
+ * Reads computer.agent-active and groups or ungroups the run's tabs (agent-group.js). Unpaired: no read. An answer that
+ * does not come (factory down) leaves the group to its stored ends_at.
+ */
+export async function pollAgentActive(deps) {
+  const s = await load(deps);
+  if (s.token === "") return;
+  const r = await post(deps, s, AGENT_ACTIVE_PATH, {});
+  if (r.status === 200 && r.body && typeof r.body === "object" && "agent_active" in r.body) await applyActive(deps, r.body.agent_active);
+  else await expire(deps);
+}
+
 /** Runs the alarm's work: a queue's flush, or a list refresh followed by a flush of both queues. */
 export async function onAlarm(deps, alarm) {
+  if (alarm.name === AGENT_ALARM) {
+    await pollAgentActive(deps);
+    return;
+  }
   if (alarm.name === REFRESH_ALARM) {
     await refreshLists(deps);
     for (const lane of LANES) await flush(deps, lane);
@@ -364,6 +408,9 @@ export async function restore(deps) {
   await showBadge(deps, s.paused);
   if (s.token !== "" && !(await deps.chrome.alarms.get(REFRESH_ALARM))) {
     await deps.chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
+  }
+  if (s.token !== "" && !(await deps.chrome.alarms.get(AGENT_ALARM))) {
+    await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
   }
   for (const lane of LANES) if (s[lane.queue].length > 0) await scheduleFlush(deps, lane, FIRST_RETRY_MINUTES, false);
   if (s.token !== "") await trySyncContentScripts(deps);

@@ -111,9 +111,8 @@ async function setup() {
       clock.advance(1_000);
       ids.push(item.id);
     }
-    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-    expect((await store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["implement"], lease_ms: 1e12 }))!.work_item_id).toBe(ids[0]);
-    expect(await store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["implement"], lease_ms: 1e12 })).toBeNull();
+    expect((await claimNext(store, clock, "parked", ["implement"], { lease_ms: 1e12 }))!.work_item_id).toBe(ids[0]);
+    expect(await claimNext(store, clock, "parked", ["implement"], { lease_ms: 1e12 })).toBeNull();
     expect((await store.listClaimDecisions(ids[1]!)).map((d) => d.decision)).toEqual(["held"]);
     return ids[1]!;
   };
