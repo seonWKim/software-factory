@@ -8,8 +8,9 @@ import { conflictAsk } from "../src/worker/runs/implement/conflict-ask.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 import { DEFAULT_TEST_GLOBS, MANY, RATCHET, TESTS, askFor, done, factory } from "./helpers/auto-grant-fixture.js";
 
-// An implement run's needs-human ask for test paths only is granted once without the owner (design 05-restarts,
-// 2026-11-15): the owner's `/retry +paths` transition, applied by the controller with the system actor.
+// An implement run's needs-human ask for test paths only is granted without the owner (design 05-restart-asks,
+// 2026-11-15): the owner's `/retry +paths` transition, applied by the controller with the system actor, up to 3
+// times and 6 files per item (2026-12-11).
 
 describe("an implement run that misses a few ordinary files", () => {
   it("gets them once by a system /retry +paths, with a comment that says a few files were granted", async () => {
@@ -78,15 +79,30 @@ describe("an implement run that asks only for test paths", () => {
     }
   });
 
-  it("a second request on the same item, after an automatic grant, blocks on the human as before", async () => {
-    const f = await factory((n) => (n === 1 ? askFor(TESTS) : askFor(["tests/ui-shortcuts.test.tsx"])));
+  it("a second and third request are granted too; a fourth blocks on the human as before", async () => {
+    const f = await factory((n) => (n === 1 ? askFor(TESTS) : askFor([`tests/extra-${n}.test.ts`])));
     await f.approve();
     await f.step();
-    expect(await f.grants()).toHaveLength(1);
+    const grants = await f.grants();
+    expect(grants.map((g) => JSON.parse(String(g.detail!.added_paths)))).toEqual([TESTS, ["tests/extra-2.test.ts"], ["tests/extra-3.test.ts"]]);
+    expect(f.comments("auto-grant")).toHaveLength(3);
+    for (const c of f.comments("auto-grant")) expect(c.body).toContain("Up to 3 automatic grants happen per item, 6 files in all");
+    expect(f.log.lines.filter((l) => l.msg.includes("granted automatically because the ask named test paths only"))).toHaveLength(3);
     expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human" });
     expect(f.comments("needs-human")).toHaveLength(1);
-    expect(f.comments("needs-human")[0]!.body).toContain("/retry +paths tests/ui-shortcuts.test.tsx");
-    expect(await f.runs("implement")).toHaveLength(2);
+    expect(f.comments("needs-human")[0]!.body).toContain("/retry +paths tests/extra-4.test.ts");
+    expect(await f.runs("implement")).toHaveLength(4);
+  });
+
+  it("a request that would take the item past 6 granted files waits for the owner, though grants are left", async () => {
+    const three = (n: number) => [1, 2, 3].map((i) => `src/ui/ask-${n}-${i}.ts`);
+    const f = await factory((n) => askFor(n === 3 ? ["src/ui/one-more.ts"] : three(n)));
+    await f.approve();
+    await f.step();
+    expect(await f.grants()).toHaveLength(2);
+    expect((await f.item()).allowed_paths).toEqual([...triageSpec.allowed_paths, ...three(1), ...three(2)]);
+    expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human" });
+    expect(f.comments("needs-human")[0]!.body).toContain("/retry +paths src/ui/one-more.ts");
   });
 
   it("two workers handling the same request produce one retry; the second is refused by the version fence and queues no second run", async () => {
@@ -107,32 +123,33 @@ describe("an implement run that asks only for test paths", () => {
     expect((await f.item()).version).toBe(before.version + 1);
   });
 
-  it("counts a covered-path requeue as the item's one automatic action: a later test-path ask waits for the owner", async () => {
-    const f = await factory((n) => (n === 1 ? askFor([RATCHET]) : askFor(TESTS)));
+  it("counts a covered-path requeue as one of the 3 grants, adding no file to the 6: a fourth ask waits for the owner", async () => {
+    const three = (n: number) => [1, 2, 3].map((i) => `src/ui/ask-${n}-${i}.ts`);
+    const f = await factory((n) => askFor(n === 1 ? [RATCHET] : n === 4 ? TESTS : three(n)));
     await f.approve();
     await f.step();
-    expect(await f.grants()).toHaveLength(1);
-    expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human", allowed_paths: triageSpec.allowed_paths });
+    expect(await f.grants()).toHaveLength(3);
+    expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human", allowed_paths: [...triageSpec.allowed_paths, ...three(2), ...three(3)] });
     expect(f.comments("needs-human")[0]!.body).toContain(`/retry +paths ${TESTS.join(" ")}`);
   });
 
-  it("counts the grant from stored state changes: a new controller on the same store does not repeat it", async () => {
-    const f = await factory((n) => (n === 1 ? askFor(TESTS) : askFor(TESTS)));
+  it("counts the grants from stored state changes: a new controller on the same store does not grant past the budget", async () => {
+    const f = await factory(() => askFor(TESTS));
     await f.approve();
     expect(await f.worker.tick()).toBe(true);
     await f.c.tickRuns();
     expect(await f.grants()).toHaveLength(1);
     f.restart();
     await f.step();
-    expect(f.calls()).toBe(2);
-    expect(await f.grants()).toHaveLength(1);
+    expect(f.calls()).toBe(4);
+    expect(await f.grants()).toHaveLength(3);
     expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human" });
     expect(f.comments("needs-human")).toHaveLength(1);
   });
 });
 
 // A conflict resolution whose checks failed only on test files outside allowed_paths ends in the sync step's ask
-// (design 05-merge-conflict, 2026-11-18): the same once-only grant applies to it.
+// (design 05-merge-conflict, 2026-11-18): the same grant budget applies to it.
 describe("an implement run whose conflict resolution failed only on out-of-scope test files", () => {
   const conflictFor = (files: readonly string[]) => {
     const tail = files.map((f) => ` FAIL  ${f} > keeps a`).join("\n");
@@ -143,17 +160,18 @@ describe("an implement run whose conflict resolution failed only on out-of-scope
     return { output: { needs_human: conflictAsk({ command: ["npm", "test"], how: "exited 1", tail }, rules) } };
   };
 
-  it("runs again once with the files granted; a second such ask waits for the owner", async () => {
-    const f = await factory((n) => conflictFor(n === 1 ? TESTS : ["tests/ui-shortcuts.test.tsx"]));
+  it("runs again with the files granted, up to 3 times; a fourth such ask waits for the owner", async () => {
+    const extra = (n: number) => [`tests/extra-${n}.test.ts`];
+    const f = await factory((n) => conflictFor(n === 1 ? TESTS : extra(n)));
     await f.approve();
     await f.step();
     const grants = await f.grants();
-    expect(grants).toHaveLength(1);
+    expect(grants).toHaveLength(3);
     expect(grants[0]).toMatchObject({ actor: { kind: "system", id: "system:controller" }, detail: { added_paths: JSON.stringify(TESTS), [AUTO_GRANT]: true } });
-    expect(await f.runs("implement")).toHaveLength(2);
-    expect(f.comments("auto-grant")).toHaveLength(1);
-    expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human", allowed_paths: [...triageSpec.allowed_paths, ...TESTS] });
+    expect(await f.runs("implement")).toHaveLength(4);
+    expect(f.comments("auto-grant")).toHaveLength(3);
+    expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human", allowed_paths: [...triageSpec.allowed_paths, ...TESTS, ...extra(2), ...extra(3)] });
     expect(f.comments("needs-human")).toHaveLength(1);
-    expect(f.comments("needs-human")[0]!.body).toContain("/retry +paths tests/ui-shortcuts.test.tsx");
+    expect(f.comments("needs-human")[0]!.body).toContain("/retry +paths tests/extra-4.test.ts");
   });
 });

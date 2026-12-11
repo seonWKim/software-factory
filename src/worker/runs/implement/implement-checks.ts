@@ -203,13 +203,15 @@ function outsideTests(item: WorkItem, rounds: readonly CheckResult[], asked: rea
 }
 
 /**
- * The controller's grant key, once-per-item limit and in-run grant reason (controller/units/run-results/auto-grant.ts:
- * AUTO_GRANT, MAX_AUTO_GRANTS, IN_RUN_GRANT), the same values: an import would cross components.
+ * The controller's grant key, per-item budget, in-run grant reason and gate grant key (controller/units/run-results/auto-grant.ts:
+ * AUTO_GRANT, MAX_AUTO_GRANTS, MAX_GRANTED_FILES, IN_RUN_GRANT, GATE_GRANT), the same values: an import would cross components.
  * tests/implement-checks-in-run-grant.test.ts reads the stored grant with the controller's.
  */
 const AUTO_GRANT = "auto_grant";
-const MAX_AUTO_GRANTS = 1;
+const MAX_AUTO_GRANTS = 3;
+const MAX_GRANTED_FILES = 6;
 const IN_RUN_GRANT = "paths_auto_granted";
+const GATE_GRANT = "gate_grant";
 /** The actor of an in-run grant, the auto-grant job's (controller/background-jobs.ts). */
 const GRANT_ACTOR = { kind: "system", id: "system:auto-grant" } as const;
 
@@ -217,7 +219,8 @@ const GRANT_ACTOR = { kind: "system", id: "system:auto-grant" } as const;
  * The in-run grant (design 04-pre-push-gates, 2026-12-05): when auto_grant_test_paths is on for the project, every
  * failing test file outside allowed_paths (`outside`) ran on the base and the base round passed (`base`; a file missing there fails it), they are all test
  * paths (test_globs, off the gate list), the fix step asked for nothing else (a source file still asks the owner) and
- * the item had no automatic grant yet (MAX_AUTO_GRANTS, shared with the controller's needs-human grant), the item's
+ * the item's earlier automatic grants leave room (MAX_AUTO_GRANTS grants and MAX_GRANTED_FILES files, shared with the
+ * controller's needs-human grant; its gate grants are counted apart), the item's
  * allowed_paths widen in the store: one `paths_auto_granted` state change with `auto_grant`, the run id and the added
  * paths, and one comment naming each file. Returns the item as stored after it; null: no grant, the run asks as before.
  */
@@ -229,10 +232,10 @@ async function inRunGrant(w: Worker, run: Run, item: WorkItem, outside: readonly
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await w.d.store.getWorkItem(item.id);
     if (!current) return null;
-    const grants = (await w.d.store.listStateChanges(item.id)).filter((c) => c.detail?.[AUTO_GRANT] === true && ["retry_requested", IN_RUN_GRANT].includes(c.reason));
+    const grants = (await w.d.store.listStateChanges(item.id)).filter((c) => c.detail?.[AUTO_GRANT] === true && c.detail?.[GATE_GRANT] !== true && ["retry_requested", IN_RUN_GRANT].includes(c.reason));
     if (grants.some((g) => g.reason === IN_RUN_GRANT && g.detail?.run_id === run.id)) return current; // stored already: a rerun of this step
-    if (grants.length >= MAX_AUTO_GRANTS) return null;
     const added = outside.filter((f) => !isCovered(f, current.allowed_paths));
+    if (grants.length >= MAX_AUTO_GRANTS || new Set([...grants.flatMap(addedPaths), ...added]).size > MAX_GRANTED_FILES) return null;
     const note = `${added.join(", ")} granted automatically in the run because they fail on this branch and pass on the base (auto_grant_test_paths)`;
     const t = await w.d.store.transition({
       id: item.id, expected_version: current.version, patch: { allowed_paths: [...current.allowed_paths, ...added] }, actor: GRANT_ACTOR, reason: IN_RUN_GRANT,
@@ -249,7 +252,17 @@ async function inRunGrant(w: Worker, run: Run, item: WorkItem, outside: readonly
   return null;
 }
 
-/** The in-run grant's comment: each granted file, and that it happens once per item. */
+/** The paths a stored grant widened (`added_paths`, a JSON list); none when it is missing or malformed. */
+function addedPaths(g: { detail?: Record<string, unknown> | null }): string[] {
+  try {
+    const v: unknown = JSON.parse(String(g.detail?.added_paths ?? "[]"));
+    return Array.isArray(v) ? v.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The in-run grant's comment: each granted file, and the item's grant budget. */
 function grantComment(added: readonly string[]): string {
   return [
     "## Factory: failing tests granted automatically",
@@ -258,7 +271,7 @@ function grantComment(added: readonly string[]): string {
     "",
     ...added.map((f) => `- \`${f.replace(/`/g, "'")}\``),
     "",
-    "Granted automatically (`auto_grant_test_paths`); the review checks that the edits there only follow the change. This happens once per item: a later ask waits for you.",
+    `Granted automatically (\`auto_grant_test_paths\`); the review checks that the edits there only follow the change. Up to ${MAX_AUTO_GRANTS} automatic grants happen per item, ${MAX_GRANTED_FILES} files in all: a later ask waits for you.`,
   ].join("\n");
 }
 
