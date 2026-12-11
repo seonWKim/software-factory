@@ -153,6 +153,10 @@ force.
   and checked by the ToolBroker on every call. The controller decides a command under its passport (Identity checks
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
+- **Hand-built branches land through the merge queue with `factory land <branch> [--title <t>]`** (decision changed
+  2026-12-10, wi_7f6caf83; see History), never a direct push. Capability `land.branch` stores one local item per
+  branch head (hash of branch and head sha; a rerun adds none), `land_requested` names the owner as approver, a
+  conflicting branch is refused with its files; after one review the unit calls `mergeLocal`; it lands on a green check.
 - **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; earlier
   changes 2026-12-06, 2026-12-01, 2026-11-23, 2026-11-16 and 2026-11-09: see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
@@ -266,15 +270,9 @@ force.
   back in a `finally`; a landing whose process died is taken over after `lease_ms`, and a head left `merging` (a
   throw) is landed again. `land` is safe to repeat: an item already closed by its merge is landed, a branch already
   in the base closes the item on that base, and a close that did not apply after the base moved throws so it is
-  landed again. A result whose decision threw is not acked, so the next runs step decides it again. The leave step
-  never removes a `merging` entry (its item closes as it lands). Queue states: `checking` while a check is out,
+  landed again. A result whose decision threw is not acked, so the next runs step decides it again. The leave step never removes a `merging` entry. Queue states: `checking` while a check is out,
   `merging` while the head lands (nothing starts meanwhile). Every move is conditional on the state it leaves;
-  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run
-  (its key no longer names the item version, which the queue's state changes bump). Not built yet: a `paused`
-  state (dropped until a command needs it; neither this design nor the RFC names one), cancelling a removed entry's
-  queued check run (its result changes nothing; it only uses a worker), batches with bisect and partitions; the
-  `github-change` merge delivery (the factory merges no PR today; a person merges it on the forge). The unit's I/O
-  goes through the actor's store and `local-merge` (unit-purity follow-up).
+  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run. Not built yet: a `paused` state, bisect batches, the `github-change` delivery (full list in History).
 - **Architecture rules are tests** (since 2026-11-08): `tests/architecture/` with a ratchet of today's
   violations in `known-violations/*.json`, which may only shrink.
 
