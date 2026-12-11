@@ -470,9 +470,10 @@ for (const backend of BACKENDS) {
     // The base-move rule (design 10-event-driven): main moves after the entry's check passed, just before it lands
     // (a before_merge hook pushes to main). A move outside the entry's reach keeps the check; one into it re-checks.
     it.each([
-      { moved: "docs/notes.md", kept: true },
-      { moved: "package.json", kept: false },
-    ])("a passed entry whose base moved by $moved: kept $kept", async ({ moved, kept }) => {
+      { moved: "docs/notes.md", graph: true, kept: true },
+      { moved: "package.json", graph: true, kept: false },
+      { moved: "docs/notes.md", graph: false, kept: false },
+    ])("a passed entry whose base moved by $moved (graph readable: $graph): kept $kept", async ({ moved, graph, kept }) => {
       let hand: string | null = null;
       const push = defineHook({
         name: "push", point: "before_merge", budget_ms: 5_000,
@@ -490,6 +491,7 @@ for (const backend of BACKENDS) {
         },
       });
       const f = await factory(backend, { test: ["sh", "-c", "exit 0"], hooks: { enabled: ["push"], list: [push] }, selection: { hubs: [], always: [], full: ["package.json"] } });
+      if (!graph) Object.assign(f.sandbox, { localTreeGit: async () => { throw new Error("unreadable graph"); } });
       const a = await f.toMergePending("Add a");
       await f.cli({ action: "command", command: "merge", id: a, text: "" });
       await f.step();

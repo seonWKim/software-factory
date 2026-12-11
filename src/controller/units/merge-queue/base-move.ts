@@ -37,8 +37,7 @@ export async function baseMoveKeeps(spec: {
       if (cfg.always.some((a) => p === a || p.startsWith(a))) return no(`always-run file ${p} changed`);
     }
     // since_fork: the branch's own changes (three-dot), not the base's progress it has not merged yet.
-    const fork = { repo, from: spec.base_sha, to: spec.head, since_fork: true };
-    const own = await sandbox.localChangedFiles(fork);
+    const own = await sandbox.localChangedFiles({ repo, from: spec.base_sha, to: spec.head, since_fork: true });
     if (own === null) return no("the branch's changed files could not be read");
     const both = own.find((p) => changed.includes(p));
     if (both !== undefined) return no(`the branch and the new base both changed ${both}`);

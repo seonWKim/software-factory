@@ -127,6 +127,12 @@ export interface Sandbox {
    */
   localTreeGit?(spec: { repo: string; ref: string }): Promise<{ commit: string; git: (args: string[]) => Promise<string> } | null>;
   /**
+   * From objects only (no fetch, no checkout): the paths changed from `from` (absent: `to`'s first parent) to `to`,
+   * sorted; null when either commit cannot be read. `since_fork` (with `from`): what `to` changed since it left `from`
+   * (three-dot), which the merge queue's base-move rule reads as the branch's own files (design 10-event-driven).
+   */
+  localChangedFiles?(spec: { repo: string; to: string; from?: string; since_fork?: boolean }): Promise<string[] | null>;
+  /**
    * Trusted, from objects only (no checkout, no fetch, no ref written): the factory repo's trusted base (`origin/<base_ref>`,
    * or the local branch when nothing fetches origin) with its committer time, and, given `head_sha`, what that head changes
    * against it as `git diff <base>...<head>` lists it: each file with its added and removed line counts, and, given `path`
