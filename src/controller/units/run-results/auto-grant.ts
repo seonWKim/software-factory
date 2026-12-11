@@ -1,5 +1,5 @@
 // An implement run's needs_human ask the controller answers itself, up to MAX_AUTO_GRANTS times per item and
-// MAX_GRANTED_FILES files in all (design 05-restart-asks, 2026-12-11): test paths
+// MAX_ORDINARY_FILES ordinary files in all, test files not counted (design 05-restart-asks, 2026-12-11): test paths
 // only (decided 2026-11-15) or a few ordinary files (2026-11-19, src/core/auto-grant.ts fewOrdinaryPaths), the owner's `/retry +paths` applied by the controller; or paths already allowed only
 // (decided 2026-11-16: a ratchet list or a path under allowed_paths), a plain retry that says they are allowed. The
 // implement run's in-run grant of failing test files (worker implement-checks.ts inRunGrant, 2026-12-05) shares the budget.
@@ -23,8 +23,8 @@ export type Ask = { named: readonly string[]; asked: readonly string[]; reply: s
 export const AUTO_GRANT = "auto_grant";
 /** At most this many automatic grants per item, of any kind (the in-run grant too); a later ask waits on the owner. Gate grants are counted apart. */
 const MAX_AUTO_GRANTS = 3;
-/** At most this many files added across an item's automatic grants (a covered-path requeue adds none); gate files are counted apart. */
-const MAX_GRANTED_FILES = 6;
+/** At most this many ordinary files added across an item's automatic grants; test files and a covered-path requeue add none, gate files are counted apart. */
+const MAX_ORDINARY_FILES = 6;
 /** The state change reason of the worker's in-run grant (design 04-pre-push-gates, 2026-12-05), which widens a running item. */
 export const IN_RUN_GRANT = "paths_auto_granted";
 /** The state change detail key that marks a gate grant (design 03-risk, 2026-12-05); the merge review lists these. */
@@ -61,7 +61,7 @@ export async function autoGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask
   const gate = await gateGrant(c, stopped, run, ask, tokens, all.filter(isGateGrant));
   if (gate) return gate;
   const covered = ask.named.length > 0 && ask.asked.length === 0;
-  if (!withinBudget(all.filter((g) => !isGateGrant(g)), ask.asked)) return undefined;
+  if (!withinBudget(all.filter((g) => !isGateGrant(g)), ask.asked, (p) => c.k.live.testPathsOnly([p]))) return undefined;
   if (covered ? !switchedOn(c, stopped.project) : !ask.reply || !c.k.live.autoGrantable(stopped.project, ask.asked)) return undefined;
   const t = covered ? coveredTexts(ask.named) : testTexts(ask.asked, ask.reply!, c.k.live.testPathsOnly(ask.asked));
   const d = retry(stopped, SYSTEM, "implement", t.note, covered ? null : c.unit("commands").widen(stopped, ask.asked), (k) => c.unit("run-results").kindLabel(k), keptWip(run));
@@ -74,9 +74,12 @@ export async function autoGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask
   return { ...d, patch: { ...d.patch, token_cost: tokens }, detail: { ...d.detail, run_id: run.id, [AUTO_GRANT]: true }, ack_run: run.id, activity };
 }
 
-/** Whether one more grant adding `asked` keeps the item within MAX_AUTO_GRANTS grants and MAX_GRANTED_FILES files, given its `earlier` ones. */
-function withinBudget(earlier: readonly Change[], asked: readonly string[]): boolean {
-  return earlier.length < MAX_AUTO_GRANTS && new Set([...earlier.flatMap(addedPaths), ...asked]).size <= MAX_GRANTED_FILES;
+/**
+ * Whether one more grant adding `asked` keeps the item within MAX_AUTO_GRANTS grants and MAX_ORDINARY_FILES ordinary
+ * files, given its `earlier` ones. Test files (`isTest`) add nothing to the file total (owner decision, 2026-12-11).
+ */
+function withinBudget(earlier: readonly Change[], asked: readonly string[], isTest: (path: string) => boolean): boolean {
+  return earlier.length < MAX_AUTO_GRANTS && new Set([...earlier.flatMap(addedPaths), ...asked].filter((p) => !isTest(p))).size <= MAX_ORDINARY_FILES;
 }
 
 /** The paths a stored grant widened (`added_paths`, a JSON list); none when it is missing or malformed. */
@@ -136,7 +139,7 @@ async function gateGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask, token
   return { ...d, patch: { ...d.patch, token_cost: tokens }, detail: { ...d.detail, run_id: run.id, [AUTO_GRANT]: true, [GATE_GRANT]: true }, ack_run: run.id, activity };
 }
 
-const BUDGET = `Up to ${MAX_AUTO_GRANTS} automatic grants happen per item, ${MAX_GRANTED_FILES} files in all: a later ask waits for you.`;
+const BUDGET = `Up to ${MAX_AUTO_GRANTS} automatic grants happen per item, at most ${MAX_ORDINARY_FILES} of their files ordinary (test files do not count): a later ask waits for you.`;
 
 /**
  * The retry note, the comment lines and the log line of a grant: test paths only (`tests`), or a few ordinary files

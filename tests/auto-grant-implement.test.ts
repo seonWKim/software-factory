@@ -10,7 +10,7 @@ import { DEFAULT_TEST_GLOBS, MANY, RATCHET, TESTS, askFor, done, factory } from 
 
 // An implement run's needs-human ask for test paths only is granted without the owner (design 05-restart-asks,
 // 2026-11-15): the owner's `/retry +paths` transition, applied by the controller with the system actor, up to 3
-// times and 6 files per item (2026-12-11).
+// times per item, with at most 6 ordinary files (test files not counted) (2026-12-11).
 
 describe("an implement run that misses a few ordinary files", () => {
   it("gets them once by a system /retry +paths, with a comment that says a few files were granted", async () => {
@@ -86,7 +86,7 @@ describe("an implement run that asks only for test paths", () => {
     const grants = await f.grants();
     expect(grants.map((g) => JSON.parse(String(g.detail!.added_paths)))).toEqual([TESTS, ["tests/extra-2.test.ts"], ["tests/extra-3.test.ts"]]);
     expect(f.comments("auto-grant")).toHaveLength(3);
-    for (const c of f.comments("auto-grant")) expect(c.body).toContain("Up to 3 automatic grants happen per item, 6 files in all");
+    for (const c of f.comments("auto-grant")) expect(c.body).toContain("Up to 3 automatic grants happen per item, at most 6 of their files ordinary (test files do not count)");
     expect(f.log.lines.filter((l) => l.msg.includes("granted automatically because the ask named test paths only"))).toHaveLength(3);
     expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human" });
     expect(f.comments("needs-human")).toHaveLength(1);
