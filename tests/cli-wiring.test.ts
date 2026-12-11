@@ -54,4 +54,13 @@ describe("CLI wiring", () => {
     const targets = [...read("src/cli/command.ts").matchAll(/from\s+"(\.\.\/[^"/]+\.js)"/g)].map((m) => m[1]);
     expect(targets).toEqual(["../plugin-set.js"]);
   });
+
+  it("command.ts names no root module in an import() type query, and restates the new wiring types", () => {
+    const src = read("src/cli/command.ts");
+    expect(src).not.toMatch(/import\(\s*["']\.\.\/[^"'/]+\.js["']\s*\)/);
+    expect(src).not.toMatch(/import\(\s*["']\.\.\/core\//);
+    for (const t of ["interface BuiltApp", "interface SettingsBase", "interface SharedStorage", "type ResumablePause", "interface GoldenRunDeps", "interface GoldenReport", "interface GoldenCompareReport"]) {
+      expect(src, t).toContain(t);
+    }
+  });
 });
