@@ -1,10 +1,10 @@
 // The golden gate's caller on a merge (design 06-measurement, eval on change). The local merge (the local-merge unit's
 // mergeLocal) reads `status`: the change's changed prompt files (`prompt:<file>`), role descriptors (`role:<name>`) and
 // other gate files (`gate:<path>`) become entities, each file's text on the item's branch its content, and their stored
-// verdicts decide. While a replay is still to run, the merge starts the replay action (`start`, not awaited) and refuses
-// until it ends: the action claims the change's replay in the store (a cursor, so one replica runs it), and
-// checkChange replays the cases, stores each verdict (every replica sees it) and blocks a regressed item on a human
-// (`eval_regression`). The replay never runs inside the merge unit.
+// verdicts decide. While a verdict is missing the merge refuses. The golden-gate controller unit's replay step calls
+// `start` for each item waiting for a merge whose replay is due: it claims the change's replay in the store (a cursor,
+// so one replica runs it), and checkChange replays the cases, stores each verdict (every replica sees it) and blocks a
+// regressed item on a human (`eval_regression`). The replay never runs inside the merge unit.
 
 import { loadRoles } from "../../runtime/index.js";
 import type { FactoryStore, WorkItem } from "../units/support.js";
@@ -28,7 +28,7 @@ declare module "../../core/controller-deps.js" {
   interface ControllerDeps {
     /**
      * The golden gate on a merge (design 06-measurement, eval on change): the local merge reads its stored verdicts
-     * before its merge, and starts its replay action (outside the merge unit) while one is due. Absent: no `golden` block in factory.config.json, the gate is off.
+     * before its merge; the golden-gate unit's step starts the replay while one is due. Absent: no `golden` block in factory.config.json, the gate is off.
      */
     golden?: GoldenMergeGate | undefined;
   }
@@ -121,7 +121,8 @@ export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
           golden: parts.golden, rolesDir: parts.rolesDir, store: parts.store, comment, rolePrompt: roles,
           replay: (role, ids, n) => parts.replay(role, ids, n, prompts),
         }, it, due);
-        if (r.outcome === "pass" && r.ran.length > 0) await comment(it, `golden-pass:${key.slice(0, 16)}`, `The golden cases of ${r.verdicts.map((v) => `\`${v.entity_id}\``).join(", ")} pass. Run \`factory merge ${it.id}\` to merge.`);
+        if (r.unreplayed.length > 0) parts.warn("golden replay errored on every case; the merge waits", { work_item_id: it.id, entities: r.unreplayed.join(",") });
+        if (r.outcome === "pass" && r.verdicts.length > 0 && r.unreplayed.length === 0) await comment(it, `golden-pass:${key.slice(0, 16)}`, `The golden cases of ${r.verdicts.map((v) => `\`${v.entity_id}\``).join(", ")} pass. Run \`factory merge ${it.id}\` to merge.`);
       } catch (err) {
         parts.warn("golden replay failed", { work_item_id: it.id, error: err instanceof Error ? err.message : String(err) });
       } finally {
@@ -134,14 +135,13 @@ export function goldenMergeGate(parts: MergeGateParts): GoldenMergeGate {
 }
 
 /**
- * The merge's golden check, a read of the stored verdicts: null when the change may merge; otherwise the refusal. A
- * regression names its failing cases; a replay still to run is started (the action, not awaited) and refuses until it ends.
+ * The merge's golden check, a read of the stored verdicts only (it replays nothing): null when the change may merge;
+ * otherwise the refusal. A regression names its failing cases; an entity with no verdict at its content names itself.
  */
-export async function goldenRefusal(gate: GoldenMergeGate, it: WorkItem, branch: string, comment: Comment): Promise<string | null> {
+export async function goldenRefusal(gate: Pick<GoldenMergeGate, "status">, it: WorkItem, branch: string): Promise<string | null> {
   const s = await gate.status(it, branch);
   if (s.state === "clear") return null;
   const names = s.entities.map((e) => `\`${e}\``).join(", ");
   if (s.state === "regression") return `the change regressed its golden cases (\`${EVAL_REGRESSION}\`): ${names}; failing: ${s.failing_cases.map((c) => `\`${c}\``).join(", ")}`;
-  void gate.start(it, branch, comment);
-  return `the golden cases of ${names} are replaying (eval on change); run \`factory merge ${it.id}\` again once they end`;
+  return `${names} has no stored golden verdict at its current content yet (eval on change); the golden replay step runs its cases, then run \`factory merge ${it.id}\` again`;
 }

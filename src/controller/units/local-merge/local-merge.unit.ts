@@ -113,9 +113,9 @@ export class LocalMergeUnit {
         if (r === null) return null;
         refusal = r;
       } else {
-        // Ready and approved: the golden gate first (design 06-measurement, eval on change). The merge reads the stored
-        // verdicts; a replay still to run starts as its own action (ControllerDeps.golden, outside this unit) and refuses until it ends.
-        const golden = this.c.k.d.golden ? await goldenRefusal(this.c.k.d.golden, item, branch, (it, k, b) => this.c.unit("outbox").comment(it, k, b)) : null;
+        // Ready and approved: the golden gate first (design 06-measurement, eval on change). The merge only reads the
+        // stored verdicts and refuses while one is missing; the golden-gate unit's replay step runs the replay.
+        const golden = this.c.k.d.golden ? await goldenRefusal(this.c.k.d.golden, item, branch) : null;
         // Then the change enters the merge queue, which checks its merged result before it lands.
         if (golden === null && again) await this.c.unit("transitions").decide(item.id, async (it) => this.c.unit("commands").merge.again(it, await this.c.k.reader.listStateChanges(it.id), { kind: "user", id: principal.user_id as UserId }));
         const r = golden === null ? await this.c.unit("merge-queue").enter(item, auto ? AUTO_ACTOR : principal.user_id, key, detail) : { refusal: golden };

@@ -38,6 +38,8 @@ interface GoldenGateResult {
   ran: string[];
   /** The entities not re-run: their content matches their last passing run. */
   skipped: string[];
+  /** The due entities whose every replay errored (the model or runner unavailable): no verdict is stored, so they stay due. */
+  unreplayed: string[];
   verdicts: GoldenFingerprint[];
 }
 
@@ -100,20 +102,27 @@ export async function gateState(deps: GateReads, entities: readonly GoldenEntity
  */
 export async function checkChange(deps: GoldenGateDeps, it: WorkItem, entities: readonly GoldenEntity[]): Promise<GoldenGateResult> {
   const golden = deps.golden;
-  if (!golden) return { outcome: "off", ran: [], skipped: [], verdicts: [] };
+  if (!golden) return { outcome: "off", ran: [], skipped: [], unreplayed: [], verdicts: [] };
   const { due, skipped } = await classify(deps, entities);
 
   const run = [...new Map(due.flatMap((d) => d.cases).map((c) => [key(c), c])).values()];
-  const replays = new Map<string, boolean[]>();
+  const replays = new Map<string, ReplayResult[]>();
   for (const role of new Set(run.map((c) => c.role))) {
     const ids = run.filter((c) => c.role === role).map((c) => c.id);
-    for (const r of (await deps.replay(role, ids, golden.replays)).cases) replays.set(`${role}/${r.id}`, [...(replays.get(`${role}/${r.id}`) ?? []), passed(r)]);
+    for (const r of (await deps.replay(role, ids, golden.replays)).cases) replays.set(`${role}/${r.id}`, [...(replays.get(`${role}/${r.id}`) ?? []), r]);
   }
 
   const verdicts: GoldenFingerprint[] = [];
+  const unreplayed: string[] = [];
   for (const d of due) {
+    const got = d.cases.flatMap((c) => replays.get(key(c)) ?? []);
+    // Every replay errored, or none came back: nothing was measured, so no verdict; the entity stays due and the merge waits.
+    if (got.every((r) => r.verdict === "errored")) {
+      unreplayed.push(d.id);
+      continue;
+    }
     // A case with no replay result counts as one failed replay.
-    const results = d.cases.map((c) => ({ key: key(c), passed: replays.get(key(c)) ?? [false] }));
+    const results = d.cases.map((c) => ({ key: key(c), passed: replays.get(key(c))?.map(passed) ?? [false] }));
     const runs = results.flatMap((r) => r.passed);
     const pass_rate = runs.filter(Boolean).length / runs.length;
     const failing_cases = results.filter((r) => r.passed.includes(false)).map((r) => r.key);
@@ -124,7 +133,7 @@ export async function checkChange(deps: GoldenGateDeps, it: WorkItem, entities: 
 
   const regressed = verdicts.filter((v) => v.verdict === "regression");
   if (regressed.length > 0) await block(deps, it, regressed, golden.regression_margin);
-  return { outcome: regressed.length > 0 ? "regression" : "pass", ran: run.map(key), skipped, verdicts };
+  return { outcome: regressed.length > 0 ? "regression" : "pass", ran: run.map(key), skipped, unreplayed, verdicts };
 }
 
 const rate = (r: number | null) => (r === null ? "n/a" : r.toFixed(3));
