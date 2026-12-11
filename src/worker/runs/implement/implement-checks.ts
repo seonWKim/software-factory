@@ -117,6 +117,9 @@ export async function fixStep(
 ): Promise<NeedsHuman | undefined> {
   const output = await outputLines(w, "check" in failed ? failed.reason : failed.tail);
   const cmd = "check" in failed ? failed.check : ranText(w, failed);
+  const confirm = cmd === commandText(w.cfg.repo.test_command)
+    ? "run the test files related to your change yourself to confirm, as file arguments, never the whole test command"
+    : `run \`${cmd}\` yourself to confirm`;
   const result = await w.agent(run, item, handle, signal, {
     prompt: [
       renderWorkItem(item, { includeSpec: true }),
@@ -124,7 +127,7 @@ export async function fixStep(
       "",
       "check" in failed
         ? `Before its gates, the factory ran the pack check \`${cmd}\` on this branch and it refused. Your work is already committed. Find the cause, fix it and commit the fix. Do not rebase, reset, amend or push: the factory runs the pack checks again (refusals past the check's retries fail the run), then its checks and the scope, size and floor gates, and pushes only if all pass. Change only files under the allowed paths.`
-        : `Before pushing, the factory ran its checks on this branch and \`${cmd}\` failed (${failed.how})${checkedLinesText(failed)}. Your work is already committed. Its output below is what to fix: find the cause, fix it, run \`${cmd}\` yourself to confirm, and commit the fix. Do not rebase, reset, amend or push: the factory runs every check again, then the scope, size and floor gates, and pushes only if all pass. This is the only fix step in this run. Change only files under the allowed paths.`,
+        : `Before pushing, the factory ran its checks on this branch and \`${cmd}\` failed (${failed.how})${checkedLinesText(failed)}. Your work is already committed. Its output below is what to fix: find the cause, fix it, ${confirm}, and commit the fix. Do not rebase, reset, amend or push: the factory runs every check again, then the scope, size and floor gates, and pushes only if all pass. This is the only fix step in this run. Change only files under the allowed paths.`,
       ...("missing" in failed && failed.missing ? ["", missingNote(failed.missing)] : []),
       ...("check" in failed ? [] : outsideNote(outsideTests(item, [failed], []))),
       "",
@@ -156,7 +159,7 @@ function outsideNote(outside: readonly string[]): string[] {
   if (outside.length === 0) return [];
   return [
     "",
-    `These failing test files are outside the allowed paths: ${outside.map((f) => `\`${f}\``).join(", ")}. If the fix needs any of them, first run the full check list to find every failing file outside the allowed paths, then answer needs_human once with all of them in \`paths\`.`,
+    `These failing test files are outside the allowed paths: ${outside.map((f) => `\`${f}\``).join(", ")}. If the fix needs any of them, find every failing file outside the allowed paths in the output below and in the test files related to your change, then answer needs_human once with all of them in \`paths\`.`,
   ];
 }
 
