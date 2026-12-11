@@ -8,9 +8,13 @@
 // this component file reads no legacy module but the store's slot functions.
 
 import { availableParallelism } from "node:os";
-import type { TestSlotRound, TestSlotUse } from "../interfaces/factory-store.js";
 import { recordTestSlotWait } from "../impl/store/sql/test-slots.js";
 import { testSlotCap } from "./settings/test-slots.setting.js";
+
+/** The check round a slot is taken for; structurally the store's TestSlotRound. */
+type TestSlotRound = "stop" | "pre_push" | "merge_check";
+/** One ended wait or hold; structurally the store's TestSlotUse. */
+interface TestSlotUse { what: "hold" | "wait"; run_id: Holder; attempt: number; kind: string; round: TestSlotRound; ms: number; started_at: string; ended_at: string; cap: number }
 
 /** How often a waiting run asks for a slot again, on the worker's clock. */
 export const TEST_SLOT_POLL_MS = 5_000;
