@@ -1,3 +1,4 @@
+import type { Run } from "../shared/types.js";
 import type { WorkerDeps } from "./support.js";
 import { NO_HOOKS, RunFailure, TRUSTED_GIT_ENV, gitVerb, untrustedGitConfig } from "./support.js";
 
@@ -81,6 +82,58 @@ export async function folderState(w: GitCtx, handle: SandboxHandle): Promise<str
   const read = (args: string[]) => gitRaw(w, handle, ["--no-optional-locks", ...args]).then((r) => (r.exit_code === 0 ? r.stdout : null), () => null);
   const [status, diff] = await Promise.all([read(["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"]), read(["diff", "--no-ext-diff", "--no-textconv", "--numstat", "HEAD"])]);
   return status === null ? null : `${status}\0${diff ?? ""}`;
+}
+
+/** At most one write of a run's last progress per this many ms; also the run folder check's period (design 05-restarts). */
+export const PROGRESS_RECORD_MS = 30_000;
+
+/**
+ * The run's progress recorder for one agent step (design 05-restarts): called on model output, on a tool call start
+ * with the tool's name, and on a run folder change. Stores the run's last progress time (and newest tool) through the
+ * store, at once on the first call, then at most once per PROGRESS_RECORD_MS. A tool started inside that window is
+ * not written; the next write carries the newest name. Best effort: a failed write lets the next call try.
+ */
+export function progressRecorder(d: Pick<WorkerDeps, "store" | "clock">, run: Pick<Run, "id" | "lease">): (tool?: string) => void {
+  let last = -Infinity, tool: string | null = null;
+  return (name) => {
+    if (name) tool = name;
+    const now = d.clock.now().getTime();
+    if (!run.lease || now - last < PROGRESS_RECORD_MS) return;
+    last = now;
+    const carried = tool;
+    tool = null;
+    d.store.recordRunProgress(run.id, run.lease.token, carried).catch(() => { last = -Infinity; tool ??= carried; });
+  };
+}
+
+/**
+ * The run folder check (design 05-restarts): every PROGRESS_RECORD_MS of the injected clock, reads the folder's state
+ * and calls `changed` when it differs from the last one read. Stops when `signal` aborts. An unreadable state is skipped.
+ */
+export async function watchFolder(clock: WorkerDeps["clock"], signal: AbortSignal, read: () => Promise<string | null>, changed: () => void): Promise<void> {
+  let before = await read().catch(() => null);
+  while (!signal.aborted) {
+    try {
+      await clock.sleep(PROGRESS_RECORD_MS, signal);
+    } catch {
+      return;
+    }
+    const now = await read().catch(() => null);
+    if (signal.aborted) return;
+    if (now === null) continue;
+    if (before !== null && now !== before) changed();
+    before = now;
+  }
+}
+
+/**
+ * One agent step's progress (design 05-restarts): `on_output` calls `output` (the run's last model output time,
+ * unchanged) and records progress with the started tool's name; the run folder is checked until `stop()` or `signal`.
+ */
+export function stepProgress(w: GitCtx & { readonly d: Pick<WorkerDeps, "store" | "clock"> }, run: Pick<Run, "id" | "lease">, handle: SandboxHandle, signal: AbortSignal, output: () => void) {
+  const progress = progressRecorder(w.d, run), done = new AbortController();
+  void watchFolder(w.d.clock, AbortSignal.any([signal, done.signal]), () => folderState(w, handle), () => progress());
+  return { on_output: (tool?: string) => { output(); progress(tool); }, stop: () => done.abort() };
 }
 
 /**
