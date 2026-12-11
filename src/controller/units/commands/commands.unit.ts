@@ -18,7 +18,7 @@ import { type Decision, type Refusal, type Widening, NO_WIDENING, type CommandEv
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import { answerPlain, appProposal, confirmHeldWrite, confirmProposal, storeProposals } from "./proposals.js"; import { AGENT_ORIGIN, inboxApplies, writeGateDeps } from "./held-writes.js"; import { RUN_NEXT_COMMAND, runNext } from "./run-next.js";
-import { FEEDBACK_REQUIRED, applyQueued, queueRevise, replyQueued } from "./queued-revise.js"; import { scanClean } from "./scan.js"; import { recheckRetry } from "./premise-recheck.js"; import { commandText, pathsCommand } from "./paths.js"; import { noteCommand, noteOnSource } from "./note.js";
+import { FEEDBACK_REQUIRED, applyQueued, applyQueuedOnRelease, queueRevise, replyQueued } from "./queued-revise.js"; import { scanClean } from "./scan.js"; import { recheckRetry } from "./premise-recheck.js"; import { commandText, pathsCommand } from "./paths.js"; import { noteCommand, noteOnSource } from "./note.js";
 import { PR_REVISE, type PrFeedbackDeps, handlePrReview, itemOfPr, prFeedback } from "./pr-feedback.js"; import { RETRY, answerCheckpoint } from "./checkpoint.js"; import { type InfoSay, handleInfo, handleLink } from "./replies.js";
 
 type AppSender = { user_id: UserId } | null;
@@ -565,6 +565,9 @@ export class CommandsUnit {
     if (it.blocked_on === "human" && it.blocked_reason === "max_loops") return "implement";
     return it.blocked_reason === RECURRING_FAILURE ? blockingRunKind(REPEATED_FAILURE, await this.c.k.reader.listRuns(it.id)) : (await this.blockedBy(it)) ?? failedRunKind(it);
   }
+
+  /** The decision that releases a dependency hold on `it`: `d`, or the spec revision its queued `/revise` feedback asks for (design 05-dependencies). */
+  releaseHold(it: WorkItem, d: Parameters<typeof applyQueuedOnRelease>[2]) { return applyQueuedOnRelease(this.c, it, d); }
 
   /** The command state of `it`, with the kind of run that asked at agent_needs_human and whether a failed merge check stopped it at max_loops. */
   async stateOf(it: WorkItem) {
