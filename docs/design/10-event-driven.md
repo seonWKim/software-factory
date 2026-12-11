@@ -40,8 +40,12 @@ force.
   and every `after` migration is. No wait and no `--waive-wait` (an unknown argument); an unapplied `after`
   migration holds a contract back, approved or not.
   **The checkpoint** is derived from the store: one Needs-you row (system action `contract_pending`) per
-  pending contract: its tables, their row counts, the archive note (`db/backups`), the window end (newest `after`
-  applied day plus 14 days, `CONTRACT_WINDOW_DAYS`) and the 14-day proposal.
+  pending contract. **The row reads one plain sentence (decision changed 2026-12-12, issue #1068; see History):**
+  "Delete old database tables. Tables with rows are archived first." It names no id, table, date or command. Its
+  `contract` field holds the id, the tables with their row counts, the window end (newest `after` applied day plus 14 days,
+  `CONTRACT_WINDOW_DAYS`) and the command; the dashboard shows them under Details only. Every pending contract shows and
+  counts, with Delete old tables (behind a confirm) and Keep them, which call `/approve` and `/reject`. `factory status`
+  gets the same migrate deps, so its Needs-you count equals the dashboard's.
   **`/approve`** (chat with no item, the dashboard, or `factory migrate --contract`) is the capability
   `migrate.contract` (`POST /api/v1/migrate/contract`, owner; without `confirm`, or with `dry_run`, the dry run): it
   prints, each table with rows is archived to `db/backups/` (manifest reason `before migration <id>, approved by

@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Loaded } from "../src/load-config.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -8,17 +10,21 @@ import { REASON_WORDS } from "../src/cli/handlers/status/reason-words.js";
 import type { Timestamp } from "../src/shared/types.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
+import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
+import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
+import { systemActions } from "../src/ui/system-actions.js";
+import { tempDir } from "./helpers/temp-dir.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
 
 // The store the mocked `build` hands the status command; set by each test.
-let current: { store: FactoryStore; clock: FakeClock };
+let current: { store: FactoryStore; clock: FakeClock; migrate?: { stateDir: string } };
 vi.mock("../src/compose.js", async (orig) => {
   const real = await orig<typeof import("../src/compose.js")>();
   class FakePlugins { scanner = async () => cleanScanner; }
   return {
     ...real,
     Plugins: FakePlugins,
-    build: async (loaded: Loaded) => ({ store: current.store, clock: current.clock, loaded, secrets: {}, close: async () => {} }),
+    build: async (loaded: Loaded) => ({ store: current.store, clock: current.clock, loaded, secrets: {}, migrate: current.migrate, close: async () => {} }),
   };
 });
 
@@ -80,6 +86,20 @@ describe("factory status command", () => {
     expect(out.at(-1)).toBe("Needs you (1): Add a model credential");
     expect(out.slice(0, -1).filter((l) => /^[0-9a-f]{8} /.test(l)).length).toBeGreaterThan(0);
     expect(out.join("\n")).not.toMatch(/[a-z]+_[a-z]+/);
+  });
+
+  it("counts a pending contract migration as the dashboard does, through the migrate deps", async () => {
+    const stateDir = tempDir("sf-status-contract-");
+    mkdirSync(join(stateDir, "db"), { recursive: true });
+    const clock = new FakeClock("2026-12-07T00:00:00.000Z");
+    const store = new SqlFactoryStore(new SqliteDriver(join(stateDir, "db", "factory.db")), clock);
+    await store.migrate();
+    current = { store, clock, migrate: { stateDir } };
+    const expected = (await systemActions({ store, factory: null, deps: { migrate: { stateDir } as never }, now: clock.now(), dashboardRev: null })).filter((a) => a.code === "contract_pending");
+    expect(expected.length).toBeGreaterThan(0);
+    const last = (await run()).at(-1)!;
+    expect(last).toMatch(new RegExp(`^Needs you \\(${expected.length}\\): Delete old database tables`));
+    expect(last).not.toMatch(/[a-z]+_[a-z]+/);
   });
 
   it("ends with `Nothing needs you` when nothing waits on the owner", async () => {

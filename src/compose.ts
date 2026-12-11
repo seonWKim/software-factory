@@ -185,6 +185,8 @@ export interface Built {
   controller: ControllerRole;
   /** `config.max_workers` worker slots, `workers` of them claiming; `run(signal)` runs them all. */
   worker: WorkerPool;
+  /** The UI's migrate parts (as the dashboard gets them): `factory status` reads the contract checkpoint through them. */
+  migrate: import("./ui/migrate-api.js").UiMigrate;
   close(): Promise<void>;
 }
 
@@ -349,7 +351,7 @@ export async function build(
     list_mcp_tools: () => listRequestedMcpTools({ db: storeSql(store), now: () => clock.now().toISOString(), by: id_prefix, start: startPackMcpServer }),
   });
 
-  return { loaded, clock, store, secrets, project, controller, worker, close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
+  return { loaded, clock, store, secrets, project, controller, worker, migrate: (await import("./ui/migrate-api.js")).uiMigrate({ stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }), close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
 }
 
 /**
