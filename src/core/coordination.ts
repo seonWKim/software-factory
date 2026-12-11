@@ -191,7 +191,8 @@ export interface Holder {
   project: string;
   /** How comments name it: "#92". */
   ref: string;
-  kind: "running" | "pr" | "waiting";
+  /** `session`: an open interactive session; only the start decision's session hold names it, never coordinate's holders. */
+  kind: "running" | "pr" | "waiting" | "session";
   files: readonly string[];
   /** `files` are allowed_paths, because the holder's open PR has no stored file list. */
   fallback: boolean;

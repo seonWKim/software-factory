@@ -146,8 +146,11 @@ export interface ClaimDecision {
   holder_work_item_id: WorkItemId | null;
   /** How the holder is named: "#92" (its issue or PR number). */
   holder_ref: string;
-  /** `running`, `pr` (an open PR) or `waiting` (another queued run). */
-  holder_kind: "running" | "pr" | "waiting";
+  /**
+   * `running`, `pr` (an open PR), `waiting` (another queued run) or `session` (an open interactive session on the holder
+   * item: held until the session ends, never by hold_policy).
+   */
+  holder_kind: "running" | "pr" | "waiting" | "session";
   shared: SharedPath[];
   cost: number;
   threshold: number;

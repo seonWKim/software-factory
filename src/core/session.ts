@@ -246,7 +246,7 @@ export class Sessions {
   }
 
   async status(id?: WorkItemId): Promise<SessionResult> {
-    const f = await this.pick(id);
+    const f = await pickSession(this.d, id);
     if ("refuse" in f) return refused(f.refuse);
     const [run, item] = [await this.d.store.getRun(f.file.run_id), await this.d.store.getWorkItem(f.file.work_item_id)];
     if (!run || !item) return refused("the session's run or item is gone from the store");
@@ -263,7 +263,7 @@ export class Sessions {
   /** A note (egress-scanned), `--tokens` and/or `--transcript` on the open session. A finding stores nothing. */
   async note(o: { id?: WorkItemId; text?: string; tokens?: number; transcript?: string }): Promise<SessionResult> {
     if (o.text === undefined && o.tokens === undefined && o.transcript === undefined) return refused("refused: give a note text, --tokens or --transcript");
-    const open = await this.open(o.id);
+    const open = await openSession(this.d, o.id);
     if ("refuse" in open) return refused(open.refuse);
     const update: SessionUpdate = {};
     if (o.text !== undefined) {
@@ -294,7 +294,7 @@ export class Sessions {
    * run once outbound delivered the PR. Safe to run again after a refused store: nothing was recorded.
    */
   async finish(o: { id?: WorkItemId; tokens?: number; signal?: AbortSignal }): Promise<SessionResult> {
-    const open = await this.tokens(o);
+    const open = await withTokens(this.d, o);
     if ("refuse" in open) return refused(open.refuse);
     const { file, item } = open;
     const stored: SandboxHandle = { id: file.folder.id, workdir: file.folder.workdir };
@@ -377,15 +377,9 @@ export class Sessions {
     return { ok: true, lines: [...lines, `${sent}; the item goes to review next`] };
   }
 
-  /** The run fails `abandoned`; the controller releases the item. The remote branch and the run folder are kept. */
+  /** The run fails `abandoned`; the controller releases the item (abandonSession). */
   async abandon(o: { id?: WorkItemId; tokens?: number }): Promise<SessionResult> {
-    const open = await this.tokens(o);
-    if ("refuse" in open) return refused(open.refuse);
-    const { file } = open;
-    const done = await this.d.store.completeRun(file.run_id, file.token, { status: "failed", error_code: SESSION_ABANDONED, detail: "the person abandoned the session", infra: false });
-    if (!done.ok) return refused("refused: the session has already ended");
-    await this.d.files.remove(file.work_item_id);
-    return { ok: true, lines: [`abandoned the session on ${file.work_item_id}; the controller releases the item (${SESSION_RELEASED})`, `the remote branch ${file.branch}, if pushed, and the run folder ${file.folder.workdir} are kept`] };
+    return abandonSession(this.d, o);
   }
 
   /**
@@ -417,32 +411,6 @@ export class Sessions {
     return route.local && hasTool(route.broker, PREFLIGHT);
   }
 
-  /** The one session meant: `id`, else the only open one on this machine. */
-  private async pick(id?: WorkItemId): Promise<{ file: SessionFile } | { refuse: string }> {
-    const all = id ? [await this.d.files.read(id)].filter((f) => f !== null) : await this.d.files.list();
-    if (all.length === 0) return { refuse: `no open session${id ? ` on ${id}` : ""} on this machine` };
-    if (all.length > 1) return { refuse: `several open sessions; name one: ${all.map((f) => f.work_item_id).join(", ")}` };
-    return { file: all[0]! };
-  }
-
-  /** The session, still running with our token; an ended one is forgotten locally and refused. */
-  private async open(id?: WorkItemId): Promise<{ file: SessionFile; run: Run; item: WorkItem } | { refuse: string }> {
-    const f = await this.pick(id);
-    if ("refuse" in f) return { refuse: `refused: ${f.refuse}` };
-    const [run, item] = [await this.d.store.getRun(f.file.run_id), await this.d.store.getWorkItem(f.file.work_item_id)];
-    if (run && item && run.status === "running" && run.lease?.token === f.file.token) return { file: f.file, run, item };
-    await this.d.files.remove(f.file.work_item_id);
-    return { refuse: `refused: the session on ${f.file.work_item_id} has already ended${run ? ` (${run.status})` : ""}` };
-  }
-
-  /** open(), then `--tokens` stored as the run's latest total. */
-  private async tokens(o: { id?: WorkItemId; tokens?: number }) {
-    const open = await this.open(o.id);
-    if ("refuse" in open || o.tokens === undefined) return open;
-    if (!isTokenCount(o.tokens)) return { refuse: "refused: --tokens takes a whole number of 0 or more" };
-    const t = await this.d.store.updateSession(open.file.run_id, open.file.token, { tokens: o.tokens });
-    return t.ok ? open : { refuse: "refused: the session has ended" };
-  }
 
   /**
    * The base the finish gates diff against, by the implement run's rule (syncBase): the base branch fetched from the
@@ -515,6 +483,50 @@ export function parseTarget(s: string): { kind: "issue"; number: number } | { ki
   const n = /^#?(\d+)$/.exec(t);
   if (n) return { kind: "issue", number: Number(n[1]) };
   return /^wi_[A-Za-z0-9]+$/.test(t) ? { kind: "item", id: t as WorkItemId } : null;
+}
+
+/** What ends a session needs: the store and this machine's session files (`session abandon`, the session.release capability). */
+export interface SessionEnds { store: FactoryStore; files: SessionFiles }
+
+/**
+ * The run fails `abandoned`; the controller releases the item. The remote branch and the run folder are kept. `session
+ * abandon` and the session.release capability (design 05-interactive-sessions, 2026-12-11) both end a session here.
+ */
+export async function abandonSession(d: SessionEnds, o: { id?: WorkItemId; tokens?: number }): Promise<SessionResult> {
+  const open = await withTokens(d, o);
+  if ("refuse" in open) return refused(open.refuse);
+  const { file } = open;
+  const done = await d.store.completeRun(file.run_id, file.token, { status: "failed", error_code: SESSION_ABANDONED, detail: "the person abandoned the session", infra: false });
+  if (!done.ok) return refused("refused: the session has already ended");
+  await d.files.remove(file.work_item_id);
+  return { ok: true, lines: [`abandoned the session on ${file.work_item_id}; the controller releases the item (${SESSION_RELEASED})`, `the remote branch ${file.branch}, if pushed, and the run folder ${file.folder.workdir} are kept`] };
+}
+
+/** The one session meant: `id`, else the only open one on this machine. */
+async function pickSession(d: SessionEnds, id?: WorkItemId): Promise<{ file: SessionFile } | { refuse: string }> {
+  const all = id ? [await d.files.read(id)].filter((f) => f !== null) : await d.files.list();
+  if (all.length === 0) return { refuse: `no open session${id ? ` on ${id}` : ""} on this machine` };
+  if (all.length > 1) return { refuse: `several open sessions; name one: ${all.map((f) => f.work_item_id).join(", ")}` };
+  return { file: all[0]! };
+}
+
+/** The session, still running with our token; an ended one is forgotten locally and refused. */
+async function openSession(d: SessionEnds, id?: WorkItemId): Promise<{ file: SessionFile; run: Run; item: WorkItem } | { refuse: string }> {
+  const f = await pickSession(d, id);
+  if ("refuse" in f) return { refuse: `refused: ${f.refuse}` };
+  const [run, item] = [await d.store.getRun(f.file.run_id), await d.store.getWorkItem(f.file.work_item_id)];
+  if (run && item && run.status === "running" && run.lease?.token === f.file.token) return { file: f.file, run, item };
+  await d.files.remove(f.file.work_item_id);
+  return { refuse: `refused: the session on ${f.file.work_item_id} has already ended${run ? ` (${run.status})` : ""}` };
+}
+
+/** openSession(), then `--tokens` stored as the run's latest total. */
+async function withTokens(d: SessionEnds, o: { id?: WorkItemId; tokens?: number }) {
+  const opened = await openSession(d, o.id);
+  if ("refuse" in opened || o.tokens === undefined) return opened;
+  if (!isTokenCount(o.tokens)) return { refuse: "refused: --tokens takes a whole number of 0 or more" };
+  const t = await d.store.updateSession(opened.file.run_id, opened.file.token, { tokens: o.tokens });
+  return t.ok ? opened : { refuse: "refused: the session has ended" };
 }
 
 function isTokenCount(n: number): boolean {

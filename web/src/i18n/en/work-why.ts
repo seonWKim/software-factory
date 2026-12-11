@@ -106,6 +106,7 @@ export const workWhy = {
   "why.reason.held_running": "Held behind {holder}, which is running",
   "why.reason.held_pr": "Held behind {holder}, which has an open PR",
   "why.reason.held_waiting": "Held behind {holder}, which is queued ahead of it",
+  "why.reason.held_session": "Held by the interactive session on {holder}",
   "why.reason.not_before": "Retry waits until {until}",
   "why.reason.queued_at": "Queued at position {position}",
   "why.reason.queued": "Queued {kind}",
