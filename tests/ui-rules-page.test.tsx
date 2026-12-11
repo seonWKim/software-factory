@@ -27,16 +27,23 @@ describe("Rules page", () => {
   it("Waiting for you groups candidates then proposals, their lines behind How promoting works; each row shows its whole title (ID in ⋯ Copy ID), a pill only when held, and its gist", async () => {
     await show();
     const waiting = await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    const classes = within(waiting).getByRole("list", { name: "Rule candidates" });
-    const proposals = within(waiting).getByRole("list", { name: "Structure proposals" });
+    const classes = within(waiting).getByRole("list", { name: "New rules for your agents" });
+    const proposals = within(waiting).getByRole("list", { name: "Changes to the factory's files" });
     expect(within(classes).getAllByRole("listitem").map((li) => li.dataset.rule)).toEqual(["C-012"]);
     expect(within(proposals).getAllByRole("listitem").map((li) => li.dataset.rule)).toEqual(["P-0007"]);
     // The groups' lines on what promoting does sit in one closed disclosure at the end of the card, candidates first.
     const how = waiting.querySelector<HTMLDetailsElement>("details[data-how-promoting]")!;
     expect(how.open).toBe(false);
     expect(how.querySelector("summary")!.textContent).toBe("How promoting works");
+    // The candidates group's line and the Retire line sit under its title, above its list; the disclosure keeps the proposals line.
+    const classSection = classes.parentElement!;
+    expect([...classSection.querySelectorAll("[data-group-line], [data-retire-line]")].map((l) => l.textContent)).toEqual([
+      "Approve one and every agent follows it from the next run. You can retire it later under In effect.",
+      "Retiring removes this rule from your rules, records the verdict and updates your agents' instructions; it leaves every run's prompt from the next run on.",
+    ]);
+    expect(classSection.querySelector("[data-group-line]")!.compareDocumentPosition(classes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card("C-012").textContent).toContain("Approve");
     expect([...how.querySelectorAll("[data-group-line]")].map((l) => l.textContent)).toEqual([
-      "Promoting a candidate adds its rule to every run's prompt from the next run on.",
       "Promoting a proposal shows its before and after, then applies it to the target file once you confirm; one with no lines to apply gets a task to build it.",
     ]);
     // One count: the header's "N waiting"; the card and its groups print none beside their titles.
@@ -60,6 +67,26 @@ describe("Rules page", () => {
     // No detail is read on page load.
     expect(s.gets.filter((u) => u.includes("/rules/entry"))).toEqual([]);
     expect(document.querySelector("[data-rule-detail]")).toBeNull();
+  });
+
+  it("a waiting candidate reads in plain words: the new labels, no Promote or Structure proposals, and Path: only inside its Why and where details", async () => {
+    s.detail = { id: "P-0007", error: null, detail: { id: "P-0007" } };
+    await show();
+    const waiting = await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
+    const text = waiting.textContent!;
+    for (const old of ["Rule candidates", "Structure proposals", "Promote", "Reject"]) expect(text).not.toContain(old);
+    expect(within(waiting).getByRole("heading", { name: "New rules for your agents" })).toBeTruthy();
+    expect(within(waiting).getByRole("heading", { name: "Changes to the factory's files" })).toBeTruthy();
+    expect(within(card("C-012")).getByRole("button", { name: "Approve" })).toBeTruthy();
+    fireEvent.click(within(card("C-012")).getByRole("button", { name: /^Decide:/ }));
+    expect(within(card("C-012")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Decide later", "Don't use", "Copy ID"]);
+    fireEvent.click(whyToggle("P-0007"));
+    await waitFor(() => expect(card("P-0007").querySelector("[data-detail-part]")).not.toBeNull(), SLOW);
+    const outside = card("P-0007").cloneNode(true) as HTMLElement;
+    outside.querySelectorAll("details").forEach((d) => d.remove());
+    expect(outside.textContent).not.toContain("Path:");
+    expect(card("P-0007").querySelector("details")!.textContent).toContain("Path:");
+    expect(card("C-012").textContent).not.toContain("C-012");
   });
 
   it("an open proposal waiting for a verdict shows no Running pill, and its gist line names its file and what it adds", async () => {
@@ -93,8 +120,8 @@ describe("Rules page", () => {
     expect(card("C-013").querySelector("[data-draft-error]")!.textContent).toContain("evolve show exited 1");
     expect(within(card("C-012")).queryByRole("button", { name: /^Decide:/ })).toBeNull();
     fireEvent.click(within(card("C-013")).getByRole("button", { name: /^Decide:/ }));
-    expect((within(card("C-013")).getByRole("button", { name: "Promote" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((within(card("C-013")).getByRole("menuitem", { name: "Hold" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(card("C-013")).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(card("C-013")).getByRole("menuitem", { name: "Decide later" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   const judgedEntries = (): RulesView["entries"] => [
@@ -151,7 +178,7 @@ describe("Rules page", () => {
     expect([...section("Auto-approve").querySelectorAll<HTMLElement>("li")].map((r) => r.dataset.proposal ?? r.dataset.rule)).toEqual(["sp_1", "spec-t1"]);
     // Waiting for you: candidates, then structure proposals, each group a list of its own.
     const waiting = section("Waiting for you");
-    expect([...waiting.querySelectorAll("ul")].map((u) => u.getAttribute("aria-label"))).toEqual(["Rule candidates", "Structure proposals"]);
+    expect([...waiting.querySelectorAll("ul")].map((u) => u.getAttribute("aria-label"))).toEqual(["New rules for your agents", "Changes to the factory's files"]);
     const wrows = [...waiting.querySelectorAll<HTMLElement>("ul > li")];
     expect(wrows.map((r) => r.dataset.proposal ?? r.dataset.rule)).toEqual(["C-012", "P-0007"]);
     expect(wrows.every((r) => r.matches("[data-list-row]"))).toBe(true);
@@ -229,18 +256,18 @@ describe("Rules page", () => {
     s.current = view({ entries: [{ id: "C-013", title: "Summary first.", state: "pending", judged: null, draft: null, draft_error: "x" }, ...view().entries] });
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    expect(within(card("C-012")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Promote", "⋯"]);
+    expect(within(card("C-012")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Approve", "⋯"]);
     // Promote is a secondary button, not the view's primary action.
-    expect(within(card("C-012")).getByRole("button", { name: "Promote" }).className).not.toContain("bg-accent");
+    expect(within(card("C-012")).getByRole("button", { name: "Approve" }).className).not.toContain("bg-accent");
     // Promote and ⋯ are the row's trailing slots, after the title's column, not a ButtonRow under it (2026-11-27; below
     // `sm` CSS moves Promote to a line of its own).
     const trailing = [...card("C-012").children].slice(1).map((c) => [c.getAttribute("data-row-action") !== null ? "action" : c.getAttribute("data-row-menu") !== null ? "menu" : "?", c.textContent]);
-    expect(trailing).toEqual([["action", "Promote"], ["menu", "⋯"]]);
+    expect(trailing).toEqual([["action", "Approve"], ["menu", "⋯"]]);
     fireEvent.click(within(card("C-012")).getByRole("button", { name: /^Decide:/ }));
     const items = within(card("C-012")).getAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Hold", "Reject", "Copy ID"]);
+    expect(items.map((i) => i.textContent)).toEqual(["Decide later", "Don't use", "Copy ID"]);
     expect(items[1]!.className).toContain("text-pill-bad-fg");
-    expect((within(card("C-013")).getByRole("button", { name: "Promote" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(card("C-013")).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
     expect(card("C-013").querySelector("[data-draft-error]")!.textContent).toContain("Promote is off");
   });
 
