@@ -263,13 +263,22 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
         form
       );
   } else if (row.key === "auto_merge_max_tier") {
-    // The risk level (design 09-dashboard-settings, 2026-12-10): one radio per level 0 to 3, so no other value can be
-    // entered; a press saves it as text. The API still refuses a value outside 0 to 3.
+    // The risk level (design 09-dashboard-settings, 2026-12-12): one radio per level 0 to 3, so no other value can be
+    // entered; a press or an arrow key saves it as text and confirms with the option's words. Never disabled while
+    // saving, so focus stays on the chosen radio; the busy guard ignores a press during a save. The API still refuses
+    // a value outside 0 to 3.
     control = (
       <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
         {RISK_LEVELS.map(([level, text]) => (
           // min-h-6: the label is the radio's hit area, held to the 24px target (scripts/responsive/rules.mjs small-target).
-          <Radio key={level} className="min-h-6" name={`${uid}-tier`} value={level} checked={value === level} disabled={busy} onChange={() => void (!busy && value !== level && save(level))}>
+          <Radio
+            key={level}
+            className="min-h-6"
+            name={`${uid}-tier`}
+            value={level}
+            checked={value === level}
+            onChange={() => void (!busy && value !== level && write({ action: "set", key: row.key, value: level, ...target }, undefined, t("settings.tierSaved", { level: t(text) })))}
+          >
             {t(text)}
           </Radio>
         ))}
