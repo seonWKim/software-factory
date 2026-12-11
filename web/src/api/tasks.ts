@@ -137,7 +137,7 @@ export async function postTaskBuild(token: string, id: string): Promise<{ ok: tr
 /** POST /api/v1/tasks: quick-add words under the page's own `tk_` ID, with the tab's project slug when one is selected (a resend stores one task). A refusal comes back as `{ ok: false, error }`. */
 export async function postTaskAdd(token: string, id: string, words: string, project: string | null = null): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await postJson<{ error?: string }>(API.tasks, token, project === null ? { id, words } : { id, words, project });
-  return r.ok ? { ok: true } : { ok: false, error: r.value.error ?? `HTTP ${r.status}` };
+  return r.ok ? { ok: true } : { ok: false, error: r.value.error ?? t("common.failed") };
 }
 
 /** POST /api/v1/projects: a new task project under the page's own `pj_` ID (a resend stores nothing more). A refusal comes back as `{ ok: false, error }`. */

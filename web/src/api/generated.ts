@@ -129,6 +129,11 @@ export type ChatCommandOutput = { "seq": number; "command": string; "outcome"?: 
 /** Send one item command from the chat: a decision's button (command, with the reply box's words as note when it takes one), a reply as a sentence (command sentence, its words as note: the controller reads it into pending proposals), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. It is the item commands route's own request, with the same owner check: Approve and Merge answer their outcome and the item's state. (POST /api/v1/chat/command, permission owner) */
 export const chatCommand = (token: string, input: ChatCommandInput, signal?: AbortSignal) => postJson<ChatCommandOutput & { error?: string }>("/api/v1/chat/command", token, input, signal);
 
+export type ChatContinueInput = { "turn_id": string };
+export type ChatContinueOutput = { "turn_id": string; "session_id": string; "outcome": "answered" | "refused" | "failed"; "reason"?: string; "detail"?: string; "reply"?: string; "images_withheld"?: Array<string>; "suggestions"?: Array<{ "id": string; "kind": "automate" | "feedback" | "link" | "skill" | "plugin" | "rule"; "title": string; "body": string; "evidence": string; "proposed_action": string; "created_at": string; "state": "new" | "accepted" | "dismissed" | "became"; "answer_reason": string | null; "answered_at": string | null; "answered_by": string | null }>; "held"?: Array<{ "id": string; "tool": string; "summary"?: string }> };
+/** Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages (its message carried images, or it was stored before trajectories were kept), whose session has a later message, or that is already continuing is a 409; with no model configured it is a 503. A refusal calls no model and changes nothing. (POST /api/v1/chat/continue, permission owner) */
+export const chatContinue = (token: string, input: ChatContinueInput, signal?: AbortSignal) => postJson<ChatContinueOutput & { error?: string }>("/api/v1/chat/continue", token, input, signal);
+
 export type ChatDecisionInput = { "item": string };
 export type ChatDecisionOutput = { "waiting": boolean; "title": string | null; "why": { [key: string]: unknown }; "in_short": string | null; "evidence": string | null; "commands": Array<{ [key: string]: unknown }>; "proposals": Array<{ "id": string; "lines": Array<string> }> };
 /** The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals (each with its typed lines). An unknown item is a 404. (GET /api/v1/chat/decision, permission owner) */
@@ -168,7 +173,7 @@ export const chatTurns = (input: ChatTurnsInput): Promise<ChatTurnsOutput> => ge
 
 export type ComputerAgentActiveInput = { "token"?: string };
 export type ComputerAgentActiveOutput = { "agent_active": { "since": string; "ends_at": string } | null };
-/** Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/computer/agent-active, permission source) */
+/** Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while no activity source is on (select one with day.select-source or set plugins.activity_source). (POST /api/v1/computer/agent-active, permission source) */
 export const computerAgentActive = (token: string, input: ComputerAgentActiveInput, signal?: AbortSignal) => postJson<ComputerAgentActiveOutput & { error?: string }>("/api/v1/computer/agent-active", token, input, signal);
 
 export type ComputerGoalInput = { "held_id": string };
@@ -308,7 +313,7 @@ export const itemsGet = (input: ItemsGetInput): Promise<ItemsGetOutput> => { con
 
 export type ItemsGraphInput = { "window"?: string };
 export type ItemsGraphOutput = { [key: string]: unknown };
-/** The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
+/** The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
 export const itemsGraph = (input: ItemsGraphInput): Promise<ItemsGraphOutput> => getJson<ItemsGraphOutput>("/api/v1/items/graph" + query(input));
 
 export type ItemsListInput = { "state"?: string; "stage"?: string; "tier"?: string; "kind"?: string; "unblocks"?: string; "closed"?: string; "q"?: string; "project"?: string; "blocked_on"?: string };
@@ -498,7 +503,7 @@ export const rulesVerdict = (token: string, input: RulesVerdictInput, signal?: A
 
 export type RunsListInput = { "window"?: string };
 export type RunsListOutput = { [key: string]: unknown };
-/** The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take. (GET /api/v1/runs, permission read) */
+/** The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take. (GET /api/v1/runs, permission read) */
 export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
 export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };

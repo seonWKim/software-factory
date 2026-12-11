@@ -12,7 +12,7 @@ import { recordTestSlotWait } from "../impl/store/sql/test-slots.js";
 import { testSlotCap } from "./settings/test-slots.setting.js";
 
 /** The check round a slot is taken for; structurally the store's TestSlotRound. */
-type TestSlotRound = "stop" | "pre_push" | "merge_check";
+type TestSlotRound = "stop" | "pre_push" | "merge_check" | "interactive";
 /** One ended wait or hold; structurally the store's TestSlotUse. */
 interface TestSlotUse { what: "hold" | "wait"; run_id: Holder; attempt: number; kind: string; round: TestSlotRound; ms: number; started_at: string; ended_at: string; cap: number }
 
@@ -46,6 +46,8 @@ interface TestSlotDeps {
   /** The run's attempt and kind, and the write of one ended wait or hold (the store's recordTestSlotUse); absent: none recorded. */
   use?: { attempt: number; kind: string; record(u: TestSlotUse): Promise<unknown> };
   warn(msg: string, fields: Record<string, string>): void;
+  /** Awaited once when a wait begins (the first refused take, before the sleep); workers pass none. */
+  on_wait?: () => Promise<void>;
 }
 
 /** A wait or a grant in progress: when it started and the cap read at that take. */
@@ -196,9 +198,11 @@ export class TestSlot {
         await this.end("wait");
         return;
       }
+      const first = this.wait === null;
       this.state = "waiting";
       this.wait ??= { at, cap };
       await this.d.recordWait(this.holder, this.d.lease_ms());
+      if (first) await this.d.on_wait?.();
       if (local.releases !== seen) continue; // a slot was freed meanwhile
       const woke = new AbortController();
       const wake = () => woke.abort();

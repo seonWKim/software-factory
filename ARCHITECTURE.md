@@ -271,7 +271,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `TacitLedger` | The owner's tacit-knowledge ledger: a `/revise`, `/reject` or `changes` verdict is captured as a `tacit_capture` intent (destination `tacit:ledger`, keyed by the comment ID) that outbound's `tacit` target delivers, scanned (G5). Built in the controller only; default `none` | exec: `<agents home>/bin/tacit capture` with the record as JSON on stdin, 30 s timeout (`agents-home`) |
 
 <!-- generated:plugins -->
-40 built-in plugins for 26 interfaces, one `*.plugin.ts` each (packs add more at load).
+42 built-in plugins for 27 interfaces, one `*.plugin.ts` each (packs add more at load).
 
 | Interface | Config key | Count | Plugins |
 |---|---|---|---|
@@ -287,6 +287,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `FactoryStore` | `store.type` | 1 | `sqlite` |
 | `Forge` | `plugins.forge` | 2 | `github`, `local` |
 | `GitHubCredentials` | `plugins.github_auth` | 2 | `app`, `token` |
+| `HostMetrics` | `plugins.host_metrics` | 2 | `darwin`, `none` |
 | `KeepAwake` | `plugins.awake` | 2 | `caffeinate`, `none` |
 | `LLMProvider` | `plugins.llm` | 2 | `claude-cli`, `openai-compatible` |
 | `NetworkProbe` | `plugins.network_probe` | 1 | `http` |

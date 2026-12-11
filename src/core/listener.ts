@@ -1,6 +1,6 @@
 import type { FactoryConfig } from "../shared/config-types.js";
 import { StoreLease, listenerLeaseOps } from "./lease.js";
-import { errorText, type LogFields, type Logger } from "./log.js";
+import { errorText, type LogFields, type Logger } from "../shared/log.js";
 import { retryDelayMs } from "../shared/policy.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";

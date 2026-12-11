@@ -28,9 +28,15 @@
 // model call, nothing is stored in the session, and its spend row still records the calls it made.
 // Before each model call, the messages pass windowHistory (src/core/chat-history.ts): fitted into
 // CHAT_HISTORY_BUDGET_TOKENS, with dropped turns replaced by a cheap-model summary whose cost the turn's spend adds.
+// A turn that stops on too_many_steps or model_cut_off returns its trajectory (its scanned messages with their seqs),
+// unless its message carried images, which are never kept for it, or it replaced the last turn (an Edit, whose
+// removal only an answered append makes); chat.send stores it on the turn's row.
+// continueChatTurn (chat.continue) resumes one through the same step loop with a fresh CHAT_MAX_STEPS budget: the
+// stored tool results are the model's history and no stored call runs again, the writes keep the stopped turn's id
+// (tk_<turn id>; pi_ and sa_<turn id>_<n> counted after the stored calls), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
 
 import type { EgressChannel, EgressScanner } from "../shared/egress-scanner.js";
-import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
+import type { ChatTrajectory, ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
 import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../shared/tool-broker.js";
 import { imageText } from "./attachments.js";
@@ -40,6 +46,7 @@ import {
 } from "./chat-agent-tools.js";
 import { windowHistory } from "./chat-history.js";
 import { utcDay } from "./spend.js";
+import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
 export const CHAT_MAX_STEPS = 6;
@@ -94,7 +101,8 @@ export type ChatTurnResult = (
    * tools after CHAT_MAX_STEPS calls. `seq_taken`: the session's next seq was written meanwhile. `stopped`: the
    * turn's signal aborted before its reply ended (only a caller that passes a signal gets it). None stores a message.
    */
-  | { ok: false; reason: ChatFailure | ChatStopped; detail?: string }
+  /** `trajectory`: on too_many_steps and model_cut_off only, when the owner's message carried no image (design 04-chat-agent). */
+  | { ok: false; reason: ChatFailure | ChatStopped; detail?: string; trajectory?: ChatTrajectory }
 ) & Withheld;
 
 export type ChatFailure = "withheld" | "model_refused" | "model_cut_off" | "model_error" | "too_many_steps" | "seq_taken";
@@ -191,6 +199,29 @@ function contextFile(call: LLMToolCall, content: string): { context: string; pat
   }
 }
 
+/** Each stored tool result of a turn with the call it answers, in order. */
+function resultsOf(turn: readonly NewChatMessage[]): { call: LLMToolCall; content: string }[] {
+  const calls = new Map(turn.flatMap((m) => m.tool_calls ?? []).map((c) => [c.id, c]));
+  return turn.flatMap((m) => {
+    const call = m.role === "tool" && m.tool_call_id !== undefined ? calls.get(m.tool_call_id) : undefined;
+    return call ? [{ call, content: m.content }] : [];
+  });
+}
+
+/** The task an add_task result in the turn shows added, or null (a resumed turn's reply still names it). */
+function addedIn(turn: readonly NewChatMessage[]): { id: string; title: string } | null {
+  for (const { call, content } of resultsOf(turn)) {
+    if (call.name !== "add_task") continue;
+    try {
+      const v = JSON.parse(content) as { outcome?: unknown; task?: { id?: unknown; title?: unknown } } | null;
+      if (v?.outcome === "added" && typeof v.task?.id === "string" && typeof v.task.title === "string") return { id: v.task.id, title: v.task.title };
+    } catch {
+      // not JSON: shows no task
+    }
+  }
+  return null;
+}
+
 /** A stored message as the model gets it: its images as image input (type and bytes only). */
 const toLLM = ({ role, content, tool_calls, tool_call_id, images }: LLMMessage): LLMMessage => ({
   role, content, ...(tool_calls && { tool_calls }), ...(tool_call_id !== undefined && { tool_call_id }),
@@ -212,7 +243,6 @@ export async function chatTurn(
   d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = [],
   opts: { replace_last_turn?: boolean; onText?: (piece: string) => void; signal?: AbortSignal } = {},
 ): Promise<ChatTurnResult> {
-  const { onText, signal } = opts;
   if (!(await clean(d.scanner, "ui", text))) return { ok: false, reason: "withheld" };
   const sent: ChatImage[] = [];
   const withheld: ChatImage[] = [];
@@ -224,11 +254,50 @@ export async function chatTurn(
   const replaced = opts.replace_last_turn ? lastUserMessage(history) : history.length;
   if (replaced < 0) return { ok: false, reason: "seq_taken", ...named };
   const turn_id = d.newTurnId();
+  const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
+  const result = await runSteps(d, session_id, turn_id, history.slice(0, replaced).map(toLLM), turn, opts, images.length === 0 && !opts.replace_last_turn ? 0 : null, turn_id);
+  if (!result.ok) return { ...result, ...named };
+  const from = history[replaced]?.seq;
+  return (await d.store.appendChatMessages(session_id, turn, ...(from === undefined ? [] : [from]))) ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
+}
+
+/**
+ * Resumes the stopped turn `turn_id` of `session_id` from its stored `trajectory` (chat.continue, design
+ * 04-chat-agent): the session's messages, then the trajectory's, are the model's history, with a fresh CHAT_MAX_STEPS
+ * budget; no stored tool call runs again. Its writes keep `turn_id` as their key, its spend row is `<turn id>_c<n>`.
+ * Answered, it appends the trajectory's messages and the new ones; stopped again, it returns the longer trajectory.
+ * A session whose next free seq is not the trajectory's first is a seq_taken failure, calling no model.
+ */
+export async function continueChatTurn(
+  d: ChatDeps, session_id: string, turn_id: string, trajectory: ChatTrajectory, opts: { onText?: (piece: string) => void; signal?: AbortSignal } = {},
+): Promise<ChatTurnResult> {
+  const history = await d.store.listChatMessages(session_id);
+  if (trajectory.messages.length === 0 || (history.at(-1)?.seq ?? -1) + 1 !== trajectory.messages[0]!.seq) return { ok: false, reason: "seq_taken" };
+  const turn: NewChatMessage[] = trajectory.messages.map((m) => ({ ...m }));
+  const continues = trajectory.continues + 1;
+  const result = await runSteps(d, session_id, turn_id, history.map(toLLM), turn, opts, continues, `${turn_id}_c${continues}`);
+  if (!result.ok) return result;
+  return (await d.store.appendChatMessages(session_id, turn)) ? result : { ok: false, reason: "seq_taken" };
+}
+
+/**
+ * The step loop of a turn (chatTurn and continueChatTurn): at most CHAT_MAX_STEPS model calls on `before` and `turn`,
+ * pushing each new message onto `turn`, then the turn's spend row under `spend_key`. Stopped on too_many_steps or
+ * model_cut_off with `continues` not null, the result carries the trajectory (`turn` without images). Stores no message.
+ */
+async function runSteps(
+  d: ChatDeps, session_id: string, turn_id: string, before: LLMMessage[], turn: NewChatMessage[],
+  opts: { onText?: (piece: string) => void; signal?: AbortSignal }, continues: number | null, spend_key: string,
+): Promise<ChatTurnResult> {
+  const { onText, signal } = opts;
+  const seq = turn[0]!.seq;
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
   const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
-  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool({ store: d.store, scanner: d.scanner }, d.plugins, turn_id) : null;
-  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool({ store: d.store, scanner: d.scanner }, d.suggestions, turn_id) : null;
+  // A resumed turn's counted keys start after the calls its trajectory already made, so no write key is reused.
+  const made = (name: string) => turn.flatMap((m) => m.tool_calls ?? []).filter((c) => c.name === name).length;
+  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool({ store: d.store, scanner: d.scanner }, d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;
+  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool({ store: d.store, scanner: d.scanner }, d.suggestions, turn_id, made(CHAT_SUGGESTION_ANSWER.tool)) : null;
   const goal = canGate(d.store) ? computerGoalTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
   const writes = [add, plugins, answer, goal].filter((w): w is ChatWriteTool => w !== null);
   const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
@@ -238,10 +307,13 @@ export async function chatTurn(
     if (p !== null) await d.store.setChatTurnPhase?.(turn_id, p);
   };
 
-  const before = history.slice(0, replaced).map(toLLM);
-  const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
   const usage = { tokens: 0, cost_usd: 0 as number | null };
   const read = new Map<string, string>(); // context files context_read answered: "<context>: <path>" → path
+  for (const { call, content } of resultsOf(turn)) {
+    const file = contextFile(call, content);
+    if (file) read.set(`${file.context}: ${file.path}`, file.path);
+  }
+  const resumedAdd = addedIn(turn);
   const held: HeldInTurn[] = [];
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
@@ -285,7 +357,7 @@ export async function chatTurn(
     }
     const calls = r.tool_calls ?? [];
     if (calls.length === 0) {
-      const reply = namingSources(namingAdded(r.text, add?.added() ?? null), read);
+      const reply = namingSources(namingAdded(r.text, add?.added() ?? resumedAdd), read);
       if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
       result = { ok: true, reply, ...(held.length > 0 && { held }) };
@@ -310,8 +382,7 @@ export async function chatTurn(
     }
   }
 
-  await d.store.recordChatSpend({ turn_id, session_id, day: utcDay(d.clock.now().getTime()), cost_usd: usage.cost_usd, tokens: usage.tokens });
-  if (!result.ok) return { ...result, ...named };
-  const from = history[replaced]?.seq;
-  return (await d.store.appendChatMessages(session_id, turn, ...(from === undefined ? [] : [from]))) ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
+  await d.store.recordChatSpend({ turn_id: spend_key, session_id, day: utcDay(d.clock.now().getTime()), cost_usd: usage.cost_usd, tokens: usage.tokens });
+  if (result.ok || (result.reason !== "too_many_steps" && result.reason !== "model_cut_off") || continues === null) return result;
+  return { ...result, trajectory: { messages: turn.map(({ images: _images, ...m }) => m), continues } };
 }

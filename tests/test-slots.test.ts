@@ -94,9 +94,9 @@ describe("test slots: release", () => {
 });
 
 describe("test_slots setting", () => {
-  it("absent, the cap is max(1, floor(cpus / 4)) for the cpus passed in; a set value is used as given", () => {
-    expect(testSlotCap(null, 16)).toBe(4);
-    expect(testSlotCap(null, 10)).toBe(2);
+  it("absent, the cap is max(1, floor(cpus / 3)) for the cpus passed in; a set value is used as given", () => {
+    expect(testSlotCap(null, 16)).toBe(5);
+    expect(testSlotCap(null, 10)).toBe(3);
     expect(testSlotCap(null, 4)).toBe(1);
     expect(testSlotCap(null, 3)).toBe(1);
     expect(testSlotCap(null, 1)).toBe(1);

@@ -1,5 +1,6 @@
 ## History
 
+- **A failed read showed the server's text only through `ErrorNote`** (decision changed 2026-12-12, issue #1069, the failed-read decision at the top of 09-dashboard-components.md). Before: the Add model credential and Turn on dialogs showed "Could not load: <url>: HTTP <status>" through the Dialog `error` prop, `getPluginsImport` threw a plain `Error` with its route and status, and `ErrorDetails` showed the error's message.
 - **Every failed read showed "Could not load: <url>: HTTP <status>" and a 404 was retried and polled every 3 s** (decision changed 2026-12-10, issue #1041, the nightly UI review, the failed-read decision at the top of 09-dashboard-components.md). Before: `getJson` dropped the server's `error` body and `useApi` kept `refetchInterval` while a query was in error.
 
 

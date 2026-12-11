@@ -83,6 +83,42 @@ describe("Settings confirmations", () => {
     expect(document.body.textContent).not.toContain("Pick a risk level from 0 to 3");
   });
 
+  it("a risk-level save confirms with the field's words and the option's text, not the number", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(createElement(QueryClientProvider, { client }, createElement(Editor, { row: { key: "auto_merge_max_tier", kind: "number" }, label: "Risk", value: "2", token: "tok" })));
+    await act(async () => fireEvent.click(screen.getByRole("radio", { name: "Docs and tests only" })));
+    expect((await screen.findByRole("status")).textContent).toBe("Merge on its own up to: Docs and tests only");
+  });
+
+  it("a keyboard move across the risk levels keeps each radio enabled and focused through its save, and ignores a press while saving", async () => {
+    // A held answer per save, so the test can look at the group while a save is in flight.
+    const pending: (() => void)[] = [];
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => pending.push(() => resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } })))));
+    vi.stubGlobal("fetch", fetch);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const editor = (value: string) => createElement(QueryClientProvider, { client }, createElement(Editor, { row: { key: "auto_merge_max_tier", kind: "number" }, label: "Risk", value, token: "tok" }));
+    const view = render(editor("0"));
+    const group = screen.getByRole("radiogroup");
+    const radios = screen.getAllByRole("radio") as HTMLInputElement[];
+    for (const [i, radio] of radios.entries()) {
+      if (i === 0) continue;
+      // ArrowDown moves focus to the next radio and checks it, which fires its change.
+      radio.focus();
+      await act(async () => fireEvent.click(radio));
+      expect(fetch).toHaveBeenCalledTimes(i);
+      expect(radios.every((r) => !r.disabled)).toBe(true);
+      expect(document.activeElement).toBe(radio);
+      // A second press during the save is ignored.
+      await act(async () => fireEvent.click(radios[i === 1 ? 0 : 1]!));
+      expect(fetch).toHaveBeenCalledTimes(i);
+      await act(async () => pending.shift()?.());
+      view.rerender(editor(String(i)));
+      expect(group.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).toBe(radio);
+    }
+  });
+
   it("a risk-level save that fails for another reason shows that reason, not the range sentence", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, error: "refused: CSRF check failed" }), { status: 403, headers: { "content-type": "application/json" } })));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

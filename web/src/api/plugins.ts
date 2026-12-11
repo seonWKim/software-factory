@@ -3,7 +3,7 @@
 // Import dialog, through the generated call of the capability plugins.import).
 
 import { t } from "../i18n/index.js";
-import { postJson } from "./client.js";
+import { httpError, postJson } from "./client.js";
 import { type PluginsImportOutput, pluginsImport } from "./generated.js";
 import { API } from "./routes.js";
 
@@ -81,7 +81,7 @@ export async function postPackAdd(token: string, path: string): Promise<PackWrit
 /** GET /api/v1/plugins/import with the CSRF token (it reads the user's own configs): read once per dialog, never polled. */
 export async function getPluginsImport(token: string): Promise<PluginsImportView> {
   const res = await fetch(API.pluginsImport, { headers: { accept: "application/json", "x-csrf-token": token } });
-  if (!res.ok) throw new Error(`${API.pluginsImport}: HTTP ${res.status}`);
+  if (!res.ok) throw await httpError(API.pluginsImport, res);
   return (await res.json()) as PluginsImportView;
 }
 
