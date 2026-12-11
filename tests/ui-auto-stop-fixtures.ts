@@ -95,10 +95,10 @@ export function mount(el: ReactElement) {
   rtl.render(createElement(query.QueryClientProvider, { client }, el));
 }
 
-/** The Settings page's Mode section, once loaded. */
+/** The Settings page's Auto mode card, once loaded. */
 export async function modeSection(): Promise<HTMLElement> {
   mount(createElement(SettingsPage));
-  return rtl.screen.findByRole("region", { name: "Mode" });
+  return rtl.screen.findByRole("region", { name: "Auto mode" });
 }
 
 /** The open mode confirmation Dialog. */

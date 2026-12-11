@@ -106,12 +106,13 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
 
   let control;
   if (row.key === "mode") {
-    // The mode (design 03-risk): on is auto, off is manual. JSON text, as `factory settings set mode` takes it. A change
-    // asks first in ModeDialog; only Confirm writes (design 09-dashboard-settings, 2026-11-22).
+    // Auto mode (design 03-risk): on is auto, off is manual, with what that means beside the switch. JSON text, as
+    // `factory settings set mode` takes it. A change asks first in ModeDialog; only Confirm writes (design
+    // 09-dashboard-settings, 2026-11-22).
     control = (
       <span className="flex items-center gap-2 text-sm">
         <Switch aria-label={label} checked={value === '"auto"'} disabled={busy} onCheckedChange={(next) => setPendingMode(next ? "auto" : "manual")} />
-        {value === '"auto"' ? t("settings.modeAuto") : t("settings.modeManual")}
+        <span className="text-pretty">{t(value === '"auto"' ? "settings.modeLineAuto" : "settings.modeLineManual")}</span>
         {pendingMode && (
           <ModeDialog
             to={pendingMode}
