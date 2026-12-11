@@ -14,7 +14,7 @@ import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
-const SOURCE = readFileSync(join(REPO_ROOT, "src", "cli", "handlers", "stats", "stats-flow.ts"), "utf8");
+const SOURCE = readFileSync(join(REPO_ROOT, "src", "cli", "handlers", "stats", "stats.command.ts"), "utf8");
 
 function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
