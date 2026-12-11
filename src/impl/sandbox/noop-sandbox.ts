@@ -138,10 +138,7 @@ export class NoOpSandbox implements Sandbox {
     await cp(join(handle.workdir, sandboxPath), hostPath, { recursive: true });
   }
 
-  /**
-   * A paused run's folder on this host (design §5 Pause): only an id `create` could have made, whose clone (its
-   * own `.git` folder) is still there. Anything else, a folder from another host included, is null.
-   */
+  /** A paused run's folder on this host (design §5 Pause): only an id `create` made, whose clone is still there; anything else is null. */
   async reattach(id: string): Promise<SandboxHandle | null> {
     if (!SANDBOX_ID.test(id)) return null;
     const workdir = join(this.worktreesDir, id);
@@ -155,10 +152,7 @@ export class NoOpSandbox implements Sandbox {
     await releaseLease(this.ownerLease(handle.id), handle.id);
   }
 
-  /**
-   * The empty hooks folder every clone's core.hooksPath names: read-only, outside every run folder. A file in
-   * it means someone planted a hook there, so creation refuses rather than point a clone at it.
-   */
+  /** The empty hooks folder every clone's core.hooksPath names: read-only; a file in it is a planted hook, so creation refuses. */
   private async emptyHooks(): Promise<string> {
     const dir = join(this.worktreesDir, EMPTY_HOOKS_DIR);
     await mkdir(dir, { recursive: true });
@@ -198,10 +192,7 @@ export class NoOpSandbox implements Sandbox {
     });
   }
 
-  /**
-   * `git merge-tree --write-tree` in the factory repo: it writes only objects (the merged tree), never HEAD, the
-   * index, the working tree or a ref. Exit 0 is clean, 1 is conflicts (their paths follow the tree id).
-   */
+  /** `git merge-tree --write-tree`: writes only objects, never HEAD, the index, the tree or a ref. Exit 0 is clean, 1 is conflicts (paths follow the tree id). */
   async mergeCheck(spec: { repo: string; head_sha: string; base_sha: string }): Promise<{ mergeable: boolean; conflicts: string[] }> {
     for (const sha of [spec.head_sha, spec.base_sha]) {
       if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
@@ -239,19 +230,13 @@ export class NoOpSandbox implements Sandbox {
     return { merged: true, sha, already: false, not_updated: moved.not_updated };
   }
 
-  /**
-   * The commit of the factory repo's local branch `branch` (null: none), with or without `local`: a local item's
-   * branch and the local base are read here when a forge is selected (design §5 Merge conflict). No fetch.
-   */
+  /** The commit of the local branch `branch` (null: none), with or without `local` (design §5 Merge conflict). No fetch. */
   async localBranch(spec: { repo: string; branch: string }): Promise<string | null> {
     if (!SAFE_BRANCH.test(spec.branch) || spec.branch.includes("..")) throw new Error(`refusing to read branch ${JSON.stringify(spec.branch)}`);
     return this.localCommit(spec.repo, spec.branch);
   }
 
-  /**
-   * `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only: no rename detection,
-   * external diff or textconv. Null when a commit is missing or `to` has no parent.
-   */
+  /** `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only, no renames or textconv; null when a commit is missing. */
   async localChangedFiles(spec: { repo: string; to: string; from?: string }): Promise<string[] | null> {
     for (const sha of [spec.to, spec.from]) if (sha !== undefined && !/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
     const from = spec.from ?? `${spec.to}^1`;
@@ -277,6 +262,16 @@ export class NoOpSandbox implements Sandbox {
     if (commit === null) return null;
     const out = (await this.git(spec.repo, ["ls-tree", "-r", "--name-only", "-z", "--full-tree", commit, "--", spec.path])).stdout;
     return out.split("\0").filter((p) => p !== "");
+  }
+
+  /** The files under `path` in the local branch `ref` that hold `name` as a whole word (`git grep` on objects); the caller reads their import statements. */
+  async grepLocalFiles(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null> {
+    safeRef(spec.ref);
+    safePath(spec.path);
+    const commit = await this.localCommit(spec.repo, spec.ref);
+    if (commit === null) return null;
+    const r = await this.git(spec.repo, ["grep", "-l", "-z", "-w", "-F", "--no-textconv", "-e", spec.name, commit, "--", spec.path], false);
+    return r.stdout.split("\0").filter((p) => p !== "").map((e) => e.slice(commit.length + 1)).sort();
   }
 
   /**

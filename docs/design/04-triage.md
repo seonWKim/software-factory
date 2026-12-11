@@ -1,5 +1,7 @@
 # 4. Agents: triage paths and companions
 
+**The src/ files that import a changed name join `allowed_paths`, up to 10 per name (decision added 2026-12-10; replaces nothing, see History).** Triage lists the exported names whose signature or type the spec changes in the optional `changed_names` field (`[]` when none). After `applyCompanions`, the triage case looks each name up on the base branch: the reader's `nameCallers` calls the sandbox's optional `grepLocalFiles`, a `git grep` over the base branch objects under `src/` (no clone, no fetch), reads each hit with `readLocalFile`, and keeps the files whose `import { name }` or `import type { name }` statement names it (`importsName`). A namespace import (`import * as`) and a re-export are not matched. `nameCallers` (`src/core/name-callers.ts`) takes the distinct src/ files, never the whole module: at `MAX_NAME_CALLERS` (10) or fewer each is added to `allowed_paths` (noted as `imports <name>` in the Files section); over 10 none is added, and the spec goes back to triage once with the count and the cap, asking for phases (add the new form, move the callers in a later phase, remove the old one). The retry is marked by `spec_feedback` starting with `PHASES_FEEDBACK_MARK`; an answer that comes back over the cap again keeps its paths as written. A name the spec does not change adds nothing. Triage writes the phases, the controller makes no split.
+
 **Companions are declared in the companion file as `@companion-of` annotations; `path_companions` is deprecated (decision changed 2026-12-07; replaces "companions are declared in `path_companions`", see History).**
 
 - **The form.** One comment line in the companion file: `@companion-of <glob or kind>: <what to add here>`. A token with `/` or `*` is a glob over tracked paths; any other token is a kind (lowercase words with hyphens). The parser and glob matcher are in `src/shared/companion-annotations.ts`.
@@ -109,15 +111,6 @@ Not changed: the config key and its entries, the gate lists, the floors and the 
 - **Split specs.** Only the top-level `allowed_paths` gain companions. Each phase's `allowed_paths` stay as triage wrote them; the phase's own triage run applies the rule when it runs.
 - **The prompt.** `prompts/triage.md` asks which other files a change to the allowed paths requires, and names the topic files as the documentation targets, not the index, when the repository's docs are an index of topic files.
 
-**Owner defaults and applied defaults (decided 2026-11-07, issue #315).** Triage used to ask the same questions on every item, and the owner accepted most as proposed. Now the owner's standing answers are checked in, and triage applies them instead of asking:
-
-- **The file.** `prompts/owner-defaults.md` holds one rule per line, each followed by its source issue. No rule repeats what `CLAUDE.md` already decides. Solo default: the file is checked into the repo, so every run on that clone reads the same answers, and no account is needed. Enterprise setting: the same file, changed only through a reviewed merge. Per-person or per-project defaults are not supported.
-- **Loading.** `loadConfig` in `src/load-config.ts` reads the file from the prompts folder and appends it to the triage prompt. A missing file means no defaults. It is not an error, the same as the optional resolve prompt.
-- **The prompt.** `prompts/triage.md` says that a point `CLAUDE.md` decides is not a decision. Triage applies an owner default instead of asking, and lists each one it applied under `applied_defaults` as the rule it followed. It asks under `decisions` only for a choice that changes behaviour and that no default covers.
-- **The output.** `applied_defaults` is an optional list of strings in `TRIAGE_SCHEMA` (at most `MAX_APPLIED_DEFAULTS`). `parseTriage` reads a missing list as empty, and rejects a value that is not a list or that has a non-string entry.
-- **The spec.** `renderSpec` shows "### Applied defaults" right after "### Decisions for you", with one bullet per rule. It leaves the section out when the list is empty, so a spec with only applied defaults has no "Decisions for you" section.
-
-Not changed: the floors and tier rules, the CI scope gate, the merge gate, per-project companions in the settings layers, and items already triaged (they keep their paths until a `/revise`).
-
+**Owner defaults and applied defaults** (decided 2026-11-07, issue #315; current): moved to History, unchanged, for the size cap.
 
 - Replaced decisions of this topic: [history/04-triage.md](history/04-triage.md).
