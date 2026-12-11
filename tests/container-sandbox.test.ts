@@ -1,0 +1,232 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+import { REGISTRY } from "../src/plugins.js";
+import type { ExecResult } from "../src/shared/sandbox.js";
+import type { ProcessRunner } from "../src/impl/sandbox/noop-sandbox.js";
+import { cacheKey } from "../src/worker/install-cache.js";
+import {
+  CONTAINER_DIR, ContainerEngineMissing, ContainerSandbox, type ContainerOptions, LABEL, type Mount, PRUNE_EVERY_MS, execArgv, innerSandboxOff, mountRefusal,
+} from "../src/impl/sandbox/container-sandbox.js";
+import { tempDir } from "./helpers/temp-dir.js";
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
+const ok = (stdout = ""): ExecResult => ({ exit_code: 0, signal: null, stdout, stderr: "", timed_out: false });
+const fail = (stderr: string): ExecResult => ({ exit_code: 1, signal: null, stdout: "", stderr, timed_out: false });
+const WARM = ["npm", "run", "warm"];
+
+/** A factory repo with a committed lock file and its own node_modules, plus the folders a loaded config names. */
+function world() {
+  const root = tempDir("sf-ctr-", { real: true });
+  const repo = join(root, "repo");
+  mkdirSync(repo);
+  git(repo, "init", "--quiet", "-b", "main");
+  git(repo, "config", "user.email", "t@example.com");
+  git(repo, "config", "user.name", "t");
+  const lock = '{"lockfileVersion":3}\n';
+  writeFileSync(join(repo, "package-lock.json"), lock);
+  git(repo, "add", ".");
+  git(repo, "commit", "--quiet", "-m", "init");
+  mkdirSync(join(repo, "node_modules", "x"), { recursive: true }); // the host checkout's own: never mounted
+  const state = join(root, "state");
+  for (const name of [cacheKey(lock), cacheKey(lock, WARM), cacheKey("other lock")]) mkdirSync(join(state, "run-deps", name, "node_modules"), { recursive: true });
+  const o: ContainerOptions = {
+    caches: [join(root, "caches", "npm"), join(root, "caches", "cargo")],
+    deny_paths: [join(root, "home", ".ssh"), join(state, "db")],
+    secrets_dir: join(root, "secrets"),
+    state_dir: state,
+    home: join(root, "home"),
+    homes_dir: join(state, "agents", "homes"),
+    claude_config_dir: join(state, "agents", "claude-config"),
+    local: true,
+    clock: { now: () => new Date(Date.UTC(2026, 11, 12)) },
+  };
+  return { root, repo, state, lock, o, worktrees: join(root, "worktrees") };
+}
+
+/** A fake engine: answers every engine call and records its argv; `over` answers chosen subcommands. */
+function engine(over: Partial<Record<string, (argv: readonly string[]) => Promise<ExecResult>>> = {}) {
+  const calls: (readonly string[])[] = [];
+  const envs: Record<string, string>[] = [];
+  const run: ProcessRunner = async (argv, opts) => {
+    calls.push(argv);
+    envs.push({ ...opts.env });
+    const answer = over[argv[1]!];
+    return answer ? answer(argv) : ok();
+  };
+  return { run, calls, envs, sub: (name: string) => calls.filter((c) => c[1] === name) };
+}
+
+const mountsOf = (argv: readonly string[]): Mount[] =>
+  argv.flatMap((a, i) => (argv[i - 1] === "--mount" ? [a] : [])).map((spec) => {
+    const kv = Object.fromEntries(spec.split(",").map((p) => p.split("=") as [string, string]));
+    return { host: kv.source!, target: kv.target!, readonly: spec.split(",").includes("readonly") };
+  });
+
+describe("ContainerSandbox", { timeout: 30_000 }, () => {
+  it("mounts the run folder read-write, each cache and the repo's .git/objects read-only at their host paths, and nothing else from the host", async () => {
+    const w = world();
+    const e = engine();
+    const sbx = new ContainerSandbox(w.worktrees, w.o, e.run);
+    const h = await sbx.create({ repo: w.repo, branch: "factory/wi_1", base_ref: "main" });
+    const [run] = e.sub("run");
+    expect(run).toBeDefined();
+    const mounts = mountsOf(run!);
+    const objects = join(w.repo, ".git", "objects");
+    const own = join(w.worktrees, CONTAINER_DIR, h.id);
+    expect(mounts).toEqual([
+      { host: h.workdir, target: h.workdir, readonly: false },
+      { host: w.o.caches[0], target: w.o.caches[0], readonly: true },
+      { host: w.o.caches[1], target: w.o.caches[1], readonly: true },
+      { host: objects, target: objects, readonly: true },
+      { host: join(w.state, "run-deps", cacheKey(w.lock)), target: join(w.state, "run-deps", cacheKey(w.lock)), readonly: true },
+      { host: join(w.state, "run-deps", cacheKey(w.lock, WARM)), target: join(w.state, "run-deps", cacheKey(w.lock, WARM)), readonly: true },
+      { host: join(own, "homes"), target: w.o.homes_dir, readonly: false },
+      { host: join(own, "claude-config"), target: w.o.claude_config_dir, readonly: false },
+    ]);
+    expect(readFileSync(join(h.workdir, ".git", "objects", "info", "alternates"), "utf8").trim()).toBe(objects);
+    expect(run![run!.indexOf("--label") + 1]).toMatch(new RegExp(`^${LABEL.replace(/\./g, "\\.")}=[0-9a-f]{12}$`));
+    expect(run!.slice(-3)).toEqual(["software-factory-sandbox:latest", "sleep", "infinity"]);
+  });
+
+  it("never mounts the secrets folder, the state folder, the owner's home or a deny_paths entry", async () => {
+    const w = world();
+    const e = engine();
+    const h = await new ContainerSandbox(w.worktrees, w.o, e.run).create({ repo: w.repo, branch: null, base_ref: "main" });
+    const hosts = mountsOf(e.sub("run")[0]!).map((m) => m.host);
+    const under = (p: string, d: string) => !relative(d, p).startsWith("..");
+    for (const host of hosts) {
+      expect(under(host, w.o.secrets_dir) || under(w.o.secrets_dir, host)).toBe(false);
+      expect(under(w.o.home, host)).toBe(false);
+      for (const d of w.o.deny_paths) expect(under(host, d) || under(d, host)).toBe(false);
+    }
+    // Inside the state folder: only the run-deps entries for this run's lock file.
+    expect(hosts.filter((p) => under(p, w.state)).map((p) => relative(w.state, p))).toEqual([join("run-deps", cacheKey(w.lock)), join("run-deps", cacheKey(w.lock, WARM))]);
+    expect(h.workdir.startsWith(w.worktrees)).toBe(true);
+  });
+
+  it("refuses at create a config whose mounts overlap a denied path, the secrets or state folder, or hold the owner's home", async () => {
+    const w = world();
+    const cases: [string, RegExp][] = [
+      [join(w.o.home, ".ssh", "keys"), /denied path/],
+      [w.o.secrets_dir, /denied path/],
+      [join(w.state, "cache"), /state folder/],
+      [w.root, /denied path|state folder|owner's home/],
+      [w.o.home, /denied path|owner's home/],
+    ];
+    for (const [cache, why] of cases) {
+      const e = engine();
+      const sbx = new ContainerSandbox(w.worktrees, { ...w.o, caches: [cache] }, e.run);
+      await expect(sbx.create({ repo: w.repo, branch: null, base_ref: "main" })).rejects.toThrow(why);
+      expect(e.sub("run")).toEqual([]);
+    }
+    expect(existsSync(w.worktrees) ? readdirSync(w.worktrees).filter((n) => n.startsWith("sbx_")) : []).toEqual([]);
+    // A folder inside the home (not the home itself) is a normal cache.
+    expect(mountRefusal([{ host: join(w.o.home, ".npm"), target: join(w.o.home, ".npm"), readonly: true }], w.o)).toBeNull();
+    expect(mountRefusal([{ host: "relative/path", target: "/x", readonly: true }], w.o)).toMatch(/absolute/);
+    expect(mountRefusal([{ host: "/a,b", target: "/x", readonly: true }], w.o)).toMatch(/commas/);
+  });
+
+  it("takes run dependencies from the lock file's run-deps entries and never mounts the host checkout's node_modules", async () => {
+    const w = world();
+    const e = engine();
+    await new ContainerSandbox(w.worktrees, w.o, e.run).create({ repo: w.repo, branch: null, base_ref: "main" });
+    const hosts = mountsOf(e.sub("run")[0]!).map((m) => m.host);
+    expect(hosts).toContain(join(w.state, "run-deps", cacheKey(w.lock)));
+    expect(hosts).not.toContain(join(w.state, "run-deps", cacheKey("other lock")));
+    expect(hosts.filter((p) => p.includes("node_modules"))).toEqual([]);
+    expect(hosts.filter((p) => p === w.repo || p.startsWith(`${w.repo}/`))).toEqual([join(w.repo, ".git", "objects")]);
+  });
+
+  it("stops at create with an error when the engine is missing or not running, and makes no run folder (no fallback to noop)", async () => {
+    const w = world();
+    const missing = engine({ version: () => Promise.reject(Object.assign(new Error("spawn docker ENOENT"), { code: "ENOENT" })) });
+    await expect(new ContainerSandbox(w.worktrees, w.o, missing.run).create({ repo: w.repo, branch: null, base_ref: "main" })).rejects.toThrow(ContainerEngineMissing);
+    const down = engine({ version: async () => fail("Cannot connect to the Docker daemon") });
+    await expect(new ContainerSandbox(w.worktrees, w.o, down.run).create({ repo: w.repo, branch: null, base_ref: "main" })).rejects.toThrow(/not available.*Cannot connect/);
+    expect(missing.sub("run")).toEqual([]);
+    expect(down.sub("run")).toEqual([]);
+    expect(existsSync(w.worktrees) ? readdirSync(w.worktrees).filter((n) => n.startsWith("sbx_")) : []).toEqual([]);
+    const noImage = engine({ image: async () => fail("No such image") });
+    await expect(new ContainerSandbox(w.worktrees, w.o, noImage.run).create({ repo: w.repo, branch: null, base_ref: "main" })).rejects.toThrow(/image .* is missing: build it/);
+  });
+
+  it("runs exec inside the container: the credential by name only, its host paths as they are, the image's claude and PATH, the inner sandbox off", async () => {
+    const w = world();
+    const e = engine();
+    const sbx = new ContainerSandbox(w.worktrees, w.o, e.run);
+    const h = await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    const runHome = join(w.o.homes_dir, "run_1");
+    mkdirSync(join(runHome, "tmp"), { recursive: true });
+    writeFileSync(join(runHome, "tmp", "prompt.md"), "p");
+    const settings = JSON.stringify({ permissions: { deny: [] }, sandbox: { enabled: true, filesystem: {} } });
+    await sbx.exec(h, ["/opt/bin/claude", "-p", "--settings", settings], { cwd: "sub", env: { PATH: "/host/bin", HOME: runHome, TMPDIR: join(runHome, "tmp"), ANTHROPIC_API_KEY: "sk-ant-not-on-argv" }, stdin: "hi" });
+    const argv = e.sub("exec")[0]!;
+    const env = e.envs[e.calls.indexOf(argv)]!;
+    expect(argv.join(" ")).not.toContain("sk-ant-not-on-argv");
+    expect(argv).toEqual(expect.arrayContaining(["-i", "-w", join(h.workdir, "sub"), "-e", "ANTHROPIC_API_KEY", `HOME=${runHome}`, `sf-${h.id}`, "claude"]));
+    expect(argv.some((a) => a.startsWith("PATH"))).toBe(false);
+    expect(env.ANTHROPIC_API_KEY).toBe("sk-ant-not-on-argv");
+    expect(JSON.parse(argv[argv.indexOf("--settings") + 1]!).sandbox.enabled).toBe(false);
+    // The run home was copied into the container's own home folder, mounted at the homes path.
+    expect(readFileSync(join(w.worktrees, CONTAINER_DIR, h.id, "homes", "run_1", "tmp", "prompt.md"), "utf8")).toBe("p");
+    expect(execArgv("c", "/w", ["git", "status"], {}, false).argv).toEqual(["docker", "exec", "-w", "/w", "c", "git", "status"]);
+    expect(innerSandboxOff("not json")).toBe("not json");
+  });
+
+  it("runs copyIn and copyOut through the container", async () => {
+    const w = world();
+    const e = engine();
+    const sbx = new ContainerSandbox(w.worktrees, w.o, e.run);
+    const h = await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    await sbx.copyIn(h, "/host/in", "a.txt");
+    await sbx.copyOut(h, "b.txt", "/host/out");
+    expect(e.sub("cp")).toEqual([
+      ["docker", "cp", "--", "/host/in", `sf-${h.id}:${join(h.workdir, "a.txt")}`],
+      ["docker", "cp", "--", `sf-${h.id}:${join(h.workdir, "b.txt")}`, "/host/out"],
+    ]);
+  });
+
+  it("removes the run's container and its own folders at destroy, and a second destroy is a no-op", async () => {
+    const w = world();
+    const e = engine();
+    const sbx = new ContainerSandbox(w.worktrees, w.o, e.run);
+    const h = await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    await sbx.destroy(h);
+    await sbx.destroy(h);
+    expect(e.sub("rm")).toEqual([["docker", "rm", "--force", `sf-${h.id}`], ["docker", "rm", "--force", `sf-${h.id}`]]);
+    expect(existsSync(h.workdir)).toBe(false);
+    expect(existsSync(join(w.worktrees, CONTAINER_DIR, h.id))).toBe(false);
+  });
+
+  it("prunes on a schedule: containers whose run folder is gone, then labelled images, volumes and networks", async () => {
+    const w = world();
+    let now = Date.UTC(2026, 11, 12);
+    const e = engine({ ps: async () => ok("sf-sbx_0000dead\nsf-sbx_live0000\n") });
+    mkdirSync(join(w.worktrees, "sbx_live0000"), { recursive: true });
+    const sbx = new ContainerSandbox(w.worktrees, { ...w.o, clock: { now: () => new Date(now) } }, e.run);
+    await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    expect(e.sub("rm")).toEqual([["docker", "rm", "--force", "sf-sbx_0000dead"]]);
+    for (const what of ["image", "volume", "network"]) expect(e.sub(what).filter((c) => c[2] === "prune")).toEqual([["docker", what, "prune", "--force", "--filter", `label=${LABEL}`]]);
+    await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    expect(e.sub("ps")).toHaveLength(1); // not due yet
+    now += PRUNE_EVERY_MS;
+    await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    expect(e.sub("ps")).toHaveLength(2);
+  });
+
+  it("calls the engine only from its implementation file, and only the plugin descriptor imports it", () => {
+    const src = join(import.meta.dirname, "..", "src");
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith(".ts") ? [join(dir, d.name)] : []));
+    const all = files(src).map((f) => ({ f: relative(src, f), text: readFileSync(f, "utf8") }));
+    expect(all.filter(({ text }) => /["'`]docker["'`\s]/.test(text)).map(({ f }) => f)).toEqual([join("impl", "sandbox", "container-sandbox.ts")]);
+    expect(all.filter(({ text }) => /from\s+["'][^"']*container-sandbox\.js["']/.test(text)).map(({ f }) => f)).toEqual([join("impl", "sandbox", "container.plugin.ts")]);
+  });
+
+  it("is discovered with noop still selectable and still the default", () => {
+    const sandbox = REGISTRY.sandbox;
+    expect(Object.keys(sandbox.plugins)).toEqual(expect.arrayContaining(["noop", "container"]));
+    expect(sandbox.defaults.fallback).toBe("noop");
+  });
+});

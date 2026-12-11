@@ -1,0 +1,295 @@
+// The `container` sandbox (design 05-sandbox.md, Container sandbox): the run folder is made on the host exactly as
+// `noop` makes it (trusted inputs, clone, alternates, empty hooks, every repo operation inherited), and every
+// `exec`, `copyIn` and `copyOut` runs inside one container per run folder, so G3 holds at the OS level: the
+// container sees only its mounts. The engine CLI (docker, owner decision 1) is called from this file only.
+//
+// Mounts, and nothing else from the host: the run folder read-write; each `toolchain.caches` folder read-only; the
+// factory repo's `.git/objects` read-only at its host path (the clone's alternates file names it); the run-deps
+// cache entries for the run folder's lock file read-only (src/worker/install-cache.ts clones node_modules from
+// them, never from the host checkout); and the run's own home and Claude config folders, made fresh per run beside
+// the run folders and mounted at the paths the runner names (its `homesDir` and `claudeConfigDir`, under the state
+// folder, which is never mounted). Create refuses a mount that is, holds or lies inside a `deny_paths` entry, the
+// secrets folder or the state folder (the run-deps entry excepted from the last), or that is or holds the owner's
+// home. A missing engine stops create; nothing falls back to `noop`.
+
+import { cp, lstat, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { sha256Hex } from "../../shared/hash.js";
+import type { ExecOptions, ExecResult, FolderEnd, SandboxHandle, SandboxSpec } from "../../shared/sandbox.js";
+import type { Logger } from "../../shared/log.js";
+import { baseEnv, runProcess } from "../process/run-process.js";
+import { NoOpSandbox, type ProcessRunner } from "./noop-sandbox.js";
+
+/** The engine's CLI (owner decision 1, 2026-12-05). */
+export const ENGINE = "docker";
+/** The image every run container starts from; built from `src/impl/sandbox/container/Dockerfile`. */
+export const DEFAULT_IMAGE = "software-factory-sandbox:latest";
+/** The label on everything this plugin creates; containers carry `=<hash of worktrees_dir>`, so prune never touches another factory's. */
+export const LABEL = "software-factory.sandbox";
+/** How often `create` runs a prune pass, at most (owner decision 2b: resource GC on a schedule). */
+export const PRUNE_EVERY_MS = 60 * 60 * 1000;
+/** The folder under the worktrees dir holding each run container's own home and Claude config, beside the run folders. */
+export const CONTAINER_DIR = ".container";
+/** The run-deps folder name under the state dir (src/compose.ts, runDepsDir). */
+const RUN_DEPS = "run-deps";
+/** Gate hook folders under the Claude config dir (src/impl/runner/gate-hooks.ts, GATE_HOOKS_DIR). */
+const GATE_HOOKS = "gate-hooks";
+/** Environment names the engine CLI itself reads: passed with their value, never as the client's own. */
+const CLIENT_KEYS: ReadonlySet<string> = new Set(["HOME", "TMPDIR"]);
+
+/** The engine is not installed or its daemon is not running: the run stops at create (no fallback to `noop`). */
+export class ContainerEngineMissing extends Error {
+  constructor(detail: string) {
+    super(`plugins.sandbox selects "container", but the ${ENGINE} engine is not available (${detail}). Start it, or set "plugins": { "sandbox": "noop" } (docs/plugins/sandbox.md)`);
+  }
+}
+
+/** One bind mount: `host` is the source on the host, `target` the path inside the container. */
+export interface Mount { readonly host: string; readonly target: string; readonly readonly: boolean }
+
+export interface ContainerOptions {
+  readonly image?: string;
+  /** `toolchain.caches`: mounted read-only. */
+  readonly caches: readonly string[];
+  /** `deny_paths`: never mounted, never overlapped. */
+  readonly deny_paths: readonly string[];
+  readonly secrets_dir: string;
+  readonly state_dir: string;
+  /** The owner's home: never mounted, nor any folder holding it. */
+  readonly home: string;
+  /** The runner's per-run homes and Claude config dir (claudeDirs): container paths backed by fresh host folders. */
+  readonly homes_dir: string;
+  readonly claude_config_dir: string;
+  readonly local?: boolean;
+  readonly clock: { now(): Date };
+  readonly log?: Logger;
+  /** The host user the container runs as, so files it writes in the run folder are the owner's. Absent: the image's user. */
+  readonly user?: string;
+}
+
+const inside = (child: string, parent: string): boolean => {
+  const rel = relative(resolve(parent), resolve(child));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+const overlaps = (a: string, b: string): boolean => inside(a, b) || inside(b, a);
+
+/**
+ * Why `mounts` may not be used, or null. `exempt` host paths (the run's run-deps entries) may lie inside the state
+ * folder; nothing else may. A comma would break the engine's `--mount` syntax, so it is refused too.
+ */
+export function mountRefusal(mounts: readonly Mount[], o: Pick<ContainerOptions, "deny_paths" | "secrets_dir" | "state_dir" | "home">, exempt: ReadonlySet<string> = new Set()): string | null {
+  for (const m of mounts) {
+    if (!isAbsolute(m.host) || m.host.includes(",") || m.target.includes(",")) return `container mount ${m.host}: not an absolute path without commas`;
+    for (const d of [...o.deny_paths, o.secrets_dir]) if (overlaps(m.host, d)) return `container mount ${m.host} overlaps the denied path ${d}`;
+    if (!exempt.has(m.host) && overlaps(m.host, o.state_dir)) return `container mount ${m.host} overlaps the state folder ${o.state_dir}`;
+    if (inside(o.home, m.host)) return `container mount ${m.host} is or holds the owner's home ${o.home}`;
+  }
+  return null;
+}
+
+/** The engine argv that starts run folder `id`'s container: long-lived, labelled, every mount explicit. */
+export function runArgv(name: string, label: string, image: string, mounts: readonly Mount[], user?: string): string[] {
+  return [
+    ENGINE, "run", "--detach", "--rm", "--init", "--name", name, "--label", label,
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--tmpfs", "/tmp",
+    ...(user ? ["--user", user] : []),
+    ...mounts.flatMap((m) => ["--mount", `type=bind,source=${m.host},target=${m.target}${m.readonly ? ",readonly" : ""}`]),
+    image, "sleep", "infinity",
+  ];
+}
+
+/**
+ * The engine argv that runs `cmd` in container `name`, and the engine client's environment. Every variable reaches
+ * the container by name (`-e NAME`), its value only in the client's environment, never on the command line; HOME
+ * and TMPDIR, which the client reads itself, go as `-e NAME=value` (paths). PATH is the image's. An absolute
+ * command (the runner's host `claude` path) runs by its name from the image's PATH. Claude Code's own OS sandbox is
+ * off inside the container (owner decision 3: the container is the one boundary).
+ */
+export function execArgv(name: string, cwd: string, cmd: readonly string[], env: Readonly<Record<string, string>>, stdin: boolean): { argv: string[]; env: Record<string, string> } {
+  const client = baseEnv();
+  const flags: string[] = [];
+  for (const [k, v] of Object.entries(env)) {
+    if (k === "PATH") continue;
+    if (CLIENT_KEYS.has(k)) flags.push("-e", `${k}=${v}`);
+    else { flags.push("-e", k); client[k] = v; }
+  }
+  const [bin = "", ...rest] = cmd;
+  const inner = [isAbsolute(bin) ? basename(bin) : bin, ...rest.map((a, i) => (rest[i - 1] === "--settings" ? innerSandboxOff(a) : a))];
+  return { argv: [ENGINE, "exec", ...(stdin ? ["-i"] : []), "-w", cwd, ...flags, name, ...inner], env: client };
+}
+
+/** A `--settings` JSON with `sandbox.enabled` set to false; any other text unchanged. */
+export function innerSandboxOff(settings: string): string {
+  try {
+    const s = JSON.parse(settings) as Record<string, unknown>;
+    const box = s.sandbox;
+    if (typeof box !== "object" || box === null) return settings;
+    return JSON.stringify({ ...s, sandbox: { ...box, enabled: false } });
+  } catch {
+    return settings;
+  }
+}
+
+/** Run folders in their own container each: `noop`'s clone on the host, with every command run inside the container. */
+export class ContainerSandbox extends NoOpSandbox {
+  private readonly image: string;
+  private readonly label: string;
+  private lastPrune = Number.NEGATIVE_INFINITY;
+
+  constructor(worktreesDir: string, private readonly o: ContainerOptions, private readonly engine: ProcessRunner = runProcess, git: ProcessRunner = runProcess) {
+    super(worktreesDir, git, undefined, { local: o.local === true });
+    this.image = o.image ?? DEFAULT_IMAGE;
+    this.label = `${LABEL}=${sha256Hex(resolve(worktreesDir), 12)}`;
+  }
+
+  override async create(spec: SandboxSpec): Promise<SandboxHandle> {
+    const started = this.o.clock.now().getTime();
+    await this.ready();
+    const caches = this.o.caches.map((c) => ({ host: c, target: c, readonly: true }));
+    const refused = mountRefusal(caches, this.o);
+    if (refused) throw new Error(refused);
+    await this.pruneIfDue();
+    const handle = await super.create(spec);
+    try {
+      const own = join(this.worktreesDir, CONTAINER_DIR, handle.id);
+      const homes = join(own, "homes");
+      const config = join(own, "claude-config");
+      await mkdir(homes, { recursive: true });
+      await mkdir(config, { recursive: true });
+      const deps = await this.depsEntries(handle.workdir);
+      const objects = await this.objectsOf(handle.workdir);
+      const mounts: Mount[] = [
+        { host: handle.workdir, target: handle.workdir, readonly: false },
+        ...caches,
+        { host: objects, target: objects, readonly: true },
+        ...deps.map((d) => ({ host: d, target: d, readonly: true })),
+        { host: homes, target: this.o.homes_dir, readonly: false },
+        { host: config, target: this.o.claude_config_dir, readonly: false },
+      ];
+      const why = mountRefusal(mounts, this.o, new Set(deps));
+      if (why) throw new Error(why);
+      const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, this.o.user), { cwd: this.worktreesDir, env: baseEnv() });
+      if (r.exit_code !== 0) throw new Error(`${ENGINE} run failed: ${r.stderr.trim().slice(0, 300)}`);
+    } catch (err) {
+      await this.destroy(handle);
+      throw err;
+    }
+    this.o.log?.info("container sandbox: started", { sandbox_id: handle.id, overhead_ms: this.o.clock.now().getTime() - started });
+    return handle;
+  }
+
+  override async exec(handle: SandboxHandle, cmd: readonly string[], opts: ExecOptions): Promise<ExecResult> {
+    await this.syncRunHome(handle, opts.env);
+    const cwd = opts.cwd ? join(handle.workdir, opts.cwd) : handle.workdir;
+    const { argv, env } = execArgv(containerName(handle.id), cwd, cmd, opts.env, opts.stdin !== undefined);
+    return this.engine(argv, {
+      cwd: this.worktreesDir,
+      env,
+      ...(opts.stdin !== undefined && { stdin: opts.stdin }),
+      ...(opts.timeout_ms !== undefined && { timeout_ms: opts.timeout_ms }),
+      ...(opts.signal !== undefined && { signal: opts.signal }),
+      ...(opts.onStdout !== undefined && { onStdout: opts.onStdout }),
+    });
+  }
+
+  override async copyIn(handle: SandboxHandle, hostPath: string, sandboxPath: string): Promise<void> {
+    await this.engineOk([ENGINE, "cp", "--", hostPath, `${containerName(handle.id)}:${join(handle.workdir, sandboxPath)}`]);
+  }
+
+  override async copyOut(handle: SandboxHandle, sandboxPath: string, hostPath: string): Promise<void> {
+    await this.engineOk([ENGINE, "cp", "--", `${containerName(handle.id)}:${join(handle.workdir, sandboxPath)}`, hostPath]);
+  }
+
+  /** Removes the run's container (owner decision 2b), its own home folder, then the run folder as `noop` does. Idempotent. */
+  override async destroy(handle: SandboxHandle, end?: FolderEnd): Promise<void> {
+    await this.engine([ENGINE, "rm", "--force", containerName(handle.id)], { cwd: this.worktreesDir, env: baseEnv() }).catch(() => null);
+    await rm(join(this.worktreesDir, CONTAINER_DIR, handle.id), { recursive: true, force: true });
+    await super.destroy(handle, end);
+  }
+
+  /**
+   * One GC pass (owner decision 2b): removes this factory's run containers whose run folder is gone (a process that
+   * died before `destroy`), then the dangling images, volumes and networks carrying the plugin's label.
+   */
+  async prune(): Promise<void> {
+    const env = baseEnv();
+    const listed = await this.engine([ENGINE, "ps", "--all", "--filter", `label=${this.label}`, "--format", "{{.Names}}"], { cwd: this.worktreesDir, env });
+    for (const name of listed.exit_code === 0 ? listed.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : []) {
+      const id = name.replace(/^sf-/, "");
+      if (!(await stat(join(this.worktreesDir, id)).catch(() => null))) await this.engine([ENGINE, "rm", "--force", name], { cwd: this.worktreesDir, env });
+    }
+    for (const what of ["image", "volume", "network"]) await this.engine([ENGINE, what, "prune", "--force", "--filter", `label=${LABEL}`], { cwd: this.worktreesDir, env });
+  }
+
+  private async pruneIfDue(): Promise<void> {
+    const now = this.o.clock.now().getTime();
+    if (now - this.lastPrune < PRUNE_EVERY_MS) return;
+    this.lastPrune = now;
+    await this.prune().catch((err: unknown) => this.o.log?.warn("container sandbox: prune failed", { error: err instanceof Error ? err.message.slice(0, 300) : "unknown" }));
+  }
+
+  /** Throws ContainerEngineMissing when the engine CLI or its daemon is not there, and a build hint when the image is missing. */
+  private async ready(): Promise<void> {
+    const env = baseEnv();
+    const version = await this.engine([ENGINE, "version", "--format", "{{.Server.Version}}"], { cwd: this.worktreesDir, env })
+      .catch((err: unknown) => { throw new ContainerEngineMissing(err instanceof Error ? err.message.slice(0, 200) : "could not run"); });
+    if (version.exit_code !== 0) throw new ContainerEngineMissing(version.stderr.trim().slice(0, 200) || `exit ${version.exit_code}`);
+    const image = await this.engine([ENGINE, "image", "inspect", "--format", "{{.Id}}", this.image], { cwd: this.worktreesDir, env });
+    if (image.exit_code !== 0) throw new Error(`the container image ${this.image} is missing: build it with \`${ENGINE} build -t ${this.image} src/impl/sandbox/container\` (docs/plugins/sandbox.md)`);
+  }
+
+  private async engineOk(argv: string[]): Promise<void> {
+    const r = await this.engine(argv, { cwd: this.worktreesDir, env: baseEnv() });
+    if (r.exit_code !== 0) throw new Error(`${argv.slice(0, 2).join(" ")} failed: ${r.stderr.trim().slice(0, 300)}`);
+  }
+
+  /** The factory repo's objects folder the clone borrows from: the alternates file `noop` wrote before any agent ran. */
+  private async objectsOf(workdir: string): Promise<string> {
+    const text = await readFile(join(workdir, ".git", "objects", "info", "alternates"), "utf8");
+    const first = text.split("\n").map((l) => l.trim()).find(Boolean);
+    if (!first || !isAbsolute(first)) throw new Error("container sandbox: the run folder has no absolute alternates path");
+    return first;
+  }
+
+  /**
+   * The run-deps entries for the run folder's lock file: `<state>/run-deps/<hash>` and the warm steps'
+   * `<hash>-<command hash>` (install-cache.ts, cacheKey), only those present. No lock file: none.
+   */
+  private async depsEntries(workdir: string): Promise<string[]> {
+    const lock = await readFile(join(workdir, "package-lock.json"), "utf8").catch(() => null);
+    if (lock === null) return [];
+    const root = join(this.o.state_dir, RUN_DEPS);
+    const hash = sha256Hex(lock, 16);
+    const names = await readdir(root).catch(() => [] as string[]);
+    return names.filter((n) => n === hash || n.startsWith(`${hash}-`)).sort().map((n) => join(root, n));
+  }
+
+  /**
+   * Before a command whose HOME is a runner's run home (`<homes_dir>/<run id>`): copies that home and the run's gate
+   * hook folder into the container's own folders, regular files and folders only (no link or socket is followed).
+   * Nothing is copied back: the runner reads no file from the home after the run.
+   */
+  private async syncRunHome(handle: SandboxHandle, env: Readonly<Record<string, string>>): Promise<void> {
+    const home = env.HOME;
+    if (!home || !inside(home, this.o.homes_dir) || resolve(home) === resolve(this.o.homes_dir)) return;
+    const run = relative(this.o.homes_dir, home);
+    const own = join(this.worktreesDir, CONTAINER_DIR, handle.id);
+    await copyPlain(home, join(own, "homes", run));
+    await copyPlain(join(this.o.claude_config_dir, GATE_HOOKS, run), join(own, "claude-config", GATE_HOOKS, run));
+  }
+}
+
+/** The container's name for run folder `id`. */
+export const containerName = (id: string): string => `sf-${id}`;
+
+async function copyPlain(from: string, to: string): Promise<void> {
+  if (!(await stat(from).catch(() => null))?.isDirectory()) return;
+  await cp(from, to, {
+    recursive: true,
+    force: true,
+    filter: async (src) => {
+      const s = await lstat(src).catch(() => null);
+      return s !== null && (s.isDirectory() || s.isFile());
+    },
+  });
+}
