@@ -15,9 +15,6 @@ import { PROJECT, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 
 const built = vi.hoisted(() => ({ parts: null as unknown }));
-vi.mock("../src/compose.js", async () => ({
-  build: async () => { throw new Error("not used"); }, buildUiParts: async () => built.parts, writeSkillVerdict: (await import("../src/ui/rules-api.js")).writeSkillVerdict,
-}));
 
 const OWNER = "local:owner@example.com" as UserId;
 
@@ -55,7 +52,9 @@ async function cli(p: unknown, args: string[]) {
   const out: string[] = [];
   vi.spyOn(console, "log").mockImplementation((m: string) => void out.push(m));
   vi.spyOn(console, "error").mockImplementation((m: string) => void out.push(m));
-  const ctx = { load: async () => ({}), identity: async () => ({ user: OWNER }) } as unknown as CommandContext;
+  // The root functions the command reads, as one wiring field: the dashboard's parts and the Rules page's verdict.
+  const wiring = { build: async () => { throw new Error("not used"); }, buildUiParts: async () => built.parts, writeSkillVerdict } as unknown as CommandContext["wiring"];
+  const ctx = { load: async () => ({}), identity: async () => ({ user: OWNER }), wiring } as unknown as CommandContext;
   const code = await improve.run(args, ctx);
   vi.restoreAllMocks();
   return { code, out: out.join("\n") };

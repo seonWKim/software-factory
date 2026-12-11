@@ -5,6 +5,7 @@ export const plugins = {
   "plugins.tabs": "Kind",
   "plugins.tabMcp": "MCP",
   "plugins.tabSkills": "Skills",
+  "plugins.tabSuggestions": "Suggestions",
   "plugins.tabTools": "Tools",
   "plugins.tabModels": "Models",
   "plugins.modelsSwitch": "One agent runner and one model provider are in use at a time. Switching makes a config change you approve, and it applies after the next restart.",

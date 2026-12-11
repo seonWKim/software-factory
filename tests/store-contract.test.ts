@@ -88,6 +88,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       "controller_computer_goal_steps", // the steps of each computer goal run (design 05-computer-use): src/state/migrations/20261205T1200-state-computer-goal-steps
       "controller_run_requests", // the run scheduler's requests (design 05-dependencies): src/controller/migrations/20261205T1300-controller-run-requests
       "runtime_contract_rejections", // contract migrations the owner rejected: src/state/migrations/20261211T1200-state-contract-answers
+      "worker_stop_check_results", // finished gate Stop checks per head commit: src/worker/migrations/20261211T1417-worker-stop-check-results
       "worker_test_slot_waits", // ended host test slot waits: src/state/migrations/20261211T1000-state-test-slot-waits
       "worker_test_slots", // host test slots (one per full test run in progress): src/state/migrations/20261128T1000-state-test-slots
       "ext_packs_approvals", // approvals of pack entries: src/state/migrations/20261111T1600-state-ext-packs-approvals

@@ -96,6 +96,18 @@ CREATE TABLE worker_runs (
     updated_at        TEXT NOT NULL
   , started_at TEXT, finished_at TEXT, not_before TEXT, input TEXT, paused_at TEXT, paused_by TEXT, session_id TEXT, pause_state TEXT, actor_id TEXT, transcript_url TEXT, session_tokens INTEGER, code_version TEXT, deadline_at TEXT, last_output_at TEXT, run_next_seq INTEGER);
 
+CREATE TABLE worker_stop_check_results (
+    work_item_id  TEXT NOT NULL,
+    head_sha      TEXT NOT NULL,
+    checks        TEXT NOT NULL,
+    passed        INTEGER NOT NULL,
+    failed_check  TEXT,
+    reason        TEXT,
+    run_id        TEXT NOT NULL,
+    recorded_at   TEXT NOT NULL,
+    PRIMARY KEY (work_item_id, head_sha, checks)
+  );
+
 CREATE TABLE worker_test_slot_waits (
     seq        INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id     TEXT NOT NULL,

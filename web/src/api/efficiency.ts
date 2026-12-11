@@ -80,6 +80,41 @@ export interface EfficiencyTierMerges {
   qualifies: boolean;
 }
 
+/** A figure the store does not keep (src/core/capacity.ts NOT_RECORDED); never shown as 0. */
+export type NotRecorded = "not recorded";
+
+/** One cause of waiting: its hours, and its share of the counted hours (null: counted on another item). */
+export interface EfficiencyWaitCause { hours: number; share: number | null; counted: boolean }
+
+/** The waiting hours by cause; a cause with no interval is null (no data). */
+export interface EfficiencyWaits {
+  hours: number;
+  causes: Record<string, EfficiencyWaitCause | null>;
+}
+
+export interface EfficiencyCapacityHour { start: string; available: number | NotRecorded; busy: number; utilization: number | null | NotRecorded }
+
+/** Lane use: busy ÷ available lane-hours (null: no lanes), hour by hour, and busy hours per run kind. */
+export interface EfficiencyCapacity {
+  available_lane_hours: number | NotRecorded;
+  busy_lane_hours: number;
+  utilization: number | null | NotRecorded;
+  hours: EfficiencyCapacityHour[];
+  busy_by_kind: Record<string, number>;
+}
+
+/** Why queued runs waited: hours by cause (a cause the store does not keep is "not recorded"). */
+export interface EfficiencyRunWaits {
+  runs: number;
+  hours: number;
+  causes: Record<string, { hours: number; by_kind: Record<string, number> } | NotRecorded>;
+}
+
+export interface EfficiencyFailure { error_code: string; failure_class: string | null; count: number; worker_hours: number }
+
+/** A file at or over the hotspot threshold; a null count is not known. */
+export interface EfficiencyHotspotFile { path: string; runs: number; merged_items: number | null; holds: number | null }
+
 export interface EfficiencyView {
   as_of: string;
   hours: EfficiencyChart;
@@ -92,6 +127,13 @@ export interface EfficiencyView {
   runs_without_usage: number;
   /** Tiers 1–5, then untiered. */
   merges: EfficiencyTierMerges[];
+  /** The waiting of every item open in the period, by cause. */
+  flow: { waits: { open: EfficiencyWaits } };
+  capacity: EfficiencyCapacity;
+  run_waits: EfficiencyRunWaits;
+  failures: { by_code: EfficiencyFailure[] };
+  /** The files with at least `threshold` runs in the period, most runs first. */
+  hotspots: { threshold: number; files: EfficiencyHotspotFile[] };
 }
 
 /** The period asked for: a duration ending now ("24h", "7d") or explicit ISO times. */
