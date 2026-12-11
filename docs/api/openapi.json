@@ -2042,7 +2042,10 @@
                             "enum": [
                               "automate",
                               "feedback",
-                              "link"
+                              "link",
+                              "skill",
+                              "plugin",
+                              "rule"
                             ]
                           },
                           "title": {
@@ -2065,7 +2068,8 @@
                             "enum": [
                               "new",
                               "accepted",
-                              "dismissed"
+                              "dismissed",
+                              "became"
                             ]
                           },
                           "answer_reason": {
@@ -2215,7 +2219,10 @@
                                     "enum": [
                                       "automate",
                                       "feedback",
-                                      "link"
+                                      "link",
+                                      "skill",
+                                      "plugin",
+                                      "rule"
                                     ]
                                   },
                                   "title": {
@@ -2238,7 +2245,8 @@
                                     "enum": [
                                       "new",
                                       "accepted",
-                                      "dismissed"
+                                      "dismissed",
+                                      "became"
                                     ]
                                   },
                                   "answer_reason": {
@@ -8718,7 +8726,7 @@
     "/api/v1/suggestions/{id}/answer": {
       "post": {
         "operationId": "suggestions.answer",
-        "summary": "Answer a new suggestion (id): accept or dismiss, with an optional reason; recorded with the owner's user ID and the time. A suggestion already answered keeps its first answer (answered: false). 400 for any other answer, 404 for an unknown id, 503 with no acting user.",
+        "summary": "Answer a new suggestion (id): accept or dismiss, with an optional reason; recorded with the owner's user ID and the time. An accept makes what the suggestion names (a schedule, or a rule candidate through the Tacit ledger; a skill or plugin only records the answer) and moves it to became; reason says what was or was not made. A suggestion already answered keeps its first answer (answered: false). 400 for any other answer, 404 for an unknown id, 409 when creating the thing is refused (the suggestion stays new), 503 with no acting user.",
         "tags": [
           "suggestions"
         ],
@@ -8781,7 +8789,10 @@
                           "enum": [
                             "automate",
                             "feedback",
-                            "link"
+                            "link",
+                            "skill",
+                            "plugin",
+                            "rule"
                           ]
                         },
                         "title": {
@@ -8804,7 +8815,8 @@
                           "enum": [
                             "new",
                             "accepted",
-                            "dismissed"
+                            "dismissed",
+                            "became"
                           ]
                         },
                         "answer_reason": {
@@ -8852,11 +8864,22 @@
                         "answered_by"
                       ],
                       "additionalProperties": false
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "answered",
-                    "suggestion"
+                    "suggestion",
+                    "reason"
                   ],
                   "additionalProperties": false
                 }
@@ -8887,7 +8910,7 @@
     "/api/v1/suggestions": {
       "get": {
         "operationId": "suggestions.list",
-        "summary": "The factory's suggestions to its owner (kind automate, feedback or link; title, body, evidence, proposed action; state new, accepted or dismissed, with the answer's reason, time and user ID), newest first, at most limit (default 100, at most 1000).",
+        "summary": "The factory's suggestions to its owner (kind feedback, link, skill, plugin, automate (a schedule) or rule; title, body, evidence, proposed action; state new, accepted, dismissed or became, with the answer's reason, time and user ID), newest first, at most limit (default 100, at most 1000).",
         "tags": [
           "suggestions"
         ],
@@ -8923,7 +8946,10 @@
                             "enum": [
                               "automate",
                               "feedback",
-                              "link"
+                              "link",
+                              "skill",
+                              "plugin",
+                              "rule"
                             ]
                           },
                           "title": {
@@ -8946,7 +8972,8 @@
                             "enum": [
                               "new",
                               "accepted",
-                              "dismissed"
+                              "dismissed",
+                              "became"
                             ]
                           },
                           "answer_reason": {

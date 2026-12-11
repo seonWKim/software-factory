@@ -26,7 +26,7 @@ import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const OWNER = "local:owner@example.com" as UserId;
-const sample = (n: number): NewSuggestion => ({ kind: "automate", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
+const sample = (n: number): NewSuggestion => ({ kind: "feedback", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
 
 async function seeded() {
   const { store, clock } = await newStore(new FakeClock("2026-12-04T10:00:00.000Z"));
@@ -87,6 +87,21 @@ describe("the suggestions capabilities", () => {
     const again = await registryWrite(REGISTRY, d, at(a.id), { answer: "dismiss" }, w);
     expect(again).toMatchObject({ status: 200, value: { answered: false, suggestion: { state: "accepted", answer_reason: "worth it" } } });
     expect((await registryWrite(REGISTRY, d, at("sg_none"), { answer: "accept" }, w)).status).toBe(404);
+  });
+
+  it("an accept makes what the suggestion names: a refused creation is a 409 and the suggestion stays new; a skill's accept says nothing was made", async () => {
+    const { store, d } = await seeded();
+    const w = new Withholder(cleanScanner);
+    const at = (id: string) => `/api/v1/suggestions/${id}/answer`;
+    const bad = await store.insertSuggestion({ ...sample(3), kind: "automate", proposed_action: "not json" });
+    const refused = await registryWrite(REGISTRY, d, at(bad.id), { answer: "accept" }, w);
+    expect(refused.status).toBe(409);
+    expect((await store.listSuggestions(10)).find((s) => s.id === bad.id)).toMatchObject({ state: "new", answered_at: null });
+    const ok = await store.insertSuggestion({ ...sample(4), kind: "automate", proposed_action: JSON.stringify({ title: "T", cadence: "daily", spec: "09:00", zone: "UTC", action: "build", body: "Do it." }) });
+    expect(await registryWrite(REGISTRY, d, at(ok.id), { answer: "accept" }, w)).toMatchObject({ status: 200, value: { answered: true, suggestion: { state: "became" } } });
+    expect(await store.listSchedules({ check_pages: true })).toHaveLength(1);
+    const skill = await store.insertSuggestion({ ...sample(5), kind: "skill", proposed_action: "{}" });
+    expect(await registryWrite(REGISTRY, d, at(skill.id), { answer: "accept" }, w)).toMatchObject({ status: 200, value: { suggestion: { state: "accepted" }, reason: expect.stringContaining("creation path") } });
   });
 
   it("records the acting owner's user ID, never a display name, and refuses with no acting user", async () => {
