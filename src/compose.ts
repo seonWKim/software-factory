@@ -5,9 +5,9 @@
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
+import { goldenConfig, toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
 import type { ProjectRef } from "./shared/project.js";
-import { routineQueue, scheduledAction } from "./core/controller-deps.js";
+import { routineQueue, scheduledAction } from "./core/controller-deps.js"; import { goldenMergeGate } from "./controller/golden-gate/merge-gate.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
 import { buildAction } from "./controller/units/schedule/plugins/build/build-action.js";
 import { checkPageAction } from "./controller/units/schedule/plugins/check-page/check-page-action.js";
@@ -15,7 +15,7 @@ import { summaryAction } from "./controller/units/schedule/plugins/summary/summa
 import { feedbackActionWith } from "./controller/units/schedule/plugins/feedback/feedback-action.js"; import { SUGGEST_PROMPT, suggestAction } from "./controller/units/schedule/plugins/suggest/suggest-action.js"; import { suggestDeps } from "./controller/units/schedule/plugins/suggest/suggest-deps.js";
 import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
-import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
+import { dailyTriggerOn, enqueueImprove, isGatePath } from "./core/improver.js"; import { mergeGatePaths } from "./core/merge-gate.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
 import { errorText, type Logger } from "./shared/log.js";
 import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
@@ -24,7 +24,7 @@ import { StoredLearnedSettings } from "./core/learned-settings.js";
 import type { UserId } from "./shared/types.js";
 import { gitHost, hostId } from "./runtime/host-id.js";
 import { ControllerRole } from "./runtime/roles/controller-role.js";
-import { SqlHookAudit, loadHooks, validateCase } from "./runtime/index.js";
+import { ROLES_DIR, SqlHookAudit, loadHooks, validateCase } from "./runtime/index.js";
 import { skillFolderPath } from "./runtime/capabilities/capabilities.js";
 import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-eval-starter.js";
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
@@ -67,7 +67,7 @@ import { PackGuidance } from "./impl/capability/project-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
 import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
 import { type Loaded, extraDenyRunner, loadConfig, localProject, resolvedConfig, sandboxEnforcement } from "./load-config.js";
-import { reviewReplay } from "./golden-replay.js";
+import { reviewReplay } from "./golden-replay.js"; import { goldenReplay } from "./golden.js";
 import { brokerGuard, skillImproveWiring } from "./skill-evals.js";
 import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft, withHandOff } from "./core/skill-improve.js";
 import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesses } from "./cleanup/index.js";
@@ -207,7 +207,7 @@ export async function build(
   // The one forge client of this build: every plugin that calls the forge gets it; only the broker and the forge (its
   // writes are outbound's, RFC 0015 M7) get credentials.
   const { credentials, api: github } = await p.githubAccess({ secrets, clock });
-  const sandbox = await p.sandbox();
+  const sandbox = await p.sandbox(), goldenOn = goldenConfig(loaded.file), golden = goldenOn === null ? undefined : goldenMergeGate({ golden: goldenOn, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, gatePaths: mergeGatePaths, now: () => clock.now().getTime(), warn: (m, f) => new ConsoleLogger(clock, "golden").warn(m, f), replay: goldenReplay(p, loaded), read: async (ref, path) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref, path }))?.text ?? null }); // the golden gate the local merge waits on (design 06-measurement); off with no `golden` block
 
   // One adapter per listed source; the controller routes each item to the one of its source type.
   const sources = [];
@@ -309,7 +309,7 @@ export async function build(
     // The shared budget is read before each tick's optional reads, at most once per tick.
     ...(loaded.config.local_only === true ? {} : { github_budget: () => github.status(), refresh_forge_budget: () => github.refreshSharedBudget() }),
     // The red-main check after an automatic merge (design 03-risk) runs the checks with the worker's base env.
-    check_env: baseEnv(),
+    check_env: baseEnv(), golden,
     cleanup: await hostCleaner(loaded, store, clock), ...(chatEvalDaily(loaded.file) && { chat_eval: chatEvalSchedule(store, { llm, judge: llm, read: (p) => readFeatureMap(REGISTRY, p), scanner, clock, newId: randomUUID }, () => readFile(join(loaded.codeRoot, CHAT_EVAL_QUESTIONS), "utf8"), credentialPresence(credentialCheck).modelCredential) }), // closed items' leftovers (design 08-cleanup); the daily chat eval run with chat_eval.schedule "daily" (design 04-chat-agent), skipped while no model credential is saved
   });
 
