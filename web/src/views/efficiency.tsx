@@ -16,7 +16,7 @@ import { Select } from "../components/ui/select.js";
 import { STAT_LABEL, STAT_NOTE, STAT_TILE, STAT_VALUE, StatTile } from "../components/ui/stat-tile.js";
 import type { MessageKey } from "../i18n/en.js";
 import { locale, t } from "../i18n/index.js";
-import { duration, localDateTime, localHour, tokens, utcDayShort } from "../lib/format.js";
+import { duration, errorLabel, localDateTime, localHour, termLabel, tokens, utcDayShort } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 
@@ -301,14 +301,14 @@ const QUEUED_CAUSE: Record<string, MessageKey> = {
   not_claimed: "efficiency.queuedCause.not_claimed",
 };
 
-/** The cause in words; a cause this page has no name for shows as the server names it. */
-const causeName = (names: Record<string, MessageKey>, cause: string): string => (names[cause] ? t(names[cause]) : cause);
+/** The cause in words; a cause this page has no name for reads as its term label. */
+const causeName = (names: Record<string, MessageKey>, cause: string): string => (names[cause] ? t(names[cause]) : termLabel(cause));
 
 /** A list of the bars' texts under their Chart, so every value is on the page and not only in the tooltip. */
-function BarTexts({ texts }: { texts: string[] }) {
+function BarTexts({ bars }: { bars: { key: string; text: string }[] }) {
   return (
     <ul className="mt-2 grid gap-x-3 text-sm text-text-2 tabular-nums sm:grid-cols-2">
-      {texts.map((x) => <li key={x}>{x}</li>)}
+      {bars.map((b) => <li key={b.key}>{b.text}</li>)}
     </ul>
   );
 }
@@ -318,7 +318,7 @@ function CauseChart({ label, bars }: { label: string; bars: { key: string; hours
   return (
     <>
       <Chart label={label} height="sm" points={bars.map((b) => ({ key: b.key, value: b.hours, caption: b.caption, text: b.text }))} />
-      <BarTexts texts={bars.map((b) => b.text)} />
+      <BarTexts bars={bars} />
     </>
   );
 }
@@ -358,7 +358,7 @@ function LanesSection({ capacity }: { capacity: EfficiencyCapacity }) {
         <div data-busy-per-kind="" className={STAT_TILE}>
           <p className={STAT_LABEL}>{t("efficiency.busyPerKind")}</p>
           <ul className="mt-1 text-sm tabular-nums">
-            {kinds.map(([kind, h]) => <li key={kind}>{t("efficiency.kindHours", { kind, hours: hoursText(h) })}</li>)}
+            {kinds.map(([kind, h]) => <li key={kind}>{t("efficiency.kindHours", { kind: termLabel(kind), hours: hoursText(h) })}</li>)}
           </ul>
         </div>
       </dl>
@@ -366,11 +366,12 @@ function LanesSection({ capacity }: { capacity: EfficiencyCapacity }) {
       <CauseChart
         label={t("efficiency.perHour")}
         bars={capacity.hours.map((h) => {
-          const when = localHour(h.start);
+          // The text names the day too: a long period holds the same clock hour on many days.
+          const when = localDateTime(h.start);
           const text = typeof h.available === "number" && typeof h.utilization === "number"
             ? t("efficiency.hourBarOf", { when, busy: hoursText(h.busy), available: hoursText(h.available), percent: percentText(h.utilization) })
             : t("efficiency.hourBar", { when, busy: hoursText(h.busy) });
-          return { key: h.start, hours: h.busy, text, caption: when };
+          return { key: h.start, hours: h.busy, text, caption: localHour(h.start) };
         })}
       />
     </>
@@ -394,7 +395,7 @@ function QueuedSection({ waits }: { waits: EfficiencyRunWaits }) {
 function FailuresSection({ rows }: { rows: EfficiencyFailure[] }) {
   if (rows.length === 0) return <EmptyState title={t("efficiency.noFailures")} />;
   const columns: Column<EfficiencyFailure>[] = [
-    { key: "code", header: t("efficiency.errorCode"), render: (r) => r.error_code },
+    { key: "code", header: t("efficiency.errorCode"), render: (r) => errorLabel(r.error_code) },
     { key: "count", header: t("efficiency.failCount"), numeric: true, render: (r) => r.count },
     { key: "hours", header: t("efficiency.workerHours"), numeric: true, render: (r) => t("efficiency.hours", { value: hoursText(r.worker_hours) }) },
   ];
@@ -410,7 +411,7 @@ function HotspotsSection({ threshold, files }: { threshold: number; files: Effic
   if (files.length === 0) return <EmptyState title={t("efficiency.noHotspots", { threshold })} />;
   const count = (n: number | null) => (n === null ? <span className="text-text-2">{t("efficiency.noData")}</span> : n);
   const columns: Column<EfficiencyHotspotFile>[] = [
-    { key: "path", header: t("efficiency.path"), render: (r) => <span className="break-all">{r.path}</span> },
+    { key: "path", header: t("efficiency.path"), render: (r) => <span data-raw className="break-all">{r.path}</span> },
     { key: "runs", header: t("efficiency.fileRuns"), numeric: true, render: (r) => r.runs },
     { key: "merged", header: t("efficiency.fileMerged"), numeric: true, render: (r) => count(r.merged_items) },
     { key: "holds", header: t("efficiency.fileHolds"), numeric: true, render: (r) => count(r.holds) },

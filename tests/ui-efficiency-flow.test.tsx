@@ -158,7 +158,19 @@ describe("Efficiency tab: where the time went", () => {
     const s = section(await show(), "Failures");
     expect([...s.querySelectorAll("th")].map((h) => h.textContent?.toLowerCase())).toEqual(["error code", "count", "worker-hours"]);
     const rows = [...s.querySelectorAll("tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent));
-    expect(rows).toEqual([["lease_expired", "3", "1.5 h"], ["tests_failed", "1", "0.5 h"]]);
+    // The code in words (the run's failure title), never a snake_case name (the responsive check's raw-name rule).
+    expect(rows).toEqual([[en["failure.lease_expired.title"], "3", "1.5 h"], [en["failure.tests_failed.title"], "1", "0.5 h"]]);
+    expect(s.textContent).not.toMatch(/[a-z]+_[a-z]+/);
+  });
+
+  it("Lanes: each hour's text names its day, so the same clock hour on two days reads apart", async () => {
+    answer = { ...full, capacity: { ...full.capacity, hours: [
+      { start: "2026-11-19T10:00:00.000Z", available: 2, busy: 1, utilization: 0.5 },
+      { start: "2026-11-20T10:00:00.000Z", available: 2, busy: 1, utilization: 0.5 },
+    ] } };
+    const items = [...section(await show(), "Lanes").querySelectorAll("li")].filter((l) => !l.closest("[data-chart]")).map((l) => l.textContent ?? "").filter((x) => x.includes("lane-hours busy"));
+    expect(items).toHaveLength(2);
+    expect(new Set(items).size).toBe(2);
   });
 
   it("Hotspot files: a table of path, runs, merged items and holds, most runs first; an unknown count reads no data", async () => {
@@ -167,6 +179,8 @@ describe("Efficiency tab: where the time went", () => {
     expect([...s.querySelectorAll("th")].map((h) => h.textContent?.toLowerCase())).toEqual(["path", "runs", "merged items", "holds"]);
     const rows = [...s.querySelectorAll("tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent));
     expect(rows).toEqual([["src/compose.ts", "7", "2", "1"], ["src/core/types.ts", "3", "no data", "0"]]);
+    // A path is a raw name: marked so, as the responsive check's raw-name rule asks.
+    expect(s.querySelector("tbody td [data-raw]")?.textContent).toBe("src/compose.ts");
   });
 
   it("each section shows an EmptyState when its read has no data", async () => {
