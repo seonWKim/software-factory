@@ -45,13 +45,12 @@ const MIGRATION_FILE = /^src\/[a-z-]+\/migrations\/[^/]+\.migration\.ts$/;
 
 /**
  * The files that list every SQLite table by name (design 04-pre-push-gates, decided 2026-11-25): the store
- * contract's DOMAIN_TABLES and the drop-legacy migration's RETIRED list with its test. A migration that adds or
- * rebuilds a table breaks them, so they are covered whenever an allowed path is a migration (wi_457bb850,
+ * contract's DOMAIN_TABLES and the drop-legacy migration's RETIRED list (tests/state/contract-migrations.test.ts
+ * holds no list since 2026-12-11, wi_7e5fbd53). A migration that adds or rebuilds a table breaks them, so they are covered whenever an allowed path is a migration (wi_457bb850,
  * wi_4a16d8f1, wi_7b97a829 each stopped to ask for them). Path level only: AGENTS.md limits the edit to the lists.
  */
 const TABLE_LIST_FILES: readonly string[] = [
   "tests/store-contract.test.ts",
-  "tests/state/contract-migrations.test.ts",
   "src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.ts",
 ];
 

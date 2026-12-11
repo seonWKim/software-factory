@@ -12,7 +12,7 @@ import { type CoordinationSettings, type DependencyLink } from "../../../shared/
 import {
   IMPLEMENT_KINDS, INTERACTIVE, PROBE_PAUSES, type ProbePause, SESSION_LOST, TAKEOVER_OUTCOME, failureClass, probePauseOf,
 } from "../../../shared/policy.js";
-import { ALL_WORKERS, CLAIM_PAUSES, RATE_LIMIT_PAUSE, fitsSlot, pauseAllows, probeInEffect } from "../../../shared/claim-rules.js";
+import { ALL_WORKERS, CLAIM_PAUSES, type ProjectCap, RATE_LIMIT_PAUSE, fitsProject, fitsSlot, pauseAllows, probeInEffect } from "../../../shared/claim-rules.js";
 import { assertProjectKey } from "../../../shared/project.js";
 import type { StatsRecord } from "../../../shared/stores/stats.js";
 import type { LinkedAccount } from "../../../shared/auth-provider.js";
@@ -33,7 +33,7 @@ import { insertActivity, leaseExpiryActivity, migrateWithActivity, prunedWithAct
 import * as signals from "./signals.js";
 import * as evaluations from "./merge-evaluations.js";
 import * as proposals from "./command-proposals.js";
-import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import { readPermissionMode } from "../../../core/authorize.js";
+import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import * as stopResults from "./stop-check-results.js"; import { readPermissionMode } from "../../../core/authorize.js";
 import { SqlRoutineStore } from "./routines.js"; import { publishRunEnds } from "./run-ends.js"; import * as hostSamples from "./host-samples.js";
 import { claimLock, endReservations, liveReservations, reservationOf } from "./reservations.js";
 import { type CoordContext, claimOrderSql, coordinationContext, releaseHolder, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
@@ -326,12 +326,12 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   recordCommandProposals(rows: Parameters<FactoryStore["recordCommandProposals"]>[0]) { return proposals.recordCommandProposals(this.db, rows, this.now()); }
   listCommandProposals(proposal_id: string) { return proposals.listCommandProposals(this.db, proposal_id); }
   answerCommandProposal(a: Parameters<FactoryStore["answerCommandProposal"]>[0]) { return proposals.answerCommandProposal(this.db, a, this.now()); }
-  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId, at: string) { return slots.releaseTestSlot(this.db, this.time, holder, at); } listRunSlotTimes(ids: readonly RunId[]) { return slots.readRunSlotTimes(this.db, ids); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } recordTestSlotUse(u: Parameters<FactoryStore["recordTestSlotUse"]>[0]) { return slots.recordTestSlotUse(this.db, u); } listTestSlotUse(from: string, to: string) { return slots.readTestSlotUse(this.db, from, to); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } activeComputerRun() { return computerRuns.activeComputerRun(this.db, this.time); } setComputerRunFrontApp(run_id: string, front_app: string | null) { return computerRuns.setComputerRunFrontApp(this.db, this.time, run_id, front_app); } liveComputerRun() { return computerRuns.liveComputerRun(this.db, this.time); } appendComputerGoalStep(s: Parameters<FactoryStore["appendComputerGoalStep"]>[0]) { return computerRuns.appendComputerGoalStep(this.db, this.time, s); } listComputerGoalSteps(run_id: string) { return computerRuns.listComputerGoalSteps(this.db, run_id); } getComputerGoalStepScreenshot(run_id: string, step: number) { return computerRuns.getComputerGoalStepScreenshot(this.db, run_id, step); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, computer-runs.ts
+  appendChatMessages(...[id, m, from]: Parameters<FactoryStore["appendChatMessages"]>) { return chat.appendChatMessages(this.db, id, m, this.now(), from); } listChatMessages(id: string) { return chat.listChatMessages(this.db, id); } recordChatSpend(s: Parameters<FactoryStore["recordChatSpend"]>[0]) { return chat.recordChatSpend(this.db, s, this.now()); } listChatSpendBetween(...[from, to, kind]: Parameters<FactoryStore["listChatSpendBetween"]>) { return chat.listChatSpendBetween(this.db, from, to, kind); } startChatTurn(id: string, session: string) { return chat.startChatTurn(this.db, id, session, this.now()); } finishChatTurn(...a: Parameters<FactoryStore["finishChatTurn"]>) { return chat.finishChatTurn(this.db, ...a, this.now()); } setChatTurnPhase(...a: Parameters<FactoryStore["setChatTurnPhase"]>) { return chat.setChatTurnPhase(this.db, ...a); } listChatTurns(limit: number) { return chat.listChatTurns(this.db, limit); } holdWrite(w: Parameters<FactoryStore["holdWrite"]>[0]) { return held.holdWrite(this.db, w, this.now()); } listHeldWrites(limit: number) { return held.listHeldWrites(this.db, limit); } getHeldWrite(id: string) { return held.getHeldWrite(this.db, id); } answerHeldWrite(a: Parameters<FactoryStore["answerHeldWrite"]>[0]) { return held.answerHeldWrite(this.db, a); } recordAgentWrite(w: Parameters<FactoryStore["recordAgentWrite"]>[0]) { return local.recordAgentWrite(this.db, this.time, w); } refuseCommand(id: string, refusal: string) { return local.refuseCommand(this.db, this.time, id, refusal); } takeTestSlot(t: Parameters<FactoryStore["takeTestSlot"]>[0]) { return slots.takeTestSlot(this.db, this.time, t); } releaseTestSlot(holder: RunId, at: string) { return slots.releaseTestSlot(this.db, this.time, holder, at); } listRunSlotTimes(ids: readonly RunId[]) { return slots.readRunSlotTimes(this.db, ids); } listTestSlotWaits() { return slots.readTestSlots(this.db, this.now()).then((r) => r.waiting); } recordTestSlotUse(u: Parameters<FactoryStore["recordTestSlotUse"]>[0]) { return slots.recordTestSlotUse(this.db, u); } listTestSlotUse(from: string, to: string) { return slots.readTestSlotUse(this.db, from, to); } getStopCheckResult(k: Parameters<FactoryStore["getStopCheckResult"]>[0]) { return stopResults.getStopCheckResult(this.db, k); } recordStopCheckResult(r: Parameters<FactoryStore["recordStopCheckResult"]>[0]) { return stopResults.recordStopCheckResult(this.db, r, this.now()); } claimComputerRun(c: Parameters<FactoryStore["claimComputerRun"]>[0]) { return computerRuns.claimComputerRun(this.db, this.time, c); } releaseComputerRun(run_id: string) { return computerRuns.releaseComputerRun(this.db, this.time, run_id); } finishComputerGoal(f: Parameters<FactoryStore["finishComputerGoal"]>[0]) { return computerRuns.finishComputerGoal(this.db, this.time, f); } getComputerGoal(run_id: string) { return computerRuns.getComputerGoal(this.db, run_id); } activeComputerRun() { return computerRuns.activeComputerRun(this.db, this.time); } setComputerRunFrontApp(run_id: string, front_app: string | null) { return computerRuns.setComputerRunFrontApp(this.db, this.time, run_id, front_app); } liveComputerRun() { return computerRuns.liveComputerRun(this.db, this.time); } appendComputerGoalStep(s: Parameters<FactoryStore["appendComputerGoalStep"]>[0]) { return computerRuns.appendComputerGoalStep(this.db, this.time, s); } listComputerGoalSteps(run_id: string) { return computerRuns.listComputerGoalSteps(this.db, run_id); } getComputerGoalStepScreenshot(run_id: string, step: number) { return computerRuns.getComputerGoalStepScreenshot(this.db, run_id, step); } // chat.ts, held-writes.ts, local-items.ts, test-slots.ts, stop-check-results.ts, computer-runs.ts
   // Plain tasks (design 02-tasks, issue #606): tasks.ts
   addTask(t: Parameters<FactoryStore["addTask"]>[0]) { return tasks.addTask(this.db, t, this.clock.now()); }
   listTasks(limit: number) { return tasks.listTasks(this.db, limit); } listDoneTasks(w: Parameters<FactoryStore["listDoneTasks"]>[0]) { return tasks.listDoneTasks(this.db, w); }
   completeTask(id: string) { return tasks.completeTask(this.db, id, this.now()); } reopenTask(id: string) { return tasks.reopenTask(this.db, id); }
-  getTask(id: string) { return tasks.getTask(this.db, id); } countOpenSubTasks() { return tasks.countOpenSubTasks(this.db); }
+  getTask(id: string) { return tasks.getTask(this.db, id); } findTaskIds(prefix: string) { return tasks.findTaskIds(this.db, prefix); } countOpenSubTasks() { return tasks.countOpenSubTasks(this.db); }
   linkTask(id: string, work_item_id: WorkItemId) { return tasks.linkTask(this.db, id, work_item_id); }
   closeLinkedTasks(work_item_id: WorkItemId) { return tasks.closeLinkedTasks(this.db, work_item_id, this.now()); }
   updateTask(id: string, edit: Parameters<FactoryStore["updateTask"]>[1]) { return tasks.updateTask(this.db, id, edit, this.clock.now()); }
@@ -458,7 +458,8 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       await claimLock(tx); // first: the same-item check below runs one claimer at a time
       const now = this.now();
       const count = input.workers?.count, running = count === undefined ? 0 : await this.runningCount(tx); // the cap: every kind waits at `workers`, a merge check gets one slot beyond
-      const admit = (kind: RunKind) => count === undefined || fitsSlot(running, count, kind);
+      const cap = input.workers?.project, byProject = cap ? await requests.projectRunning(tx) : null; // the project's cap, same transaction
+      const admit = (kind: RunKind, project: string) => (count === undefined || fitsSlot(running, count, kind)) && (!cap || fitsProject(byProject!.get(project) ?? 0, cap(project)));
       let claimed: Run | null = null;
       await this.startable(tx, now, { kinds, worker_id: input.worker_id, coordination: input.coordination ?? DEFAULT_COORDINATION, admit }, async (next) => {
         const id = next.id as RunId;
@@ -509,7 +510,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     // Queued runs in claim order (claimOrderSql, design §5 Coordination). not_before: a retry waits out its backoff, whichever worker looks; a held item's (05-alarms) waits for its release.
     const order = claimOrderSql(this.db.dialect.seq);
     const queued = await tx.all(
-      `SELECT r.* FROM worker_runs r
+      `SELECT r.*, (SELECT w.project FROM controller_work_items w WHERE w.id = r.work_item_id) AS project FROM worker_runs r
        WHERE r.status = 'queued' AND ${s.kinds ? `r.kind IN (${placeholders(s.kinds.length)})` : "r.kind <> ?"}
          AND (r.not_before IS NULL OR r.not_before <= ?) AND NOT EXISTS (SELECT 1 FROM controller_work_items w WHERE w.id = r.work_item_id AND w.blocked_reason = ?)
        ORDER BY ${order.sql}`,
@@ -519,7 +520,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     const since = conflictWindowStart(this.clock.now(), settings);
     const coord = queued.some((q) => q.kind === "implement") ? await coordinationContext(tx, queued, busy, (p) => this.conflictsByProject(tx, p, since)) : null;
     for (const next of queued) {
-      if (!s.admit(next.kind as RunKind) || !allows(next.kind as RunKind) || reserved.has(next.work_item_id as string)) continue;
+      if (!s.admit(next.kind as RunKind, next.project as string) || !allows(next.kind as RunKind) || reserved.has(next.work_item_id as string)) continue;
       // An implement-type run waits while its own item has one running; it stays queued.
       const writer = (IMPLEMENT_KINDS as readonly string[]).includes(next.kind as string);
       if (writer && busy.has(next.work_item_id as string)) continue;
@@ -537,15 +538,14 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     return Number((await tx.all(`SELECT COUNT(*) AS n FROM worker_runs WHERE status = 'running' AND kind <> 'interactive'`))[0]!.n);
   }
 
-  async planRunRequests(input: { workers: number; coordination?: CoordinationSettings }): Promise<RunRequestPlan> {
+  async planRunRequests(input: { workers: number; project_workers?: ProjectCap; coordination?: CoordinationSettings }): Promise<RunRequestPlan> {
     return this.db.transaction(async (tx) => {
       await claimLock(tx); // the claim decisions below are written one planner or claimer at a time, as claimRun's are
-      const startable: Run[] = [];
-      const s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, admit: () => true };
+      const startable: Run[] = [], projectOf = new Map<RunId, string>(), s = { kinds: null, worker_id: null, coordination: input.coordination ?? DEFAULT_COORDINATION, admit: () => true };
       await this.startable(tx, this.now(), s, async (r) => {
-        startable.push(rowToRun(r)); return false;
+        startable.push(rowToRun(r)); projectOf.set(r.id as RunId, r.project as string); return false;
       });
-      return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers);
+      return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers, input.project_workers && { cap: input.project_workers, running: await requests.projectRunning(tx), projectOf });
     });
   }
   writeHostSample(s: Parameters<FactoryStore["writeHostSample"]>[0]) { return hostSamples.writeHostSample(this.db, s, this.now()); } pruneHostSamples(older_than_ms: number) { return hostSamples.pruneHostSamples(this.db, older_than_ms, this.now()); } recordRunRequest(r: RunRequestKey) { return requests.recordRunRequest(this.db, r, this.now()); } withdrawRunRequest(r: RunRequestKey) { return requests.withdrawRunRequest(this.db, r, this.now()); } // host-samples.ts, run-requests.ts
@@ -1554,7 +1554,7 @@ function whereOf(filter: Omit<WorkItemFilter, "limit">): { where: string; params
 }
 
 /** What the start decision runs on: `kinds` (null: every kind but interactive), the claimer (null: the run scheduler), the cap check. */
-interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind) => boolean }
+interface StartInput { kinds: readonly RunKind[] | null; worker_id: string | null; coordination: CoordinationSettings; admit: (kind: RunKind, project: string) => boolean }
 const PAUSE_INSERT = "INSERT INTO worker_pauses (worker_id, paused_by, paused_at) VALUES (?, ?, ?)";
 
 function rowToWorkerPause(r: Row): WorkerPause {

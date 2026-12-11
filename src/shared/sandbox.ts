@@ -120,6 +120,19 @@ export interface Sandbox {
    */
   grepLocalFiles?(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null>;
   /**
+   * Read-only, from objects only (no checkout, no fetch, no write): a git function over the tree of the factory
+   * repo's local branch `ref`, with that branch's commit; null when the branch is missing. It runs `ls-files` (the
+   * tree's files) and `grep` (over the tree, paths repo-relative) and refuses every other verb. The merge queue's
+   * base-move rule walks the test graph of the new base with it (design 10-event-driven). Absent: that rule re-checks.
+   */
+  localTreeGit?(spec: { repo: string; ref: string }): Promise<{ commit: string; git: (args: string[]) => Promise<string> } | null>;
+  /**
+   * From objects only (no fetch, no checkout): the paths changed from `from` (absent: `to`'s first parent) to `to`,
+   * sorted; null when either commit cannot be read. `since_fork` (with `from`): what `to` changed since it left `from`
+   * (three-dot), which the merge queue's base-move rule reads as the branch's own files (design 10-event-driven).
+   */
+  localChangedFiles?(spec: { repo: string; to: string; from?: string; since_fork?: boolean }): Promise<string[] | null>;
+  /**
    * Trusted, from objects only (no checkout, no fetch, no ref written): the factory repo's trusted base (`origin/<base_ref>`,
    * or the local branch when nothing fetches origin) with its committer time, and, given `head_sha`, what that head changes
    * against it as `git diff <base>...<head>` lists it: each file with its added and removed line counts, and, given `path`
@@ -225,3 +238,11 @@ export interface ReconcileStart {
 }
 
 export type NewBranchResult ={ created: true; sha: string } | { created: false; reason: "exists" | "base_moved" };
+
+/** The git argv a read-only tree read runs at `commit`: `ls-files` (as `ls-tree`) or `grep` with only -z -I -E -l, from objects only; any other verb throws. */
+export function treeGitArgv([verb, ...rest]: string[], commit: string): string[] {
+  const dash = rest.indexOf("--");
+  if (verb === "ls-files") return ["ls-tree", "-r", "--name-only", "-z", "--full-tree", commit];
+  if (verb !== "grep" || dash < 0 || rest.slice(0, dash).some((a) => a.startsWith("-") && !/^-[zIEl]$/.test(a))) throw new Error(`the tree read allows only ls-files and grep (flags -z -I -E -l): ${JSON.stringify(verb)}`);
+  return ["grep", "--no-textconv", ...rest.slice(0, dash), commit, ...rest.slice(dash)];
+}
