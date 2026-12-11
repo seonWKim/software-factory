@@ -877,6 +877,181 @@
         }
       }
     },
+    "/api/v1/appearance": {
+      "get": {
+        "operationId": "appearance.read",
+        "summary": "The dashboard's appearance: mode (system, light or dark), theme (gongbang, nord, rose-pine, gruvbox, high-contrast or color-blind-safe) and see_through. Defaults: system, gongbang, false.",
+        "tags": [
+          "appearance"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "system",
+                        "light",
+                        "dark"
+                      ]
+                    },
+                    "theme": {
+                      "type": "string",
+                      "enum": [
+                        "gongbang",
+                        "nord",
+                        "rose-pine",
+                        "gruvbox",
+                        "high-contrast",
+                        "color-blind-safe"
+                      ]
+                    },
+                    "see_through": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "theme",
+                    "see_through"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "appearance.write",
+        "summary": "Set the dashboard's appearance, such as theme nord for \"use Nord\": any of mode, theme and see_through; a field left out keeps its value. 400 for an unknown mode or theme, 503 with no acting user.",
+        "tags": [
+          "appearance"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "light",
+                      "dark"
+                    ]
+                  },
+                  "theme": {
+                    "type": "string",
+                    "enum": [
+                      "gongbang",
+                      "nord",
+                      "rose-pine",
+                      "gruvbox",
+                      "high-contrast",
+                      "color-blind-safe"
+                    ]
+                  },
+                  "see_through": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "system",
+                        "light",
+                        "dark"
+                      ]
+                    },
+                    "theme": {
+                      "type": "string",
+                      "enum": [
+                        "gongbang",
+                        "nord",
+                        "rose-pine",
+                        "gruvbox",
+                        "high-contrast",
+                        "color-blind-safe"
+                      ]
+                    },
+                    "see_through": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "theme",
+                    "see_through"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/automation/{id}/run": {
       "post": {
         "operationId": "automation.run",
