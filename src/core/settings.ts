@@ -6,7 +6,7 @@ import { errorText, type Logger } from "./log.js";
 import { parseMessageStyle, withMessageStyle } from "./message-style.js";
 import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS } from "../shared/stores/notifications.js";
 import { DEFAULT_MODEL_BY, MODEL_RUN_KINDS, type ModelNames, type ModelTable, TIER_KEYS, parseModelBy, parseModels } from "../shared/model-choice.js";
-import { usdBudget } from "./spend.js"; import { fewOrdinaryPaths, testPathsOnly } from "./auto-grant.js";
+import { usdBudget } from "./spend.js"; import { fewOrdinaryPaths, gatePathsOnly, testPathsOnly } from "./auto-grant.js";
 import type { RunKind, Tier } from "../shared/types.js";
 import type { SettingOverride } from "../interfaces/factory-store.js";
 import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES } from "../shared/stores/permission-mode.js";
@@ -548,6 +548,7 @@ export class LiveSettings {
 
   /** Whether `paths` are test paths only (testPathsOnly); autoGrantable: also a few ordinary files (design 05-restart-asks). */ testPathsOnly(paths: readonly string[]): boolean { return testPathsOnly(paths, this.current.values.test_globs); }
   autoGrantable(project: string, paths: readonly string[]): boolean { return effectiveSetting(this.current, "auto_grant_test_paths", project).value && (this.testPathsOnly(paths) || fewOrdinaryPaths(paths)); }
+  /** Whether `paths` are gate files the gate grant may take (gatePathsOnly, design 03-risk). */ gateGrantable(paths: readonly string[]): boolean { return gatePathsOnly(paths); }
   /** Worker slots that may claim: the effective `workers`, capped at the file's `max_workers`. */
   workers(): number {
     return this.current.values.workers;

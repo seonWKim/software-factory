@@ -127,7 +127,7 @@ describe("Rules page", () => {
     fireEvent.click(whyToggle("P-20261103-34e9"));
     await waitFor(() => expect(card("P-20261103-34e9").querySelector("[data-detail-part]")).not.toBeNull(), SLOW);
     expect(order(card("P-20261103-34e9"))).toEqual(["what", "why", "examples", "status"]);
-    fireEvent.click(within(card("P-20261103-34e9")).getByRole("button", { name: "Promote" }));
+    fireEvent.click(within(card("P-20261103-34e9")).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(dialog().querySelector("[data-detail-part]")).not.toBeNull(), SLOW);
     expect(order(dialog())).toEqual(["what", "why", "examples", "status"]);
     const part = (name: string) => dialog().querySelector<HTMLElement>(`[data-detail-part="${name}"]`)!;
@@ -156,7 +156,7 @@ describe("Rules page", () => {
   it("no status part when no cited ID has a recorded verdict", async () => {
     s.current = view({ entries: proposalEntry() });
     s.detail = { ...TWO_INCIDENTS, cited: {} };
-    await openDialog("Promote");
+    await openDialog("Approve");
     expect(dialog().querySelector('[data-detail-part="status"]')).toBeNull();
     expect(dialog().querySelector('[data-detail-part="examples"]')).not.toBeNull();
   });
@@ -164,7 +164,7 @@ describe("Rules page", () => {
   it("the Promote dialog of a proposal linked to two incidents shows both quotes and dates, newest first, above the inputs", async () => {
     s.current = view({ entries: proposalEntry() });
     s.detail = TWO_INCIDENTS;
-    await openDialog("Promote");
+    await openDialog("Approve");
     const items = [...dialog().querySelectorAll<HTMLElement>("[data-evidence]")];
     expect(items.map((i) => i.dataset.evidence)).toEqual(["T-20261104-b2", "L-0042"]);
     expect(items.map((i) => i.querySelector("[data-evidence-date]")!.textContent)).toEqual(["2026-11-04", "2026-11-01"]);
@@ -180,12 +180,12 @@ describe("Rules page", () => {
   it("the Disclosure of long fields shows a proposal's current and proposed lines only when the ledger carries them", async () => {
     s.current = view({ entries: proposalEntry() });
     s.detail = { ...TWO_INCIDENTS, detail: { ...TWO_INCIDENTS.detail!, current: "notify always", proposed: "notify 08:00-22:00" } };
-    await openDialog("Promote");
+    await openDialog("Approve");
     expect(dialog().querySelector('[data-change="current"]')!.textContent).toBe("notify always");
     expect(dialog().querySelector('[data-change="proposed"]')!.textContent).toBe("notify 08:00-22:00");
     cleanup();
     s.detail = TWO_INCIDENTS;
-    await openDialog("Promote");
+    await openDialog("Approve");
     expect(dialog().querySelector("[data-change]")).toBeNull();
     expect(dialog().querySelector("[data-detail-long]")).toBeNull();
   });
@@ -203,11 +203,11 @@ describe("Rules page", () => {
       },
     });
     s.detail = TWO_INCIDENTS;
-    await openDialog("Promote");
+    await openDialog("Approve");
     expect([...dialog().querySelectorAll<HTMLElement>("[data-related]")].map((r) => r.dataset.related)).toEqual(["C-001", "C-002"]);
     cleanup();
     s.current = view({ entries: proposalEntry(), applied: { rules: [APPLIED!.rules[1]!], elsewhere: [] } });
-    await openDialog("Promote");
+    await openDialog("Approve");
     expect(dialog().querySelector('[data-detail-part="related"]')).toBeNull();
   });
 
@@ -216,9 +216,9 @@ describe("Rules page", () => {
     const said = "새벽 세 시에 알림이 계속 와서 잠을 못 잤으니 야간에는 알림을 보내지 않도록 바꿔 달라고 여러 번 말했다".repeat(4);
     s.current = view({ entries: proposalEntry(title) });
     s.detail = { ...TWO_INCIDENTS, detail: { ...TWO_INCIDENTS.detail!, evidence: TWO_INCIDENTS.detail!.evidence!.map((e) => ({ ...e, quote: said })) } };
-    await openDialog("Promote");
+    await openDialog("Approve");
     // The title is the heading's (the dialog's own wrapping); every example's line breaks inside the dialog's width.
-    expect(within(dialog()).getByRole("heading", { level: 2 }).textContent).toBe(`Promote: ${title}`);
+    expect(within(dialog()).getByRole("heading", { level: 2 }).textContent).toBe(`Approve: ${title}`);
     for (const el of dialog().querySelectorAll<HTMLElement>("[data-example-text]")) {
       expect(el.className).toContain("break-words");
       expect(el.className).not.toMatch(/\b(truncate|whitespace-nowrap)\b/);

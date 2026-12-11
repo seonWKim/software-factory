@@ -1,6 +1,5 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { Plugins, resolveProject } from "../../../compose.js";
 import { type ResolveRepo, runProjectKeyStep } from "../../../impl/store/project-keys.js";
 import { migrateSqlite, rehearseSqlite, sqlitePendingSteps } from "../../../impl/store/sqlite/rehearse.js";
 import { DRAIN_MARGIN_MS } from "../../../shared/updater.js";
@@ -49,10 +48,10 @@ export default defineCommand({
     const run = async (): Promise<number> => {
       // The project-key data step (design 2026-11-01) asks GitHub only when owner/name rows are left.
       const resolveRepo = async (): Promise<ResolveRepo> => {
-        const github = await new Plugins(loaded).githubApi();
+        const github = await new ctx.wiring.Plugins(loaded).githubApi();
         return (ownerName) => {
           const [owner = "", name = ""] = ownerName.split("/");
-          return resolveProject(github, { owner, name });
+          return ctx.wiring.resolveProject(github, { owner, name });
         };
       };
       if (mode === "contract" || mode === "contract-dry-run") return contract(ctx, print, mode === "contract-dry-run");
@@ -65,7 +64,7 @@ export default defineCommand({
       }, print);
     };
     if (mode !== "apply" || noDrain) return run();
-    const clock = await new Plugins(loaded).clock();
+    const clock = await new ctx.wiring.Plugins(loaded).clock();
     return withDrain({ stateDir: loaded.stateDir, clock, print, timeoutMs: loaded.config.run_timeout_ms + DRAIN_MARGIN_MS }, run);
   },
 });
@@ -75,10 +74,10 @@ export default defineCommand({
  * with --dry-run no confirm (the dry run), else the approval. Its lines print as they are made.
  */
 async function contract(ctx: CommandContext, print: (line: string) => void, dryRun: boolean): Promise<number> {
-  const [{ buildUiParts }, { REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([
-    import("../../../compose.js"), import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
+  const [{ REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([
+    import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
   ]);
-  const parts = await buildUiParts(await ctx.load(), { identity: await ctx.identity() });
+  const parts = await ctx.wiring.buildUiParts(await ctx.load(), { identity: await ctx.identity() });
   try {
     const path = REGISTRY.capabilities.find((c) => c.id === "migrate.contract")!.path;
     const r = await registryWrite(REGISTRY, parts as unknown as import("../../../ui/server.js").ServerDeps, path, dryRun ? {} : { confirm: true }, new Withholder(parts.scanner));

@@ -172,13 +172,18 @@ const CONTRACT_TARGET = "contract";
 /**
  * `/approve` and `/reject` that name no item answer the contract checkpoint (Needs you, code contract_pending):
  * approve runs migrate.contract (dry run, archive, drop; the caller's user id is the approver), reject keeps every table
- * and leaves the checkpoint pending. No request row is stored (`seq` 0): no controller handles it.
+ * and stores the rejection (migrate.contract-reject), so the checkpoint stops asking. No request row is stored (`seq` 0): no controller handles it.
  */
 async function contractCommand(d: MigrateDeps, command: string): Promise<CommandsResult> {
   if (command !== "approve" && command !== "reject") return err(404, "No such work item.");
   const value = { request_id: null, seq: 0, command, work_item_id: null };
-  if (command === "reject") return { status: 202, value: { ...value, outcome: "kept", refusal: null } };
   if (!d.migrate || !d.pauses) return err(404, "No contract migration waits here.");
+  if (command === "reject") {
+    const { postContractReject } = await import("./migrate-api.js");
+    const rr = await postContractReject(d.migrate, d.pauses);
+    if (rr.status !== 200) return err(rr.status, (rr.value as { error?: string }).error ?? "The contract migration was not rejected.");
+    return { status: 202, value: { ...value, outcome: "kept", refusal: null } };
+  }
   const { postContract } = await import("./migrate-api.js");
   const r = await postContract(d.migrate, d.pauses, { confirm: true });
   if (r.status !== 200) return err(r.status, (r.value as { error?: string }).error ?? "The contract migration was not run.");

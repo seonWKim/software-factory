@@ -1,5 +1,6 @@
 ## History
 
+- **A run's end is published on runs.results by the worker** (new decision 2026-12-11). Before: nothing published a run's end; the controller found it by polling `listUnacknowledgedRuns`, which stays.
 - **Workers claim runs from runs.requests** (decision changed 2026-12-06, wi_358e4ea4). Before: the run scheduler
   published RunRequested on runs.requests but nothing consumed it; every worker tick claimed through the store's
   claimRun, which read the pauses, holds, run order and slot cap in its own claim transaction.

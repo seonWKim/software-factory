@@ -221,6 +221,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `golden-gate` | none | none | `golden replay` (poll) |
 | `improve` | none | none | `improve` (tick) |
 | `intake` | `item_requested` | none | none |
+| `land` | none | none | `land requests` (tick) |
 | `local-merge` | none | none | `full suite` (poll), `red main fixed` (poll) |
 | `merge-check` | none | none | `merge check` (poll) |
 | `merge-queue` | none | `MergeCheckTimedOut` | `merge queue` (tick) |
