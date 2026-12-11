@@ -44,6 +44,7 @@ interface Options {
   depth?: number;
   test?: string[];
   hooks?: ControllerRoleDeps["hooks"];
+  selection?: FactoryConfig["repo"]["test_selection"];
 }
 
 async function factory(backend: (typeof BACKENDS)[number], o: Options = {}) {
@@ -58,7 +59,7 @@ async function factory(backend: (typeof BACKENDS)[number], o: Options = {}) {
   const project = localProject({ owner: "o", name: "r" });
   const cfg: FactoryConfig = {
     ...config, project, local_only: true,
-    repo: { ...config.repo, path: repo, install_command: ["sh", "-c", "exit 0"], test_command: o.test ?? NOT_BOTH },
+    repo: { ...config.repo, path: repo, install_command: ["sh", "-c", "exit 0"], test_command: o.test ?? NOT_BOTH, ...(o.selection ? { test_selection: o.selection } : {}) },
     merge_queue_depth: o.depth ?? 1,
   };
   const clock = new FakeClock();
@@ -463,6 +464,42 @@ for (const backend of BACKENDS) {
       expect(await checks(f, a)).toEqual([{ branches: 1, result: "cancelled" }, { branches: 1, result: "green" }]);
       const main = git(f.repo, "rev-parse", "main");
       expect(git(f.repo, "rev-list", "--parents", "-n", "1", main).split(" ")[1]).toBe(moved);
+      expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed", merge_sha: main });
+    });
+
+    // The base-move rule (design 10-event-driven): main moves after the entry's check passed, just before it lands
+    // (a before_merge hook pushes to main). A move outside the entry's reach keeps the check; one into it re-checks.
+    it.each([
+      { moved: "docs/notes.md", kept: true },
+      { moved: "package.json", kept: false },
+    ])("a passed entry whose base moved by $moved: kept $kept", async ({ moved, kept }) => {
+      let hand: string | null = null;
+      const push = defineHook({
+        name: "push", point: "before_merge", budget_ms: 5_000,
+        run: async () => {
+          if (hand !== null) return { kind: "pass" };
+          const wt = join(f.repo, "..", "hand");
+          git(f.repo, "worktree", "add", "--quiet", wt, "main");
+          mkdirSync(join(wt, "docs"), { recursive: true });
+          writeFileSync(join(wt, moved), "hand\n");
+          git(wt, "add", "-A");
+          git(wt, ...ident, "commit", "--quiet", "-m", "hand push");
+          git(f.repo, "worktree", "remove", wt);
+          hand = git(f.repo, "rev-parse", "main");
+          return { kind: "pass" };
+        },
+      });
+      const f = await factory(backend, { test: ["sh", "-c", "exit 0"], hooks: { enabled: ["push"], list: [push] }, selection: { hubs: [], always: [], full: ["package.json"] } });
+      const a = await f.toMergePending("Add a");
+      await f.cli({ action: "command", command: "merge", id: a, text: "" });
+      await f.step();
+      expect(hand).not.toBeNull();
+      if (!kept) await f.step();
+      // Kept: one check, and the change lands on the hand push. Re-checked: a second check on the hand push, then it lands.
+      expect(await checks(f, a)).toEqual(kept ? [{ branches: 1, result: "green" }] : [{ branches: 1, result: "green" }, { branches: 1, result: "green" }]);
+      const main = git(f.repo, "rev-parse", "main");
+      expect(git(f.repo, "rev-list", "--parents", "-n", "1", main).split(" ")[1]).toBe(hand);
+      expect(git(f.repo, "ls-tree", "-r", "--name-only", "main").split("\n")).toEqual(expect.arrayContaining([moved, `${DIR}/a.yml`]));
       expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed", merge_sha: main });
     });
 
