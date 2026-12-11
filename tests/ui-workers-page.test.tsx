@@ -263,11 +263,13 @@ describe("Failures page", () => {
     const g = (await screen.findAllByTestId("failure-group"))[0]!;
     expect(within(g).queryByRole("table")).toBeNull();
     fireEvent.click(within(g).getByRole("button", { expanded: false }));
-    const table = within(g).getByRole("table", { name: "Runs failed with tests_failed" });
+    const table = within(g).getByRole("table", { name: /^Failed runs: (?!.*tests_failed)/ });
     expect(table.textContent).toContain("tests_failed detail 1");
     expect(table.querySelector("details")).toBeNull();
-    fireEvent.mouseEnter(table.querySelector("[data-id]")!.parentElement!);
-    expect(within(table).getByRole("tooltip").textContent).toBe("h1:1:0");
+    expect(table.textContent).not.toMatch(/worker \d/);
+    expect(g.textContent).not.toMatch(/worker /);
+    fireEvent.click(within(g).getAllByText("Details").at(-1)!);
+    expect(g.querySelector("details li [data-id]")).not.toBeNull();
     expect(within(table).getAllByRole("link", { name: "wi_9" })[0]!.getAttribute("href")).toBe("/app/items/wi_9");
   });
 
