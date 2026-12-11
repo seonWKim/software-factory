@@ -367,8 +367,8 @@ function byId(r: Registry, id: string, method: Method): Match | { answer: ApiRes
   return c.method === method ? { c, params: {} } : { answer: { status: 405, value: { error: `${id} is a ${c.method} feature; only ${method} features are called here.` } } };
 }
 
-/** What a POST capability called in process is given: the store, the egress scanner and the clock. */
-export type WriteCallDeps = Pick<ServerDeps, "store" | "scanner" | "clock">;
+/** What a POST capability called in process is given: the store, the egress scanner, the clock, and the caller's owner decision, if any. */
+export type WriteCallDeps = Pick<ServerDeps, "store" | "scanner" | "clock"> & { pauses?: Pick<NonNullable<ServerDeps["pauses"]>, "authorize"> };
 
 /**
  * A POST capability called in process by its id as `actor` (a held write's `confirm <id>`, design 08-permissions):
@@ -381,10 +381,10 @@ export async function callWrite(r: Registry, d: WriteCallDeps, id: string, input
   const m = byId(r, id, "POST");
   if (!("c" in m)) return m.answer;
   const { Withholder } = await import("../ui/withhold.js");
-  // The in-process caller has no page: the capabilities called here read only these, and the acting user. The caller
-  // made the owner check already, so the page's own check (pauses.authorize, as ownerOf reads it) allows; ownerOf
-  // still compares the actor with the store's owner.
-  const deps = { ...d, commands: { actor, source: "config", token: "" }, pauses: { principal: async () => actor, authorize: async () => ({ allow: true }) } } as unknown as ServerDeps;
+  // The in-process caller has no page: the capabilities called here read only these, and the acting user. The owner
+  // check a capability makes (ownerOf) reads the caller's own decision (`d.pauses.authorize`); with none it refuses.
+  const authorize = d.pauses?.authorize ?? (async () => ({ allow: false, reason: "no owner check in process" }));
+  const deps = { ...d, commands: { actor, source: "config", token: "" }, pauses: { principal: async () => actor, authorize } } as unknown as ServerDeps;
   return serve(m, deps, input, new Withholder(d.scanner));
 }
 

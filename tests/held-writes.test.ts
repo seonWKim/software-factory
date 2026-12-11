@@ -221,6 +221,32 @@ describe("confirm <id> runs a held chat write through its capability", () => {
     expect(await h.replies()).toEqual([]);
   });
 
+  it("a held call_write of contexts.set, confirmed by the owner, stores the folder once as the owner; a second confirm changes nothing", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-held-ctx-")));
+    dirs.push(root);
+    mkdirSync(join(root, "notes"));
+    const check = { home: join(root, "home"), expand: (p: string) => p, real: (p: string) => { try { return realpathSync(p); } catch { return null; } }, repo: join(root, "repo"), state: join(root, "state"), deny_paths: [] };
+    const contexts = { entries: [], reader: { list: async () => [], read: async () => "", realpath: async (p: string) => p }, check };
+    const h = await harness({ contexts });
+    const input = JSON.stringify({ contexts: [{ name: "notes", path: join(root, "notes") }] });
+    const { write } = await h.store.holdWrite({ key: "cw_ctx_1", command: "call write", args: ["contexts.set", input], actor: OWNER, mode: "ask_all" });
+    await h.confirm(write.id);
+    expect(await h.status(write.id)).toBe("confirmed");
+    expect(await h.replies()).toEqual([]);
+    const stored = async () => (await h.store.listSettingOverrides()).filter((o) => o.key === "contexts").map((o) => ({ value: JSON.parse(o.value), set_by: o.set_by }));
+    expect(await stored()).toEqual([{ value: [{ name: "notes", path: join(root, "notes"), enabled: true }], set_by: OWNER }]);
+    expect((await h.confirm(write.id)).lines[0]).toContain("was already confirmed");
+    expect(await h.replies()).toEqual([]);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it("callWrite without the caller's owner decision refuses an owner check (no forced allow)", async () => {
+    const h = await harness();
+    const contexts = { entries: [], reader: { list: async () => [], read: async () => "", realpath: async (p: string) => p }, check: { home: "/h", expand: (p: string) => p, real: () => null, repo: "/r", state: "/s", deny_paths: [] } };
+    const r = await callWrite(REGISTRY, { store: h.store, scanner: cleanScanner, clock: h.clock, settings: { contexts }, pauses: undefined } as never, "contexts.set", { contexts: [] }, OWNER);
+    expect(r.status).toBe(403);
+  });
+
   it("a held call_write of a deny-listed capability, or with an input that is no object, is refused on confirm and runs nothing", async () => {
     const h = await harness();
     const denied = (await h.store.holdWrite({ key: "cw_x_1", command: "call write", args: ["settings.write", "{}"], actor: OWNER, mode: "ask_all" })).write;

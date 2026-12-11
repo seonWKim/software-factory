@@ -173,8 +173,14 @@ export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command
   const principal = await c.unit("auth").allowed({ user_id: actor as Principal["user_id"] }, "approve_spec", held.id);
   if ("refuse" in principal) return principal.refuse;
   const [{ REGISTRY }, { callWrite }] = await Promise.all([import("../../../api/index.js"), import("../../../api/registry.js")]);
-  // A goal run's desktop, computer.banks and model, read by computer.goal as the dashboard's settings (UiSettings).
-  const d = c.k.d, settings = { computer: d.computer?.computer ?? null, computer_banks: d.computer?.banks ?? [], ask: { llm: d.llm ?? null } };
-  const deps = { store: d.store, scanner: d.scanner, clock: d.clock, settings };
+  // A goal run's desktop, computer.banks and model, read by computer.goal, and the context folders' checks, read by
+  // contexts.set, as the dashboard's settings (UiSettings). A capability's own owner check (ownerOf) gets the same
+  // decision the confirmer just passed, asked again for the user it names.
+  const d = c.k.d, settings = { computer: d.computer?.computer ?? null, computer_banks: d.computer?.banks ?? [], ask: { llm: d.llm ?? null }, ...(d.contexts && { contexts: d.contexts }) };
+  const authorize = async (user_id: Principal["user_id"]) => {
+    const r = await c.unit("auth").allowed({ user_id }, "approve_spec", held.id);
+    return "refuse" in r ? { allow: false as const, reason: r.refuse } : { allow: true as const };
+  };
+  const deps = { store: d.store, scanner: d.scanner, clock: d.clock, settings, pauses: { authorize } };
   return mapped.run((input) => callWrite(REGISTRY, deps, mapped.capability, input, principal.user_id), held);
 }
