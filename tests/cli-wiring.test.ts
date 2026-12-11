@@ -10,9 +10,10 @@ describe("CLI wiring", () => {
   it("returns the compose values", () => {
     const w = buildCliWiring();
     expect(w).toMatchObject({ Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore });
-    expect(Object.keys(w)).toEqual(expect.arrayContaining(["build", "settingsBase", "resolveProject", "doctor", "createPlugin", "resume", "golden"]));
-    expect(Object.keys(w.resume)).toEqual(expect.arrayContaining(["RESUME_USAGE", "parseResumeArgs", "runResume", "runStop"]));
-    expect(Object.keys(w.golden)).toEqual(expect.arrayContaining(["addCase", "buildGoldenRunDeps", "runCases", "compareCases", "renderSpec"]));
+    const sorted = (o: object) => Object.keys(o).sort();
+    expect(sorted(w)).toEqual(["Plugins", "build", "buildStatsStore", "createPlugin", "doctor", "golden", "localAuth", "ownerRefusal", "resolveProject", "resume", "settingsBase", "writeRoutine"]);
+    expect(sorted(w.resume)).toEqual(["RESUME_USAGE", "parseResumeArgs", "runResume", "runStop"]);
+    expect(sorted(w.golden)).toEqual(["addCase", "buildGoldenRunDeps", "compareCases", "formatCompare", "formatReport", "genTriageDrafts", "parseAddArgs", "parseCompareArgs", "parseGenArgs", "parseRunArgs", "renderSpec", "runCases"]);
   });
 
   it("command.ts imports nothing from compose, re-exports no value, and opens the store through the wiring", () => {
