@@ -61,7 +61,7 @@ async function stopReason(deps, url) {
  * at. An error once the run is claimed (the owner closed its tab, say) fails the step it happened at, so a claimed run
  * always finishes. The tab is left open for the owner to see. Answers `{ status, reason }`.
  */
-export async function runClaimed(deps, run) {
+async function runClaimed(deps, run) {
   const at = { index: 0 };
   const fail = async (reason) => {
     await postStepResult(deps, run.id, at.index + 1, { ok: false, reason });
