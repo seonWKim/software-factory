@@ -1,6 +1,5 @@
 // English text, area: suggestions. A key's prefix (before its first dot) belongs to this file only.
 export const suggestions = {
-  "suggestions.intro": "What the factory noticed in your day and suggests. Accept or dismiss each one; nothing changes until you answer.",
   "suggestions.new": "New",
   "suggestions.answered": "Answered",
   "suggestions.empty": "No suggestions yet",

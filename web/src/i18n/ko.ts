@@ -2,7 +2,6 @@ import type { Catalog } from "./index.js";
 
 // Korean text. A partial catalog: a key it lacks shows in English (index.ts t()). It holds the Suggestions page so far.
 export const ko: Partial<Catalog> = {
-  "suggestions.intro": "팩토리가 하루를 보며 알아차린 것을 제안합니다. 각 제안을 수락하거나 거절하세요. 답하기 전에는 아무것도 바뀌지 않습니다.",
   "suggestions.new": "새 제안",
   "suggestions.answered": "답한 제안",
   "suggestions.empty": "아직 제안이 없습니다",
