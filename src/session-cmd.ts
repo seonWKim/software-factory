@@ -166,7 +166,7 @@ export async function runSession(d: SessionCmdDeps, a: SessionAction): Promise<n
   };
   if (a.cmd === "status") return out(await d.sessions.status(a.id));
   if (a.cmd === "note") return out(await d.sessions.note(a));
-  if (a.cmd !== "start") return out(a.cmd === "finish" ? await d.sessions.finish({ ...a, signal: d.stop }) : await d.sessions.abandon(a));
+  if (a.cmd !== "start") return out(a.cmd === "finish" ? await d.sessions.finish({ ...a, signal: d.stop, progress: d.print }) : await d.sessions.abandon(a));
   const person = await startPerson(d, a.as);
   if ("refuse" in person) return out({ ok: false, lines: [person.refuse] });
   const spec = a.spec === undefined ? undefined : await d.readSpec(a.spec).catch(() => null);
@@ -192,7 +192,7 @@ export function sessionDeps(p: SessionParts, stateDir: string, stop: AbortSignal
   const { owner, name } = p.config.repo;
   const log = new ConsoleLogger(p.clock, "session");
   const sessions = new Sessions({
-    store: p.store, sandbox: p.sandbox, broker: p.broker, local: p.local, scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned, install_cache: p.install_cache,
+    store: p.store, sandbox: p.sandbox, broker: p.broker, local: p.local, scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned, live: p.live, install_cache: p.install_cache,
     log, files: new FileSessionFiles(join(stateDir, "sessions")), issues: githubIssues(p.github, { owner, name }),
     // The host part is this machine's stable host id: a finished session's push and PR go to `git:<host id>:<branch>`.
     toolEnv: baseEnv(), owner: `session:${hostId(stateDir)}:${process.pid}`,

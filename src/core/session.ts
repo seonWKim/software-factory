@@ -1,3 +1,7 @@
+import { availableParallelism } from "node:os";
+import { TestSlot } from "../worker/test-slot.js";
+import { testSlotCap } from "../worker/settings/test-slots.setting.js";
+import { recordTestSlotWait } from "../impl/store/sql/test-slots.js";
 import { refusalReply } from "../shared/owner-refusal.js";
 import { PrePushSelection } from "./checks.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { type GateEntry, checkedLines, commandText, installStep } from "../shared/checks.js"; import { cachedInstall } from "../worker/install-cache.js";
 import type { FactoryConfig } from "../shared/config-types.js";
@@ -43,6 +47,8 @@ interface SessionDeps {
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
   /** The run-side install cache folder (`<state_dir>/run-deps`); absent: the install command runs every start. */
   install_cache?: string;
+  /** The live settings for the test slot's cap and lease; absent: the host's cores and `config.lease_ms`. */
+  live?: { values(): { test_slots?: number | null; lease_ms: number } };
 }
 
 /** How long a reservation holds: a constant, no setting. Past it the item goes to triage as usual. */
@@ -285,6 +291,40 @@ export class Sessions {
   }
 
   /**
+   * The finish's checks, the full test command under a host test slot (round `interactive`, as the worker's runs take
+   * one): waits on the store's poll, prints one wait line, renews the slot each heartbeat and frees it at the end,
+   * also on a failure. An abort while it waits ends with no results; the caller reads the signal.
+   */
+  private async checkUnderSlot<R>(run_id: RunId, commands: GateEntry[], signal: AbortSignal, progress: ((line: string) => void) | undefined, run: (cs: readonly GateEntry[], sig: AbortSignal) => Promise<{ results: R[]; failed: R | null }>): Promise<{ results: R[]; failed: R | null }> {
+    const { store, clock, config, live } = this.d;
+    const v = () => live?.values() ?? { test_slots: null, lease_ms: config.lease_ms };
+    const cap = () => testSlotCap(v().test_slots, availableParallelism());
+    const slot = new TestSlot({
+      store, clock, test_command: config.repo.test_command, cap, lease_ms: () => v().lease_ms,
+      recordWait: (holder, lease_ms) => recordTestSlotWait(store, clock.now(), { holder, lease_ms }),
+      use: { attempt: 1, kind: INTERACTIVE, record: (u) => store.recordTestSlotUse(u) },
+      warn: (msg, fields) => this.d.log.warn(msg, fields),
+      on_wait: async () => progress?.(`waiting for a test slot: ${(await store.listTestSlotHolds()).length} of ${cap()} in use`),
+    }, run_id);
+    const stop = new AbortController();
+    const beat = (async () => {
+      while (!stop.signal.aborted) {
+        try { await clock.sleep(config.heartbeat_ms, stop.signal); } catch { return; }
+        await slot.renew();
+      }
+    })();
+    try {
+      return await slot.runChecks(commands, signal, run, undefined, "interactive");
+    } catch (err) {
+      if (signal.aborted) return { results: [], failed: null };
+      throw err;
+    } finally {
+      stop.abort();
+      await beat;
+    }
+  }
+
+  /**
    * The gates in order: scope, size, floor, then `repo.test_command` in the run folder (skipped after a failed gate),
    * narrowed by `repo.test_selection` to the test files the diff reaches when that key is set.
    * Every diff (commits, gates, test selection) is against gateBase: only the item's own changes count.
@@ -293,7 +333,7 @@ export class Sessions {
    * local branch, no PR), then the run completes as succeeded; the controller moves the item to REVIEW with a review
    * run once outbound delivered the PR. Safe to run again after a refused store: nothing was recorded.
    */
-  async finish(o: { id?: WorkItemId; tokens?: number; signal?: AbortSignal }): Promise<SessionResult> {
+  async finish(o: { id?: WorkItemId; tokens?: number; signal?: AbortSignal; progress?: (line: string) => void }): Promise<SessionResult> {
     const open = await this.tokens(o);
     if ("refuse" in open) return refused(open.refuse);
     const { file, item } = open;
@@ -333,7 +373,7 @@ export class Sessions {
     // selection); a change to a global file, or no `repo.test_selection`: the whole command.
     const sel = new PrePushSelection(cfg.repo, (line) => this.d.log.info(line, { work_item_id: item.id, run_id: file.run_id }));
     const commands = await sel.commands([cfg.repo.test_command], git, base);
-    const checked = await runChecks({ sandbox: this.d.sandbox, handle, commands, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal, redact: [] });
+    const checked = await this.checkUnderSlot(file.run_id, commands, signal, o.progress, (cs, sig) => runChecks({ sandbox: this.d.sandbox, handle, commands: cs, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal: sig, redact: [] }));
     if (o.signal?.aborted) return this.refuseFinish(file, ["tests: stopped before they finished"]);
     if (checked.failed) {
       const shown = await this.failureLines(checked.failed.tail);
