@@ -14,8 +14,8 @@ describe("Rules page", () => {
   it("a verdict button asks for a reason before it sends; promote of a class sends the edited wording, default and exception", async () => {
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    choose(card("C-012"), "Promote");
-    const confirm = within(dialog()).getByRole("button", { name: "Send promote" }) as HTMLButtonElement;
+    choose(card("C-012"), "Approve");
+    const confirm = within(dialog()).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     expect(s.posts).toEqual([]);
     const wording = within(dialog()).getByRole("textbox", { name: "Rule wording" }) as HTMLTextAreaElement;
@@ -42,11 +42,11 @@ describe("Rules page", () => {
   it("hold and reject send only the reason; they ask for no wording and no applied-to file", async () => {
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    for (const [label, reason] of [["Hold", "wait"], ["Reject", "not code"]] as const) {
+    for (const [label, reason] of [["Decide later", "wait"], ["Don't use", "not code"]] as const) {
       choose(card("P-0007"), label);
       for (const name of ["Rule wording", "Default", "Exception", "Applied to"]) expect(within(dialog()).queryByRole("textbox", { name })).toBeNull();
       fireEvent.change(within(dialog()).getByRole("textbox", { name: "Reason" }), { target: { value: reason } });
-      fireEvent.click(within(dialog()).getByRole("button", { name: `Send ${label.toLowerCase()}` }));
+      fireEvent.click(within(dialog()).getByRole("button", { name: label }));
       await waitFor(() => expect(document.querySelector("dialog[data-dialog]")).toBeNull());
     }
     expect(sent()).toEqual([
@@ -62,14 +62,14 @@ describe("Rules page", () => {
     s.detail = (id) => ({ id, error: null, detail: { id, target: "private/bin/notify", current: "notify --loud", proposed: "notify --quiet" } });
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    choose(card("P-20261101-158e"), "Promote");
+    choose(card("P-20261101-158e"), "Approve");
     for (const name of ["Rule wording", "Default", "Exception", "Applied to"]) expect(within(dialog()).queryByRole("textbox", { name })).toBeNull();
     await waitFor(() => expect(dialog().querySelector('[data-change="proposed"]')!.textContent).toBe("notify --quiet"), SLOW);
     expect(dialog().querySelector("[data-dialog-consequence]")!.textContent).toBe(
       "Promoting replaces the Now lines with the Proposed lines in the target file, then records the verdict. If the Now lines are not there exactly once, or the change is refused, nothing is written and the error shows here.",
     );
     expect(dialog().querySelector('[data-change="current"]')!.textContent).toBe("notify --loud");
-    const confirm = within(dialog()).getByRole("button", { name: "Send promote" }) as HTMLButtonElement;
+    const confirm = within(dialog()).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     fireEvent.change(within(dialog()).getByRole("textbox", { name: "Reason" }), { target: { value: "good shape" } });
     expect(confirm.disabled).toBe(false);
@@ -90,7 +90,7 @@ describe("Rules page", () => {
     s.answer = { status: 200, body: { id: "P-20261017-4c1d", verdict: "promote" } };
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    choose(card("P-20261017-4c1d"), "Promote");
+    choose(card("P-20261017-4c1d"), "Approve");
     await waitFor(() => expect(dialog().querySelector("[data-detail-change]")).not.toBeNull(), SLOW);
     const what = dialog().querySelector('[data-detail-part="what"]')!;
     expect(what.querySelector("h3")!.textContent).toBe("What to promote");
@@ -101,7 +101,7 @@ describe("Rules page", () => {
     expect(consequence).toBe("Promoting records the verdict and creates a task to build it.");
     expect(consequence).not.toMatch(/by hand|Now and Proposed/);
     expect(within(dialog()).queryByRole("alert")).toBeNull();
-    const confirm = within(dialog()).getByRole("button", { name: "Send promote" }) as HTMLButtonElement;
+    const confirm = within(dialog()).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     fireEvent.change(within(dialog()).getByRole("textbox", { name: "Reason" }), { target: { value: "applied it" } });
     expect(confirm.disabled).toBe(false);
@@ -110,20 +110,20 @@ describe("Rules page", () => {
     expect(s.posts[0]!.url).toBe("/api/v1/rules/verdict");
     expect(sent()).toEqual([{ id: "P-20261017-4c1d", verdict: "promote", reason: "applied it" }]);
     await waitFor(() => expect(document.querySelector("dialog[data-dialog]")).toBeNull());
-    expect(screen.getByRole("status").textContent).toBe("Promote sent for Review runs the tests.");
+    expect(screen.getByRole("status").textContent).toBe("Approve sent for Review runs the tests.");
   });
 
   it("a waiting proposal with no target: Promote is off, the row says why, and no dialog opens", async () => {
     s.current = view({ entries: [{ id: "P-0010", title: "No file named", state: "open", kind: "edit-asset", judged: null, draft: null, draft_error: null }] });
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    const promote = within(card("P-0010")).getByRole("button", { name: "Promote" }) as HTMLButtonElement;
+    const promote = within(card("P-0010")).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(promote.disabled).toBe(true);
     fireEvent.click(promote);
     expect(document.querySelector("dialog[data-dialog]")).toBeNull();
     expect(card("P-0010").querySelector("[data-rule-gist]")!.textContent).toBe("Names no file to change");
     fireEvent.click(within(card("P-0010")).getByRole("button", { name: /^Decide:/ }));
-    expect((within(card("P-0010")).getByRole("menuitem", { name: "Hold" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(card("P-0010")).getByRole("menuitem", { name: "Decide later" }) as HTMLButtonElement).disabled).toBe(false);
     expect(card("P-0010").querySelector("[data-no-target]")!.textContent).toBe("Promote is off: this proposal names no file it changes.");
     expect(card("P-0007")).toBeNull();
   });
@@ -133,17 +133,17 @@ describe("Rules page", () => {
     s.answer = { status: 502, body: { error: "The ledger refused the verdict: evolve verdict exited 1: evolve: P-0007 was judged already" } };
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    choose(card("P-0007"), "Promote");
+    choose(card("P-0007"), "Approve");
     await waitFor(() => expect(dialog().querySelector('[data-change="proposed"]')).not.toBeNull(), SLOW);
     fireEvent.change(within(dialog()).getByRole("textbox", { name: "Reason" }), { target: { value: "x" } });
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Send promote" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Approve" }));
     expect((await within(dialog()).findByRole("alert", {}, SLOW)).textContent).toContain("evolve: P-0007 was judged already");
   });
 
   it("promote of a class keeps its own help text and has no Applied to field", async () => {
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    choose(card("C-012"), "Promote");
+    choose(card("C-012"), "Approve");
     expect(dialog().querySelector("[data-dialog-consequence]")!.textContent).toBe(
       "Promoting writes this rule into your rules, records the verdict and updates your agents' instructions; it is part of every run's prompt from the next run on.",
     );
@@ -154,9 +154,9 @@ describe("Rules page", () => {
     s.answer = { status: 403, body: { error: "Only the owner judges rules; you are local:alice." } };
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    choose(card("C-012"), "Hold");
+    choose(card("C-012"), "Decide later");
     fireEvent.change(within(dialog()).getByRole("textbox", { name: "Reason" }), { target: { value: "x" } });
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Send hold" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Decide later" }));
     expect((await within(dialog()).findByRole("alert", {}, SLOW)).textContent).toContain("Only the owner");
   });
 
@@ -187,7 +187,7 @@ describe("Rules page", () => {
     fireEvent.click(item);
     expect(applied("C-001").querySelector("textarea, input")).toBeNull();
     expect(within(dialog()).getByRole("heading", { level: 2 }).textContent).toBe("Retire: summary first");
-    const confirm = within(dialog()).getByRole("button", { name: "Send retire" }) as HTMLButtonElement;
+    const confirm = within(dialog()).getByRole("button", { name: "Retire" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     fireEvent.change(within(dialog()).getByRole("textbox", { name: "Reason" }), { target: { value: "covered by C-002" } });
     expect(confirm.disabled).toBe(false);
@@ -314,8 +314,8 @@ describe("Rules page", () => {
     s.detail = { id: "C-037", error: null, detail: { id: "C-037", incidents: 2, scope: "software" } };
     await show();
     await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
-    choose(card("C-037"), "Promote");
-    expect(within(dialog()).getByRole("heading", { level: 2 }).textContent).toBe(`Promote: ${long}`);
+    choose(card("C-037"), "Approve");
+    expect(within(dialog()).getByRole("heading", { level: 2 }).textContent).toBe(`Approve: ${long}`);
     expect(dialog().querySelector("h2")!.textContent).not.toContain("C-037");
     // The title shows once, in the heading: the body does not repeat it.
     expect(dialog().querySelector("[data-dialog-summary]")).toBeNull();
@@ -353,8 +353,8 @@ describe("Rules page", () => {
     s.current = view({ entries: proposalEntry(long) });
     const evidence = ["2026-11-01", "2026-11-05", "2026-11-03", "2026-11-04", "2026-11-02"].map((date, i) => ({ ref: `E-${i}`, date, quote: `q${i}` }));
     s.detail = { id: "P-20261103-34e9", error: null, detail: { id: "P-20261103-34e9", evidence } };
-    await openDialog("Reject");
-    expect(within(dialog()).getByRole("heading", { level: 2 }).textContent).toBe(`Reject: ${long}`);
+    await openDialog("Don't use");
+    expect(within(dialog()).getByRole("heading", { level: 2 }).textContent).toBe(`Don't use: ${long}`);
     expect(dialog().querySelector("[data-dialog-summary]")).toBeNull();
     const shown = () => [...dialog().querySelectorAll<HTMLElement>("[data-evidence]")].map((i) => i.dataset.evidence);
     expect(shown()).toEqual(["E-0", "E-1", "E-2"]);

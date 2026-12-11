@@ -251,8 +251,8 @@ function Retired({ retired }: { retired: RetiredRule[] }) {
  * "How promoting works", closed, at the end of Waiting for you: what promoting does, one line for each kind of entry
  * that waits (skill changes, rule candidates, structure proposals). Nothing when none of them waits.
  */
-function HowPromoting({ skills, classes, proposals }: { skills: boolean; classes: boolean; proposals: boolean }) {
-  const lines = ([[skills, "rules.groupSkillsLine"], [classes, "rules.groupClassesLine"], [proposals, "rules.groupProposalsLine"]] as const).filter(([on]) => on);
+function HowPromoting({ skills, proposals }: { skills: boolean; proposals: boolean }) {
+  const lines = ([[skills, "rules.groupSkillsLine"], [proposals, "rules.groupProposalsLine"]] as const).filter(([on]) => on);
   if (lines.length === 0) return null;
   return (
     <Disclosure data-how-promoting className="mt-4" summary={t("rules.howPromoting")}>
@@ -299,7 +299,7 @@ export function RulesPage() {
           {skills.length > 0 && (
             <Card title={t("rules.waitingForYou")} count={skills.length}>
               <SkillDrafts rows={skills} token={token} />
-              <HowPromoting skills classes={false} proposals={false} />
+              <HowPromoting skills proposals={false} />
             </Card>
           )}
           <ApprovalsSection />
@@ -341,6 +341,12 @@ export function RulesPage() {
           return (
             entries.length > 0 && (
               <CardSection key={g.title} title={t(g.title)}>
+                {g.classes && (
+                  <div className="space-y-1">
+                    <p data-group-line className={`${PROSE} ${muted}`}>{t("rules.groupClassesLine")}</p>
+                    <p data-retire-line className={`${PROSE} ${muted}`}>{t("rules.consequenceRetire")}</p>
+                  </div>
+                )}
                 <ul aria-label={t(g.title)} className={LIST}>
                   {entries.map((e) => (
                     <RuleCard key={e.id} entry={e} excerpt={excerpts?.[e.id]} applied={applied} token={token} />
@@ -350,7 +356,7 @@ export function RulesPage() {
             )
           );
         })}
-        <HowPromoting skills={skills.length > 0} classes={waiting.some((e) => isClass(e.id))} proposals={waiting.some((e) => !isClass(e.id))} />
+        <HowPromoting skills={skills.length > 0} proposals={waiting.some((e) => !isClass(e.id))} />
       </Card>
       <ApprovalsSection />
       <Card title={t("rules.inEffect")} count={inEffect} action={hasAppliedTools(v.applied) && <Button onClick={() => setRound(round + 1)}>{t("rules.suggest")}</Button>}>
