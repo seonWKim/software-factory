@@ -2,9 +2,10 @@
 // run's commits (wip branch, bundle), the preflight and a retry's resume from its wip branch. Split out of
 // implement.run.ts so parallel items that change different parts of the run do not share one file.
 import { type DiffStat, diffGates, overSizeLimit, sizeDetail, PREFLIGHT_FAILED, wipBranchFor, errorText, type Run, type RunResume, type WipRef, type WorkItem, type SandboxHandle, PREFLIGHT, type ToolCallContext } from "./legacy-imports.js";
-import { type ContinueWip, DIFF_CHECK_MS, NO_HOOKS, PAUSE_NEXT_STEPS, RunFailure, RunPaused, WIP_TEXT_CHARS, baseRefspec, gitIdentity, hasTool } from "../../support.js";
+import { type ContinueWip, DIFF_CHECK_MS, NO_HOOKS, PAUSE_NEXT_STEPS, MAX_PR_FILES, RunFailure, RunPaused, WIP_TEXT_CHARS, baseRefspec, gitIdentity, hasTool } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { fetchBundle, saveBundle } from "../../bundle.js";
+import { itemCaps } from "./implement-checks.js";
 
 /** The mid-run diff check of one implement agent step: `over` is the diff that went over budget, once it did. */
 export interface DiffBudget {
@@ -78,6 +79,18 @@ async function branchDiff(w: Worker, handle: SandboxHandle, baseSha: string, dir
   } finally {
     await w.d.sandbox.exec(handle, ["rm", "-rf", "--", dir], { env: w.d.toolEnv }).catch(() => undefined);
   }
+}
+
+/**
+ * The run's changed paths against its base, capped at MAX_PR_FILES, with the base sha (design 05-dependencies,
+ * pr_files). A failed diff read is logged and gives no files: an outcome is never lost to it.
+ */
+export async function outcomeFiles(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, baseSha: string, dirs: string): Promise<{ files: string[]; base_sha: string }> {
+  const stat = await branchDiff(w, handle, baseSha, dirs, await itemCaps(w, item)).catch((err: unknown) => {
+    w.d.log.warn("reading the run's changed files failed", { run_id: run.id, error: errorText(err) });
+    return null;
+  });
+  return { files: stat ? stat.paths.slice(0, MAX_PR_FILES) : [], base_sha: baseSha };
 }
 
 /**
