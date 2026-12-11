@@ -102,7 +102,7 @@ CREATE TABLE worker_test_slot_waits (
     kind       TEXT NOT NULL,
     waited_ms  INTEGER NOT NULL,
     ended_at   TEXT NOT NULL
-  );
+  , what TEXT NOT NULL DEFAULT 'wait', attempt INTEGER, round TEXT, cap INTEGER, started_at TEXT);
 
 CREATE TABLE worker_test_slots (
     holder      TEXT NOT NULL PRIMARY KEY,
@@ -128,3 +128,7 @@ CREATE INDEX worker_runs_finished ON worker_runs (finished_at);
 CREATE INDEX worker_runs_lease ON worker_runs (status, lease_expires_at);
 
 CREATE INDEX worker_runs_work_item ON worker_runs (work_item_id);
+
+CREATE INDEX worker_test_slot_waits_ended ON worker_test_slot_waits (ended_at);
+
+CREATE UNIQUE INDEX worker_test_slot_waits_once ON worker_test_slot_waits (run_id, attempt, what, round, started_at);

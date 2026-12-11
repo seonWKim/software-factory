@@ -2,10 +2,11 @@
 // (src/state/migrations/20261128T1000-state-test-slots), kept out of sql-factory-store.ts so that file stays within
 // its line budget. Every take runs under the claim lock, so two takers never both see a free slot. A run waiting
 // for a slot is a row too, its holder `waiting:<run id>` (phase 2): it counts against no cap, expires with its lease,
-// and goes with the run's take or release, so the display reads who holds and who waits (readTestSlots). Store data only.
+// and goes with the run's take or release, so the display reads who holds and who waits (readTestSlots). Each ended
+// wait or hold is one append-only worker_test_slot_waits row the slot writes (recordTestSlotUse). Store data only.
 
 import type { RunId } from "../../../shared/types.js";
-import type { FactoryStore, TestSlotStore, TestSlotWait } from "../../../interfaces/factory-store.js";
+import type { FactoryStore, StoredTestSlotUse, TestSlotRound, TestSlotStore, TestSlotUse } from "../../../interfaces/factory-store.js";
 import type { SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { claimLock } from "./reservations.js";
 import { storeSqlOrNull } from "./store-sql.js";
@@ -37,7 +38,7 @@ export async function takeTestSlot(db: SqlDriver, time: StoreTime, s: Parameters
       if (s.merge_check) await writeWaitingRow(tx, s.holder, time.now(), time.after(s.lease_ms));
       return false;
     }
-    await endWait(tx, s.holder, time.now());
+    await endWait(tx, s.holder);
     await tx.run("INSERT INTO worker_test_slots (holder, expires_at) VALUES (?, ?)", [s.holder, time.after(s.lease_ms)]);
     // The attempt's slot time is its first grant: a renewal returned above, a regrant after a lost slot keeps the first.
     await tx.run(
@@ -57,16 +58,8 @@ async function writeWaitingRow(tx: SqlExecutor, holder: RunId, now: string, expi
   await tx.run("INSERT INTO worker_test_slots (holder, expires_at, waiting_since) VALUES (?, ?, ?)", [waitingRow(holder), expires, since]);
 }
 
-/**
- * Ends the holder's wait, if a waiting row exists: deletes it and stores one worker_test_slot_waits row (the run's
- * kind from worker_runs, nothing written when the run row is missing). With no row nothing is written, so a second end writes nothing.
- */
-async function endWait(tx: SqlExecutor, holder: RunId, now: string): Promise<void> {
-  const [row] = await tx.all("SELECT waiting_since FROM worker_test_slots WHERE holder = ?", [waitingRow(holder)]);
-  if (!row) return;
-  const since = row.waiting_since as string | null;
-  const waited = since ? Math.max(0, Date.parse(now) - Date.parse(since)) : 0;
-  await tx.run("INSERT INTO worker_test_slot_waits (run_id, kind, waited_ms, ended_at) SELECT id, kind, ?, ? FROM worker_runs WHERE id = ?", [waited, now, holder]);
+/** Ends the holder's wait: deletes its waiting row. The ended wait's worker_test_slot_waits row is the slot's (recordTestSlotUse), which knows the round. */
+async function endWait(tx: SqlExecutor, holder: RunId): Promise<void> {
   await tx.run("DELETE FROM worker_test_slots WHERE holder = ?", [waitingRow(holder)]);
 }
 
@@ -86,7 +79,7 @@ async function mergeCheckWaits(tx: SqlExecutor, now: string): Promise<boolean> {
  */
 export async function releaseTestSlot(db: SqlDriver, time: StoreTime, holder: RunId, at: string): Promise<boolean> {
   return db.transaction(async (tx) => {
-    await endWait(tx, holder, time.now());
+    await endWait(tx, holder);
     const released = (await tx.run("DELETE FROM worker_test_slots WHERE holder = ?", [holder])) > 0;
     if (released) {
       await tx.run(
@@ -99,10 +92,28 @@ export async function releaseTestSlot(db: SqlDriver, time: StoreTime, holder: Ru
   });
 }
 
-/** The ended slot waits, newest first, at most `limit`. */
-export async function readTestSlotWaitHistory(db: SqlDriver, limit: number): Promise<TestSlotWait[]> {
-  const rows = await db.all("SELECT seq, run_id, kind, waited_ms, ended_at FROM worker_test_slot_waits ORDER BY seq DESC LIMIT ?", [limit]);
-  return rows.map((r) => ({ seq: Number(r.seq), run_id: r.run_id as RunId, kind: String(r.kind), waited_ms: Number(r.waited_ms), ended_at: String(r.ended_at) }));
+/** Writes one ended wait or hold; the key (run, attempt, what, round, start) makes a repeated write add nothing (false). `waited_ms` holds a hold's ms too. */
+export async function recordTestSlotUse(db: SqlDriver, u: TestSlotUse): Promise<boolean> {
+  const n = await db.run(
+    `INSERT INTO worker_test_slot_waits (what, run_id, attempt, kind, round, waited_ms, started_at, ended_at, cap)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    [u.what, u.run_id, u.attempt, u.kind, u.round, u.ms, u.started_at, u.ended_at, u.cap],
+  );
+  return n > 0;
+}
+
+/** The waits and holds that ended in [from, to], newest first. */
+export async function readTestSlotUse(db: SqlDriver, from: string, to: string): Promise<StoredTestSlotUse[]> {
+  const rows = await db.all(
+    `SELECT seq, what, run_id, attempt, kind, round, waited_ms, started_at, ended_at, cap FROM worker_test_slot_waits
+     WHERE ended_at >= ? AND ended_at <= ? ORDER BY ended_at DESC, seq DESC`,
+    [from, to],
+  );
+  const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+  return rows.map((r) => ({
+    seq: Number(r.seq), what: r.what === "hold" ? "hold" : "wait", run_id: r.run_id as RunId, attempt: num(r.attempt), kind: String(r.kind),
+    round: (r.round as TestSlotRound | null) ?? null, ms: Number(r.waited_ms), started_at: (r.started_at as string | null) ?? null, ended_at: String(r.ended_at), cap: num(r.cap),
+  }));
 }
 
 /** The latest attempt's slot grant and release times of each run in `ids`; a run with no attempt or no slot is absent or null. */
