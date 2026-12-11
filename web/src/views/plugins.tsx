@@ -22,6 +22,7 @@ import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { When, useNow } from "./common.js";
 import { ModelsTab } from "./plugins-models.js";
+import { SuggestionsTab } from "./suggestions.js";
 import { skillName } from "./evals.js";
 import { EvalsCard } from "./plugins-evals.js";
 import { MergeButton } from "./merge-button.js";
@@ -61,15 +62,18 @@ import { Card, SUB_TITLE } from "../components/ui/card.js";
 // - The Models tab (plugins-models.tsx) lists the provider entries: each agent runner or model provider with its model
 //   per class, the roles it serves and its last use, read from GET /api/v1/settings/capabilities. It has no search box,
 //   Import or Add.
+// - The Suggestions tab (suggestions.tsx) is the former Suggestions page (design 09-dashboard-suggestions): its own
+//   read, no search box.
 // Buttons are off when the server cannot write from the page. Read once when the page opens (it reads stored
 // transcripts for "last used"), and again after a write; never polled.
 
 /** The tabs that list rows of the plugins read; Models has its own read (plugins-models.tsx). */
 type ListTab = "mcp" | "skills" | "tools";
-type Tab = ListTab | "models";
+type Tab = ListTab | "models" | "suggestions";
 const TABS: readonly { id: Tab; label: MessageKey }[] = [
   { id: "mcp", label: "plugins.tabMcp" },
   { id: "skills", label: "plugins.tabSkills" },
+  { id: "suggestions", label: "plugins.tabSuggestions" },
   { id: "tools", label: "plugins.tabTools" },
   { id: "models", label: "plugins.tabModels" },
 ];
@@ -589,7 +593,7 @@ export function PluginsPage() {
     <>
       <PageHeader title={t("page.plugins")} description={t("plugins.intro")} />
       <PageToolbar tabs={<Tabs label={t("plugins.tabs")} options={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} value={tab} onChange={choose} />}>
-        {tab !== "models" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}
+        {tab !== "models" && tab !== "suggestions" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}
       </PageToolbar>
       <div className="flex flex-col gap-3">
         {outcome && (
@@ -600,6 +604,8 @@ export function PluginsPage() {
         {outcome?.filed && <Filed item={outcome.filed.item} branch={outcome.filed.branch} />}
         {tab === "models" ? (
           <ModelsTab />
+        ) : tab === "suggestions" ? (
+          <SuggestionsTab />
         ) : q.isError ? (
           <ErrorNote error={q.error} onRetry={() => void q.refetch()} />
         ) : q.data?.failed ? (

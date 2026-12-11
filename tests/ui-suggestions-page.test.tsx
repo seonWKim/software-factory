@@ -7,18 +7,19 @@ import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../web/src/i18n/en.js";
 import { CATALOGS } from "../web/src/i18n/index.js";
-import { PAGES, pagesIn, routeFor } from "../web/src/pages.js";
+import { PAGES } from "../web/src/pages.js";
+import { REDIRECTS } from "../web/src/page-redirects.js";
 
 // The page is built with createElement and its .tsx module loaded by a specifier the node check skips (as proposals-page.test.tsx).
 const PAGE_MODULE = "../web/src/views/suggestions.js";
-const { SuggestionsPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { SuggestionsPage: FunctionComponent };
+const { SuggestionsTab } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { SuggestionsTab: FunctionComponent };
 
-// The Suggestions page (design 09-dashboard-suggestions): New then Answered cards, Accept and Dismiss on each new row,
+// The Suggestions tab of Plugins (design 09-dashboard-suggestions): New then Answered cards, Accept and Dismiss on each new row,
 // Dismiss in a Dialog with an optional reason; both send suggestions.answer with the CSRF token.
 
 const TOKEN = "tok_suggestions";
 const SLOW = { timeout: 5_000 };
-type Row = { id: string; kind: "automate" | "feedback" | "link"; title: string; body: string; evidence: string; proposed_action: string; created_at: string; state: "new" | "accepted" | "dismissed"; answer_reason: string | null; answered_at: string | null; answered_by: string | null };
+type Row = { id: string; kind: "automate" | "feedback" | "link" | "skill" | "plugin" | "rule"; title: string; body: string; evidence: string; proposed_action: string; created_at: string; state: "new" | "accepted" | "dismissed" | "became"; answer_reason: string | null; answered_at: string | null; answered_by: string | null };
 const row = (over: Partial<Row> = {}): Row => ({
   id: "sug_1", kind: "automate", title: "Automate the weekly report", body: "You open the same three pages every Monday.", evidence: "Seen 4 Mondays in a row.",
   proposed_action: "make a task", created_at: "2026-12-01T00:00:00.000Z", state: "new", answer_reason: null, answered_at: null, answered_by: null, ...over,
@@ -27,11 +28,13 @@ const row = (over: Partial<Row> = {}): Row => ({
 let current: Row[];
 let posts: { url: string; token: string; body: Record<string, unknown> }[];
 let refuse: string | null;
+let sources: { source: string; enabled: boolean }[];
 
 beforeEach(() => {
   current = [row(), row({ id: "sug_2", kind: "link", title: "Link your notes", state: "accepted", answered_at: "2026-12-02T00:00:00.000Z", answered_by: "owner" })];
   posts = [];
   refuse = null;
+  sources = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
     if (init?.method === "POST") {
@@ -44,6 +47,9 @@ beforeEach(() => {
       return json({ answered: true, suggestion: current.find((s) => s.id === id) });
     }
     if (url === "/api/v1/suggestions") return json({ suggestions: current });
+    if (url === "/api/v1/activity/sources") {
+      return json({ sources: sources.map((x) => ({ ...x, paired_at: "2026-12-01T00:00:00.000Z", last_event_at: null })), selected: null, available: [], skip_hosts: [], allow_hosts: [] });
+    }
     if (url === "/api/v1/session") return json({ as_of: "x", csrf_token: TOKEN, commands_enabled: true, actor: "owner", actor_source: "config" });
     return json({ error: "Not found." }, 404);
   }));
@@ -56,26 +62,49 @@ afterEach(() => {
 
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(createElement(QueryClientProvider, { client }, createElement(SuggestionsPage)));
+  render(createElement(QueryClientProvider, { client }, createElement(SuggestionsTab)));
 }
 const item = (id: string) => document.querySelector<HTMLElement>(`[data-suggestion="${id}"]`)!;
 const dialog = () => document.querySelector<HTMLDialogElement>("dialog[data-dialog]")!;
 const SIDE_EFFECT_FREE = (): number => posts.length;
 
-describe("Suggestions page", () => {
-  it("is a page at /app/suggestions, in the sidebar's Tasks group", () => {
-    expect(routeFor("/app/suggestions").page.label).toBe("Suggestions");
-    expect(pagesIn("tasks").map((p) => p.path)).toContain("suggestions");
-    expect(PAGES.map((p) => p.path)).toContain("suggestions");
+describe("Suggestions tab", () => {
+  it("is no sidebar page; /app/suggestions redirects to the Plugins tab", () => {
+    expect(PAGES.map((p) => p.path)).not.toContain("suggestions");
+    expect(REDIRECTS.suggestions).toBe("plugins?tab=suggestions");
   });
 
-  it("is a PageHeader, then a New card, then an Answered card, with the new ones first", async () => {
+  it("is a New card, then an Answered card, with the new ones first and no page heading", async () => {
     show();
     const list = await screen.findByRole("list", { name: "New" }, SLOW);
-    expect(screen.getByRole("heading", { level: 1, name: "Suggestions" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(within(list).getAllByRole("listitem").map((li) => li.dataset.suggestion)).toEqual(["sug_1"]);
     expect(within(screen.getByRole("list", { name: "Answered" })).getAllByRole("listitem").map((li) => li.dataset.suggestion)).toEqual(["sug_2"]);
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["New", "Answered"]);
+  });
+
+  it("says under an answered row what it became, from its kind and state", async () => {
+    current = [
+      row({ id: "sug_a", kind: "automate", state: "became" }),
+      row({ id: "sug_r", kind: "rule", state: "became" }),
+      row({ id: "sug_s", kind: "skill", state: "accepted" }),
+      row({ id: "sug_p", kind: "plugin", state: "accepted" }),
+      row({ id: "sug_t", kind: "rule", state: "accepted" }),
+      row({ id: "sug_f", kind: "feedback", state: "accepted" }),
+      row({ id: "sug_l", kind: "link", state: "accepted" }),
+      row({ id: "sug_d", kind: "link", state: "dismissed" }),
+    ];
+    show();
+    await screen.findByRole("list", { name: "Answered" }, SLOW);
+    const made = (id: string) => item(id).querySelector("[data-made]")?.textContent ?? null;
+    expect(made("sug_a")).toBe("Made: schedule suggestion-sug_a");
+    expect(made("sug_r")).toBe("Made: rule candidate in Rules > Waiting for you");
+    expect(made("sug_s")).toBe("Nothing made: no skill or plugin creation path exists yet.");
+    expect(made("sug_p")).toBe(made("sug_s"));
+    expect(made("sug_t")).toBe("Nothing made: the Tacit ledger is off.");
+    expect(made("sug_f")).toBe("Recorded only.");
+    expect(made("sug_l")).toBe("Recorded only.");
+    expect(made("sug_d")).toBeNull();
   });
 
   it("shows the kind as a Badge, the title, the body in Clamp and the evidence in a Disclosure", async () => {
@@ -171,13 +200,23 @@ describe("Suggestions page", () => {
     expect(dialog().textContent).toContain("Closes this suggestion as dismissed. You cannot undo this. The factory does not suggest the same title again for 30 days.");
   });
 
-  it("with none at all, says how to turn on an activity source and links to Settings → My day", async () => {
+  it("with none at all and no source on, says to turn on an activity source and links to Settings → My day", async () => {
     current = [];
+    sources = [{ source: "chrome", enabled: false }];
     show();
     expect(await screen.findByText("No suggestions yet", {}, SLOW)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Settings → My day" });
     expect(link.getAttribute("href")).toBe("/app/settings#my-day");
-    expect(document.querySelector("[data-empty]")!.textContent).toContain("turn on an activity source");
+    expect(document.querySelector("[data-empty]")!.textContent).toBe("No suggestions yetTurn on an activity source so the factory can see your day.Settings → My day");
+  });
+
+  it("with none at all and a source on, says the factory found nothing, with no settings link", async () => {
+    current = [];
+    sources = [{ source: "chrome", enabled: true }];
+    show();
+    expect(await screen.findByText("Nothing to suggest right now", {}, SLOW)).toBeTruthy();
+    expect(document.querySelector("[data-empty]")!.textContent).toBe("Nothing to suggest right nowThe factory looked at your day and found nothing worth suggesting.");
+    expect(document.body.textContent).not.toContain("Settings → My day");
   });
 
   it("puts its text in the catalogs and shows no snake_case word, ID or API name outside [data-raw]", async () => {
