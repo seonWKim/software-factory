@@ -38,6 +38,8 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       // Rebuilt for the plugin import's pointers (src/state/migrations/20261116T1300 and 20261116T1310); kept until the contract step.
       "legacy_ext_packs_entries",
       "legacy_ext_skill_refs",
+      // Rebuilt with the kinds skill, plugin and rule and the state became (src/state/migrations/20261210T1000-state-suggestions-became); kept until the contract step.
+      "legacy_controller_suggestions",
       ...BASELINE_TABLES.filter((t) => renamed.has(t) || (ARCHIVE_ONLY as readonly string[]).includes(t)).map((t) => `legacy_${t}`),
       "runtime_schema_migrations",
       // Tables of timestamped component migrations (RFC 0015 §6.3).

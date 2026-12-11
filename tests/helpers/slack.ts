@@ -1,6 +1,28 @@
 // A fake Slack for the `slack` source tests (issue #109): the Web API calls the source makes, and a Socket Mode
 // connection a test pushes envelopes into. Every value here is an obvious fake: no token-shaped strings.
 
+import { expect } from "vitest";
+import { OwnerAuth } from "../../src/core/authorize.js";
+import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
+import { Listener } from "../../src/core/listener.js";
+import type { Logger } from "../../src/core/log.js";
+import type { UserId, WorkItem } from "../../src/shared/types.js";
+import type { AuthAction, AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../../src/shared/auth-provider.js";
+import type { FactoryStore } from "../../src/interfaces/factory-store.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../../src/shared/llm-provider.js";
+import type { Secret, SecretName } from "../../src/shared/secret-store.js";
+import { FakeClock } from "../../src/impl/clock/fake-clock.js";
+import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
+import { ACTION_MAKE_TASK } from "../../src/impl/source/slack-format.js";
+import { TOP_LEVEL_FACT } from "../../src/core/interpret.js";
+import { parseSettingsArgs, runSettings } from "../../src/settings-cmd.js";
+import { SlackSource, slackSourceId } from "../../src/impl/source/slack-source.js";
+import { FakeForge } from "./fakes/forge.js";
+import { FakeSource } from "./fakes/source.js";
+import { config, recordingLog, triageSpec, waitFor } from "./fakes/config.js";
+import { claimNext } from "./bus-claim.js";
+import { newStore, w1 } from "./store.js";
+import { classifierAnswer } from "./classifier.js";
 import { SlackApiError, type SlackApi, type SlackMessage, type SlackPost, slackFileUrl } from "../../src/impl/source/slack-api.js";
 import type { SocketConnection, SocketConnector } from "../../src/impl/source/slack-socket.js";
 
@@ -269,4 +291,153 @@ export function submission(view: { id: string; callback_id: string; private_meta
       view: { ...view, type: "modal", state: { values: state } },
     },
   };
+}
+
+/** Not shaped like any token the scanner's patterns know: it is caught only as a known secret value. */
+export const FAKE_GITHUB_TOKEN = "fake-github-token-for-the-leak-test-0001";
+
+/**
+ * The forge's auth plugin, for GitHub identities only: Slack accounts are judged by the local auth plugin over the
+ * store's links and local users (setup links U0ALICE to github:1, the owner, and U0BOB to github:2, a requester).
+ */
+export class SlackAuth implements AuthProvider {
+  calls: { user_id: string; action: AuthAction }[] = [];
+  denyAll = false;
+  async resolve(identity: ExternalIdentity): Promise<Principal | null> {
+    const links: Record<string, string> = { U0ALICE: "github:1", U0BOB: "github:2" };
+    const user = identity.provider === "slack" ? links[identity.subject] : `github:${identity.subject}`;
+    return user ? { user_id: user as UserId } : null;
+  }
+  async authorize(p: Principal, action: AuthAction): Promise<AuthDecision> {
+    this.calls.push({ user_id: p.user_id, action });
+    if (this.denyAll) return { allow: false, reason: "denied" };
+    if (action === "submit_work" || p.user_id === "github:1") return { allow: true };
+    return { allow: false, reason: "no_role" };
+  }
+}
+
+/** Reads a top-level mention as a work request; proposes `/approve` on the first open item listed for any plain reply. */
+export class ApproveLLM implements LLMProvider {
+  async complete(req: LLMRequest): Promise<LLMResponse> {
+    const label = classifierAnswer(req);
+    if (label) return label;
+    const id = /"id":"([^"]+)"/.exec(req.messages[0]!.content)?.[1] ?? "";
+    const parsed = req.messages[0]!.content.includes(TOP_LEVEL_FACT)
+      ? { kind: "request", entries: [], text: "" }
+      : { kind: "commands", entries: [{ item: id, command: "approve", args: "" }], text: "" };
+    return { text: JSON.stringify(parsed), parsed, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } };
+  }
+}
+
+const running: { ac: AbortController; done: Promise<void> }[] = [];
+
+/** Stops every listener `setup` started; each slack-source test file runs it in its own afterEach. */
+export async function stopListeners(): Promise<void> {
+  for (const r of running.splice(0)) {
+    r.ac.abort();
+    await r.done;
+  }
+}
+
+export async function setup(opts: { store?: (s: FactoryStore) => FactoryStore; channels?: string[]; llm?: LLMProvider; dashboard_url?: string; notify_channel?: string } = {}) {
+  const clock = new FakeClock();
+  const { store: real } = await newStore(clock);
+  const store = opts.store ? opts.store(real) : real;
+  const api = new FakeSlackApi();
+  const socket = new FakeSocket();
+  const log = recordingLog();
+  const scanner = new PatternEgressScanner(async () => [FAKE_GITHUB_TOKEN]);
+  const repo = { owner: "o", name: "r" };
+  // `settings list|history` from Slack: the CLI's own reads (slack.plugin.ts builds the same over the config file).
+  const settings = async (args: readonly string[]) => {
+    const a = parseSettingsArgs(args);
+    if ("error" in a) return { ok: false, lines: [a.error] };
+    return runSettings({ store: real, base: { file: {}, layers: config.settings }, repo, resolveProject: () => Promise.reject(new Error("no")), actor: "" }, a);
+  };
+  // slack.dashboard_url and slack.notify_channel as slack.plugin.ts passes them: absent unless the test sets them.
+  const optional = { ...(opts.dashboard_url ? { dashboard_url: opts.dashboard_url } : {}), ...(opts.notify_channel ? { notify_channel: opts.notify_channel } : {}) };
+  const slack = new SlackSource({ api, connect: socket.connect, channels: opts.channels ?? [CHANNEL], scanner, store, auth: new OwnerAuth(store), repo, log, settings, ...optional });
+  const gh = new FakeSource();
+  const forge = new FakeForge(gh);
+  const auth = new SlackAuth();
+  // Slack users: U0ALICE is linked to github:1 (the local owner: may approve), U0BOB to github:2 (no role: never
+  // allowed to approve), anyone else is not linked.
+  for (const [user, account] of [["github:1", "U0ALICE"], ["github:2", "U0BOB"]] as const) {
+    await real.createLinkCode(user as UserId, `code-${account}`);
+    await real.redeemLinkCode(`code-${account}`, { provider: "slack", subject: account });
+  }
+  await real.claimOwner("github:1" as UserId);
+  const controller = new ControllerRole({
+    store: real, sources: [gh, slack], forge, auth: new OwnerAuth(real), clock, config, log, scanner, llm: opts.llm ?? new ApproveLLM(),
+  });
+  const ac = new AbortController();
+  const listener = new Listener({ store, source: slack, clock, config, log: silentLike(log), owner: "replica-a" });
+  const done = listener.run(ac.signal);
+  running.push({ ac, done });
+  return { clock, store: real, api, socket, log, slack, gh, forge, auth, controller, scanner };
+}
+
+/** The listener's own lines go to the same recorder, so the "nothing names a person" checks see them too. */
+function silentLike(log: Logger): Logger {
+  return log;
+}
+
+export type F = Awaited<ReturnType<typeof setup>>;
+
+/** Pushes envelopes, waits until each is acked (stored or dropped), then lets the controller read the inbox. */
+export async function deliver(f: F, ...envelopes: Record<string, unknown>[]): Promise<void> {
+  for (const e of envelopes) f.socket.push(e);
+  const ids = envelopes.map((e) => String(e.envelope_id));
+  await waitFor(() => ids.every((id) => f.socket.acks.includes(id)), "acks");
+  await f.controller.tickIntake();
+}
+
+/** Waits for `cond`, moving the fake clock a second at a time so the listener's reconnect backoff can pass. */
+export async function untilAdvancing(f: F, cond: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (cond()) return;
+    f.clock.advance(1_000);
+    for (let j = 0; j < 20; j++) await new Promise((r) => setImmediate(r));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+export const sourceId = (ts: string) => slackSourceId({ team: TEAM, channel: CHANNEL, thread_ts: ts });
+export const itemOf = (f: F, ts: string) => f.store.getWorkItemBySource("slack_thread", sourceId(ts));
+
+/** Finishes every queued run of `kind` with `data`, then lets the controller apply them. */
+export async function finishAll(f: F, kind: "triage" | "implement" | "review", data: Record<string, unknown>): Promise<void> {
+  for (;;) {
+    const run = await claimNext(f.store, f.clock, w1, [kind]);
+    if (!run) break;
+    await f.store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data });
+  }
+  await f.controller.tickRuns();
+}
+
+/**
+ * A top-level mention made an item: the mention gets its reply, then `user` presses its Make this a task button
+ * (design 04-gate-commands, "a mention creates an item only on a press").
+ */
+export async function requested(f: F, ts: string, text: string, over: Record<string, unknown> = {}): Promise<void> {
+  await deliver(f, eventEnvelope(mention(ts, text, over)));
+  await deliver(f, press(ts, ACTION_MAKE_TASK, text, typeof over.user === "string" ? over.user : "U0ALICE"));
+}
+
+/** The factory's messages in a thread after the item exists: the mention's reply and the "Task created" line left out. */
+export const itemThread = (f: F, ts: string) => f.api.thread(ts).slice(2);
+
+/** A mention that became an item, triaged: its spec is waiting in the thread. */
+export async function specPending(f: F, ts = "1800000001.000100", spec: Record<string, unknown> = triageSpec): Promise<WorkItem> {
+  await requested(f, ts, "please add a scope gate");
+  await finishAll(f, "triage", { spec });
+  const item = (await itemOf(f, ts))!;
+  expect(item.blocked_reason).toBe("spec_pending");
+  return item;
+}
+
+export const fields = (it: WorkItem | null) => it && { stage: it.stage, blocked_on: it.blocked_on, blocked_reason: it.blocked_reason };
+
+export function fakeSecret(name: SecretName, v: string): Secret {
+  return { name, reveal: () => v, toString: () => "[secret]", toJSON: () => "[secret]" };
 }

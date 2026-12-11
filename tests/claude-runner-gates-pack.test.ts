@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { GATE_HOOKS_DIR, HOOK_SCRIPT, HOOK_SPEC, PATH_REFUSAL, hookScript, specFile } from "../src/impl/runner/gate-hooks.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { PackCheckRunner } from "../src/runtime/hooks/pack-checks.js";
-import { GATES, MODES, TOKEN, drive, runHook, setup } from "./helpers/gate-hooks-fixture.js";
+import { GATES, MODES, TOKEN, drive, setup } from "./helpers/gate-hooks-fixture.js";
+import { runHook } from "./helpers/gate-hooks-sandbox.js";
 
 // The on_tool_call pack checks (design §4, issue #494): a fixture check script, run as argv (no shell) by a local
 // exec, in the PreToolUse hook before the allowed_paths check. A refusal, a crash or a timeout refuses the edit.

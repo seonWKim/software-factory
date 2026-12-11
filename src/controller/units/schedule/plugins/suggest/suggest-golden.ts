@@ -55,7 +55,7 @@ export function buildSuggestCases(input: { events: readonly SuggestEvent[]; step
       const then = e.answered_at !== null && Date.parse(e.answered_at) <= end;
       return { title: e.title, kind: e.kind, created_at: e.created_at, state: then ? e.state : "new" as const, answer_reason: then ? e.answer_reason : null };
     });
-    cases.push({ id: s.id, created_at: s.created_at, window_days: input.days, max: input.max, events, steps, earlier, suggestion: { title: s.title, kind: s.kind, answer: s.state, reason: s.answer_reason } });
+    cases.push({ id: s.id, created_at: s.created_at, window_days: input.days, max: input.max, events, steps, earlier, suggestion: { title: s.title, kind: s.kind, answer: s.state === "dismissed" ? "dismissed" : "accepted", reason: s.answer_reason } });
   }
   return { cases, no_input };
 }

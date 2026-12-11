@@ -1,5 +1,8 @@
 ## History
 
+- **An unresolved item showed "Could not load: /api/v1/items/<id>: HTTP 404" with no way back, and only the exact ID resolved** (decision changed 2026-12-10, issue #1041, the nightly UI review, the not-found decision at the top of 09-dashboard-item.md). Before: `ItemPage` returned the title and `ErrorNote` for any error, and the item read looked up the exact ID only.
+
+
 - **The Source fact showed the short item ID without a web link** (decision changed 2026-11-28, the Source decision at the top of 09-dashboard-item.md). Before: `ItemFacts` showed Source as the item's short ID when the source had no http(s) link, repeating the breadcrumb.
 
 - **About came above the decision, and the facts were a full-width four-column Card** (decision changed 2026-11-28, the decision-above-About decision at the top of 09-dashboard-item.md). Before: `ItemAbout` rendered before `ItemDecision` on both tabs, so a long done-when list pushed the state sentence and the next action down; the Facts Card sat below the run and thread blocks as a four-column grid whose last orphan cell spanned the row (`sm:col-span-4`).

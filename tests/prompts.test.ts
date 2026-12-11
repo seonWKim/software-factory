@@ -241,6 +241,21 @@ describe("prompts/implement.md: checks before finishing (design 04-pre-push-gate
   });
 });
 
+describe("prompts/implement.md: test per part, edit with Edit (docs/improvements/2026-12-07-implement-prompt.md)", () => {
+  const lines = prompt("implement").split("\n");
+
+  it("asks for one test run per finished part, not after each edit, since the Stop hook runs them", () => {
+    const rule = lines.find((l) => l.includes("once per finished part")) ?? "";
+    expect(rule).toMatch(/Run the related tests once per finished part, not after each edit/);
+    expect(rule).toMatch(/Stop hook runs them too/);
+  });
+
+  it("asks to edit files with the Edit tool, not with Python or heredoc shell commands", () => {
+    const rule = lines.find((l) => l.includes("Edit tool")) ?? "";
+    expect(rule).toMatch(/Edit files with the Edit tool, not with Python or heredoc shell commands/);
+  });
+});
+
 describe("prompts/improve.md (issue #307)", () => {
   const text = prompt("improve");
   const produce = text.slice(text.indexOf("Produce:"));

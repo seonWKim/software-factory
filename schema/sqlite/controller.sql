@@ -172,7 +172,7 @@ CREATE TABLE controller_computer_runs (
     run_id      TEXT NOT NULL,
     claimed_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
-  );
+  , front_app TEXT);
 
 CREATE TABLE controller_coordinator_actions (
     cycle_id         TEXT NOT NULL,
@@ -675,15 +675,15 @@ CREATE TABLE controller_state_changes (
     UNIQUE (work_item_id, version)
   );
 
-CREATE TABLE controller_suggestions (
+CREATE TABLE "controller_suggestions" (
     id               TEXT NOT NULL PRIMARY KEY,
-    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link')),
+    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link', 'skill', 'plugin', 'rule')),
     title            TEXT NOT NULL,
     body             TEXT NOT NULL,
     evidence         TEXT NOT NULL,
     proposed_action  TEXT NOT NULL,
     created_at       TEXT NOT NULL,
-    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed')),
+    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed', 'became')),
     answer_reason    TEXT,
     answered_at      TEXT,
     answered_by      TEXT

@@ -64,7 +64,7 @@ CREATE TABLE worker_run_attempts (
     finished_at    TEXT,
     error_code     TEXT,
     failure_class  TEXT,
-    tokens         INTEGER NOT NULL DEFAULT 0,
+    tokens         INTEGER NOT NULL DEFAULT 0, slot_granted_at TEXT, slot_released_at TEXT,
     PRIMARY KEY (run_id, attempt)
   );
 
