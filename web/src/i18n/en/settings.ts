@@ -142,6 +142,7 @@ export const settings = {
   "settings.tierOption1": "Docs and tests only",
   "settings.tierOption2": "A small local code change",
   "settings.tierOption3": "Core logic, config, prompts or gates",
+  "settings.tierSaved": "Merge on its own up to: {level}",
   "settings.tierAbove": "Risk level: high (4) and the gate list (changes to protected areas) always wait for a person.",
   "settings.search": "Search settings",
   "settings.noMatch": "No setting matches “{query}”.",
