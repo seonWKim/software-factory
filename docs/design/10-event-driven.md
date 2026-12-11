@@ -79,7 +79,6 @@ force.
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
   `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log of the 2026-12-05 move (`component-imports-legacy` 299 → 125, what moved and what stays in core): see History.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
@@ -158,12 +157,11 @@ force.
   branch head (hash of branch and head sha; a rerun adds none), `land_requested` names the owner as approver, a
   conflicting branch is refused with its files; after one review the unit calls `mergeLocal`; it lands on a green check.
 - **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; earlier
-  changes 2026-12-06, 2026-12-01, 2026-11-23, 2026-11-16 and 2026-11-09: see History). A red check for failing checks names
+  changes: see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
-  its exit text, the failing tests by name (`failing_tests`, a vitest test as `file > name`, a Gradle test, printed
-  `<class> > <method> FAILED`, as `<class> > <method>`, and each failed suite, a file vitest fails
-  before its tests run, as `file > (suite failed): <first error line>`, in output order, at most 10 in total, parsed
-  as the implement run's `checks_failed` does; the rerun's file list still reads failed vitest tests only; with none, a
+  its exit text, the failing tests by name (`failing_tests`, parsed as the implement run's `checks_failed` does:
+  vitest `file > name`, Gradle `<class> > <method>`, a suite that failed before its tests
+  `file > (suite failed): <first error line>`, in output order, at most 10; the rerun's file list still reads failed vitest tests only; with none, a
   failure naming Gradle tests reruns only their classes once, one `--tests <class>` each, and a passing rerun lists
   them in `flaky_tests`; the CI-log parser stays vitest-only) and the output tail (`output_tail`, at most 2000 characters, through the egress scan first; a
   flagged tail is withheld whole as null, the names are kept). The queue removes the entry with a reason naming the
@@ -200,13 +198,20 @@ force.
   passport are checked again (a person may have switched to manual, a stop condition fired); then the
   `before_merge` hooks (a veto removes the entry with the hook's reason); then the merge leaves through outbound
   (below), and it moves the base only while it is still at the commit the check expects (the checked base for an entry nothing was ahead of, else
-  the commit the last entry ahead landed as, which that landing writes on every entry checked with it ahead) and the
-  branch is still at the head its check merged. So the tree that lands is the tree that was checked and no check
-  runs again; a moved base or a commit on the branch meanwhile sends the entry and every entry checked with it ahead
-  back to be checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
+  the commit the last entry ahead landed as) and the
+  branch is still at the head its check merged. **A passed check survives a base move that cannot affect it (decision
+  changed 2026-12-11, wi_af4124eb; see History).** At the landing `keptBase` (`base-move.ts`) decides by git and the
+  test graph, no test run, no agent. It keeps the result only when (1) no file changed from the checked base to the
+  new tip is a hub, on the full list (`matchesFull`) or under an always-run entry; (2) the tests those files reach
+  (`reachedTests`, the walk of `selectTests`) are none its run recorded (`test_selection`; full or missing re-checks);
+  (3) its branch merges onto the new tip cleanly; (4) none of its files changed on the base. Any doubt (a failed read,
+  no graph, a batch entry, an entry checked with it behind) re-checks. Kept, its base moves to the new tip and it lands
+  unchecked again. Trade-off (owner): the landed tree can differ from the checked tree in files the entry's tests
+  don't reach; the batched full suite on main catches what this misses (03-risk). Otherwise a moved base, or a commit
+  on the branch, sends the entry and every entry checked with it ahead back to be checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
   another tip (a hand push) cancels the entry's runs, moves it back to queued at its place (conditional on its run),
   rebuilds the entries behind it, and checks it again on the new tip in the same step. Not while the head has passed
-  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
+  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk; a poll step, not the landing).
   - The landing as an outbound delivery (decision changed 2026-11-09, RFC 0015 M7/M8). `LocalMergeUnit.requestMerge`
     writes one `merge` action in the unit's commit (the kernel's `intent` write), keyed `merge:<entry>:<check run
     key>` (one per check, so an entry checked again after a moved base lands anew), to the destination
@@ -216,8 +221,7 @@ force.
     write) and records the outcome as the action's `delivered_ref`: merged (sha, already, checkouts not updated),
     moved (the base or the branch moved, also a base that moves while the merge runs, or they conflict now: the
     entry is checked again and the check names the conflicts) or refused. The queue stays `merging` until `DeliveryCompleted`: the outbox unit hands the delivered
-    `merge` to `merge-queue.mergeDelivered`, which closes the item (`LocalMergeUnit.merged`; the close moved here
-    from the landing), marks the entry merged and tells the entries behind it the commit it landed as, or sends it
+    `merge` to `merge-queue.mergeDelivered`, which closes the item (`LocalMergeUnit.merged`), marks the entry merged and tells the entries behind it the commit it landed as, or sends it
     back, or removes it with the refusal; then gives the queue back and moves on. Only an entry still `merging` under
     that check changes, so a redelivered or late result changes nothing. A delivery that throws (a git lock, a full
     disk) is retried by outbound with its batch's backoff, holding the destination; the entry stays `merging`
@@ -238,11 +242,7 @@ force.
     the remote sha it read; a failure is a retried delivery; a remote base that conflicts is delivered as a conflict
     and posts nothing: Needs you shows it as one row per base (`FactoryStore.listBasePushBacklogs`, design
     05-sources, Local items). The status page reads it through `FactoryStore.getBasePush` (the newest
-    `push_base` action, its batch's failed tries). The `outbound_base_pushes` table and the outbox step's base push
-    step are gone from the code; the table stays until the contract migration `20261109T1215-outbound-drop-base-pushes` drops it (`migrate --contract`). A row still pending
-    there at the upgrade becomes the `push_base` action the merge would have stored, under its key, to the `local`
-    host's base push destination (`git:local:<base>:push`, `20261109T1200-outbound-carry-base-pushes`; a migration
-    knows no host id), which every controller flushes (below).
+    `push_base` action, its batch's failed tries). The old `outbound_base_pushes` carry-over: see History.
   - Git destinations (decision changed 2026-11-09, outbound review findings 2 and 5; see History). A git write
     (a run's push and PR, a landing, a base push) names the machine whose factory repo holds it by a stable host
     id, not `os.hostname()`: the state dir's `host-id` file (`src/runtime/host-id.ts`), written once (the short
@@ -272,7 +272,7 @@ force.
   in the base closes the item on that base, and a close that did not apply after the base moved throws so it is
   landed again. A result whose decision threw is not acked, so the next runs step decides it again. The leave step never removes a `merging` entry. Queue states: `checking` while a check is out,
   `merging` while the head lands (nothing starts meanwhile). Every move is conditional on the state it leaves;
-  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run. Not built yet: a `paused` state, bisect batches, the `github-change` delivery (full list in History).
+  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run. Not built yet: a `paused` state, the `github-change` delivery (full list in History).
 - **Architecture rules are tests** (since 2026-11-08): `tests/architecture/` with a ratchet of today's
   violations in `known-violations/*.json`, which may only shrink.
 

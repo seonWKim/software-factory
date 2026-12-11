@@ -1,5 +1,17 @@
 ## History
 
+- **A passed check was redone on any moved base** (decision changed 2026-12-11, wi_af4124eb; changes "The merge queue").
+  Before: a base that moved after an entry's check passed (a hand push, a merge outside the queue) was found at the
+  landing, which sent the entry and every entry checked with it back to be checked, whatever the move changed; the
+  restart on a moved base (2026-12-06, wi_d92f558f) did the same for a checking entry. 4 of 22 items were checked 2 or
+  3 times, the worst 213 minutes in 3 checks (host-load note, 2026-12-06). Now a passed entry keeps its result when
+  the new base commits cannot reach its tests; a checking entry keeps the restart.
+- **The base push carry-over** (moved here from "The base push" on 2026-12-11, wi_af4124eb, size cap; no decision
+  changed). The `outbound_base_pushes` table and the outbox step's base push step are gone from the code; the table
+  stays until the contract migration `20261109T1215-outbound-drop-base-pushes` drops it (`migrate --contract`). A row
+  still pending there at the upgrade becomes the `push_base` action the merge would have stored, under its key, to the
+  `local` host's base push destination (`git:local:<base>:push`, `20261109T1200-outbound-carry-base-pushes`; a
+  migration knows no host id), which every controller flushes.
 - **`/reject` on the contract checkpoint** (decision changed 2026-12-11; changes "The checkpoint"). Before: `/reject` kept every table and left the checkpoint pending, so it asked again on every read until the owner approved. Now the rejected ids are stored and the checkpoint stays quiet until a new contract migration lands.
 - **One merge-check run per queue entry** (decision changed 2026-12-11, wi_90fde541; changes "The merge queue").
   Before: each entry had its own run, merging the entries ahead and itself; a conflict or red ended that one run, the
