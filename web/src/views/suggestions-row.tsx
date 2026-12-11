@@ -25,8 +25,10 @@ export type SuggestionRow = SuggestionsListOutput["suggestions"][number];
 export const SUGGESTIONS_KEY = "/api/v1/suggestions";
 
 const KINDS: Readonly<Record<SuggestionRow["kind"], MessageKey>> = { automate: "suggestions.kind.automate", feedback: "suggestions.kind.feedback", link: "suggestions.kind.link", skill: "suggestions.kind.skill", plugin: "suggestions.kind.plugin", rule: "suggestions.kind.rule" };
-const LEVEL: Readonly<Record<SuggestionRow["kind"], string>> = { automate: "info", feedback: "warn", link: "ok", skill: "info", plugin: "info", rule: "warn" };
-/** What Accept does today, by kind: it only marks the suggestion accepted. The other kinds say nothing yet. */
+const LEVEL: Readonly<Record<SuggestionRow["kind"], string>> = { automate: "neutral", feedback: "neutral", link: "neutral", skill: "info", plugin: "info", rule: "warn" };
+/** One-line legend for the kind Badge's title, by kind. The other kinds have none yet. */
+const LEGENDS = { automate: "suggestions.kindLegend.automate", feedback: "suggestions.kindLegend.feedback", link: "suggestions.kindLegend.link" } as const satisfies Partial<Record<SuggestionRow["kind"], MessageKey>>;
+/** What Accept does today, by kind: the line under an open row. The other kinds say nothing yet. */
 const OUTCOMES = { automate: "suggestions.outcome.automate", feedback: "suggestions.outcome.feedback", link: "suggestions.outcome.link" } as const satisfies Partial<Record<SuggestionRow["kind"], MessageKey>>;
 const STATES: Readonly<Record<Exclude<SuggestionRow["state"], "new">, MessageKey>> = { accepted: "suggestions.state.accepted", dismissed: "suggestions.state.dismissed", became: "suggestions.state.became" };
 
@@ -74,7 +76,7 @@ export function SuggestionItem({ s, token }: { s: SuggestionRow; token: string |
       title={<p data-raw className={`${ROW_TITLE} font-medium`} title={s.title}>{s.title}</p>}
       details={
         <>
-          <Badge level={LEVEL[s.kind]}>{t(KINDS[s.kind])}</Badge>
+          <span {...(s.kind in LEGENDS && { title: t(LEGENDS[s.kind as keyof typeof LEGENDS]) })}><Badge level={LEVEL[s.kind]}>{t(KINDS[s.kind])}</Badge></span>
           {!open && <Badge level={s.state === "accepted" ? "ok" : "neutral"}>{t(STATES[s.state as Exclude<SuggestionRow["state"], "new">])}</Badge>}
           <span title={localDateTime(s.created_at)}>{relativeTime(s.created_at, Date.now())}</span>
         </>
