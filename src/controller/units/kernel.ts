@@ -56,6 +56,7 @@ export async function newestModeChange(store: Pick<Store, "listSettingChanges">,
   return (await store.listSettingChanges(MODE_CHANGES_READ)).find((c) => c.key === "mode" && (level === undefined || c.project === level)) ?? null;
 }
 
+// @companion-of store-read: add the new store read method name to READS when a controller unit reads it.
 /**
  * The store reads a pure unit's `load` may use (RFC 0015 §6.2). Each a plain read that writes and locks nothing, but
  * planRunRequests: under the claim lock it records the claim decisions, idempotently (design 05-dependencies).
