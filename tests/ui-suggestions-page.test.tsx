@@ -27,11 +27,13 @@ const row = (over: Partial<Row> = {}): Row => ({
 let current: Row[];
 let posts: { url: string; token: string; body: Record<string, unknown> }[];
 let refuse: string | null;
+let sources: { source: string; enabled: boolean }[];
 
 beforeEach(() => {
   current = [row(), row({ id: "sug_2", kind: "link", title: "Link your notes", state: "accepted", answered_at: "2026-12-02T00:00:00.000Z", answered_by: "owner" })];
   posts = [];
   refuse = null;
+  sources = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
     if (init?.method === "POST") {
@@ -44,6 +46,9 @@ beforeEach(() => {
       return json({ answered: true, suggestion: current.find((s) => s.id === id) });
     }
     if (url === "/api/v1/suggestions") return json({ suggestions: current });
+    if (url === "/api/v1/activity/sources") {
+      return json({ sources: sources.map((x) => ({ ...x, paired_at: "2026-12-01T00:00:00.000Z", last_event_at: null })), selected: null, available: [], skip_hosts: [], allow_hosts: [] });
+    }
     if (url === "/api/v1/session") return json({ as_of: "x", csrf_token: TOKEN, commands_enabled: true, actor: "owner", actor_source: "config" });
     return json({ error: "Not found." }, 404);
   }));
@@ -153,13 +158,41 @@ describe("Suggestions page", () => {
     await waitFor(() => expect(dialog().textContent).toContain("Could not send your answer: No acting user."), SLOW);
   });
 
-  it("with none at all, says how to turn on an activity source and links to Settings → My day", async () => {
+  it("says under each new row what Accept does for its kind, and that Dismiss keeps the title out for 30 days", async () => {
+    current = [
+      row({ id: "sug_a", kind: "automate", title: "A" }),
+      row({ id: "sug_f", kind: "feedback", title: "F" }),
+      row({ id: "sug_l", kind: "link", title: "L" }),
+      row({ id: "sug_x", kind: "link", title: "X", state: "accepted" }),
+    ];
+    show();
+    await screen.findByRole("list", { name: "New" }, SLOW);
+    const line = (id: string) => [...item(id).querySelectorAll("p")].map((p) => p.textContent);
+    expect(line("sug_a")).toContain("If you accept: the factory marks this accepted. It does not create the task yet.");
+    expect(line("sug_f")).toContain("If you accept: the factory marks this accepted. It does not record the feedback yet.");
+    expect(line("sug_l")).toContain("If you accept: the factory marks this accepted. It does not link the items yet.");
+    expect(line("sug_x").some((x) => x?.startsWith("If you accept"))).toBe(false);
+    fireEvent.click(within(item("sug_a")).getByRole("button", { name: /^Dismiss/ }));
+    expect(dialog().textContent).toContain("Closes this suggestion as dismissed. You cannot undo this. The factory does not suggest the same title again for 30 days.");
+  });
+
+  it("with none at all and no source on, says to turn on an activity source and links to Settings → My day", async () => {
     current = [];
+    sources = [{ source: "chrome", enabled: false }];
     show();
     expect(await screen.findByText("No suggestions yet", {}, SLOW)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Settings → My day" });
     expect(link.getAttribute("href")).toBe("/app/settings#my-day");
-    expect(document.querySelector("[data-empty]")!.textContent).toContain("turn on an activity source");
+    expect(document.querySelector("[data-empty]")!.textContent).toBe("No suggestions yetTurn on an activity source so the factory can see your day.Settings → My day");
+  });
+
+  it("with none at all and a source on, says the factory found nothing, with no settings link", async () => {
+    current = [];
+    sources = [{ source: "chrome", enabled: true }];
+    show();
+    expect(await screen.findByText("Nothing to suggest right now", {}, SLOW)).toBeTruthy();
+    expect(document.querySelector("[data-empty]")!.textContent).toBe("Nothing to suggest right nowThe factory looked at your day and found nothing worth suggesting.");
+    expect(document.body.textContent).not.toContain("Settings → My day");
   });
 
   it("puts its text in the catalogs and shows no snake_case word, ID or API name outside [data-raw]", async () => {

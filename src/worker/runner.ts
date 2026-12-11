@@ -20,14 +20,14 @@ import type { MergeIO } from "./mechanical.js";
 import type { ToolSpec } from "../shared/tools/types.js";
 import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
 import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js";
-import type { SandboxHandle } from "../shared/sandbox.js";
+import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
 import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
 import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
-import { cachedInstall, isInstallCommand } from "./install-cache.js";
+import { cachedInstall } from "./install-cache.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
 
 /** Agent plane host: claims runs, executes them in a Sandbox, reports outcomes. Never decides a transition; the controller does that from the outcome. Holds nothing between runs. */
@@ -481,7 +481,7 @@ export class Worker {
     const branch = run.kind === "triage" || run.kind === "judge" ? null : branchFor(item, this.cfg.branch_prefix); // the judge reads the base its phase merged into
     const plan = await this.resumePlan(run);
     const kept = plan || run.kind !== "implement" ? null : await this.keptFolder(run);
-    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }));
+    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((e: unknown) => { throw e instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", e.message, true) : e; }));
     // The folder lives until the run ends, whatever the outcome; only a pause, or a stopped run that keeps it for its retry, keeps it (design §5 Pause, Restarts).
     let keep = false, failed = true; // a run that threw failed: a pooled folder drops what it may have left broken (design 05-sandbox-pool)
     try {
@@ -610,7 +610,7 @@ export class Worker {
    * (worker index, test workers), plus `o.env`. That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks. `o.slot` (the pre-push and merge checks): the full test command runs under the run's host test slot (true, or a map to the configured command).
    */
   async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: readonly GateEntry[]; cwd?: string; env?: Record<string, string>; slot?: true | ((entry: GateEntry) => GateEntry) } = {}): Promise<CheckRound> {
-    const round = await this.testSlots.run(run.id, run.kind === "merge-check", o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
+    const round = await this.testSlots.run(run, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
       sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
       env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
     })).catch((err: unknown) => { throw signal.aborted ? new RunFailure("lease_lost", "run aborted", true) : err; });
@@ -639,14 +639,14 @@ export class Worker {
    * The toolchain's warm step (design 05-sandbox.md, issue #334), once per run of a warm kind: `warm_command` in
    * the run folder before the first agent step (resolve calls it on the branch tip before its merge), as the worker
    * (its tool env: the owner's HOME and caches, and the network), with the slot env and no credential or test database. It fills the caches the agent then reads offline. A failure ends the run before any agent starts, naming the command.
-   * A warm_command that is `repo.install_command` goes through the run-side install cache (install-cache.ts); a custom one runs as it is.
+   * Every warm_command goes through the run-side install cache (install-cache.ts), keyed by the lock file and the command: a hit clones the cached node_modules and skips it; a miss runs it and stores what it left.
    */
   async warmOnce(run: Run, handle: SandboxHandle, signal: AbortSignal): Promise<void> {
     const s = this.scratch.get(run);
     if (!this.cfg.toolchain || !s || s.warmed || !WARM_KINDS.includes(run.kind)) return;
     const warm = this.cfg.toolchain.warm_command;
     const install = () => runChecks({ sandbox: this.d.sandbox, handle, commands: [warm], env: { ...this.d.toolEnv, ...this.slotEnv() }, timeout_ms: this.cfg.run_timeout_ms, signal, redact: [] });
-    const round = isInstallCommand(warm, this.cfg.repo.install_command) ? await cachedInstall(this, handle, install) : await install();
+    const round = await cachedInstall(this, handle, install, warm);
     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);
     const f = round?.failed;
     if (f) {
@@ -709,7 +709,7 @@ export class Worker {
       on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
       ...declared,
       ...role,
-      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run.id, run.kind === "merge-check") } : {}), // the Stop check's full test runs under the slot
+      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
       ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),

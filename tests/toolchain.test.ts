@@ -170,10 +170,13 @@ describe("prompts name the offline check command", () => {
     const text = readFileSync(join(REPO_ROOT, "prompts", `${name}.md`), "utf8");
     expect(text).toContain(TOOLCHAIN_PLACEHOLDER);
     const out = fillPrompt(text, repo({ check_commands: [["./gradlew", "--offline", "test"]] }), "local", tc);
-    expect(out).toMatch(/`\.\/gradlew --offline test`\. They run offline: there is no network, and the toolchain caches \(`\/home\/u\/\.gradle\/caches`\) are read-only/);
+    // Resolve names the test command on related files only, after the other checks; the others name the whole list.
+    const ON = " on the test files your change reaches, as file arguments; never the whole suite";
+    const OFFLINE = "\\. They run offline: there is no network, and the toolchain caches \\(`/home/u/\\.gradle/caches`\\) are read-only";
+    expect(out).toMatch(new RegExp((name === "resolve" ? "`\\./gradlew --offline test`, then `make unit`" + ON : "`\\./gradlew --offline test`") + OFFLINE));
     expect(out).not.toContain("{{");
     // The test_command fallback.
-    expect(fillPrompt(text, repo(), "local", tc)).toMatch(/`make unit`\. They run offline/);
+    expect(fillPrompt(text, repo(), "local", tc)).toMatch(new RegExp((name === "resolve" ? "`make unit`" + ON : "`make unit`") + "\\. They run offline"));
   });
 
   it.each(["implement", "review", "resolve"])("prompts/%s.md without a toolchain block: the text before the placeholder existed", (name) => {

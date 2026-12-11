@@ -1,3 +1,4 @@
+import { BaseBehindOrigin } from "../../../shared/sandbox.js";
 import { prNumber } from "../../../shared/change-ref.js";
 import { checkedLines, commandText } from "../../../shared/checks.js";
 import { AUTO_RESOLVE_LIMIT, branchFor } from "../../../shared/policy.js";
@@ -19,7 +20,7 @@ async function update(w: Worker, c: RunCall) {
   const branch = branchFor(item, branch_prefix);
   const baseRef = `origin/${repo.base_branch}`;
   const handle = await w.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((err: unknown) => {
-    throw new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
+    throw err instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", err.message, true) : new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
   });
   const comment = (body: string) => w.comment(item, { pr: prNumber(item), body, marker: `<!-- factory:update:${run.id} -->` });
   try {

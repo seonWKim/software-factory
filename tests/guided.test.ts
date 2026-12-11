@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { addImproveSchedule, addSummarySchedules, type ImproveScheduleDeps } from "../src/cli/handlers/setup/guided.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { improverConfig } from "../src/core/proposals.js";
 import type { NewSchedule, Schedule } from "../src/shared/stores/schedule.js";
 import type { UserId } from "../src/shared/types.js";
@@ -30,6 +31,7 @@ function deps(over: Partial<ImproveScheduleDeps> & { daily_trigger?: boolean | u
   const lines: string[] = [];
   const { daily_trigger, schedule_action, ...rest } = over;
   const d: ImproveScheduleDeps = {
+    wiring: buildCliWiring(),
     store: fakeStore().store,
     config: { improver: improverConfig(daily_trigger === undefined ? {} : { improver: { daily_trigger } }) },
     plugins: schedule_action === undefined ? {} : { schedule_action },

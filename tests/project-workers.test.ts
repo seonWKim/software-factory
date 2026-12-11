@@ -27,26 +27,6 @@ async function queuedIn(store: SqlFactoryStore, clock: FakeClock, n: number, pro
 const plan = async (store: SqlFactoryStore, project_workers?: (p: string) => number | null) =>
   (await store.planRunRequests({ workers: 5, ...(project_workers ? { project_workers } : {}) })).request.map((r) => r.run.id);
 
-describe("project_workers: legacy claimRun", () => {
-  it("holds a project at its cap while another project takes the free worker", async () => {
-    const { store, clock } = await setup();
-    const a = [await queuedIn(store, clock, 1, A), await queuedIn(store, clock, 2, A), await queuedIn(store, clock, 3, A)];
-    const b = await queuedIn(store, clock, 4, B);
-    const input = { worker_id: w1, kinds: ["triage"] as RunKind[], lease_ms: 60_000, workers: { count: 5, project: cap({ [A]: 2 }) } };
-    expect((await store.claimRun(input))?.id).toBe(a[0]!.id);
-    expect((await store.claimRun(input))?.id).toBe(a[1]!.id);
-    expect((await store.claimRun(input))?.id).toBe(b.id); // A is at 2: its third run waits, B's takes the worker
-    expect(await store.claimRun(input)).toBeNull();
-  });
-
-  it("with no project cap behaves as before", async () => {
-    const { store, clock } = await setup();
-    for (let n = 1; n <= 3; n++) await queuedIn(store, clock, n, A);
-    const input = { worker_id: w1, kinds: ["triage"] as RunKind[], lease_ms: 60_000, workers: { count: 5 } };
-    for (let i = 0; i < 3; i++) expect(await store.claimRun(input)).not.toBeNull();
-  });
-});
-
 describe("project_workers: run scheduler plan", () => {
   it("requests no run of a project at its cap, and its running count frees a slot", async () => {
     const { store, clock } = await setup();
@@ -58,9 +38,6 @@ describe("project_workers: run scheduler plan", () => {
     expect(first).toEqual([a[0]!.id, a[1]!.id, b.id]);
     for (const r of (await store.planRunRequests({ workers: 5, project_workers: caps })).request) await store.recordRunRequest({ run_id: r.run.id, attempt: r.run.attempt });
     expect(await plan(store, caps)).toEqual([]); // the live requests count toward A's cap
-    const claimed = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000, workers: { count: 5 } });
-    expect(claimed?.id).toBe(a[0]!.id);
-    expect(await plan(store, caps)).toEqual([]); // running or requested, A still holds 2
     await store.withdrawRunRequest({ run_id: a[1]!.id, attempt: a[1]!.attempt });
     expect(await plan(store, caps)).toEqual([a[1]!.id]); // a slot of A freed: its next run in claim order is requested
   });

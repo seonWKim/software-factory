@@ -124,6 +124,8 @@ The factory reacts 👀 to each command it handled and to each issue it took in;
 
 ### Commands
 
+<!-- @companion-of command: add a row for the new command here; the table is generated from COMMANDS in src/core/commands.ts, so edit that and copy the table. -->
+
 A command is the first line of a comment: `/` and the command name (any case), then a space, the end of the line, or one of `.,:;!?`. Every comment where the factory waits for you ends with the commands that apply at that point. `/help` replies with the full list, marking those. A mistyped command (say `/aprove`) gets one reply naming it, with the commands that apply now. On an issue that is not a factory work item, commands get no reaction and no reply.
 
 | Command | What it does | Applies when |
