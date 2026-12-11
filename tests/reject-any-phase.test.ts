@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lastRefusedLines } from "../src/cli/handlers/local/refused.js";
 import { MergeQueueStore } from "../src/controller/actors/merge-queue/merge-queue.store.js";
 import { runLocalCli } from "../src/core/local-cli.js";
-import type { RunKind, SourceRef, UserId, WorkItem, WorkItemId, WorkItemPatch, WorkerId } from "../src/shared/types.js";
+import type { RunKind, SourceRef, UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { SqlDriver } from "../src/state/index.js";
@@ -83,8 +83,7 @@ describe("/reject at any open phase", () => {
     const holder = await h.itemIn(issueRef(1), { stage: "RUNNING", files_to_change: [HOTSPOT], allowed_paths: ["src/worker/"] }, ["implement"]);
     const held = await h.itemIn(issueRef(2), { stage: "RUNNING", files_to_change: [HOTSPOT], allowed_paths: ["src/worker/"] }, ["implement"]);
     expect(await h.claim()).toMatchObject({ work_item_id: holder.id });
-    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-    expect(await h.store.claimRun({ worker_id: "w2" as WorkerId, kinds: ["implement"], lease_ms: 60_000 })).toBeNull();
+    expect(await claimNext(h.store, h.clock, "w2", ["implement"])).toBeNull();
     expect(await h.store.listClaimDecisions(held.id)).toEqual([expect.objectContaining({ decision: "held", approved_by: null })]);
     await h.reject(held, "duplicate of #1");
     await expectRejected(h, held, "duplicate of #1");
