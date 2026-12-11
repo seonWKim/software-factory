@@ -168,7 +168,7 @@ export const chatTurns = (input: ChatTurnsInput): Promise<ChatTurnsOutput> => ge
 
 export type ComputerAgentActiveInput = { "token"?: string };
 export type ComputerAgentActiveOutput = { "agent_active": { "since": string; "ends_at": string } | null };
-/** Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/computer/agent-active, permission source) */
+/** Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while no activity source is on (select one with day.select-source or set plugins.activity_source). (POST /api/v1/computer/agent-active, permission source) */
 export const computerAgentActive = (token: string, input: ComputerAgentActiveInput, signal?: AbortSignal) => postJson<ComputerAgentActiveOutput & { error?: string }>("/api/v1/computer/agent-active", token, input, signal);
 
 export type ComputerGoalInput = { "held_id": string };
@@ -308,7 +308,7 @@ export const itemsGet = (input: ItemsGetInput): Promise<ItemsGetOutput> => { con
 
 export type ItemsGraphInput = { "window"?: string };
 export type ItemsGraphOutput = { [key: string]: unknown };
-/** The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
+/** The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
 export const itemsGraph = (input: ItemsGraphInput): Promise<ItemsGraphOutput> => getJson<ItemsGraphOutput>("/api/v1/items/graph" + query(input));
 
 export type ItemsListInput = { "state"?: string; "stage"?: string; "tier"?: string; "kind"?: string; "unblocks"?: string; "closed"?: string; "q"?: string; "project"?: string; "blocked_on"?: string };
@@ -498,7 +498,7 @@ export const rulesVerdict = (token: string, input: RulesVerdictInput, signal?: A
 
 export type RunsListInput = { "window"?: string };
 export type RunsListOutput = { [key: string]: unknown };
-/** The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take. (GET /api/v1/runs, permission read) */
+/** The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take. (GET /api/v1/runs, permission read) */
 export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
 export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
