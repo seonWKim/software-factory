@@ -52,8 +52,4 @@
 - **PR body (decision changed 2026-11-22; before: see History).** A successful run's PR body has one "Checked before push: `<command>` passed" line per command (`(after one fix step)` when one ran), then one "Not run, a person checks it" line per `manual` done-when line, under its `## Tests` heading; the body's full layout is in `04-agents.md` (PR body and incomplete PRs).
 - **Checks run with no database (decision changed 2026-11-13, issue #579; before: see History).** Check commands get the worker's tool env and its slot env (`SF_WORKER_INDEX`, `SF_TEST_WORKERS`) only (and `SF_RATCHET_SHRINK`, above; in the merge check, `TZ` from `repo.check_tz`, History), in every run. The worker makes no per-run database, redacts no database value from check output and adds no skip line to the PR body.
 
-Replaced: frozen history/04-pre-push-gates.md; new ones in history/04-pre-push-gates/
-
-## History
-
-- [history/04-pre-push-tests.md](history/04-pre-push-tests.md)
+Replaced: frozen history/04-pre-push-gates.md; new ones in history/04-pre-push-gates/ and history/04-pre-push-tests.md
