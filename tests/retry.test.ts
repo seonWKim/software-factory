@@ -6,9 +6,10 @@ import type { Run, WorkItem, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { type AgentRunResult, PROVIDER_SETUP } from "../src/shared/agent-runner.js";
-import { SETUP_MISSING } from "../src/shared/policy.js";
+import { type AgentRunResult, PROVIDER_SETUP, STOP_CHECK_TIMED_OUT } from "../src/shared/agent-runner.js";
+import { FAST_FAILURE_MS, SETUP_MISSING } from "../src/shared/policy.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -29,6 +30,7 @@ async function factory(opts: {
   config?: Partial<FactoryConfig>;
   scanner?: EgressScanner;
   modelCredential?: () => Promise<boolean>;
+  repeatedFailureRule?: boolean;
 }) {
   // spec_gate_min_tier 3: a tier-2 triage is auto-approved, so implement and review follow at once.
   const config: FactoryConfig = { ...baseConfig, dials: { spec_gate_min_tier: 3, auto_merge_max_tier: 0 }, ...opts.config };
@@ -47,7 +49,7 @@ async function factory(opts: {
   });
   const log = recordingLog();
   const scanner = new PatternEgressScanner(async () => []);
-  const controller = new ControllerRole({ store, source, forge: new FakeForge(), auth: new FakeAuth(), clock, config, log, scanner: opts.scanner ?? scanner , repeated_failure_rule: false });
+  const controller = new ControllerRole({ store, source, forge: new FakeForge(), auth: new FakeAuth(), clock, config, log, scanner: opts.scanner ?? scanner , repeated_failure_rule: opts.repeatedFailureRule ?? false });
   const worker = (id: string) =>
     new Worker({
       id: id as WorkerId, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
@@ -73,6 +75,7 @@ async function factory(opts: {
 }
 
 const failed = (): Outcome => ({ status: "failed", error: "boom", transcript: "agent said: the tests did not pass" });
+const stopTimedOut: Outcome = { status: "failed", error: `${STOP_CHECK_TIMED_OUT}: the gate Stop check \`npm test\` ran past its 2400000 ms limit; it was stopped and its process group killed` };
 const rateLimited = (reset_at?: string): Outcome => ({ status: "rate_limited", error: "usage limit", ...(reset_at ? { reset_at } : {}) });
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -129,7 +132,7 @@ describe("automatic retry", () => {
   it("a run whose lease expired gets the same backoff before it is claimed again", async () => {
     const f = await factory({});
     const it0 = await f.submit();
-    const run = (await f.store.claimRun({ worker_id: "gone" as WorkerId, kinds: ["triage"], lease_ms: f.config.lease_ms }))!;
+    const run = (await claimNext(f.store, f.clock, "gone", ["triage"], { lease_ms: f.config.lease_ms }))!;
     f.clock.advance(f.config.lease_ms + 1);
     await f.controller.tickReaper();
     const requeued = (await f.store.getRun(run.id))!;
@@ -162,6 +165,7 @@ describe("infra vs task failures", () => {
     ["timeout", () => ({ status: "timed_out" }), 1],
     ["exception", () => () => { throw new Error("worker crashed"); }, 1],
     ["agent error", failed, 0],
+    ["stop check timeout", () => stopTimedOut, 1],
     ["invalid output", () => ({ output: { nope: true } }), 0],
   ];
   for (const [name, outcome, restarts] of cases) {
@@ -206,6 +210,27 @@ describe("infra vs task failures", () => {
     }
     expect(await f.item(it0)).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: "max_restart", restart_count: 2 });
     expect(await f.runs(it0, "review")).toHaveLength(2);
+  });
+});
+
+describe("a Stop check timeout (design 04-pre-push-gates)", () => {
+  it("is infra: retried with backoff toward max_restart, past max_attempts, and never held as a repeated failure", async () => {
+    let clock: { advance(ms: number): void } | undefined;
+    // Each run takes past FAST_FAILURE_MS, as a Stop check that ran out its limit does.
+    const f = await factory({
+      implement: () => (clock!.advance(FAST_FAILURE_MS), stopTimedOut), repeatedFailureRule: true,
+      config: { settings: settingsWith({ max_attempts: 2 }), max_restart: 3 },
+    });
+    clock = f.clock;
+    const it0 = await f.submit();
+    for (let i = 0; i < 6; i++) {
+      await f.step();
+      f.clock.advance(MAX);
+    }
+    expect(await f.item(it0)).toMatchObject({ blocked_on: "human", blocked_reason: "max_restart", restart_count: 3 });
+    const runs = await f.runs(it0, "implement");
+    expect(runs.map((r) => r.outcome)).toEqual(Array(3).fill(expect.objectContaining({ error_code: STOP_CHECK_TIMED_OUT, infra: true })));
+    expect((await f.store.listStateChanges(it0.id)).map((c) => c.reason).filter((r) => r === "run_retry_scheduled")).toHaveLength(2);
   });
 });
 

@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { chmod, cp, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { BasePullResult, BaseSyncResult, BaseSyncSpec, LocalMergeResult, LocalMergeSpec, LocalRevertResult, LocalRevertSpec } from "../../shared/local-merge-sandbox.js";
-import type {
-  ChangedFile, ChangesRead, ChangesSpec, ExecOptions, ExecResult, NewBranchCommit, NewBranchResult, ReconcileSpec, ReconcileStart, Sandbox, SandboxHandle, SandboxSpec,
+import {
+  BaseBehindOrigin, treeGitArgv, type ChangedFile, type ChangesRead, type ChangesSpec, type ExecOptions, type ExecResult, type FolderEnd, type NewBranchCommit, type NewBranchResult, type ReconcileSpec, type ReconcileStart, type Sandbox, type SandboxHandle, type SandboxSpec,
 } from "../../shared/sandbox.js";
+import { LEASES_DIR, releaseLease, takeLease } from "../../shared/folder-lease.js";
 import { baseEnv, type RunProcessOptions, runProcess } from "../process/run-process.js";
 
 /** Runs one process; `runProcess` unless a test injects a fake. */
@@ -14,6 +15,9 @@ export type Wait = (ms: number) => Promise<void>;
 
 /** Name of the empty hooks folder under the worktrees dir: beside the run folders, never inside one. */
 export const EMPTY_HOOKS_DIR = ".empty-hooks";
+
+/** What `create` reads from the factory repo before it touches a run folder: `common` is its git dir; `url` origin's, null when local. */
+export interface TrustedInputs { readonly hooks: string; readonly common: string; readonly base_sha: string; readonly url: string | null }
 /** The ids `create` makes; `reattach` takes no other, so a stored id can never name a path outside the worktrees dir. */
 const SANDBOX_ID = /^sbx_[0-9a-f]{8}$/;
 /** Git's messages when another fetch in the same checkout holds or moved a ref this one is updating. */
@@ -54,10 +58,10 @@ const fetchChains = new Map<string, Promise<unknown>>();
  */
 export class NoOpSandbox implements Sandbox {
   constructor(
-    private readonly worktreesDir: string,
+    protected readonly worktreesDir: string,
     private readonly run: ProcessRunner = runProcess,
     private readonly wait: Wait = realWait,
-    private readonly opts: { local?: boolean } = {},
+    protected readonly opts: { local?: boolean } = {},
   ) {}
 
   /** The factory repo's trusted base ref: `origin/<base>`, or the local branch when nothing fetches origin. */
@@ -68,46 +72,52 @@ export class NoOpSandbox implements Sandbox {
   async create(spec: SandboxSpec): Promise<SandboxHandle> {
     const id = `sbx_${randomUUID().slice(0, 8)}`;
     const workdir = join(this.worktreesDir, id);
-    await mkdir(this.worktreesDir, { recursive: true });
-    const hooks = await this.emptyHooks();
-
-    // Trusted: the factory repo's own refs and config, never anything an agent wrote. All of origin/*, so an
-    // existing factory/<id> branch can be resumed. Local: no fetch; the local branches are what a run resumes.
-    if (!this.opts.local) await this.fetch(spec.repo, ["fetch", "--quiet", "--prune", "origin"]);
-    const common = (await this.git(spec.repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
-    const base_sha = (
-      await this.git(spec.repo, ["rev-parse", "--verify", "--end-of-options", `${this.baseRef(spec.base_ref)}^{commit}`])
-    ).stdout.trim();
-    const url = this.opts.local ? null : await this.git(spec.repo, ["remote", "get-url", "origin"], false);
-
+    const trusted = await this.trusted(spec);
+    // The owner lease (design 05-sandbox-pool.md): lets the cleanup tell a folder whose process died before destroy.
+    await takeLease(this.ownerLease(id), { id, pid: process.pid });
     try {
-      // --template=: no sample hooks or other files copied from the host's template dir.
-      await this.git(this.worktreesDir, ["init", "--quiet", "--template=", workdir]);
-      await mkdir(join(workdir, ".git", "objects", "info"), { recursive: true });
-      await writeFile(join(workdir, ".git", "objects", "info", "alternates"), `${join(common, "objects")}\n`);
-      await this.git(workdir, ["config", "core.hooksPath", hooks]);
-      // The clone's `origin` names the real remote, for the agent's own reading. Nothing trusted pushes to it:
-      // the broker pushes to the factory repo's remote (design §5).
-      if (url && url.exit_code === 0 && url.stdout.trim()) await this.git(workdir, ["remote", "add", "origin", url.stdout.trim()]);
-      // Remote-tracking refs as the factory repo has them (local: its branches). Objects are already reachable via alternates.
-      const refs = this.opts.local
-        ? ["+refs/heads/*:refs/remotes/origin/*"]
-        : ["+refs/remotes/origin/*:refs/remotes/origin/*", "^refs/remotes/origin/HEAD"];
-      await this.git(workdir, ["fetch", "--quiet", "--no-tags", spec.repo, ...refs]);
-
-      if (spec.branch === null) {
-        await this.git(workdir, ["checkout", "--quiet", "--detach", base_sha]);
-      } else {
-        const remote = await this.git(workdir, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${spec.branch}`], false);
-        const start = remote.exit_code === 0 ? `origin/${spec.branch}` : `origin/${spec.base_ref}`;
-        await this.git(workdir, ["checkout", "--quiet", "-B", spec.branch, start]);
-      }
+      await this.populate(workdir, spec, trusted);
     } catch (err) {
       await rm(workdir, { recursive: true, force: true });
+      await releaseLease(this.ownerLease(id), id);
       throw err;
     }
-    return { id, workdir, base_sha };
+    return { id, workdir, base_sha: trusted.base_sha };
   }
+
+  /** A run folder's inputs from the factory repo, never from a folder an agent wrote. All of origin/* is fetched first, so an existing factory/<id> branch can be resumed; local: no fetch, but a local base moved back behind refs/remotes/origin/<base> throws BaseBehindOrigin (a diverged base is a reconcile start, design 05-sources). */
+  protected async trusted(spec: SandboxSpec): Promise<TrustedInputs> {
+    const hooks = await this.emptyHooks(); // makes the worktrees dir too
+    if (!this.opts.local) await this.fetch(spec.repo, ["fetch", "--quiet", "--prune", "origin"]);
+    const common = (await this.git(spec.repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
+    const base_sha = (await this.git(spec.repo, ["rev-parse", "--verify", "--end-of-options", `${this.baseRef(spec.base_ref)}^{commit}`])).stdout.trim();
+    const tracking = this.opts.local ? await this.git(spec.repo, ["rev-parse", "--verify", "--quiet", "--end-of-options", `refs/remotes/origin/${spec.base_ref}^{commit}`], false) : null;
+    if (tracking?.exit_code === 0 && !(await this.isAncestor(spec.repo, tracking.stdout.trim(), base_sha)) && (await this.isAncestor(spec.repo, base_sha, tracking.stdout.trim()))) throw new BaseBehindOrigin(spec.base_ref);
+    return { hooks, common, base_sha, url: (this.opts.local ? "" : (await this.git(spec.repo, ["remote", "get-url", "origin"], false)).stdout.trim()) || null };
+  }
+
+  /** Makes `workdir` the run's clone (a new git folder unless a pool slot keeps its scrubbed one), checked out with `--force` so only differing files are written. */
+  protected async populate(workdir: string, spec: SandboxSpec, t: TrustedInputs): Promise<void> {
+    if (!(await stat(join(workdir, ".git")).catch(() => null))?.isDirectory()) await this.git(this.worktreesDir, ["init", "--quiet", "--template=", workdir]); // --template=: no sample hooks
+    await mkdir(join(workdir, ".git", "objects", "info"), { recursive: true });
+    await writeFile(join(workdir, ".git", "objects", "info", "alternates"), `${join(t.common, "objects")}\n`);
+    await this.git(workdir, ["config", "core.hooksPath", t.hooks]);
+    // `origin` is for the agent's own reading; the broker pushes to the factory repo's remote (design §5).
+    if (t.url) await this.git(workdir, ["remote", "add", "origin", t.url]);
+    // Remote-tracking refs as the factory repo has them (local: its branches); objects come through alternates.
+    const refs = this.opts.local ? ["+refs/heads/*:refs/remotes/origin/*"] : ["+refs/remotes/origin/*:refs/remotes/origin/*", "^refs/remotes/origin/HEAD"];
+    await this.git(workdir, ["fetch", "--quiet", "--no-tags", spec.repo, ...refs]);
+    if (spec.branch === null) {
+      await this.git(workdir, ["checkout", "--quiet", "--force", "--detach", t.base_sha]);
+    } else {
+      const remote = await this.git(workdir, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${spec.branch}`], false);
+      const start = remote.exit_code === 0 ? `origin/${spec.branch}` : `origin/${spec.base_ref}`;
+      await this.git(workdir, ["checkout", "--quiet", "--force", "-B", spec.branch, start]);
+    }
+  }
+
+  /** The owner lease of run folder `id`: `<worktrees_dir>/.leases/<id>`, beside the folders. */
+  protected ownerLease(id: string): string { return join(this.worktreesDir, LEASES_DIR, id); }
 
   exec(handle: SandboxHandle, cmd: readonly string[], opts: ExecOptions): Promise<ExecResult> {
     return runProcess(cmd, {
@@ -128,10 +138,7 @@ export class NoOpSandbox implements Sandbox {
     await cp(join(handle.workdir, sandboxPath), hostPath, { recursive: true });
   }
 
-  /**
-   * A paused run's folder on this host (design §5 Pause): only an id `create` could have made, whose clone (its
-   * own `.git` folder) is still there. Anything else, a folder from another host included, is null.
-   */
+  /** A paused run's folder on this host (design §5 Pause): only an id `create` made, whose clone is still there; anything else is null. */
   async reattach(id: string): Promise<SandboxHandle | null> {
     if (!SANDBOX_ID.test(id)) return null;
     const workdir = join(this.worktreesDir, id);
@@ -139,15 +146,13 @@ export class NoOpSandbox implements Sandbox {
     return git?.isDirectory() ? { id, workdir } : null;
   }
 
-  /** The clone is self-contained: removing its folder is the whole teardown. Nothing to undo in the factory repo. */
-  async destroy(handle: SandboxHandle): Promise<void> {
+  /** The clone is self-contained: removing its folder, then its owner lease, is the whole teardown; nothing is kept, so `end` does not matter. */
+  async destroy(handle: SandboxHandle, _end?: FolderEnd): Promise<void> {
     await rm(handle.workdir, { recursive: true, force: true });
+    await releaseLease(this.ownerLease(handle.id), handle.id);
   }
 
-  /**
-   * The empty hooks folder every clone's core.hooksPath names: read-only, outside every run folder. A file in
-   * it means someone planted a hook there, so creation refuses rather than point a clone at it.
-   */
+  /** The empty hooks folder every clone's core.hooksPath names: read-only; a file in it is a planted hook, so creation refuses. */
   private async emptyHooks(): Promise<string> {
     const dir = join(this.worktreesDir, EMPTY_HOOKS_DIR);
     await mkdir(dir, { recursive: true });
@@ -187,10 +192,7 @@ export class NoOpSandbox implements Sandbox {
     });
   }
 
-  /**
-   * `git merge-tree --write-tree` in the factory repo: it writes only objects (the merged tree), never HEAD, the
-   * index, the working tree or a ref. Exit 0 is clean, 1 is conflicts (their paths follow the tree id).
-   */
+  /** `git merge-tree --write-tree`: writes only objects, never HEAD, the index, the tree or a ref. Exit 0 is clean, 1 is conflicts (paths follow the tree id). */
   async mergeCheck(spec: { repo: string; head_sha: string; base_sha: string }): Promise<{ mergeable: boolean; conflicts: string[] }> {
     for (const sha of [spec.head_sha, spec.base_sha]) {
       if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
@@ -207,9 +209,8 @@ export class NoOpSandbox implements Sandbox {
    * `moveBase`, which keeps any checkout of the base consistent. No push here, no hook.
    */
   async mergeLocal(spec: LocalMergeSpec): Promise<LocalMergeResult> {
-    for (const b of [spec.base_ref, spec.branch]) {
-      if (!SAFE_BRANCH.test(b) || b.includes("..")) throw new Error(`refusing to merge branch ${JSON.stringify(b)}`);
-    }
+    safeRef(spec.base_ref);
+    safeRef(spec.branch);
     const base = await this.localCommit(spec.repo, spec.base_ref);
     if (base === null) return { merged: false, refused: `the factory repo has no local branch \`${spec.base_ref}\`` };
     const head = await this.localCommit(spec.repo, spec.branch);
@@ -228,23 +229,16 @@ export class NoOpSandbox implements Sandbox {
     return { merged: true, sha, already: false, not_updated: moved.not_updated };
   }
 
-  /**
-   * The commit of the factory repo's local branch `branch` (null: none), with or without `local`: a local item's
-   * branch and the local base are read here when a forge is selected (design §5 Merge conflict). No fetch.
-   */
+  /** The commit of the local branch `branch` (null: none), with or without `local` (design §5 Merge conflict). No fetch. */
   async localBranch(spec: { repo: string; branch: string }): Promise<string | null> {
-    if (!SAFE_BRANCH.test(spec.branch) || spec.branch.includes("..")) throw new Error(`refusing to read branch ${JSON.stringify(spec.branch)}`);
+    safeRef(spec.branch);
     return this.localCommit(spec.repo, spec.branch);
   }
 
-  /**
-   * `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only: no rename detection,
-   * external diff or textconv. Null when a commit is missing or `to` has no parent.
-   */
-  async localChangedFiles(spec: { repo: string; to: string; from?: string }): Promise<string[] | null> {
+  /** `git diff --name-only` from `from` (absent: `to`'s first parent) to `to`, objects only, no renames or textconv; null when a commit is missing. `since_fork`: three-dot, what `to` changed since it left `from`. */
+  async localChangedFiles(spec: { repo: string; to: string; from?: string; since_fork?: boolean }): Promise<string[] | null> {
     for (const sha of [spec.to, spec.from]) if (sha !== undefined && !/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
-    const from = spec.from ?? `${spec.to}^1`;
-    const r = await this.git(spec.repo, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--end-of-options", from, spec.to, "--"], false);
+    const from = spec.from ?? `${spec.to}^1`, r = await this.git(spec.repo, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--end-of-options", ...(spec.since_fork && spec.from !== undefined ? [`${from}...${spec.to}`] : [from, spec.to]), "--"], false);
     return r.exit_code === 0 ? r.stdout.split("\0").filter((p) => p !== "").sort() : null;
   }
 
@@ -266,6 +260,23 @@ export class NoOpSandbox implements Sandbox {
     if (commit === null) return null;
     const out = (await this.git(spec.repo, ["ls-tree", "-r", "--name-only", "-z", "--full-tree", commit, "--", spec.path])).stdout;
     return out.split("\0").filter((p) => p !== "");
+  }
+
+  /** The files under `path` in the local branch `ref` that hold `name` as a whole word (`git grep` on objects); the caller reads their import statements. */
+  async grepLocalFiles(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null> {
+    safeRef(spec.ref);
+    safePath(spec.path);
+    const commit = await this.localCommit(spec.repo, spec.ref);
+    if (commit === null) return null;
+    const r = await this.git(spec.repo, ["grep", "-l", "-z", "-w", "-F", "--no-textconv", "-e", spec.name, commit, "--", spec.path], false);
+    return r.stdout.split("\0").filter((p) => p !== "").map((e) => e.slice(commit.length + 1)).sort();
+  }
+
+  /** A read-only git function over the tree of local branch `ref`, from objects only (`treeGitArgv`: ls-files and grep); null when the branch is missing. */
+  async localTreeGit(spec: { repo: string; ref: string }): Promise<{ commit: string; git: (args: string[]) => Promise<string> } | null> {
+    safeRef(spec.ref);
+    const commit = await this.localCommit(spec.repo, spec.ref);
+    return commit === null ? null : { commit, git: async (args) => (await this.git(spec.repo, treeGitArgv(args, commit))).stdout.split(`${commit}:`).join("") };
   }
 
   /**
@@ -568,7 +579,7 @@ export class NoOpSandbox implements Sandbox {
     }
   }
 
-  private async git(cwd: string, args: string[], check = true, env: Record<string, string> = {}, stdin?: string): Promise<ExecResult> {
+  protected async git(cwd: string, args: string[], check = true, env: Record<string, string> = {}, stdin?: string): Promise<ExecResult> {
     const r = await this.run(["git", "-C", cwd, ...args], { cwd, env: baseEnv({ ...env, GIT_TERMINAL_PROMPT: "0" }), ...(stdin !== undefined && { stdin }) });
     if (check && r.exit_code !== 0) throw gitError(args, r);
     return r;

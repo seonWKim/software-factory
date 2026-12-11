@@ -9,8 +9,7 @@
 // to its target and writes no file, then the route stores one task to build it (2026-11-20). The Rules page here talks to the real route (`respond`) over a stubbed fetch, and the
 // route to a temp agents home whose stub evolve takes only the real forms: no real home, no network.
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type FunctionComponent, createElement } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +18,7 @@ import { settleAndTeardownDom } from "./helpers/jsdom.js";
 import type { UserId } from "../src/shared/types.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import type { UiSettings } from "../src/ui/settings-api.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The route runs as on the server, so this file keeps the node environment (the jsdom one rewrites the server modules'
 // `new URL(…, import.meta.url)`); the page gets a DOM from jsdom set up here, before the DOM libraries load.
@@ -54,7 +54,7 @@ const AFTER = "# Review\n\nReview the change, then its tests.\n\nThen say what y
  * it outlast the timeout. `show P-0007` prints `<root>/show`.
  */
 function stubHome() {
-  const root = mkdtempSync(join(tmpdir(), "sf-apply-"));
+  const root = tempDir("sf-apply-");
   const home = join(root, "home");
   mkdirSync(join(home, "bin"), { recursive: true });
   mkdirSync(join(home, "prompts"));
@@ -138,7 +138,7 @@ async function show(d: PauseDeps) {
 const card = () => document.querySelector<HTMLElement>('[data-rule="P-0007"]')!;
 /** Picks a verdict: Promote is the row's visible button; Hold and Reject are items of its ⋯ menu. */
 const choose = (el: HTMLElement, label: string) => {
-  if (label === "Promote") return void fireEvent.click(within(el).getByRole("button", { name: "Promote" }));
+  if (label === "Approve") return void fireEvent.click(within(el).getByRole("button", { name: "Approve" }));
   fireEvent.click(within(el).getByRole("button", { name: /^Decide:/ }));
   fireEvent.click(within(el).getByRole("menuitem", { name: label }));
 };
@@ -146,11 +146,11 @@ const dialog = () => document.querySelector<HTMLDialogElement>("dialog[data-dial
 
 /** Opens Promote on P-0007, waits for its lines and gives the reason; returns the confirm button. */
 async function openPromote(): Promise<HTMLButtonElement> {
-  await screen.findByRole("list", { name: "Structure proposals" }, SLOW);
-  choose(card(), "Promote");
+  await screen.findByRole("list", { name: "Changes to the factory's files" }, SLOW);
+  choose(card(), "Approve");
   await waitFor(() => expect(dialog()!.querySelector('[data-change="proposed"]')).not.toBeNull(), SLOW);
   fireEvent.change(within(dialog()!).getByRole("textbox", { name: "Reason" }), { target: { value: "clearer review" } });
-  return within(dialog()!).getByRole("button", { name: "Send promote" }) as HTMLButtonElement;
+  return within(dialog()!).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
 }
 
 beforeEach(() => {
@@ -220,14 +220,14 @@ describe("Rules page: promote of a proposal applies it", () => {
     })}\n`);
     const d = await deps();
     await show(d);
-    await screen.findByRole("list", { name: "Structure proposals" }, SLOW);
-    choose(card(), "Promote");
+    await screen.findByRole("list", { name: "Changes to the factory's files" }, SLOW);
+    choose(card(), "Approve");
     await waitFor(() => expect(dialog()!.querySelector("[data-detail-change]")!.textContent).toBe("Ask the reviewer to run the changed tests."), SLOW);
     expect(dialog()!.querySelector("[data-dialog-consequence]")!.textContent).not.toMatch(/by hand|Now and Proposed/);
     expect(dialog()!.querySelector("[data-dialog-consequence]")!.textContent).toContain("creates a task to build it");
     expect(within(dialog()!).queryByRole("alert")).toBeNull();
     fireEvent.change(within(dialog()!).getByRole("textbox", { name: "Reason" }), { target: { value: "applied it" } });
-    const confirm = within(dialog()!).getByRole("button", { name: "Send promote" }) as HTMLButtonElement;
+    const confirm = within(dialog()!).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(false);
     fireEvent.click(confirm);
     await waitFor(() => expect(dialog()).toBeNull(), SLOW);

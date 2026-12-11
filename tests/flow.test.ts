@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -21,6 +20,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge, GitForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, gates, issueRef, mallory, prompts, recordingLog, runComments, settingsWith, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 async function factory(
   runner: FakeRunner,
@@ -223,13 +223,22 @@ describe("failed checks after an implement run that pushed nothing", () => {
     expect(f.forge.checkResults).toEqual([failed]);
   });
 
-  it("an unchanged head whose checks are pending makes no state change", async () => {
+  it("an unchanged head after a passing verdict whose checks are pending waits on CI", async () => {
     const f = await noPush(93, [failed, { state: "pending" }]);
     const changes = await f.store.listStateChanges(f.item.id);
-    expect(changes.slice(-4).map((c) => c.reason)).toEqual(["checks_failed", "implemented", "pr_delivered", "review_unchanged_head"]);
-    expect(changes.at(-1)!.changes).toEqual({});
-    expect(f.item).toMatchObject({ stage: "REVIEW", blocked_on: "none", loop_count: 1 });
+    expect(changes.slice(-4).map((c) => c.reason)).toEqual(["checks_failed", "implemented", "pr_delivered", "checks_pending"]);
+    expect(f.item).toMatchObject({ stage: "REVIEW", blocked_on: "ci", blocked_reason: "checks_pending", loop_count: 1 });
     expect(skipped(await f.store.listRuns(f.item.id)).map((r) => r.acknowledged_at !== null)).toEqual([true]);
+  });
+
+  it("a pass, a bounce, a finish that pushed nothing, then an unchanged head with passed checks waits for the merge, not in REVIEW unblocked", async () => {
+    const f = await noPush(103, [failed, { state: "passed" }]);
+    expect(f.item).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", loop_count: 1 });
+    const runs = await f.store.listRuns(f.item.id);
+    expect(skipped(runs)).toHaveLength(1);
+    expect(runs.filter((r) => r.status === "queued" || r.status === "running")).toEqual([]);
+    expect((await f.store.listStateChanges(f.item.id)).at(-1)!.reason).toBe("review_passed");
+    expect(f.source.comments.some((c) => c.marker.startsWith(`<!-- factory:merge:${skipped(runs)[0]!.id}`))).toBe(true);
   });
 
   it("a review_bug loop that pushes nothing loops on its findings to max_loops, never on failed checks", async () => {
@@ -277,9 +286,16 @@ describe("failed checks after an implement run that pushed nothing", () => {
 
   describe("items stalled before the fix are swept by tickChecks", () => {
     const pending = { state: "pending" as const };
-    /** A stalled item: its last review skipped an unchanged head with pending checks, so it sits in REVIEW, unblocked, with no run. */
+    /**
+     * A stalled item as the code before 2026-12-06 left one: its last review skipped an unchanged head after a passing
+     * verdict with pending checks (now a wait on CI, set back here to the old unblocked state), so it sits in REVIEW,
+     * unblocked, with no run.
+     */
     async function stalled(n: number, checks: import("../src/shared/forge.js").PrChecks[], opts: Parameters<typeof noPush>[2] = {}) {
-      const f = await noPush(n, checks, opts);
+      const g = await noPush(n, checks, opts);
+      const cur = (await g.store.getWorkItem(g.item.id))!;
+      await g.store.transition({ id: cur.id, expected_version: cur.version, actor: { kind: "system", id: "test" }, reason: "setup", patch: { blocked_on: "none", blocked_reason: null } });
+      const f = { ...g, item: (await g.store.getWorkItem(g.item.id))! };
       expect(f.item).toMatchObject({ stage: "REVIEW", blocked_on: "none", blocked_reason: null });
       const runs = await f.store.listRuns(f.item.id);
       expect(runs.filter((r) => r.status === "queued" || r.status === "running")).toEqual([]);
@@ -333,8 +349,22 @@ describe("failed checks after an implement run that pushed nothing", () => {
       expect(await snapshot(f)).toEqual(before);
     });
 
-    it("pending checks: no state change and no run", async () => {
-      await unchangedAfterTicks(await stalled(98, [failed, pending]), pending);
+    it("pending checks: one pass sets it waiting on CI with no run; a second pass adds nothing", async () => {
+      const f = await stalled(98, [failed, pending]);
+      f.forge.checkResults = [pending, pending];
+      await f.controller.tickChecks();
+      expect(await f.store.getWorkItem(f.item.id)).toMatchObject({ stage: "REVIEW", blocked_on: "ci", blocked_reason: "checks_pending" });
+      expect((await f.store.listRuns(f.item.id)).filter((r) => r.status === "queued")).toEqual([]);
+      await unchangedAfterTicks(f, pending);
+    });
+
+    it("passed checks: one pass sets it waiting for the merge with no run; a second pass adds nothing", async () => {
+      const f = await stalled(102, [failed, pending]);
+      f.forge.checkResults = [{ state: "passed" }];
+      await f.controller.tickChecks();
+      expect(await f.store.getWorkItem(f.item.id)).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending" });
+      expect((await f.store.listRuns(f.item.id)).filter((r) => r.status === "queued")).toEqual([]);
+      await unchangedAfterTicks(f, { state: "passed" });
     });
 
     it("after a bug verdict: never stalled (it loops to max_loops), and a pass changes nothing", async () => {
@@ -2292,7 +2322,7 @@ describe("/resolve with real git (NoOpSandbox)", { timeout: 30_000 }, () => {
     });
     if (!moved.ok) throw new Error("setup");
     const branch = `factory/${created.id}`;
-    const root = mkdtempSync(join(tmpdir(), "sf-resolve-"));
+    const root = tempDir("sf-resolve-");
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");
@@ -3120,7 +3150,7 @@ describe("pre-push checks that also fail on the base branch: checks_env", () => 
     const f = await setup({ prime: (s) => void (s.base = { exit: 0, stdout: "" }) });
     const [run] = await f.implementRuns();
     expect(run!.outcome).toMatchObject({ status: "failed", error_code: "checks_failed", infra: false });
-    expect(f.sandbox.baseRuns).toEqual(["npm test -- tests/flaky.test.ts"]);
+    expect(f.sandbox.baseRuns).toEqual(["npm test -- tests/flaky.test.ts", "npm test -- tests/flaky.test.ts"]);
     expect((await f.checkComments()).map((c) => c.body.split("\n")[0])).toEqual(["## Factory pre-push checks: push blocked"]);
     const scheduled = (await f.store.listStateChanges(f.item.id)).find((c) => c.reason === "run_retry_scheduled");
     expect(scheduled?.detail).toMatchObject({ error_code: "checks_failed", failure: "task", task_failures: 1 });

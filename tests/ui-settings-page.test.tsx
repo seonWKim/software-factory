@@ -204,7 +204,7 @@ describe("Settings page", () => {
     expect(within(loops).queryByRole("button", { name: `Reset ${keyLabel("max_loops")}` })).not.toBeNull();
     expect(within(tick).queryByRole("button", { name: /^Reset/ })).toBeNull();
     // workers names its max_workers limit; models has a text field per tier; model_by a JSON field; a switch for the boolean.
-    expect(rowOf(table, "workers").textContent).toContain("1 to 8 (max_workers)");
+    expect(rowOf(table, "workers").textContent).toContain("1 to 8");
     for (const t of ["cheap", "standard", "strong"]) expect(within(rowOf(table, "models")).getByLabelText(`${keyLabel("models")} ${t}`)).not.toBeNull();
     expect((within(rowOf(table, "models")).getByLabelText(`${keyLabel("models")} strong`) as HTMLInputElement).value).toBe("opus");
     expect(within(rowOf(table, "model_by")).getByLabelText(`${keyLabel("model_by")}`).tagName).toBe("TEXTAREA");
@@ -268,7 +268,7 @@ describe("Settings page", () => {
   it("lists the remaining PR-only keys read-only, with no control, and says the editable keys change through a local branch", async () => {
     await show();
     const section = prOnlySection();
-    expect(section.textContent).toContain("These change only through a reviewed pull request to factory.config.json");
+    expect(section.textContent).toContain("These change only through a reviewed pull request to the config file");
     expect(section.textContent).toContain("change through a local branch you merge");
     const pr = screen.getByRole("table", { name: PR_ONLY });
     // deny_paths is built at load, never a file key: it stays here with its description, as auth does.
@@ -402,7 +402,7 @@ describe("Settings page", () => {
     // The edit field: one entry per line, behind its own summary.
     const field = within(modelBy).getByLabelText(`${keyLabel("model_by")}`) as HTMLTextAreaElement;
     expect(field.value).toBe(JSON.stringify(JSON.parse(MODEL_BY), null, 2));
-    expect(field.closest("details")!.querySelector("summary")!.textContent).toContain("4 keys");
+    expect(field.closest("details")!.querySelector("summary")!.textContent).toContain("Planning: cheap");
     // A short object is listed in full, with no summary; its default too.
     const hold = rowOf(table, "hold_policy");
     expect(hold.querySelectorAll("summary")).toHaveLength(1); // its Details only
@@ -448,9 +448,9 @@ describe("Settings page", () => {
     const select = within(hold).getByRole("combobox", { name: `${keyLabel("hold_policy")}` });
     expect(optionsOf(select).map((o) => o.value)).toEqual(["hold", "start", "wait"]);
     expect(optionsOf(select).map((o) => o.textContent)).toEqual([
-      "hold: keeps the run queued until /approve",
-      "start: claims the run at once (mode run)",
-      "wait: claims the run after its minutes (mode run_after_minutes)",
+      "Hold: keeps the run queued until /approve",
+      "Start: the run starts at once.",
+      "Wait: starts the run after the minutes below",
     ]);
     expect(hold.querySelector("textarea")).toBeNull();
     expect(within(hold).queryByLabelText(`${keyLabel("hold_policy")} minutes`)).toBeNull();
@@ -995,8 +995,15 @@ describe("Settings page: Mode lines, grouped Advanced keys and plain timing (des
     expect(lines).toEqual(expect.arrayContaining(["Manual: you approve plans and merge.", "Back to manual on a red main, a crash loop or a budget checkpoint."]));
     expect(lines.filter((l) => /^(Manual|Auto|Back to manual)/.test(l ?? ""))).toHaveLength(3);
     expect(document.body.textContent).toContain("Merge on its own up to risk level…");
-    expect(screen.getByRole("spinbutton", { name: /risk level/i })).toBeTruthy();
-    expect([...document.querySelectorAll("[data-tier-levels] li")].map((l) => l.textContent)).toEqual(["0: none", "1: docs and tests only", "2: a small local code change", "3: core logic, config, prompts or gates", "Risk level: high (4) and the gate list (changes to protected areas) always wait for a person."]);
+    const group = screen.getByRole("radiogroup", { name: /risk level/i });
+    const radios = [...group.querySelectorAll<HTMLInputElement>("input[type=radio]")];
+    expect(radios.map((r) => r.parentElement?.textContent)).toEqual(["None", "Docs and tests only", "A small local code change", "Core logic, config, prompts or gates"]);
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false, false]);
+    expect(new Set(radios.map((r) => r.name)).size).toBe(1);
+    expect(screen.queryByRole("spinbutton", { name: /risk level/i })).toBeNull();
+    expect(document.querySelector("[data-tier-levels]")).toBeNull();
+    expect(document.body.textContent).toContain("Risk level: high (4) and the gate list (changes to protected areas) always wait for a person.");
+    expect(document.body.textContent).not.toContain("Pick a risk level from 0 to 3");
   });
 
   it("the extra pages line reads More pages", async () => {
@@ -1142,5 +1149,35 @@ describe("Settings → Contexts", () => {
       await act(async () => {});
       expect(folder.value).toBe("~/typed");
     });
+  });
+});
+
+describe("Settings page: no config key or machinery word outside Details (rendered text)", () => {
+  const KEYS = /\b(max_workers|retry_up|run_after_minutes|activity_source|skip_hosts|allow_hosts|factory\.config\.json)\b/;
+  const CLAIM = /\bclaims?\b/i;
+  /** The page's visible text with the [data-raw] elements and the JSON editor field (a form value) removed (code elements stay, unlike tests/web-plain-words.test.tsx). */
+  const plainText = () => {
+    const root = document.body.cloneNode(true) as HTMLElement;
+    root.querySelectorAll("[data-raw], textarea").forEach((e) => e.remove());
+    return root.textContent ?? "";
+  };
+
+  it("the Advanced tab", async () => {
+    const table = await show("advanced");
+    const text = plainText();
+    expect(text).toContain("1 to 8");
+    expect(text).not.toMatch(KEYS);
+    expect(text).not.toMatch(CLAIM);
+    const summary = rowOf(table, "model_by").querySelector("summary")!.textContent!;
+    expect(summary).toContain("Planning");
+    expect(summary).toContain("Building");
+    expect(summary).not.toContain("triage");
+  });
+
+  it("the Integrations tab", async () => {
+    await show("integrations");
+    const text = plainText();
+    expect(text).not.toMatch(KEYS);
+    expect(text).not.toMatch(CLAIM);
   });
 });

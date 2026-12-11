@@ -4,12 +4,13 @@ import {
   API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView,
   type RulesView, type SystemAction, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
+import { isNotFound } from "../api/client.js";
 import { healthRun } from "../api/generated.js";
 import type { Session } from "../api/overview.js";
 import { Button } from "../components/ui/button.js";
 import { CopyText } from "../components/ui/copy.js";
 import { DataTable } from "../components/ui/data-table.js";
-import { ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
+import { ErrorDetails, ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
 import { Notice, PageHeader, PageToolbar, EmptyState } from "../components/ui/notice.js";
 import { ID_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
 import { FailuresSection, FailuresWindowSwitch, useFailuresWindow } from "./failures.js";
@@ -25,7 +26,7 @@ import { useUrlParam } from "../lib/url-param.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { duration, groupedInteger, localClock, localDateTime, localShortDate, relativeTime, termLabel, shortItemId, shortRev, tokens } from "../lib/format.js";
-import { Link } from "../nav.js";
+import { Link, useNavigate } from "../nav.js";
 import { BASE, WORK_PATH, itemPath } from "../pages.js";
 import { InteractiveBadge, MergeCheckNote, RawDetails, RawNames, When, byId, WhyText, WorkerName, isInteractiveRun, runKindLabel, runTitle, tryOf, useNow, useViewer } from "./common.js";
 import { ItemTable, type ItemTableRow } from "./item-row.js";
@@ -40,7 +41,6 @@ import { transcriptPath } from "./transcript.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { Card, SUB_TITLE } from "../components/ui/card.js";
 import { Badge, StatusBadge } from "../components/ui/badge.js";
-import { Tooltip } from "../components/ui/menu.js";
 import { ChatCard } from "./chat-card.js";
 import { HostSleeps, sleptMinutes } from "./host-sleeps.js";
 import { ActivityTab } from "./activity/page.js";
@@ -197,6 +197,19 @@ export function ItemPage({ id }: { id: string }) {
   const q = useApi<ItemDetail & ItemChangesFields>(API.item(id));
   const viewer = useViewer();
   const [picked, pick] = useUrlParam("tab", (v) => v === "changes");
+  const navigate = useNavigate();
+  if (q.isError && isNotFound(q.error)) {
+    return (
+      <>
+        <PageHeader title={t("app.workItem")} />
+        <EmptyState
+          title={t("item.notFound")}
+          action={<Button onClick={() => navigate(WORK_PATH)}>{t("item.backToWork")}</Button>}
+        />
+        <ErrorDetails error={q.error} />
+      </>
+    );
+  }
   if (q.isError) return <><PageHeader title={t("app.workItem")} /><ErrorNote error={q.error} /></>;
   if (!q.data) return <><PageHeader title={t("app.workItem")} /><Loading rows={6} label="loading.item" onRetry={() => void q.refetch()} /></>;
   const { item, runs, timeline } = q.data;
@@ -493,32 +506,47 @@ function TimelineRow({ entry, now, viewer }: { entry: TimelineEntry; now: number
   );
 }
 
+const RUN_STEP: Partial<Record<string, MessageKey>> = { triage: "runners.step.triage", implement: "runners.step.implement", review: "runners.step.review" };
+
+/** A run's step in words: triage, implement and review have their own keys; other kinds keep their usual label. */
+function runStep(kind: string): string {
+  const key = RUN_STEP[kind];
+  return key ? t(key) : runKindLabel(kind);
+}
+
 /**
- * One live worker process: its host ("This Mac" for the factory's own host) and how many tasks it runs of its slots,
- * its start time, and while it drains "Finishing up before it stops". The pid and max slots show in the line's tooltip.
+ * One live worker process. While another process drains (an update), a live row reads "New version · idle, 10 tasks
+ * free" or "working on 4 of 10 tasks" and the draining one "Old version · finishing 10 tasks" with a pill; with none
+ * draining the line has no version words. The host label leads only when the processes are on more than one host.
+ * The pid, max slots, worker number and process id are behind a Details toggle.
  */
-function ProcessRow({ p, local, items, now }: { p: WorkerProcess; local: boolean; items: ReadonlyMap<string, ItemRow>; now: number }) {
+function ProcessRow({ p, local, updating, manyHosts, items, now }: { p: WorkerProcess; local: boolean; updating: boolean; manyHosts: boolean; items: ReadonlyMap<string, ItemRow>; now: number }) {
   const draining = p.slots === 0;
-  const host = local ? t("runners.thisHost") : p.host;
+  const worker = (p as WorkerProcess & { index_base?: number }).index_base ?? 0;
+  const free = p.slots - p.busy;
+  const state = draining ? t(p.busy === 1 ? "runners.oldLineOne" : "runners.oldLine", { busy: p.busy })
+    : p.busy === 0 ? t(free === 1 ? "runners.idleOne" : "runners.idle", { free })
+    : t(p.slots === 1 ? "runners.workingOne" : "runners.working", { busy: p.busy, slots: p.slots });
+  const line = [manyHosts ? (local ? t("runners.thisHost") : p.host) : "", updating && !draining && p.busy === 0 ? t("runners.newVersion") : "", state].filter(Boolean).join(" · ");
   return (
     <li data-testid="worker-process" className="rounded-control border border-border px-3 py-2">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-        <Tooltip text={t("runners.details", { pid: p.pid, max: p.max_slots })}>
-          <span data-line tabIndex={0} className="tabular-nums">
-            {draining ? t("runners.lineDraining", { host, busy: p.busy }) : t("runners.line", { host, busy: p.busy, slots: p.slots })}
-          </span>
-        </Tooltip>
+        <span data-line className="tabular-nums">{line}</span>
         <span className="tabular-nums text-text-2"><When at={p.started_at} now={now} label="runners.started" /></span>
         {draining && <StatusBadge state="draining">{t("runners.draining")}</StatusBadge>}
       </div>
+      <RawDetails className="text-xs">
+        <p className="tabular-nums">{t("runners.detailsBody", { pid: p.pid, max: p.max_slots, worker, process: p.process_id })}</p>
+      </RawDetails>
       {p.runs.length > 0 && (
         <ul aria-label={t("runners.runsOf", { host: p.host, pid: p.pid })} className="mt-1 space-y-0.5 text-xs">
           {p.runs.map((r) => (
-            <li key={r.id} className="flex flex-wrap gap-x-3">
+            <li key={r.id} className="flex flex-wrap items-baseline gap-x-3">
               <Link href={itemPath(r.work_item_id)} data-row-title className={LINK_CLASS}>{items.get(r.work_item_id)?.title || r.work_item_id}</Link>
-              <span>{runKindLabel(r.kind)}</span>
-              <WorkerName id={r.worker_id} />
-              <span className="tabular-nums"><When at={r.started_at} now={now} /></span>
+              <span aria-hidden>·</span>
+              <span>{runStep(r.kind)}</span>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums"><When at={r.started_at} now={now} label="runners.runLine" /></span>
             </li>
           ))}
         </ul>
@@ -547,6 +575,9 @@ export function RunnersTab() {
   const processes = workers.data?.processes ?? [];
   // The factory's own host: the host of the process the supervisor runs (child_pid), where this server runs too.
   const thisHost = processes.find((p) => f?.child_pid != null && p.pid === f.child_pid)?.host;
+  const drainingProcs = processes.filter((p) => p.slots === 0);
+  const updating = drainingProcs.length > 0;
+  const drainingBusy = drainingProcs.reduce((n, p) => n + p.busy, 0);
   return (
     <div className="flex flex-col gap-6">
       <FactoryBanner factory={f} now={now} />
@@ -561,9 +592,12 @@ export function RunnersTab() {
         ) : processes.length === 0 ? (
           <EmptyState title={t("runners.none")} />
         ) : (
-          <ul aria-label={t("runners.processes")} className="space-y-2">
-            {processes.map((p) => <ProcessRow key={p.process_id} p={p} local={p.host === thisHost} items={map} now={now} />)}
-          </ul>
+          <>
+            {updating && <p data-testid="update-summary" className="mb-2 text-sm">{t(drainingBusy === 1 ? "runners.updatingOne" : "runners.updating", { tasks: drainingBusy })}</p>}
+            <ul aria-label={t("runners.processes")} className="space-y-2">
+              {processes.map((p) => <ProcessRow key={p.process_id} p={p} local={p.host === thisHost} updating={updating} manyHosts={new Set(processes.map((p) => p.host)).size > 1} items={map} now={now} />)}
+            </ul>
+          </>
         )}
       </Card>
       <ChatCard />

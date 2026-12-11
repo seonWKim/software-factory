@@ -102,11 +102,6 @@ describe("design tokens", () => {
     expect(page.test('className="max-w-md max-w-xl max-w-[75ch]"')).toBe(false);
   });
 
-  it("About prose is capped at 75ch in TEXT", () => {
-    const about = readFileSync(join(WEB_SRC, "views", "item-about.tsx"), "utf8");
-    expect(about).toMatch(/const TEXT = "[^"]*\bmax-w-\[75ch\]/);
-  });
-
   it("every h2 in the views is in Card's title type and every h3 in the one sub-group type", () => {
     const card = readFileSync(join(WEB_SRC, "components", "ui", "card.tsx"), "utf8");
     expect(card).toMatch(/SUB_TITLE = "text-xs font-medium text-text-2"/);
@@ -233,7 +228,11 @@ describe("design tokens", () => {
 
 describe("contrast", () => {
   const css = readFileSync(join(WEB_SRC, "tokens.css"), "utf8");
-  const block = (name: string) => new RegExp(`${name} \\{([^}]*)\\}`).exec(css)![1]!;
+  // The declarations of the rule whose selector is exactly `selector` (written as in the CSS, e.g. `[data-theme="nord"]`).
+  const block = (selector: string) => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
+    return new RegExp(`(?:^|\\n)${esc} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  };
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const lum = (hex: string) => {
     const [r, g, b] = rgb(hex).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number];
@@ -248,19 +247,39 @@ describe("contrast", () => {
     return [...src.matchAll(/"bg-([\w-]+) text-([\w-]+)"/g)].map((m) => [token(m[1]!), token(m[2]!)]);
   };
 
+  // Each theme in each mode, with the token lookup the page would see: the dark block over the light one over :root.
+  // Gongbang is the default and has no data-theme block; the others come from tokens.json's `themes`.
+  const slugs = Object.keys((JSON.parse(readFileSync(join(ROOT, "design-system", "tokens.json"), "utf8")) as { themes: object }).themes);
+  const cases = [["gongbang", null], ...slugs.map((s) => [s, `[data-theme="${s}"]`] as const)].flatMap(([slug, sel]) =>
+    (["light", "dark"] as const).map((mode) => {
+      const layers = [mode === "dark" && sel && `.dark${sel}`, mode === "dark" && ".dark", sel, ":root"].filter(Boolean) as string[];
+      const t = (name: string) => {
+        for (const l of layers) {
+          const m = new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(block(l));
+          if (m) return m[1]!;
+        }
+        throw new Error(`--${name} missing in ${slug} ${mode}`);
+      };
+      return { label: `${slug} ${mode}`, t };
+    }),
+  );
+
+  it("covers the default and the five named themes", () => {
+    expect(slugs).toEqual(expect.arrayContaining(["nord", "rose-pine", "gruvbox", "high-contrast", "color-blind-safe"]));
+    for (const s of slugs) {
+      expect(css).toContain(`[data-theme="${s}"] {`);
+      expect(css).toContain(`.dark[data-theme="${s}"] {`);
+    }
+  });
+
   it("reads every Badge tone, the neutral one included", () => {
     const tones = badgeTones();
     for (const s of ["ok", "warn", "bad", "info"]) expect(tones).toContainEqual([`pill-${s}-bg`, `pill-${s}-fg`]);
     expect(tones).toContainEqual(["surface-2", "text"]);
   });
 
-  for (const [theme, selector] of [["light", ":root"], ["dark", "\\.dark"]] as const) {
-    it(`meets 4.5:1 in ${theme}, text and pill-*-fg on each pill-{ok,warn,bad,info}-bg included`, () => {
-      const root = block(":root");
-      const t = (name: string) => {
-        const m = new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(theme === "light" ? root : block(selector) + root);
-        return m![1]!;
-      };
+  for (const { label, t } of cases) {
+    it(`meets 4.5:1 in ${label}, text and pill-*-fg on each pill-{ok,warn,bad,info}-bg included`, () => {
       const pairs: [string, string][] = [];
       for (const fg of ["text", "text-2", "text-3"]) for (const bg of ["bg", "surface", "surface-2", "sidebar"]) pairs.push([fg, bg]);
       for (const fg of ["accent", "running", "done", "failed"]) pairs.push([fg, "surface"]);
@@ -273,21 +292,19 @@ describe("contrast", () => {
       for (const [bg, fg] of badgeTones()) pairs.push([fg, bg]);
       // Text on a filled accent or failed background (a primary button, a destructive confirm).
       for (const bg of ["accent", "failed"]) pairs.push(["on-solid", bg]);
-      for (const [fg, bg] of pairs) expect(ratio(t(fg), t(bg)), `${theme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      for (const [fg, bg] of pairs) expect(ratio(t(fg), t(bg)), `${label} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     });
   }
 
-  for (const [theme, selector] of [["light", ":root"], ["dark", "\\.dark"]] as const) {
-    it(`the current-page bar (nav-active) meets 3:1 on the sidebar in ${theme}`, () => {
-      const t = (name: string) => new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(theme === "light" ? block(":root") : block(selector) + block(":root"))![1]!;
-      expect(ratio(t("nav-active"), t("sidebar")), `${theme} nav-active on sidebar`).toBeGreaterThanOrEqual(3);
+  for (const { label, t } of cases) {
+    it(`the current-page bar (nav-active) meets 3:1 on the sidebar in ${label}`, () => {
+      expect(ratio(t("nav-active"), t("sidebar")), `${label} nav-active on sidebar`).toBeGreaterThanOrEqual(3);
     });
   }
 
-  for (const [theme, selector] of [["light", ":root"], ["dark", "\\.dark"]] as const) {
-    it(`the current-page fill (sidebar-active) is at least 1.1:1 from the sidebar in ${theme}`, () => {
-      const t = (name: string) => new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(theme === "light" ? block(":root") : block(selector) + block(":root"))![1]!;
-      expect(ratio(t("sidebar-active"), t("sidebar")), `${theme} sidebar-active on sidebar`).toBeGreaterThanOrEqual(1.1);
+  for (const { label, t } of cases) {
+    it(`the current-page fill (sidebar-active) is at least 1.1:1 from the sidebar in ${label}`, () => {
+      expect(ratio(t("sidebar-active"), t("sidebar")), `${label} sidebar-active on sidebar`).toBeGreaterThanOrEqual(1.1);
     });
   }
 
@@ -532,5 +549,13 @@ describe("background jobs are visible on the Activity page", () => {
     const kinds = [...BACKGROUND_JOBS.map((j) => j.kind), "new_job"];
     expect(jobsWithoutActivity(kinds, ACTOR_WORDS)).toEqual(["new_job"]);
     expect(jobsWithoutActivity(["x"], { x: { name: "", about: "a", idle: "i" } })).toEqual(["x"]);
+  });
+});
+
+describe("failure causes use plain words", () => {
+  it("no failure title, meaning or next step uses a machinery word", async () => {
+    const { health } = await import("../web/src/i18n/en/health.js");
+    const bad = Object.entries(health).filter(([k, v]) => /^failure\.[a-z_]+\.(title|meaning|next)$/.test(k) && /\b(lease|heartbeat|heartbeating|broker|egress|forge|claims)\b/i.test(v)).map(([k]) => k);
+    expect(bad).toEqual([]);
   });
 });

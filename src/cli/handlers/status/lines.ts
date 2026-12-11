@@ -1,5 +1,5 @@
 
-import { reasonWords } from "./reason-words.js";
+import { changeReasonWords, reasonWords, stageWords } from "./reason-words.js";
 
 /** What a line reads of one row of the dashboard's list (`ListRow` in ui/list.ts). */
 interface StatusRow {
@@ -36,13 +36,32 @@ export function statusLines(rows: readonly StatusRow[], owner: OwnerInput): stri
 
 /** What a trail line reads of one state change (`StateChange` in shared/types). */
 interface TrailChange {
+  id?: string;
   at: string;
+  /** Who made the change (`Actor` in shared/types): a person reads as "you", anything else as "the factory". */
+  actor: { kind: string };
   reason: string;
   changes: { stage?: { from: unknown; to: unknown } };
 }
 
-/** One line per state change of one item: its time, the stage it moved from → to (`-` when the stage did not change), and its reason. */
-export function trailLines(changes: readonly TrailChange[]): string[] {
-  if (changes.length === 0) return ["no state changes"];
-  return changes.map(({ at, reason, changes: c }) => `${at}  ${c.stage ? `${String(c.stage.from ?? "-")} → ${String(c.stage.to ?? "-")}` : "-"}  ${reason}`);
+/** What the trail reads of the item and its verdicts (`Verdict` in shared/types), linked to a change by `state_change_id`. */
+interface TrailInput {
+  title: string | null;
+  id: string;
+  verdicts?: readonly { state_change_id: string; verdict: string }[];
+}
+
+const TIME = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** The heading, then one line per state change of one item: local time, stage in words (new / from → to / no change) and the reason in words. */
+export function trailLines(changes: readonly TrailChange[], { title, id, verdicts = [] }: TrailInput): string[] {
+  const heading = `${title || "(no title)"} (${shortId(id)})`;
+  if (changes.length === 0) return [heading, "no state changes"];
+  const rows = changes.map(({ id: cid, at, actor, reason, changes: c }) => {
+    const verdict = verdicts.find((v) => v.state_change_id === cid)?.verdict;
+    const words = changeReasonWords(reason, actor);
+    return [TIME.format(new Date(at)), stageWords(c.stage), verdict ? `${words}: ${verdict}` : words];
+  });
+  const widths = [0, 1].map((col) => Math.max(...rows.map((r) => r[col]!.length)));
+  return [heading, ...rows.map(([t, s, r]) => `${t!.padEnd(widths[0]!)}  ${s!.padEnd(widths[1]!)}  ${r}`)];
 }

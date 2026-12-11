@@ -1,4 +1,4 @@
-import { defineCommand, ownerRefusal } from "../../command.js";
+import { defineCommand } from "../../command.js";
 
 const USAGE = "usage: factory alarm dismiss <alert id>";
 
@@ -18,7 +18,7 @@ export default defineCommand({
     // An ID, never a display name: the CLI identity, the one the owner check asks about.
     const { user } = await ctx.identity();
     return ctx.withStore(async (store, loaded) => {
-      const refused = await ownerRefusal(loaded, store, user, "approve_spec")();
+      const refused = await ctx.wiring.ownerRefusal(loaded, store, user, "approve_spec")();
       if (refused !== null) {
         console.error(`not dismissed: ${refused}`);
         return 1;

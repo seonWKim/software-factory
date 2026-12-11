@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { STATS_MIN_SAMPLE_DEFAULT, statsConfig } from "../src/config-values.js";
@@ -16,6 +15,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { HOTSPOT } from "../src/core/hotspots.js";
 import { FILING_KINDS } from "../src/core/stats.js";
 import { OTHER_PROJECT_KEY, PROJECT_KEY, human, issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const WEIGHTS = { none: 0, minor: 1, major: 3, critical: 10 };
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -216,7 +216,7 @@ describe("factory stats", () => {
     });
     await collectStats(spy, config);
     await collectAutonomy(spy);
-    expect(new Set(calls)).toEqual(new Set(["listStatsRecords", "listRunsByKind", "listMergeEvaluations", "listFiledPatternsWithin", "listProposals"]));
+    expect(new Set(calls)).toEqual(new Set(["listStatsRecords", "listRunsByKind", "listMergeEvaluations", "listFiledPatternsWithin", "listProposals", "countApprovalsByOrigin"]));
     expect(await snapshot()).toEqual(before);
   });
 });
@@ -381,6 +381,16 @@ describe("factory stats: per-tier merge record and rule (design 06-measurement)"
     if (!r.ok) throw new Error(r.reason);
     return r.item;
   }
+
+  it("counts a merge with a reverted row or a fixed_forward row in reverted_or_fixed", async () => {
+    const { store } = await newStore(new FakeClock("2026-10-01T00:00:00.000Z"));
+    const reverted = await merge(store, 300, 2);
+    const fixed = await merge(store, 301, 2);
+    await merge(store, 302, 2);
+    await store.transition({ id: reverted.id, expected_version: reverted.version, patch: {}, actor: system, reason: "reverted", detail: { reverting_commit: "r1" } });
+    await store.transition({ id: fixed.id, expected_version: fixed.version, patch: {}, actor: system, reason: "fixed_forward", detail: { fix_work_item_id: "wi_f1" } });
+    expect((await collectTierMerges(store)).find((r) => r.tier === 2)).toMatchObject({ merged: 3, reverted_or_fixed: 2 });
+  });
 
   it("factory stats shows the record in text and --json, from the store, counting only the last 30 days as merged", async () => {
     const clock = new FakeClock("2026-10-01T00:00:00.000Z");
@@ -583,7 +593,7 @@ describe("the stats store", () => {
 
 /** A throwaway repo root with its own config, prompts, state dir and an empty secret file. */
 function tempRoot(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-stats-"));
+  const dir = tempDir("sf-stats-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));

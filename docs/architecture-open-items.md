@@ -7,7 +7,7 @@ Open proposals and pressure points, for the reviewer to weigh. The RFCs are the 
 | Area | Today | Proposal |
 |---|---|---|
 | Maintenance | No regular GC, DRY or deprecation pass; done as manual sweeps | RFC 0001: Maintenance loop (garbage collection, DRY, deprecation) |
-| Sandbox dependencies | `noop`: a host worktree that can resolve `node_modules` from the owner's main checkout | RFC 0002: Sandboxes get dependencies from the lockfile, not the main checkout |
+| Sandbox dependencies | `noop`: every install and warm step clones the lockfile's cached `node_modules` (a miss installs in the warm step, never in an agent step), and this repo's run folders sit outside the checkout (`~/.worktrees/software-factory/runs`), so they cannot resolve a package from it (design 05-sandbox). Still open: a project whose `worktrees_dir` sits inside `repo.path` (the default `.worktrees`) can still resolve from its checkout, a cache miss still installs over the network, and only `noop` exists (no container sandbox) | RFC 0002: Sandboxes get dependencies from the lockfile, not the main checkout |
 | Coordination | An open PR waiting on a person still holds overlapping queued runs; `hold_policy` can time out a cost hold, but the default keeps it | RFC 0004: PRs waiting on a human don't hold other runs |
 | Self-update | A schema step stops the supervisor until `npm run migrate`, unless `updater.auto_migrate` (default false) is set | RFC 0005: Additive migrations don't stall an unattended factory |
 | Human waits | Some `blocked_reason` values list no command that moves the item | RFC 0007: Every human wait has a way forward |
@@ -34,3 +34,16 @@ Open proposals and pressure points, for the reviewer to weigh. The RFCs are the 
 | Store reads for tests | `listInboxAfter` and `listCliCommandsAfter` are read only by tests; the store's command-row mapping duplicates `commandOf` in `src/inbound/records.ts` | Remove them as `FactoryStore` shrinks (M4 follow-up, with M5/M11) |
 | Merge queue leftovers | No `github-change` merge delivery, no batches with bisect or partitions, no `paused` state; a removed entry's queued check run is not cancelled | Build them (M8 leftovers) |
 | Outbound follow-ups | Outbound's given-up deliveries have no `alarmCommand` hint (group `outbound`); a batch whose intents no process can send (a `push_base` after the forge was switched off) still waits at its destination's head | The hint, pointing at the bus's dead-letter table; drop or fail such a batch |
+
+## Carried over from PLAN.md (removed 2026-12-06)
+
+`PLAN.md` described the build phases (0 decisions, 1 by hand, 2 self-build, 3 autonomy). It stopped being updated on 2026-11-19, and the north star changed on 2026-12-04. These rows were still open when it was removed. The roadmap now lives in the factory's projects and tasks.
+
+| Area | Today | Open |
+|---|---|---|
+| CI scope gate | The scope, size and floor gates run before every push (`04-pre-push-gates.md`, `05-ci-gate.md`) | A hard CI scope gate |
+| Golden set | The reviewer's golden set exists | Seeding it from rejected or reverted changes, and replay on prompt changes (#317, #369) |
+| Capability search | BM25 (`bm25` plugin) | A vector search |
+| Dials | Auto mode with `auto_merge_max_tier` and automatic return to manual (`03-risk.md`, `08-settings.md`) | Sampled audits of automatic merges |
+| Self-improvement | The improve run groups failures and files issues (`07-self-improvement.md`) | Replay evidence on its proposals, after the golden set |
+| Sandboxes and tools | `noop` and `pool` sandboxes on the host; an `openai-compatible` LLM provider | Container sandboxes (Docker, then gVisor or Kata) and user-added tools with approval |

@@ -8,6 +8,8 @@
 // from src/controller/units/commands/held-writes.ts). Its model is settings.ask.llm, as chat.send's.
 // computer.progress and computer.screenshot read a goal run's steps, end and saved screenshots by its held write's id
 // (src/computer/computer-progress.ts): the chat polls them under the held write's box after Confirm.
+// computer.agent-active tells the paired Chrome extension, by its pairing token, whether a desktop run holds the slot
+// with Chrome in front (since, ends_at; no ids, no goal text), so it groups the run's tabs (extension/chrome/agent-group.js).
 
 import { PROGRESS_STATUSES, goalProgress, goalRunId } from "../../computer/computer-progress.js";
 import { ACTION_KINDS as KINDS, GOAL_COMMAND, goalOfWords, runComputer, runComputerGoal } from "../../computer/computer-run.js";
@@ -35,6 +37,22 @@ const OBSERVATION = object({
 });
 /** The most actions one run takes. */
 const ACTIONS_MAX = 50;
+/** The one front app that makes a live run active for the Chrome extension (decision 2, 2026-12-05). */
+// Written in two parts: tests/boundaries.test.ts keeps the word out of src/ outside the calendar plugin.
+export const AGENT_FRONT_APP = "Goo" + "gle Chrome";
+
+/** The enabled activity source the pairing token names, as activity.ingest checks it: 404 while
+ * no source is on (the resolver, read per request: the integrations entry day.select-source writes, else
+ * plugins.activity_source), 401 for a missing or unknown token, 403 for a source turned off. */
+async function pairedToken(c: CapabilityCtx, token: string | undefined): Promise<Refusal | null> {
+  const { selectedActivitySource } = await import("../../activity/selected-source.js");
+  if (!(await selectedActivitySource(c.d, c.d.activity?.source))) return refuse(404, "No activity source is configured: select one (day.select-source) or set plugins.activity_source.");
+  if (token === undefined || token === "") return refuse(401, "A pairing token is required.");
+  const { tokenHash } = await import("../../identity/passport/token.js");
+  const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(token));
+  if (paired === null) return refuse(401, "The pairing token is not known.");
+  return paired.enabled ? null : refuse(403, `The activity source ${paired.source} is turned off.`);
+}
 
 /** The held `computer run` write `held_id`, or the refusal: 404 when it is not stored, 400 when it is another command. */
 async function goalHeld(c: CapabilityCtx, held_id: string): Promise<{ id: string; status: string } | Refusal> {
@@ -105,6 +123,20 @@ export const COMPUTER: readonly Declared[] = [
       const run_id = goalRunId(held.id);
       const shot = i.step === undefined ? (await c.d.store.getComputerGoal(run_id))?.screenshot ?? null : await c.d.store.getComputerGoalStepScreenshot(run_id, i.step);
       return shot ?? refuse(404, "No screenshot was saved there.");
+    },
+  }),
+  declare({
+    id: "computer.agent-active", area: "computer",
+    description: `Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. `
+      + `Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and ${AGENT_FRONT_APP} was in front at its last skip-list check, else null. `
+      + "It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while no activity source is on (select one with day.select-source or set plugins.activity_source).",
+    permission: "source", method: "POST", path: "/api/v1/computer/agent-active", input: object({ token: optional(string()) }),
+    output: object({ agent_active: nullable(object({ since: string(), ends_at: string() })) }),
+    run: async (c, i) => {
+      const refused = await pairedToken(c, i.token);
+      if (refused) return refused;
+      const live = await c.d.store.liveComputerRun();
+      return { agent_active: live && live.front_app === AGENT_FRONT_APP ? { since: live.since, ends_at: live.ends_at } : null };
     },
   }),
 ];

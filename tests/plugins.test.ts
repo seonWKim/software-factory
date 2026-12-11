@@ -42,6 +42,7 @@ describe("plugin registry: defaults", () => {
       clock: "system",
       updater: "git-worktree",
       awake: "caffeinate",
+      host_metrics: "darwin",
       github_auth: "token",
       network_probe: "http",
       bus: "sql",
@@ -73,10 +74,11 @@ describe("plugin registry: defaults", () => {
     await (ctx.store as FactoryStore).close();
   });
 
-  it("the checked-in factory.config.json selects the defaults, except the GitHub App bot, local and Slack intake, the bm25 doc index, the agents-home tacit ledger, the routed schedule action and the chrome activity source, leaving awake to the platform", async () => {
+  it("the checked-in factory.config.json selects the defaults, except the GitHub App bot, local and Slack intake, the bm25 doc index, the agents-home tacit ledger, the routed schedule action, the chrome activity source and the sandbox pool, leaving awake and host_metrics to the platform", async () => {
     for (const platform of ["darwin", "linux"]) {
       const loaded = await loadConfig(root(REAL), { platform });
-      const { store: _s, github_auth, sources, capability, tacit, forge, eval_source, schedule_action, computer, activity_source, ...rest } = loaded.plugins;
+      const { store: _s, github_auth, sources, capability, tacit, forge, eval_source, schedule_action, computer, activity_source, sandbox, ...rest } = loaded.plugins;
+      expect(sandbox).toBe("pool");
       expect(computer).toBe("macos");
       expect(activity_source).toBe("chrome");
       expect(eval_source).toBe("none");
@@ -86,11 +88,11 @@ describe("plugin registry: defaults", () => {
       expect(sources).toEqual(["github-issues", "local", "slack"]);
       expect(forge).toBe("github");
       expect(capability).toBe("bm25");
-      const { github_auth: _g, capability: _c, tacit: _t, ...defaults } = defaultPlugins(platform);
+      const { github_auth: _g, capability: _c, tacit: _t, sandbox: _sb, ...defaults } = defaultPlugins(platform);
       expect(rest).toEqual(defaults);
     }
-    const { awake: _w, ...fixed } = defaultPlugins("darwin");
-    expect(REAL.plugins).toEqual({ ...fixed, github_auth: "app", source: ["github-issues", "local", "slack"], capability: "bm25", tacit: "agents-home", eval_source: "none", schedule_action: "routed", computer: "macos", activity_source: "chrome" });
+    const { awake: _w, host_metrics: _h, ...fixed } = defaultPlugins("darwin");
+    expect(REAL.plugins).toEqual({ ...fixed, github_auth: "app", source: ["github-issues", "local", "slack"], capability: "bm25", tacit: "agents-home", eval_source: "none", schedule_action: "routed", computer: "macos", activity_source: "chrome", sandbox: "pool" });
   });
 
   it("awake defaults to caffeinate on macOS and none everywhere else", async () => {
@@ -99,6 +101,13 @@ describe("plugin registry: defaults", () => {
     expect((await loadConfig(root(withoutPlugins()), { platform: "darwin" })).plugins.awake).toBe("caffeinate");
     expect((await loadConfig(root(withoutPlugins()), { platform: "linux" })).plugins.awake).toBe("none");
     expect((await loadConfig(root(REAL), { platform: "linux" })).plugins.awake).toBe("none");
+  });
+
+  it("host_metrics defaults to darwin on macOS and none everywhere else", async () => {
+    expect(defaultPlugins("darwin").host_metrics).toBe("darwin");
+    for (const platform of ["linux", "win32", "freebsd"]) expect(defaultPlugins(platform).host_metrics).toBe("none");
+    expect((await loadConfig(root(REAL), { platform: "darwin" })).plugins.host_metrics).toBe("darwin");
+    expect((await loadConfig(root(REAL), { platform: "linux" })).plugins.host_metrics).toBe("none");
   });
 
   it("an explicit plugins.awake wins over the platform default", async () => {
@@ -253,7 +262,7 @@ describe("plugin registry: unknown names fail at startup", () => {
       () => null,
       (e: Error) => e.message,
     );
-    expect(sandbox).toMatch(/unknown Sandbox plugin "nop".*available: noop; did you mean "noop"\?/);
+    expect(sandbox).toMatch(/unknown Sandbox plugin "nop".*available: noop, pool; did you mean "noop"\?/);
     const guard = await loadConfig(root({ ...REAL, plugins: { ...(REAL.plugins as object), egress: "patern" } })).then(
       () => null,
       (e: Error) => e.message,

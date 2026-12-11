@@ -1,5 +1,23 @@
 ## History
 
+- **A passed check was redone on any moved base** (decision changed 2026-12-11, wi_af4124eb; changes "The merge queue").
+  Before: a base that moved after an entry's check passed (a hand push, a merge outside the queue) was found at the
+  landing, which sent the entry and every entry checked with it back to be checked, whatever the move changed; the
+  restart on a moved base (2026-12-06, wi_d92f558f) did the same for a checking entry. 4 of 22 items were checked 2 or
+  3 times, the worst 213 minutes in 3 checks (host-load note, 2026-12-06). Now a passed entry keeps its result when
+  the new base commits cannot reach its tests; a checking entry keeps the restart.
+- **The base push carry-over** (moved here from "The base push" on 2026-12-11, wi_af4124eb, size cap; no decision
+  changed). The `outbound_base_pushes` table and the outbox step's base push step are gone from the code; the table
+  stays until the contract migration `20261109T1215-outbound-drop-base-pushes` drops it (`migrate --contract`). A row
+  still pending there at the upgrade becomes the `push_base` action the merge would have stored, under its key, to the
+  `local` host's base push destination (`git:local:<base>:push`, `20261109T1200-outbound-carry-base-pushes`; a
+  migration knows no host id), which every controller flushes.
+- **`/reject` on the contract checkpoint** (decision changed 2026-12-11; changes "The checkpoint"). Before: `/reject` kept every table and left the checkpoint pending, so it asked again on every read until the owner approved. Now the rejected ids are stored and the checkpoint stays quiet until a new contract migration lands.
+- **One merge-check run per queue entry** (decision changed 2026-12-11, wi_90fde541; changes "The merge queue").
+  Before: each entry had its own run, merging the entries ahead and itself; a conflict or red ended that one run, the
+  queue landed only the head and rebuilt the entries behind it, so five waiting items cost five or more full test runs
+  (122 checks in 7 days, about 10 minutes each, 8 red, throughput review 2026-12-05), and the speculative depth ran
+  several of them at once without sharing the test run. Now two or more waiting entries share one batch run.
 - **A check ran to the end on a moved base** (decision changed 2026-12-06, wi_d92f558f; changes "The merge queue").
   Before: a check stored no base while it ran (`base_sha` was written only with its green result), so a base that
   moved meanwhile was found only at the landing, after the full check, which then sent the entry back to be checked
@@ -8,6 +26,21 @@
   2026-11-08 rule). Before: `src/core/`, `src/impl/` and `src/interfaces/` stayed where they were until the
   milestone that rebuilt them (inbound M4, controller M5, worker M6, outbound M7, identity and guards M9), to avoid
   rewriting every import twice; 299 `component-imports-legacy` imports were left when those milestones had shipped.
+  - Log (`component-imports-legacy`), 2026-12-05, moved here from the topic file on 2026-12-11 (wi_90fde541, size cap):
+    299 → 125 by moving what components import from legacy files:
+    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
+    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
+    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
+    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
+    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
+    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
+    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
+    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
+- **A contract waited 14 days and `--waive-wait` was the only bypass** (decision changed 2026-12-07; changes "One contract
+  migration copies missing `legacy_*` rows"). Before: `--contract` applied a contract only when every `after` migration
+  was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, and `--contract --waive-wait` (also with `--dry-run`) skipped
+  that age check, printing `waived the 14-day wait for <id> (applied N days ago)`; nothing asked the owner when a drop was
+  ready. Now a pending contract is a Needs-you checkpoint and `/approve` (`migrate.contract`) runs it at any age.
 - **The contract wait had no override** (decision changed 2026-12-05, owner approval to drop the `legacy_*` tables
   before 2026-12-09; changes "One contract migration copies missing `legacy_*` rows"). Before: `--contract` applied a
   contract only when every `after` migration was applied at least `CONTRACT_MIN_DAYS` (14) days earlier, with no way
@@ -35,6 +68,11 @@
   its current table, missed the change-ref rebuild's two legacy tables, and `--contract` had no dry run; the table
   docs and `HIDDEN_COLUMNS` listed every `legacy_*` copy.
 - **Current text names SQLite only** (decision changed 2026-11-11, issue #567). Before: the current decisions named MySQL beside SQLite in schema changes (MySQL steps up to `0041` in `migrations/mysql/`, applied by `npm run migrate`), backups, renames, contract migrations, rehearsal (a snapshot into `<database>_rehearsal`), the worker-crash and bus contract tests, the sql bus (enterprise: MySQL), the seq cursors (MySQL assigns AUTO_INCREMENT at insert, not at commit, so a reader's `seq > cursor` could pass a lower seq whose transaction commits later), `insertOrSkip` (a plain INSERT whose duplicate-key error was caught on MySQL), the topic tables an enterprise MySQL user needed no DDL rights for, and the merge-queue id length that fits MySQL's key.
+- **Implement post-agent work had no step budget** (decision changed 2026-12-05, wi_c49f8bfa; changes "Named
+  timeouts per run kind"). Before: only the implement kind's `run-agent` step had a limit (two hours, its comment
+  saying it held the pack checks too); the base sync, the before_finish pack checks, the pre-push gates, the
+  pre-push checks and their fix turns ran after it, outside any named step, so only the run's seven-day
+  `deadline_at` bounded them, checked when the next step (`record-handoffs`) started.
 - **Implement run-agent step budget** (decision changed 2026-11-13, issue #671). Before: the implement kind's
   `run-agent` step had the shared `start_to_close` of one hour per step (above the agent's own `run_timeout_ms`,
   which fires first); warm-up plus agent could pass one hour, so the step failed `start_to_close`.
@@ -100,3 +138,6 @@
   reviewed key, so a MySQL replica started with its own `--config` took `hooks` from that file; `hooks: []` there
   skipped the owner's `before_merge` veto whenever that replica landed the merge queue.
 - Decision changed 2026-11-12 (issue #646): the generated table list is `schema/sqlite.sql` only; the unread `schema/mysql.sql` snapshot is deleted.
+- Decision changed 2026-12-10 (wi_7f6caf83): a change enters the merge queue only as an item that a review or a worker run set to merge_pending; a branch built by hand had no item and was pushed to the base directly. Now `factory land <branch>` stores that item and the land unit enters it.
+- Earlier changes to the merge queue decision, moved from the topic file's header: 2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; 2026-11-23, a failed suite counts in `failing_tests`; 2026-11-16, a merged result that fails its checks is sent back to implement; 2026-11-09, the landing is an outbound delivery.
+- Not built yet in the merge queue (moved from the topic file 2026-12-10): a `paused` state (dropped until a command needs it; neither this design nor the RFC names one), cancelling a removed entry's queued check run (its result changes nothing; it only uses a worker), batches with bisect and partitions; the `github-change` merge delivery (the factory merges no PR today; a person merges it on the forge).

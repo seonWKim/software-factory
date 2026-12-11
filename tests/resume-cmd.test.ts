@@ -1,6 +1,3 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { Loaded } from "../src/load-config.js";
@@ -11,6 +8,8 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { REGISTRY } from "../src/plugins.js";
 import { RESUMABLE_PAUSES, RESUME_USAGE, parseResumeArgs, runResume } from "../src/resume-cmd.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 class MemLog implements Logger {
   lines: { msg: string; fields?: LogFields | undefined }[] = [];
@@ -96,7 +95,7 @@ describe("factory resume: the owner check and the CLI identity", () => {
 
   /** Runs the real `resume` command with a fixed environment, over `store` (kept open after the command). */
   async function command(store: FactoryStore, env: CliEnvironment, ...args: string[]) {
-    const dir = mkdtempSync(join(tmpdir(), "sf-resume-"));
+    const dir = tempDir("sf-resume-");
     const loaded = {
       root: dir, stateDir: dir, file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true }, registry: REGISTRY, plugins: { clock: "system" },
     } as unknown as Loaded;
@@ -106,7 +105,7 @@ describe("factory resume: the owner check and the CLI identity", () => {
     vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
     vi.spyOn(process.stderr, "write").mockImplementation((l: string | Uint8Array) => (logs.push(JSON.parse(String(l)) as Record<string, unknown>), true));
     const resume = (await loadCommands()).get("resume")!;
-    const code = await resume.run(args, { name: "resume", usage: "", load: async () => loaded, environment: async () => env, openStore: async () => kept });
+    const code = await resume.run(args, { name: "resume", usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => env, openStore: async () => kept });
     vi.restoreAllMocks();
     return { code, out, logs };
   }

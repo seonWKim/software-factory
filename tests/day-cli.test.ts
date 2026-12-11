@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import dayCommand from "../src/cli/handlers/day/day.command.js";
@@ -9,6 +8,8 @@ import type { Timestamp } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `factory day recent|clear` (design 08-activity): the owner's stored activity events, listed and cleared through the
 // declared capabilities day.recent and day.clear only, in process, over a code root with the checked-in config on SQLite.
@@ -24,7 +25,7 @@ function write(path: string, text: string): void {
 
 /** A code root with the checked-in config on SQLite and its state dir under it. */
 function codeRoot(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-day-code-")));
+  const root = tempDir("sf-day-code-", { real: true });
   for (const p of ["triage", "implement", "review"]) write(join(root, "prompts", `${p}.md`), `${p} base\n`);
   const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt" };
   write(join(root, "factory.config.json"), JSON.stringify(file));
@@ -59,7 +60,7 @@ async function run(args: string[], root: string): Promise<{ code: number; out: s
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   try {
     const load = (): Promise<Loaded> => (loads++, loadConfig(root));
-    const code = await dayCommand.run(args, { name: "day", usage: "", load });
+    const code = await dayCommand.run(args, { name: "day", usage: "", wiring: buildCliWiring(), load });
     return { code, out, err, loads };
   } finally {
     vi.mocked(console.log).mockRestore();

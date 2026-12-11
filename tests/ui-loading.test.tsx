@@ -64,6 +64,19 @@ describe("Loading", () => {
 });
 
 describe("ErrorNote", () => {
+  it("shows a server error's text or the plain sentence, never the route or status, which sit under Details", async () => {
+    const { HttpError } = await import("../web/src/api/client.js");
+    const { container, unmount } = render(createElement(ErrorNote, { error: new HttpError("/api/v1/items/x", 500, "Store is busy.") }));
+    expect(container.textContent).toContain("Store is busy.");
+    const visible = container.cloneNode(true) as HTMLElement;
+    visible.querySelectorAll("details").forEach((d) => d.remove());
+    expect(visible.textContent).not.toMatch(/\/api\/|HTTP \d{3}/);
+    unmount();
+    const { container: bare } = render(createElement(ErrorNote, { error: new HttpError("/api/v1/items/x", 500, null) }));
+    expect(screen.getByText("Something went wrong. Try again.")).toBeTruthy();
+    expect(bare.querySelector("details p")?.textContent).toBe("500: /api/v1/items/x");
+  });
+
   it("shows Retry only when onRetry is given", () => {
     const onRetry = vi.fn();
     render(createElement(ErrorNote, { error: new Error("nope") }));

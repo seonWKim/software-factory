@@ -172,7 +172,7 @@ CREATE TABLE controller_computer_runs (
     run_id      TEXT NOT NULL,
     claimed_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
-  );
+  , front_app TEXT);
 
 CREATE TABLE controller_coordinator_actions (
     cycle_id         TEXT NOT NULL,
@@ -291,6 +291,15 @@ CREATE TABLE controller_held_writes (
     created_at  TEXT NOT NULL
   , write_origin TEXT CHECK (write_origin IN ('agent')));
 
+CREATE TABLE controller_host_samples (
+      slot_at              TEXT PRIMARY KEY,
+      sampled_at           TEXT NOT NULL,
+      swap_used_mb         INTEGER NOT NULL,
+      swap_total_mb        INTEGER NOT NULL,
+      free_memory_percent  INTEGER NOT NULL,
+      processes            TEXT NOT NULL
+    );
+
 CREATE TABLE controller_improve_proposals (
     id                 TEXT PRIMARY KEY,
     project            TEXT NOT NULL,
@@ -377,7 +386,7 @@ CREATE TABLE controller_merge_queue_entries (
     version       INTEGER NOT NULL,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
-  , heads TEXT);
+  , heads TEXT, batch_id TEXT);
 
 CREATE TABLE controller_merge_queues (
     queue_id     TEXT PRIMARY KEY,
@@ -675,15 +684,15 @@ CREATE TABLE controller_state_changes (
     UNIQUE (work_item_id, version)
   );
 
-CREATE TABLE controller_suggestions (
+CREATE TABLE "controller_suggestions" (
     id               TEXT NOT NULL PRIMARY KEY,
-    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link')),
+    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link', 'skill', 'plugin', 'rule')),
     title            TEXT NOT NULL,
     body             TEXT NOT NULL,
     evidence         TEXT NOT NULL,
     proposed_action  TEXT NOT NULL,
     created_at       TEXT NOT NULL,
-    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed')),
+    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed', 'became')),
     answer_reason    TEXT,
     answered_at      TEXT,
     answered_by      TEXT

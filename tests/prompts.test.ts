@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHECK_COMMANDS_PLACEHOLDER, FORGE_PLACEHOLDER, SPLIT_PLACEHOLDERS, UI_CHECK_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
+import { CHECK_COMMANDS_PLACEHOLDER, FORGE_PLACEHOLDER, RELATED_CHECKS_PLACEHOLDER, SPLIT_PLACEHOLDERS, UI_CHECK_PLACEHOLDER, fillPrompt, loadConfig } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // These tests check the instruction text only. They cannot prove a model's reply starts with the section.
 
@@ -140,7 +140,7 @@ describe("owner defaults (issue #315)", () => {
     afterEach(() => vi.unstubAllEnvs());
     const REAL = JSON.parse(readFileSync(join(import.meta.dirname, "..", "factory.config.json"), "utf8")) as Record<string, unknown>;
     const root = (ownerDefaults?: string): string => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-defaults-"));
+      const dir = tempDir("sf-defaults-");
       mkdirSync(join(dir, "prompts"));
       for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
       if (ownerDefaults !== undefined) writeFileSync(join(dir, "prompts", "owner-defaults.md"), ownerDefaults);
@@ -238,6 +238,21 @@ describe("prompts/implement.md: checks before finishing (design 04-pre-push-gate
   it("says the factory runs the full check list before it pushes, so the agent does not run all of it", () => {
     expect(rule).toMatch(/The factory runs the full check list before it pushes, so do not run all of it yourself/);
     expect(rule).not.toMatch(/Run the project's checks before finishing/);
+  });
+});
+
+describe("prompts/implement.md: test per part, edit with Edit (docs/improvements/2026-12-07-implement-prompt.md)", () => {
+  const lines = prompt("implement").split("\n");
+
+  it("asks for one test run per finished part, not after each edit, since the Stop hook runs them", () => {
+    const rule = lines.find((l) => l.includes("once per finished part")) ?? "";
+    expect(rule).toMatch(/Run the related tests once per finished part, not after each edit/);
+    expect(rule).toMatch(/Stop hook runs them too/);
+  });
+
+  it("asks to edit files with the Edit tool, not with Python or heredoc shell commands", () => {
+    const rule = lines.find((l) => l.includes("Edit tool")) ?? "";
+    expect(rule).toMatch(/Edit files with the Edit tool, not with Python or heredoc shell commands/);
   });
 });
 
@@ -351,6 +366,30 @@ describe.each(CORE)("prompts/%s.md names the forge", (name) => {
     expect(out).not.toContain("{{");
     expect(out).not.toMatch(/pull request/i);
     expect(out).not.toMatch(/\bPR\b/);
+  });
+});
+
+describe("prompts/resolve.md runs related tests only", () => {
+  const text = prompt("resolve");
+  const ON_FILES = "on the test files your change reaches, as file arguments; never the whole suite";
+
+  it("uses {{related_checks}}, not the full check list, and says the test files related to your change", () => {
+    expect(text).toContain(RELATED_CHECKS_PLACEHOLDER);
+    expect(text).not.toContain(CHECK_COMMANDS_PLACEHOLDER);
+    expect(text).toContain("the test files related to your change");
+    expect(text).toContain("The factory runs the install and check commands itself");
+  });
+
+  it("a rendered prompt has the non-test checks in order, then the test command on files, and not the full list", () => {
+    const out = fillPrompt(text, repo({ check_commands: [["make", "check"], ["make", "lint"], ["make", "unit"]] }), "local");
+    expect(out).toContain(`\`make check\`, then \`make lint\`, then \`make unit\` ${ON_FILES}`);
+    expect(out).not.toContain("`make unit`, then");
+    expect(out).not.toContain("{{");
+  });
+
+  it("with no check other than test_command, only the test command sentence remains", () => {
+    const out = fillPrompt(text, repo({}), "local");
+    expect(out).toContain(`run, in this order: \`make unit\` ${ON_FILES}.`);
   });
 });
 

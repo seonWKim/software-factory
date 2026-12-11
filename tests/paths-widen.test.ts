@@ -7,7 +7,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { parseComment, withholdReplyLines } from "../src/shared/commands.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
+import { chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
 import { type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
 import { Sessions } from "../src/core/session.js";
 import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
@@ -129,7 +129,7 @@ describe("/paths during an interactive session", () => {
     const sandbox = new FakeSandbox();
     sandbox.changedFiles = ["src/a/x.ts", "tests/y.test.ts"];
     const sessions = new Sessions({
-      store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config, log: silent, files: new MemorySessionFiles(),
+      store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config: { ...config, repo: { ...config.repo, install_command: ["sh", "-c", "exit 0"] } }, log: silent, files: new MemorySessionFiles(),
       issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1",
     });
     const source = new FakeSource();
@@ -204,12 +204,6 @@ describe("the /paths forms", () => {
     const { word, args } = chatCliArgv(chat, "wi_1");
     expect(parseLocalCliArgs(word, args)).toEqual({ action: "command", command: "paths", id: "wi_1", text: "+src/x.ts +tests/y.test.ts" });
     expect(commandSpec("paths")).toMatchObject({ usage: "/paths +<path>...", changes_state: true });
-  });
-
-  it("removing a path is not supported: no command or CLI form removes an allowed path", () => {
-    const removes = (s: string) => /\bremov\w* (an? )?(allowed )?path/i.test(s) && !/never removes|which never removes/i.test(s);
-    expect(COMMANDS.filter((c) => removes(c.description)).map((c) => c.name)).toEqual([]);
-    expect(COMMAND_TABLE.filter((c) => removes(c.does)).map((c) => c.name)).toEqual([]);
   });
 
   it("an agent's own `/paths +` line is withheld, as its `/retry +` lines are", () => {

@@ -26,6 +26,8 @@ const LOG_TIME = /^\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
 const ASSERTION_LINE = /\b(?:[A-Z][A-Za-z]*)?Error\b/;
 /** Characters kept of a failing test's message. */
 const MESSAGE_CHARS = 300;
+/** The most failing tests a check result lists. */
+export const MAX_FAILING_TESTS = 10;
 
 /** The test a vitest `FAIL  <file> > <name>` line names (its duration dropped), or null for any other line. */
 function failName(line: string): string | null {
@@ -54,6 +56,16 @@ function gradleFailName(line: string): string | null {
   return m ? m[1]! : null;
 }
 
+/**
+ * The test a node test runner failure line names: spec `✖ <name> (1.2ms)` or TAP `not ok <n> - <name>`; null for any
+ * other line. A `✖` line counts only with the duration node's spec reporter prints, so the summary heading
+ * `✖ failing tests:` and other tools' `✖` lines (ESLint's `✖ 3 problems (3 errors, 0 warnings)`) are not tests.
+ */
+function nodeFailName(line: string): string | null {
+  const m = /^\s*✖\s+(.+?)\s+\(\d+(?:\.\d+)?ms\)\s*$/.exec(line) ?? /^\s*not ok\s+\d+\s+-\s+(.+?)(?:\s+#.*)?\s*$/.exec(line);
+  return m?.[1]?.trim() || null;
+}
+
 /** The file a vitest `FAIL  <file> [ <file> ]` line names: a suite that failed before its tests ran; null for any other line. */
 function failedSuite(line: string): string | null {
   const m = /^\s*FAIL\s+(\S+\.test\.tsx?)\s+\[\s*\S+\s*\]\s*$/.exec(line);
@@ -67,7 +79,7 @@ function messageOf(line: string): string {
 }
 
 /**
- * The tests and suites a vitest or Gradle run reports as failed, in output order, each once, at most `max` in total: a
+ * The tests and suites a vitest, Gradle or node test runner run reports as failed, in output order, each once, at most `max` in total: a
  * failed vitest test as `<file> > <name>`, a failed Gradle test as `<class> > <method>`, a failed vitest suite (a file
  * that failed before its tests ran) as `<file> > (suite failed)`, followed by `: <first error line>` when a line under
  * it names an error before the next `FAIL` line or `⎯` separator.
@@ -76,28 +88,48 @@ export function failingTestsAndSuites(text: string, max: number): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   let open: number | null = null;
+  let openIsNode = false;
   for (const line of stripAnsi(text).split("\n")) {
-    const test = failName(line) ?? gradleFailName(line);
+    const node = nodeFailName(line);
+    const test = failName(line) ?? gradleFailName(line) ?? node;
     const suite = test === null ? failedSuite(line) : null;
     if (test !== null || suite !== null) {
       open = null;
       const key = test ?? `${suite} > (suite failed)`;
-      if (seen.has(key)) continue;
+      if (seen.has(key)) {
+        // Node's spec reporter repeats a failed test in its summary, where the error sits under it.
+        if (node !== null && out.includes(key)) {
+          open = out.indexOf(key);
+          openIsNode = true;
+        }
+        continue;
+      }
       if (out.length === max) break;
       seen.add(key);
       out.push(key);
-      if (suite !== null) open = out.length - 1;
+      if (suite !== null || node !== null) {
+        open = out.length - 1;
+        openIsNode = node !== null;
+      }
       continue;
     }
     if (open === null) continue;
     const t = line.trim();
     if (t.startsWith("⎯")) open = null;
-    else if (ASSERTION_LINE.test(t)) {
-      out[open] = `${out[open]}: ${messageOf(t)}`;
+    else if (ASSERTION_LINE.test(t) || (openIsNode && /^error:\s/.test(t))) {
+      out[open] = `${out[open]}: ${messageOf(openIsNode ? tapErrorValue(t) : t)}`;
       open = null;
     }
   }
   return out;
+}
+
+/** A TAP `error: '...'` line's value without its quotes; any other line as it is. */
+function tapErrorValue(t: string): string {
+  const quoted = /^error:\s*(['"])/.exec(t);
+  if (quoted === null) return t.replace(/^error:\s*/, "");
+  const rest = t.slice(quoted[0].length);
+  return rest.endsWith(quoted[1]!) ? rest.slice(0, -1) : rest;
 }
 
 /** A failing test and the first error line under its `FAIL` line (null when it has none). */

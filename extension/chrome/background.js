@@ -1,10 +1,14 @@
 // The service worker (design 09-my-day): wires Chrome's tab, alarm, message and permission events to the filters and
-// sender in sync.js.
+// sender in sync.js, and polls for confirmed runs with the runner in run.js while it is awake.
 // It keeps no state of its own; Chrome may stop it at any time, and everything it needs is in chrome.storage.local.
 
+import { onTab } from "./agent-group.js";
+import { startPolling } from "./run.js";
 import { onAlarm, onStepMessage, record, restore, syncContentScripts } from "./sync.js";
 
-const deps = { chrome, fetch: (...args) => fetch(...args), now: () => new Date() };
+const deps = {
+  chrome, fetch: (...args) => fetch(...args), now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+};
 
 /** The window the tab is in, or undefined when Chrome cannot say (the tab's own incognito flag still applies). */
 async function windowOf(tab) {
@@ -18,6 +22,10 @@ async function windowOf(tab) {
 async function recordTab(tab, kind) {
   await record(deps, tab, await windowOf(tab), { kind });
 }
+
+// The tabs a desktop run creates or focuses join the agent group while it is active (agent-group.js).
+chrome.tabs.onCreated.addListener((tab) => void onTab(deps, tab.id).catch(() => undefined));
+chrome.tabs.onActivated.addListener(({ tabId }) => void onTab(deps, tabId).catch(() => undefined));
 
 chrome.tabs.onUpdated.addListener((_tabId, change, tab) => {
   if (change.status === "complete" && tab.active) void recordTab(tab, "visit");
@@ -39,3 +47,6 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 // Access to a host given or taken back in the popup or in Chrome's settings: register the content script again.
 chrome.permissions.onAdded.addListener(() => void syncContentScripts(deps).catch(() => undefined));
 chrome.permissions.onRemoved.addListener(() => void syncContentScripts(deps).catch(() => undefined));
+
+// Every 10 seconds while the worker is awake: claim a confirmed run and run it in a new tab (run.js).
+startPolling(deps);

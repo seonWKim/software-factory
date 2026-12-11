@@ -1,5 +1,3 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
@@ -11,6 +9,8 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { Loaded } from "../src/load-config.js";
 import { skillEvalAuthoring } from "../src/skill-evals.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `factory eval run <skill>` and `factory eval results <skill> --json` over a test store. The run function is the
 // command call's (main.ts passes src/skill-evals.ts skillEvalRun); here it is a fake that stores a run as the wiring
@@ -26,14 +26,14 @@ afterEach(() => vi.restoreAllMocks());
 
 /** Runs the real `eval` command over `store` (kept open after it), with `runSkillEval` (and the grid and compare) on the call. */
 async function evalCommand(store: FactoryStore, args: string[], runSkillEval?: RunFn, reads: typeof READS | null = READS) {
-  const dir = mkdtempSync(join(tmpdir(), "sf-eval-"));
+  const dir = tempDir("sf-eval-");
   const loaded = { root: dir, stateDir: dir, file: {}, config: {} } as unknown as Loaded;
   const kept = new Proxy(store, { get: (t, k) => (k === "close" ? async () => {} : Reflect.get(t, k, t)) });
   const out: string[] = [], err: string[] = [];
   vi.spyOn(console, "log").mockImplementation((s: string) => void out.push(s));
   vi.spyOn(console, "error").mockImplementation((s: string) => void err.push(s));
   const cmd = (await loadCommands()).get("eval")!;
-  const code = await cmd.run(args, { name: "eval", authoring: skillEvalAuthoring, usage: "", load: async () => loaded, environment: ENV, openStore: async () => kept, ...(runSkillEval ? { runSkillEval } : {}), ...(reads ? { skillEvalReads: reads } : {}) });
+  const code = await cmd.run(args, { name: "eval", authoring: skillEvalAuthoring, usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: ENV, openStore: async () => kept, ...(runSkillEval ? { runSkillEval } : {}), ...(reads ? { skillEvalReads: reads } : {}) });
   vi.restoreAllMocks();
   return { code, out, err };
 }

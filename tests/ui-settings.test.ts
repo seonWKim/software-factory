@@ -3,13 +3,14 @@
 // are the CLI's. The write route's guards (Host, Origin, Content-Type, CSRF token) refuse before any store write.
 // Everything goes through respond(), the server's request handling without a socket, except one real-socket test.
 
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProjectLabel, saveProject, saveProjectLabel } from "../src/core/project-labels.js";
 import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type SettingsBase } from "../src/core/settings.js"; import { SETTABLE_KEYS } from "../src/shared/settings-keys.js";
 import { loadSettingCatalog } from "../src/runtime/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const catalog = await loadSettingCatalog();
 const SETTING_DESCRIPTIONS = Object.fromEntries(catalog.all().map((s) => [s.key, s.description])) as Record<string, string>;
@@ -499,7 +500,7 @@ describe("the mode and the auto-merge tier on the Settings page (design 09)", ()
 
 describe("the CSRF token stays in memory", () => {
   it("is not in the store or on disk after reads and writes", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-ui-settings-"));
+    const dir = tempDir("sf-ui-settings-");
     const store = new SqlFactoryStore(new SqliteDriver(join(dir, "factory.db")), new FakeClock());
     await store.migrate();
     const { d, settings } = await setup({ store });

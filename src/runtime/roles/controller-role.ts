@@ -10,7 +10,7 @@
 // through the tick* methods, which drain the bus, outbound's drain step included.
 
 import {
-  BUS_PERIODS, SqlBus, scheduleBus, scheduleComponent, type BusPlugin, type SqlBusOptions, type RetryScheduler,
+  BUS_PERIODS, SqlBus, scheduleBus, scheduleComponent, type BusPlugin, type ComponentBus, type SqlBusOptions, type RetryScheduler,
 } from "../../bus/index.js";
 import {
   CONTROLLER, CONTROLLER_EVENTS, CONTROLLER_EVENT_KINDS, type ControllerContext, type ControllerEvent, type ControllerReader, type ControllerWrite, type Decisions, type ControllerUnits, Kernel, Router, type UnitName, type UnitOperations,
@@ -35,7 +35,7 @@ import { SqlHookAudit } from "../hooks/sql-hook-audit.js";
 import type { HookDescriptor, HookPoint } from "../../shared/hook.js";
 import { loadDescriptors } from "../registry/registry.js";
 import { ensureDiscoveredTopicTables } from "../registry/topic-tables.js";
-import { type ComponentBus, OutboundRole, SOLO_CONSUMER, SYNCED, driverOf, roleRegistry } from "./outbound-role.js";
+import { OutboundRole, SOLO_CONSUMER, SYNCED, driverOf, roleRegistry } from "./outbound-role.js";
 
 export { checkDispatch } from "./outbound-role.js";
 

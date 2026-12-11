@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -16,11 +15,12 @@ import { LocalSource } from "../src/impl/source/local-source.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { Worker } from "../src/worker/index.js";
-import type { WorkerId } from "../src/shared/types.js";
+import type { UserId, WorkerId } from "../src/shared/types.js";
 import { FULL_SUITE_CURSOR, type UntestedMerge, batchText, fullSuiteDue, parseState } from "../src/controller/units/local-merge/full-suite.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The batched full suite on main (design 03-risk, owner decision 2026-12-05): the merge check runs only the tests a
 // change reaches, so the full check list runs on the local base tip once N merges are untested or the oldest
@@ -73,7 +73,7 @@ const commit = (repo: string, file: string, text: string) => {
  * tree, and whose UI check (on `web/`) logs `ui`.
  */
 async function factory(every: number, wait: number) {
-  const root = mkdtempSync(join(tmpdir(), "sf-full-suite-"));
+  const root = tempDir("sf-full-suite-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commit(repo, "README.md", "hi\n");
@@ -235,5 +235,43 @@ describe("the full suite poll step", { timeout: 60_000 }, () => {
     const { sha, id } = await f.land(1);
     await f.lm.noteMerge({ id, project: f.project }, sha);
     expect((await f.state()).merges.map((m) => m.sha)).toEqual([sha]);
+  });
+
+  const stops = async (f: Awaited<ReturnType<typeof factory>>) => (await f.store.listAlerts({ limit: 50 })).filter((a) => a.pattern === "auto_stopped");
+  const autoMode = (f: Awaited<ReturnType<typeof factory>>) =>
+    f.store.setSettingOverride({ key: "mode", project: "", value: JSON.stringify("auto"), actor: "local:me@example.com" as UserId });
+
+  it("red on a tip main has moved past: the alert on that tip, no stop, the batch kept, and the next poll queues the current tip", async () => {
+    const f = await factory(1, 60);
+    await autoMode(f);
+    const bad = await f.land(1, "red");
+    await f.lm.fullSuiteStep();
+    // Main moves on (a fix) while the run is queued.
+    git(f.repo, "checkout", "--quiet", "main");
+    git(f.repo, "rm", "--quiet", "red");
+    const fix = commit(f.repo, "fix.txt", "fix\n");
+    git(f.repo, "checkout", "--quiet", "--detach");
+    await f.work();
+    const red = (await f.store.listAlerts({ limit: 50 })).filter((a) => a.pattern === "red_main");
+    expect(red.map((a) => a.pattern_key)).toEqual([`red_main:${bad.sha}`]);
+    expect(await stops(f)).toEqual([]);
+    expect(await f.state()).toMatchObject({ merges: [expect.objectContaining({ sha: bad.sha })], run: null });
+    // The next poll queues one run on the current tip, which is green.
+    await f.lm.fullSuiteStep();
+    const runs = await f.queued(bad.id);
+    expect(runs).toHaveLength(2);
+    expect(runs[1]!.input?.merge_check?.full_suite?.tip).toBe(fix);
+    await f.work();
+    expect(await stops(f)).toEqual([]);
+    expect(await f.state()).toMatchObject({ tested: fix, merges: [], run: null });
+  });
+
+  it("red on the current base tip still stops auto mode", async () => {
+    const f = await factory(1, 60);
+    await autoMode(f);
+    await f.land(1, "red");
+    await f.lm.fullSuiteStep();
+    await f.work();
+    expect((await stops(f)).map((a) => a.error_code)).toEqual(["red_main"]);
   });
 });

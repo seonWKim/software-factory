@@ -197,6 +197,31 @@ export interface GateHooks {
    * its check list with the check before push's own rule (`selectedChecks`). Absent: the check list whole.
    */
   selection?: StopSelection;
+  /**
+   * The item's stored Stop check results (design 04-pre-push-gates), bound by the worker to the run: the Stop check
+   * reads the result of the head commit and check list before it runs the list, and stores one that finished. Absent:
+   * nothing is read or stored.
+   */
+  results?: StopCheckResults;
+}
+
+/** A finished Stop check of the check list: passed, or the check that failed and the block reason the agent got. */
+export type StopCheckResult = { passed: true } | { passed: false; check: string; reason: string };
+
+/** One work item's Stop check results, per head commit and check list (`checks`: the list's hash). */
+export interface StopCheckResults {
+  get(head_sha: string, checks: string): Promise<StopCheckResult | null>;
+  /** A conditional insert: false, and nothing written, when a result for this head and list is stored already. */
+  put(head_sha: string, checks: string, r: StopCheckResult): Promise<boolean>;
+}
+
+/** A stored Stop check result's key (worker_stop_check_results): the work item, the head commit and the check list's hash. */
+export interface StopCheckKey { work_item_id: WorkItemId; head_sha: string; checks: string }
+
+/** The store's Stop check results, which the worker binds to a run as StopCheckResults; a record is a conditional insert, false when its key is stored already. */
+export interface StopCheckResultStore {
+  getStopCheckResult(k: StopCheckKey): Promise<StopCheckResult | null>;
+  recordStopCheckResult(r: StopCheckKey & { run_id: RunId; result: StopCheckResult }): Promise<boolean>;
 }
 
 /** What the Stop check narrows its test command with: the repo's test command and selection config. */
@@ -339,6 +364,19 @@ export interface AgentRunner {
   hasSession?(id: string): Promise<boolean>;
   /** Removes session `id` from this host. Idempotent; safe for a session that is already gone. */
   removeSession?(id: string): Promise<void>;
+  /**
+   * The runs this runner keeps files for on this host (a run's home, its gate hook folder), each with when its
+   * folders last changed. The worker sweeps those of finished runs (design 05-agent-homes). Absent: it keeps none.
+   */
+  listRunFiles?(): Promise<RunFiles[]>;
+  /** Removes the files this runner keeps for run `run_id` on this host. Idempotent; safe when they are already gone. */
+  removeRunFiles?(run_id: string): Promise<void>;
+}
+
+/** A run whose files a runner keeps on this host: its id and the latest change time of its folders (ms). */
+export interface RunFiles {
+  run_id: string;
+  changed_ms: number;
 }
 
 /** The error code and message of a run refused because its runner cannot expose its granted tools. */

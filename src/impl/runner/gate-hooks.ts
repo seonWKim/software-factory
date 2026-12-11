@@ -6,9 +6,12 @@
 // egress scanner. Advisory only: a hook that crashes, times out or cannot reach the host allows, and the worker's
 // gates still decide. A Stop check that runs out its own limit (the spec's stop_check_ms) also allows, and the runner then fails
 // the run with `stop_check_timed_out`. With `selection` the Stop check narrows the test command as the check before
-// push does (selectedChecks), and its selection lines go back on the result. The on_tool_call pack checks (issue #494) are the exception: they fail closed, so with any
+// push does (selectedChecks), but never to the whole command, and its selection lines go back on the result. With `results`
+// a finished check of the list is stored per head commit, and a later stop on that clean head reuses it without a run.
+// The on_tool_call pack checks (issue #494) are the exception: they fail closed, so with any
 // enabled a PreToolUse that cannot get an answer refuses the edit. No secret value is written to the folder.
 
+import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import type { Socket } from "node:net";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -17,7 +20,7 @@ import { diffGates } from "../../shared/pre-push.js";
 import { isCovered } from "../../shared/policy.js";
 import { NO_COMMITS_DETAIL, TRUSTED_GIT_ENV, fenced, runCommits } from "../../worker/index.js";
 import type { GateEntry } from "../../shared/checks.js";
-import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT } from "../../shared/agent-runner.js";
+import { type AgentRunSpec, type GateBlock, type GateHooks, STOP_CHECK_TIMED_OUT, type StopCheckResult } from "../../shared/agent-runner.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";
@@ -288,11 +291,18 @@ export async function gateAnswerer(o: GateHooksOptions, signal: AbortSignal): Pr
     if (size) {
       return stopBlock("diff_too_large", `${size}, so the factory would fail the run with \`diff_too_large\`. Make the committed change smaller, then finish.`);
     }
-    // The test command narrowed as the check before push narrows it (design §4); its log line goes back on the result.
+    // The test command narrowed as the check before push narrows it (design §4), except that the Stop check never goes
+    // full (decided 2026-12-07): a hub or full-list change is walked like any other, a failed selection runs the
+    // always-run list. Its log line goes back on the result.
     const commands = g.selection
-      ? (await selectedChecks(g.selection, g.check_commands, (args) => git(args, sig), g.base_sha, (l) => selections.push(l))).commands
+      ? (await selectedChecks(g.selection, g.check_commands, (args) => git(args, sig), g.base_sha, (l) => selections.push(l), { stop: true })).commands
       : g.check_commands;
     at(commandText(commands[0] ?? []));
+    // A stored result of this head and list stands for the run (design 04-pre-push-gates), as the commit is all a clean tree holds.
+    const key = g.results ? await resultKey((args) => git(args, sig), commands).catch(() => null) : null;
+    const stored = key && (await g.results!.get(key.head, key.checks).catch(() => null));
+    if (stored) return stored.passed ? null : stopBlock(stored.check, stored.reason);
+    const keep = async (r: StopCheckResult): Promise<void> => { if (key) await g.results!.put(key.head, key.checks, r).catch(() => false); };
     // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.
     const go = (list: readonly GateEntry[], s: AbortSignal) => runChecks({
       sandbox: o.sandbox, handle: o.spec.sandbox, commands: list, env: { ...g.check_env }, timeout_ms: limitMs, signal: s, redact: [],
@@ -300,13 +310,19 @@ export async function gateAnswerer(o: GateHooksOptions, signal: AbortSignal): Pr
     const round = slot ? await slot.runChecks(commands, sig, go) : await go(commands, sig);
     // Aborted: the check running is the failed one (it threw) or the one after the last that finished.
     at(commandText(round.failed ? ranEntry(round.failed) : commands[round.results.length] ?? []));
-    if (!round.failed || sig.aborted) return null;
+    if (sig.aborted) return null; // past the limit: nothing is stored, so the next stop runs the check again
+    if (!round.failed) {
+      await keep({ passed: true });
+      return null;
+    }
     const cmd = commandText(ranEntry(round.failed));
-    return stopBlock(cmd, [
+    const reason = [
       `the check \`${cmd}\` failed (${round.failed.how}); the factory runs it before push. Fix the cause, run \`${cmd}\` yourself, commit the fix, then finish.`,
       "",
       ...(await tailLines(round.failed.tail, o.scanner)),
-    ].join("\n"));
+    ].join("\n");
+    await keep({ passed: false, check: cmd, reason });
+    return stopBlock(cmd, reason);
   };
 
   // The Stop check under its own limit (`stop_check_ms`): past it the check is aborted, which kills its process group,
@@ -421,6 +437,13 @@ export function specFile(spec: AgentRunSpec & { gate_hooks: GateHooks }, socket:
     // With on_tool_call pack checks, the script refuses an edit it could not get an answer for.
     ...(g.on_tool_call ? { fail_closed: true, on_tool_call: g.on_tool_call.checks } : {}),
   };
+}
+
+/** A Stop check result's key: the head commit and the check list's hash; null with uncommitted changes, whose run the commit does not decide. */
+async function resultKey(git: (args: string[]) => Promise<string>, commands: readonly GateEntry[]): Promise<{ head: string; checks: string } | null> {
+  if ((await git(["--no-optional-locks", "status", "--porcelain"])).trim() !== "") return null;
+  const head = (await git(["rev-parse", "HEAD"])).trim();
+  return head ? { head, checks: createHash("sha256").update(JSON.stringify(commands)).digest("hex") } : null;
 }
 
 /** A failing check's output tail for the agent: scanned first (G5); a flagged tail, or no scanner, is withheld whole. */

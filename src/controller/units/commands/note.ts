@@ -4,7 +4,7 @@
 // section reads (src/worker/runner.ts approverNotes, by this reason).
 
 import type { UnitOperations } from "../../router/unit.js";
-import type { Actor, WorkItem } from "../support.js";
+import { type Actor, type WorkItem, noteNextRunLine } from "../support.js";
 import type { Ctx } from "../context.js";
 
 /** The state change reason of an owner's `/note`; its detail holds `comment_id` and `note`. */
@@ -27,18 +27,25 @@ export async function noteOnSource(c: Ctx, source: WorkItem["source"], who: Who,
  * `/note` from the command inbox, keyed `comment_id`: 👀, the owner check, the egress scan and cap of the note (as an
  * `/approve` note's), then one `owner_note` state change with the owner as actor and an empty patch, so no stage,
  * block or run changes. Refused on a closed item, with no text, a flagged note or a non-owner: nothing is stored and
- * one reply, keyed on the comment, says why. A row read again stores nothing more.
+ * one reply, keyed on the comment, says why. A row read again stores nothing more. A note stored while an implement or
+ * review run is running gets one reply, keyed on the comment, saying that run will not see it (noteNextRunLine).
  */
 export async function noteCommand(c: Ctx, item: WorkItem, who: Who, comment_id: string, raw: string, s: NoteSay): Promise<void> {
   const principal = await c.unit("auth").authorize(who, "approve_spec", item.id);
-  const refusal = "refuse" in principal ? principal.refuse : await storeNote(c, item, { kind: "user", id: principal.user_id }, comment_id, raw, s.closed);
+  const stored = { now: false };
+  const refusal = "refuse" in principal ? principal.refuse : await storeNote(c, item, { kind: "user", id: principal.user_id }, comment_id, raw, s.closed, stored);
   await c.unit("outbox").markSeen(item.source, comment_id);
-  if (refusal === null) return;
+  if (refusal === null) {
+    const line = stored.now ? noteNextRunLine(await c.k.reader.listRuns(item.id)) : null;
+    if (line !== null) await c.unit("outbox").post(item, item.source, line, `<!-- factory:note:${comment_id} -->`);
+    return;
+  }
   c.k.d.log.info("command refused", { work_item_id: item.id, command: "note", reason: refusal });
   await c.unit("outbox").post(item, item.source, s.say("/note", refusal), `<!-- factory:refused:${comment_id} -->`);
 }
 
-async function storeNote(c: Ctx, item: WorkItem, actor: Extract<Actor, { kind: "user" }>, comment_id: string, raw: string, closed: string): Promise<string | null> {
+/** Stores the note; `stored.now` is set when this call wrote it (false on a refusal or a repeat read). */
+async function storeNote(c: Ctx, item: WorkItem, actor: Extract<Actor, { kind: "user" }>, comment_id: string, raw: string, closed: string, stored: { now: boolean }): Promise<string | null> {
   if (item.stage === "CLOSED") return closed;
   const scanned = await c.unit("commands").approvalNote(item.id, raw, "/note");
   if ("refuse" in scanned) return scanned.refuse;
@@ -47,6 +54,7 @@ async function storeNote(c: Ctx, item: WorkItem, actor: Extract<Actor, { kind: "
   return c.unit("transitions").decide(item.id, async (it) => {
     if (it.stage === "CLOSED") return { refuse: closed };
     const done = (await c.k.reader.listStateChanges(it.id)).some((x) => x.reason === OWNER_NOTE && x.detail?.comment_id === comment_id);
+    stored.now = !done;
     return done ? null : { patch: {}, actor, reason: OWNER_NOTE, detail: { comment_id, note } };
   });
 }

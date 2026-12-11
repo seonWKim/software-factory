@@ -18,6 +18,7 @@ import { localProjectKey } from "../src/shared/project.js";
 import { PROJECT, silent } from "./helpers/fakes/config.js";
 import type { ConfigEditRequest, ConfigEditResult } from "../src/core/config-writer.js";
 import { type PauseDeps, resumePause } from "../src/ui/pause-api.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { OTHER_PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
 import { LEASE, SECRET, ROUTES, get, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
 
@@ -80,6 +81,16 @@ describe("ui api: contract", () => {
 });
 
 describe("ui api: items", () => {
+  it("the item read resolves a unique short ID, and keeps the 404 for an unknown one", async () => {
+    const { d, store } = await seeded();
+    const [first] = await store.listWorkItemsWhere({ limit: 1 });
+    const short = first!.id.slice(3, 11);
+    const read = await json<{ item: { id: string } }>(d, `/api/v1/items/${short}`);
+    expect(read.item.id).toBe(first!.id);
+    const none = await get(d, "/api/v1/items/00000000");
+    expect([none.status, JSON.parse(none.body).error]).toEqual([404, "No such work item."]);
+  });
+
   it("Work and Activity give one running count (runs with status running) and one open count (stage not CLOSED)", async () => {
     const { d, store } = await seeded();
     const o = await json<{ open: number; running: number; stages: Record<string, number> }>(d, "/api/v1/overview");
@@ -248,9 +259,9 @@ describe("ui api: items", () => {
       { status: "succeeded" as const, summary: "ok", data: { tokens: 400 } },
     ];
     for (const [i, outcome] of outcomes.entries()) {
-      await enqueue(store, it0, "implement", `retried:i:${i}`);
+      const queued = await enqueue(store, it0, "implement", `retried:i:${i}`);
       clock.advance(1_000);
-      const r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+      const r = (await claimRequested(store, clock, queued, w1))!;
       clock.advance(10_000 * (i + 1));
       await store.completeRun(r.id, r.lease!.token, outcome);
     }

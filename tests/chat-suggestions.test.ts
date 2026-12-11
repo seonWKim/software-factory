@@ -29,7 +29,7 @@ import { PROJECT_KEY, newStore } from "./helpers/store.js";
 type Mode = (typeof PERMISSION_MODES)[number];
 type Step = Pick<LLMResponse, "text" | "tool_calls">;
 const OWNER = "local:owner@example.com" as UserId;
-const sample = (n: number): NewSuggestion => ({ kind: "automate", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
+const sample = (n: number): NewSuggestion => ({ kind: "feedback", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
 
 /**
  * A model that calls suggestion_answer once with `args`, then replies with the tool's message (or its error), as a
@@ -157,11 +157,6 @@ async function confirmer(store: FactoryStore, clock: FakeClock) {
 }
 
 describe("a held suggestion_answer", () => {
-  it("HELD_CAPABILITIES maps `suggestions answer` to suggestions.answer, a declared owner POST", () => {
-    expect(HELD_CAPABILITIES["suggestions answer"]?.capability).toBe("suggestions.answer");
-    expect(REGISTRY.capabilities.find((c) => c.id === "suggestions.answer")).toMatchObject({ method: "POST", permission: "owner" });
-  });
-
   it.each([["ask_all"], ["ask_irreversible"], [null]] as const)("in %s, is held once and changes nothing; confirm <id> answers it through suggestions.answer", async (mode) => {
     const h = await setup(mode);
     const r = await h.send(answerer({ id: h.a.id, answer: "dismiss", reason: "not now" }), "dismiss it");

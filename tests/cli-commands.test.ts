@@ -1,8 +1,8 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // RFC 0015 M2: commands are found under src/cli/handlers/, never listed in main.ts.
 
@@ -23,7 +23,7 @@ describe("CLI command discovery", () => {
   });
 
   it("refuses two commands that claim one word", async () => {
-    const root = mkdtempSync(join(tmpdir(), "sf-cli-"));
+    const root = tempDir("sf-cli-");
     const api = join(import.meta.dirname, "../src/cli/command.ts").replaceAll("\\", "/");
     for (const dir of ["a", "b"]) {
       mkdirSync(join(root, dir));

@@ -236,6 +236,13 @@ export function getTask(db: SqlDriver, id: string): Promise<Task | null> {
   return select(db, "id", id);
 }
 
+/** The task IDs with the prefix, read as the key range [prefix, prefix with its last character raised), as findWorkItemIds does. */
+export async function findTaskIds(db: SqlDriver, prefix: string): Promise<string[]> {
+  if (prefix === "") return [];
+  const end = prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+  return (await db.all("SELECT id FROM controller_tasks WHERE id >= ? AND id < ? ORDER BY id", [prefix, end])).map((r) => r.id as string);
+}
+
 /** Sets the link only where none is stored, so a retry or a second build changes nothing. */
 export async function linkTask(db: SqlDriver, id: string, work_item_id: WorkItemId): Promise<Task | null> {
   await db.run("UPDATE controller_tasks SET work_item_id = ? WHERE id = ? AND work_item_id IS NULL", [work_item_id, id]);

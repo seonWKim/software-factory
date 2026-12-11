@@ -6,7 +6,7 @@
 // module only.
 
 import type { Loaded } from "./load-config.js";
-import type { Logger } from "./core/log.js";
+import type { Logger } from "./shared/log.js";
 import type { ActivitySource } from "./activity/activity-source.js";
 import type { AgentRunner } from "./shared/agent-runner.js";
 import type { AutomationChat, StepBrowser } from "./shared/step-browser.js";
@@ -18,6 +18,7 @@ import type { EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { Forge } from "./shared/forge.js";
 import type { KeepAwake } from "./shared/keep-awake.js";
+import type { HostMetrics } from "./interfaces/host-metrics.js";
 import type { LLMProvider } from "./shared/llm-provider.js";
 import type { NetworkProbe } from "./interfaces/network-probe.js";
 import type { ExecutionEngines } from "./worker/engine/index.js";
@@ -53,6 +54,8 @@ export interface Instances {
   clock: Clock;
   updater: Updater;
   awake: KeepAwake;
+  /** Reads the host's memory and swap (docs/plugins/host-metrics.md); nothing calls it yet. */
+  host_metrics: HostMetrics;
   /** The credentials and the one forge client over them (docs/plugins/github-credentials.md). */
   github_auth: GitHubAccess;
   forge: Forge;
@@ -79,6 +82,7 @@ export interface Instances {
   step_browser: StepBrowser;
 }
 
+// @companion-of plugin-kind: add the new interface to Instances (and Contexts when its plugins need one).
 export type PluginKind = keyof Instances;
 
 /**
@@ -121,6 +125,8 @@ export interface Contexts {
   /** The `dev` supervisor's: a command runner (runProcess) and a child launcher, both fakeable. */
   updater: BaseContext & { run: CommandRunner; launcher: ChildLauncher; clock: Clock; log: Logger };
   awake: BaseContext & { clock: Clock };
+  /** `run`: the command runner its plugins read the host with (runProcess), fakeable; building runs nothing. */
+  host_metrics: BaseContext & { run: CommandRunner };
   github_auth: BaseContext & { secrets: SecretStore; clock: Clock };
   /** `credentials`: what a run's push needs; only outbound's targets call the forge's writes (RFC 0015 M7, G2). */
   forge: BaseContext & { github: GitHubApi; credentials?: GitHubCredentials };
@@ -213,7 +219,7 @@ export interface SecretDeclaration {
 /**
  * When a plugin is its interface's default (used for a `plugins` key config leaves out).
  * `true`: on every platform no other plugin of the kind claims by name. `{ platforms }`: on those
- * `process.platform` values only (awake: `caffeinate` on `darwin`, `none` with `true` elsewhere).
+ * `process.platform` values only (awake: `caffeinate` on `darwin`, `none` with `true` elsewhere; host_metrics likewise).
  */
 export type PluginDefault = true | { readonly platforms: readonly string[] };
 

@@ -4,9 +4,6 @@
 // runs alone. How a worker puts its implement or review run back in the queue within one tick, attempt and folder kept,
 // is the worker pause's own test (tests/worker-pause.test.ts, "workers pause --all").
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { Loaded } from "../src/load-config.js";
@@ -33,6 +30,8 @@ import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const FIXED: CliEnvironment = { gitEmail: "Me@Example.com", osUser: "os-login" };
 const ME = "local:me@example.com";
@@ -40,7 +39,7 @@ const W0 = "host:1:0" as WorkerId;
 
 /** Runs a real CLI command (`stop` or `resume`) with a fixed environment over `store`, kept open after it. */
 async function command(store: FactoryStore, name: "stop" | "resume", ...args: string[]) {
-  const dir = mkdtempSync(join(tmpdir(), "sf-stop-"));
+  const dir = tempDir("sf-stop-");
   const loaded = {
     root: dir, stateDir: dir, file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true }, registry: REGISTRY, plugins: { clock: "system" },
   } as unknown as Loaded;
@@ -50,7 +49,7 @@ async function command(store: FactoryStore, name: "stop" | "resume", ...args: st
   vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
   vi.spyOn(process.stderr, "write").mockImplementation((l: string | Uint8Array) => (logs.push(JSON.parse(String(l)) as Record<string, unknown>), true));
   const cmd = (await loadCommands()).get(name)!;
-  const code = await cmd.run(args, { name, usage: "", load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
+  const code = await cmd.run(args, { name, usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
   vi.restoreAllMocks();
   return { code, out, logs };
 }

@@ -11,8 +11,10 @@ import type { SubIssueInput } from "../src/shared/source-adapter.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSlackPollSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { buildTask } from "../src/core/task-build.js";
 
 // Split specs on a local task (design 04): with only the `local` source, `factory approve <parent>` files each
 // phase as a local work item (source id `<parent>-phase-<n>`), holds the later ones, and closes the parent last.
@@ -52,7 +54,7 @@ async function setup() {
   };
   const triaged = async () => {
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     const outcome: RunOutcome = { status: "succeeded", summary: "s", data: { spec: bigSpec } };
     await store.completeRun(run!.id, run!.lease!.token, outcome);
     await controller.tickRuns();
@@ -105,6 +107,8 @@ describe("split spec on a local task", () => {
       expect(x).toMatchObject({ stage: "NEW", blocked_on: "upstream", blocked_reason: PHASE_HOLD });
       expect(await f.store.listRuns(x.id)).toEqual([]);
     }
+    // No `Depends on:` line on the parent: no phase gets an edge, and phase 2 keeps only its phase hold.
+    for (const x of phases) expect(await f.store.listDependencyEdges({ work_item_id: x.id })).toEqual([]);
 
     expect(await f.get(p.id)).toMatchObject({ stage: "READY", blocked_on: "upstream", blocked_reason: PHASES_OPEN });
     const split = await f.messages(p.id);
@@ -187,22 +191,30 @@ describe("a split of an item filed with --depends-on (design 05-dependencies, 20
     const phases = await f.store.listPhases(pid);
     expect(phases).toHaveLength(3);
     for (const x of phases) expect(x.problem).toContain(`Depends on: ${dep.id}`);
+    // Each phase has its edge as soon as it is filed, before any coordination pass, the parent and phase 2 still held.
+    for (const x of phases) {
+      expect(await f.store.listDependencyEdges({ work_item_id: x.id })).toEqual([expect.objectContaining({ depends_on: source.id, kind: "depends_on", state: "open" })]);
+    }
+    expect(phases[1]).toMatchObject({ blocked_on: "upstream", blocked_reason: PHASE_HOLD });
 
     // Phase 1 is triaged and approved: its implement run is queued.
     const one = phases[0]!;
     f.clock.advance(DAY);
-    const triage = await f.store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const triage = await claimNext(f.store, f.clock, w1, ["triage"]);
     expect(triage?.work_item_id).toBe(one.id);
     await f.store.completeRun(triage!.id, triage!.lease!.token, { status: "succeeded", summary: "s", data: { spec: triageSpec } });
     await f.controller.tickRuns();
     expect((await f.cli({ action: "command", command: "approve", id: one.id, text: "" })).code).toBe(0);
     await f.controller.tickCommands();
     expect((await f.store.listRuns(one.id)).filter((r) => r.kind === "implement").map((r) => r.status)).toEqual(["queued"]);
+    // A free worker before the next coordination pass: the edge written at filing holds the run, so it is not claimed.
+    const implement = () => claimNext(f.store, f.clock, w1, ["implement"]);
+    expect(await implement()).toBeNull();
+    expect((await f.store.listRuns(one.id)).filter((r) => r.kind === "implement").map((r) => r.status)).toEqual(["queued"]);
 
     await f.controller.tickCoordination();
     expect(await f.get(one.id)).toMatchObject({ stage: "RUNNING", blocked_on: "dependency", blocked_reason: `waiting for ${dep.id} to merge` });
     expect(await f.store.listDependencyEdges({ work_item_id: one.id })).toEqual([expect.objectContaining({ depends_on: source.id, state: "open" })]);
-    const implement = () => f.store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 });
     expect(await implement()).toBeNull();
 
     await f.store.transition({
@@ -212,6 +224,33 @@ describe("a split of an item filed with --depends-on (design 05-dependencies, 20
     await f.controller.tickCoordination();
     expect(await f.get(one.id)).toMatchObject({ blocked_on: "none", blocked_reason: null });
     expect(await implement()).toMatchObject({ work_item_id: one.id, kind: "implement" });
+  });
+});
+
+describe("a split of an item that depends on a built task (design 05-dependencies)", () => {
+  it("every phase gets the edge to the item that task built, by its source id, when it is filed", async () => {
+    const f = await setup();
+    await f.store.addTask({ id: "tk_first", title: "First part", list: null, priority: null, due: null, due_time: null, recurrence: null, created_by: ME });
+    const built = await buildTask(f.store, "tk_first", PROJECT_KEY, ME);
+    if (!built.ok) throw new Error(built.reason);
+    // The built item's own triage runs first, so the parent's is the next one; the item stays open.
+    f.clock.advance(DAY);
+    const first = await claimNext(f.store, f.clock, w1, ["triage"]);
+    expect(first?.work_item_id).toBe(built.item.id);
+    await f.store.completeRun(first!.id, first!.lease!.token, { status: "succeeded", summary: "s", data: { spec: triageSpec } });
+    await f.controller.tickRuns();
+    const created = await f.cli({ action: "create", title: "Big change", bodyFile: "b", depends_on: "tk_first" });
+    expect(created.code).toBe(0);
+    const pid = created.lines[0] as WorkItemId;
+    await f.controller.tickIntake();
+    await f.triaged();
+    await f.approve(pid);
+    const phases = await f.store.listPhases(pid);
+    expect(phases.map((x) => x.phase)).toEqual([1, 2, 3]);
+    for (const x of phases) {
+      expect(x.problem).toContain("Depends on: tk_first");
+      expect(await f.store.listDependencyEdges({ work_item_id: x.id })).toEqual([expect.objectContaining({ depends_on: built.item.source.id, state: "open" })]);
+    }
   });
 });
 
@@ -251,7 +290,7 @@ describe("split spec on an item whose source cannot file sub-issues (a Slack thr
     slack.queue.push({ kind: "item_requested", source: slackRef(1), requester, title: "Big change", body: "do it all" });
     await controller.tickIntake();
     clock.advance(DAY);
-    const run = await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["triage"]);
     await store.completeRun(run!.id, run!.lease!.token, { status: "succeeded", summary: "s", data: { spec: bigSpec } });
     await controller.tickRuns();
     const parent = (await store.getWorkItemBySource("slack_thread", slackRef(1).id))!;

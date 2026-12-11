@@ -8,11 +8,11 @@ export { type DiffStat, type FloorHit, overSizeLimit, requiredTier, sizeDetail }
 export { NumstatError, diffGates, scopeGate } from "../../../shared/pre-push.js";
 export { PrePushSelection } from "../../../core/checks.js"; export { BASE_CHECKOUT_DIR, CHECKS_FAILED_RUN, type DoneCheckResult, TOOLCHAIN_MISSING, checkCommands, checkedLinesText, doneCheckRound, failingTestFiles, manualLines, toolchainMissing, withTestFiles } from "../../../shared/checks.js"; export { checkedLines, commandText } from "../../../shared/checks.js";
 export { type CheckResult } from "../../../shared/checks.js";
-export { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, SPEC_CONFLICT, findingLine, parseImplement, parseReview } from "../../../shared/outputs.js"; export { removedPins } from "../../triage-pins.js"; export { sizeCaps } from "../../../shared/size-caps.js";
+export { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, SPEC_CONFLICT, findingLine, parseImplement, parseReview } from "../../../shared/outputs.js"; export { sizeCaps } from "../../../shared/size-caps.js";
 export { CHECKS_ENV, CHECKS_ENV_LIMIT, PREFLIGHT_FAILED, branchFor, isCovered, wipBranchFor } from "../../../shared/policy.js";
 export { mergeAppendedConflicts } from "../../mechanical.js";
 export { type ConflictFile, renderResolvePrompt } from "../../../shared/resolve.js";
-export { errorText } from "../../../core/log.js";
+export { errorText } from "../../../shared/log.js";
 export type { Run, RunResume, WipRef, WorkItem } from "../../../shared/types.js";
 export type { AgentRunSpec, GateHooks, PackRefusal } from "../../../shared/agent-runner.js";
 export type { SandboxHandle } from "../../../shared/sandbox.js";

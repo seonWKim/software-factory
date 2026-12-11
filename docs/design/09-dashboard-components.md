@@ -2,6 +2,9 @@
 
 Split from [09-dashboard-shell.md](09-dashboard-shell.md) (2026-11-21, moved text, no decision changed).
 
+- **A failed read shows the server's text in every view, dialogs included (decision changed 2026-12-12, issue #1069; current; replaces "`ErrorNote` only", where the Add model credential and Turn on dialogs printed the error's message through the Dialog `error` prop, see History).** `getJson` and `getPluginsImport` throw `httpError(url, res)` (`client.ts`): an `HttpError` (`status`, `url`, `serverText`: the JSON `error`, null when none) whose message is `{status} {url}`. `ErrorNote` shows the server text, or "Something went wrong. Try again." (`common.failed`); `ErrorDetails` puts `{status}: {serverText ?? url}` under "Details". A dialog's failed read is an `ErrorNote` in its body; its `error` prop holds only a refused save or turn-on. Visible text never matches `/\/api\/|HTTP \d{3}/`. Other errors keep "Could not load: {message}". `useApi` does not retry or poll a 404.
+
+
 - **`PageHeader` has a `breadcrumb` slot above the title (decision changed 2026-12-04, the daily design review "page-block margins on the item page"; current; replaces a breadcrumb drawn above the header as a margin-spaced block, see History).** The title block is a flex column with `gap-1`: the `breadcrumb`, the title (with its badge), then the `description`, which no longer carries its own `mt-1`. A page whose root is a fragment puts no `mt-N`/`mb-N` block in it (design-system/patterns.md:15); `tests/design-system.test.ts` checks the fragment a `*Page` function returns, as it does a `gap-6` column.
 
 - **`ListRow` has an optional `action`: one small visible Button before its ⋯ in the trailing slot (decision changed 2026-11-27, Rules rows; replaces "every action in the ⋯ menu", see History).** Details: `design-system/components.md` ListRow.

@@ -5,7 +5,8 @@ import type { TrustedGit } from "../shared/pre-push.js";
 // run's rounds, its Stop check and the interactive finish) and the merge check run the test command on the test files
 // that can reach the diff's changed files, plus the always-run list. A test that reads a file or folder by a literal
 // path reaches what it reads (the read rule, decided 2026-11-23). A changed file on the full list (`full`, global files
-// such as package.json) or a hub runs the whole command. The full suite runs on main after merges, in batches
+// such as package.json) or a hub runs the whole command, except at the Stop check, which never goes full (`goWhole:
+// false`, decided 2026-12-07): there such a file is walked like any other. The full suite runs on main after merges, in batches
 // (design 03-risk, batched full suite), so a test this graph cannot see is caught there.
 
 /** Full: the whole test command, and why. Otherwise the test files (and always-run prefixes) to run, why, and the diff's files. */
@@ -14,7 +15,7 @@ export type TestSelection =
   | { full: false; files: string[]; reason: string; changed: string[]; reads?: ReadPick[] };
 
 /** A test picked because it reads a changed file: the path it reads, a folder ending in `/`. */
-interface ReadPick {
+export interface ReadPick {
   test: string;
   path: string;
 }
@@ -40,7 +41,7 @@ const SPECIFIERS = /(?:from|import|require|vi\.mock|vi\.importActual)(?:<[^>]*>)
 const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/;
 
 /** The full-list rule a changed file hits, as the reason; null when it hits none. */
-function fullReason(path: string, cfg: TestSelectionConfig): string | null {
+export function fullReason(path: string, cfg: TestSelectionConfig): string | null {
   if (cfg.hubs.includes(path)) return `full: hub file ${path} changed`;
   const hit = cfg.full.find((f) => matchesFull(f, path));
   return hit === undefined ? null : `full: global file ${path} changed (full list: ${hit})`;
@@ -216,18 +217,11 @@ async function grepOrNone(git: TrustedGit, args: string[]): Promise<string> {
 }
 
 /**
- * The selection for the diff of HEAD against `baseSha` (the three-dot diff the scope gate reads; in the merge check,
- * HEAD is the merged result). A changed hub or a changed file on the full list (`cfg.full`, matchesFull): full. Otherwise each
- * changed test file is picked, and each changed file's importers are walked: a test importer is picked, a hub is
- * neither picked nor walked, any other is walked further. Each changed file's readers under tests/ (readersOf) are
- * treated the same way, named in `reads`. The always-run list is added.
+ * The test files the `changed` files reach in the tree `git` reads, and the reads among them: each changed test file,
+ * each importer walk (a test importer is picked, a hub is neither picked nor walked, any other is walked further) and
+ * each changed file's readers under tests/ (readersOf). selectTests and the merge queue's base-move rule share it.
  */
-export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSelectionConfig): Promise<TestSelection> {
-  const changed = (await git(["diff", "--name-only", "-z", "--no-renames", `${baseSha}...HEAD`])).split("\0").filter(Boolean).sort();
-  for (const p of changed) {
-    const reason = fullReason(p, cfg);
-    if (reason) return { full: true, reason };
-  }
+export async function reachedTests(git: TrustedGit, changed: readonly string[], cfg: TestSelectionConfig): Promise<{ tests: string[]; reads: ReadPick[] }> {
   const sources = changed.filter(inGraph);
   const all = (await git(["ls-files", "-z"])).split("\0").filter(Boolean);
   const tracked = new Set(all.filter(inGraph));
@@ -261,9 +255,26 @@ export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSel
       else if (!cfg.hubs.includes(from)) queue.push(from);
     }
   }
-  const reached = [...picked].sort();
-  const files = [...reached, ...cfg.always.filter((a) => !picked.has(a))];
-  const reason = reached.length === 0 && sources.length === 0
+  return { tests: [...picked].sort(), reads };
+}
+
+/**
+ * The selection for the diff of HEAD against `baseSha` (the three-dot diff the scope gate reads; in the merge check,
+ * HEAD is the merged result). A changed hub or a changed file on the full list (`cfg.full`, matchesFull): full. Otherwise each
+ * changed test file is picked, and each changed file's importers are walked: a test importer is picked, a hub is
+ * neither picked nor walked, any other is walked further. Each changed file's readers under tests/ (readersOf) are
+ * treated the same way, named in `reads`. The always-run list is added. `goWhole: false` (the Stop check) turns off the
+ * full rule: a changed hub or full-list file is then an ordinary changed file, its importers walked.
+ */
+export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSelectionConfig, opts: { goWhole?: boolean } = {}): Promise<TestSelection> {
+  const changed = (await git(["diff", "--name-only", "-z", "--no-renames", `${baseSha}...HEAD`])).split("\0").filter(Boolean).sort();
+  for (const p of opts.goWhole === false ? [] : changed) {
+    const reason = fullReason(p, cfg);
+    if (reason) return { full: true, reason };
+  }
+  const { tests: reached, reads } = await reachedTests(git, changed, cfg);
+  const files = [...reached, ...cfg.always.filter((a) => !reached.includes(a))];
+  const reason = reached.length === 0 && !changed.some(inGraph)
     ? `${cfg.always.length} files, no source or test file changed and no test reads a changed file: the always-run list only`
     : `${files.length} files, ${reached.length} reaching the ${changed.length} changed files, plus ${cfg.always.length} always-run`;
   reads.sort((a, b) => (a.test < b.test ? -1 : a.test > b.test ? 1 : 0));

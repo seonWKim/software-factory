@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
@@ -18,6 +17,8 @@ import type { ServerDeps } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // suggestions.list and suggestions.answer (phase 1 of 3 of local-task-tk_022dfa9e): declared once in
 // src/api/capabilities/suggestions.ts and imported in src/api/index.ts; the answer takes accept or dismiss and an
@@ -25,7 +26,7 @@ import { newStore } from "./helpers/store.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const OWNER = "local:owner@example.com" as UserId;
-const sample = (n: number): NewSuggestion => ({ kind: "automate", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
+const sample = (n: number): NewSuggestion => ({ kind: "feedback", title: `Suggestion ${n}`, body: `pattern ${n}`, evidence: `ev_${n}`, proposed_action: `do ${n}` });
 
 async function seeded() {
   const { store, clock } = await newStore(new FakeClock("2026-12-04T10:00:00.000Z"));
@@ -88,6 +89,21 @@ describe("the suggestions capabilities", () => {
     expect((await registryWrite(REGISTRY, d, at("sg_none"), { answer: "accept" }, w)).status).toBe(404);
   });
 
+  it("an accept makes what the suggestion names: a refused creation is a 409 and the suggestion stays new; a skill's accept says nothing was made", async () => {
+    const { store, d } = await seeded();
+    const w = new Withholder(cleanScanner);
+    const at = (id: string) => `/api/v1/suggestions/${id}/answer`;
+    const bad = await store.insertSuggestion({ ...sample(3), kind: "automate", proposed_action: "not json" });
+    const refused = await registryWrite(REGISTRY, d, at(bad.id), { answer: "accept" }, w);
+    expect(refused.status).toBe(409);
+    expect((await store.listSuggestions(10)).find((s) => s.id === bad.id)).toMatchObject({ state: "new", answered_at: null });
+    const ok = await store.insertSuggestion({ ...sample(4), kind: "automate", proposed_action: JSON.stringify({ title: "T", cadence: "daily", spec: "09:00", zone: "UTC", action: "build", body: "Do it." }) });
+    expect(await registryWrite(REGISTRY, d, at(ok.id), { answer: "accept" }, w)).toMatchObject({ status: 200, value: { answered: true, suggestion: { state: "became" } } });
+    expect(await store.listSchedules({ check_pages: true })).toHaveLength(1);
+    const skill = await store.insertSuggestion({ ...sample(5), kind: "skill", proposed_action: "{}" });
+    expect(await registryWrite(REGISTRY, d, at(skill.id), { answer: "accept" }, w)).toMatchObject({ status: 200, value: { suggestion: { state: "accepted" }, reason: expect.stringContaining("creation path") } });
+  });
+
   it("records the acting owner's user ID, never a display name, and refuses with no acting user", async () => {
     const { store, d, a, b } = await seeded();
     expect(await callWrite(REGISTRY, d, "suggestions.answer", { id: a.id, answer: "accept" }, "local:me" as UserId)).toMatchObject({ status: 200 });
@@ -108,7 +124,7 @@ function write(path: string, text: string): void {
 }
 
 function codeRoot(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-suggestions-code-")));
+  const root = tempDir("sf-suggestions-code-", { real: true });
   for (const p of ["triage", "implement", "review"]) write(join(root, "prompts", `${p}.md`), `${p} base\n`);
   const { cli_user: _drop, ...rest } = REAL;
   const file = { ...rest, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt" };
@@ -138,7 +154,7 @@ async function run(args: string[], root: string, env: CliEnvironment = { gitEmai
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   try {
     const load = (): Promise<Loaded> => loadConfig(root);
-    const code = await suggestionsCommand.run(args, { name: "suggestions", usage: "", load, environment: async () => env });
+    const code = await suggestionsCommand.run(args, { name: "suggestions", usage: "", wiring: buildCliWiring(), load, environment: async () => env });
     return { code, out, err };
   } finally {
     vi.mocked(console.log).mockRestore();

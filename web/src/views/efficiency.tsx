@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import {
-  type EfficiencyChart, type EfficiencyFigure, type EfficiencyItem, type EfficiencyOwner, type EfficiencyPeriod, type EfficiencyRange, type EfficiencyTierMerges,
+  type EfficiencyCapacity, type EfficiencyChart, type EfficiencyFailure, type EfficiencyFigure, type EfficiencyHotspotFile, type EfficiencyRunWaits, type EfficiencyWaits, type EfficiencyItem, type EfficiencyOwner, type EfficiencyPeriod, type EfficiencyRange, type EfficiencyTierMerges,
   type EfficiencyTrendPoint, type EfficiencyView, useEfficiency,
 } from "../api/efficiency.js";
 import { CARD_INTRO, Card, CardSection } from "../components/ui/card.js";
@@ -13,10 +13,10 @@ import { EmptyState } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { Select } from "../components/ui/select.js";
-import { STAT_LABEL, STAT_TILE, STAT_VALUE } from "../components/ui/stat-tile.js";
+import { STAT_LABEL, STAT_NOTE, STAT_TILE, STAT_VALUE, StatTile } from "../components/ui/stat-tile.js";
 import type { MessageKey } from "../i18n/en.js";
 import { locale, t } from "../i18n/index.js";
-import { duration, localDateTime, localHour, tokens, utcDayShort } from "../lib/format.js";
+import { duration, errorLabel, localDateTime, localHour, termLabel, tokens, utcDayShort } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 
@@ -272,6 +272,158 @@ function Trend({ trend }: { trend: EfficiencyPeriod["trend"] }) {
   );
 }
 
+/** Hours to one decimal. */
+const hoursText = (n: number): string => String(Math.round(n * 10) / 10);
+const percentText = (share: number): string => String(Math.round(share * 100));
+/** A figure the store does not keep, or has no data for, in words; never 0. */
+const missing = (v: unknown): string => t(v === null ? "efficiency.noData" : "efficiency.notRecorded");
+
+/** The cause names (src/core/flow-waits.ts WAIT_CAUSES, src/core/capacity.ts RUN_WAIT_CAUSES). */
+const WAIT_CAUSE: Record<string, MessageKey> = {
+  owner: "efficiency.waitCause.owner",
+  dependency: "efficiency.waitCause.dependency",
+  phase_hold: "efficiency.waitCause.phase_hold",
+  phases_open: "efficiency.waitCause.phases_open",
+  ci: "efficiency.waitCause.ci",
+  main_red: "efficiency.waitCause.main_red",
+  queued: "efficiency.waitCause.queued",
+  running: "efficiency.waitCause.running",
+  other: "efficiency.waitCause.other",
+};
+const QUEUED_CAUSE: Record<string, MessageKey> = {
+  backoff: "efficiency.queuedCause.backoff",
+  dependency: "efficiency.queuedCause.dependency",
+  item_block: "efficiency.queuedCause.item_block",
+  overlap_hold: "efficiency.queuedCause.overlap_hold",
+  paused: "efficiency.queuedCause.paused",
+  host_asleep: "efficiency.queuedCause.host_asleep",
+  lanes_busy: "efficiency.queuedCause.lanes_busy",
+  not_claimed: "efficiency.queuedCause.not_claimed",
+};
+
+/** The cause in words; a cause this page has no name for reads as its term label. */
+const causeName = (names: Record<string, MessageKey>, cause: string): string => (names[cause] ? t(names[cause]) : termLabel(cause));
+
+/** A list of the bars' texts under their Chart, so every value is on the page and not only in the tooltip. */
+function BarTexts({ bars }: { bars: { key: string; text: string }[] }) {
+  return (
+    <ul className="mt-2 grid gap-x-3 text-sm text-text-2 tabular-nums sm:grid-cols-2">
+      {bars.map((b) => <li key={b.key}>{b.text}</li>)}
+    </ul>
+  );
+}
+
+/** One bar per cause: its hours (and share) as the bar's text. */
+function CauseChart({ label, bars }: { label: string; bars: { key: string; hours: number; text: string; caption: string }[] }) {
+  return (
+    <>
+      <Chart label={label} height="sm" points={bars.map((b) => ({ key: b.key, value: b.hours, caption: b.caption, text: b.text }))} />
+      <BarTexts bars={bars} />
+    </>
+  );
+}
+
+/** Where the waiting of every item open in the period went, by cause. */
+function WaitsSection({ waits }: { waits: EfficiencyWaits }) {
+  const bars = Object.entries(waits.causes).flatMap(([cause, c]) => {
+    if (c === null) return [];
+    const name = causeName(WAIT_CAUSE, cause);
+    const text = c.share === null ? t("efficiency.waitBarAlone", { cause: name, hours: hoursText(c.hours) })
+      : t("efficiency.waitBar", { cause: name, hours: hoursText(c.hours), share: percentText(c.share) });
+    return [{ key: cause, hours: c.hours, text, caption: name }];
+  });
+  if (bars.length === 0) return <EmptyState title={t("efficiency.noWaits")} />;
+  return (
+    <>
+      <p className={CARD_INTRO}>{t("efficiency.whereNote")}</p>
+      <CauseChart label={t("efficiency.where")} bars={bars} />
+    </>
+  );
+}
+
+/** Lane use: utilization, busy lane-hours per run kind, and busy lane-hours hour by hour. */
+function LanesSection({ capacity }: { capacity: EfficiencyCapacity }) {
+  const kinds = Object.entries(capacity.busy_by_kind);
+  if (capacity.busy_lane_hours === 0 && kinds.length === 0 && capacity.hours.every((h) => h.busy === 0)) return <EmptyState title={t("efficiency.noLanes")} />;
+  const u = capacity.utilization;
+  const available = capacity.available_lane_hours;
+  const busy = hoursText(capacity.busy_lane_hours);
+  return (
+    <>
+      <p className={CARD_INTRO}>{t("efficiency.lanesNote")}</p>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <StatTile data-utilization="" label={t("efficiency.utilization")} value={typeof u === "number" ? t("efficiency.utilizationValue", { percent: percentText(u) }) : missing(u)}>
+          <dd className={STAT_NOTE}>{typeof available === "number" ? t("efficiency.laneHours", { busy, available: hoursText(available) }) : t("efficiency.laneHoursBusy", { busy })}</dd>
+        </StatTile>
+        <div data-busy-per-kind="" className={STAT_TILE}>
+          <p className={STAT_LABEL}>{t("efficiency.busyPerKind")}</p>
+          <ul className="mt-1 text-sm tabular-nums">
+            {kinds.map(([kind, h]) => <li key={kind}>{t("efficiency.kindHours", { kind: termLabel(kind), hours: hoursText(h) })}</li>)}
+          </ul>
+        </div>
+      </dl>
+      <p className="mt-3 mb-1 text-xs text-text-2">{t("efficiency.perHour")}</p>
+      <CauseChart
+        label={t("efficiency.perHour")}
+        bars={capacity.hours.map((h) => {
+          // The text names the day too: a long period holds the same clock hour on many days.
+          const when = localDateTime(h.start);
+          const text = typeof h.available === "number" && typeof h.utilization === "number"
+            ? t("efficiency.hourBarOf", { when, busy: hoursText(h.busy), available: hoursText(h.available), percent: percentText(h.utilization) })
+            : t("efficiency.hourBar", { when, busy: hoursText(h.busy) });
+          return { key: h.start, hours: h.busy, text, caption: localHour(h.start) };
+        })}
+      />
+    </>
+  );
+}
+
+/** Why queued runs waited, by cause; a cause the store does not keep reads "not recorded". */
+function QueuedSection({ waits }: { waits: EfficiencyRunWaits }) {
+  if (waits.runs === 0) return <EmptyState title={t("efficiency.noQueued")} />;
+  const named = Object.entries(waits.causes).map(([cause, c]) => ({ cause, name: causeName(QUEUED_CAUSE, cause), c }));
+  const bars = named.flatMap(({ cause, name, c }) => c === "not recorded" ? [] : [{ key: cause, hours: c.hours, caption: name, text: t("efficiency.queuedBar", { cause: name, hours: hoursText(c.hours) }) }]);
+  return (
+    <>
+      <p className={CARD_INTRO}>{t("efficiency.queuedNote", { runs: waits.runs, hours: hoursText(waits.hours) })}</p>
+      <CauseChart label={t("efficiency.queued")} bars={bars} />
+      {named.filter(({ c }) => c === "not recorded").map(({ cause, name }) => <p key={cause} className="mt-1 text-sm text-text-2">{t("efficiency.queuedNotRecorded", { cause: name })}</p>)}
+    </>
+  );
+}
+
+function FailuresSection({ rows }: { rows: EfficiencyFailure[] }) {
+  if (rows.length === 0) return <EmptyState title={t("efficiency.noFailures")} />;
+  const columns: Column<EfficiencyFailure>[] = [
+    { key: "code", header: t("efficiency.errorCode"), render: (r) => errorLabel(r.error_code) },
+    { key: "count", header: t("efficiency.failCount"), numeric: true, render: (r) => r.count },
+    { key: "hours", header: t("efficiency.workerHours"), numeric: true, render: (r) => t("efficiency.hours", { value: hoursText(r.worker_hours) }) },
+  ];
+  return (
+    <>
+      <p className={CARD_INTRO}>{t("efficiency.failuresNote")}</p>
+      <DataTable label={t("efficiency.failures")} columns={columns} rows={rows} rowKey={(r) => `${r.error_code}/${r.failure_class ?? ""}`} empty={t("efficiency.noFailures")} />
+    </>
+  );
+}
+
+function HotspotsSection({ threshold, files }: { threshold: number; files: EfficiencyHotspotFile[] }) {
+  if (files.length === 0) return <EmptyState title={t("efficiency.noHotspots", { threshold })} />;
+  const count = (n: number | null) => (n === null ? <span className="text-text-2">{t("efficiency.noData")}</span> : n);
+  const columns: Column<EfficiencyHotspotFile>[] = [
+    { key: "path", header: t("efficiency.path"), render: (r) => <span data-raw className="break-all">{r.path}</span> },
+    { key: "runs", header: t("efficiency.fileRuns"), numeric: true, render: (r) => r.runs },
+    { key: "merged", header: t("efficiency.fileMerged"), numeric: true, render: (r) => count(r.merged_items) },
+    { key: "holds", header: t("efficiency.fileHolds"), numeric: true, render: (r) => count(r.holds) },
+  ];
+  return (
+    <>
+      <p className={CARD_INTRO}>{t("efficiency.hotspotsNote", { threshold })}</p>
+      <DataTable label={t("efficiency.hotspots")} columns={columns} rows={files} rowKey={(r) => r.path} empty={t("efficiency.noHotspots", { threshold })} />
+    </>
+  );
+}
+
 /** The period's title: "Last 7 days", "Last 36 hours", "Week of Nov 16" (", so far" while it runs). */
 function periodTitle(choice: Choice, v: EfficiencyView): string {
   const from = Date.parse(v.range.from);
@@ -349,6 +501,21 @@ export function EfficiencyTab() {
             </CardSection>
             <CardSection title={t("efficiency.merges")}>
               <TierMerges rows={v.merges} />
+            </CardSection>
+            <CardSection title={t("efficiency.where")}>
+              <WaitsSection waits={v.flow.waits.open} />
+            </CardSection>
+            <CardSection title={t("efficiency.lanes")}>
+              <LanesSection capacity={v.capacity} />
+            </CardSection>
+            <CardSection title={t("efficiency.queued")}>
+              <QueuedSection waits={v.run_waits} />
+            </CardSection>
+            <CardSection title={t("efficiency.failures")}>
+              <FailuresSection rows={v.failures.by_code} />
+            </CardSection>
+            <CardSection title={t("efficiency.hotspots")}>
+              <HotspotsSection threshold={v.hotspots.threshold} files={v.hotspots.files} />
             </CardSection>
           </>
         );

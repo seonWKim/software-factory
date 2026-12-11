@@ -1,8 +1,8 @@
 import { withoutUiCheck, type ModelClass, requiredTier, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkedLines, manualLines, IMPLEMENT_SCHEMA, type NeedsHuman, SPEC_CONFLICT, findingLine, parseImplement, parseReview, CHECKS_ENV, branchFor, wipBranchFor, type FloorHit, type Run, type WipRef, type WorkItem, type SandboxHandle, type ToolCallContext } from "./legacy-imports.js";
-import { type ContinueWip, type FixContext, LOOP_STARTS, MAX_PR_FILES, NO_COMMITS_DETAIL, type ResumePlan, RunFailure, RunPaused, STOPPED_CODES, WIP_TEXT_CHARS, continues, fenced, gitIdentity, prTitle, renderBudget, renderContextContinue, renderContinueNewSession, renderMergeCheckFailure, renderNewSessionResume, renderRequest, renderSessionResume, renderWorkItem, runCommits, specQuery, tail } from "../../support.js";
+import { type ContinueWip, type FixContext, LOOP_STARTS, MAX_PR_FILES, NO_USAGE, NO_COMMITS_DETAIL, type ResumePlan, RunFailure, RunPaused, STOPPED_CODES, WIP_TEXT_CHARS, continues, fenced, gitIdentity, prTitle, renderBudget, renderContextContinue, renderContinueNewSession, renderMergeCheckFailure, renderNewSessionResume, renderRequest, renderSessionResume, renderWorkItem, runCommits, specQuery, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import type { AgentRunResult } from "../../../shared/agent-runner.js";
-import { RESUME_LOST } from "../../bundle.js";
+import { RESUME_LOST, saveBundle } from "../../bundle.js";
 import { decisionsSection } from "../../../shared/command-notes.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 import { repairedAnswer, type KeepWork } from "./implement-repair.js";
@@ -93,7 +93,9 @@ async function implementSteps(
       // The context ceiling (design §5 Restarts): a session whose one model call reaches CONTEXT_CEILING_TOKENS is
       // stopped and the run continues in a new session from its WIP head. A session that never reaches it is the only one.
       let result: AgentRunResult;
-      for (let session = 0, from = start, resume = plan?.session ?? kept; ; session++, resume = null) {
+      // A pause after the final answer stored it: no agent runs, the answer goes to the steps after the agent.
+      if (plan?.state.answer != null) result = { status: "completed", output: plan.state.answer, transcript: "", usage: { ...NO_USAGE } };
+      else for (let session = 0, from = start, resume = plan?.session ?? kept; ; session++, resume = null) {
         const ceiling = contextCeiling(w, run);
         const name = [plan && session === 0 ? `resumed-${ctx.lease_token}` : "", session > 0 ? `session-${session + 1}` : ""].filter(Boolean).join("-") || undefined;
         const r = await w.agent(run, item, handle, AbortSignal.any([signal, watch.stop.signal, ceiling.stop.signal]),
@@ -181,59 +183,80 @@ async function implementSteps(
     deviations: work.deviations, summary: work.summary.slice(0, WIP_TEXT_CHARS), next_steps: work.next_steps.slice(0, WIP_TEXT_CHARS),
   };
   const keepAt = (err: unknown, head: string, conflicts: string[]) => keepWip(w, run, item, ctx, handle, err, wipAt(head, conflicts), resumed !== null && head === resumed.head);
-  // Sync before push (design §4): every pre-push check sees the branch with the fetched base merged in. An unresolved
-  // conflict keeps the implementer's commits on the wip branch; a resumed run gets one resolve step and no other;
-  // a resolution failing only on test files it may not edit asks for them.
-  const sync = await syncBase(w, run, item, handle, signal, gitDir, dirs, baseSha, model, resumed !== null,
-    (err, head, files) => keepAt(err, head, [...new Set([...work.conflicts, ...files])]));
-  if ("needs_human" in sync) return sync;
-  // The files an earlier sync of these commits conflicted in still pass the scope gate.
-  const conflicts = [...new Set([...work.conflicts, ...sync.conflicts])];
-  // A floor block (data, not a failure) keeps the commits on the wip branch too: `/approve` runs the push again on them, with no agent.
-  const floorBlock = async (floor: FloorHit[]) => {
-    const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim(), wip = wipAt(head, conflicts);
-    const stored = (resumed !== null && head === resumed.head) || (await storeWip(w, run, item, ctx, handle, wip));
-    return { floor_block: true, required_tier: requiredTier(floor), floor_paths: floor, ...(stored ? { wip } : {}) };
-  };
-  const fix: FixContext = { gitDir, dirs, model, start, baseSha: sync.baseSha };
-  const sel = new PrePushSelection(w.cfg.repo, (line) => w.d.log.info(line, { run_id: run.id }));
-  let beforeFix: string | null = null; // HEAD before the first before_finish fix step, so its commits are counted
-  // before_finish pack checks (design §4, issue #494): a refusal sends the agent back up to the check's retries, then
-  // fails the run; a pass skips nothing: the gates, the checks and the gates again on a fix all still run below.
-  const packFixed = await w.packChecks("before_finish", run, item, handle, signal, async (r) => {
-    beforeFix ??= (await w.git(handle, ["rev-parse", "HEAD"])).trim();
-    await fixStep(w, run, item, handle, signal, fix, r);
-  });
-  const prePush = await prePushGates(w, run, item, handle, sync.baseSha, conflicts);
-  let floor = prePush.floor;
-  const paths = prePush.paths;
-  // Data, not a failure: the controller blocks the item on a human for the higher tier (design §4).
-  if (floor) return floorBlock(floor);
-  // The pre-push checks (design §4, decided 2026-11-03): after sync and the gates, before any handoff row or push.
-  let checked: { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined };
-  const beforeChecks = beforeFix ?? (await w.git(handle, ["rev-parse", "HEAD"])).trim();
-  // The fix steps' commits (the pack checks' and the checks') count like the implementer's (handoff rows include them too).
-  const countFixCommits = async () => void (work.commits += Number((await w.git(handle, ["rev-list", "--count", `${beforeChecks}..HEAD`])).trim()) || 0);
-  try {
-    checked = await checksBeforePush(w, run, item, handle, signal, fix, sel);
-  } catch (err) {
-    // Each keeps the commits on a wip branch, so the retry starts from them.
-    if (!(err instanceof RunFailure) || ![CHECKS_FAILED_RUN, CHECKS_ENV, TOOLCHAIN_MISSING].includes(err.code)) throw err;
-    await countFixCommits();
+  // The post-agent step (design 10-event-driven, decided 2026-12-05): the base sync, the before_finish pack checks,
+  // the pre-push gates, the pre-push checks and their fix turns, under the step's own start_to_close. A timeout aborts
+  // `signal`, so the checks and fix turns stop, and fails the run as start_to_close (infra): keepFailed keeps its commits.
+  let postRan = false;
+  const agentHead = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
+  const post = await step("post-agent", async (): Promise<PostAgent> => {
+    postRan = true;
+    // Sync before push (design §4): every pre-push check sees the branch with the fetched base merged in. An unresolved
+    // conflict keeps the implementer's commits on the wip branch; a resumed run gets one resolve step and no other;
+    // a resolution failing only on test files it may not edit asks for them.
+    const sync = await syncBase(w, run, item, handle, signal, gitDir, dirs, baseSha, model, resumed !== null,
+      (err, head, files) => keepAt(err, head, [...new Set([...work.conflicts, ...files])]));
+    if ("needs_human" in sync) return { early: sync };
+    // The files an earlier sync of these commits conflicted in still pass the scope gate.
+    const conflicts = [...new Set([...work.conflicts, ...sync.conflicts])];
+    // A floor block (data, not a failure) keeps the commits on the wip branch too: `/approve` runs the push again on them, with no agent.
+    const floorBlock = async (floor: FloorHit[]) => {
+      const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim(), wip = wipAt(head, conflicts);
+      const stored = (resumed !== null && head === resumed.head) || (await storeWip(w, run, item, ctx, handle, wip));
+      return { early: { floor_block: true, required_tier: requiredTier(floor), floor_paths: floor, ...(stored ? { wip } : {}) } };
+    };
+    const fix: FixContext = { gitDir, dirs, model, start, baseSha: sync.baseSha };
+    const sel = new PrePushSelection(w.cfg.repo, (line) => w.d.log.info(line, { run_id: run.id }));
+    let beforeFix: string | null = null; // HEAD before the first before_finish fix step, so its commits are counted
+    // before_finish pack checks (design §4, issue #494): a refusal sends the agent back up to the check's retries, then
+    // fails the run; a pass skips nothing: the gates, the checks and the gates again on a fix all still run below.
+    const packFixed = await w.packChecks("before_finish", run, item, handle, signal, async (r) => {
+      beforeFix ??= (await w.git(handle, ["rev-parse", "HEAD"])).trim();
+      await fixStep(w, run, item, handle, signal, fix, r);
+    });
+    const prePush = await prePushGates(w, run, item, handle, sync.baseSha, conflicts);
+    // Data, not a failure: the controller blocks the item on a human for the higher tier (design §4).
+    if (prePush.floor) return floorBlock(prePush.floor);
+    // The pre-push checks (design §4, decided 2026-11-03): after sync and the gates, before any handoff row or push.
+    let checked: Checked;
+    const beforeChecks = beforeFix ?? (await w.git(handle, ["rev-parse", "HEAD"])).trim();
+    // The fix steps' commits (the pack checks' and the checks') count like the implementer's (handoff rows include them too).
+    const countFixCommits = async () => void (work.commits += Number((await w.git(handle, ["rev-list", "--count", `${beforeChecks}..HEAD`])).trim()) || 0);
+    try {
+      checked = await checksBeforePush(w, run, item, handle, signal, fix, sel);
+    } catch (err) {
+      // Each keeps the commits on a wip branch, so the retry starts from them.
+      if (!(err instanceof RunFailure) || ![CHECKS_FAILED_RUN, CHECKS_ENV, TOOLCHAIN_MISSING].includes(err.code)) throw err;
+      await countFixCommits();
+      const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
+      throw await keepAt(new RunFailure(err.code, err.message, err.infra, { ...err.extra, test_selection: sel.record() ?? undefined }), head, conflicts);
+    }
+    // The lists the checks' shrink mode lowered (design §4) are committed alone; like a fix, they go through every gate again.
+    const lowered = await commitWorktree(w, handle, "Lower the shrunk known-violations counts", [RATCHET_LISTS]);
+    if (checked.fixed || packFixed || lowered) {
+      await countFixCommits();
+      // The fix commit goes through every gate again, on the final diff, with the allowed paths an in-run grant widened.
+      const postFixPrePush = await prePushGates(w, run, checked.item, handle, sync.baseSha, conflicts);
+      if (postFixPrePush.floor) return floorBlock(postFixPrePush.floor);
+    }
+    // The merge and fix commits go into a bundle, so a worker that takes the run over after this step restores them.
     const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
-    throw await keepAt(new RunFailure(err.code, err.message, err.infra, { ...err.extra, test_selection: sel.record() ?? undefined }), head, conflicts);
+    return {
+      head, bundle: head === agentHead ? null : await postAgentBundle(w, run, item, handle, dirs, agentHead), commits: work.commits, conflicts,
+      paths: prePush.paths, merged: sync.merged, sync_conflicts: sync.conflicts, checked, test_selection: sel.record(),
+    };
+  });
+  if ("early" in post) return post.early;
+  // Taken over after the post-agent step finished: its merge and fix commits come back from its bundle.
+  if (!postRan && (await w.git(handle, ["rev-parse", "HEAD"])).trim() !== post.head) {
+    const resume = { host: w.host, folder: handle.id, base_sha: handle.base_sha ?? null, start_sha: start, head: post.head, bundle: post.bundle };
+    if (!post.bundle || !(await restoreWip(w, run, handle, branch, gitDir, resume))) {
+      throw new RunFailure(RESUME_LOST, "the finished post-agent step's commits could not be restored", true);
+    }
   }
-  // The lists the checks' shrink mode lowered (design §4) are committed alone; like a fix, they go through every gate again.
-  const lowered = await commitWorktree(w, handle, "Lower the shrunk known-violations counts", [RATCHET_LISTS]);
-  if (checked.fixed || packFixed || lowered) {
-    await countFixCommits();
-    // The fix commit goes through every gate again, on the final diff.
-    const postFixPrePush = await prePushGates(w, run, item, handle, sync.baseSha, conflicts);
-    floor = postFixPrePush.floor;
-    if (floor) return floorBlock(floor);
-  }
+  work.commits = post.commits;
+  const { conflicts, paths, checked } = post;
   // First parent only: the agent's commits plus our merge commits, not the base commits they brought in.
-  const pushedCommits = (await w.git(handle, ["rev-list", "--reverse", ...(sync.merged || resumed ? ["--first-parent"] : []), `${start}..HEAD`])).split("\n").filter(Boolean);
+  const pushedCommits = (await w.git(handle, ["rev-list", "--reverse", ...(post.merged || resumed ? ["--first-parent"] : []), `${start}..HEAD`])).split("\n").filter(Boolean);
   // A resumed run's commits were recorded by the run that made them: no second row for one commit.
   await step("record-handoffs", async () => {
     const recorded = resumed ? new Set((await w.d.store.listHandoffs(item.id)).map((h) => h.commit_sha)) : new Set<string>();
@@ -280,7 +303,7 @@ async function implementSteps(
     pr_summary: work.summary.slice(0, WIP_TEXT_CHARS),
     missing: work.missing,
     deviations: work.deviations,
-    ...(sync.conflicts.length ? { conflicts: sync.conflicts } : {}), test_selection: sel.record() ?? undefined, // the selection before push (design §4)
+    ...(post.sync_conflicts.length ? { conflicts: post.sync_conflicts } : {}), test_selection: post.test_selection ?? undefined, // the selection before push (design §4)
     ...(checked.done ? { done_checks: checked.done } : {}), // each done-when line: pass, fail, manual or not_run (design §4)
   };
 }
@@ -378,7 +401,9 @@ async function previousContext(w: Worker, item: WorkItem, run: Run): Promise<str
 export default defineRunKind({
   name: "implement",
   folder: true,
-  timeouts: { ...DEFAULT_TIMEOUTS, steps: { "run-agent": { start_to_close_ms: 2 * 3_600_000 } } }, // Warm-up and agent (run_timeout_ms each), then pack checks and bundle: 2 h, over twice run_timeout_ms (#671).
+  // run-agent: the warm-up and the agent (run_timeout_ms each), then the answer and the bundle: 2 h, over twice run_timeout_ms (#671).
+  // post-agent: the base sync, the before_finish pack checks, the pre-push gates, the checks and their fix turns: 2 h.
+  timeouts: { ...DEFAULT_TIMEOUTS, steps: { "run-agent": { start_to_close_ms: 2 * 3_600_000 }, "post-agent": { start_to_close_ms: 2 * 3_600_000 } } },
   execute: (w, c) => implement(w, c.run, c.item, c.handle!, c.ctx, c.signal, c.model, c.plan ?? null, c.kept ?? null, c.step),
 });
 
@@ -393,4 +418,34 @@ type AgentStep =
     readonly head: string;
     /** Shared-storage key of the bundle of start..head; null when the commits did not scan clean (G5). */
     readonly bundle: string | null;
+  };
+
+/**
+ * The post-agent step's commits (the base merge, the fix turns') on top of the agent step's head, as a bundle of its
+ * own: the agent step's bundle stays as it is, so a worker that takes the run over restores both in turn.
+ */
+async function postAgentBundle(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, dirs: string, from: string): Promise<string | null> {
+  // The G5 scan covers the commit messages and the tree diff: `git log -p` prints no diff for a merge commit, so a
+  // conflict resolution would go into shared storage unscanned.
+  const messages = await w.git(handle, ["log", "--format=%H%n%B", `${from}..HEAD`]);
+  const patch = `${messages}\n${await w.git(handle, ["diff", "--binary", from, "HEAD"])}`;
+  return saveBundle(w, run, item, handle, dirs, { revs: [`${from}..HEAD`], patch, what: "post-agent", suffix: ".post-agent" });
+}
+
+type Checked = { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem };
+
+/** The journaled result of the post-agent step: an early end (a needs_human sync, a floor block), or what the push needs. */
+type PostAgent =
+  | { readonly early: Record<string, unknown> }
+  | {
+    readonly head: string;
+    /** Shared-storage key of the bundle of start..head when the step committed (a merge, a fix); null when it did not. */
+    readonly bundle: string | null;
+    readonly commits: number;
+    readonly conflicts: string[];
+    readonly paths: string[];
+    readonly merged: boolean;
+    readonly sync_conflicts: string[];
+    readonly checked: Checked;
+    readonly test_selection: ReturnType<PrePushSelection["record"]>;
   };

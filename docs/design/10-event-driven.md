@@ -33,29 +33,30 @@ force.
   name from its own DDL, verify every column of every row, and only then rename all old tables to
   `legacy_<old>` at once (one transaction). The legacy tables stay
   until a contract migration drops them after the owner confirms.
-- **One contract migration copies missing `legacy_*` rows, then drops every `legacy_*` table** (decision changed
-  2026-12-05: the owner may waive the 14-day wait with `--waive-wait`, owner approval of 2026-12-05; before that
-  2026-11-15: the legacy contract checks and copies before it drops, and `--contract --dry-run` exists; SQLite only;
-  replaces "two contract migrations drop M1's and M4's `legacy_*` tables without checking", see History).
-  Contract migrations run only on `npm run migrate -- --contract`: a `contract` migration names the breaking
-  migrations it follows (`after`) and is never pending for an open, a start or an update: SQLite's open skips it.
-  `--contract` applies each one whose `after` migrations were applied at least 14 days earlier (`CONTRACT_MIN_DAYS`,
-  the D9 down path's window) and prints why it skips the others; a table with rows is archived to `db/backups/`
-  first, and with no backup folder the drop is refused (D4). `--contract --dry-run` runs each ready one inside a
-  savepoint that is rolled back: it prints the same report and changes, backs up and records nothing.
-  `--contract --waive-wait` (also with `--dry-run`) is the owner's explicit waiver of that wait: a contract whose
-  `after` migrations are all applied runs even when one was applied less than 14 days ago, and it prints
-  `waived the 14-day wait for <id> (applied N days ago)` per such migration. It waives only the age: an `after`
-  migration that is not applied still holds the contract back, and archive before drop (D4) is unchanged. No setting
-  turns it on; it is a flag on one run.
+- **A contract migration runs on the owner's approval, at any age (decision changed 2026-12-07;
+  see History).** One contract migration copies missing `legacy_*` rows, then drops every
+  `legacy_*` table; SQLite only. A `contract` migration names the breaking migrations it follows (`after`) and is never
+  pending for an open, start or update. It is pending for the owner once it is not applied
+  and every `after` migration is. No wait and no `--waive-wait` (an unknown argument); an unapplied `after`
+  migration holds a contract back, approved or not.
+  **The checkpoint** is derived from the store: one Needs-you row (system action `contract_pending`) per
+  pending contract: its tables, their row counts, the archive note (`db/backups`), the window end (newest `after`
+  applied day plus 14 days, `CONTRACT_WINDOW_DAYS`) and the 14-day proposal.
+  **`/approve`** (chat with no item, the dashboard, or `factory migrate --contract`) is the capability
+  `migrate.contract` (`POST /api/v1/migrate/contract`, owner; without `confirm`, or with `dry_run`, the dry run): it
+  prints, each table with rows is archived to `db/backups/` (manifest reason `before migration <id>, approved by
+  <approver>`: the caller's user id), then dropped; the
+  run's finish time is `finished_at` in `runtime_schema_migrations`. With no backup folder the drop is refused (D4). No
+  drain: a contract drops only tables no live code uses. A busy database
+  retries the whole approval (three attempts, waits on the `Clock`). **`/reject`** keeps every table and stores each pending contract id in `runtime_contract_rejections`; the checkpoint skips them; a new contract migration asks again. `/approve` still runs it.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
   merge and the change-ref rebuild (`20261112T1200`), finds every `legacy_*` table in `sqlite_master` and maps each
   to its current table (`LEGACY_TABLES`: the renames, both command tables into `inbound_commands` by `command_key`,
-  the rebuilt controller tables, and four retired tables with no replacement whose rows are only archived). A legacy
-  table missing from the map stops the run before anything is copied or dropped, and the error names it. Each row
+  the rebuilt controller tables, and four retired tables whose rows are only archived). A legacy
+  table missing from the map stops the run before any copy or drop, naming it. Each row
   whose key is not in its current table is copied (parents before children), the copy is checked, then all legacy
-  tables are dropped; it prints per table its rows, how many it copied (with each copied key) and how many it
-  dropped. A rerun copies nothing twice, and a run stopped after its copies only drops. The frozen rename migrations
+  tables are dropped; it prints per table its rows, its copies (with keys) and its
+  drops. A rerun copies nothing twice, and a run stopped after its copies only drops. The frozen rename migrations
   still make `legacy_*` tables on a fresh replay, and `inbound_commands.legacy_table` / `legacy_seq` stay (row data
   the app request seq mapping and retention read). No runtime reader names a `legacy_*` table: the table docs and
   `HIDDEN_COLUMNS` list none, the Data page hides every value of a table no doc describes, and the Data page's Ask
@@ -78,15 +79,6 @@ force.
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
   `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
   bus replaces them): the worker's claim path and its FactoryStore methods.
-  - Log (`component-imports-legacy`), 2026-12-05: 299 → 125 by moving what components import from legacy files:
-    `core/types`, the guard, model, runner, forge, source and store contracts, and pure helpers → `shared/`; tool
-    bodies → `worker/tools/`, `triage-pins` and `runFailureDetail` → `worker/`. Whole files moved: `diff-gate`,
-    `pre-push`, `command-table`, `command-specs`, `phase`, `status-label`, `given-values`, `spec-comment`, `hash`.
-    `core/commands.ts` is only the units' re-export hub. `runChecks` → `shared/run-checks.ts` (the worker and the
-    controller both run checks). Gated code keeps its owner-only path (`PROTECTED_PATHS` lists each moved file).
-    Stays in core: `PROTECTED_PATHS` and the gate path helpers (they name vendor paths), `LiveSettings` (needs
-    `core/log` and the components' setting parsers), test selection, and code typed by `FactoryStore` (it goes when FactoryStore is deleted). Owner decision: composition root (`compose`,
-    `setup`, `load-config`, `plugins`, `ui/*` pairs of `cli/`).
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
@@ -97,17 +89,17 @@ force.
   run skips finished steps; results are JSON, and a step can save a partial result for the attempt that resumes it.
   Writes are fenced by `worker_runs.lease_token`.
   - Steps today: triage `run-agent`; review `run-agent`, `post-review`; implement `run-agent` (an interrupted agent
-    step starts a new session, since its retry has a new folder without the old session's commits; result: the work and a G5-scanned git bundle of its
-    commits in shared storage), `record-handoffs`, `push-branch`, `open-pr`. A run taken over after its agent step
-    restores the commits from the bundle and runs no agent (`tests/worker-crash-resume.test.ts`);
-    with no bundle (the commits did not scan clean) it fails `resume_lost` (infra) and is retried afresh. The local
-    phases between steps (folder, preflight, sync, gates, checks) run again on a resume; they are safe to repeat.
+    step starts a new session, as its retry's new folder lacks the old session's commits; result: the work and a
+    G5-scanned git bundle of its commits in shared storage), `post-agent` (sync, gates,
+    checks; result: what the push needs and a bundle of any merge or fix commits), `record-handoffs`, `push-branch`, `open-pr`. A run taken over after a step restores that
+    step's commits from its bundle and runs no agent (`tests/worker-crash-resume.test.ts`);
+    with no bundle (commits not scanned clean) it fails `resume_lost` (infra) and is retried afresh. Folder and
+    preflight run again on a resume; both are safe to repeat.
     Resolve: one `resolve` step (merge, agent, scope and marker gates, the merge commit, install and checks; three
     hours) whose result carries a G5-scanned bundle of the merge commit (`src/worker/bundle.ts`, shared with
     implement): a run taken over before its push restores that exact commit and pushes it, with no agent and no
     gate again; with no bundle it fails `resume_lost`. Update and improve runs have no journaled step yet and run
-    again from the start: update's only effects are its push and PR comments, whose steps come with the worker half
-    of M7 (outbound).
+    again from the start (update's push and PR comment steps come with M7's worker half).
   - Claims still go through the store's `claimRun` (coordination, claim pauses, one branch writer per item): the
     runner hands the leased run to the engine (`adopt`, which stamps `code_version` and `deadline_at`), and the
     engine renews the lease on each heartbeat with the live `lease_ms` and aborts the run when it is lost. A run
@@ -115,18 +107,19 @@ force.
     to run from the start: `adopt` answers `foreign_journal` and leaves the run and its journal as they are, and
     the runner ends it as `code_version_restart` (infra), so the controller's retry is a new run with a new journal
     that counts as an infra restart (05-restarts). It no longer fails `not_resumable`, and a lease lost before
-    `adopt` holds the run fails `lease_lost` (decision changed 2026-11-21, issue #718; replaces "fails
-    `not_resumable`", see History). The finished step's result is not reused. The engine's own `claim` still
+    `adopt` holds the run fails `lease_lost` (decision changed 2026-11-21, issue #718; see History). The finished step's result is not reused. The engine's own `claim` still
     leaves such a run for a worker on its revision. Failed or running rows hold only a partial, so a paused or
-    requeued run whose steps all failed keeps its journal and survives a deploy with its WIP (decision changed
+    requeued run whose steps all failed keeps its journal and WIP across a deploy (decision changed
     2026-11-09, worker review finding 4; see History). Each process
     stamps the revision its supervisor built it from (`SF_CODE_VERSION`, 08-self-update), or `dev` unsupervised.
   - Named timeouts per run kind (`timeouts` in the kind file): `start_to_close` one hour per step by default; the
     implement kind's `run-agent` step gets two hours (7,200,000 ms), above twice `run_timeout_ms`, since it holds
-    the toolchain warm-up and the agent, each with its own `run_timeout_ms`, then the pack checks and the bundle
-    save; the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see
+    the toolchain warm-up and the agent (each `run_timeout_ms`), then the answer and the bundle save;
+    its `post-agent` step (sync, pack checks, gates, checks, fix turns) gets two hours too, so a hung check fails
+    `start_to_close` on time, its commits kept on the wip branch (decision changed 2026-12-05, wi_c49f8bfa; see
+    History); the resolve kind's `resolve` step gets three hours (decision changed 2026-11-13, issue #671; see
     History). `heartbeat` the default `lease_ms`, `schedule_to_close` a week from
-    the run's creation (runs wait in claim pauses and coordination holds). A step over its timeout fails
+    the run's creation (runs wait in claim pauses, holds). A step over its timeout fails
     `start_to_close` (infra); a run past its deadline fails `schedule_to_close`. Either one stops the step's work:
     the step's abort also aborts the signal the runner hands the run kind, and a failed step settles only after its
     work has, so the run's folder is never removed under a running agent (decision changed 2026-11-09, worker review
@@ -159,15 +152,16 @@ force.
   and checked by the ToolBroker on every call. The controller decides a command under its passport (Identity checks
   it, the origin's auth plugin decides the role) and auto mode under its service passport; every decision is
   written to `authz_audit`.
-- **The merge queue** (decision changed 2026-12-06, wi_d92f558f, a check on a moved base restarts; before that
-  2026-12-01, a failed Gradle test counts in `failing_tests` and gets the flaky rerun; before that 2026-11-23, a failed suite counts in `failing_tests`; before that 2026-11-16, a
-  merged result that fails its checks is sent back to implement; before that 2026-11-09, the landing is an outbound
-  delivery; see History). A red check for failing checks names
+- **Hand-built branches land through the merge queue with `factory land <branch> [--title <t>]`** (decision changed
+  2026-12-10, wi_7f6caf83; see History), never a direct push. Capability `land.branch` stores one local item per
+  branch head (hash of branch and head sha; a rerun adds none), `land_requested` names the owner as approver, a
+  conflicting branch is refused with its files; after one review the unit calls `mergeLocal`; it lands on a green check.
+- **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; earlier
+  changes: see History). A red check for failing checks names
   what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
-  its exit text, the failing tests by name (`failing_tests`, a vitest test as `file > name`, a Gradle test, printed
-  `<class> > <method> FAILED`, as `<class> > <method>`, and each failed suite, a file vitest fails
-  before its tests run, as `file > (suite failed): <first error line>`, in output order, at most 10 in total, parsed
-  as the implement run's `checks_failed` does; the rerun's file list still reads failed vitest tests only; with none, a
+  its exit text, the failing tests by name (`failing_tests`, parsed as the implement run's `checks_failed` does:
+  vitest `file > name`, Gradle `<class> > <method>`, a suite that failed before its tests
+  `file > (suite failed): <first error line>`, in output order, at most 10; the rerun's file list still reads failed vitest tests only; with none, a
   failure naming Gradle tests reruns only their classes once, one `--tests <class>` each, and a passing rerun lists
   them in `flaky_tests`; the CI-log parser stays vitest-only) and the output tail (`output_tail`, at most 2000 characters, through the egress scan first; a
   flagged tail is withheld whole as null, the names are kept). The queue removes the entry with a reason naming the
@@ -177,6 +171,16 @@ force.
   so. The item moves first, conditionally on it still waiting for the merge, then the entry leaves, so a repeat
   changes nothing. No base rerun first: a test that also fails on the base still sends the item back. A conflict, a
   check run that could not run and a check that timed out keep the item at merge_pending, with no loop counted.
+  **Batch check (2026-12-11, wi_90fde541):** with two or more entries waiting and none being checked, the queue takes
+  the first 5 (`BATCH_CAP`, no setting) in queue order, gives them one `batch_id` (column
+  `controller_merge_queue_entries.batch_id`, migration `20261211T1100-controller-merge-queue-batch`) and one run key
+  (`<batch_id>:batch:`). One `merge-check` run merges their branches in order on a scratch copy of the base and runs
+  the checks once. A conflicting branch is dropped at once (`dropped`; `included` lists the rest): its entry leaves and
+  its own resolve run starts (05-merge-conflict); the others carry on. Green: each included entry becomes `passed` with
+  its own head and lands as its own merge commit, in queue order. Red (`checks`): one branch left is blamed (`checksRed`,
+  its own fix run); more, the first half is a new batch (bisect), the second waits `queued`. Fixes
+  never happen inside a batch; `base_red` blames no one. `merge_queue.depth` applies only while one entry waits (checked
+  alone). The batch is on the entries and every move is conditional, so a restart or replica continues it.
   A local change merges only through
   the `merge-queue` unit, one `MergeQueue` actor per project and base branch (state table
   `src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`,
@@ -194,13 +198,20 @@ force.
   passport are checked again (a person may have switched to manual, a stop condition fired); then the
   `before_merge` hooks (a veto removes the entry with the hook's reason); then the merge leaves through outbound
   (below), and it moves the base only while it is still at the commit the check expects (the checked base for an entry nothing was ahead of, else
-  the commit the last entry ahead landed as, which that landing writes on every entry checked with it ahead) and the
-  branch is still at the head its check merged. So the tree that lands is the tree that was checked and no check
-  runs again; a moved base or a commit on the branch meanwhile sends the entry and every entry checked with it ahead
-  back to be checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
+  the commit the last entry ahead landed as) and the
+  branch is still at the head its check merged. **A passed check survives a base move that cannot affect it (decision
+  changed 2026-12-11, wi_af4124eb; see History).** At the landing `keptBase` (`base-move.ts`) decides by git and the
+  test graph, no test run, no agent. It keeps the result only when (1) no file changed from the checked base to the
+  new tip is a hub, on the full list (`matchesFull`) or under an always-run entry; (2) the tests those files reach
+  (`reachedTests`, the walk of `selectTests`) are none its run recorded (`test_selection`; full or missing re-checks);
+  (3) its branch merges onto the new tip cleanly; (4) none of its files changed on the base. Any doubt (a failed read,
+  no graph, a batch entry, an entry checked with it behind) re-checks. Kept, its base moves to the new tip and it lands
+  unchecked again. Trade-off (owner): the landed tree can differ from the checked tree in files the entry's tests
+  don't reach; the batched full suite on main catches what this misses (03-risk). Otherwise a moved base, or a commit
+  on the branch, sends the entry and every entry checked with it ahead back to be checked. Restart: a check stores the base tip it starts on (`base_sha`); a queue step that reads
   another tip (a hand push) cancels the entry's runs, moves it back to queued at its place (conditional on its run),
   rebuilds the entries behind it, and checks it again on the new tip in the same step. Not while the head has passed
-  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk), which runs as a poll step, not in the landing.
+  or lands; the landing's moved-base refusal stays the last guard. The landed merge is noted for the batched full suite on main (03-risk; a poll step, not the landing).
   - The landing as an outbound delivery (decision changed 2026-11-09, RFC 0015 M7/M8). `LocalMergeUnit.requestMerge`
     writes one `merge` action in the unit's commit (the kernel's `intent` write), keyed `merge:<entry>:<check run
     key>` (one per check, so an entry checked again after a moved base lands anew), to the destination
@@ -210,8 +221,7 @@ force.
     write) and records the outcome as the action's `delivered_ref`: merged (sha, already, checkouts not updated),
     moved (the base or the branch moved, also a base that moves while the merge runs, or they conflict now: the
     entry is checked again and the check names the conflicts) or refused. The queue stays `merging` until `DeliveryCompleted`: the outbox unit hands the delivered
-    `merge` to `merge-queue.mergeDelivered`, which closes the item (`LocalMergeUnit.merged`; the close moved here
-    from the landing), marks the entry merged and tells the entries behind it the commit it landed as, or sends it
+    `merge` to `merge-queue.mergeDelivered`, which closes the item (`LocalMergeUnit.merged`), marks the entry merged and tells the entries behind it the commit it landed as, or sends it
     back, or removes it with the refusal; then gives the queue back and moves on. Only an entry still `merging` under
     that check changes, so a redelivered or late result changes nothing. A delivery that throws (a git lock, a full
     disk) is retried by outbound with its batch's backoff, holding the destination; the entry stays `merging`
@@ -232,11 +242,7 @@ force.
     the remote sha it read; a failure is a retried delivery; a remote base that conflicts is delivered as a conflict
     and posts nothing: Needs you shows it as one row per base (`FactoryStore.listBasePushBacklogs`, design
     05-sources, Local items). The status page reads it through `FactoryStore.getBasePush` (the newest
-    `push_base` action, its batch's failed tries). The `outbound_base_pushes` table and the outbox step's base push
-    step are gone from the code; the table stays until the contract migration `20261109T1215-outbound-drop-base-pushes` drops it (`migrate --contract`). A row still pending
-    there at the upgrade becomes the `push_base` action the merge would have stored, under its key, to the `local`
-    host's base push destination (`git:local:<base>:push`, `20261109T1200-outbound-carry-base-pushes`; a migration
-    knows no host id), which every controller flushes (below).
+    `push_base` action, its batch's failed tries). The old `outbound_base_pushes` carry-over: see History.
   - Git destinations (decision changed 2026-11-09, outbound review findings 2 and 5; see History). A git write
     (a run's push and PR, a landing, a base push) names the machine whose factory repo holds it by a stable host
     id, not `os.hostname()`: the state dir's `host-id` file (`src/runtime/host-id.ts`), written once (the short
@@ -264,15 +270,9 @@ force.
   back in a `finally`; a landing whose process died is taken over after `lease_ms`, and a head left `merging` (a
   throw) is landed again. `land` is safe to repeat: an item already closed by its merge is landed, a branch already
   in the base closes the item on that base, and a close that did not apply after the base moved throws so it is
-  landed again. A result whose decision threw is not acked, so the next runs step decides it again. The leave step
-  never removes a `merging` entry (its item closes as it lands). Queue states: `checking` while a check is out,
+  landed again. A result whose decision threw is not acked, so the next runs step decides it again. The leave step never removes a `merging` entry. Queue states: `checking` while a check is out,
   `merging` while the head lands (nothing starts meanwhile). Every move is conditional on the state it leaves;
-  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run
-  (its key no longer names the item version, which the queue's state changes bump). Not built yet: a `paused`
-  state (dropped until a command needs it; neither this design nor the RFC names one), cancelling a removed entry's
-  queued check run (its result changes nothing; it only uses a worker), batches with bisect and partitions; the
-  `github-change` merge delivery (the factory merges no PR today; a person merges it on the forge). The unit's I/O
-  goes through the actor's store and `local-merge` (unit-purity follow-up).
+  entries of one queue are made one at a time (the queue row is locked). Auto mode tries once per passed review run. Not built yet: a `paused` state, the `github-change` delivery (full list in History).
 - **Architecture rules are tests** (since 2026-11-08): `tests/architecture/` with a ratchet of today's
   violations in `known-violations/*.json`, which may only shrink.
 

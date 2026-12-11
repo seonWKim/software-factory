@@ -6,8 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { noVerdicts } from "../src/core/merge-evaluation.js";
 import { type MergeEvaluation, type MergeWindow } from "../src/shared/stores/merge-evaluation.js";
-import type { Run, RunOutcome, StateChange, StateChangeId, Tier, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
-import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import type { Run, RunAttempt, RunId, RunOutcome, StateChange, StateChangeId, Tier, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
+import type { FactoryStore, SettingChange, SettingOverride } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -35,6 +35,9 @@ function fakeStore() {
   const runs: Run[] = [];
   const merges: MergeEvaluation[] = [];
   const changes: StateChange[] = [];
+  const attempts: RunAttempt[] = [];
+  const settings: SettingChange[] = [];
+  const overrides: SettingOverride[] = [];
   let n = 0;
   const reads = {
     async listMergeEvaluations(w: MergeWindow) {
@@ -43,6 +46,11 @@ function fakeStore() {
     },
     async listRunsOfItems(ids: readonly WorkItemId[]) { return runs.filter((r) => ids.includes(r.work_item_id)); },
     async listStateChangesOfItems(ids: readonly WorkItemId[]) { return changes.filter((c) => ids.includes(c.work_item_id)); },
+    async listRunAttempts(id: WorkItemId) { return attempts.filter((a) => runs.find((r) => r.id === a.run_id)?.work_item_id === id); },
+    async listSettingChanges(limit: number) { return [...settings].reverse().slice(0, limit); },
+    async listSettingOverrides() { return [...overrides]; },
+    async listHostSleeps() { return []; },
+    async listClaimDecisionsSince() { return []; },
     async listWorkItemsWhere(f: { stage?: string; updated_since?: Timestamp }) {
       return [...items.values()].filter((i) => (!f.stage || i.stage === f.stage) && (!f.updated_since || i.updated_at >= f.updated_since));
     },
@@ -59,7 +67,9 @@ function fakeStore() {
       items.set(id, { id, title, stage: "CLOSED", close_reason: "completed", origin: "factory", created_at: iso(merged - took), updated_at: iso(merged), ...over } as WorkItem);
       let t = merged - took;
       for (const [hours, tokens, cost] of runSpecs) {
-        runs.push({ id: `r${++n}`, work_item_id: id, kind: "implement", outcome: tokens === null ? null : ok(tokens, cost), started_at: iso(t), finished_at: iso(t + hours * HOUR), session_tokens: null } as Run);
+        const runId = `r${++n}` as RunId;
+        runs.push({ id: runId, work_item_id: id, kind: "implement", status: "succeeded", outcome: tokens === null ? null : ok(tokens, cost), created_at: iso(t), started_at: iso(t), finished_at: iso(t + hours * HOUR), not_before: null, session_tokens: null } as Run);
+        attempts.push({ run_id: runId, attempt: 1, worker_id: null, status: "succeeded", started_at: iso(t), finished_at: iso(t + hours * HOUR), error_code: null, failure_class: null, tokens: tokens ?? 0 });
         t += hours * HOUR;
       }
       merges.push(evaluation(id, null, merged, { title }));
@@ -84,6 +94,18 @@ function fakeStore() {
       const i = merges.findIndex((m) => m.work_item_id === id);
       merges[i] = { ...merges[i]!, reverted: 1 };
     },
+    /** A `workers` setting change `changedAgo` ago. */
+    workers(changedAgo: number, old_value: string | null, new_value: string | null) {
+      settings.push({ seq: ++n, key: "workers", project: "", old_value, new_value, actor: "me", at: iso(ago(changedAgo)) });
+    },
+    /** A stored global override of `key` (`factory settings set`). */
+    override(key: string, value: string) {
+      overrides.push({ key, project: "", value, set_by: "local:me", set_at: iso(ago(DAY)) });
+    },
+    /** Every run of item `id` reports it changed `files`. */
+    touched(id: WorkItemId, files: string[]) {
+      for (const r of runs) if (r.work_item_id === id && r.outcome?.status === "succeeded") r.outcome = { ...r.outcome, data: { ...r.outcome.data, files } };
+    },
     closed(close_reason: WorkItem["close_reason"], closedAgo: number) {
       const id = `wi_${++n}` as WorkItemId;
       items.set(id, { id, title: "x", stage: "CLOSED", close_reason, origin: "factory", created_at: iso(ago(closedAgo + HOUR)), updated_at: iso(ago(closedAgo)) } as WorkItem);
@@ -102,6 +124,35 @@ async function get(d: UiDeps, query = "") {
 }
 
 describe("GET /api/v1/efficiency", () => {
+  it.each([["24h", DAY], ["7d", 7 * DAY], ["30d", 30 * DAY], ["90d", 90 * DAY]])("answers range=%s with the capacity, wait, failure and file blocks", async (range, ms) => {
+    const f = fakeStore();
+    f.workers(100 * DAY, "1", "2"); // 2 lanes all through every range
+    f.finished("G", HOUR, 3 * HOUR, [[2, 10, 1]]); // one implement run, busy 4h to 2h ago
+    const { status, body } = await get(deps(f.store), `?range=${range}`);
+    expect(status).toBe(200);
+    expect(body.range.from).toBe(iso(ago(ms)));
+    expect(body.capacity.available_lane_hours).toBeCloseTo((2 * ms) / HOUR);
+    expect(body.capacity.busy_lane_hours).toBeCloseTo(2);
+    expect(body.capacity.busy_by_kind).toEqual({ implement: 2 });
+    expect(body.capacity.hours[0].start).toBe(iso(ago(ms)));
+    expect(body.capacity.test_slots).toBe("not recorded");
+    expect(body.run_waits.causes.paused).toBe("not recorded");
+    expect(body.failures).toMatchObject({ by_code: [], merged: 1, asks_per_merged: 0, retries_per_merged: 0, tokens_per_merged: { p50: 10, p90: 10 } });
+    expect(body.files.other_outcomes).toBe("not recorded");
+    expect(body.hotspots).toMatchObject({ files: [] });
+    expect(typeof body.hotspots.threshold).toBe("number");
+    // The existing fields stay.
+    expect(body.period.finished).toBe(1);
+    expect(body.hours.total).toBe(1);
+  });
+
+  it("says not recorded for lane-hours available when no worker count is known", async () => {
+    const f = fakeStore();
+    const { body } = await get(deps(f.store), "?range=24h");
+    expect(body.capacity.available_lane_hours).toBe("not recorded");
+    expect(body.run_waits.causes.lanes_busy).toBe("not recorded");
+  });
+
   it("counts finished items by merge time in 24 hourly, 14 daily and 8 weekly bars with totals", async () => {
     const f = fakeStore();
     f.finished("A", HOUR / 4, DAY, [[1, 10, 1]]); // this hour
@@ -249,6 +300,19 @@ describe("GET /api/v1/efficiency", () => {
     expect(day.flow.waits.open.causes.owner).toBeNull();
     const week = (await get(deps(f.store), "?range=7d")).body;
     expect(week.flow.lead).toEqual({ p50: 3 * HOUR, p90: 4 * HOUR });
+  });
+
+  it("lists the hotspot files at or over the stored conflict_hotspot_threshold, else the default", async () => {
+    const f = fakeStore();
+    f.touched(f.finished("A", HOUR, 3 * HOUR, [[1, 10, 1]]), ["src/a.ts", "src/b.ts"]);
+    f.touched(f.finished("B", 2 * HOUR, 3 * HOUR, [[1, 10, 1]]), ["src/a.ts"]);
+    const before = (await get(deps(f.store))).body;
+    expect(before.hotspots).toEqual({ threshold: 3, files: [] });
+    f.override("conflict_hotspot_threshold", "2");
+    const after = (await get(deps(f.store))).body;
+    expect(after.hotspots.threshold).toBe(2);
+    expect(after.hotspots.files.map((h: { path: string }) => h.path)).toEqual(["src/a.ts"]);
+    expect(after.hotspots.files[0].runs).toBe(2);
   });
 
   it("is read-only: a POST gets 405", async () => {

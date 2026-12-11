@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -22,6 +21,7 @@ import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { BACKENDS } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The merge queue (RFC 0015 M8), end to end over a real git repo: a change whose merged result is red never lands.
 // Two local changes each pass their own checks (a.yml alone, b.yml alone), but together they break the test command
@@ -44,10 +44,11 @@ interface Options {
   depth?: number;
   test?: string[];
   hooks?: ControllerRoleDeps["hooks"];
+  selection?: FactoryConfig["repo"]["test_selection"];
 }
 
 async function factory(backend: (typeof BACKENDS)[number], o: Options = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-merge-queue-"));
+  const root = tempDir("sf-merge-queue-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   writeFileSync(join(repo, "README.md"), "hi\n");
@@ -58,7 +59,7 @@ async function factory(backend: (typeof BACKENDS)[number], o: Options = {}) {
   const project = localProject({ owner: "o", name: "r" });
   const cfg: FactoryConfig = {
     ...config, project, local_only: true,
-    repo: { ...config.repo, path: repo, install_command: ["sh", "-c", "exit 0"], test_command: o.test ?? NOT_BOTH },
+    repo: { ...config.repo, path: repo, install_command: ["sh", "-c", "exit 0"], test_command: o.test ?? NOT_BOTH, ...(o.selection ? { test_selection: o.selection } : {}) },
     merge_queue_depth: o.depth ?? 1,
   };
   const clock = new FakeClock();
@@ -463,6 +464,44 @@ for (const backend of BACKENDS) {
       expect(await checks(f, a)).toEqual([{ branches: 1, result: "cancelled" }, { branches: 1, result: "green" }]);
       const main = git(f.repo, "rev-parse", "main");
       expect(git(f.repo, "rev-list", "--parents", "-n", "1", main).split(" ")[1]).toBe(moved);
+      expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed", merge_sha: main });
+    });
+
+    // The base-move rule (design 10-event-driven): main moves after the entry's check passed, just before it lands
+    // (a before_merge hook pushes to main). A move outside the entry's reach keeps the check; one into it re-checks.
+    it.each([
+      { moved: "docs/notes.md", graph: true, kept: true },
+      { moved: "package.json", graph: true, kept: false },
+      { moved: "docs/notes.md", graph: false, kept: false },
+    ])("a passed entry whose base moved by $moved (graph readable: $graph): kept $kept", async ({ moved, graph, kept }) => {
+      let hand: string | null = null;
+      const push = defineHook({
+        name: "push", point: "before_merge", budget_ms: 5_000,
+        run: async () => {
+          if (hand !== null) return { kind: "pass" };
+          const wt = join(f.repo, "..", "hand");
+          git(f.repo, "worktree", "add", "--quiet", wt, "main");
+          mkdirSync(join(wt, "docs"), { recursive: true });
+          writeFileSync(join(wt, moved), "hand\n");
+          git(wt, "add", "-A");
+          git(wt, ...ident, "commit", "--quiet", "-m", "hand push");
+          git(f.repo, "worktree", "remove", wt);
+          hand = git(f.repo, "rev-parse", "main");
+          return { kind: "pass" };
+        },
+      });
+      const f = await factory(backend, { test: ["sh", "-c", "exit 0"], hooks: { enabled: ["push"], list: [push] }, selection: { hubs: [], always: [], full: ["package.json"] } });
+      if (!graph) Object.assign(f.sandbox, { localTreeGit: async () => { throw new Error("unreadable graph"); } });
+      const a = await f.toMergePending("Add a");
+      await f.cli({ action: "command", command: "merge", id: a, text: "" });
+      await f.step();
+      expect(hand).not.toBeNull();
+      if (!kept) await f.step();
+      // Kept: one check, and the change lands on the hand push. Re-checked: a second check on the hand push, then it lands.
+      expect(await checks(f, a)).toEqual(kept ? [{ branches: 1, result: "green" }] : [{ branches: 1, result: "green" }, { branches: 1, result: "green" }]);
+      const main = git(f.repo, "rev-parse", "main");
+      expect(git(f.repo, "rev-list", "--parents", "-n", "1", main).split(" ")[1]).toBe(hand);
+      expect(git(f.repo, "ls-tree", "-r", "--name-only", "main").split("\n")).toEqual(expect.arrayContaining([moved, `${DIR}/a.yml`]));
       expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "CLOSED", close_reason: "completed", merge_sha: main });
     });
 

@@ -27,6 +27,8 @@ const SOURCES = {
     { source: "browser", enabled: true, paired_at: AT, last_event_at: "2026-12-03T00:00:00.000Z" },
     { source: "shell", enabled: false, paired_at: AT, last_event_at: null },
   ],
+  selected: "browser" as string | null,
+  available: ["browser", "shell"],
   skip_hosts: ["mail.example", "bank.example"],
   allow_hosts: [],
 };
@@ -41,6 +43,8 @@ const EVENTS = {
 
 let sources: unknown = SOURCES;
 let stepsHosts: string[] = [];
+let scopeRows: unknown[] = [];
+let integrations: unknown[] = [];
 let events: unknown = EVENTS;
 let posts: { url: string; body: unknown; token: string | null }[] = [];
 let answers: Record<string, { status: number; body: unknown }> = {};
@@ -48,6 +52,8 @@ let answers: Record<string, { status: number; body: unknown }> = {};
 beforeEach(() => {
   sources = SOURCES;
   stepsHosts = [];
+  scopeRows = [];
+  integrations = [];
   events = EVENTS;
   posts = [];
   answers = {};
@@ -57,7 +63,7 @@ beforeEach(() => {
       const a = answers[url] ?? { status: 200, body: {} };
       return json(a.body, a.status);
     }
-    if (url === "/api/v1/settings") return json(VIEW);
+    if (url === "/api/v1/settings") return json({ ...VIEW, keys: scopeRows, integrations });
     if (url === "/api/v1/calendar") return json({ plugins: [] });
     if (url === "/api/v1/contexts") return json({ source: "settings", contexts: [] });
     if (url === "/api/v1/activity/sources") return json(sources);
@@ -99,27 +105,88 @@ describe("Settings → Activity", () => {
     expect(browser.textContent).toMatch(/last event/);
     expect(browser.querySelector("time[datetime='2026-12-03T00:00:00.000Z']")).not.toBeNull();
     expect(shell.textContent).toContain("none yet");
-    expect(within(s).getByRole("switch", { name: /browser/ }).getAttribute("aria-checked")).toBe("true");
-    expect(within(s).getByRole("switch", { name: /shell/ }).getAttribute("aria-checked")).toBe("false");
+    expect(within(s).getByRole("switch", { name: "Pause recording from browser" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(s).getByRole("switch", { name: "Pause recording from shell" }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("the Switch calls day.set-source with the source and the new state, then reads the list again", async () => {
     const s = await show();
     const before = sourceReads();
     answers["/api/v1/activity/sources/enabled"] = { status: 200, body: { source: "shell", enabled: true } };
-    fireEvent.click(within(s).getByRole("switch", { name: /shell/ }));
+    fireEvent.click(within(s).getByRole("switch", { name: "Pause recording from shell" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toEqual({ url: "/api/v1/activity/sources/enabled", body: { source: "shell", enabled: true }, token: TOKEN });
     await waitFor(() => expect(sourceReads()).toBeGreaterThan(before));
   });
 
-  it("no paired source: one line says to set the config key, then Pair", async () => {
-    sources = { sources: [], skip_hosts: [], allow_hosts: [] };
+  it("no paired source: the line says to turn one on above, and the config file is not named", async () => {
+    sources = { sources: [], selected: null, available: ["browser"], skip_hosts: [], allow_hosts: [] };
     const s = await show();
-    expect(within(s).queryAllByRole("switch")).toEqual([]);
-    expect(s.textContent).toContain("plugins.activity_source");
-    expect(s.textContent).toMatch(/then Pair/);
-    expect([...s.querySelectorAll("code")].map((c) => c.textContent)).toContain("plugins.activity_source");
+    expect(s.textContent).toContain("No source is paired yet. Turn one on above, then press Pair.");
+    expect(s.textContent).not.toContain("factory.config.json");
+    expect(s.textContent).not.toContain("plugins.activity_source");
+  });
+
+  it("shows one Switch per available source, on only for the selected one", async () => {
+    const s = await show();
+    const on = s.querySelector<HTMLElement>('[data-available="browser"] [role="switch"]')!;
+    const off = s.querySelector<HTMLElement>('[data-available="shell"] [role="switch"]')!;
+    expect(on.getAttribute("aria-checked")).toBe("true");
+    expect(off.getAttribute("aria-checked")).toBe("false");
+    expect(s.querySelectorAll("[data-available]")).toHaveLength(2);
+  });
+
+  it("turning a source on calls day.select-source with it, the one on off calls it with null, then the list is read again", async () => {
+    const s = await show();
+    const before = sourceReads();
+    fireEvent.click(s.querySelector<HTMLElement>('[data-available="shell"] [role="switch"]')!);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ url: "/api/v1/activity/sources/select", body: { source: "shell" }, token: TOKEN });
+    await waitFor(() => expect(sourceReads()).toBeGreaterThan(before));
+    fireEvent.click(s.querySelector<HTMLElement>('[data-available="browser"] [role="switch"]')!);
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]!.body).toEqual({ source: null });
+  });
+
+  it("Pair is off with its reason while no source is on, on once one is", async () => {
+    sources = { ...SOURCES, selected: null };
+    let s = await show();
+    expect(within(s).getByRole("button", { name: "Pair" }).hasAttribute("disabled")).toBe(true);
+    expect(s.textContent).toContain("Turn on a source first.");
+    cleanup();
+    sources = SOURCES;
+    s = await show();
+    await waitFor(() => expect(within(s).getByRole("button", { name: "Pair" }).hasAttribute("disabled")).toBe(false));
+    expect(s.textContent).not.toContain("Turn on a source first.");
+  });
+
+  it("a source set in the config file is locked, and says so", async () => {
+    integrations = [{ kind: "activity_source", interface: "Activity source", plugin: "browser", source: "config" }];
+    const s = await show();
+    await waitFor(() => expect(s.textContent).toContain("Set in the config file; change it there"));
+    expect(s.querySelector('[data-available="browser"] [role="switch"]')!.getAttribute("aria-readonly")).toBe("true");
+  });
+
+  it("an applying answer shows the applying line until the list is read again, and never asks for a restart", async () => {
+    const s = await show();
+    answers["/api/v1/activity/sources/select"] = { status: 200, body: { source: "shell", selected: "shell", applying: true } };
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (u, i) => {
+      if (u === "/api/v1/activity/sources" && i?.method !== "POST" && posts.length > 0) await gate;
+      return real(u, i);
+    });
+    fireEvent.click(s.querySelector<HTMLElement>('[data-available="shell"] [role="switch"]')!);
+    await waitFor(() => expect(s.textContent).toContain("Applying the change…"));
+    expect(s.textContent?.toLowerCase()).not.toContain("restart");
+    release();
+    await waitFor(() => expect(s.textContent).not.toContain("Applying the change…"));
+  });
+
+  it("a paired source's Switch is labelled Pause", async () => {
+    const s = await show();
+    expect(s.querySelector('[data-source="browser"]')!.textContent).toContain("Pause");
   });
 
   it("has a Pair button (secondary, not primary) whose Dialog calls day.pair and shows the token once", async () => {
@@ -284,5 +351,34 @@ describe("Settings → Activity: sites where steps are recorded", () => {
     answers[STEPS] = { status: 400, body: { error: "activity.steps_hosts must be a list of distinct host names" } };
     fireEvent.click(within(dialog()).getByRole("button", { name: "Add host" }));
     await waitFor(() => expect(within(dialog()).getByRole("alert").textContent).toContain("distinct host names"));
+  });
+
+  it("with no stored scope, Only listed sites is selected and the hint, list and Add host show", async () => {
+    const s = await show();
+    const group = within(s).getByRole("radiogroup", { name: "Where steps are recorded" });
+    expect(within(group).getByRole("radio", { name: "Only listed sites" }).getAttribute("aria-checked")).toBe("true");
+    expect(s.textContent).toContain("On these sites, and their subdomains");
+    await waitFor(() => expect(stepsList(s)).not.toBeNull());
+    expect(within(s).getByRole("button", { name: "Add host" })).not.toBeNull();
+  });
+
+  it("with all stored, the list, Add host and hint are hidden and the line shows", async () => {
+    scopeRows = [{ key: "activity.steps_scope", value: '"all"' }];
+    const s = await show();
+    await waitFor(() => expect(s.textContent).toContain("Steps are recorded on every site except the skip list."));
+    expect(within(s).getByRole("radio", { name: "All sites" }).getAttribute("aria-checked")).toBe("true");
+    expect(s.querySelector("[data-steps-hosts]")).toBeNull();
+    expect(within(s).queryByRole("button", { name: "Add host" })).toBeNull();
+    expect(s.textContent).not.toContain("On these sites, and their subdomains");
+    expect(within(s).getByRole("heading", { name: "Sites where steps are recorded" })).not.toBeNull();
+  });
+
+  it("choosing All sites posts the set action as JSON text; a refusal shows the server's text", async () => {
+    const s = await show();
+    answers["/api/v1/settings"] = { status: 400, body: { error: "activity.steps_scope must be listed or all" } };
+    fireEvent.click(within(s).getByRole("radio", { name: "All sites" }));
+    await waitFor(() => expect(posts.some((p) => p.url === "/api/v1/settings")).toBe(true));
+    expect(posts.find((p) => p.url === "/api/v1/settings")).toEqual({ url: "/api/v1/settings", body: { action: "set", key: "activity.steps_scope", value: '"all"' }, token: TOKEN });
+    await waitFor(() => expect(s.textContent).toContain("activity.steps_scope must be listed or all"));
   });
 });

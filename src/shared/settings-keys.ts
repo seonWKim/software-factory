@@ -9,6 +9,7 @@ import type { ToolGrants } from "./config-types.js";
 import type { RunKind } from "./types.js";
 import type { SettingsLayers } from "./settings-values.js";
 
+// @companion-of settable-key: add the new key to SETTABLE_KEYS (and to a project or gate list when it applies there).
 /** The keys `factory settings set` accepts. An allow-list: every other key is refused. */
 export const SETTABLE_KEYS = [
   "max_attempts",
@@ -19,7 +20,7 @@ export const SETTABLE_KEYS = [
   "models", "model_by",
   "poll_interval_ms", "tick_ms",
   "heartbeat_ms", "lease_ms",
-  "workers", "test_slots",
+  "workers", "project_workers", "test_slots",
   "phases_auto_approve", "hold_policy", "auto_grant_test_paths", "test_globs",
   "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count",
   "standing_approvals.threshold",
@@ -35,7 +36,7 @@ export type SettableKey = (typeof SETTABLE_KEYS)[number];
 export const GATE_SETTABLE_KEYS = ["max_attempts", "max_diff_lines", "max_diff_files"] as const;
 
 /** Settable keys that take `--project`: the gates a project may tighten, `mode` (design 08-settings), and `auto_grant_test_paths`, which a project may only turn off (05-restarts). */
-export const PROJECT_SETTABLE_KEYS = [...GATE_SETTABLE_KEYS, "mode", "auto_grant_test_paths"] as const;
+export const PROJECT_SETTABLE_KEYS = [...GATE_SETTABLE_KEYS, "mode", "auto_grant_test_paths", "project_workers"] as const;
 
  export type ProjectSettableKey = (typeof PROJECT_SETTABLE_KEYS)[number];
 
@@ -61,7 +62,7 @@ export interface SettableValues {
   tick_ms: number;
   heartbeat_ms: number;
   lease_ms: number;
-  workers: number; test_slots: number | null; // null: none set, the cap follows the host's cores (testSlotCap)
+  workers: number; project_workers: number | null; test_slots: number | null; // null: none set, the cap follows the host's cores (testSlotCap)
   phases_auto_approve: boolean;
   hold_policy: HoldPolicy; auto_grant_test_paths: boolean; test_globs: string[];
   alarm_repeat_count: number;

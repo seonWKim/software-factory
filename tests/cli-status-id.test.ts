@@ -4,7 +4,8 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { loadCommands } from "../src/cli/index.js";
 import { trailLines } from "../src/cli/handlers/status/lines.js";
-import { issue, newStore, system } from "./helpers/store.js";
+import { human, issue, newStore, system } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 let current: { store: FactoryStore; clock: FakeClock };
 vi.mock("../src/compose.js", async (orig) => {
@@ -21,13 +22,13 @@ describe("factory status <id>", () => {
     vi.spyOn(console, "error").mockImplementation((l: string) => void err.push(l));
     const loaded = { root: "/x", stateDir: "/x", file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true, settings: { defaults: {}, projects: {} } } } as unknown as Loaded;
     const cmd = (await loadCommands()).get("status")!;
-    const code = await cmd.run(args, { name: "status", usage: "", load: async () => loaded });
+    const code = await cmd.run(args, { name: "status", usage: "", wiring: buildCliWiring(), load: async () => loaded });
     return { code, out, err };
   }
 
   async function setup() {
     current = await newStore();
-    const { item } = await current.store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t1" } });
+    const { item } = await current.store.createWorkItem(issue(1), human, { enqueue: { kind: "triage", idempotency_key: "t1" } });
     return item.id as string;
   }
 
@@ -40,13 +41,27 @@ describe("factory status <id>", () => {
     expect(byShort.out.length).toBeGreaterThan(0);
   });
 
-  it("the default output is one readable line per state change", async () => {
+  it("the default output is a title line, then one readable line per state change", async () => {
     const id = await setup();
     const { out } = await run(id.slice(3, 11));
     const changes = await current.store.listStateChanges(id as never);
-    expect(out).toEqual(trailLines(changes));
-    expect(out).toHaveLength(changes.length);
-    for (const l of out) { expect(l).not.toContain("{"); expect(l).toContain(changes.find((c) => l.includes(c.reason))!.reason); }
+    const item = (await current.store.getWorkItem(id as never))!;
+    expect(out).toEqual(trailLines(changes, { title: item.title, id, verdicts: [] }));
+    expect(out[0]).toBe(`${item.title || "(no title)"} (${id.slice(3, 11)})`);
+    expect(out).toHaveLength(changes.length + 1);
+    expect(out.join("\n")).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+    expect(out.join("\n")).not.toMatch(/\b[a-z]+_[a-z_]+\b/);
+    expect(out[1]).toMatch(/^\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M {2}New {2}Created by you$/);
+  });
+
+  it("a change without a stage move reads (no change), and a verdict shows its word", () => {
+    const lines = trailLines(
+      [{ id: "c1", at: "2026-12-05T15:14:06.847Z", actor: system, reason: "lease_expired", changes: {} }, { id: "c2", at: "2026-12-05T15:14:42.072Z", actor: human, reason: "human_verdict", changes: {} }],
+      { title: null, id: "wi_adb576cd1111", verdicts: [{ state_change_id: "c2", verdict: "accept" }] },
+    );
+    expect(lines[0]).toBe("(no title) (adb576cd)");
+    expect(lines[1]).toMatch(/\(no change\) {2}The run's lease expired: the worker stopped without a heartbeat$/);
+    expect(lines[2]).toMatch(/\(no change\) {2}You recorded a verdict: accept$/);
   });
 
   it("--json keeps item, runs and state_changes", async () => {

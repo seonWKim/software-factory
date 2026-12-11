@@ -119,9 +119,10 @@ export const COMMANDS: readonly CommandSpec[] = [
     usage: "/revise <feedback>",
     description: "Get a new spec written with your feedback",
     // While implementing or triaging it is queued, not sent into the running session (design 04-gate-commands, 02-attachments).
+    // During a dependency hold it is queued and the new spec is written when the hold clears (design 05-dependencies).
     implementing_description: "While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review",
     triaging_description: "On a New or in-triage item: add context (the dashboard's Add context), queued, so one more triage run reads the filed text and your text when the current one ends",
-    phases: ["triaging", "spec_pending", "implementing", "too_large", "failed_implement", "agent_needs_human", "repeated_failure", "max_loops"],
+    phases: ["triaging", "spec_pending", "implementing", "dependency_hold", "too_large", "failed_implement", "agent_needs_human", "repeated_failure", "max_loops"],
     needs_pr: false,
     changes_state: true,
     pr_phases: ["merge_pending", "failed_review"],

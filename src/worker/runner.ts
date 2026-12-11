@@ -7,27 +7,27 @@ import { TimeBasedTicks } from "../shared/ticks/plugins/time-based/time-based-ti
 import type { HookDescriptor } from "../shared/hook.js";
 import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "../runtime/index.js";
 import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
-import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js";
+import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
 import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
-import { errorText, type LogFields } from "../core/log.js";
+import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js"; import { CODE_VERSION_RESTART } from "../core/policy.js";
 import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
 import type { MergeIO } from "./mechanical.js";
 import type { ToolSpec } from "../shared/tools/types.js";
 import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
-import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js";
-import type { SandboxHandle } from "../shared/sandbox.js";
+import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, STOP_CHECK_TIMED_OUT, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js"; import { stopCheckResults } from "./stop-check-results.js";
+import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
 import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
-import { storePause, watchPause } from "./pause-watch.js";
-import { cachedInstall, isInstallCommand } from "./install-cache.js";
+import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
+import { cachedInstall } from "./install-cache.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
 
 /** Agent plane host: claims runs, executes them in a Sandbox, reports outcomes. Never decides a transition; the controller does that from the outcome. Holds nothing between runs. */
@@ -83,9 +83,7 @@ export class Worker {
     checkWrapperSource(this.cfg, d.toolEnv, readOnlyOverlaps); // design 05-sandbox.md: fails startup on a deny_paths overlap
   }
 
-  get id(): WorkerId {
-    return this.d.id;
-  }
+  get id(): WorkerId { return this.d.id; }
 
   get host(): string {
     return this.d.host ?? this.d.id.split(":")[0]!;
@@ -96,6 +94,7 @@ export class Worker {
   /** The claim loop: each tick claims and executes runs until none is left, then waits the live tick_ms. A tick after a wait checks for a host sleep first. */
   async run(signal: AbortSignal, handOver?: AbortSignal): Promise<void> {
     this.handOver = handOver ?? null;
+    void sweepRunFilesEvery(this.d, signal); // the runner's files of finished runs on this host (run-files.ts)
     await this.every("claim", () => this.live.config().tick_ms, signal, async (t) => {
       if (t.due) await this.checkWake(Date.parse(t.due), Date.parse(t.now), null);
       while (!signal.aborted) {
@@ -181,8 +180,8 @@ export class Worker {
     this.cfg = this.live.config();
     if (this.d.settings) this.runModels = this.live.models();
     // The live run kinds (`worker_kinds`, design 05-interactive-sessions) less agent kinds with no model credential (design §5 Restarts), coordination weights (design §5, 2026-11-03; absent: the defaults) and the factory's slot cap (design §5 2026-11-18), lone Workers too.
-    const kinds = await claimableKinds(this.d, this.live.values().worker_kinds), workers = { count: this.live.workers() }, db = storeSqlOrNull(this.d.store); // first a run the run scheduler requested on runs.requests (claim.ts), then claimRun for a run no request names (design 10-event-bus, 2026-12-06): tests tick with no controller to publish, and a resumed run keeps its attempt so it is not requested again; phases 2 and 3 remove this fallback
-    const run = (db ? await (this.busClaim ??= new BusClaim({ db, id: this.d.id, clock: this.d.clock, getRun: (id) => this.d.store.getRun(id) })).claim({ kinds, lease_ms: this.cfg.lease_ms, workers: workers.count }) : null) ??
+    const kinds = await claimableKinds(this.d, this.live.values().worker_kinds), workers = { count: this.live.workers(), project: (project: string) => this.live.projectWorkers(project) }, db = storeSqlOrNull(this.d.store); // first a run the run scheduler requested on runs.requests (claim.ts), then claimRun for a run no request names (design 10-event-bus, 2026-12-06): tests tick with no controller to publish, and a resumed run keeps its attempt so it is not requested again; phases 2 and 3 remove this fallback
+    const run = (db ? await (this.busClaim ??= new BusClaim({ db, id: this.d.id, clock: this.d.clock, getRun: (id) => this.d.store.getRun(id) })).claim({ kinds, lease_ms: this.cfg.lease_ms, workers: workers.count, project_workers: workers.project }) : null) ??
       await this.d.store.claimRun({ worker_id: this.d.id, kinds, lease_ms: this.cfg.lease_ms, ...(this.cfg.coordination ? { coordination: this.cfg.coordination } : {}), workers });
     if (!run?.lease) return false;
     this.holding = run.kind;
@@ -202,9 +201,7 @@ export class Worker {
     this.d.log.warn(`keep-awake ${op} failed`, { error: errorText(err) });
   }
 
-  /**
-   * The journal engine over the store's database (RFC 0015 §7 Workers): each run kind with its named timeouts, this worker's id as lease owner, the live `lease_ms` at each renewal.
-   */
+  /** The journal engine over the store's database (RFC 0015 §7 Workers): each run kind with its named timeouts, this worker's id as lease owner, the live `lease_ms` at each renewal. */
   engine(): Promise<ExecutionEngine> {
     this.engineReady ??= loadRunKinds().then((kinds) => this.engines.create({
       workerId: this.d.id,
@@ -385,6 +382,7 @@ export class Worker {
     };
     if (!done.ok) this.d.log.warn("lease lost before completion; outcome dropped", { ...log, ...result });
     else this.d.log.info("run done", { ...log, status: outcome.status, ...result });
+    if (done.ok) await removeEndedRunFiles(this.d, done.run); // its home and hook folder, once the stored run is final
   }
 
   /**
@@ -483,11 +481,11 @@ export class Worker {
     const branch = run.kind === "triage" || run.kind === "judge" ? null : branchFor(item, this.cfg.branch_prefix); // the judge reads the base its phase merged into
     const plan = await this.resumePlan(run);
     const kept = plan || run.kind !== "implement" ? null : await this.keptFolder(run);
-    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }));
+    const handle = plan?.folder ?? kept?.handle ?? (await this.route(item).sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((e: unknown) => { throw e instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", e.message, true) : e; }));
     // The folder lives until the run ends, whatever the outcome; only a pause, or a stopped run that keeps it for its retry, keeps it (design §5 Pause, Restarts).
-    let keep = false;
+    let keep = false, failed = true; // a run that threw failed: a pooled folder drops what it may have left broken (design 05-sandbox-pool)
     try {
-      return await kind.execute(this, { ...call, handle, plan, kept: kept?.session ?? null });
+      return await kind.execute(this, { ...call, handle, plan, kept: kept?.session ?? null }).then((out) => ((failed = false), out));
     } catch (err) {
       if (err instanceof RunPaused) {
         keep = true;
@@ -496,7 +494,7 @@ export class Worker {
       }
       throw err;
     } finally {
-      if (!keep && this.scratch.get(run)?.kept?.folder !== handle.id) await this.d.sandbox.destroy(handle);
+      if (!keep && this.scratch.get(run)?.kept?.folder !== handle.id) await this.d.sandbox.destroy(handle, { failed });
     }
   }
 
@@ -612,7 +610,7 @@ export class Worker {
    * (worker index, test workers), plus `o.env`. That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks. `o.slot` (the pre-push and merge checks): the full test command runs under the run's host test slot (true, or a map to the configured command).
    */
   async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: readonly GateEntry[]; cwd?: string; env?: Record<string, string>; slot?: true | ((entry: GateEntry) => GateEntry) } = {}): Promise<CheckRound> {
-    const round = await this.testSlots.run(run.id, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
+    const round = await this.testSlots.run(run, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
       sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
       env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
     })).catch((err: unknown) => { throw signal.aborted ? new RunFailure("lease_lost", "run aborted", true) : err; });
@@ -641,14 +639,14 @@ export class Worker {
    * The toolchain's warm step (design 05-sandbox.md, issue #334), once per run of a warm kind: `warm_command` in
    * the run folder before the first agent step (resolve calls it on the branch tip before its merge), as the worker
    * (its tool env: the owner's HOME and caches, and the network), with the slot env and no credential or test database. It fills the caches the agent then reads offline. A failure ends the run before any agent starts, naming the command.
-   * A warm_command that is `repo.install_command` goes through the run-side install cache (install-cache.ts); a custom one runs as it is.
+   * Every warm_command goes through the run-side install cache (install-cache.ts), keyed by the lock file and the command: a hit clones the cached node_modules and skips it; a miss runs it and stores what it left.
    */
   async warmOnce(run: Run, handle: SandboxHandle, signal: AbortSignal): Promise<void> {
     const s = this.scratch.get(run);
     if (!this.cfg.toolchain || !s || s.warmed || !WARM_KINDS.includes(run.kind)) return;
     const warm = this.cfg.toolchain.warm_command;
     const install = () => runChecks({ sandbox: this.d.sandbox, handle, commands: [warm], env: { ...this.d.toolEnv, ...this.slotEnv() }, timeout_ms: this.cfg.run_timeout_ms, signal, redact: [] });
-    const round = isInstallCommand(warm, this.cfg.repo.install_command) ? await cachedInstall(this, handle, install) : await install();
+    const round = await cachedInstall(this, handle, install, warm);
     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);
     const f = round?.failed;
     if (f) {
@@ -711,7 +709,7 @@ export class Worker {
       on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
       ...declared,
       ...role,
-      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run.id) } : {}), // the Stop check's full test runs under the slot
+      ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(this.d.store, run) }, test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
       ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
@@ -737,7 +735,7 @@ export class Worker {
 
     if (result.status === "aborted") {
       // The lease wins over a pause that came at the same moment: the run is no longer ours to pause.
-      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null);
+      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null, result.output ?? null);
       throw new RunFailure("lease_lost", "run aborted", true);
     }
     if (result.status === "rate_limited") {
@@ -755,9 +753,9 @@ export class Worker {
     // A run refused before its agent started: a model request that could not reach its host (`network_unavailable`, the network pause, retried), or `extra_deny_paths` set with no OS sandbox (`os_sandbox_required`, core/extra-deny-paths.ts, design 05-sandbox.md; spelled here as worker/ adds no core/ import; not retried).
     const notStarted = [NETWORK_UNAVAILABLE, "os_sandbox_required"].find((code) => result.status === "failed" && result.error?.startsWith(`${code}: `));
     if (notStarted) throw new RunFailure(notStarted, result.error!.slice(notStarted.length + 2), notStarted === NETWORK_UNAVAILABLE);
-    if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); tail scanned on its own, null when flagged.
-      const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean;
-      throw new RunFailure(`agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out", { output_tail: clean ? out : null } as RunFailure["extra"]);
+    if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); a Stop check past its limit is infra, retried with backoff (04-pre-push-gates); tail scanned on its own, null when flagged.
+      const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean, stopTimedOut = result.error?.startsWith(`${STOP_CHECK_TIMED_OUT}: `) === true;
+      throw new RunFailure(stopTimedOut ? STOP_CHECK_TIMED_OUT : `agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out" || stopTimedOut, { output_tail: clean ? out : null } as RunFailure["extra"]);
     }
     await this.packChecks("after_agent", run, item, handle, signal);
     return result;
@@ -805,10 +803,11 @@ export class Worker {
    * The head this run just pushed, as the item's last recorded head (design 2026-11-01), so the next poll does
    * not take the factory's own push for a person's. Written while the run still holds its lease: the controller leaves a PR's head alone while any run of its item is running.
    */
-  /** A run's push and PR (`runPushIntents`) recorded through the store; returns the intents' keys. */
+  /** A run's push and PR (`runPushIntents`) recorded through the store, then announced on the worker's bus (bus.ts); returns the intents' keys. */
   async recordPush(item: WorkItem, run: Run, p: { branch: string; sha: string }, pr: PrText | null): Promise<{ push: string; pr: string | null }> {
     const r = runPushIntents({ host: this.host, work_item_id: item.id, run_id: run.id, ...p, base_ref: this.cfg.repo.base_branch, pr });
     for (const intent of r.intents) await this.d.store.recordRunIntent(intent);
+    await this.plugins.bus?.announceIntents(this.cfg.project.key, this.d.clock.now().toISOString(), this.d.log);
     return { push: r.push, pr: r.pr };
   }
 
@@ -919,7 +918,7 @@ export interface WorkerPlugins {
   ticks?: TickSource;
   roles?: RoleCatalog;
   hooks?: readonly HookDescriptor[];
-  pack_checks?: PackChecks;
+  pack_checks?: PackChecks; /** The process's worker bus (bus.ts): a run's intents are announced on it; absent: the controller's outbox step announces them. */ bus?: WorkerBus;
   /** Refuses each imported MCP server a run is granted as `not_started` (design 11-plugin-import, owner answer 1); absent: none. */ imported_mcp_refusals?: (servers: readonly PackMcpServer[]) => Promise<readonly PackGrantRefusal[]>;
 }
 
