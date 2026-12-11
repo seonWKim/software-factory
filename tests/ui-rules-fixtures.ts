@@ -110,8 +110,8 @@ export const whyToggle = (id: string) => within(card(id)).getByText("Why and whe
 export const dialog = () => document.querySelector<HTMLDialogElement>("dialog[data-dialog]")!;
 /** Picks a verdict: Promote is the row's visible button; Hold and Reject are items of its ⋯ menu. */
 export const choose = (el: HTMLElement, label: string) => {
-  if (label === "Promote") {
-    fireEvent.click(within(el).getByRole("button", { name: "Promote" }));
+  if (label === "Approve") {
+    fireEvent.click(within(el).getByRole("button", { name: "Approve" }));
     return;
   }
   fireEvent.click(within(el).getByRole("button", { name: /^Decide:/ }));
