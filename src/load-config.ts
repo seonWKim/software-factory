@@ -373,7 +373,9 @@ export async function loadConfig(
   const store = file.store ?? { type: "sqlite" };
   const stateBase = externalConfig === null ? root : dirname(externalConfig);
   const stateDir = resolve(stateBase, file.state_dir);
-  const worktreesDir = resolve(stateBase, file.worktrees_dir);
+  const home = process.env.HOME ?? "";
+  // A leading `~` is HOME, so run folders can sit outside the checkout (design 05-sandbox.md).
+  const worktreesDir = resolve(stateBase, expandHome(home)(file.worktrees_dir));
   const repoPath = resolve(root, file.repo.path);
   // The pack layers (design 11-packs.md): base (the code root), org (`packs.org`), project (`.factory/` in the
   // repo's main checkout) and learned (under the state dir). A missing layer is off. Their plugins and tools join a registry copy.
@@ -385,7 +387,6 @@ export async function loadConfig(
   if (!local) await checkGitHubSettings(file.github);
   const secretsFile = defaultSecretsFile();
 
-  const home = process.env.HOME ?? "";
   const { install_commands: rawInstalls, check_commands: rawChecks, ui_check: rawUiCheck, check_tz: rawTz, restart_command: rawRestart, health_command: rawHealth, test_selection: rawSelection,
     full_suite_every_merges: rawEvery, full_suite_max_wait_minutes: rawWait, ...fileRepo } = file.repo;
   const test_command = testCommand(file.repo.test_command);

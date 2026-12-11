@@ -1,6 +1,6 @@
-// The run-side install cache (design 05-sandbox.md): a run folder's repo.install_command step clones the
-// node_modules cached for its package-lock.json from `<state_dir>/run-deps/<hash>/node_modules` and skips the
-// install; a miss installs once and stores the result through a temporary name; the cache keeps the 3 most recently
+// The run-side install cache (design 05-sandbox.md): a run folder's install step and its warm step (any
+// warm_command) clone the node_modules cached for their key (package-lock.json's hash, plus the warm command) from
+// `<state_dir>/run-deps/<key>/node_modules` and skip the command; a miss installs once and stores the result through a temporary name; the cache keeps the 3 most recently
 // used entries. A fake exec (real `cp`/`rm`/`touch` in temp folders, never `npm ci`) and a temp state dir.
 
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RUN_DEPS_KEEP, cachedInstall, cloneArgv, isInstallCommand, prune } from "../src/worker/install-cache.js";
+import { RUN_DEPS_KEEP, cacheKey, cachedInstall, cloneArgv, prune } from "../src/worker/install-cache.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 import type { Logger } from "../src/shared/log.js";
 import type { ToolchainConfig } from "../src/shared/config-types.js";
@@ -27,6 +27,7 @@ function world() {
   const calls: string[][] = [];
   const fails: ((argv: readonly string[]) => boolean)[] = [];
   const warnings: string[] = [];
+  const infos: string[] = [];
   const sandbox = {
     exec: async (h: SandboxHandle, argv: readonly string[]): Promise<ExecResult> => {
       calls.push([...argv]);
@@ -35,7 +36,7 @@ function world() {
       return { exit_code: r.status, signal: null, stdout: r.stdout, stderr: r.stderr, timed_out: false };
     },
   } as unknown as Sandbox;
-  const log = { info: () => {}, warn: (m: string) => warnings.push(m), error: () => {}, debug: () => {} } as unknown as Logger;
+  const log = { info: (m: string) => infos.push(m), warn: (m: string) => warnings.push(m), error: () => {}, debug: () => {} } as unknown as Logger;
   const w = { d: { install_cache: cache, sandbox, toolEnv: {}, log } };
   /** A run folder with `lock` as its package-lock.json. */
   const folder = (name: string, lock: string): SandboxHandle => {
@@ -52,7 +53,7 @@ function world() {
     writeFileSync(join(h.workdir, "node_modules", "pkg", "index.js"), `installed ${installs}`);
     return { failed: ok ? null : { how: "exited 1" } };
   };
-  return { root, state, cache, calls, fails, warnings, w, folder, install, installs: () => installs };
+  return { root, state, cache, calls, fails, warnings, infos, w, folder, install, installs: () => installs };
 }
 
 const isCp = (argv: readonly string[]) => argv[0] === "cp";
@@ -63,10 +64,10 @@ describe("install cache: clone argv", () => {
     expect(cloneArgv("linux", "/a/node_modules", "node_modules")).toEqual(["cp", "--reflink=auto", "-R", "--", "/a/node_modules", "node_modules"]);
   });
 
-  it("only repo.install_command goes through the cache, not a custom warm_command", () => {
-    expect(isInstallCommand(["npm", "ci"], ["npm", "ci"])).toBe(true);
-    expect(isInstallCommand(["./gradlew", "dependencies"], ["npm", "ci"])).toBe(false);
-    expect(isInstallCommand(["npm", "ci", "--x"], ["npm", "ci"])).toBe(false);
+  it("the key is the lock hash, and with a command also the command's hash", () => {
+    expect(cacheKey("lock-1")).toBe(hashOf("lock-1"));
+    expect(cacheKey("lock-1", ["npm", "ci"])).toMatch(new RegExp(`^${hashOf("lock-1")}-[0-9a-f]{8}$`));
+    expect(cacheKey("lock-1", ["npm", "ci"])).not.toBe(cacheKey("lock-1", ["sh", "-c", "npm ci && electron install"]));
   });
 });
 
@@ -177,6 +178,58 @@ describe("install cache: a run folder's install step", () => {
   });
 });
 
+// The warm step's command (this repo's `npm ci && electron install`) is part of the key.
+describe("install cache: a warm command", () => {
+  const WARM = ["sh", "-c", "npm ci && if [ -f node_modules/electron/install.js ]; then node node_modules/electron/install.js; fi"];
+  /** A warm command that leaves node_modules with an Electron binary in node_modules/electron/dist. */
+  const warm = (x: ReturnType<typeof world>, h: SandboxHandle, ok = true) => async () => {
+    await x.install(h, ok)();
+    mkdirSync(join(h.workdir, "node_modules", "electron", "dist"), { recursive: true });
+    writeFileSync(join(h.workdir, "node_modules", "electron", "dist", "electron"), "binary");
+    return { failed: ok ? null : { how: "exited 1" } };
+  };
+
+  it("a miss runs the warm command and stores its node_modules, Electron's binary included", async () => {
+    const x = world();
+    const a = x.folder("a", "lock-1");
+    expect(await cachedInstall(x.w, a, warm(x, a), WARM)).toEqual({ failed: null });
+    expect(x.installs()).toBe(1);
+    const entry = join(x.cache, cacheKey("lock-1", WARM), "node_modules");
+    expect(readFileSync(join(entry, "electron", "dist", "electron"), "utf8")).toBe("binary");
+    expect(x.infos).not.toContain("install cache: hit");
+  });
+
+  it("a hit clones the cached node_modules, skips the warm command and logs a cache hit", async () => {
+    const x = world();
+    const a = x.folder("a", "lock-1");
+    await cachedInstall(x.w, a, warm(x, a), WARM);
+    const b = x.folder("b", "lock-1");
+    expect(await cachedInstall(x.w, b, warm(x, b), WARM)).toBeNull();
+    expect(x.installs()).toBe(1);
+    expect(x.infos).toContain("install cache: hit");
+    expect(readFileSync(join(b.workdir, "node_modules", "electron", "dist", "electron"), "utf8")).toBe("binary");
+  });
+
+  it("a miss whose warm command fails stores nothing", async () => {
+    const x = world();
+    const a = x.folder("a", "lock-1");
+    expect(await cachedInstall(x.w, a, warm(x, a, false), WARM)).toEqual({ failed: { how: "exited 1" } });
+    expect(existsSync(x.cache) ? readdirSync(x.cache) : []).toEqual([]);
+  });
+
+  it("a changed warm command misses, and so does the install command alone on the same lock", async () => {
+    const x = world();
+    const a = x.folder("a", "lock-1");
+    await cachedInstall(x.w, a, warm(x, a), WARM);
+    const b = x.folder("b", "lock-1");
+    expect(await cachedInstall(x.w, b, warm(x, b), [...WARM.slice(0, 2), "npm ci"])).toEqual({ failed: null });
+    const c = x.folder("c", "lock-1");
+    expect(await cachedInstall(x.w, c, x.install(c))).toEqual({ failed: null });
+    expect(x.installs()).toBe(3);
+    expect(x.infos).not.toContain("install cache: hit");
+  });
+});
+
 describe("install cache: pruning", () => {
   const past = (s: number) => new Date(s * 1000);
 
@@ -224,7 +277,8 @@ describe("install cache: the merge check, the resolve gates and the warm step us
       return exec(h, cmd, o);
     };
     const entry = join(cache, hashOf("lock-1"), "node_modules");
-    return { f, entry, installs: () => f.sandbox.commands.filter((c) => c === "npm ci").length };
+    const entryFor = (warm: readonly string[]) => join(cache, cacheKey("lock-1", warm), "node_modules");
+    return { f, entry, entryFor, installs: () => f.sandbox.commands.filter((c) => c === "npm ci").length };
   }
 
   async function mergeCheck(f: Awaited<ReturnType<typeof pipeline>>, n: number) {
@@ -279,21 +333,35 @@ describe("install cache: the merge check, the resolve gates and the warm step us
 
   it("warm step: a warm_command that is the install command installs in the implement run and clones in the review run", async () => {
     const toolchain: ToolchainConfig = { caches: [], env: {}, warm_command: ["npm", "ci"] };
-    const { f, entry, installs } = await cached({ config: { toolchain } });
+    const { f, entryFor, installs } = await cached({ config: { toolchain } });
     await f.submit();
     await f.step();
     expect(f.agentCalls("review")).toBe(1);
     expect(installs()).toBe(1);
-    expect(f.sandbox.commands).toContain(cloneArgv(process.platform, entry, "node_modules").join(" "));
+    expect(f.sandbox.commands).toContain(cloneArgv(process.platform, entryFor(["npm", "ci"]), "node_modules").join(" "));
   });
 
-  it("warm step: a custom warm_command runs as it is and never touches the cache", async () => {
-    const toolchain: ToolchainConfig = { caches: [], env: {}, warm_command: ["./gradlew", "dependencies"] };
-    const { f, entry } = await cached({ config: { toolchain, repo: { ...config.repo } } });
+  it("warm step: a custom warm_command runs once on a miss before the agent starts, then clones in the review run", async () => {
+    const warm = ["./gradlew", "dependencies"];
+    const toolchain: ToolchainConfig = { caches: [], env: {}, warm_command: warm };
+    const { f, entryFor } = await cached({ config: { toolchain, repo: { ...config.repo } } });
+    // What the sandbox had run when each agent step started: the warm command never runs inside an agent step.
+    const steps: [number, number, string][] = [];
+    const run = f.runner.run.bind(f.runner);
+    f.runner.run = async (spec) => {
+      const start = f.sandbox.commands.length;
+      const r = await run(spec);
+      steps.push([start, f.sandbox.commands.length, spec.role]);
+      return r;
+    };
     await f.submit();
     await f.step();
-    expect(f.sandbox.commands.filter((c) => c === "./gradlew dependencies").length).toBe(2);
-    expect(f.sandbox.commands.some((c) => c.startsWith("cp "))).toBe(false);
-    expect(existsSync(entry)).toBe(false);
+    expect(f.agentCalls("review")).toBe(1);
+    const warms = f.sandbox.commands.flatMap((c, i) => (c === "./gradlew dependencies" ? [i] : []));
+    expect(warms.length).toBe(1);
+    expect(steps.find((x) => x[2] === "implement")![0]).toBeGreaterThan(warms[0]!);
+    expect(warms.some((i) => steps.some(([a, b]) => i >= a && i < b))).toBe(false);
+    expect(existsSync(entryFor(warm))).toBe(true);
+    expect(f.sandbox.commands).toContain(cloneArgv(process.platform, entryFor(warm), "node_modules").join(" "));
   });
 });
