@@ -87,6 +87,8 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
   const { busy, error, done, write } = useWrite(token);
   // The mode the Mode switch asks to change to, while its confirmation is open.
   const [pendingMode, setPendingMode] = useState<ModeTarget | null>(null);
+  // True while the confirmation for the permission mode Never (full) is open.
+  const [pendingFull, setPendingFull] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [tiers, setTiers] = useState<Record<string, string> | null>(null);
   const [hold, setHold] = useState<HoldDraft | null>(null);
@@ -125,14 +127,34 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
       </span>
     );
   } else if (row.key === "permission_mode") {
-    // One segment per mode (design 09-dashboard-settings): a press saves it; a move toward Full the server checks for approve_merge.
+    // One segment per mode (design 09-dashboard-settings): a press saves it, except Never (full), which asks first;
+    // the server still checks a move toward Full for approve_merge, and its refusal shows in that confirmation.
+    const stored = stringOf(value) as PermissionMode;
     control = (
-      <SegmentedControl
-        label={label}
-        options={PERMISSION_SEGMENTS.map((m) => ({ id: m.id, label: t(m.label) }))}
-        value={stringOf(value) as PermissionMode}
-        onChange={(m) => void (!busy && m !== stringOf(value) && save(JSON.stringify(m)))}
-      />
+      <div className="space-y-2">
+        <SegmentedControl
+          label={label}
+          options={PERMISSION_SEGMENTS.map((m) => ({ id: m.id, label: t(m.label) }))}
+          value={stored}
+          onChange={(m) => {
+            if (busy || m === stored) return;
+            if (m === "full") setPendingFull(true);
+            else void save(JSON.stringify(m));
+          }}
+        />
+        {PERMISSION_SEGMENTS.some((m) => m.id === stored) && <p className="text-sm text-text-2 text-pretty">{t(`settings.permissionMode.current.${stored}`)}</p>}
+        {pendingFull && (
+          <Dialog
+            title={t("settings.permissionMode.confirmTitle")}
+            consequence={t("settings.permissionMode.confirmConsequence")}
+            confirmLabel={t("settings.permissionMode.confirmSave")}
+            confirmDisabled={busy}
+            error={error}
+            onConfirm={() => void save(JSON.stringify("full")).then((ok) => ok && setPendingFull(false))}
+            onClose={() => setPendingFull(false)}
+          />
+        )}
+      </div>
     );
   } else if (row.kind === "boolean") {
     control = <Switch aria-label={label} checked={value === "true"} disabled={busy} onCheckedChange={(next) => void save(String(next))} />;
@@ -313,7 +335,7 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
     <div>
       {control}
       {/* A Mode or list refusal shows only in its dialog (design 09-dashboard-settings, 2026-12-02 and 2026-12-05). */}
-      <Outcome error={row.key === "mode" || row.kind === "list" ? null : error} done={done} />
+      <Outcome error={row.key === "mode" || row.kind === "list" || (row.key === "permission_mode" && pendingFull) ? null : error} done={done} />
     </div>
   );
 }
