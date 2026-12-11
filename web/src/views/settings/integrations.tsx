@@ -77,7 +77,7 @@ function Lock() {
  * An integration's switch. One set in the config file is read-only (same colour as any on switch), with a lock, and a
  * tooltip and description that say where to change it (`plugins.<kind>`).
  */
-function IntegrationSwitch({ kind, name, on, readOnly, busy, onChange }: { kind: string; name: string; on: boolean; readOnly: boolean; busy: boolean; onChange: () => void }) {
+export function IntegrationSwitch({ kind, name, on, readOnly, busy, onChange }: { kind: string; name: string; on: boolean; readOnly: boolean; busy: boolean; onChange: () => void }) {
   const descId = useId();
   const sw = <Switch aria-label={t("settings.integrationLabel", { name })} checked={on} readOnly={readOnly} disabled={busy} onCheckedChange={onChange} aria-describedby={readOnly ? descId : undefined} />;
   if (!readOnly) return sw;
@@ -99,7 +99,7 @@ function IntegrationsSection({ view }: { view: SettingsView }) {
   const { busy, error, done, write } = useWrite(view.csrf_token);
   const [turningOn, setTurningOn] = useState<{ kind: string; name: string } | null>(null);
   const row = view.keys.find((k) => k.key === "integrations");
-  const integrations = view.integrations ?? [];
+  const integrations = (view.integrations ?? []).filter((i) => i.kind !== "activity_source");
   if (!row || integrations.length === 0) return null;
   const entry = () => ({ ...(asObject(row.value) ?? {}) });
   const back = (kind: string) => {
