@@ -216,7 +216,7 @@ describe("factory stats", () => {
     });
     await collectStats(spy, config);
     await collectAutonomy(spy);
-    expect(new Set(calls)).toEqual(new Set(["listStatsRecords", "listRunsByKind", "listMergeEvaluations", "listFiledPatternsWithin", "listProposals"]));
+    expect(new Set(calls)).toEqual(new Set(["listStatsRecords", "listRunsByKind", "listMergeEvaluations", "listFiledPatternsWithin", "listProposals", "countApprovalsByOrigin"]));
     expect(await snapshot()).toEqual(before);
   });
 });

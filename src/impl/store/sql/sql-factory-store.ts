@@ -1334,7 +1334,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   finishDelivery(seq: number, token: number, url: string | null) { return local.finishDelivery(this.db, this.time, seq, token, url); }
   linkDelivery(seq: number) { return local.linkDelivery(this.db, seq); }
   failDelivery(seq: number, token: number, error: string, retry_in_ms: number) { return local.failDelivery(this.db, this.time, seq, token, error, retry_in_ms); }
-  async appendCliCommand(input: NewCliCommand) { return local.appendCliCommand(this.db, this.time, input, await readPermissionMode(this)); } // the mode read from the store at this write (design 08-permissions)
+  async appendCliCommand(input: NewCliCommand) { return local.appendCliCommand(this.db, this.time, input, await readPermissionMode(this)); } async countApprovalsByOrigin(within_ms: number) { const since = this.after(-within_ms); return { since, ...(await local.countApprovalsByOrigin(this.db, since)) }; } // countApprovalsByOrigin: the Rule of Two approval counts (design 10-event-outbound); appendCliCommand: the mode read from the store at this write (design 08-permissions)
   listCliCommandsAfter(after_seq: number, limit: number) { return local.listCliCommandsAfter(this.db, after_seq, limit); }
   listUnmirroredCliCommands(limit: number) { return local.listUnmirroredCliCommands(this.db, limit); }
   markCliCommandMirrored(key: string) { return local.markCliCommandMirrored(this.db, this.time, key); }
