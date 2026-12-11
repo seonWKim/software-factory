@@ -1,5 +1,11 @@
 ## History
 
+- **A passed check was redone on any moved base** (decision changed 2026-12-11, wi_af4124eb; changes "The merge queue").
+  Before: a base that moved after an entry's check passed (a hand push, a merge outside the queue) was found at the
+  landing, which sent the entry and every entry checked with it back to be checked, whatever the move changed; the
+  restart on a moved base (2026-12-06, wi_d92f558f) did the same for a checking entry. 4 of 22 items were checked 2 or
+  3 times, the worst 213 minutes in 3 checks (host-load note, 2026-12-06). Now a passed entry keeps its result when
+  the new base commits cannot reach its tests; a checking entry keeps the restart.
 - **`/reject` on the contract checkpoint** (decision changed 2026-12-11; changes "The checkpoint"). Before: `/reject` kept every table and left the checkpoint pending, so it asked again on every read until the owner approved. Now the rejected ids are stored and the checkpoint stays quiet until a new contract migration lands.
 - **One merge-check run per queue entry** (decision changed 2026-12-11, wi_90fde541; changes "The merge queue").
   Before: each entry had its own run, merging the entries ahead and itself; a conflict or red ended that one run, the
