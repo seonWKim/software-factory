@@ -43,12 +43,12 @@ force.
   pending contract: its tables, their row counts, the archive note (`db/backups`), the window end (newest `after`
   applied day plus 14 days, `CONTRACT_WINDOW_DAYS`) and the 14-day proposal.
   **`/approve`** (chat with no item, the dashboard, or `factory migrate --contract`) is the capability
-  `migrate.contract` (`POST /api/v1/migrate/contract`, owner; without `confirm`, or with `dry_run`, the dry run): the dry
-  run prints, each table with rows is archived to `db/backups/` (manifest reason `before migration <id>, approved by
-  <approver>`: the caller's user id; on the CLI git `user.email`, OS user, `anonymous`), then dropped; the
+  `migrate.contract` (`POST /api/v1/migrate/contract`, owner; without `confirm`, or with `dry_run`, the dry run): it
+  prints, each table with rows is archived to `db/backups/` (manifest reason `before migration <id>, approved by
+  <approver>`: the caller's user id), then dropped; the
   run's finish time is `finished_at` in `runtime_schema_migrations`. With no backup folder the drop is refused (D4). No
-  drain: a contract drops only tables no live code uses. A busy database (`database is locked`)
-  retries the whole approval (three attempts, waits on the `Clock`); a rerun changes nothing. **`/reject`** keeps every table and leaves the checkpoint pending.
+  drain: a contract drops only tables no live code uses. A busy database
+  retries the whole approval (three attempts, waits on the `Clock`). **`/reject`** keeps every table and stores each pending contract id in `runtime_contract_rejections`; the checkpoint skips them; a new contract migration asks again. `/approve` still runs it.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
   merge and the change-ref rebuild (`20261112T1200`), finds every `legacy_*` table in `sqlite_master` and maps each
   to its current table (`LEGACY_TABLES`: the renames, both command tables into `inbound_commands` by `command_key`,

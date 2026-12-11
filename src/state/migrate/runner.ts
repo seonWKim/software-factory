@@ -90,7 +90,9 @@ export interface ContractCheckpoint {
  */
 export async function pendingContracts(db: MigrationDb, migrations?: readonly Migration[]): Promise<ContractCheckpoint[]> {
   const out: ContractCheckpoint[] = [];
+  const rejected = await rejectedContracts(db);
   for (const m of await pendingMigrations(db, migrations, true)) {
+    if (rejected.has(m.id)) continue;
     const days = await Promise.all((m.after ?? []).map((id) => appliedAt(db, id)));
     if (days.includes(null)) continue;
     const newest = Math.max(...days.map((d) => Date.parse(d!)));
@@ -101,6 +103,22 @@ export async function pendingContracts(db: MigrationDb, migrations?: readonly Mi
     out.push({ id: m.id, tables, window_end: new Date(newest + CONTRACT_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10) });
   }
   return out;
+}
+
+const REJECTIONS_TABLE = "runtime_contract_rejections";
+
+/** The contract migration ids the owner rejected; empty while the table does not exist yet. */
+async function rejectedContracts(db: MigrationDb): Promise<Set<string>> {
+  if (!(await tableExists(db, REJECTIONS_TABLE))) return new Set();
+  return new Set((await db.all(`SELECT contract_id FROM ${REJECTIONS_TABLE}`)).map((r) => String(r.contract_id)));
+}
+
+/** Stores each pending contract id as rejected (the tables stay) and returns the ids it stored. Safe to run twice. */
+export async function rejectPendingContracts(db: MigrationDb, now: string): Promise<string[]> {
+  if (!(await tableExists(db, REJECTIONS_TABLE))) return [];
+  const ids = (await pendingContracts(db)).map((c) => c.id);
+  for (const id of ids) await db.run(`INSERT OR IGNORE INTO ${REJECTIONS_TABLE} (contract_id, rejected_at) VALUES (?, ?)`, [id, now]);
+  return ids;
 }
 
 interface ApplyOptions {
