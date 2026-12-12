@@ -4,7 +4,7 @@
 // permission_mode. Through respond() with the store, a FakeSource and a scripted model; no live model call.
 
 import { describe, expect, it } from "vitest";
-import { decisionOf } from "../src/api/capabilities/chat.js";
+import { type ChatItemDetail, decisionOf, itemCards, withoutCommandHints } from "../src/api/capabilities/chat.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -96,7 +96,7 @@ describe("chat.decision", () => {
 
   it("takes the newest factory message that is not a refusal as the evidence, and In short from the waiting spec", () => {
     const d = decisionOf({
-      item: { title: "T", why: { next_actor: "human", reason_code: "spec_pending" } },
+      item: { id: "wi_t", title: "T", why: { next_actor: "human", reason_code: "spec_pending" } },
       thread: [
         { role: "factory", kind: "spec", body: "older spec" },
         { role: "factory", kind: "status", body: "newest status" },
@@ -181,5 +181,61 @@ describe("chat.mode", () => {
     expect((await h.get("/api/v1/chat/mode")).value).toEqual({ mode: "ask_irreversible" });
     await h.store.setSettingOverride({ key: "permission_mode", project: "", value: '"ask_all"', actor: OWNER });
     expect((await h.get("/api/v1/chat/mode")).value).toEqual({ mode: "ask_all" });
+  });
+});
+
+describe("a turn's item cards", () => {
+  const full = (n: number) => `wi_${String(n).padStart(8, "a")}ffff`;
+  const short = (n: number) => full(n).slice(3, 11);
+  const detail = (n: number, merge: boolean): ChatItemDetail => ({
+    item: { id: full(n), title: `Item ${n}`, why: { next_actor: "human", reason_code: merge ? "merge_pending" : "spec_pending" } },
+    thread: [], spec: null, proposals: [],
+    commands: [{ name: merge ? "merge" : "approve", allowed: true }],
+  });
+  /** A detail read that resolves a short id as the item API does, and records every id it read. */
+  const reader = (merge: (n: number) => boolean) => {
+    const asked: string[] = [];
+    const read = async (id: string) => {
+      asked.push(id);
+      const n = Number(/^(?:wi_)?a*(\d+)/.exec(id)?.[1]);
+      return Number.isNaN(n) ? { status: 404 } : detail(n, merge(n));
+    };
+    return { asked, read };
+  };
+
+  it("caps each group on its own: a long Needs-you list keeps the bulk card of the filtered list", async () => {
+    const needs = Array.from({ length: 12 }, (_, i) => short(i + 1));
+    const listed = [full(21), full(22), full(23)];
+    const r = reader((n) => n > 20);
+    const out = await itemCards({ named: needs, listed }, r.read);
+    expect(out?.bulk?.rows.map((x) => x.id)).toEqual(listed);
+    expect(out?.bulk?.command).toBe("merge");
+    expect(out?.cards.map((c) => c.id)).toContain(full(1));
+    expect(out?.cards.map((c) => c.id)).not.toContain(full(12));
+    expect(out?.cards.some((c) => listed.includes(c.id))).toBe(false);
+  });
+
+  it("compares the brief's short ids with the list's full ids: an item that needs you is one card, never a bulk row", async () => {
+    const r = reader(() => true);
+    const out = await itemCards({ named: [short(1)], listed: [full(1), full(2), full(3)] }, r.read);
+    expect(out?.cards.map((c) => c.id)).toEqual([full(1)]);
+    expect(out?.bulk?.rows.map((x) => x.id)).toEqual([full(2), full(3)]);
+    expect(r.asked).not.toContain(full(1));
+  });
+
+  it("builds a card from the store's detail: title, plain-words why, evidence and the item's commands; one mergeable row is a card", async () => {
+    const r = reader((n) => n === 2);
+    const out = await itemCards({ named: [], listed: [full(2)] }, r.read);
+    expect(out?.bulk).toBeUndefined();
+    expect(out?.cards[0]).toMatchObject({ id: full(2), title: "Item 2", why: { reason_code: "merge_pending" }, commands: [{ name: "merge", allowed: true }] });
+    expect(await itemCards({ named: [], listed: [] }, r.read)).toBeUndefined();
+  });
+
+  it("drops the reply's sentences that tell the owner to type a command, and keeps the rest", () => {
+    const reply = "Two items need you. Type `/approve` on the first to start it.\nReply /reject <reason> to drop the second!\nBoth wait since Monday.";
+    const out = withoutCommandHints(reply);
+    expect(out).not.toMatch(/\/approve|\/reject/);
+    expect(out).toContain("Two items need you.");
+    expect(out).toContain("Both wait since Monday.");
   });
 });

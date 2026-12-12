@@ -196,9 +196,9 @@ async function turnRunner(
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
     const held = result?.ok ? result.held : undefined;
-    const items = result?.ok ? await itemCards(c, read.items()) : undefined;
+    const items = result?.ok ? await itemCards(read.items(), (id) => itemDetail(c, id)) : undefined;
     return {
-      turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
+      turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: items ? withoutCommandHints(result.reply) : result.reply }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
     };
   };
@@ -381,8 +381,8 @@ export const CHAT: readonly Declared[] = [
 ];
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
-interface ChatItemDetail {
-  item: { title: string | null; why: { next_actor?: string } & Record<string, unknown> };
+export interface ChatItemDetail {
+  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown> };
   thread: readonly { role: string; kind: string; body: string }[];
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
@@ -399,21 +399,36 @@ async function itemDetail(c: Ctx, id: string) {
  * The item cards of a turn (design 09-dashboard-chat-replies), built from the store's rows, never from the model's text: a card per item the
  * turn's Needs-you read named, and one bulk card for the items of a filtered list that all take Merge (two or more). Reading sends nothing.
  */
-async function itemCards(c: Ctx, read: { named: string[]; listed: string[] }) {
-  const details = new Map<string, ChatItemDetail>();
-  for (const id of [...new Set([...read.named, ...read.listed])].slice(0, CARDS_MAX)) {
-    const d = await itemDetail(c, id);
-    if (!("status" in d)) details.set(id, d);
-  }
-  const mergeable = [...details].filter(([id, d]) => read.listed.includes(id) && !read.named.includes(id) && d.commands.some((x) => x.name === "merge" && x.allowed));
+export async function itemCards(read: { named: string[]; listed: string[] }, detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
+  // Each group is capped on its own, and an item is keyed by its full id (the brief names short ids, items.list full ones).
+  const detailsOf = async (ids: string[]) => {
+    const out = new Map<string, ChatItemDetail>();
+    for (const id of ids.slice(0, CARDS_MAX)) {
+      const d = await detail(id);
+      if (!("status" in d)) out.set(d.item.id, d);
+    }
+    return out;
+  };
+  const named = await detailsOf(read.named);
+  const listed = await detailsOf(read.listed.filter((id) => !named.has(id)));
+  for (const id of named.keys()) listed.delete(id); // a listed short id that names a Needs-you item
+  const mergeable = [...listed].filter(([, d]) => d.commands.some((x) => x.name === "merge" && x.allowed));
   const bulk = mergeable.length >= 2 ? mergeable : [];
-  const cards = [...details].filter(([id]) => !bulk.some(([b]) => b === id)).map(([id, d]) => {
+  const cards = [...named, ...listed].filter(([id]) => !bulk.some(([b]) => b === id)).slice(0, CARDS_MAX).map(([id, d]) => {
     const { waiting: _w, proposals: _p, ...card } = decisionOf(d);
     return { id, ...card };
   });
   const rows = bulk.map(([id, d]) => ({ id, title: d.item.title, why: { ...d.item.why } }));
   if (cards.length === 0 && rows.length === 0) return undefined;
   return { cards, ...(rows.length > 0 && { bulk: { command: "merge", rows } }) };
+}
+
+/** A sentence that tells the owner to type a slash command ("type /approve"): the cards' buttons replace it. */
+const SLASH_HINT = /[^.!?\n]*(?:^|[\s`'"(])\/(?:approve|reject|retry|revise|merge|cancel)\b[^.!?\n]*[.!?]?[ \t]*/gim;
+
+/** The reply of a turn that answers item cards, without the sentences that tell the owner to type a command. */
+export function withoutCommandHints(reply: string): string {
+  return reply.replace(SLASH_HINT, "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
