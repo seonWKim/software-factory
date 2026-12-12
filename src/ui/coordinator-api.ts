@@ -22,11 +22,14 @@ export async function readCoordinator(d: Pick<UiDeps, "store" | "clock" | "setti
   const sql = db ?? (await import("../impl/store/sql/store-sql.js")).storeSql(d.store);
   const { CoordinatorStore } = await import("../coordinator/store.js");
   const { effectiveGlobal } = await import("./settings-api.js");
+  const { FACTORY_THREAD, openQuestions } = await import("../core/chat-agent.js");
+  const questions = openQuestions((await d.store.listChatMessages?.(FACTORY_THREAD)) ?? []);
   const rows = await sql.all("SELECT * FROM controller_coordinator_actions ORDER BY recorded_at DESC, seq DESC LIMIT ?", [RECENT_ACTIONS]);
   return {
     as_of: d.clock.now().toISOString(),
     on: (await effectiveGlobal(d as UiDeps, "coordinator")).value,
     next_check_at: await new CoordinatorStore(sql as ConstructorParameters<typeof CoordinatorStore>[0]).dueAt(),
+    questions,
     actions: rows.map((r) => ({
       cycle_id: String(r.cycle_id), seq: Number(r.seq), command: String(r.command), work_item_id: r.work_item_id === null ? null : String(r.work_item_id),
       outcome: String(r.outcome), reason: String(r.reason), at: String(r.recorded_at),
