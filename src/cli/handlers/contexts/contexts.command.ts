@@ -69,10 +69,10 @@ const fail = (r: ApiResult): number => (console.error((r.value as { error?: stri
 
 /** Runs `fn` with a call of contexts.list (GET) or contexts.set (POST) in process, as the CLI identity, over the dashboard's deps. */
 async function withCapabilities(ctx: CommandContext, fn: (call: (id: "contexts.list" | "contexts.set", input: unknown) => Promise<ApiResult>) => Promise<number>): Promise<number> {
-  const [{ buildUiParts }, { REGISTRY }, { callCapability, registryWrite }, { Withholder }] = await Promise.all([
-    import("../../../compose.js"), import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
+  const [{ REGISTRY }, { callCapability, registryWrite }, { Withholder }] = await Promise.all([
+    import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
   ]);
-  const parts = await buildUiParts(await ctx.load(), { identity: await ctx.identity() });
+  const parts = await ctx.wiring.buildUiParts(await ctx.load(), { identity: await ctx.identity() });
   // contexts.list and contexts.set read only the store, the settings (contexts, base) and the pauses (the owner check).
   const d = parts as unknown as import("../../../ui/server.js").ServerDeps, w = new Withholder(parts.scanner);
   const set = REGISTRY.capabilities.find((c) => c.id === "contexts.set")!;

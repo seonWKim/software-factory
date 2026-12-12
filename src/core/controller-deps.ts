@@ -6,7 +6,7 @@ import type { CoordinatorLimitAlert } from "./alarms.js";
 import type { ContextEntry, FactoryConfig } from "../shared/config-types.js";
 import type { ContextReader, ContextsCheck } from "./contexts.js";
 import type { SyncFences, TickLease } from "./lease.js";
-import { type Logger, errorText } from "./log.js";
+import { type Logger, errorText } from "../shared/log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";
 import { type CheckpointStore, checkpointAnswer, runDueSchedules } from "./schedule.js";
 import { type Schedule, type ScheduleRun } from "../shared/stores/schedule.js";

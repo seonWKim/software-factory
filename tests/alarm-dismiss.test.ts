@@ -9,7 +9,7 @@ import { alarmStep, detectAlarms } from "../src/core/alarms.js"; import { ALERT_
 import { OwnerAuth } from "../src/core/authorize.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js";
 import type { CliEnvironment } from "../src/shared/cli-identity.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import { patternKey } from "../src/core/improver.js";
 import { RECURRING_FAILURE, type RunKind, type RunOutcome, type UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

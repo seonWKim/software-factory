@@ -1,5 +1,5 @@
 import type { FactoryConfig } from "../shared/config-types.js";
-import { errorText, type LogFields, type Logger } from "./log.js";
+import { errorText, type LogFields, type Logger } from "../shared/log.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { FactoryStore, ListenerLease, SyncFence, SyncLease } from "../interfaces/factory-store.js";
 import type { SourceType } from "../shared/types.js";
