@@ -5608,6 +5608,16 @@
                           "held": {
                             "type": "boolean"
                           },
+                          "cause": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "need": {
                             "anyOf": [
                               {
