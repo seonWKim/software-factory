@@ -125,7 +125,9 @@ describe("New chat", () => {
 
   it("shows no Recent list, search field or Open action, and reads chat.turns once with limit 1 and no chat.transcript", async () => {
     mount();
-    expect(await screen.findByText("What failed recently, and why?", {}, SLOW)).toBeTruthy();
+    expect(await screen.findByText("What should we do?", {}, SLOW)).toBeTruthy();
+    // With nothing to clear there is no New chat.
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Actions for the chat/ })).toBeNull();
@@ -174,6 +176,90 @@ describe("New chat", () => {
     expect(page).toContain("chatTurns({ limit: 1 })");
     expect(page).not.toMatch(/"phase"/);
     expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
+  });
+});
+
+// The start screen: the mark, one line, the cards of chat.starters, and the line under the message box.
+describe("the empty chat", () => {
+  const ROWS = [
+    { kind: "item", id: "wi_abc", title: "Read the repo", state: "needs_approval" },
+    { kind: "suggestion", id: "sg_1", title: "Check the calendar every morning", state: "new" },
+  ];
+  let starters: Response;
+  let mode: Record<string, unknown>;
+  let sent: string[];
+
+  beforeEach(() => {
+    starters = json(200, { starters: ROWS });
+    mode = { mode: "full", project: "shop", model: "haiku" };
+    sent = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const { pathname } = new URL(url, "http://127.0.0.1");
+      if (pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
+      if (pathname === "/api/v1/chat/starters") return starters;
+      if (pathname === "/api/v1/chat/mode") return json(200, mode);
+      if (pathname === "/api/v1/chat/send") {
+        sent.push((JSON.parse(String(init!.body)) as { text: string }).text);
+        return json(200, { turn_id: "ct_s", session_id: "cs_s", outcome: "answered", reply: "Sure." });
+      }
+      return json(404, { error: "Not found." });
+    }));
+  });
+  const mount = () => render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(ChatPage)));
+  const cards = () => [...document.querySelectorAll("[data-action-card]")];
+
+  it("shows the mark, the line and then one card per row; an item's card opens its page", async () => {
+    mount();
+    const item = await screen.findByRole("link", { name: "Needs approval: Read the repo" }, SLOW);
+    expect(item.getAttribute("href")).toBe("/app/items/wi_abc");
+    expect(cards()).toHaveLength(2);
+    const line = screen.getByText("What should we do?");
+    expect(screen.getByTestId("brand-mark").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("What needs me today?")).toBeNull();
+  });
+
+  it("a suggestion's card sends its title as the message", async () => {
+    mount();
+    const card = (await screen.findByRole("button", { name: "Suggestion: Check the calendar every morning" }, SLOW)) as HTMLButtonElement;
+    await waitFor(() => expect(card.disabled).toBe(false), SLOW);
+    fireEvent.click(card);
+    await screen.findByText("Sure.", {}, SLOW);
+    expect(sent).toEqual(["Check the calendar every morning"]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it.each([["no rows", () => json(200, { starters: [] })], ["a failed read", () => json(500, { error: "x" })]])("with %s shows the line alone, no card, list or error", async (_name, answer) => {
+    starters = answer();
+    mount();
+    await waitFor(() => expect(document.querySelector("[data-action-card-place]")).toBeNull(), SLOW);
+    expect(screen.getByText("What should we do?")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Things to start from" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("the message box has its hint, and the project and the model under it; a name with no value is left out", async () => {
+    mount();
+    expect(screen.getByPlaceholderText("Ask, or type / for commands, @ for a task")).toBe(screen.getByLabelText("Your message"));
+    const context = () => document.querySelector("[data-chat-context]")?.textContent;
+    await waitFor(() => expect(context()).toBe("shop · Haiku"), SLOW);
+    cleanup();
+    mode = { mode: "full", project: "shop" };
+    mount();
+    await waitFor(() => expect(context()).toBe("shop"), SLOW);
+    cleanup();
+    mode = { mode: "full" };
+    mount();
+    await waitFor(() => expect(document.querySelector("[data-chat-mode]")).not.toBeNull(), SLOW);
+    expect(context()).toBeUndefined();
+  });
+
+  it("hides the key hint on a device with no hover pointer, and keeps the project and model line", async () => {
+    mount();
+    await waitFor(() => expect(document.querySelector("[data-chat-context]")?.textContent).toBe("shop · Haiku"), SLOW);
+    const keys = screen.getByText("Enter sends, Shift+Enter starts a new line. Escape stops an answer.");
+    expect(keys.className.split(" ")).toContain("[@media(hover:none)]:hidden");
+    expect(document.querySelector("[data-chat-context]")?.className).not.toContain("hover:none");
   });
 });
 

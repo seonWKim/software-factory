@@ -6,7 +6,7 @@ import { withoutContext } from "../../../src/shared/chat-context.js";
 import { reasonWords } from "./chat-card.js";
 import { type SentImage } from "./chat-images.js";
 import type { HeldWrite } from "./chat-held.js";
-import { withheldNote } from "./chat-parts.js";
+import { type ReplyFacts, withheldNote } from "./chat-parts.js";
 import type { SuggestionRow } from "./suggestions-row.js";
 
 /**
@@ -15,11 +15,12 @@ import type { SuggestionRow } from "./suggestions-row.js";
  * A failed send that stopped on too_many_steps or model_cut_off, with no images, keeps its `turn`: the turn_id Continue resumes (chat.continue).
  * A `partial` reply is the text that had streamed when a send broke or ended without an answer; that send's error row sits beneath it.
  * A reply's `suggestions` are the rows its turn's suggestions.list read returned (chat.send's suggestions), drawn under it as a card.
+ * A reply's `facts` are what its turn cost and how long it took (chat.send's cost_usd and duration_ms), kept for this page session only.
  * A reply's `held` are the writes its turn held for your Confirm (chat.send's held), each with how you answered it once you did.
  */
 export type Said =
   | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true; turn?: string }
-  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; held?: HeldWrite[] };
+  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; held?: HeldWrite[]; facts?: ReplyFacts };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -44,7 +45,7 @@ const LAST = ["chat", "last"] as const;
 /** The chat's reply entry for an answered turn (chat.send or chat.continue), under your message `id`. */
 const replyEntry = (id: number, v: ChatContinueOutput): Said => {
   const note = withheldNote(v.images_withheld);
-  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.held?.length && { held: v.held }) };
+  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
 };
 
 /** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line. */
