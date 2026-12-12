@@ -175,7 +175,7 @@ describe("logs.tail", () => {
 type Step = Partial<LLMResponse> & { text: string };
 function scripted(steps: Step[]): LLMProvider & { seen: LLMRequest[] } {
   const seen: LLMRequest[] = [];
-  return { seen, complete: async (req) => (seen.push(structuredClone({ ...req, signal: undefined })), { stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null }, ...(steps[seen.length - 1] ?? { text: "done" }) }) };
+  return { seen, complete: async (req) => (seen.push({ ...req, messages: structuredClone(req.messages) }), { stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null }, ...(steps[seen.length - 1] ?? { text: "done" }) }) };
 }
 const featureCall = { text: "", tool_calls: [{ id: "c1", name: "call_feature", arguments: '{"id":"settings.read"}' }] };
 /** One turn whose call_feature answers `answer`: what the model saw and the store kept, as text. */
