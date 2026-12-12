@@ -1,7 +1,7 @@
 // One chat turn (design 04-chat-agent): the owner's message, the model's tool calls, their results and the reply.
 // The model is offered every read-only tool of the chat's broker (src/core/chat-agent-tools.ts) and nothing else; a
 // call to any other name is refused without reaching the broker. Each tool result passes the EgressScanner
-// (channel tool_result) before the model sees it, and the owner's message and each reply pass it (channel ui) before
+// (channel tool_result), then loses whatever looks like a secret (secret-guard.ts), before the model sees it, and the owner's message and each reply pass it (channel ui) before
 // any of it is stored or returned; a finding stores no message and returns nothing (design 04-chat-commands). The
 // turn's messages are stored in one append keyed by (session, seq), so a turn written twice is stored once. Every
 // turn that called the model stores one spend row (`chat`, design 06-spend) under its own turn id, withheld and
@@ -51,6 +51,7 @@ import {
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
 import { windowHistory } from "./chat-history.js";
+import { redactDeep, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 
@@ -142,8 +143,9 @@ export const CHAT_DETAIL_MAX = 300;
 async function modelFailure(scanner: EgressScanner, stop: "max_tokens" | "refused" | "error", text: string): Promise<ChatTurnResult> {
   if (stop === "refused") return { ok: false, reason: "model_refused" };
   if (stop === "max_tokens") return { ok: false, reason: "model_cut_off" };
-  const detail = text.trim().slice(0, CHAT_DETAIL_MAX);
-  return { ok: false, reason: "model_error", ...(detail !== "" && (await clean(scanner, "ui", detail)) && { detail }) };
+  // Scanned whole, then cut: a cut first could leave the part of a secret no scan knows.
+  const whole = text.trim(), detail = whole !== "" && (await clean(scanner, "ui", whole)) ? (await redactText(scanner, whole)).slice(0, CHAT_DETAIL_MAX) : "";
+  return { ok: false, reason: "model_error", ...(detail !== "" && { detail }) };
 }
 
 /** The tools a chat turn offers: every read-only tool of the broker, in its order. */
@@ -411,11 +413,13 @@ async function runSteps(
     let withheld = false;
     for (const call of calls) {
       await phase(toolPhase(call, allowed, writes));
-      const content = await runTool(d.broker, allowed, ctx, call, writes, held);
-      if (!(await clean(d.scanner, "tool_result", content))) {
+      const raw = await runTool(d.broker, allowed, ctx, call, writes, held);
+      if (!(await clean(d.scanner, "tool_result", raw))) {
         withheld = true;
         break;
       }
+      // The one place every tool result passes, errors too: the model, the store and the page get it without what looks like a secret.
+      const content = JSON.stringify(await redactDeep(d.scanner, JSON.parse(raw)));
       const file = contextFile(call, content);
       if (file) read.set(`${file.context}: ${file.path}`, file.path);
       turn.push({ seq: seq + turn.length, role: "tool", content, tool_call_id: call.id });

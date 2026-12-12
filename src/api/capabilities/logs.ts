@@ -1,7 +1,7 @@
 // The process logs (design 04-chat-agent, 09-api-registry): logs.tail answers the last lines of one of the state
 // folder's log files (state/logs/<source>.log, which every ConsoleLogger of the controller process appends to). Every
 // line is a string in the output schema, so the registry's serve runs the Withholder over each one before it leaves:
-// the chat (call_feature), the dashboard and `factory logs tail` read the same capability. Read only: nothing here
+// secrets are removed from the whole tail first (src/core/secret-guard.ts). The chat (call_feature), the dashboard and `factory logs tail` read the same capability. Read only: nothing here
 // writes, rotates or removes a log. Code outside src/api/ is imported inside the run, so scripts/gen-api.mjs never loads it.
 
 import { type Declared, declare, refuse } from "../registry.js";
@@ -27,7 +27,7 @@ export const LOGS: readonly Declared[] = [
   declare({
     id: "logs.tail", area: "logs", permission: "read", method: "GET", path: "/api/v1/logs/tail",
     description: `The last lines of one process log of the state folder: controller, worker or loop (every other component: outbound, schedules, the forge…). `
-      + `Each line is one JSON log event as written, secrets withheld. lines: how many, default ${LOGS_TAIL_DEFAULT_LINES}, at most ${LOGS_TAIL_MAX_LINES}; `
+      + `Each line is one JSON log event as written, with secrets removed. lines: how many, default ${LOGS_TAIL_DEFAULT_LINES}, at most ${LOGS_TAIL_MAX_LINES}; `
       + `truncated says older lines were left out. A log that does not exist yet answers no lines.`,
     input: object({ source: string(), lines: optional(integer()) }),
     output: object({ source: oneOf(SOURCES), lines: array(string()), truncated: boolean() }),
@@ -40,7 +40,9 @@ export const LOGS: readonly Declared[] = [
       const want = Math.min(i.lines ?? LOGS_TAIL_DEFAULT_LINES, LOGS_TAIL_MAX_LINES);
       const { readLogTail } = await import("../../impl/log/console-logger.js");
       const tail = await readLogTail(dir, source, TAIL_BYTES);
-      const all = (tail?.text ?? "").split("\n").filter((l) => l !== "");
+      // The whole tail loses its secrets before it is split or cut, so one written over several lines is found too.
+      const { redactText } = await import("../../core/secret-guard.js");
+      const all = (await redactText(c.d.scanner, tail?.text ?? "")).split("\n").filter((l) => l !== "");
       return { source, lines: all.slice(-want), truncated: all.length > want || (tail?.cut ?? false) };
     },
   }),

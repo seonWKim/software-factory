@@ -35,7 +35,7 @@ async function deps(dir: string) {
 const event = (i: number, msg = `step ${i}`) => JSON.stringify({ at: "2026-12-12T09:00:00.000Z", level: "info", component: "worker", msg, n: i });
 
 describe("logs.tail answers the last lines of a worker log", () => {
-  it("answers the last lines in order, each line withheld when it holds a secret", async () => {
+  it("answers the last lines in order, a line that holds a secret without it", async () => {
     const dir = tempDir("logs-");
     writeFileSync(join(dir, "worker.log"), [event(1), event(2, `token ${SECRET}`), event(3)].join("\n") + "\n");
     const { get } = await deps(dir);
@@ -43,7 +43,7 @@ describe("logs.tail answers the last lines of a worker log", () => {
     expect(r.status).toBe(200);
     expect(r.value.source).toBe("worker");
     expect(r.value.lines).toHaveLength(2);
-    expect(r.value.lines![0]).toMatch(/^\[withheld/);
+    expect(r.value.lines![0]).toContain("[redacted]");
     expect(r.value.lines![1]).toBe(event(3));
     expect(JSON.stringify(r.value)).not.toContain(SECRET);
   });

@@ -3,7 +3,7 @@
 **The chat reads the factory repo (context `factory`, 08-contexts) and the logs (`logs.tail`); `CHAT_SYSTEM` names both** (decision added 2026-12-12, wi_5a15722e; current; replaces "logs on the console only" and a prompt naming context folders only, see History).
 
 - **Log files.** After `logToFiles` (compose.ts `build`), each `ConsoleLogger` line also goes to `<state>/logs/<source>.log`: `controller`, `worker`, else `loop`. No rotation.
-- **`logs.tail`** (GET, read): `source`, `lines` (default 100, cut to 1,000); each line a string, so the Withholder scans it. Chat, dashboard and `factory logs tail` call it. Tests: `tests/api-logs.test.ts`.
+- **`logs.tail`** (GET, read): `source`, `lines` (default 100, cut to 1,000); secrets removed before lines are cut (08-contexts). Chat, dashboard and `factory logs tail` call it. Tests: `tests/api-logs.test.ts`.
 
 **A message may name an item, a context file, a page or a command, as text the model reads by its tools; `contexts.files` and `plugins.skills.text` serve the message box's lists** (decision added 2026-12-12, wi_d5514759; current; replaces none).
 

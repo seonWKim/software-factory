@@ -218,7 +218,7 @@ export const computerScreenshot = (input: ComputerScreenshotInput): Promise<Comp
 
 export type ContextsFilesInput = { "q"?: string };
 export type ContextsFilesOutput = { "files": Array<{ "context": string; "path": string }> };
-/** The files of the context folders that are on, by name: each one's context and path in it, as context_read takes them. q: the words the name or path must hold, case-insensitive; without it, the files nearest the top of each folder. At most 20 rows, a match in the file's own name first. Reads names only, never a file's text; hidden files and folders and node_modules are left out, and only the first 10,000 names of a very large folder are looked at. (GET /api/v1/contexts/files, permission read) */
+/** The files of the context folders that are on, by name: each one's context and path in it, as context_read takes them. q: the words the name or path must hold, case-insensitive; without it, the files nearest the top of each folder. At most 20 rows, a match in the file's own name first. Reads names only, never a file's text; hidden files and folders, node_modules and credential files are left out, and only the first 10,000 names of a very large folder are looked at. (GET /api/v1/contexts/files, permission read) */
 export const contextsFiles = (input: ContextsFilesInput): Promise<ContextsFilesOutput> => getJson<ContextsFilesOutput>("/api/v1/contexts/files" + query(input));
 
 export type ContextsListInput = { [key: string]: never };
@@ -378,7 +378,7 @@ export const landBranch = (token: string, input: LandBranchInput, signal?: Abort
 
 export type LogsTailInput = { "source": string; "lines"?: number };
 export type LogsTailOutput = { "source": "controller" | "worker" | "loop"; "lines": Array<string>; "truncated": boolean };
-/** The last lines of one process log of the state folder: controller, worker or loop (every other component: outbound, schedules, the forge…). Each line is one JSON log event as written, secrets withheld. lines: how many, default 100, at most 1000; truncated says older lines were left out. A log that does not exist yet answers no lines. (GET /api/v1/logs/tail, permission read) */
+/** The last lines of one process log of the state folder: controller, worker or loop (every other component: outbound, schedules, the forge…). Each line is one JSON log event as written, with secrets removed. lines: how many, default 100, at most 1000; truncated says older lines were left out. A log that does not exist yet answers no lines. (GET /api/v1/logs/tail, permission read) */
 export const logsTail = (input: LogsTailInput): Promise<LogsTailOutput> => getJson<LogsTailOutput>("/api/v1/logs/tail" + query(input));
 
 export type MigrateContractInput = { "confirm"?: boolean; "dry_run"?: boolean };
