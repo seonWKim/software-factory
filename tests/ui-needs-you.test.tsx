@@ -125,7 +125,7 @@ describe("Needs you on the Tasks page", () => {
     }
   });
 
-  it("an alarm row shows its sentence once, with no Full text toggle; a long text stays on one line, cut with an ellipsis, with the full text as its tooltip, and never widens the page", async () => {
+  it("an alarm row shows its sentence once, with no Full text toggle; a long text is clamped to two lines, with the full text as its tooltip, and never widens the page", async () => {
     const long = `Alarm: checks_failed failed 4 runs on several items: ${"npm test exited 1 in packages/very-long-workspace-name/".repeat(5)}${"x".repeat(80)}`;
     expect(long.length).toBeGreaterThan(200);
     (responses["/api/v1/overview"] as { system_actions: unknown[] }).system_actions = [{ ...ALARM(0), text: long }];
@@ -133,16 +133,30 @@ describe("Needs you on the Tasks page", () => {
     const row = (await screen.findByRole("list", { name: "Check" })).querySelector<HTMLElement>('li[data-check="alarm"]')!;
     const summary = row.querySelector<HTMLElement>("[data-alarm-summary]")!;
     expect(summary.textContent).toBe(long);
-    expect(summary.className.split(" ")).toContain("truncate");
+    expect(summary.className.split(" ")).toContain("line-clamp-2");
     expect(summary.getAttribute("title")).toBe(long);
-    expect(summary.closest("li > div")!.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
+    expect(summary.closest("li > div")!.className.split(" ")).toContain("min-w-0");
     // Decision 2: the sentence is printed once, so there is no toggle that prints it again.
     expect(row.querySelector("details")).toBeNull();
     expect(row.textContent).not.toContain("Full text");
     expect(row.textContent!.split(long)).toHaveLength(2);
-    // The row never wraps its menu under the text: the content column shrinks instead.
-    expect(row.className.split(" ")).not.toContain("flex-wrap");
-    expect(row.lastElementChild!.hasAttribute("data-row-menu")).toBe(true);
+  });
+
+  it("work, cause and alarm rows share one row layout: title, reason, time, one button, the menu", async () => {
+    const held = (n: number) => row(n, "needs_you", `Held ${n}`, { blocked_on: "human", blocked_reason: "recurring_failure", cause: "stop_check_timed_out", need: { reason: null, anchor: null }, commands: [cmd("retry")] });
+    responses["/api/v1/items"] = { ...(responses["/api/v1/items"] as object), items: [SPEC, held(41), held(42)] };
+    responses["/api/v1/pauses"] = { pauses: [], csrf_token: "t" };
+    (responses["/api/v1/overview"] as { system_actions: unknown[] }).system_actions = [{ ...ALARM(0), alert_id: "al_0" }];
+    mount();
+    const section = await screen.findByRole("region", { name: "Needs you" });
+    await within(section).findByRole("button", { name: "Dismiss" });
+    const slots = ["row-title", "row-why", "row-age", "row-action", "row-menu"];
+    const rows = ['[data-key="wi_30"]', "[data-cause]", '[data-check="alarm"]'].map((s) => section.querySelector<HTMLElement>(`li${s}`)!);
+    expect(rows.map((r) => slots.filter((s) => r.querySelector(`[data-${s}]`)))).toEqual([
+      ["row-title", "row-why", "row-age", "row-action", "row-menu"], ["row-title", "row-why", "row-age", "row-action"], ["row-title", "row-action", "row-menu"],
+    ]);
+    expect(new Set(rows.map((r) => r.className)).size).toBe(1);
+    expect(rows.map((r) => r.querySelectorAll("[data-row-action] :is(a, button)").length)).toEqual([1, 1, 1]);
   });
 
   /** The Check group's alarm rows once `actions` load. */

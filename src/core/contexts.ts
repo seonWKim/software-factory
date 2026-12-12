@@ -7,8 +7,9 @@
 // a name it does not list keeps its config `enabled`. The chat gets two read-only tools over the enabled contexts,
 // context_search and context_read; nothing here writes. Core does no I/O: every file read goes through a ContextReader.
 
-import type { ChatTool } from "./chat-agent-tools.js";
+import type { ChatTool } from "./chat-agent-tools.js"; import type { EgressScanner } from "../shared/egress-scanner.js";
 import { type ExtraDenyContext, extraDenyPaths } from "./extra-deny-paths.js";
+import { guardedReader } from "./secret-guard.js";
 import { isRecord } from "../shared/is-record.js";
 import { isUnder, normalize, relativeTo } from "../shared/tools/paths.js"; import { type ContextEntry } from "../shared/config-types.js";
 
@@ -21,6 +22,12 @@ export const CONTEXT_READ_MAX_CHARS = 16_000;
 export const CONTEXT_SEARCH_MAX_FILES = 2_000;
 /** The most characters of a matching line a hit shows. */
 const LINE_MAX = 200;
+/** The most files one contexts.files answers. */
+export const CONTEXT_FILES_MAX_ROWS = 20;
+/** The most files and folders contextFiles lists per context: names only, so it can look further than a search that reads each file. */
+const CONTEXT_FILES_MAX_LISTED = 10_000;
+/** How long contextFiles keeps a folder's file names, so typing a name lists the folder once, not once per letter. */
+const CONTEXT_FILES_KEEP_MS = 30_000;
 /** Folders context_search never enters, beside every hidden one. */
 const SKIPPED = new Set(["node_modules"]);
 
@@ -114,20 +121,80 @@ async function filesOf(reader: ContextReader, root: string): Promise<string[]> {
   return out;
 }
 
-/** The real path of `rel` in `c`, or why not: missing, or outside the context once symlinks are resolved. */
-async function inside(reader: ContextReader, c: ContextEntry, rel: string): Promise<{ file: string } | { error: ReturnType<typeof fail> }> {
+/**
+ * The files of `root` by name, the ones nearest the top first, skipping what filesOf skips. filesOf goes depth first and
+ * stops at 2,000 files, so in a large folder its first deep sub-folder hides every other one; a name someone types is
+ * most often near the top. No file is read.
+ */
+async function namesOf(reader: ContextReader, root: string): Promise<string[]> {
+  const out: string[] = [];
+  let level = [root], listed = 0;
+  while (level.length > 0 && listed < CONTEXT_FILES_MAX_LISTED) {
+    const next: string[] = [];
+    // A few folders at a time, so a wide level opens no thousand folders at once.
+    for (let i = 0; i < level.length && listed < CONTEXT_FILES_MAX_LISTED; i += 32) {
+      const dirs = level.slice(i, i + 32);
+      const lists = await Promise.all(dirs.map((d) => reader.list(d).catch(() => [])));
+      for (const [k, entries] of lists.entries()) {
+        for (const e of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
+          if (listed >= CONTEXT_FILES_MAX_LISTED) break;
+          if (e.type === "dir" && !e.name.startsWith(".") && !SKIPPED.has(e.name)) next.push(`${dirs[k]!}/${e.name}`);
+          else if (e.type === "file" && !e.name.startsWith(".")) out.push(`${dirs[k]!}/${e.name}`);
+          else continue;
+          listed++;
+        }
+      }
+    }
+    level = next;
+  }
+  return out;
+}
+
+/** Per reader and folder: the names last listed, and when. Only a copy: another worker lists for itself. */
+const listedNames = new WeakMap<ContextReader, Map<string, { at: number; files: Promise<string[]> }>>();
+
+/**
+ * The files of `contexts` whose context name and path hold every word of `q` (case-insensitive; an empty `q`: the files
+ * nearest the top), at most CONTEXT_FILES_MAX_ROWS: a match in the file's own name first. Names only, no file is read;
+ * a credential file is left out (secret-guard.ts).
+ */
+export async function contextFiles(unguarded: ContextReader, scanner: Pick<EgressScanner, "scan" | "redact">, contexts: readonly ContextEntry[], q: string, now: Date): Promise<{ context: string; path: string }[]> {
+  const reader = guardedReader(unguarded, scanner);
+  const kept = listedNames.get(reader) ?? new Map<string, { at: number; files: Promise<string[]> }>();
+  listedNames.set(reader, kept);
+  // NFC: macOS gives some names in decomposed letters, so a Korean name typed whole would never match.
+  const plain = (s: string) => s.normalize("NFC").toLowerCase();
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const named: { context: string; path: string }[] = [], under: typeof named = [];
+  for (const c of contexts) {
+    let names = kept.get(c.path);
+    if (names === undefined || now.getTime() - names.at >= CONTEXT_FILES_KEEP_MS) kept.set(c.path, (names = { at: now.getTime(), files: namesOf(reader, c.path) }));
+    for (const file of await names.files) {
+      const path = relativeTo(file, c.path), whole = plain(`${c.name}/${path}`), name = whole.slice(whole.lastIndexOf("/") + 1);
+      if (words.every((w) => name.includes(w))) named.push({ context: c.name, path });
+      else if (words.every((w) => whole.includes(w))) under.push({ context: c.name, path });
+    }
+  }
+  return [...named, ...under].slice(0, CONTEXT_FILES_MAX_ROWS);
+}
+
+/** The one answer for a file that is missing, outside its context, a credential file or not text: which of them it is stays unsaid. */
+const NO_FILE = fail("not_found", "No file the chat can read is at this path of the context: it is missing, outside the context, not text, or a kind of file that holds credentials.");
+
+/** The real path of `rel` in `c`, or null: missing, denied, or outside the context once symlinks are resolved. */
+async function inside(reader: ContextReader, c: ContextEntry, rel: string): Promise<string | null> {
   const real = await reader.realpath(normalize(`${c.path}/${rel}`));
-  if (real === null) return { error: fail("not_found", `No file ${rel} in context ${c.name}.`) };
-  if (!isUnder(normalize(real), c.path)) return { error: fail("outside_context", `${rel} resolves outside context ${c.name}; only files inside it are read.`) };
-  return { file: real };
+  return real !== null && isUnder(normalize(real), c.path) ? real : null;
 }
 
 /**
  * context_search and context_read over `contexts` (the enabled ones), read-only: none when the list is empty. Each
- * result names the context and the file's path in it; the chat scans every result (channel tool_result).
+ * result names the context and the file's path in it. Every read goes through guardedReader (secret-guard.ts), so a
+ * search and a cut see a file's text without its secrets; the chat scans every result too (channel tool_result).
  */
-export function contextTools(contexts: readonly ContextEntry[], reader: ContextReader): ChatTool[] {
+export function contextTools(contexts: readonly ContextEntry[], unguarded: ContextReader, scanner: Pick<EgressScanner, "scan" | "redact">): ChatTool[] {
   if (contexts.length === 0) return [];
+  const reader = guardedReader(unguarded, scanner);
   const names = contexts.map((c) => c.name);
   const named = (args: unknown): ContextEntry[] | null => {
     const n = arg(args, "context");
@@ -186,11 +253,10 @@ export function contextTools(contexts: readonly ContextEntry[], reader: ContextR
         if (rel === null) return fail("bad_args", "path must be a non-empty string");
         const c = contexts.find((x) => x.name === name);
         if (!c) return fail("not_found", `No context ${name}; the contexts are ${names.join(", ")}.`);
-        const found = await inside(reader, c, rel);
-        if ("error" in found) return found.error;
-        const text = await reader.read(found.file);
+        const file = await inside(reader, c, rel), text = file === null ? null : await reader.read(file).catch(() => null);
+        if (file === null || text === null) return NO_FILE;
         const cut = text.length > CONTEXT_READ_MAX_CHARS;
-        const path = relativeTo(normalize(found.file), c.path);
+        const path = relativeTo(normalize(file), c.path);
         return { ok: true, content: { context: c.name, path, text: text.slice(0, CONTEXT_READ_MAX_CHARS), ...(cut && { truncated: true, total_chars: text.length }) } };
       },
     },

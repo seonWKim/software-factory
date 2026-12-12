@@ -1,6 +1,7 @@
 // English text, area: start (the start screen's cards). A key's prefix (before its first dot) belongs to this file only.
 export const start = {
   "start.needsYou": "Needs you",
+  "start.seeAll": "See all {n}",
   "start.more": "Also worth a look",
   "start.merge": "Waiting for your merge",
   "start.approve": "Plan to approve",

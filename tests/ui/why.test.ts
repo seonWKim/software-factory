@@ -153,7 +153,7 @@ describe("whyWaiting: a recurring-failure hold names its last failed run", () =>
   it("a task failure: named in plain words, and something must change before a retry", () => {
     const w = whyWaiting(input({ item: hold, failure: failure("tests_failed", "2 tests failed") }));
     expect(whyText(w)).toContain("The checks or tests failed");
-    expect(whyText(w)).toMatch(/a plain retry will likely fail again/);
+    expect(whyText(w)).toMatch(/will likely fail the same way: change the plan, the code or the setup first$/);
     expect(whyText(w)).toMatch(/change .* first/);
     expect(whyText(w)).not.toMatch(/likely enough/);
   });

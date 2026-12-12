@@ -1,6 +1,9 @@
 import { ArrowDown, ArrowUp, Pencil } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { withoutContext } from "../../../src/shared/chat-context.js";
 import { API, type Session, useApi } from "../api.js";
+import { HttpError } from "../api/client.js";
+import { pluginsSkillsText } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
@@ -14,6 +17,7 @@ import { type Said, type YourMessage, useChatConversation } from "./chat-convers
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
 import { ChatHeld } from "./chat-held.js";
 import { ChatReply, ComposerFooter, Elapsed } from "./chat-parts.js";
+import { NamedItems, useChatPicker } from "./chat-picker.js";
 import { ChatStarters } from "./chat-starters.js";
 import { ChatSuggestionsCard } from "./chat-suggestions-card.js";
 
@@ -52,6 +56,7 @@ export function ChatPage() {
     },
     onReset: () => {
       typed.current = null;
+      picker.reset();
       for (const i of composer.images) composer.remove(i.key);
     },
   });
@@ -61,6 +66,27 @@ export function ChatPage() {
     typed.current = null;
     setText(draft);
   };
+  /** A picked skill's text, read once, as a chip in the tray; a refusal (over 16,000 characters) is the server's own words. */
+  const addSkill = (name: string) =>
+    void composer.addText(t("chat.skillName", { name }), () =>
+      pluginsSkillsText({ name }).then((s) => s.text, (e) => {
+        throw new Error((e instanceof HttpError && e.serverText) || t("chat.skillUnread", { name }));
+      }));
+  const picker = useChatPicker({
+    field,
+    text,
+    setText: (draft) => {
+      typed.current = draft;
+      setText(draft);
+    },
+    addSkill,
+    // A command is a message of its own: what was typed beside it, `rest`, stays in the box.
+    run: (command, rest) => {
+      void send(command, []);
+      putText(rest);
+    },
+    canRun: token !== undefined && chat.pending === undefined,
+  });
   // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
   const [missed, setMissed] = useState(false);
   const hint = useId();
@@ -90,6 +116,11 @@ export function ChatPage() {
     follow.current = true;
     setMissed(false);
   };
+
+  // A desktop (fine pointer) opens the empty chat ready to type; a touch screen keeps its keyboard closed.
+  useEffect(() => {
+    if (chat.said.length === 0 && typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches) field.current?.focus();
+  }, []);
 
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
   useLayoutEffect(() => {
@@ -137,7 +168,7 @@ export function ChatPage() {
   /** Send is on with text or at least one read image, once every image is read. */
   const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && token !== undefined;
   const submit = () => {
-    if (!canSend) return;
+    if (picker.submit() || !canSend) return;
     const message = text.trim();
     typed.current = null;
     const editing = chat.editing;
@@ -151,7 +182,7 @@ export function ChatPage() {
 
   /** Edit: your newest message's text in the composer; Send then replaces it and its reply. */
   const edit = (m: YourMessage) => {
-    putText(m.text);
+    putText(withoutContext(m.text));
     startEdit(m);
     field.current?.focus();
   };
@@ -168,6 +199,7 @@ export function ChatPage() {
     m.who === "you" && at === chat.said.findLastIndex((x) => x.who === "you") && m.text !== "" && !m.images && chat.pending === undefined;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (picker.keyDown(e)) return;
     // Escape stops a pending answer, as the Stop button does; an IME's Escape only cancels the composition.
     if (e.key === "Escape") {
       if (chat.pending === undefined || e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -204,7 +236,7 @@ export function ChatPage() {
         {(!empty || text !== "" || composer.images.length > 0) && <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>}
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
-      {itemId === null ? null : <ChatDecision item={itemId} token={token} />}
+      {itemId === null ? null : <ChatDecision key={itemId} item={itemId} token={token} />}
       {empty ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 py-4 sm:gap-8 sm:py-8">
           <ChatStarters canSend={token !== undefined && chat.pending === undefined} send={(message) => void send(message, [])} />
@@ -228,7 +260,7 @@ export function ChatPage() {
                   {m.images && <SentImages images={m.images} />}
                   {m.text !== "" && (
                   <p data-raw className="max-w-[85%] min-w-0 rounded-card bg-surface-2 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
-                    {m.text}
+                    {withoutContext(m.text)}
                   </p>
                   )}
                   {m.text !== "" && (
@@ -238,7 +270,7 @@ export function ChatPage() {
                           <Pencil aria-hidden className="size-4" />
                         </Button>
                       )}
-                      <CopyIcon value={m.text} what={t("chat.copyYours")} />
+                      <CopyIcon value={withoutContext(m.text)} what={t("chat.copyYours")} />
                     </ButtonRow>
                   )}
                 </li>
@@ -258,7 +290,7 @@ export function ChatPage() {
                   {/* The suggestions the turn read, under its reply: answered from their own rows, never by a chat turn. */}
                   {m.suggestions && <ChatSuggestionsCard rows={m.suggestions} token={token ?? null} />}
                   {/* The items the turn named, as cards built from store rows: a button sends only on the owner's click. */}
-                  {m.items && <ChatItemCards items={m.items} token={token} sent={m.sent} onSent={(item, words) => answerItem(m.id, item, words)} />}
+                  {m.items && <ChatItemCards items={m.items} token={token} sent={m.sent} onSent={(item, result) => answerItem(m.id, item, result)} />}
                   {/* The writes the turn held: Cancel and Confirm under the reply, never the held write's id. */}
                   {m.held && <ChatHeld held={m.held} token={token} onAnswered={(id, state) => answerHeld(m.id, id, state)} />}
                 </li>
@@ -292,8 +324,11 @@ export function ChatPage() {
             <ArrowDown aria-hidden className="size-4" />
           </Button>
         )}
+        {picker.confirm}
         <ComposerTray images={composer.images} remove={composer.remove} />
+        <NamedItems text={text} />
         <div data-dropping={drop.dragging || undefined} className={cn("panel relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
+          {picker.list}
           <AttachImages add={composer.add} disabled={chat.pending !== undefined} className="absolute bottom-1.5 left-2 rounded-pill!" />
           <Textarea
             ref={field}
@@ -304,7 +339,9 @@ export function ChatPage() {
             // The hint stays on one line: WebKit does not count a wrapped one in the box's height, so it was cut on a phone.
             className="block w-full resize-none rounded-card! bg-transparent! py-3 pr-14 pl-12 leading-5 shadow-sm placeholder:truncate"
             defaultValue={text}
+            {...picker.props}
             onChange={(e) => {
+              picker.typed();
               typed.current = e.target.value;
               setText(e.target.value);
               // An emptied composer ends an Edit: the next Send is a new message.

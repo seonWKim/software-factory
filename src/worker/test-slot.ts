@@ -225,8 +225,13 @@ interface SlotWorker {
   live: { values(): { test_slots?: number | null; lease_ms: number } };
 }
 
-/** The run a slot belongs to: its ID (the holder), kind and attempt. */
-interface SlotRun { id: Holder; kind: string; attempt: number }
+/** The run a slot belongs to: its ID (the holder), kind and attempt, and the input that marks a full run on main. */
+interface SlotRun { id: Holder; kind: string; attempt: number; input?: { merge_check?: { full_suite?: unknown } } | null }
+
+/** Whether `run` is the full run on main: a merge-check run no merge waits for, so it has no merge-check priority and no larger CPU share. */
+export function isFullSuite(run: Pick<SlotRun, "kind" | "input">): boolean {
+  return run.kind === "merge-check" && Boolean(run.input?.merge_check?.full_suite);
+}
 
 /** A worker's test slots, one per run it executes, made at the run's first use and dropped at its end. */
 export class TestSlots {
@@ -234,19 +239,20 @@ export class TestSlots {
 
   constructor(private readonly w: SlotWorker) {}
 
-  /** The run's slot, made on first use; a merge-check run takes a freed slot before other runs. */
+  /** The run's slot, made on first use; a merge-check run takes a freed slot before other runs, the full run on main with them. */
   slot(run: SlotRun): TestSlot {
     let s = this.slots.get(run.id);
     if (!s) {
       const { d, live } = this.w;
+      const full_suite = isFullSuite(run);
       s = new TestSlot({
         store: d.store, clock: d.clock, test_command: this.w.cfg.repo.test_command,
         cap: () => testSlotCap(live.values().test_slots, d.cpus ?? availableParallelism()),
         lease_ms: () => live.values().lease_ms,
-        recordWait: (h, lease_ms) => recordTestSlotWait(d.store, d.clock.now(), { holder: h, lease_ms }),
+        recordWait: (h, lease_ms) => recordTestSlotWait(d.store, d.clock.now(), { holder: h, lease_ms, full_suite }),
         use: { attempt: run.attempt, kind: run.kind, record: (u) => d.store.recordTestSlotUse(u) },
         warn: (msg, fields) => d.log.warn(msg, fields),
-      }, run.id, run.kind === "merge-check");
+      }, run.id, run.kind === "merge-check" && !full_suite);
       this.slots.set(run.id, s);
     }
     return s;
@@ -268,6 +274,6 @@ export class TestSlots {
    */
   run<E extends Entry, R>(owner: SlotRun, commands: readonly E[], signal: AbortSignal, slot: true | ((entry: E) => Entry) | undefined, run: Checks<E, R>): Promise<Round<R>> {
     if (!slot) return run(commands, signal);
-    return this.slot(owner).runChecks(commands, signal, run, slot === true ? undefined : slot);
+    return this.slot(owner).runChecks(commands, signal, run, slot === true ? undefined : slot, owner.kind === "merge-check" ? "merge_check" : "pre_push");
   }
 }

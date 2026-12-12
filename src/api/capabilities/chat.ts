@@ -38,6 +38,7 @@ import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
+import type { ItemDecisionFields } from "../../shared/item-decision.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { SUGGESTIONS } from "./suggestions.js";
@@ -144,26 +145,31 @@ const TURN_OUTPUT = object({
   turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
   images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), items: optional(ITEM_CARDS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
   cost_usd: optional(nullable(number())), duration_ms: optional(integer()),
+  timing: optional(object({
+    model_calls: array(object({ start_ms: integer(), ms: integer() })), reads: array(object({ name: string(), start_ms: integer(), ms: integer() })), first_text_ms: optional(integer()),
+  })),
 });
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
 
 type Ctx = Parameters<Declared["run"]>[0];
-type TurnOpts = { onText?: (piece: string) => void; signal?: AbortSignal };
+type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal };
 
 /**
  * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, contexts),
  * its plugin import, suggestion answerer, appearance setter and POST capability caller (call_write) over the registry, and answers a function that runs `begin` (chat.send
  * starts the row; chat.continue resumed it already), then `run` with those deps, and ends the turn's row with its
- * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT.
+ * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT. With a `question`
+ * (chat.send's text) that asks for the status, the digest is read once the turn started and given to `run`.
  */
 async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
-  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>,
+  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { asksForStatus, readDigest, DIGEST_FEATURE }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
+    import("../../core/secret-guard.js"), import("../../core/chat-digest.js"), import("../../core/chat-timing.js"),
   ]);
   const store = c.d.store;
   const registry = registryOf(c.d);
@@ -172,7 +178,7 @@ async function turnRunner(
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
   const read = rowsRead((id, input) => callCapability(registry, c.d, id, input, w));
   const broker = new ChatToolBroker([
-    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader) : []),
+    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
   ]);
   const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
   const owner = c.d.commands?.actor;
@@ -184,27 +190,32 @@ async function turnRunner(
       const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
       return cap ? { reversible: cap.reversible === true } : null;
     },
-    call: (id: string, input: Record<string, unknown>) => callWrite(registry, c.d, id, input, owner),
+    // A credential file reads as missing here too (projects.read-file takes a path).
+    call: async (id: string, input: Record<string, unknown>) =>
+      typeof input.path === "string" && isCredentialPath(input.path) ? { status: 404, value: { error: "No such file." } } : callWrite(registry, c.d, id, input, owner),
   } : undefined;
   return async (text?: TextStream, signal?: AbortSignal) => {
     const started = c.d.clock.now().getTime();
+    const timer = chatTimer(c.d.clock);
     await begin();
     let result: ChatTurnResult | null = null;
     let thrown = "";
     let setupMissing = false;
     try {
-      const deps: ChatDeps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
-      result = await run(deps, { ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
+      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
+      const digest = question !== undefined && asksForStatus(question) ? await timer.read(DIGEST_FEATURE, () => readDigest(read.call, c.d.clock.now())) : null;
+      result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), ...(signal && { signal }) });
     } catch (err) {
       // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
       // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
       // keeps as the error's cause) is its own reason, setup_missing, with no detail.
       setupMissing = causes(err).some(isSetupMissing);
-      thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
+      thrown = (err instanceof Error ? err.message : String(err)).trim();
     }
     // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
     if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
-    const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: thrown } : {};
+    // Scanned whole, then cut: a cut first could leave the part of a secret no scan knows.
+    const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: (await redactText(c.d.scanner, thrown)).slice(0, CHAT_DETAIL_MAX) } : {};
     const { outcome, reason, detail } = result === null
       ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
       : outcomeOf(result);
@@ -220,6 +231,7 @@ async function turnRunner(
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: items ? withoutCommandHints(result.reply) : result.reply }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
       ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: ended - started }),
+      timing: timer.timing,
     };
   };
 }
@@ -240,7 +252,8 @@ export const CHAT: readonly Declared[] = [
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
       + "An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). "
       + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
-      + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither.",
+      + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. "
+      + "timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
@@ -265,7 +278,7 @@ export const CHAT: readonly Declared[] = [
       const turn_id = `ct_${randomUUID()}`;
       const turn = await turnRunner(c, llm, session_id, turn_id, async () => {
         await store.startChatTurn(turn_id, session_id);
-      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }));
+      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }), i.text);
       return i.stream === true ? streamed(turn) : turn();
     },
   }),
@@ -304,7 +317,7 @@ export const CHAT: readonly Declared[] = [
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
     input: object({ session_id: string() }), output: object({ messages: array(jsonObject()) }),
     run: async (c, i) => ({
-      messages: (await c.d.store.listChatMessages(i.session_id)).map(({ images, ...m }) => ({
+      messages: (await Promise.all((await c.d.store.listChatMessages(i.session_id)).map(async (m) => (await import("../../core/secret-guard.js")).redactMessage(c.d.scanner, m)))).map(({ images, ...m }) => ({
         ...m, ...(images?.length && { images: images.map(({ id, name, media_type, size_bytes }) => ({ id, name, media_type, size_bytes })) }),
       })),
     }),
@@ -335,12 +348,15 @@ export const CHAT: readonly Declared[] = [
     id: "chat.decision", area: "chat",
     description: "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), "
       + "In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals "
-      + "(each with its typed lines). An unknown item is a 404.",
+      + "(each with its typed lines). advice is what the owner is advised to do (merge, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
+      + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
+      + "They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",
     input: object({ item: string() }),
     output: object({
       waiting: boolean(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()),
       commands: array(jsonObject()), proposals: array(object({ id: string(), lines: array(string()) })),
+      advice: nullable(string()), main_action: nullable(string()), failure: nullable(string()),
     }),
     run: async (c, i) => {
       const detail = await itemDetail(c, i.item);
@@ -387,6 +403,25 @@ export const CHAT: readonly Declared[] = [
       const { HELD_CONFIRM_COMMAND } = await import("../../shared/local-commands.js");
       await c.d.store.appendCliCommand({ key: `chat-held:${held.id}`, actor, command: HELD_CONFIRM_COMMAND, args: { held: held.id }, write_origin: "human_command" });
       return { state: "confirmed" as const };
+    },
+  }),
+  declare({
+    id: "chat.held-result", area: "chat",
+    description: "How a held write stands after its Confirm: pending (not answered), confirmed (the factory took it, or takes it on its next pass) or refused "
+      + "(cancelled, or the factory did not run it), with the factory's reason when it gave one (else null). A read: it answers nothing. 404 for an unknown id.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/held",
+    input: object({ id: string() }), output: object({ state: oneOf(["pending", "confirmed", "refused"] as const), reason: nullable(string()) }),
+    run: async (c, i) => {
+      const held = await c.d.store.getHeldWrite(i.id);
+      if (held === null) return refuse(404, "This held write is not stored.");
+      const refusal = await c.d.store.commandRefusal(`chat-held:${held.id}`);
+      // A guard refuses the confirm itself and leaves the write pending; a confirmed write ran, whatever a repeat of its confirm was told.
+      const state = held.status === "pending" ? (refusal === null ? "pending" as const : "refused" as const) : held.status === "refused" ? "refused" as const : "confirmed" as const;
+      // The controller's reply names the write and its id first; the page names the write itself. A guard's bare code is no reason to show.
+      const why = state === "refused" ? / was not applied: ([\s\S]+)$/.exec(refusal ?? "")?.[1] : undefined;
+      if (why === undefined) return { state, reason: null };
+      const { Withholder } = await import("../../ui/withhold.js");
+      return { state, reason: (await new Withholder(c.d.scanner).plain(why, { channel: "ui" })).text };
     },
   }),
   declare({
@@ -458,6 +493,8 @@ export interface ChatItemDetail {
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
   proposals: readonly { id: string; commands: readonly { line: string }[] }[];
+  /** What the owner is asked to do (shared/item-decision.ts), as the item page reads it. */
+  decision: ItemDecisionFields;
 }
 
 /** One item's detail as the item API answers it, or its refusal. */
@@ -489,8 +526,8 @@ export async function itemCards(read: readonly ReadItem[], reply: string, detail
   if (cards.length === 0 && bulk.length === 0) return undefined;
   return {
     cards: cards.map((d) => {
-      const { waiting: _w, proposals: _p, ...card } = decisionOf(d);
-      return { id: d.item.id, ...card };
+      const { title, why, in_short, evidence, commands } = decisionOf(d);
+      return { id: d.item.id, title, why, in_short, evidence, commands };
     }),
     ...(bulk.length > 0 && { bulk: { command: "merge", rows: bulk.map((d) => ({ id: d.item.id, title: d.item.title, why: { ...d.item.why } })) } }),
   };
@@ -510,14 +547,15 @@ const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" ||
 
 /**
  * The chat's decision from the item detail: the why as the question, In short and the newest factory message (not a
- * refusal) as evidence, the commands as the buttons and the pending proposals' typed lines. The item API gives Merge
- * apart from its commands (`merge`), so an item the owner may merge has it here as its first command. Ids stay data:
- * the page shows none of them.
+ * refusal) as evidence, the commands as the buttons, the pending proposals' typed lines, and the item's own decision
+ * (its advice and main action). The item API gives Merge apart from its commands (`merge`), so an item the owner may
+ * merge has it here as its first command. Ids stay data: the page shows none of them.
  */
 export function decisionOf(d: ChatItemDetail) {
   const latest = [...d.thread].reverse().find((m) => m.role === "factory" && !isRefusal(m));
   return {
     waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
     commands: [...(d.item.merge?.enabled === true ? [{ name: "merge", allowed: true, reason: null }] : []), ...d.commands.map((x) => ({ ...x }))], proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
+    ...d.decision,
   };
 }

@@ -2,13 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Clock, GitMerge, Hourglass, Lightbulb, ListChecks, type LucideIcon, MessageCircleQuestion, Play, TriangleAlert } from "lucide-react";
 import { useId } from "react";
 import { stateLabel, stateTone } from "../../../src/shared/states.js";
+import { API, type Overview, useApi } from "../api.js";
 import { type ChatStartersOutput, chatStarters } from "../api/generated.js";
 import { ActionCard, ActionCardPlaceholder } from "../components/ui/action-card.js";
 import { BrandMark } from "../components/ui/brand.js";
 import { SUB_TITLE } from "../components/ui/card.js";
+import { LINK_CLASS } from "../components/ui/link-style.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import { itemPath } from "../pages.js";
+import { Link } from "../nav.js";
+import { BASE, itemPath } from "../pages.js";
 
 // The empty chat's start screen (design 09-dashboard-chat): the mark, one line and the cards of chat.starters. The
 // server picks and orders the rows; this file puts the ones that wait on the owner first and says why each is here.
@@ -43,20 +46,25 @@ function StarterCard({ row, send, canSend }: { row: Starter; send: (text: string
 }
 
 /** One group of cards, in the server's order, under its title; with no title the list is named for screen readers. */
-function Cards({ title, rows, ...card }: { title: string | undefined; rows: readonly Starter[]; send: (text: string) => void; canSend: boolean }) {
+function Cards({ title, rows, seeAll, ...card }: { title: string | undefined; rows: readonly Starter[]; seeAll?: number | undefined; send: (text: string) => void; canSend: boolean }) {
   const id = useId();
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && seeAll === undefined) return null;
   return (
     <div className="flex flex-col gap-2">
-      {title !== undefined && <h3 id={id} className={SUB_TITLE}>{title}</h3>}
-      <ul {...(title === undefined ? { "aria-label": t("chat.starters") } : { "aria-labelledby": id })} className={GRID}>
+      {title !== undefined && (
+        <div className="flex items-baseline justify-between gap-2">
+          <p id={id} className={SUB_TITLE}>{title}</p>
+          {seeAll !== undefined && <Link href={`${BASE}tasks`} className={LINK_CLASS}>{t("start.seeAll", { n: seeAll })}</Link>}
+        </div>
+      )}
+      {rows.length > 0 && <ul {...(title === undefined ? { "aria-label": t("chat.starters") } : { "aria-labelledby": id })} className={GRID}>
         {rows.map((row) => (
           // The last of an odd number takes the whole row, so a group never ends in a hole.
           <li key={`${row.kind}:${row.id}`} className="min-w-0 sm:last:odd:col-span-2">
             <StarterCard row={row} {...card} />
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   );
 }
@@ -79,19 +87,22 @@ export function ChatStarters({ send, canSend }: { send: (text: string) => void; 
   const { data, isPending } = useQuery({ queryKey: ["chat", "starters"], queryFn: () => chatStarters({}), staleTime: 30_000, retry: false });
   const rows = data?.starters ?? [];
   const needs = rows.filter(yours);
+  const total = useApi<Overview>(API.overview).data?.needs_you ?? 0;
+  // More wait on the owner than the cards show: the title links to the Tasks page's Needs you list.
+  const seeAll = total > needs.length ? total : undefined;
   return (
     <>
       <div className="flex flex-col items-center gap-4">
         <BrandMark className="size-12" />
         <p className="text-xl font-light text-balance">{t("chat.greeting")}</p>
       </div>
-      {(isPending || rows.length > 0) && (
+      {(isPending || rows.length > 0 || seeAll !== undefined) && (
         <div className="flex w-full flex-col gap-4 sm:gap-6">
           {isPending ? (
             <Places />
           ) : (
             <>
-              <Cards title={t("start.needsYou")} rows={needs} send={send} canSend={canSend} />
+              <Cards title={t("start.needsYou")} rows={needs} seeAll={seeAll} send={send} canSend={canSend} />
               <Cards title={needs.length > 0 ? t("start.more") : undefined} rows={rows.filter((row) => !yours(row))} send={send} canSend={canSend} />
             </>
           )}

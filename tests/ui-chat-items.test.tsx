@@ -20,10 +20,13 @@ let reply: Record<string, unknown>;
 let commandCalls: { item: string; command: string; note?: string }[];
 /** The items whose command the faked server refuses. */
 let refuse: string[];
+/** The controller's later answer per item (undefined: the command is applied at once); null means it applied the command. */
+let later: Record<string, string | null>;
 
 beforeEach(() => {
   commandCalls = [];
   refuse = [];
+  later = {};
   history.replaceState(null, "", "/app/chat");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://127.0.0.1");
@@ -33,8 +36,10 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body)) as (typeof commandCalls)[number];
       commandCalls.push(body);
       if (refuse.includes(body.item)) return json(200, { seq: 1, command: body.command, outcome: "refused", refusal: "1 conflicting file" });
-      return json(200, { seq: 1, command: "x", outcome: "applied" });
+      return json(200, { seq: 1, command: body.command, ...(body.item in later ? { outcome: "queued" } : { outcome: "applied" }) });
     }
+    const asked = /^\/api\/v1\/items\/(.+)$/.exec(u.pathname)?.[1];
+    if (asked !== undefined && asked in later) return json(200, { item: { id: asked }, replies: [{ seq: 1, command: "x", created_at: AT, handled_at: AT, refusal: later[asked] }] });
     if (u.pathname === "/api/v1/items") return json(200, { as_of: AT, total: 0, items: [], facets: {}, counts: {} });
     return json(404, { error: "Not found." });
   }));
@@ -136,6 +141,29 @@ describe("item cards in a chat reply", () => {
     fireEvent.click(again);
     await waitFor(() => expect(within(bulk).queryByRole("button")).toBeNull(), SLOW);
     expect(commandCalls.slice(3).map((c) => c.item)).toEqual(["wi_a"]);
+  });
+
+  it("a command the controller refuses later ends as the refusal on its card, with the buttons back", async () => {
+    reply = { reply: "Fix login needs you.", items: { cards: [{ id: "wi_1", title: "Fix login", why: why("failed_implement"), in_short: null, evidence: null, commands: [cmd("retry")] }] } };
+    later = { wi_1: "`/retry` was not applied: the change is over its size limit." };
+    await ask("What needs me today?");
+    const card = await el("[data-chat-item-card]");
+    fireEvent.click(within(card).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(card.textContent).toContain("/retry was not applied: the change is over its size limit."), SLOW);
+    expect(within(card).getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(card.querySelector("[data-decision-result]")).toBeNull();
+  });
+
+  it("a merge refused later says why on its row and can be sent again; one the controller took stays Merging…", async () => {
+    reply = bulkReply();
+    later = { wi_a: "`/merge` was not applied: a check failed.", wi_b: null };
+    await ask("Merge the passing ones");
+    const bulk = await el("[data-chat-bulk-card]");
+    fireEvent.click(within(bulk).getByRole("button", { name: "Merge 3" }));
+    await within(bulk).findByRole("button", { name: "Merge 1" }, SLOW);
+    const row = (id: string) => bulk.querySelector(`[data-bulk-row="${id}"]`)!.textContent;
+    expect(row("wi_a")).toContain("/merge was not applied: a check failed.");
+    expect(row("wi_b")).toContain("Merging…");
   });
 
   it("Reject asks for its reason first and sends it; the sent card has no buttons left, also after a visit to another page", async () => {

@@ -12,6 +12,7 @@ import { requestCalendarSync, runSyncRequests, syncCalendars } from "../../dist/
 import { ALERT_DEDUPE_MS } from "../../dist/shared/alerts.js";
 import { SkillRefsStore, skillRefId } from "../../dist/import/import-plugins.js";
 import { skillVersion } from "../../dist/runtime/capabilities/capabilities.js";
+import { chatEvalFailedAlert } from "../../dist/core/alarms.js";
 import { saveProject } from "../../dist/core/project-labels.js";
 import { writeSchedule } from "../../dist/core/schedule.js";
 import { STANDING_TIER } from "../../dist/core/standing.js";
@@ -132,9 +133,9 @@ async function make(store, id, title, extra = {}) {
   return (await store.createWorkItem({ source: local(id), title, requester_id: OWNER, project: PROJECT.key, problem: LONG_BODY, resources: [], ...extra }, system)).item;
 }
 
-async function patch(store, item, p, reason = "responsive_fixture") {
+async function patch(store, item, p, reason = "responsive_fixture", ack_run = undefined) {
   const cur = await store.getWorkItem(item.id);
-  const r = await store.transition({ id: item.id, expected_version: cur.version, patch: p, actor: system, reason });
+  const r = await store.transition({ id: item.id, expected_version: cur.version, patch: p, actor: system, reason, ack_run });
   if (!r.ok) throw new Error(`fixture transition ${reason} failed: ${r.reason}`);
 }
 
@@ -168,6 +169,24 @@ async function runOnce(store, item, kind, key, outcome, worker = "host-with-a-lo
   if (run === null) throw new Error(`fixture could not claim the ${kind} run ${key}`);
   if (outcome) await store.completeRun(run.id, run.lease.token, outcome);
   return run;
+}
+
+/** A plan waiting for approval: an In short taller than a phone's first screen and two choices the plan made, so item-primary-top sees that Approve stays in view. */
+async function seedPlan(store) {
+  const item = await make(store, `local-${"0a1b2c3d".repeat(6)}-plan`, `Plan: ${LONG_TITLE}`);
+  const spec = {
+    in_short: `AS-IS: ${LONG_TITLE}.\nTO-BE:\n${Array.from({ length: 12 }, (_, n) => `- Step ${n + 1}: ${LONG_TITLE}`).join("\n")}`,
+    problem: "The page is hard to read.", desired_output: "The page reads top to bottom.", done_criteria: ["npm test passes"], done_checks: [{ line: "npm test passes", command: "npm test" }], scope: "One page.", files_to_change: ["web/src/views/pages.tsx"], estimated_lines: 40, estimated_files: 1, allowed_paths: ["web/src/"],
+    tier: 2, tier_reason: "A page change.",
+    decisions: [
+      { text: "Where does the list go?", options: ["Below the plan", "In a side panel"], default: "Below the plan", reason: "The plan is read first.", owner_only: false },
+      { text: "How many rows at first?", options: ["Five", "Ten"], default: "Five", reason: "It fits one screen.", owner_only: false },
+    ],
+  };
+  const run = await runOnce(store, item, "triage", "plan:t", { status: "succeeded", summary: "spec written", data: { spec } });
+  await store.recordItemMessage({ work_item_id: item.id, marker: "<!-- factory:spec plan -->", body: `## Spec ready for approval\n\n${LONG_BODY}` });
+  await patch(store, item, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", tier: 2 }, undefined, run.id);
+  return item;
 }
 
 /** The fixture's rows; returns the app paths to check that need an ID (an item, a parent, a transcript). */
@@ -222,6 +241,8 @@ async function seed(store, storage, dir) {
   // Mergeable, so its Merge is on and the row reads why the last one came back.
   await store.recordMergeCheck({ work_item_id: back.id, mergeable: true, conflicts: [], head_sha: "a".repeat(40), base_sha: "b".repeat(40) });
 
+  const plan = await seedPlan(store);
+
   // A phase tree: a parent with three phases, one waiting on the one before it.
   const parent = await make(store, `local-${"f00dfeed".repeat(5)}-split-parent`, `Split: ${LONG_TITLE}`);
   for (let p = 1; p <= 3; p++) {
@@ -248,6 +269,15 @@ async function seed(store, storage, dir) {
     await runOnce(store, it, "implement", `run:${n}`, null, `host-${n}-${"b".repeat(30)}:1:${n}`);
   }
 
+  // Three items one recurring failure holds: one cause row in Needs you (its explanation is the longest in the catalog of
+  // failures), closed on the Tasks page and open on the check's "tasks-cause" page.
+  for (const title of ["JDK mismatch fails where Node mismatch is solved", "Phase 1/2: Queue the desktop on the backend", `Held: ${LONG_TITLE}`]) {
+    const held = await make(store, `local-held-${createHash("sha256").update(title).digest("hex").slice(0, 32)}`, title);
+    await patch(store, held, { stage: "RUNNING" });
+    await runOnce(store, held, "implement", `held:${held.id}`, { status: "failed", error_code: "stop_check_timed_out", detail: "the gate Stop check `npm test` ran past its 2400000 ms limit", infra: true });
+    await patch(store, held, { blocked_on: "human", blocked_reason: "recurring_failure" });
+  }
+
   // Host sleeps (Health's Runs tab): one that held the failed run, on two workers, and an idle one.
   const woke = (min) => new Date(Date.now() - min * 60_000).toISOString();
   for (const slot of [0, 1]) await store.recordHostSleep({ worker_id: `host-with-a-long-name.example.internal:4242:${slot}`, woke_at: woke(90), gap_ms: 15 * 60_000, run_id: slot === 0 ? failed.id : null });
@@ -263,6 +293,9 @@ async function seed(store, storage, dir) {
   // Alerts and a claim pause, for the Floor and Health banners.
   await store.recordAlert({ pattern: "repeated_error", pattern_key: "repeated_error:responsive", error_code: "checks_failed", count: 7, detail: `npm test exited 1 in ${LONG_WORD}` }, ALERT_DEDUPE_MS);
   await store.recordAlert({ pattern: "zero_tokens", pattern_key: "zero_tokens:responsive", error_code: "agent_error", count: 3, detail: null }, ALERT_DEDUPE_MS);
+  // A failed daily chat check: the alarm row with a link in its reason line, Details and Dismiss.
+  const chatCheck = chatEvalFailedAlert(new Date().toISOString().slice(0, 10), { error: "no answer from CHAT_MODEL (docs/setup.md, run: npm run setup)" });
+  await store.recordAlert(chatCheck.alert, chatCheck.dedupe_ms);
   await store.pauseClaims(new Date(Date.now() + 3_600_000).toISOString(), "model_stall");
 
   await seedStanding(store);
@@ -273,7 +306,7 @@ async function seed(store, storage, dir) {
   await store.setSettingOverride({ key: "model_by", project: "", value: JSON.stringify({ ...MODEL_BY, review: "strong" }), actor: OWNER });
   await store.setSettingOverride({ key: "max_diff_files", project: PROJECT.key, value: "40", actor: OWNER });
 
-  return { item: busy.id, parent: parent.id, run: failed.id, skill };
+  return { item: busy.id, plan: plan.id, parent: parent.id, run: failed.id, skill };
 }
 
 const SKILL_NAME = "fixture-review";

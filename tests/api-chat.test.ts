@@ -61,7 +61,7 @@ async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
 
 describe("the chat declarations", () => {
   it("declares chat.send, chat.continue, chat.transcript, chat.image, chat.turns, chat.decision, chat.command, chat.held, chat.mode and chat.starters, owner-only with schemas and a description, listed in src/api/index.ts", () => {
-    const ids = ["chat.send", "chat.continue", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.mode", "chat.starters"];
+    const ids = ["chat.send", "chat.continue", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.held-result", "chat.mode", "chat.starters"];
     expect(CHAT.map((c) => c.id)).toEqual(ids);
     for (const c of CHAT) {
       expect(c.permission).toBe("owner");
@@ -85,7 +85,7 @@ describe("chat.send", () => {
     probe = turns;
     const r = await send({ text: "What can you do?" });
     expect(r.status).toBe(200);
-    expect(r.value).toEqual({ turn_id: expect.stringMatching(/^ct_[0-9a-f-]{36}$/), session_id: expect.stringMatching(/^cs_[0-9a-f-]{36}$/), outcome: "answered", reply: "One area: chat.", cost_usd: 0.01, duration_ms: 0 });
+    expect(r.value).toEqual({ turn_id: expect.stringMatching(/^ct_[0-9a-f-]{36}$/), session_id: expect.stringMatching(/^cs_[0-9a-f-]{36}$/), outcome: "answered", reply: "One area: chat.", cost_usd: 0.01, duration_ms: 0, timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [] } });
     // Running, writing, while the model was called; answered after, its phase cleared.
     expect(seenStatus).toEqual(["running writing"]);
     const rows = await turns();
@@ -546,7 +546,7 @@ describe("chat.send with stream: true", () => {
     expect(events.filter((e) => e.type === "text").map((e) => e.text).join("")).toBe(LONG);
     expect(events.filter((e) => e.type === "done")).toHaveLength(1);
     const done = events.at(-1)!;
-    expect(done).toEqual({ type: "done", answer: { turn_id: expect.stringMatching(/^ct_/), session_id: expect.stringMatching(/^cs_/), outcome: "answered", reply: LONG, cost_usd: 0, duration_ms: 0 } });
+    expect(done).toEqual({ type: "done", answer: { turn_id: expect.stringMatching(/^ct_/), session_id: expect.stringMatching(/^cs_/), outcome: "answered", reply: LONG, cost_usd: 0, duration_ms: 0, timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief", start_ms: 0, ms: 0 }], first_text_ms: 0 } } });
     const answer = done.answer as { turn_id: string; session_id: string };
     expect(await turns()).toEqual([expect.objectContaining({ turn_id: answer.turn_id, status: "answered", phase: null })]);
   });
@@ -691,5 +691,33 @@ describe("chat.send with stream: true", () => {
       expect(JSON.parse(r.body)).toMatchObject({ outcome: "answered" });
     }
     expect(llm.seen.map((q) => "onText" in q)).toEqual([false, false]);
+  });
+});
+
+describe("chat.send and the status digest (design 04-chat-agent)", () => {
+  const digestOf = (req: LLMRequest) => req.messages.find((m) => m.tool_call_id === "digest")?.content;
+
+  it("reads the digest as a status question is sent, so the first model call holds it with the time it was read; another question gets none", async () => {
+    const llm = scripted([{ text: "All quiet." }, { text: "Hello." }]);
+    const { send } = await setup(llm);
+    const r = await send({ text: "hows it going" });
+    expect(r.value).toMatchObject({ outcome: "answered", reply: "All quiet.", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief" }] } });
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: "2026-11-26T09:00:00.000Z", result: { needs_you: { total: 0 }, merged_today: { total: 0 } } });
+    expect((await send({ text: "What can you do?" })).value.timing.reads).toEqual([]);
+    expect(digestOf(llm.seen[1]!)).toBeUndefined();
+  });
+
+  it("a failed digest read never fails the turn: the model is called without it", async () => {
+    const llm = scripted([{ text: "I could not read it." }]);
+    const { send, store } = await setup(llm);
+    store.listMergeEvaluations = async () => { throw new Error("store is down"); };
+    const r = await send({ text: "How's it going?" });
+    expect(r.value).toMatchObject({ outcome: "answered", reply: "I could not read it." });
+    expect(llm.seen[0]!.messages).toEqual([{ role: "user", content: "How's it going?" }]);
+  });
+
+  it("a failed turn says where its time went too", async () => {
+    const { send } = await setup(scripted([{ text: "", stop_reason: "error" }]));
+    expect((await send({ text: "Hi" })).value).toMatchObject({ outcome: "failed", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [] } });
   });
 });

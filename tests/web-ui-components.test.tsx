@@ -43,7 +43,8 @@ describe("ActionCard", () => {
     const button = screen.getByRole("button", { name: "Suggestion: Try this" });
     expect(button.title).toBe("Suggestion: Try this");
     // The kind is on the card itself, under the text, not only in the name.
-    expect([...button.querySelectorAll("span.block")].map((s) => s.textContent)).toEqual(["Try this", "Suggestion"]);
+    expect([...button.querySelectorAll("span.block, span.line-clamp-2")].map((s) => s.textContent)).toEqual(["Try this", "Suggestion"]);
+    expect(button.querySelector("[data-raw]")!.className).toContain("line-clamp-2");
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledOnce();
   });

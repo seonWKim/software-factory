@@ -12,7 +12,7 @@
 // GET and POST /api/v1/settings and GET /api/v1/settings/capabilities are its settings capabilities
 // (src/api/capabilities/settings.ts).
 
-import { phaseOf } from "../shared/phase.js";
+import { phaseOf } from "../shared/phase.js"; import { itemDecision } from "../shared/item-decision.js";
 import type { SplitLimits } from "../shared/split-rule.js";
 import { readProjectLabel } from "../core/project-labels.js";
 import { conflictCounts } from "../shared/resolve.js";
@@ -410,8 +410,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
       waiting_for_slot: waits.has(r.id),
     });
   }
-  return {
-    as_of: c.now.toISOString(),
+  const detail = {
     item: {
       id: it.id,
       source: { type: it.source.type, id: it.source.id, link: it.source.link },
@@ -457,6 +456,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
     replies: await itemReplies(c.d, it.id, (v) => c.text(v)), proposals: await itemProposals(c.d, it.id, (v) => c.text(v)), // pending, from the thread's markers
     ...(await screenshotFields(runs, (v, ch) => c.text(v, ch))), // the Changes tab (design 04-screenshots)
   };
+  return { as_of: c.now.toISOString(), ...detail, decision: itemDecision(detail) }; // what the owner is asked to do
 }
 
 /** A split parent's phases in phase order, each with its title through the Withholder; empty for any other item. */

@@ -1,14 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { API, type CalendarPluginView, type CalendarView, RECONNECT_ERROR, postCalendarConnect, postCalendarDisconnect, useApi } from "../api.js";
+import { API, type CalendarPluginView, type CalendarView, RECONNECT_ERROR, postCalendarDisconnect, useApi } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { Dialog } from "../components/ui/dialog.js";
-import { Field } from "../components/ui/field.js";
-import { Input, PASSWORD } from "../components/ui/input.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
+import { SignInState, useCalendarConnect } from "./calendar-connect.js";
 import { When, useNow } from "./common.js";
 import { Card } from "../components/ui/card.js";
 import { Badge } from "../components/ui/badge.js";
@@ -22,7 +21,7 @@ import { SETTINGS_INTRO, SETTINGS_ROW, SETTINGS_ROWS } from "./settings/rows.js"
 // could only fail: it says so, and "Use my own client" is the main action. Only the "Use my own client" option asks for values: when the server
 // answers which secrets that sign-in needs, a Dialog asks for them in password fields, and the values leave the page's
 // state once the attempt is sent. Either way the server answers the consent page, opened in a new tab (and linked, if the browser blocks it), and the section polls GET /api/v1/calendar
-// for the result. Disconnect asks first in the danger Dialog; nothing is sent until Confirm.
+// for the result. The sign-in itself is calendar-connect.tsx, which the Calendar page's and Needs you's Reconnect run too. Disconnect asks first in the danger Dialog; nothing is sent until Confirm.
 // Beside the connect actions, a note (collapsed by default) explains the provider's unverified-app screen and the
 // 7-day expiry of a client in Testing status. A stored sync error of RECONNECT_ERROR (the sign-in expired or was
 // revoked) shows the reconnect line with the same note, open, in place of "Last error", and keeps the connect actions.
@@ -51,64 +50,28 @@ export function CalendarSection({ token }: { token: string }) {
   );
 }
 
-/** What the last Connect answered, until the next one. */
-type Asking = { needs: string[] } | null;
-
 function CalendarRow({ plugin, token }: { plugin: CalendarPluginView; token: string }) {
   const client = useQueryClient();
   const now = useNow();
-  const uid = useId();
-  const [asking, setAsking] = useState<Asking>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const { busy: connecting, error, clearError, consent, connect, dialog } = useCalendarConnect(plugin.name, token);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [consent, setConsent] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const busy = connecting || removing;
   const signingIn = plugin.attempt?.state === "signing_in";
   const reconnect = plugin.error === RECONNECT_ERROR;
-  const refresh = () => client.invalidateQueries({ queryKey: [API.calendar] });
-
-  /** The default sign-in with no argument; the own-client option with `own` (and, from its Dialog, the typed values); `write` asks for write access. */
-  const connect = async (own?: { values?: Record<string, string> }, write = false) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await postCalendarConnect(token, plugin.name, own, write);
-      if (!r.ok) return setError(r.error);
-      if (r.state === "needs_input") return setAsking({ needs: r.needs });
-      setAsking(null);
-      if (r.state === "signing_in") {
-        setConsent(r.consent_url);
-        window.open(r.consent_url, "_blank", "noopener,noreferrer");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      // The typed values never outlive the attempt.
-      setValues({});
-      setBusy(false);
-      await refresh();
-    }
-  };
 
   const disconnect = async () => {
-    setBusy(true);
-    setError(null);
+    setRemoving(true);
+    setRefusal(null);
     try {
       const r = await postCalendarDisconnect(token, plugin.name);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) return setRefusal(r.error);
       setConfirming(false);
-      setConsent(null);
     } finally {
-      setBusy(false);
-      await refresh();
+      setRemoving(false);
+      await client.invalidateQueries({ queryKey: [API.calendar] });
     }
-  };
-
-  const closeAsk = () => {
-    setAsking(null);
-    setValues({});
-    setError(null);
   };
 
   return (
@@ -148,7 +111,7 @@ function CalendarRow({ plugin, token }: { plugin: CalendarPluginView; token: str
             </Button>
           )}
           {plugin.connected && (
-            <Button variant="danger" disabled={busy || signingIn} aria-label={t("calendar.disconnectLabel", { name: plugin.name })} onClick={() => (setError(null), setConfirming(true))}>
+            <Button variant="danger" disabled={busy || signingIn} aria-label={t("calendar.disconnectLabel", { name: plugin.name })} onClick={() => (clearError(), setConfirming(true))}>
               {t("calendar.disconnect")}
             </Button>
           )}
@@ -164,35 +127,12 @@ function CalendarRow({ plugin, token }: { plugin: CalendarPluginView; token: str
       {!plugin.connected && !plugin.default_client && <p className="text-xs text-pretty text-text-2">{t("calendar.noDefaultClient")}</p>}
       <Attempt plugin={plugin} consent={consent} />
       {(!plugin.connected || reconnect) && <ConnectNote key={String(reconnect)} open={reconnect} />}
-      {error && asking === null && !confirming && (
+      {error && (
         <p role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">
           {error}
         </p>
       )}
-      {asking && (
-        <Dialog
-          title={t("calendar.ownClientTitle", { name: plugin.name })}
-          consequence={t("calendar.connectConsequence")}
-          confirmLabel={t("calendar.signIn")}
-          confirmDisabled={busy || asking.needs.some((n) => !values[n]?.trim())}
-          error={error}
-          onConfirm={() => void connect({ values: Object.fromEntries(asking.needs.map((n) => [n, values[n] ?? ""])) })}
-          onClose={closeAsk}
-        >
-          {asking.needs.map((n) => (
-            <Field key={n} label={n} htmlFor={`${uid}-${n}`}>
-              <Input
-                id={`${uid}-${n}`}
-                {...PASSWORD}
-                autoComplete="off"
-                spellCheck={false}
-                value={values[n] ?? ""}
-                onChange={(e) => setValues({ ...values, [n]: e.target.value })}
-              />
-            </Field>
-          ))}
-        </Dialog>
-      )}
+      {dialog}
       {confirming && (
         <Dialog
           title={t("calendar.disconnectTitle", { name: plugin.name })}
@@ -200,9 +140,9 @@ function CalendarRow({ plugin, token }: { plugin: CalendarPluginView; token: str
           confirmLabel={t("calendar.disconnect")}
           danger
           confirmDisabled={busy}
-          error={error}
+          error={refusal}
           onConfirm={() => void disconnect()}
-          onClose={() => (setConfirming(false), setError(null))}
+          onClose={() => (setConfirming(false), setRefusal(null))}
         />
       )}
     </li>
@@ -230,25 +170,7 @@ function ConnectNote({ open: start }: { open: boolean }) {
 function Attempt({ plugin, consent }: { plugin: CalendarPluginView; consent: string | null }) {
   const a = plugin.attempt;
   if (!a) return null;
-  if (a.state === "signing_in") {
-    return (
-      <p role="status" className="text-xs text-pretty text-text-2">
-        {t("calendar.signingIn")}{" "}
-        {consent && (
-          <a href={consent} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-            {t("calendar.openSignIn")}
-          </a>
-        )}
-      </p>
-    );
-  }
-  if (a.state === "failed") {
-    return (
-      <p role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">
-        {t("calendar.failed", { error: a.error ?? "" })}
-      </p>
-    );
-  }
+  if (a.state !== "connected") return <SignInState plugin={plugin} consent={consent} />;
   return (
     <div role="status" className="text-xs text-pretty break-words">
       <p>{a.events === null ? t("calendar.connectedLater") : t("calendar.connectedEvents", { count: a.events })}</p>

@@ -7,7 +7,7 @@ import { TONE_CLASS } from "./badge.js";
 import { FOCUS } from "./control.js";
 
 // One thing to start from, as a small card that is itself the link or the button (design-system/components.md
-// "ActionCard"): a tinted icon square, one line of text and, under it, why it is here.
+// "ActionCard"): a tinted icon square, up to two lines of text and, under it, why it is here.
 
 const CARD = cn(
   "flex w-full min-w-0 items-center gap-3 rounded-box border border-border bg-surface p-2 text-left text-sm text-text-1 sm:p-3",
@@ -21,7 +21,7 @@ interface ActionCardProps {
   tone: Tone;
   /** Why it is here, in a few words: the muted line under the text, and first in the accessible name and the tooltip. */
   kind: string;
-  /** The one line; cut with an ellipsis, whole in the tooltip. */
+  /** Up to two lines; cut with an ellipsis, whole in the tooltip. */
   text: string;
   /** Opens this page; else `onClick` runs. */
   href?: string;
@@ -37,7 +37,7 @@ export function ActionCard({ icon: Icon, tone, kind, text, href, onClick, disabl
         <Icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span data-raw className="block truncate">{text}</span>
+        <span data-raw className="line-clamp-2 break-words">{text}</span>
         <span className="block truncate text-xs text-text-2">{kind}</span>
       </span>
     </>
