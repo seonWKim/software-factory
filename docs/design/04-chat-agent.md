@@ -1,17 +1,22 @@
 # 4. Agents: the chat turn
 
-**A status question is sent with the digest already read, so one model call answers it, and every turn answers `timing`** (decision changed 2026-12-12, wi_434521e3; current; replaces "the chat asks for `overview.brief` first", see History). Asking for the digest cost a model call of 3 to 4 s before the answer's own; the read itself takes about 0.1 s.
+**A status question is sent with the digest already read, so one model call answers it, and every turn answers `timing`** (decision changed 2026-12-12, wi_434521e3; current; replaces "the chat asks for `overview.brief` first", see History). It saves one model call (3 to 4 s); the read takes about 0.1 s.
 
-- **Which questions.** `asksForStatus` (`src/core/chat-digest.ts`): the whole message asks how it is going, what needs the owner, what waits to merge, what merged today, what runs or how loaded it is, in English (typos too) or Korean, or is the `/overview.brief` command. Anything more in the message, or a message about one item, is no match. A miss costs the read the model then asks for; a false match costs context only.
-- **The digest.** `turnRunner` reads it through the registry when `chat.send` starts; `readDigest` cuts it with `trimResult` and marks it `read_at`. `runSteps` scans it (`tool_result`) and puts it after the owner's message as a `call_feature` call and its result, so it is data as any tool result. Never stored; a failed read or a scan finding leaves it out and the turn runs on.
-- **The prompt.** `CHAT_SYSTEM`: a digest that follows the message is answered at once with no tool; else call it first (a missed match, a failed read, the eval). It also says what the digest's numbers mean, since the model read a stage's count as merges or runs, and keeps "how it is going" to six lines: a call's time is mostly its answer's length.
-- **`timing`** (`src/core/chat-timing.ts`, optional, not stored): each model call, each read and the first streamed text, in ms from the turn's start, on failed turns too. It wraps the provider and the broker, not the step loop. Tests: `tests/chat-digest.test.ts`, `tests/chat-agent.test.ts`, `tests/api-chat.test.ts`.
+- **Which questions.** `asksForStatus` (`src/core/chat-digest.ts`): the whole message asks how it is going, what needs the owner, what waits to merge, what merged today, what runs or how loaded it is, in English (typos too) or Korean, or is the `/overview.brief` command. Anything more, or a message about one item, is no match; a miss costs only the read the model then asks for.
+- **The digest.** `turnRunner` reads it through the registry when `chat.send` starts; `readDigest` cuts it with `trimResult` and marks it `read_at`. `runSteps` scans it (`tool_result`), removes secrets as from any tool result (08-contexts) and puts it after the owner's message as a `call_feature` call and its result, so it is data as any tool result. Never stored; a failed read or a scan finding leaves it out and the turn runs on.
+- **The prompt.** `CHAT_SYSTEM`: a digest that follows the message is answered at once with no tool; else call it first (a missed match, a failed read, the eval). It also says what the digest's numbers mean and keeps "how it is going" to six lines.
+- **`timing`** (`src/core/chat-timing.ts`, optional, not stored): each model call, each read and the first streamed text, in ms from the turn's start, on failed turns too. Tests: `tests/chat-digest.test.ts`, `tests/chat-agent.test.ts`, `tests/api-chat.test.ts`.
+
+**The chat reads the factory repo (context `factory`, 08-contexts) and the logs (`logs.tail`); `CHAT_SYSTEM` names both** (decision added 2026-12-12, wi_5a15722e; current; replaces "logs on the console only" and a prompt naming context folders only, see History).
+
+- **Log files.** After `logToFiles` (compose.ts `build`), each `ConsoleLogger` line also goes to `<state>/logs/<source>.log`: `controller`, `worker`, else `loop`. No rotation.
+- **`logs.tail`** (GET, read): `source`, `lines` (default 100, cut to 1,000); secrets removed before lines are cut (08-contexts). Chat, dashboard and `factory logs tail` call it. Tests: `tests/api-logs.test.ts`.
 
 **A message may name an item, a context file, a page or a command, as text the model reads by its tools; `contexts.files` and `plugins.skills.text` serve the message box's lists** (decision added 2026-12-12, wi_d5514759; current; replaces none).
 
-- **References are text.** `chat.send` is unchanged. `CHAT_SYSTEM` says: `@<id>` is an item (`items.get`), `@<context>/<path>` a context file (`context_read`), `@page:<path>` a dashboard page, `/<capability id>` a command (the feature map first, then `call_feature` or `call_write`, held as any other write); answer from what was read, never from the reference alone.
-- **`contexts.files`** (GET, read, `q` optional): at most 20 `{ context, path }` of the contexts that are on, by name only (`contextFiles`, `src/core/contexts.ts`). It walks the top folders first and looks at 10,000 names per context, not `filesOf`'s first 2,000 depth first: in the owner's 240,000-file folder those all sat in one deep sub-folder. A folder's names are kept 30 s, so typing lists it once.
-- **`plugins.skills.text`** (GET, read, `name`): one listed skill's SKILL.md without its front matter (`readSkillText`, `src/ui/capabilities-api.ts`). 400 over 16,000 characters, 404 for no such skill or a command, 409 for an imported one whose file changed since its import, as the list shows it not enabled. The message's egress scan covers the text. Tests: `tests/chat-references.test.ts`.
+- **References are text.** `chat.send` is unchanged. `CHAT_SYSTEM` says: `@<id>` is an item (`items.get`), `@<context>/<path>` a context file (`context_read`), `@page:<path>` a dashboard page, `/<capability id>` a command (the feature map first, then `call_feature` or `call_write`, held as any other write).
+- **`contexts.files`** (GET, read, `q` optional): at most 20 `{ context, path }` of the contexts that are on, by name only (`contextFiles`, `src/core/contexts.ts`). It walks the top folders first and looks at 10,000 names per context. Names are kept 30 s.
+- **`plugins.skills.text`** (GET, read, `name`): one listed skill's SKILL.md without its front matter (`readSkillText`, `src/ui/capabilities-api.ts`). 400 over 16,000 characters, 404 for no such skill, 409 for an imported one whose file changed. Tests: `tests/chat-references.test.ts`.
 
 **An answered turn says what it cost and how long it took, `chat.starters` answers what to start from, and `chat.mode` names the project and the model** (decision added 2026-12-12, RFC 0027 U2, wi_2028dfba; current; replaces none).
 
@@ -76,7 +81,6 @@
 - **Egress.** Each result passes the `tool_result` scan in `chatTurn`; a finding withholds the turn.
 - **The prompt.** Live-data questions go to `call_feature`, never memory; each item and alert is named, and a list in `trimmed` is said to be cut.
 - **items.list `blocked_on`** (decision 1). An optional filter (`parseBlockedOn`, `src/ui/filters.ts`; an unknown value is a 400), applied to the listed rows after the others; the facets do not count it.
-- Not built here: a sensitive marker on capabilities. Chat writes: those of the decisions above.
 
 **`chat.send` takes up to 5 images with the text, the model reads them after it in order, and they are stored with the turn in the attachment table** (decision changed 2026-11-27, owner "image upload to chat isn't working" then "build it now", spec chat-images; current; replaces "`chat.send` takes `session_id` and `text`" of the chat.send decision below, see History).
 

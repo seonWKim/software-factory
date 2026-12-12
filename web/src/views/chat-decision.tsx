@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { type ChatCommandInput, type ChatDecisionOutput, chatCommand, chatDecision, chatMode } from "../api/generated.js";
 import { type ItemCommand, plainRefusal } from "../api/item-commands.js";
 import type { Why } from "../api/items.js";
@@ -15,6 +15,7 @@ import { t } from "../i18n/index.js";
 import { whyText } from "../lib/format.js";
 import { type Outcome, OutcomeText } from "./command-box.js";
 import { primaryOf } from "./item-commands.js";
+import { answerTo, useReplies } from "./command-send.js";
 import { commandLabel } from "./item-decisions.js";
 import { summaryOf } from "./thread.js";
 
@@ -24,7 +25,8 @@ import { summaryOf } from "./thread.js";
 // It reads top to bottom as the question (the why sentence, Markdown), the evidence (In short and the newest factory
 // message, each in a Clamp), one row of buttons (the recommendation first, the one primary), a reply box whose words
 // are sent as a sentence the controller reads into pending proposals, and those proposals with Confirm all and Cancel.
-// No item or proposal ID is shown. The verdict's Good, Bad and Feedback stay on the item page.
+// What a press did stays on the card, also once the item no longer waits: a send the controller answers later is read
+// until its answer (useReplies), so a refusal shows and nothing ends at "sent". No item or proposal ID is shown. The verdict's Good, Bad and Feedback stay on the item page.
 
 /** The commands whose note is the reply box's words: the reason or the feedback (src/ui/commands.ts NEEDS_TEXT). */
 const WITH_NOTE: readonly string[] = ["reject", "revise"];
@@ -66,19 +68,45 @@ export function resultOf(res: { ok: boolean; status: number; value: { error?: st
 /** The decision of `item` while the owner is next; nothing for any other item. */
 export function ChatDecision({ item, token }: { item: string; token: string | undefined }) {
   const client = useQueryClient();
+  /** The last send's seq while the controller has not answered it. */
+  const [asked, setAsked] = useState<number | null>(null);
   const { data } = useQuery({ queryKey: decisionKey(item), queryFn: () => chatDecision({ item }), retry: false });
+  const replies = useReplies(item, asked !== null);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const field = useId();
-  if (!data?.waiting) return null;
+  useEffect(() => {
+    const answer = asked === null ? undefined : answerTo({ seq: asked }, replies);
+    if (!answer) return;
+    setAsked(null);
+    setResult(answer.refusal !== null ? { refusal: plainRefusal(answer.refusal) } : { outcome: { tone: "status", text: t("chat.decisionApplied") } });
+    void client.invalidateQueries({ queryKey: decisionKey(item) });
+  }, [asked, replies]);
+  const said = (
+    <>
+      {result && "refusal" in result ? <Notice tone="bad">{result.refusal}</Notice> : null}
+      {result && "outcome" in result ? <div data-decision-result><OutcomeText outcome={result.outcome} /></div> : null}
+    </>
+  );
+  if (!data?.waiting) {
+    return !data || !result ? null : (
+      <section data-chat-decision aria-label={t("chat.decision")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+        {data.title ? <p data-raw className="text-xs text-text-2 break-words">{data.title}</p> : null}
+        {said}
+      </section>
+    );
+  }
 
   const send = async (input: Omit<ChatCommandInput, "item">, clear = false) => {
     if (token === undefined || busy) return;
     setBusy(true);
     try {
-      const r = resultOf(await chatCommand(token, { item, ...input }));
+      const res = await chatCommand(token, { item, ...input });
+      const r = resultOf(res);
       setResult(r);
+      const { outcome, seq } = res.value;
+      setAsked(res.ok && (outcome === undefined || outcome === "queued") ? seq : null);
       if (clear && "outcome" in r) setReply("");
     } catch {
       setResult({ refusal: t("chat.decisionFailed") });
@@ -142,8 +170,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
           ))}
         </ul>
       ) : null}
-      {result && "refusal" in result ? <Notice tone="bad">{result.refusal}</Notice> : null}
-      {result && "outcome" in result ? <div data-decision-result><OutcomeText outcome={result.outcome} /></div> : null}
+      {said}
     </section>
   );
 }

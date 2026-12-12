@@ -56,6 +56,7 @@ function fakeReader(files: Record<string, string>, links: Record<string, string>
   });
 }
 
+const SCANNER = new PatternEgressScanner(async () => []);
 const NOTES: ContextEntry = { name: "notes", path: "/ctx/notes", enabled: true };
 const WIKI: ContextEntry = { name: "wiki", path: "/ctx/wiki", enabled: true };
 const FILES = {
@@ -75,25 +76,25 @@ const tool = (tools: ReturnType<typeof contextTools>, name: string) => tools.fin
 
 describe("the context tools are offered only for enabled contexts", () => {
   it("none is enabled: no context tool", () => {
-    expect(contextTools([], fakeReader(FILES))).toEqual([]);
+    expect(contextTools([], fakeReader(FILES), SCANNER)).toEqual([]);
   });
 
   it("some are: context_search and context_read, both read-only, and the chat broker serves them", () => {
-    const tools = contextTools([NOTES], fakeReader(FILES));
+    const tools = contextTools([NOTES], fakeReader(FILES), SCANNER);
     expect(tools.map((t) => t.name)).toEqual(["context_search", "context_read"]);
     for (const t of tools) expect(t.read_only).toBe(true);
     expect(new ChatToolBroker(tools).allTools().map((t) => t.name)).toEqual(["context_search", "context_read"]);
   });
 
   it("context_read answers only an enabled context it was given", async () => {
-    const r = await tool(contextTools([NOTES], fakeReader(FILES)), "context_read").call({ context: "wiki", path: "home.md" });
+    const r = await tool(contextTools([NOTES], fakeReader(FILES), SCANNER), "context_read").call({ context: "wiki", path: "home.md" });
     expect(r).toMatchObject({ ok: false, error_code: "not_found" });
   });
 });
 
 describe("context_search", () => {
   it("matches file names and text in every enabled context, skipping .git, node_modules and hidden folders", async () => {
-    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES, LINKS)), "context_search").call({ query: "launch" });
+    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES, LINKS), SCANNER), "context_search").call({ query: "launch" });
     expect(r.ok).toBe(true);
     const hits = (r as { content: { hits: { context: string; path: string; line?: number; text?: string }[] } }).content.hits;
     expect(hits).toContainEqual({ context: "notes", path: "launch-name.md" });
@@ -106,13 +107,13 @@ describe("context_search", () => {
   });
 
   it("only the named context when one is given", async () => {
-    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES)), "context_search").call({ query: "launch", context: "wiki" });
+    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES), SCANNER), "context_search").call({ query: "launch", context: "wiki" });
     expect((r as { content: { hits: { context: string }[] } }).content.hits.map((h) => h.context)).toEqual(["wiki"]);
   });
 
   it("returns at most 20 hits and says there are more", async () => {
     const many = Object.fromEntries(Array.from({ length: CONTEXT_SEARCH_MAX_HITS + 10 }, (_, i) => [`/ctx/notes/n${String(i).padStart(2, "0")}.md`, "needle"]));
-    const r = await tool(contextTools([NOTES], fakeReader(many)), "context_search").call({ query: "needle" });
+    const r = await tool(contextTools([NOTES], fakeReader(many), SCANNER), "context_search").call({ query: "needle" });
     expect(CONTEXT_SEARCH_MAX_HITS).toBe(20);
     expect(r).toMatchObject({ ok: true, content: { more: true } });
     expect((r as { content: { hits: unknown[] } }).content.hits.length).toBeLessThanOrEqual(20);
@@ -120,15 +121,15 @@ describe("context_search", () => {
 });
 
 describe("context_read", () => {
-  const read = (args: unknown) => tool(contextTools([NOTES], fakeReader(FILES, LINKS)), "context_read").call(args);
+  const read = (args: unknown) => tool(contextTools([NOTES], fakeReader(FILES, LINKS), SCANNER), "context_read").call(args);
 
   it("reads a file inside its context and names the context and path", async () => {
     expect(await read({ context: "notes", path: "plan.md" })).toEqual({ ok: true, content: { context: "notes", path: "plan.md", text: FILES["/ctx/notes/plan.md"] } });
   });
 
   it("refuses a path that resolves outside its context, by .. or by a symlink", async () => {
-    expect(await read({ context: "notes", path: "../../secret/key.txt" })).toMatchObject({ ok: false, error_code: "outside_context" });
-    expect(await read({ context: "notes", path: "escape/key.txt" })).toMatchObject({ ok: false, error_code: "outside_context" });
+    expect(await read({ context: "notes", path: "../../secret/key.txt" })).toMatchObject({ ok: false, error_code: "not_found" });
+    expect(await read({ context: "notes", path: "escape/key.txt" })).toMatchObject({ ok: false, error_code: "not_found" });
   });
 
   it("returns at most 16,000 characters", async () => {
@@ -158,12 +159,17 @@ async function turnDeps(llm: LLMProvider, files: Record<string, string>): Promis
   const store = new SqlFactoryStore(new SqliteDriver(":memory:"), clock);
   await store.migrate();
   const scanner = new PatternEgressScanner(async () => []);
-  return { store, scanner, d: { store, llm, broker: new ChatToolBroker(contextTools([NOTES], fakeReader(files))), clock, scanner, newTurnId: () => "ct_0" } };
+  return { store, scanner, d: { store, llm, broker: new ChatToolBroker(contextTools([NOTES], fakeReader(files), SCANNER)), clock, scanner, newTurnId: () => "ct_0" } };
 }
 
 describe("a chat turn that uses a context file", () => {
   it("the system prompt tells the model to name the context and the file's path", () => {
     expect(CHAT_SYSTEM).toContain("name the context and the file's path");
+  });
+
+  it("the system prompt names the factory repo context at origin/main and logs.tail", () => {
+    expect(CHAT_SYSTEM).toMatch(/factory context is the factory's own repository at origin\/main, read-only/);
+    expect(CHAT_SYSTEM).toContain("logs.tail");
   });
 
   it("a reply that does not name the file gets a line naming the context and the path", async () => {
@@ -186,15 +192,15 @@ describe("a chat turn that uses a context file", () => {
     }
   });
 
-  it("context text passes the tool_result egress scan: a secret in a file is withheld and the model never sees it", async () => {
-    const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "keys.md" })] }, { text: "never" }]);
-    const { d, store, scanner } = await turnDeps(llm, { "/ctx/notes/keys.md": `token ${SECRET}` });
+  it("a secret in a file is removed before the model sees the rest, and the result still passes the tool_result scan", async () => {
+    const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "keys.md" })] }, { text: "One token (notes, keys.md)." }]);
+    const { d, store, scanner } = await turnDeps(llm, { "/ctx/notes/keys.md": `the token is ${SECRET}\nrotate it monthly` });
     const scan = vi.spyOn(scanner, "scan");
     try {
-      expect(await chatTurn(d, "s1", "Show my keys.")).toEqual({ ok: false, reason: "withheld" });
-      expect(scan.mock.calls.some(([channel, content]) => channel === "tool_result" && content.includes(SECRET))).toBe(true);
-      expect(llm.seen).toHaveLength(1);
-      expect(await store.listChatMessages("s1")).toEqual([]);
+      expect(await chatTurn(d, "s1", "Show my keys.")).toMatchObject({ ok: true });
+      expect(scan.mock.calls.some(([channel, content]) => channel === "tool_result" && content.includes("rotate it monthly"))).toBe(true);
+      expect(JSON.stringify(llm.seen)).toContain("rotate it monthly");
+      expect(JSON.stringify([llm.seen, await store.listChatMessages("s1")])).not.toContain(SECRET);
     } finally {
       await store.close();
     }
@@ -204,7 +210,7 @@ describe("a chat turn that uses a context file", () => {
 describe("nothing writes into a context folder", () => {
   it("the tools only list, read and resolve paths through the reader", async () => {
     const reader = fakeReader(FILES, LINKS);
-    const tools = contextTools([NOTES], reader);
+    const tools = contextTools([NOTES], reader, SCANNER);
     await tool(tools, "context_search").call({ query: "launch" });
     await tool(tools, "context_read").call({ context: "notes", path: "plan.md" });
     expect(reader.calls.every((c) => /^(list|read) /.test(c))).toBe(true);

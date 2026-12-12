@@ -159,6 +159,11 @@ export type ChatHeldOutput = { "state": "confirmed" | "cancelled" };
 /** Answer a write the chat held for the owner's Confirm (id: chat.send's held id). confirm stores the held write's confirm as the owner's typed command, as `factory confirm <id>` does: the controller runs it on its next poll (a desktop goal starts its run then). cancel marks it refused: nothing runs. 404 for an unknown id, 409 when it was already answered, 503 with no acting user. (POST /api/v1/chat/held, permission owner) */
 export const chatHeld = (token: string, input: ChatHeldInput, signal?: AbortSignal) => postJson<ChatHeldOutput & { error?: string }>("/api/v1/chat/held", token, input, signal);
 
+export type ChatHeldResultInput = { "id": string };
+export type ChatHeldResultOutput = { "state": "pending" | "confirmed" | "refused"; "reason": string | null };
+/** How a held write stands after its Confirm: pending (not answered), confirmed (the factory took it, or takes it on its next pass) or refused (cancelled, or the factory did not run it), with the factory's reason when it gave one (else null). A read: it answers nothing. 404 for an unknown id. (GET /api/v1/chat/held, permission owner) */
+export const chatHeldResult = (input: ChatHeldResultInput): Promise<ChatHeldResultOutput> => getJson<ChatHeldResultOutput>("/api/v1/chat/held" + query(input));
+
 export type ChatImageInput = { "id": string };
 export type ChatImageOutput = { "id": string; "name": string; "media_type": string; "size_bytes": number; "data": string };
 /** One image a chat message was sent with (?id=<id> from chat.transcript): its name, type and bytes as base64. An unknown id is a 404. (GET /api/v1/chat/image, permission owner) */
@@ -218,7 +223,7 @@ export const computerScreenshot = (input: ComputerScreenshotInput): Promise<Comp
 
 export type ContextsFilesInput = { "q"?: string };
 export type ContextsFilesOutput = { "files": Array<{ "context": string; "path": string }> };
-/** The files of the context folders that are on, by name: each one's context and path in it, as context_read takes them. q: the words the name or path must hold, case-insensitive; without it, the files nearest the top of each folder. At most 20 rows, a match in the file's own name first. Reads names only, never a file's text; hidden files and folders and node_modules are left out, and only the first 10,000 names of a very large folder are looked at. (GET /api/v1/contexts/files, permission read) */
+/** The files of the context folders that are on, by name: each one's context and path in it, as context_read takes them. q: the words the name or path must hold, case-insensitive; without it, the files nearest the top of each folder. At most 20 rows, a match in the file's own name first. Reads names only, never a file's text; hidden files and folders, node_modules and credential files are left out, and only the first 10,000 names of a very large folder are looked at. (GET /api/v1/contexts/files, permission read) */
 export const contextsFiles = (input: ContextsFilesInput): Promise<ContextsFilesOutput> => getJson<ContextsFilesOutput>("/api/v1/contexts/files" + query(input));
 
 export type ContextsListInput = { [key: string]: never };
@@ -375,6 +380,11 @@ export type LandBranchInput = { "branch": string; "title"?: string };
 export type LandBranchOutput = { [key: string]: unknown };
 /** Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), reviewed first, then entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files). (POST /api/v1/land, permission owner) */
 export const landBranch = (token: string, input: LandBranchInput, signal?: AbortSignal) => postJson<LandBranchOutput & { error?: string }>("/api/v1/land", token, input, signal);
+
+export type LogsTailInput = { "source": string; "lines"?: number };
+export type LogsTailOutput = { "source": "controller" | "worker" | "loop"; "lines": Array<string>; "truncated": boolean };
+/** The last lines of one process log of the state folder: controller, worker or loop (every other component: outbound, schedules, the forge…). Each line is one JSON log event as written, with secrets removed. lines: how many, default 100, at most 1000; truncated says older lines were left out. A log that does not exist yet answers no lines. (GET /api/v1/logs/tail, permission read) */
+export const logsTail = (input: LogsTailInput): Promise<LogsTailOutput> => getJson<LogsTailOutput>("/api/v1/logs/tail" + query(input));
 
 export type MigrateContractInput = { "confirm"?: boolean; "dry_run"?: boolean };
 export type MigrateContractOutput = { [key: string]: unknown };

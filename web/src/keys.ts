@@ -6,22 +6,26 @@ import { WORK_PATH } from "./pages.js";
 // Tasks page's own listener, through isUndo).
 
 /** The help list's groups, in the order it shows them. */
-export const SHORTCUT_GROUPS = ["general", "navigation", "rows", "tasks"] as const;
+export const SHORTCUT_GROUPS = ["general", "navigation", "chat", "rows", "tasks"] as const;
 export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number];
 
 /** One shortcut for the help list: the keys as typed, its group, and the catalog key of what they do. */
 export interface Shortcut {
   keys: string;
   group: ShortcutGroup;
-  what: "keys.search" | "keys.help" | "keys.refresh" | "keys.goWork" | "keys.next" | "keys.prev" | "keys.open" | "keys.primary" | "keys.addTask" | "keys.editTask" | "keys.deleteTask" | "keys.undoDone";
+  what: "keys.search" | "keys.help" | "keys.refresh" | "keys.goWork" | "keys.chatCommand" | "keys.chatThing" | "keys.chatSkill" | "keys.next" | "keys.prev" | "keys.open" | "keys.primary" | "keys.addTask" | "keys.editTask" | "keys.deleteTask" | "keys.undoDone";
 }
 
+// The chat group's signs are typed in the message box and read there (web/src/views/chat-picker.tsx).
 export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "⌘K", group: "general", what: "keys.search" },
   { keys: "?", group: "general", what: "keys.help" },
   { keys: "r", group: "general", what: "keys.refresh" },
   { keys: "g w", group: "navigation", what: "keys.goWork" },
   { keys: "g a", group: "navigation", what: "keys.goWork" },
+  { keys: "/", group: "chat", what: "keys.chatCommand" },
+  { keys: "@", group: "chat", what: "keys.chatThing" },
+  { keys: "$", group: "chat", what: "keys.chatSkill" },
   { keys: "j", group: "rows", what: "keys.next" },
   { keys: "k", group: "rows", what: "keys.prev" },
   { keys: "Enter", group: "rows", what: "keys.open" },

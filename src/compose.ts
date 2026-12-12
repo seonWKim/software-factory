@@ -51,7 +51,7 @@ import { storeSql } from "./impl/store/sql/store-sql.js"; import { publishRunEnd
 import type { RepoRef } from "./impl/github/github-client.js";
 // The GitHub forge's descriptor: the one GitHub module a config with no GitHub plugin loads (descriptors only).
 import { type RepoLookup, resolveProject } from "./impl/github/forge.plugin.js";
-import { ConsoleLogger } from "./impl/log/console-logger.js";
+import { ConsoleLogger, LOGS_DIR, logToFiles } from "./impl/log/console-logger.js";
 import type { UiCommands } from "./ui/commands.js";
 import { type UiSettings, configWriter, newCsrfToken, storeProjectResolver } from "./ui/settings-api.js";
 import type { UiPauses } from "./ui/pause-api.js";
@@ -193,7 +193,7 @@ export async function build(
   opts: { clock?: Clock; extraScanValues?: string[]; workerIndexBase?: number; repoLookup?: RepoLookup; signal?: AbortSignal } = {},
 ): Promise<Built> {
   const { stateDir, registry, plugins: sel } = loaded;
-  await mkdir(join(stateDir, "db"), { recursive: true, mode: 0o700 });
+  await mkdir(join(stateDir, "db"), { recursive: true, mode: 0o700 }); logToFiles(join(stateDir, LOGS_DIR)); // and the controller, worker and loop log files logs.tail reads (design 04-chat-agent)
   const p = new Plugins(loaded, opts);
   const base = p.base;
   const clock = opts.clock ?? (await p.clock());
@@ -291,7 +291,7 @@ export async function build(
     config,
     log: new ConsoleLogger(clock, "controller"),
     scanner,
-    llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, contexts: { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }, // a confirmed `computer run`'s desktop and computer.banks (design 05-computer-use), and a confirmed held contexts.set's checks (design 08-contexts), built once, as buildUiParts does
+    llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, contexts: await chatContexts(loaded), // a confirmed `computer run`'s desktop and computer.banks (design 05-computer-use), and a confirmed held contexts.set's checks (design 08-contexts), built once, as buildUiParts does
     calendar: calendars.feeds, host_metrics: await createPlugin(registry, "host_metrics", sel.host_metrics, { ...base, run: runProcess }), // calendars synced every 5 minutes (design 02-tasks), [] unless the `calendar` setting lists some; the host read once per 10 minutes for the memory alarms (05-alarms)
     ...(schedule_action ? { schedule_action } : {}), // absent: the schedule unit claims nothing
     network_probe, bus, ticks, tacit, // tacit: the owner's ledger (#570), whose capture CLI outbound runs; no agent run gets it
@@ -501,7 +501,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   if (modelCredential) settings.modelCredential = modelCredential; // the Add model credential dialog (Needs you, Failures)
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
-  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }; // the chat's context folders, their read-only reader and the load's checks (design 08-contexts)
+  settings.contexts = await chatContexts(loaded); settings.logs = { dir: join(loaded.stateDir, LOGS_DIR) }; // the chat's context folders and the built-in factory one (design 08-contexts), and the log files logs.tail reads (04-chat-agent)
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; settings.computer = loaded.plugins.computer === undefined ? null : await createPlugin(loaded.registry, "computer", loaded.plugins.computer, p.base); settings.computer_banks = (await import("./computer/computer-run.js")).computerBanks(loaded.file); // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders; computer.run's desktop, null with plugins.computer left out, and computer.banks (design 05-computer-use)
   const cliUser = cliUserConfig(loaded.file);
   const pauses: UiPauses = {
@@ -519,9 +519,9 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
 }
 
 const contextsCheck = (l: Loaded, home: string): import("./core/contexts.js").ContextsCheck => ({ home, expand: expandHome(home), real: (p) => { try { return realpathSync(p); } catch { return null; } }, repo: l.config.repo.path, state: l.stateDir, deny_paths: l.config.deny_paths }); // a runtime list is checked as load-config.ts checks the file's
-const CONTEXT_READER: import("./core/contexts.js").ContextReader = { // the context tools' file reads (design 08-contexts) on node fs: list, read, realpath; never a write
-  list: async (dir) => (await readdir(dir, { withFileTypes: true })).map((e) => ({ name: e.name, type: e.isFile() ? "file" : e.isDirectory() ? "dir" : "other" })),
-  read: (file) => readFile(file, "utf8"), realpath: (p) => realpath(p).catch(() => null) };
+const CONTEXT_READER: import("./core/contexts.js").ContextReader = { // the owner's context folders' file reads (design 08-contexts) on node fs: list, read, realpath; never a write
+  list: async (dir) => (await readdir(dir, { withFileTypes: true })).map((e) => ({ name: e.name, type: e.isFile() ? "file" : e.isDirectory() ? "dir" : "other" })), read: (file) => readFile(file, "utf8"), realpath: (p) => realpath(p).catch(() => null) };
+const chatContexts = async (l: Loaded): Promise<NonNullable<UiSettings["contexts"]>> => ({ entries: l.contexts ?? [], check: contextsCheck(l, process.env.HOME ?? ""), ...(await import("./impl/broker/factory-repo-context.js")).factoryContextParts({ repo: resolve(l.config.repo.path), deny_paths: l.config.deny_paths, base: l.config.repo.base_branch, other: CONTEXT_READER }) }); // the file's list, the load's checks, and the built-in factory context with the reader that sends its paths to git at origin/<base> (design 08-contexts)
 
 const refusalOf = (d: AuthDecision): string | null => (d.allow ? null : d.reason);
 
