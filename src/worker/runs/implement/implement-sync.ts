@@ -41,16 +41,8 @@ export async function mergeBaseFirst(
   const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
   if (ancestor.exit_code === 0) return { merged: false, baseSha, conflicts: [], left: [] };
   if (ancestor.exit_code !== 1) throw new RunFailure("git_failed", `git merge-base: ${ancestor.stderr.trim()}`, true);
-  const identity = gitIdentity(w.cfg.agent_git_identity);
-  const message = `Merge ${baseRef} (${baseSha.slice(0, 8)}) into ${branchFor(item, w.cfg.branch_prefix)}`;
-  const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
-  if (merge.exit_code === 0) return { merged: true, baseSha, conflicts: [], left: [] };
-  const conflicts = await unmerged(w, handle);
-  if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
-  if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
-    await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], identity);
-    return { merged: true, baseSha, conflicts, left: [] };
-  }
+  const { conflicts, left } = await mergeIn(w, handle, baseSha, mergeMessage(w, item, baseSha), gitIdentity(w.cfg.agent_git_identity));
+  if (left.length === 0) return { merged: true, baseSha, conflicts, left };
   const locked = conflicts.filter((f) => f === ".claude" || f.startsWith(".claude/"));
   if (locked.length > 0) {
     await w.gitRaw(handle, [...NO_HOOKS, "merge", "--abort"]);
@@ -60,7 +52,31 @@ export async function mergeBaseFirst(
     } };
   }
   await w.recordConflicts(item, baseSha, conflicts);
-  return { merged: false, baseSha, conflicts, left: conflicts };
+  return { merged: false, baseSha, conflicts, left };
+}
+
+function mergeMessage(w: Worker, item: WorkItem, baseSha: string): string {
+  return `Merge origin/${w.cfg.repo.base_branch} (${baseSha.slice(0, 8)}) into ${branchFor(item, w.cfg.branch_prefix)}`;
+}
+
+/**
+ * The base merge both mergeBaseFirst and syncBase start with: merges `baseSha` into the branch with a merge
+ * commit, hooks off. Clean: committed, no conflicts. Only appended lines on both sides (issue #297): merged in
+ * code, base lines first, and committed, so `left` is empty while `conflicts` names the files. Otherwise the
+ * conflicts stay in the working tree and `left` holds them all.
+ */
+async function mergeIn(
+  w: Worker, handle: SandboxHandle, baseSha: string, message: string, identity: Record<string, string>,
+): Promise<{ conflicts: string[]; left: string[] }> {
+  const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
+  if (merge.exit_code === 0) return { conflicts: [], left: [] };
+  const conflicts = await unmerged(w, handle);
+  if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
+  if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
+    await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], identity);
+    return { conflicts, left: [] };
+  }
+  return { conflicts, left: conflicts };
 }
 
 /**
@@ -100,17 +116,13 @@ export async function syncBase(
 
   const identity = gitIdentity(w.cfg.agent_git_identity);
   const branch = branchFor(item, w.cfg.branch_prefix);
-  const message = `Merge ${baseRef} (${baseSha.slice(0, 8)}) into ${branch}`;
-  const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
-  if (merge.exit_code === 0) return { baseSha, merged: true, conflicts: [] };
-
-  const conflicts = await unmerged(w, handle);
-  if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
-  // Only appended lines on both sides (issue #297): merged in code, base lines first. No agent step, and no
-  // recorded conflict, so no learned weight. The pre-push gates and checks still run on the merged tree.
-  if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
-    w.d.log.info("merge conflict merged in code: only appended lines", { run_id: run.id, files: conflicts.join(", ") });
-    return commitSync(w, handle, baseSha, conflicts, true, identity);
+  const message = mergeMessage(w, item, baseSha);
+  const { conflicts, left: open } = await mergeIn(w, handle, baseSha, message, identity);
+  // Merged in code (only appended lines): no agent step, and no recorded conflict, so no learned weight. The
+  // pre-push gates and checks still run on the merged tree.
+  if (open.length === 0) {
+    if (conflicts.length > 0) w.d.log.info("merge conflict merged in code: only appended lines", { run_id: run.id, files: conflicts.join(", ") });
+    return { baseSha, merged: true, conflicts };
   }
   await w.recordConflicts(item, baseSha, conflicts);
   const step = { run, item, handle, signal, gitDir, dirs, baseSha, conflicts, identity, model };
