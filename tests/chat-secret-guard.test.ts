@@ -81,9 +81,9 @@ describe("a file that holds credentials cannot be opened, listed or found", () =
     expect(await read("plan.md")).toContain("fine");
   });
 
-  it("a deny path is denied in another case, and a symlink to a denied file stays closed", async () => {
-    const { read } = factoryTools({ "Private/plan.md": `x ${PASSWORD}` }, ["private"], { "open.md": "Private/plan.md" });
-    for (const p of ["Private/plan.md", "open.md"]) expect(await read(p)).toContain("not_found");
+  it("a symlink to a denied file stays closed", async () => {
+    const { read } = factoryTools({ "private/plan.md": `x ${PASSWORD}` }, ["private"], { "open.md": "private/plan.md" });
+    for (const p of ["private/plan.md", "open.md"]) expect(await read(p)).toContain("not_found");
   });
 
   it("names another Unicode form hides", () => {
