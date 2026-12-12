@@ -11,9 +11,9 @@
 
 **The cards are the items the turn read that need the owner, up to 8, and the turn keeps their ids** (decision changed 2026-12-12, wi_43a60af6; current; replaces "an item gets a card when the reply names it", see History).
 
-- **Which items.** `rowsRead` (`src/api/capabilities/chat.ts`) notes each item `overview.brief` (Needs you) and `items.list` (`blocked_on` human) returned once, with whether it needs the owner. `itemCards` takes the first 8 that do, in read order, whatever the reply names; every word on a card is from the item's stored detail (`decisionOf`). `CHAT_SYSTEM` counts items with a card in one short sentence, and names an item only when it has none.
-- **Groups.** Two or more of them the owner may merge (`merge.enabled`) are `items.bulk`; each other that waits for the owner is one of `items.cards`.
-- **Kept.** An answered turn stores the ids of its cards and bulk rows (`controller_chat_turns.item_ids`, JSON, null when none, no backfill); `chat.turns` answers them. A refused or failed turn stores none.
+- **Which items.** `rowsRead` (`src/api/capabilities/chat.ts`) notes each item `overview.brief` (Needs you) and `items.list` (`blocked_on` human) returned, once, with whether it needs the owner. `itemCards` takes the first 8 that do, in read order; a card's words are from the item's detail (`decisionOf`). `CHAT_SYSTEM` counts carded items in one sentence and names only an item with no card.
+- **Groups.** Two or more the owner may merge (`merge.enabled`) are `items.bulk`; each other is one of `items.cards`.
+- **Kept.** An answered turn stores its card and bulk ids (`controller_chat_turns.item_ids`, JSON, null when none, no backfill); `chat.turns` answers them. A refused or failed turn stores none.
 - **Merge is a command here.** The item API gives it apart (`merge`), so `decisionOf` puts it first in `commands`, in `chat.decision` too.
 - **No typed commands.** `CHAT_SYSTEM` says the page has the buttons; `withoutCommandHints` drops a sentence like "Type /approve" from a reply with cards, never a line that names an item. The digest of a status question is read through `rowsRead` too, so its one-step answer has cards. A card that cannot be built leaves the cards out, not the reply. A click sends `chat.command` (09-dashboard-chat-replies.md). Tests: `tests/chat-item-reply.test.ts`.
 
