@@ -4,17 +4,44 @@ import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
 import { Markdown } from "../components/ui/markdown.js";
-import { type MessageKey } from "../i18n/en.js";
-import { t } from "../i18n/index.js";
+import { locale, t } from "../i18n/index.js";
+import { duration } from "../lib/format.js";
 import { ReplyTable, replyParts } from "./chat-card.js";
 
 // The Chat page's presentational parts (design 09-dashboard-chat): no conversation state, no client calls.
 
-/** The example questions of the empty page; one click puts the question in the composer. */
-export const EXAMPLES: readonly MessageKey[] = ["chat.example.needs", "chat.example.working", "chat.example.failed", "chat.example.cost", "chat.example.addTask"];
+/** What a reply's turn cost in US dollars and how long it took; a part that is not known is absent or null. */
+export interface ReplyFacts {
+  cost_usd?: number | null | undefined;
+  duration_ms?: number | undefined;
+}
+
+/** "$0.04 · 6s": the cost, then the time; under a cent "<$0.01", under a second "<1s". A part with no value is left out, never shown as zero; null with neither. */
+function factsText({ cost_usd, duration_ms }: ReplyFacts): string | null {
+  const usd = new Intl.NumberFormat(locale(), { style: "currency", currency: "USD" });
+  const parts: string[] = [];
+  if (cost_usd) parts.push(cost_usd < 0.005 ? t("chat.underCent", { cent: usd.format(0.01) }) : usd.format(cost_usd));
+  if (duration_ms !== undefined) parts.push(duration_ms < 1000 ? t("chat.underSecond") : duration(Math.round(duration_ms / 1000) * 1000));
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/** A model's short name as a name ("haiku" → "Haiku"); a full model ID stays as written. */
+const modelName = (model: string): string => (/^[a-z]+$/.test(model) ? model[0]!.toUpperCase() + model.slice(1) : model);
+
+/** The quiet line under the message box: the project and the Ask model at the start, the keys at the end. A name with no value is left out. */
+export function ComposerFooter({ project, model, hint }: { project: string | undefined; model: string | undefined; hint: string }) {
+  const names = [project, model && modelName(model)].filter(Boolean).join(" · ");
+  return (
+    <div className="flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:justify-between">
+      {names !== "" && <p data-chat-context data-raw className="max-w-full min-w-0 truncate text-text-2">{names}</p>}
+      {/* The keys need a keyboard: a device with no hover pointer (a phone, a tablet) has none, so the hint is hidden there. */}
+      <p id={hint} data-chat-keys className="text-center text-balance text-text-3 sm:ml-auto [@media(hover:none)]:hidden">{t("chat.hint")}</p>
+    </div>
+  );
+}
 
 /** A reply as readable markdown: paragraphs, lists and code blocks in Markdown, a pipe table as a DataTable. */
-export function ChatReply({ text, note, stopped, regenerate }: { text: string; note?: string | undefined; stopped?: true | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {
+export function ChatReply({ text, note, stopped, facts, regenerate }: { text: string; facts?: ReplyFacts | undefined; note?: string | undefined; stopped?: true | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {
   const groups: ({ kind: "md"; text: string } | { kind: "table"; rows: string[][] })[] = [];
   for (const p of replyParts(text)) {
     if (p.kind === "table") {
@@ -26,12 +53,14 @@ export function ChatReply({ text, note, stopped, regenerate }: { text: string; n
     if (last?.kind === "md") last.text += `\n\n${md}`;
     else groups.push({ kind: "md", text: md });
   }
+  const meta = facts && factsText(facts);
   return (
     <div className="min-w-0 space-y-3">
       {note !== undefined && <p data-raw className="text-sm text-text-2 wrap-anywhere">{note}</p>}
       {groups.map((g, i) => (g.kind === "md" ? <Markdown key={i} text={g.text} /> : <ReplyTable key={i} rows={g.rows} />))}
       {stopped && <p className="text-sm text-text-2">{t("chat.stoppedNote")}</p>}
       <ButtonRow>
+        {meta && <p data-reply-facts className="text-xs text-text-2 tabular-nums">{meta}</p>}
         <CopyIcon value={text} what={t("chat.copyReply")} />
         {regenerate && (
           <Button type="button" variant="ghost" size="icon" aria-label={t("chat.regenerate")} title={t("chat.regenerate")} disabled={regenerate.disabled} onClick={regenerate.onClick}>

@@ -150,14 +150,16 @@ kept outside the repo with the other RFCs). The RFC 0015 progress record (in the
   2026-12-10, wi_7f6caf83; see History), never a direct push. Capability `land.branch` stores one local item per
   branch head (hash of branch and head sha; a rerun adds none), `land_requested` names the owner as approver, a
   conflicting branch is refused with its files; after one review the unit calls `mergeLocal`; it lands on a green check.
-- **The merge queue** (decision changed 2026-12-11, wi_90fde541, waiting entries are checked as one batch; earlier
-  changes: see History). A red check for failing checks names
-  what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
-  its exit text, the failing tests by name (`failing_tests`, parsed as the implement run's `checks_failed` does:
-  vitest `file > name`, Gradle `<class> > <method>`, a suite that failed before its tests
-  `file > (suite failed): <first error line>`, in output order, at most 10; the rerun's file list still reads failed vitest tests only; with none, a
-  failure naming Gradle tests reruns only their classes once, one `--tests <class>` each, and a passing rerun lists
-  them in `flaky_tests`; the CI-log parser stays vitest-only) and the output tail (`output_tail`, at most 2000 characters, through the egress scan first; a
+- **The merge queue** (decision changed 2026-12-12, wi_d779407a; earlier changes: see History). **One bad entry
+  cannot block it.** (1) Before any check, a queue step compares each waiting entry's new migration files
+  (`merge-queue.clash.ts`; file names from git) with the base and the entries ahead. An entry whose timestamp another
+  file uses leaves to merge_pending; the reason names both files and the next free minute. The earlier entry stays; a
+  failed read lets an entry stay (the naming test is the final check). (2) A red batch that splits marks each member a
+  suspect at its branch head (`suspect_head`). A batch ends before the first suspect, which is checked alone once it is
+  the head; a green check or a new commit clears it. So a moved base never repeats a red batch.
+  A red check for failing checks names what broke and sends the item back: the `merge-check` run's red result (`why: checks`) holds the failing command,
+  its exit text, the failing tests by name (`failing_tests`, at most 10, as the implement run's `checks_failed`; parsing
+  and the one rerun: see History) and the output tail (`output_tail`, at most 2000 characters, through the egress scan first; a
   flagged tail is withheld whole as null, the names are kept). The queue removes the entry with a reason naming the
   failing tests (with none, the command and its exit text) and sends the item back to an implement run as a loop
   (`merge_check_failed`: stage RUNNING, loop_count + 1, one implement run keyed by the new loop), whose prompt lists
@@ -166,23 +168,21 @@ kept outside the repo with the other RFCs). The RFC 0015 progress record (in the
   changes nothing. No base rerun first: a test that also fails on the base still sends the item back. A conflict, a
   check run that could not run and a check that timed out keep the item at merge_pending, with no loop counted.
   **Batch check (2026-12-11, wi_90fde541):** with two or more entries waiting and none being checked, the queue takes
-  the first 5 (`BATCH_CAP`, no setting) in queue order, gives them one `batch_id` (column
-  `controller_merge_queue_entries.batch_id`, migration `20261211T1100-controller-merge-queue-batch`) and one run key
+  the first 5 (`BATCH_CAP`, no setting) in queue order, gives them one `batch_id` and one run key
   (`<batch_id>:batch:`). One `merge-check` run merges their branches in order on a scratch copy of the base and runs
   the checks once. A conflicting branch is dropped at once (`dropped`; `included` lists the rest): its entry leaves and
   its own resolve run starts (05-merge-conflict); the others carry on. Green: each included entry becomes `passed` with
   its own head and lands as its own merge commit, in queue order. Red (`checks`): one branch left is blamed (`checksRed`,
-  its own fix run); more, the first half is a new batch (bisect), the second waits `queued`. Fixes
+  its own fix run); more, the first half is a new batch (bisect), the second waits `queued`, suspects. Fixes
   never happen inside a batch; `base_red` blames no one. `merge_queue.depth` applies only while one entry waits (checked
   alone). The batch is on the entries and every move is conditional, so a restart or replica continues it.
   A local change merges only through
   the `merge-queue` unit, one `MergeQueue` actor per project and base branch (state table
-  `src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`,
-  migrations `20261109T0300-controller-merge-queue` and `20261109T1030-controller-merge-queue-heads`; each entry is
+  `src/controller/actors/merge-queue/`, snapshots `controller_merge_queues` and `controller_merge_queue_entries`; each entry is
   a `MergeQueueEntry` actor; the queue id is a hash of project and base, so any length fits a key). Entry: only
   a ready change (merge_pending: reviewed, its own checks green) approved by `factory merge` / the Merge button (the
   approver role) or by auto mode where its tier allows, so a change waiting on a person is never in the queue. A
-  branch that conflicts with the base is refused at once, as before. Check: each of the first `merge_queue.depth`
+  branch that conflicts with the base is refused at once. Check: each of the first `merge_queue.depth`
   entries gets a `merge-check` run (`src/worker/runs/merge-check/`, no agent, no push), all out at once, which merges
   the branches of the entries ahead of it and then its own onto the base in a fresh run folder, records each
   branch's head, and runs the install command and the checks there. `merge_queue.depth`
@@ -191,7 +191,7 @@ kept outside the repo with the other RFCs). The RFC 0015 progress record (in the
   `heads`); the head lands once it passed. Landing: for an automatic entry, auto mode and the controller's service
   passport are checked again (a person may have switched to manual, a stop condition fired); then the
   `before_merge` hooks (a veto removes the entry with the hook's reason); then the merge leaves through outbound
-  (below), and it moves the base only while it is still at the commit the check expects (the checked base for an entry nothing was ahead of, else
+  (below), which moves the base only while it is at the commit the check expects (the checked base for an entry nothing was ahead of, else
   the commit the last entry ahead landed as) and the
   branch is still at the head its check merged. **A passed check survives a base move that cannot affect it (decision
   changed 2026-12-11, wi_af4124eb; see History).** At the landing `keptBase` (`base-move.ts`) decides by git and the
@@ -236,7 +236,7 @@ kept outside the repo with the other RFCs). The RFC 0015 progress record (in the
     the remote sha it read; a failure is a retried delivery; a remote base that conflicts is delivered as a conflict
     and posts nothing: Needs you shows it as one row per base (`FactoryStore.listBasePushBacklogs`, design
     05-sources, Local items). The status page reads it through `FactoryStore.getBasePush` (the newest
-    `push_base` action, its batch's failed tries). The old `outbound_base_pushes` carry-over: see History.
+    `push_base` action, its batch's failed tries).
   - Git destinations (decision changed 2026-11-09, outbound review findings 2 and 5; see History). A git write
     (a run's push and PR, a landing, a base push) names the machine whose factory repo holds it by a stable host
     id, not `os.hostname()`: the state dir's `host-id` file (`src/runtime/host-id.ts`), written once (the short
@@ -250,9 +250,8 @@ kept outside the repo with the other RFCs). The RFC 0015 progress record (in the
     pushes, which any replica pushed before), so a landing is made in the factory repo of the replica that took the
     queue, and its push follows from there; the merge queue's row serializes landings across replicas, the keyed
     actions and outbound's batch claim make each merge and push once. The branches of local items must be in that
-    replica's factory repo (a shared factory repo, or one controller host), as before. A landing taken over by
-    another replica whose merge targets the first replica's host waits for that host: it is not re-recorded for the
-    new one, since the item's branch is in the first host's factory repo. Red, a failed check run, or a
+    replica's factory repo (a shared factory repo, or one controller host). A landing taken over by
+    another replica whose merge targets the first replica's host waits for that host, which has the item's branch. Red, a failed check run, or a
   check that did not come back in time: the entry leaves with the reason posted on the item (which stays in
   merge_pending, except after failing checks: sent back to implement, above), every entry checked with it ahead is rebuilt (queued again), and the queue moves on. A result or
   timer moves an entry only while it is still on that run (`run_key` in the conditional update), so the result of

@@ -113,25 +113,9 @@ describe("English catalog wording", () => {
     expect(bad).toEqual([]);
   });
 
-  it("the chat greeting names every write the chat can hold, and no mode line promises a confirm for a write it runs", () => {
-    const PHRASE: Record<string, string> = {
-      computer_goal: "run a goal on your desktop",
-      add_task: "add a task",
-      plugins_import: "import plugins",
-      suggestion_answer: "answer a suggestion",
-    };
-    const held = readFileSync(join(import.meta.dirname, "..", "web", "src", "views", "chat-held.tsx"), "utf8");
-    const what = /const WHAT[^{]*\{([^}]*)\}/.exec(held)?.[1] ?? "";
-    const tools = [...what.matchAll(/^\s*(\w+):/gm)].map((m) => m[1] as string);
-    expect(tools.length).toBeGreaterThan(0);
-    const body = String(en["chat.greetingBody"]);
-    expect(body).not.toContain("runs no other command");
-    for (const tool of tools) {
-      expect(PHRASE[tool], `no phrase for ${tool}`).toBeDefined();
-      expect(body, tool).toContain(PHRASE[tool] as string);
-    }
-    const full = String(en["chat.greetingMode.full"]);
-    for (const tool of tools.filter((x) => x !== "computer_goal")) expect(full).not.toContain(PHRASE[tool] as string);
-    expect(full).toContain("running a goal on your desktop");
+  it("the empty chat's line and the message box's hint read as the owner gave them, and the old greeting and examples are gone", () => {
+    expect(en["chat.greeting"]).toBe("What should we do?");
+    expect(en["chat.placeholder"]).toBe("Ask, or type / for commands, @ for a task");
+    expect(Object.keys(en).filter((k) => /^chat\.(example|greetingBody|greetingMode)/.test(k))).toEqual([]);
   });
 });

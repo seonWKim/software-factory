@@ -40,7 +40,7 @@ describe("the unsent draft", () => {
     const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     open(c);
     fireEvent.change(await field(), { target: { value: "not sent" } });
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
     await waitFor(() => expect(cachedDraft(c)).toBe(""));
     await waitFor(async () => expect((await field()).value).toBe(""));
   });

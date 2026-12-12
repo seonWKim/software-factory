@@ -40,6 +40,8 @@ export interface BatchHost<Item> {
   readonly base: string;
   item(work_item_id: string): Promise<Item | null>;
   branchOf(item: Item): string;
+  /** The head of the item's branch now, or null when it cannot be read. */
+  headOf(item: Item): Promise<string | null>;
   startResolve(work_item_id: string, base_sha: string): Promise<void>;
   leave(e: MergeQueueEntry, reason: string): Promise<boolean>;
   baseRed(e: MergeQueueEntry, d: Record<string, unknown>): Promise<void>;
@@ -51,8 +53,9 @@ export interface BatchHost<Item> {
 /**
  * A finished batch run (design 10-event-driven): a branch it dropped leaves with its conflict and starts its own
  * resolve run (the entries behind it stay in the batch); green passes the others in queue order; red with one branch
- * left blames it (`checksRed`); red with more checks the first half as a new batch and returns the second half to the
- * queue. Every move is conditional on the member's run, so a repeat or a second replica moves each once. Returns
+ * left blames it (`checksRed`); red with more marks each a suspect at its head (`suspect_head`, so a base that moves
+ * does not batch it again before it passes alone), checks the first half as a new batch and returns the second half to the
+ * queue. Green clears the mark. Every move is conditional on the member's run, so a repeat or a second replica moves each once. Returns
  * whether the queue should move on.
  */
 export async function decideBatch<Item>(run: { idempotency_key: string; outcome?: { status: string; data?: Record<string, unknown> } | null }, h: BatchHost<Item>): Promise<boolean> {
@@ -83,13 +86,16 @@ export async function decideBatch<Item>(run: { idempotency_key: string; outcome?
   if (plan.next === "green") {
     for (const b of plan.included) {
       const e = byBranch.get(b);
-      if (e) await h.store.move(e.entry_id, "checking", "passed", { heads: { [b]: heads[b]! }, ...(e === first ? { base_sha: String(d.base_sha) } : {}) }, key);
+      if (e) await h.store.move(e.entry_id, "checking", "passed", { heads: { [b]: heads[b]! }, suspect_head: null, ...(e === first ? { base_sha: String(d.base_sha) } : {}) }, key);
     }
   } else if (plan.next === "base_red" && first) await h.baseRed(first, d);
   else if (plan.next === "culprit" && first) await h.checksRed(first, d);
   else if (plan.next === "split") {
+    for (const e of pick(plan.included)) await h.store.move(e.entry_id, "checking", "checking", { suspect_head: await h.headOf(items.get(e.entry_id)!) }, key);
     for (const e of pick(plan.second)) await h.store.move(e.entry_id, "checking", "queued", { run_key: null, base_sha: null }, key);
-    await h.startBatch(`mqb_${sha256Hex(`${key}\n${plan.first.join("\n")}`, 24)}`, pick(plan.first), items);
+    // None left: a repeat of a result that already split.
+    const half = pick(plan.first);
+    if (half.length > 0) await h.startBatch(`mqb_${sha256Hex(`${key}\n${plan.first.join("\n")}`, 24)}`, half, items);
   } else if (plan.next === "red") {
     for (const e of pick(plan.included)) await h.leave(e, `its merge check came back red (\`${String(d.why)}\`); run \`factory merge\` again`);
   }
