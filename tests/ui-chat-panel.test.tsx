@@ -188,8 +188,10 @@ describe("the empty chat", () => {
   let starters: Response;
   let mode: Record<string, unknown>;
   let sent: string[];
+  let needsYou: number;
 
   beforeEach(() => {
+    needsYou = 0;
     starters = json(200, { starters: ROWS });
     mode = { mode: "full", project: "shop", model: "haiku" };
     sent = [];
@@ -197,6 +199,7 @@ describe("the empty chat", () => {
       const { pathname } = new URL(url, "http://127.0.0.1");
       if (pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
       if (pathname === "/api/v1/chat/starters") return starters;
+      if (pathname === "/api/v1/overview") return json(200, { needs_you: needsYou });
       if (pathname === "/api/v1/chat/mode") return json(200, mode);
       if (pathname === "/api/v1/chat/send") {
         sent.push((JSON.parse(String(init!.body)) as { text: string }).text);
@@ -225,10 +228,46 @@ describe("the empty chat", () => {
     mount();
     const needs = await screen.findByRole("list", { name: "Needs you" }, SLOW);
     const rest = screen.getByRole("list", { name: "Also worth a look" });
-    const says = (list: HTMLElement) => [...list.querySelectorAll("[data-action-card]")].map((c) => [...c.querySelectorAll("span.block")].map((s) => s.textContent));
+    const says = (list: HTMLElement) => [...list.querySelectorAll("[data-action-card]")].map((c) => [...c.querySelectorAll("span.block, span.line-clamp-2")].map((s) => s.textContent));
     expect(says(needs)).toEqual([["T fail", "Failed, needs a look"], ["T merge", "Waiting for your merge"]]);
     expect(says(rest)).toEqual([["T run", "Building now"], ["Check the calendar every morning", "Suggestion"], ["T new", "no such state"]]);
     expect(needs.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  const waiting = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: "item", id: `wi_${i}`, title: `T ${i}`, state: "failed" }));
+
+  it("the Needs you title links to the Tasks page with the real total when more wait than the cards show", async () => {
+    needsYou = 9;
+    starters = json(200, { starters: waiting(2) });
+    mount();
+    const link = await screen.findByRole("link", { name: "See all 9" }, SLOW);
+    expect(link.getAttribute("href")).toBe("/app/tasks");
+  });
+
+  it("no link when every item that needs you is a card", async () => {
+    needsYou = 2;
+    starters = json(200, { starters: waiting(2) });
+    mount();
+    await screen.findByRole("list", { name: "Needs you" }, SLOW);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/See all/)).toBeNull();
+  });
+
+  it("a total above zero with no card under Needs you still shows the title and its link", async () => {
+    needsYou = 3;
+    starters = json(200, { starters: [{ kind: "item", id: "wi_r", title: "Read", state: "running" }] });
+    mount();
+    expect((await screen.findByRole("link", { name: "See all 3" }, SLOW)).getAttribute("href")).toBe("/app/tasks");
+    expect(screen.getByText("Needs you")).toBeTruthy();
+  });
+
+  describe("the message box's focus", () => {
+    it.each([[true, true], [false, false]])("with a fine pointer = %s the field has the focus = %s", async (fine, focused) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: fine && query === "(pointer: fine)", media: query }));
+      mount();
+      const field = await screen.findByLabelText("Your message", {}, SLOW);
+      expect(document.activeElement === field).toBe(focused);
+    });
   });
 
   it("with nothing waiting on you there is no Needs you group and no group title", async () => {
