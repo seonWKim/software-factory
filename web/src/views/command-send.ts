@@ -1,6 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { API, type CommandReply, type ItemCommand, type ItemDetail, type ItemRow, type RequestState, type Session, mergeInFlight, plainRefusal, postCommand, useApi } from "../api.js";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { API, type CommandReply, type ItemCommand, type ItemDetail, type ItemRow, POLL_MS, type RequestState, type Session, getJson, mergeInFlight, plainRefusal, postCommand, useApi } from "../api.js";
 import { t } from "../i18n/index.js";
 
 // The send hook and outcome helpers of the item commands (design 09-dashboard-item-commands), shared by the item
@@ -26,8 +26,8 @@ export function notAllowed(c: ItemCommand): Outcome {
  */
 export function commandOutcome(replies: readonly CommandReply[], command: string, local?: LocalSend): Outcome {
   if (local && "error" in local) return { tone: "error", text: local.error };
-  if (local?.refusal) return { tone: "error", text: plainRefusal(local.refusal) };
   const latest = replies.filter((r) => r.command === command).reduce<CommandReply | null>((a, r) => (a && a.seq > r.seq ? a : r), null);
+  if (local?.refusal && (!latest || latest.seq <= local.seq)) return { tone: "error", text: plainRefusal(local.refusal) };
   // Applied at once: its label until a newer request's reply, or a refusal of this one, arrives.
   if (local?.label && (!latest || latest.seq <= local.seq) && !latest?.refusal) return { tone: "status", text: local.label };
   if (local && (!latest || latest.seq < local.seq)) return { tone: "status", text: t("commands.sent") };
@@ -39,6 +39,21 @@ export function commandOutcome(replies: readonly CommandReply[], command: string
 /** Whether `outcome` is the "sent" state: a request queued, its reply not here yet. */
 export const awaitsReply = (outcome: Outcome): boolean => outcome?.tone === "status" && outcome.text === t("commands.sent");
 
+/** Whether a send is stored and the page has not read how the controller answered it. */
+const unanswered = (l: LocalSend): l is { seq: number } => "seq" in l && !l.label && !l.refusal;
+
+/** Item `id`'s stored requests, read every POLL_MS while `on` (a send has no answer yet); the item page's own query. */
+export function useReplies(id: string, on: boolean): readonly CommandReply[] | undefined {
+  return useQuery({ queryKey: [API.item(id)], queryFn: () => getJson<ItemDetail>(API.item(id)), enabled: on, refetchInterval: on ? POLL_MS : false }).data?.replies;
+}
+
+/** The controller's answer to send `l` among `replies`: its refusal (null: applied); undefined while there is none. */
+export function answerTo(l: LocalSend, replies: readonly CommandReply[] | undefined): { refusal: string | null } | undefined {
+  if (!unanswered(l)) return undefined;
+  const r = replies?.find((x) => x.seq === l.seq);
+  return r && (r.refusal !== null || r.handled_at !== null) ? { refusal: r.refusal } : undefined;
+}
+
 /** The fields of the item's row and page that a request's state changes; a Merge under way also turns its button. */
 function statePatch(s: RequestState): Partial<ItemRow> {
   const fields = { stage: s.stage, blocked_on: s.blocked_on, blocked_reason: s.blocked_reason };
@@ -49,7 +64,10 @@ function statePatch(s: RequestState): Partial<ItemRow> {
 /**
  * Sending app commands for item `id`: `send` posts one with the session's token, keeps what this page did with each
  * command (`local`), merges the item's new state from the response (Approve, Merge) into the item and list queries at
- * once, then re-reads them, so the controller's reply shows. `on`: commands are on for this page's session.
+ * once, then re-reads them. A send the controller answers later (every other command) reads the item until that answer
+ * (design 09-dashboard-item-commands, 2026-12-12): a refusal joins `local`, so the row or the card says it, and an
+ * applied one leaves `local` once the lists are read again, so its control shows the item as it now is. `on`: commands
+ * are on for this page's session.
  */
 export function useCommandSend(id: string) {
   const client = useQueryClient();
@@ -57,6 +75,21 @@ export function useCommandSend(id: string) {
   const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<Record<string, LocalSend>>({});
   const token = session.data?.csrf_token;
+  const reread = () => Promise.all([client.invalidateQueries({ queryKey: [API.item(id)] }), client.invalidateQueries({ queryKey: [API.items] })]);
+  const replies = useReplies(id, Object.values(local).some(unanswered));
+  useEffect(() => {
+    for (const [key, l] of Object.entries(local)) {
+      const answer = answerTo(l, replies);
+      if (!answer) continue;
+      const settle = (to: LocalSend | null) => setLocal((m) => {
+        if (m[key] !== l) return m;
+        const { [key]: _answered, ...rest } = m;
+        return to ? { ...rest, [key]: to } : rest;
+      });
+      if (answer.refusal !== null) settle({ ...l, refusal: answer.refusal });
+      else void reread().then(() => settle(null));
+    }
+  }, [replies, local]);
   const send = async (command: string, note: string, proposal?: string): Promise<boolean> => {
     if (!token) return false;
     setBusy(true);
@@ -71,7 +104,7 @@ export function useCommandSend(id: string) {
         client.setQueriesData<{ items?: ItemRow[] }>({ predicate: (q) => String(q.queryKey[0]).startsWith(API.items) }, (old) =>
           Array.isArray(old?.items) ? { ...old, items: old.items.map((row) => (row.id === id ? { ...row, ...patch } : row)) } : old);
       }
-      if (r.ok) await Promise.all([client.invalidateQueries({ queryKey: [API.item(id)] }), client.invalidateQueries({ queryKey: [API.items] })]);
+      if (r.ok) await reread();
       return r.ok;
     } catch (err) {
       setLocal((m) => ({ ...m, [key]: { error: err instanceof Error ? err.message : String(err) } }));

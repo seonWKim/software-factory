@@ -159,6 +159,11 @@ export type ChatHeldOutput = { "state": "confirmed" | "cancelled" };
 /** Answer a write the chat held for the owner's Confirm (id: chat.send's held id). confirm stores the held write's confirm as the owner's typed command, as `factory confirm <id>` does: the controller runs it on its next poll (a desktop goal starts its run then). cancel marks it refused: nothing runs. 404 for an unknown id, 409 when it was already answered, 503 with no acting user. (POST /api/v1/chat/held, permission owner) */
 export const chatHeld = (token: string, input: ChatHeldInput, signal?: AbortSignal) => postJson<ChatHeldOutput & { error?: string }>("/api/v1/chat/held", token, input, signal);
 
+export type ChatHeldResultInput = { "id": string };
+export type ChatHeldResultOutput = { "state": "pending" | "confirmed" | "refused"; "reason": string | null };
+/** How a held write stands after its Confirm: pending (not answered), confirmed (the factory took it, or takes it on its next pass) or refused (cancelled, or the factory did not run it), with the factory's reason when it gave one (else null). A read: it answers nothing. 404 for an unknown id. (GET /api/v1/chat/held, permission owner) */
+export const chatHeldResult = (input: ChatHeldResultInput): Promise<ChatHeldResultOutput> => getJson<ChatHeldResultOutput>("/api/v1/chat/held" + query(input));
+
 export type ChatImageInput = { "id": string };
 export type ChatImageOutput = { "id": string; "name": string; "media_type": string; "size_bytes": number; "data": string };
 /** One image a chat message was sent with (?id=<id> from chat.transcript): its name, type and bytes as base64. An unknown id is a 404. (GET /api/v1/chat/image, permission owner) */
