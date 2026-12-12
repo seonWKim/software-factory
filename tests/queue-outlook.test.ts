@@ -42,6 +42,12 @@ describe("queueOutlook", () => {
     expect(o.groups.find((g) => g.group === "Chat")?.changes.map((c) => c.id)).toEqual(["00000006"]);
   });
 
+  it("counts an item with a running run as running whatever its phase, each open item in one bucket", () => {
+    const o = outlook([row(1, "blocked_by_task", { run: { status: "running" } }), row(2, "held", { run: { status: "running" } }), row(3, "needs_approval"), row(4, "queued"), row(5, "running")]);
+    expect(o.waiting.says).toBe("Of the 5 open items: 3 running, 1 queued and ready to go, 1 waiting for the owner, 0 held while other work on the same files finishes, 0 waiting for another item or an earlier phase to merge first.");
+    expect(o.says).not.toContain("place in the queue");
+  });
+
   it("120 open items with long plans all fit one tool result, uncut by it; far more are cut with the number left out", () => {
     const many = (n: number) => outlook(Array.from({ length: n }, (_, i) => row(i, "queued", { run: { position: i } })), Array.from({ length: n }, (_, i) => [i, `Change ${i} ${"makes a page say more ".repeat(12)}.`]));
     const o = many(120);
