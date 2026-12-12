@@ -83,7 +83,7 @@
 **The chat adds a task with `add_task`; "make this a fix" with a picture files a work item with it** (decision changed 2026-12-12, local-task-tk_eca39420; current; replaces "`add_task` never files a work item", see History).
 
 - **The tool.** `addTaskTool` (`src/core/chat-agent-tools.ts`): `add_task` takes `words`, `body` (the text) and `with_images`. `chatTurn` stores the turn's checked images at its start (no seq; a turn storing no message removes them). With `with_images` true the task goes through `tasks.create` with `chat_image_ids`: built into a work item, the images copied on as new attachments (new `at_` IDs; the chat keeps its own); false, none. A held `add_task` keeps `[words, body, ...ids]` for its confirm.
-- **One task per turn.** The task ID is `tk_` plus the turn's ID, created by `service:chat` through the store's `addTask`; the same turn sent again stores nothing new.
+- **One task per turn.** The task ID is `tk_` plus the turn's ID, so the same turn sent again stores nothing new.
 - **Through the gate.** `task add` through `authorizeWrite` with `chat_tool` `add_task` (design 08-permissions): held with its `confirm <id>` in `ask_all`, run in `ask_irreversible` and `full` (reversible). A chat write outside `CHAT_WRITES` stays refused (`agent_write_in_chat`).
 - **The reply.** A reply that does not name the added task's ID gets one line, `Added task <id>: <title>.`
 - **The prompt.** `CHAT_SYSTEM`: offer a task, never a forge or factory issue; on `add a task: <words>` call `add_task`; on "make this a fix" or "file this" set `with_images` true and put the page, what is wrong and the design-system parts (`design-system/components.md`) in `body`.
@@ -100,7 +100,7 @@
 
 - **The input.** `images` (optional): each a file `name` and its bytes as base64 (`data`). `chatImages` (`src/core/attachments.ts`) checks them in order: at most `MAX_CHAT_IMAGES` (5), each a png, jpeg, gif or webp by its first bytes, at most 5 MB. The first problem refuses the whole message (400) naming the file, and so does a message with no text and no image. `max_body` is `CHAT_SEND_MAX_BODY` (design 09-api-registry). In full: History.
 - **The guard.** Before any model call each image's text (`imageText`) passes the egress scanner (`ui`); a flagged image is not sent and not stored, and `images_withheld` names it. Text drawn in the pixels is not read (02-attachments).
-- **The model.** The user message carries the images after its text, in order, and each later turn of the session sends them again. On `claude-cli` they go as base64 image blocks on stdin (docs/plugins/llm-provider.md), never as files.
+- **The model.** The user message carries the images after its text, in order; later turns send them again (docs/plugins/llm-provider.md).
 - **Stored with the turn.** An answered turn writes its images in the transaction of its messages (`appendChatMessages`), as `controller_attachments` rows naming the user message (`chat_session_id`, `chat_seq`). A failed or withheld turn stores none.
 - **Read back.** `chat.transcript` names a user message's images in `images` (`id`, `name`, `media_type`, `size_bytes`, never the bytes); `chat.image` (`GET /api/v1/chat/image?id=`, owner) answers one stored chat image's name, type, size and bytes, a 404 for an unknown id or an item's attachment.
 
