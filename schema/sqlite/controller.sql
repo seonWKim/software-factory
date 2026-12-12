@@ -68,7 +68,7 @@ CREATE TABLE controller_automation_pending_runs (
     claimed_at   TEXT,
     claimed_by   TEXT,
     finished_at  TEXT
-  , typed_values TEXT, step_results TEXT);
+  , typed_values TEXT, step_results TEXT, screenshot TEXT);
 
 CREATE TABLE controller_budget_checkpoints (
     id                   TEXT PRIMARY KEY,
@@ -114,7 +114,7 @@ CREATE TABLE controller_chat_turns (
     reason       TEXT,
     created_at   TEXT NOT NULL,
     finished_at  TEXT
-  , phase TEXT CHECK (phase IN ('writing', 'reading', 'adding_task')));
+  , phase TEXT CHECK (phase IN ('writing', 'reading', 'adding_task')), trajectory TEXT);
 
 CREATE TABLE controller_claim_decisions (
     run_id               TEXT PRIMARY KEY,
@@ -290,6 +290,15 @@ CREATE TABLE controller_held_writes (
     status      TEXT NOT NULL DEFAULT 'pending',
     created_at  TEXT NOT NULL
   , write_origin TEXT CHECK (write_origin IN ('agent')));
+
+CREATE TABLE controller_host_samples (
+      slot_at              TEXT PRIMARY KEY,
+      sampled_at           TEXT NOT NULL,
+      swap_used_mb         INTEGER NOT NULL,
+      swap_total_mb        INTEGER NOT NULL,
+      free_memory_percent  INTEGER NOT NULL,
+      processes            TEXT NOT NULL
+    );
 
 CREATE TABLE controller_improve_proposals (
     id                 TEXT PRIMARY KEY,

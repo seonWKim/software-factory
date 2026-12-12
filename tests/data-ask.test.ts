@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";

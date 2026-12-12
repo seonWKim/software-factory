@@ -1,7 +1,8 @@
-// An implement run's needs_human ask the controller answers itself, once per item (design 05-restarts): test paths
+// An implement run's needs_human ask the controller answers itself, up to MAX_AUTO_GRANTS times per item and
+// MAX_ORDINARY_FILES ordinary files in all, test files not counted (design 05-restart-asks, 2026-12-11): test paths
 // only (decided 2026-11-15) or a few ordinary files (2026-11-19, src/core/auto-grant.ts fewOrdinaryPaths), the owner's `/retry +paths` applied by the controller; or paths already allowed only
 // (decided 2026-11-16: a ratchet list or a path under allowed_paths), a plain retry that says they are allowed. The
-// implement run's in-run grant of failing test files (worker implement-checks.ts inRunGrant, 2026-12-05) shares the limit.
+// implement run's in-run grant of failing test files (worker implement-checks.ts inRunGrant, 2026-12-05) shares the budget.
 // Annotated gate files on a tier 3 or above item get a gate grant, counted apart, at most 3 files per item (gateGrant, design 03-risk, 2026-12-05).
 // Kept out of run-results.unit.ts, which may not grow (file budget); the path check (src/core/auto-grant.ts) is
 // reached through the live settings, so no new legacy import. Each grant's transition carries its `auto_grant`
@@ -21,7 +22,9 @@ export type Ask = { named: readonly string[]; asked: readonly string[]; reply: s
 /** The state change detail key that marks a retry the controller applied itself. */
 export const AUTO_GRANT = "auto_grant";
 /** At most this many automatic grants per item, of any kind (the in-run grant too); a later ask waits on the owner. Gate grants are counted apart. */
-const MAX_AUTO_GRANTS = 1;
+const MAX_AUTO_GRANTS = 3;
+/** At most this many ordinary files added across an item's automatic grants; test files and a covered-path requeue add none, gate files are counted apart. */
+const MAX_ORDINARY_FILES = 6;
 /** The state change reason of the worker's in-run grant (design 04-pre-push-gates, 2026-12-05), which widens a running item. */
 export const IN_RUN_GRANT = "paths_auto_granted";
 /** The state change detail key that marks a gate grant (design 03-risk, 2026-12-05); the merge review lists these. */
@@ -46,7 +49,7 @@ function switchedOn(c: Ctx, project: string): boolean {
 
 /**
  * The grant for `stopped` (the item as the needs-human block would leave it), with the system actor, in the
- * transition that acknowledges the run, when the switch is on and the item had none yet: an ask whose every path is
+ * transition that acknowledges the run, when the switch is on and the item is within its budget (withinBudget): an ask whose every path is
  * a test file off the gate list gets them widened as `/retry +paths` widens them; an ask whose every path is covered
  * already is retried with no widening and a note naming them as allowed. Counted from the stored state changes, so a
  * restart or another worker sees it. undefined: ask the owner as before. null: this run's grant is stored already
@@ -57,8 +60,8 @@ export async function autoGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask
   if (all.some((g) => g.reason === "retry_requested" && g.detail?.run_id === run.id)) return null;
   const gate = await gateGrant(c, stopped, run, ask, tokens, all.filter(isGateGrant));
   if (gate) return gate;
-  if (all.filter((g) => !isGateGrant(g)).length >= MAX_AUTO_GRANTS) return undefined;
   const covered = ask.named.length > 0 && ask.asked.length === 0;
+  if (!withinBudget(all.filter((g) => !isGateGrant(g)), ask.asked, (p) => c.k.live.testPathsOnly([p]))) return undefined;
   if (covered ? !switchedOn(c, stopped.project) : !ask.reply || !c.k.live.autoGrantable(stopped.project, ask.asked)) return undefined;
   const t = covered ? coveredTexts(ask.named) : testTexts(ask.asked, ask.reply!, c.k.live.testPathsOnly(ask.asked));
   const d = retry(stopped, SYSTEM, "implement", t.note, covered ? null : c.unit("commands").widen(stopped, ask.asked), (k) => c.unit("run-results").kindLabel(k), keptWip(run));
@@ -69,6 +72,14 @@ export async function autoGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask
   c.k.d.log.info(t.log, { work_item_id: stopped.id, run_id: run.id, paths: (covered ? ask.named : ask.asked).join(" ") });
   const activity = activityOf("auto_grant", { subject: stopped.id, outcome: "granted", reason: t.note, ref: transcriptRef(stopped.id, run.id) });
   return { ...d, patch: { ...d.patch, token_cost: tokens }, detail: { ...d.detail, run_id: run.id, [AUTO_GRANT]: true }, ack_run: run.id, activity };
+}
+
+/**
+ * Whether one more grant adding `asked` keeps the item within MAX_AUTO_GRANTS grants and MAX_ORDINARY_FILES ordinary
+ * files, given its `earlier` ones. Test files (`isTest`) add nothing to the file total (owner decision, 2026-12-11).
+ */
+function withinBudget(earlier: readonly Change[], asked: readonly string[], isTest: (path: string) => boolean): boolean {
+  return earlier.length < MAX_AUTO_GRANTS && new Set([...earlier.flatMap(addedPaths), ...asked].filter((p) => !isTest(p))).size <= MAX_ORDINARY_FILES;
 }
 
 /** The paths a stored grant widened (`added_paths`, a JSON list); none when it is missing or malformed. */
@@ -128,7 +139,7 @@ async function gateGrant(c: Ctx, stopped: Stop[1], run: Stop[2], ask: Ask, token
   return { ...d, patch: { ...d.patch, token_cost: tokens }, detail: { ...d.detail, run_id: run.id, [AUTO_GRANT]: true, [GATE_GRANT]: true }, ack_run: run.id, activity };
 }
 
-const ONCE = "This happens once per item: a later ask waits for you.";
+const BUDGET = `Up to ${MAX_AUTO_GRANTS} automatic grants happen per item, at most ${MAX_ORDINARY_FILES} of their files ordinary (test files do not count): a later ask waits for you.`;
 
 /**
  * The retry note, the comment lines and the log line of a grant: test paths only (`tests`), or a few ordinary files
@@ -146,7 +157,7 @@ function testTexts(asked: readonly string[], reply: string, tests: boolean) {
       "",
       "```", reply, "```",
       "",
-      `Granted automatically because ${why} (\`auto_grant_test_paths\`): ${asked.map((p) => `\`${p}\``).join(", ")}. The implementer runs again; the review checks that the edits there only follow the change. ${ONCE}`,
+      `Granted automatically because ${why} (\`auto_grant_test_paths\`): ${asked.map((p) => `\`${p}\``).join(", ")}. The implementer runs again; the review checks that the edits there only follow the change. ${BUDGET}`,
     ],
   };
 }
@@ -160,7 +171,7 @@ function coveredTexts(named: readonly string[]) {
     body: [
       "## Factory: the asked paths are already allowed",
       "",
-      `The implement run stopped and asked for paths the factory already allows, so it runs again with a note saying so; the allowed paths are unchanged. ${ONCE}`,
+      `The implement run stopped and asked for paths the factory already allows, so it runs again with a note saying so; the allowed paths are unchanged. ${BUDGET}`,
       "",
       allowed,
     ],

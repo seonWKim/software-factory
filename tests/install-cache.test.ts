@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RUN_DEPS_KEEP, cacheKey, cachedInstall, cloneArgv, prune } from "../src/worker/install-cache.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
-import type { Logger } from "../src/core/log.js";
+import type { Logger } from "../src/shared/log.js";
 import type { ToolchainConfig } from "../src/shared/config-types.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";

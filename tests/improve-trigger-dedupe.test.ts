@@ -9,7 +9,6 @@ import { PROJECT } from "./helpers/fakes/config.js";
 // state: replicas are two triggerImprove calls on one fake store, with no process memory between them.
 
 const built = vi.hoisted(() => ({ app: null as unknown }));
-vi.mock("../src/compose.js", () => ({ build: async () => built.app }));
 
 afterEach(() => {
   built.app = null;
@@ -93,8 +92,8 @@ describe("factory improve and the trigger share one enqueue path", () => {
     built.app = { store, clock, project: PROJECT, close: async () => undefined };
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const command = (await import("../src/cli/handlers/improve/improve.command.js")).default;
-    // compose is mocked here and the improve command reads no wiring
-  expect(await command.run([], { name: "improve", usage: "", wiring: {} as never, load: async () => ({}) as never })).toBe(0);
+    // the improve command reads its app from the wiring: one field, the fake build
+  expect(await command.run([], { name: "improve", usage: "", wiring: { build: async () => built.app } as never, load: async () => ({}) as never })).toBe(0);
     const manual = store.calls.splice(0);
 
     for (let i = 0; i < TRIGGER_FAILURES; i++) store.fail();

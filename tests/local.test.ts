@@ -70,7 +70,7 @@ describe("the local handler's hints", () => {
     const short = item.id.slice(3, 11);
     const shown = await command(store, "task", ["show", short]);
     expect(shown.code).toBe(0);
-    expect(shown.out[0]).toContain(item.id);
+    expect(shown.out[0]).toContain(short);
     expect(shown.out.slice(-2)).toEqual(["Last refused command", "  (none)"]);
     const r = await command(store, "approve", [`wi_${short}`]);
     expect(r.out).toEqual([expect.stringContaining(`see \`factory task show ${item.id}\``), expect.stringContaining(`\`factory task show ${item.id}\` lists the reason`)]);
@@ -85,7 +85,7 @@ describe("the local handler's hints", () => {
     writeFileSync(body, "the body\n");
     const r = await command(store, "task", ["create", "--title", "t", "--body-file", body], { port: 5123 });
     expect(r.code).toBe(0);
-    expect(r.out).toEqual([r.out[0], r.out[0]!.slice(3, 11), `http://127.0.0.1:5123/app/items/${r.out[0]}`, "triage queued; you'll be asked to approve the spec"]);
+    expect(r.out).toEqual([r.out[0], r.out[0]!.slice(3, 11), `http://127.0.0.1:5123/app/items/${r.out[0]}`, "triage queued; you'll be asked to approve the plan"]);
     expect(await store.getWorkItem(r.out[0] as WorkItemId)).not.toBeNull();
   });
 });

@@ -116,7 +116,7 @@ describe("task create", () => {
     const { store, d, reads } = await setup();
     const r = await runLocalCli({ ...d, ui: {} }, { action: "create", title: "Add a gate", bodyFile: "body.md" });
     expect(r.code).toBe(0);
-    expect(r.lines).toEqual([r.lines[0], shortItemId(r.lines[0]!), `http://127.0.0.1:4310/app/items/${r.lines[0]}`, "triage queued; you'll be asked to approve the spec"]);
+    expect(r.lines).toEqual([r.lines[0], shortItemId(r.lines[0]!), `http://127.0.0.1:4310/app/items/${r.lines[0]}`, "triage queued; you'll be asked to approve the plan"]);
     expect(r.lines[1]).toBe(r.lines[0]!.slice(3, 11));
     const item = (await store.getWorkItem(r.lines[0] as WorkItemId))!;
     expect(item).toMatchObject({
@@ -259,19 +259,44 @@ describe("task list and task show", () => {
     expect(r).toEqual({ code: 0, lines: [`${id}\t${id.slice(3, 11)}\tLocal one\tNEW\t-`] });
   });
 
-  it("show prints the item's state, spec, runs and stored messages", async () => {
-    const { store, run } = await setup();
+  it("show opens with the title, short ID and state words, then the plan, runs and messages in plain words", async () => {
+    const { store, run, d } = await setup();
     const id = (await run({ action: "create", title: "Local one", bodyFile: "b" })).lines[0] as WorkItemId;
-    await store.recordItemMessage({ work_item_id: id, marker: "m1", body: "the spec comment\nline two" });
-    const r = await run({ action: "show", id });
+    await store.recordItemMessage({ work_item_id: id, marker: "m1", body: "the plan comment\nline two" });
+    const r = await runLocalCli({ ...d, waiting: async () => "Queued, waiting for a model credential" }, { action: "show", id });
     expect(r.code).toBe(0);
+    expect(r.lines.slice(0, 2)).toEqual([`Local one  (${shortItemId(id)})`, "Queued, waiting for a model credential"]);
     const text = r.lines.join("\n");
-    for (const s of ["State", "stage: NEW", "blocked_reason: -", "Spec", "problem: Local one", "Runs", "triage  queued", "Messages", "the spec comment", "line two"]) {
-      expect(text).toContain(s);
-    }
-    expect(r.lines.indexOf("State")).toBeLessThan(r.lines.indexOf("Spec"));
-    expect(r.lines.indexOf("Spec")).toBeLessThan(r.lines.indexOf("Runs"));
+    for (const s of ["Plan", "Problem: Local one", "Runs", "Triage, queued, try 1", "Messages", "the plan comment", "line two"]) expect(text).toContain(s);
+    expect(text).not.toMatch(/\b[a-z]+_[a-z_]+:/);
+    expect(text).not.toMatch(/attempt 0|tier|version|\brun_|\bwi_|\d{4}-\d\d-\d\dT/);
+    expect(r.lines.indexOf("Plan")).toBeLessThan(r.lines.indexOf("Runs"));
     expect(r.lines.indexOf("Runs")).toBeLessThan(r.lines.indexOf("Messages"));
+  });
+
+  it("show --json prints the raw fields as one object with item, runs, phases and messages", async () => {
+    const { run } = await setup();
+    const id = (await run({ action: "create", title: "Local one", bodyFile: "b" })).lines[0] as WorkItemId;
+    const r = await run({ action: "show", id, json: true });
+    expect(r.lines).toHaveLength(1);
+    const o = JSON.parse(r.lines[0]!);
+    expect(Object.keys(o)).toEqual(["item", "runs", "phases", "messages"]);
+    expect(o.item).toMatchObject({ id, stage: "NEW", blocked_on: "none", version: 1 });
+    expect(o.runs[0]).toMatchObject({ kind: "triage", status: "queued", attempt: 0 });
+  });
+
+  it("the parser reads task show --json", () => {
+    expect(parseArgs("task", ["show", "wi_1", "--json"])).toEqual({ action: "show", id: "wi_1", json: true });
+    expect(parseArgs("task", ["show", "wi_1"])).toEqual({ action: "show", id: "wi_1" });
+  });
+
+  it("retry answers with the short ID and what happens next, without controller or poll", async () => {
+    const { store, run } = await setup();
+    const id = (await run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
+    await at(store, id);
+    const r = await run({ action: "command", command: "retry", id, text: "" });
+    expect(r.lines).toEqual([`Retry for ${shortItemId(id)} is stored as ${USER}; the factory applies it shortly. See \`factory task show ${shortItemId(id)}\`.`]);
+    expect(r.lines[0]).not.toMatch(/controller|poll/);
   });
 
   it("show lists a task's sub-tasks in phase order with ID, title, stage and blocked reason, or (none)", async () => {
@@ -288,11 +313,11 @@ describe("task list and task show", () => {
     const one = (await store.createWorkItem({ ...issue(1), source: sub(1), title: "Phase 1/2: A", parent: { id: parent, phase: 1 } }, system)).item;
     const r = await run({ action: "show", id: parent });
     const at = r.lines.indexOf("Sub-tasks");
-    expect(at).toBeGreaterThan(r.lines.indexOf("Spec"));
+    expect(at).toBeGreaterThan(r.lines.indexOf("Plan"));
     expect(at).toBeLessThan(r.lines.indexOf("Runs"));
     expect(r.lines.slice(at + 1, at + 3)).toEqual([
-      `  1. ${one.id}\tPhase 1/2: A\tNEW\t-`,
-      `  2. ${two.id}\tPhase 2/2: B\tNEW\tphase_hold`,
+      `  1. ${shortItemId(one.id)}\tPhase 1/2: A\tNew`,
+      `  2. ${shortItemId(two.id)}\tPhase 2/2: B\tNew, phase hold`,
     ]);
   });
 
@@ -363,7 +388,7 @@ describe("work item IDs as a person reads them (design 05-sources, short IDs)", 
       await at(store, id, command === "approve" ? undefined : { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", change_ref: "42" });
       expect(await run({ action: "help", id: short })).toEqual(await run({ action: "help", id }));
       const r = await run({ action: "command", command, id: short, text: command === "verdict" ? "accept none fine" : "" });
-      expect(r.lines.join("\n"), command).toContain(id);
+      expect(r.lines.join("\n"), command).toContain(command === "retry" ? short : id); // retry's reply names the short ID
     }
     const stored = await store.listCliCommandsAfter(0, 100);
     expect(stored.map((c) => c.command)).toEqual(expect.arrayContaining([...commands]));

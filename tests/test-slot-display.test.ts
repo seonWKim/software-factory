@@ -43,14 +43,15 @@ describe("task show: a run's wait for a test slot", () => {
 
   it("a waiting run's line ends with the wait", async () => {
     const { d, items, waiting } = await waitingStore();
-    const line = (await show(d, items.running.id)).find((l) => l.includes(waiting.id))!;
-    expect(line).toBe(`  ${waiting.id}  implement  running  attempt 1  ${WAIT}`);
+    expect(waiting.attempt).toBe(1);
+    expect((await show(d, items.running.id)).filter((l) => l.startsWith("  Implement,"))).toEqual([`  Implement, running, try 2, ${WAIT}`]);
   });
 
   it("a run that is not waiting prints no wait", async () => {
     const { d, items, plain } = await waitingStore();
     const lines = await show(d, items.running3.id);
-    expect(lines.find((l) => l.includes(plain.id))).toBe(`  ${plain.id}  implement  running  attempt 1`);
+    expect(plain.attempt).toBe(1);
+    expect(lines.filter((l) => l.startsWith("  Implement,"))).toEqual(["  Implement, running, try 2"]);
     expect(lines.join("\n")).not.toContain(WAIT);
   });
 });

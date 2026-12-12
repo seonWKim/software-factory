@@ -155,7 +155,7 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
   },
   {
     name: "task show", args: "<id>", who: "anyone", group: "task", does: "Show one work item",
-    prints: "its state, spec, sub-tasks, runs and stored messages", chat: "show <id>", chat_args: "id", item: false, edge: false, reversible: false,
+    prints: "what it waits on, its plan, sub-tasks, runs and stored messages (--json: the raw fields)", chat: "show <id>", chat_args: "id", item: false, edge: false, reversible: false,
   },
   item("approve", "[notes]", "Store `/approve` for the item"),
   item("retry", "[text]", "Store `/retry` for the item"),
@@ -229,6 +229,18 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
       "never a copy; `--dry-run` lists them and stores nothing. Starts, approves and grants nothing; the chat's plugins_import runs it under the permission mode",
     prints: "one line per item: stored, updated, already added, refused or not found", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
     capability: "plugins.import",
+  },
+  {
+    name: "plugins skills refresh", args: "<path>", who: "owner", group: "plugins",
+    does: "Re-read one imported skill's SKILL.md: unchanged answers current and writes nothing; changed runs the import's egress scan, updates the row and keeps the new text as a version; a missing file is refused",
+    prints: "one line: current, updated or refused, with the skill's name and source", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
+    capability: "plugins.skills.refresh",
+  },
+  {
+    name: "plugins skills remove", args: "<path>", who: "owner", group: "plugins",
+    does: "Delete one imported skill's ref row; its SKILL.md and stored versions stay, and a later import stores it again",
+    prints: "one line: removed or absent, with the skill's name and source", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
+    capability: "plugins.skills.remove",
   },
 ];
 

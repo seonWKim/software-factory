@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import dayCommand from "../src/cli/handlers/day/day.command.js";
 import type { Loaded } from "../src/compose.js";
 import type { NewActivityEvent } from "../src/interfaces/factory-store.js";
-import type { Timestamp } from "../src/shared/types.js";
+import { saveProject } from "../src/core/project-labels.js";
+import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
@@ -27,7 +28,7 @@ function write(path: string, text: string): void {
 function codeRoot(): string {
   const root = tempDir("sf-day-code-", { real: true });
   for (const p of ["triage", "implement", "review"]) write(join(root, "prompts", `${p}.md`), `${p} base\n`);
-  const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt" };
+  const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt", cli_user: "local:owner@example.com" };
   write(join(root, "factory.config.json"), JSON.stringify(file));
   write(join(root, "secrets", ".env"), "GITHUB_TOKEN=gh\n");
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(root, "secrets", ".env"));
@@ -125,12 +126,49 @@ describe("factory day clear", () => {
   });
 });
 
+describe("factory day source", () => {
+  const entries = async (root: string) => (await withStore(root, (s) => s.listSettingOverrides()));
+  it("sets the integrations entry activity_source for a name, removes it for off, and prints the source now on", async () => {
+    const root = codeRoot();
+    const repo = (REAL.repo as { owner: string; name: string });
+    await withStore(root, async (s) => { // the owner of the configured repo's project, as the CLI identity
+      await saveProject(s, repo, { key: "github:github.com:R_kgDOrepo1", label: `github.com/${repo.owner}/${repo.name}` });
+      await s.claimOwner("local:owner@example.com" as UserId);
+    });
+    const on = await run(["source", "chrome"], root);
+    expect(on.err).toEqual([]);
+    expect(on.code).toBe(0);
+    expect(on.out).toEqual(["activity source on: chrome"]);
+    expect(JSON.stringify(await entries(root))).toContain("activity_source");
+    const off = await run(["source", "off"], root);
+    expect(off.code).toBe(0);
+    expect(off.out[0]).toMatch(/^activity source on: /);
+    expect(JSON.stringify(await entries(root))).not.toContain("activity_source");
+  });
+
+  it("prints the capability's 400 naming the available sources for an unknown name, and exits 1", async () => {
+    const r = await run(["source", "nope"], codeRoot());
+    expect(r.code).toBe(1);
+    expect(r.err.join("\n")).toMatch(/No activity source "nope"; available: .*chrome/);
+  });
+
+  it("prints usage and exits 1 before any call for a bad argument count", async () => {
+    const root = codeRoot();
+    for (const args of [["source"], ["source", "a", "b"]]) {
+      const r = await run(args, root);
+      expect(r.code).toBe(1);
+      expect(r.err.join("\n")).toContain("day source <name>|off");
+      expect(r.loads).toBe(0);
+    }
+  });
+});
+
 describe("factory day", () => {
-  it("is a command named day, whose code calls only day.recent and day.clear through the registry and never the store", async () => {
+  it("is a command named day, whose code calls only day.recent, day.clear and day.select-source through the registry and never the store", async () => {
     const { loadCommands } = await import("../src/cli/index.js");
     expect((await loadCommands()).has("day")).toBe(true);
     const src = readFileSync(SOURCE, "utf8");
-    expect([...new Set(src.match(/"[a-z_]+\.[a-z_-]+"/g))].sort()).toEqual(['"day.clear"', '"day.recent"']);
+    expect([...new Set(src.match(/"[a-z_]+\.[a-z_-]+"/g))].sort()).toEqual(['"day.clear"', '"day.recent"', '"day.select-source"']);
     expect(src).toMatch(/callCapability\(REGISTRY/);
     expect(src).toMatch(/registryWrite\(REGISTRY/);
     expect(src).not.toMatch(/ActivityEvents|withStore|openStore|\.store\b/);

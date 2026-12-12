@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Dashboard shell tests: app shell, sidebar, icon-only sidebar and top bar. Shared setup is in ui-shell-fixtures.tsx.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POLL_MS } from "../web/src/api.js";
 import { THEME_KEY, paintChoice, storedChoice } from "../web/src/theme.js";
@@ -18,7 +18,7 @@ describe("app shell", () => {
     expect(screen.queryByRole("navigation", { name: "Factory" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Needs you" })).toBeNull();
     const tasks = screen.getByRole("navigation", { name: "Tasks" });
-    expect([...tasks.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Chat", "Tasks4", "Calendar", "Suggestions"]);
+    expect([...tasks.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Chat", "Tasks4", "Calendar"]);
     const nav = screen.getByRole("navigation", { name: "System" });
     expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Health"]);
     fireEvent.click(within(nav).getByText("Health"));
@@ -88,7 +88,15 @@ describe("app shell", () => {
   // The SegmentedControl is a radiogroup: the chosen theme is its aria-checked radio.
   const choose = (name: string) => fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole("radio", { name }));
   const pressed = () => within(screen.getByRole("radiogroup", { name: "Theme" })).getAllByRole("radio").filter((b) => b.getAttribute("aria-checked") === "true").map((b) => b.textContent);
-  afterEach(() => void delete (RESPONSES as Record<string, unknown>)["/api/v1/settings"]);
+  /** The mocked appearance.read answer: the server's stored choice. */
+  const answer = (a: object) => void (RESPONSES["/api/v1/appearance"] = { mode: "system", theme: "gongbang", see_through: false, ...a });
+  const themeAttr = () => document.documentElement.getAttribute("data-theme");
+  /** The appearance.write bodies the page posted, in order. */
+  const writes = () => state.posts.filter((p) => p.url === "/api/v1/appearance").map((p) => p.body);
+  afterEach(() => {
+    for (const url of ["/api/v1/settings", "/api/v1/appearance", "/api/v1/session"]) delete (RESPONSES as Record<string, unknown>)[url];
+    document.documentElement.removeAttribute("data-theme");
+  });
 
   it("the top bar has no Theme control; Settings > General's Appearance offers System, Light and Dark, System pressed by default", async () => {
     mount();
@@ -102,12 +110,14 @@ describe("app shell", () => {
     expect(pressed()).toEqual(["Light"]);
   });
 
-  it("with no saved choice, a dark system scheme renders dark", async () => {
+  it("with the server default (System, gongbang), a dark system scheme renders dark with no data-theme", async () => {
     stubScheme(true);
+    answer({});
     mount();
     await waitBadge();
+    await waitFor(() => expect(state.fetched).toContain("/api/v1/appearance"));
     expect(isDark()).toBe(true);
-    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+    expect(themeAttr()).toBeNull();
   });
 
   it("System follows a change of the system scheme with no reload", async () => {
@@ -121,22 +131,25 @@ describe("app shell", () => {
     expect(isDark()).toBe(false);
   });
 
-  it("Light or Dark overrides the system and removes the listener; System follows it again and clears the stored value", async () => {
+  it("Light or Dark overrides the system, removes the listener and is saved through appearance.write; System follows it again", async () => {
     const scheme = stubScheme(false);
+    answer({});
+    RESPONSES["/api/v1/session"] = { as_of: AT, csrf_token: "tok", commands_enabled: true };
     await mountAppearance();
+    await waitFor(() => expect(state.fetched).toContain("/api/v1/appearance"));
     expect(scheme.listeners()).toBe(1);
     choose("Dark");
     expect(isDark()).toBe(true);
-    expect(localStorage.getItem(THEME_KEY)).toBe("dark");
     expect(scheme.listeners()).toBe(0);
+    await waitFor(() => expect(writes()).toEqual([{ mode: "dark" }]));
+    expect(state.posts.find((p) => p.url === "/api/v1/appearance")!.headers["x-csrf-token"]).toBe("tok");
     act(() => scheme.set(false));
     expect(isDark()).toBe(true);
     choose("Light");
     act(() => scheme.set(true));
     expect(isDark()).toBe(false);
-    expect(localStorage.getItem(THEME_KEY)).toBe("light");
     choose("System");
-    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+    await waitFor(() => expect(writes()).toEqual([{ mode: "dark" }, { mode: "light" }, { mode: "system" }]));
     expect(isDark()).toBe(true);
     expect(scheme.listeners()).toBe(1);
     act(() => scheme.set(false));
@@ -145,19 +158,22 @@ describe("app shell", () => {
 
   it("the pre-render paint shows the system scheme without leaving a listener", () => {
     const scheme = stubScheme(true);
-    paintChoice("system");
+    paintChoice({ mode: "system", theme: "nord", see_through: false });
     expect(isDark()).toBe(true);
+    expect(themeAttr()).toBe("nord");
     expect(scheme.listeners()).toBe(0);
-    paintChoice("light");
+    paintChoice({ mode: "light", theme: "gongbang", see_through: false });
     expect(isDark()).toBe(false);
+    expect(themeAttr()).toBeNull();
   });
 
-  it("a saved light or dark value applies on load, over the system", async () => {
+  it("the server's stored mode and theme apply on load, over the system: the dark class and data-theme", async () => {
     stubScheme(true);
-    localStorage.setItem(THEME_KEY, "light");
+    answer({ mode: "light", theme: "nord" });
     await mountAppearance();
+    await waitFor(() => expect(pressed()).toEqual(["Light"]));
     expect(isDark()).toBe(false);
-    expect(pressed()).toEqual(["Light"]);
+    expect(themeAttr()).toBe("nord");
   });
 
   it("the banner link takes the banner's own text token and is used by the revision banner", () => {
@@ -181,22 +197,27 @@ describe("app shell", () => {
     expect(screen.queryByTestId("unpushed-merges")).toBeNull();
   });
 
-  it("keeps the stored choice ahead of the system preference", async () => {
-    stubScheme(true);
-    localStorage.setItem(THEME_KEY, "light");
-    expect(storedChoice()).toBe("light");
+  it("the browser's copy paints the first frame; the server's answer wins and becomes the copy", async () => {
+    stubScheme(false);
+    localStorage.setItem(THEME_KEY, JSON.stringify({ mode: "dark", theme: "gruvbox", see_through: false }));
     paintChoice(storedChoice()); // what web/src/main.tsx does at startup
+    expect(isDark()).toBe(true);
+    expect(themeAttr()).toBe("gruvbox");
+    answer({ mode: "light" });
     await mountAppearance();
-    expect(pressed()).toEqual(["Light"]);
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    cleanup();
+    await waitFor(() => expect(pressed()).toEqual(["Light"]));
+    expect(isDark()).toBe(false);
+    expect(themeAttr()).toBeNull();
+    expect(storedChoice()).toEqual({ mode: "light", theme: "gongbang", see_through: false });
+  });
+
+  it("an old browser value is not used: the server default applies until a choice is saved", async () => {
     stubScheme(false);
     localStorage.setItem(THEME_KEY, "dark");
-    expect(storedChoice()).toBe("dark");
-    paintChoice(storedChoice());
+    expect(storedChoice()).toEqual({ mode: "system", theme: "gongbang", see_through: false });
     await mountAppearance();
-    expect(pressed()).toEqual(["Dark"]);
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(isDark()).toBe(false);
+    expect(writes()).toEqual([]);
   });
 });
 
@@ -226,7 +247,7 @@ describe("sidebar", () => {
       expect(nav.getAttribute("aria-label")).toBe(name);
     }
     const links = (name: string) => within(screen.getByRole("navigation", { name })).getAllByRole("link").map((a) => a.textContent);
-    expect(links("Tasks")).toEqual(["Chat", "Tasks", "Calendar", "Suggestions"]);
+    expect(links("Tasks")).toEqual(["Chat", "Tasks", "Calendar"]);
     expect(links("System")).toEqual(["Health"]);
     expect(links("Setup")).toEqual(["Rules", "Plugins", "Settings"]);
     expect(document.querySelector("aside details, aside summary, aside [data-chevron]")).toBeNull();
@@ -368,7 +389,7 @@ describe("top bar", () => {
   });
 
   it("the mode chip tooltip says what auto does, on hover and on focus, and keeps an auto stop's reason above it", async () => {
-    const AUTO = "Auto approves plans below risk level 4 and merges reviewed local changes up to the auto-merge risk level. Risk level: high (4) and the gate list (changes to protected areas) wait for a person.";
+    const AUTO = "On: the factory approves plans and merges safe changes itself, up to the chosen risk level.";
     const row = { key: "mode", description: "", kind: "mode", value: "manual", source: "default", file_value: null, default_value: "manual", applies_at: "", project_settable: false, projects: [] };
     const view = { as_of: AT, csrf_token: "c", repo: "o/r", project: null, project_keys: [], keys: [row], pr_only: [], ignored: [], history: [] };
     (RESPONSES as Record<string, unknown>)["/api/v1/settings"] = view;

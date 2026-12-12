@@ -53,7 +53,7 @@ export const CONTEXTS: readonly Declared[] = [
     run: (c) => listed(c.d),
   }),
   declare({
-    id: "contexts.set", area: "contexts", permission: "owner", method: "POST", path: "/api/v1/contexts",
+    id: "contexts.set", area: "contexts", permission: "owner", method: "POST", path: "/api/v1/contexts", reversible: true, // contexts.set again, or null, puts any list back
     description: "Replace the owner's runtime list of context folders (name, path absolute or ~/, enabled default true); the next chat turn reads it, with no restart. "
       + "Every entry is checked with the load rules first: one refused entry (missing folder, the home folder, an overlap with the repo, the state folder or a denied path, a name given twice) "
       + "refuses the whole list (400, naming each refused entry and why) and writes nothing. Each entry is stored with its real path. contexts null goes back to the config file's list. "
