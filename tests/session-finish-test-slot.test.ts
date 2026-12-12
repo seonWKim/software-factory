@@ -24,6 +24,20 @@ async function fixture() {
 }
 
 describe("interactive finish and the host test slot", () => {
+  it("gives the test command the ordinary CPU share, SF_TEST_WORKERS, next to the tool env", async () => {
+    const h = await started();
+    const envs: unknown[] = [];
+    const exec = h.sandbox.exec.bind(h.sandbox);
+    h.sandbox.exec = async (handle, cmd, o) => {
+      if (cmd.join(" ") === "npm test") envs.push(o.env);
+      return exec(handle, cmd, o);
+    };
+    // Ten CPUs and no test_slots set: three slots, three test workers each.
+    const slot = finishSlot({ store: h.store, clock: h.clock, config: h.cfg, live: { values: () => ({ test_slots: null, lease_ms: LEASE }) } as never }, h.deps.log, 10);
+    expect((await new Sessions({ ...h.deps, slot }).finish({})).ok).toBe(true);
+    expect(envs).toEqual([{ ...h.deps.toolEnv, SF_TEST_WORKERS: "3" }]);
+  });
+
   it("waits while every slot is taken, prints one wait line, and runs the tests after a release", async () => {
     const f = await fixture();
     expect(await f.takeOther()).toBe(true);

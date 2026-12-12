@@ -7,7 +7,7 @@ import { TimeBasedTicks } from "../shared/ticks/plugins/time-based/time-based-ti
 import type { HookDescriptor } from "../shared/hook.js";
 import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "../runtime/index.js";
 import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
-import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
+import { TestSlots, isFullSuite } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
 import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
@@ -187,7 +187,7 @@ export class Worker {
     this.holding = run.kind;
     await this.d.awake.hold().catch((err: unknown) => this.awakeFailed("hold", err));
     try {
-      if (this.d.cpus !== undefined) this.testWorkers = testWorkerShare(this.d.cpus, testSlotCap(this.live.values().test_slots, this.d.cpus), run.kind);
+      if (this.d.cpus !== undefined) this.testWorkers = testWorkerShare(this.d.cpus, testSlotCap(this.live.values().test_slots, this.d.cpus), run.kind, isFullSuite(run));
       await this.execute(run, run.lease.token);
     } finally {
       this.holding = this.testWorkers = null;

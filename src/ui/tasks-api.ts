@@ -15,7 +15,8 @@
 // write. TASK_WRITES holds the task projects' hand-wired routes (projects-api.ts).
 import { readCalendar } from "../calendar/index.js";
 import { needsDueDate, parseQuickAdd, parseQuickEdit } from "../core/quick-add.js";
-import { buildTask, createProjectTask } from "../core/task-build.js";
+import { NO_PROJECT_KEY, buildTask, buildTaskWithImages, createProjectTask } from "../core/task-build.js";
+import { chatImageIdsRefusal } from "../shared/attachments.js";
 import { isProjectSlug } from "../core/projects.js";
 import { MAX_TASK_BODY, ProjectRefused, doneWindow, dueDate, projectRefusal, taskBody, taskViews } from "../core/tasks.js";
 import { type Task, type TaskStore } from "../shared/stores/tasks.js";
@@ -85,6 +86,8 @@ export async function readTasks(d: UiDeps, project: string | null = null): Promi
   const kept = project === null ? rows : rows.filter((t) => t.projects.includes(project));
   const active_projects = await Promise.all((await d.store.listProjects("active")).map(async (p) => ({ slug: p.slug, name: (await w.plain(p.name)).text })));
   const calendar = await readCalendar(storeSql(d.store));
+  // Each source's sync without its error text: only the Calendar page shows that, scanned (calendar-events-api.ts).
+  const sources = calendar.sources.map(({ error: _, ...s }) => s);
   // The Tasks views show an event's title and time only; its details are the Calendar page's (calendar-events-api.ts).
   const events = await shown(w, calendar.events.map(({ details: _, ...e }) => e));
   const can_build = (d.commands?.actor ?? null) !== null;
@@ -92,7 +95,7 @@ export async function readTasks(d: UiDeps, project: string | null = null): Promi
   return {
     status: 200,
     value: {
-      as_of: now.toISOString(), ...taskViews(kept, now, events), active_projects, calendar: calendar.sources, csrf_token: d.commands?.token ?? null, can_build, add_key,
+      as_of: now.toISOString(), ...taskViews(kept, now, events), active_projects, calendar: sources, csrf_token: d.commands?.token ?? null, can_build, add_key,
     },
   };
 }
@@ -269,18 +272,34 @@ async function orProjectRefused(write: () => Promise<ApiResult>): Promise<ApiRes
  * parser refuses (its reason) or a project, typed or sent, that is unknown or archived; 503 when the page has no actor; else 200 with the stored task (the one already stored
  * under that ID on a retry). The title leaves through the Withholder, as on the other routes.
  */
-export async function writeTask(d: UiDeps, body: unknown): Promise<ApiResult> {
+export async function writeTask(d: UiDeps, input: unknown): Promise<ApiResult> {
   const actor = d.commands?.actor ?? null;
   if (actor === null) return OFF;
+  // `body` (the task's text) and `chat_image_ids` (stored chat images, five at most) are optional; with images the task is built into a work item that carries them.
+  const obj = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : null;
+  const { body: text, chat_image_ids: imageIds, ...rest } = obj ?? {};
+  const textError = text === undefined ? null : fieldError("body", text, false);
+  if (textError !== null) return refused(400, textError);
+  const idsRefusal = imageIds === undefined ? null : chatImageIdsRefusal(imageIds, MAX_ID);
+  if (idsRefusal !== null) return refused(400, idsRefusal);
   // `project` is optional: the Tasks page's tab. A `+slug` in the words replaces it.
-  const tabbed = typeof body === "object" && body !== null && "project" in body;
-  const b = parseBody(body, tabbed ? ["id", "words", "project"] : ["id", "words"]);
+  const tabbed = "project" in rest;
+  const b = parseBody(obj ? rest : input, tabbed ? ["id", "words", "project"] : ["id", "words"]);
   if ("error" in b) return refused(400, b.error);
   const parsed = parseQuickAdd(b.words);
   if (!parsed.ok) return { status: 400, value: { error: parsed.reason } };
   const projects = parsed.task.projects ?? (tabbed ? [(b as { project: string }).project] : undefined);
+  const body = taskBody(typeof text === "string" ? text : "");
+  const ids = (imageIds as string[] | undefined) ?? [];
+  const project = ids.length > 0 ? ((await d.settings?.resolveProject())?.key ?? null) : null;
+  if (ids.length > 0 && project === null) return refused(409, NO_PROJECT_KEY);
+  if (ids.length > 0 && (await d.store.getChatImages(ids)).length !== new Set(ids).size) return refused(409, "a chat image is not stored: it was removed, or its message was never kept");
   return orProjectRefused(async () => {
-    const task = await d.store.addTask({ ...parsed.task, ...(projects ? { projects } : {}), id: b.id, created_by: actor });
+    const task = await d.store.addTask({ ...parsed.task, ...(projects ? { projects } : {}), ...(body.ok && body.body !== null ? { body: body.body } : {}), id: b.id, created_by: actor });
+    if (ids.length > 0) {
+      const r = await buildTaskWithImages(d.store, task.id, project, actor, ids);
+      if (!r.ok) return refused(409, r.reason);
+    }
     const title = (await new Withholder(d.scanner).plain(task.title)).text;
     return { status: 200, value: { task: { ...task, title } } };
   });

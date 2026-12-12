@@ -1,5 +1,7 @@
 # 04-pre-push-tests: History
 
+- **The finish's checks had no CPU share, and the full run on main counted as a merge check** (replaced 2026-12-12, wi_6f4c1afb, by "Every test run on this host gets a CPU share, and the full run on main is not a merge check"). `interactive finish` took a slot for the whole test command but ran its checks with the tool env only, so vitest started its default pool, about one process per CPU. The full run on main, a merge-check run with `full_suite`, got the merge check's share (at least half the CPUs) and its priority: it took a freed slot before other runs, did not let a waiting merge check go first, and its waiting row held back every other run.
+
 - **Resolve and fix sessions ran the full check list** (replaced 2026-12-11, wi_f79a6b19, by "A resolve or fix session runs the type check and the related tests"). `prompts/resolve.md` filled `{{check_commands}}`, which includes the whole test command, and the fix step told the agent to run the failing command (the whole test command when that failed) and, for failing files outside the allowed paths, to "first run the full check list".
 
 - **A full test run in a pre-push, merge or Stop check ran under a host test slot** (replaced 2026-12-12 by the same decision with interactive finish added as a holder). Interactive finish ran its full test command with no slot. The full text of the decision is in history/04-pre-push-gates.md.

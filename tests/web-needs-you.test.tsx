@@ -39,6 +39,8 @@ let details: Record<string, unknown>;
 let pausesToken: string | null;
 /** The answer to every POST. */
 let postReply: { status: number; body: object };
+/** The calendars of GET /api/v1/calendar. */
+let calendars: object[];
 
 beforeEach(() => {
   list = [MERGE, CHECKING, APPROVE, RETRY, NOTHING, DEP];
@@ -48,6 +50,7 @@ beforeEach(() => {
   details = {};
   pausesToken = null;
   postReply = { status: 202, body: { seq: 1 } };
+  calendars = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       posts.push({ url, body: JSON.parse(String(init.body)) });
@@ -57,6 +60,7 @@ beforeEach(() => {
       "/api/v1/overview": overview,
       "/api/v1/items": { as_of: AT, total: list.length, items: list, facets: { allStates: list.length, state: {} }, counts: { open: 0, running: 1 } },
       "/api/v1/tasks": { today_date: "2026-11-12", today: { overdue: [], due: [] }, upcoming: [], projects, csrf_token: "tok", can_build: true, active_projects: [] },
+      "/api/v1/calendar": { plugins: calendars },
       "/api/v1/pauses": { pauses: [], csrf_token: pausesToken },
       "/api/v1/session": { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:me", actor_source: "environment" },
     };
@@ -530,5 +534,24 @@ describe("one row per cause, one real button per row (design 09-dashboard-tasks-
     expect(rows).toHaveLength(5);
     for (const r of rows) expect(buttons(r).map((b) => [b.tagName, b.textContent, b.getAttribute("href")])).toEqual([["A", "Open", `/app/items/${r.dataset.key}`]]);
     expect(of("wi_q").querySelector("[data-need]")!.textContent).toBe("Close it, so you make the change by hand?");
+  });
+});
+
+describe("Needs you: an expired calendar sign-in", () => {
+  it("is one row in plain words with a Reconnect button that starts the calendar's sign-in, and names no command", async () => {
+    vi.stubGlobal("open", vi.fn());
+    list = [];
+    overview.system_actions = [{ code: "calendar_reconnect", text: "The calendar sign-in expired. Reconnect to sync again.", command: "Reconnect, or Settings > Calendar", until: null, calendar: "google-calendar" }];
+    calendars = [{ name: "google-calendar", connected: true, default_client: true, synced_at: AT, error: "invalid_grant", attempt: null }];
+    postReply = { status: 202, body: { state: "signing_in", consent_url: "https://accounts.example.com/consent" } };
+    mount();
+    const entry = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.")).closest("li")!;
+    expect(entry.getAttribute("data-check")).toBe("calendar_reconnect");
+    expect(entry.textContent).not.toMatch(/Settings|invalid_grant/);
+    const button = within(entry).getByRole("button", { name: "Reconnect google-calendar" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(posts).toEqual([{ url: "/api/v1/calendar/connect", body: { plugin: "google-calendar" } }]));
+    expect(window.open).toHaveBeenCalledWith("https://accounts.example.com/consent", "_blank", "noopener,noreferrer");
   });
 });

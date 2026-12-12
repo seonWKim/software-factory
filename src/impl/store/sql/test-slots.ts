@@ -51,11 +51,11 @@ export async function takeTestSlot(db: SqlDriver, time: StoreTime, s: Parameters
 }
 
 /** Writes the holder's waiting row; its `waiting_since` is the live row's, else `now`, so a re-record keeps the wait's start. */
-async function writeWaitingRow(tx: SqlExecutor, holder: RunId, now: string, expires: string): Promise<void> {
+async function writeWaitingRow(tx: SqlExecutor, holder: RunId, now: string, expires: string, full_suite = false): Promise<void> {
   const [prev] = await tx.all("SELECT waiting_since FROM worker_test_slots WHERE holder = ? AND expires_at > ?", [waitingRow(holder), now]);
   const since = (prev?.waiting_since as string | null | undefined) ?? now;
   await tx.run("DELETE FROM worker_test_slots WHERE holder = ?", [waitingRow(holder)]);
-  await tx.run("INSERT INTO worker_test_slots (holder, expires_at, waiting_since) VALUES (?, ?, ?)", [waitingRow(holder), expires, since]);
+  await tx.run("INSERT INTO worker_test_slots (holder, expires_at, waiting_since, full_suite) VALUES (?, ?, ?, ?)", [waitingRow(holder), expires, since, full_suite ? 1 : 0]);
 }
 
 /** Ends the holder's wait: deletes its waiting row. The ended wait's worker_test_slot_waits row is the slot's (recordTestSlotUse), which knows the round. */
@@ -63,11 +63,11 @@ async function endWait(tx: SqlExecutor, holder: RunId): Promise<void> {
   await tx.run("DELETE FROM worker_test_slots WHERE holder = ?", [waitingRow(holder)]);
 }
 
-/** Whether a live waiting row belongs to a merge-check run (worker_runs.kind; the waiting rows do not carry the kind). */
+/** Whether a live waiting row belongs to a merge-check run (worker_runs.kind; the waiting rows do not carry the kind) that is not the full run on main (`full_suite`). */
 async function mergeCheckWaits(tx: SqlExecutor, now: string): Promise<boolean> {
   const rows = await tx.all(
     `SELECT 1 FROM worker_test_slots w JOIN worker_runs r ON r.id = substr(w.holder, ?)
-     WHERE w.holder LIKE ? AND w.expires_at > ? AND r.kind = 'merge-check' LIMIT 1`,
+     WHERE w.holder LIKE ? AND w.expires_at > ? AND w.full_suite = 0 AND r.kind = 'merge-check' LIMIT 1`,
     [WAITING_PREFIX.length + 1, `${WAITING_PREFIX}%`, now],
   );
   return rows.length > 0;
@@ -134,13 +134,13 @@ export async function readRunSlotTimes(db: SqlDriver, ids: readonly RunId[]): Pr
 /**
  * Records that `holder` waits for a slot: its waiting row, expiring `lease_ms` after `now`, so a waiter that died
  * disappears with the next take. Written on each poll of the wait; a run that holds a slot writes none. A store that
- * is not a SQL store records nothing.
+ * is not a SQL store records nothing. `full_suite`: the waiter is the full run on main, whose wait holds back no other run.
  */
-export async function recordTestSlotWait(store: TestSlotStore, now: Date, s: { holder: RunId; lease_ms: number }): Promise<void> {
+export async function recordTestSlotWait(store: TestSlotStore, now: Date, s: { holder: RunId; lease_ms: number; full_suite?: boolean }): Promise<void> {
   const db = storeSqlOrNull(store as FactoryStore); // reads only the store's driver mark
   if (!db) return;
   const expires = new Date(now.getTime() + s.lease_ms).toISOString();
-  await db.transaction((tx) => writeWaitingRow(tx, s.holder, now.toISOString(), expires));
+  await db.transaction((tx) => writeWaitingRow(tx, s.holder, now.toISOString(), expires, s.full_suite));
 }
 
 /** The runs that hold a live slot and the runs that wait for one, each sorted by run ID: what the display reads. */

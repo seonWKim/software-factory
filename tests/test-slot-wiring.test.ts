@@ -9,8 +9,11 @@ import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { readTestSlots, recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
 import type { AgentRunSpec, GateHooks } from "../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
+import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
+import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
+import { finishSlot } from "../src/session-cmd.js";
 import { testSlotCap } from "../src/worker/settings/test-slots.setting.js";
-import { TEST_SLOT_POLL_MS, TEST_SLOT_WAIT_CEILING_MS, TestSlot, isFullTestRun } from "../src/worker/test-slot.js";
+import { TEST_SLOT_POLL_MS, TEST_SLOT_WAIT_CEILING_MS, TestSlot, TestSlots, isFullTestRun } from "../src/worker/test-slot.js";
 import { config } from "./helpers/fakes/config.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
 import { pipeline } from "./helpers/harness.js";
@@ -417,5 +420,48 @@ describe("the waiting row", () => {
     expect(await f.store.takeTestSlot({ holder: id("b"), cap: 1, lease_ms: LEASE, merge_check: false })).toBe(true);
     f.clock.advance(LEASE);
     expect(await f.slots()).toEqual({ held: [], waiting: [] });
+  });
+});
+
+describe("the factory and a CLI session on one host", () => {
+  it("two processes on one database never hold more slots than the cap, and a crashed one's slot is freed", async () => {
+    const path = join(tempDir("sf-slot-two-"), "factory.db");
+    const { clock } = await newStore();
+    const open = () => new SqlFactoryStore(new SqliteDriver(path), clock);
+    const factory = open(), cli = open();
+    await factory.migrate();
+    const live = { values: () => ({ test_slots: 2, lease_ms: LEASE }) };
+    const slots = new TestSlots({ d: { store: factory, clock, log: { warn: () => {} } }, cfg: { repo: { test_command: TEST } }, live });
+    const finish = finishSlot({ store: cli, clock, config: { ...config, repo: { ...config.repo, test_command: TEST } }, live: live as never }, { warn: () => {} } as never);
+    const ends: (() => void)[] = [];
+    const run = async () => {
+      await new Promise<void>((r) => ends.push(r));
+      return { results: [], failed: null };
+    };
+    const signal = new AbortController().signal;
+    // Another process took a slot and died: its row stays until its lease ends.
+    expect(await factory.takeTestSlot({ holder: id("crashed"), cap: 2, lease_ms: LEASE, merge_check: false })).toBe(true);
+    const session = finish(id("session"));
+    const first = session.runChecks([TEST], signal, run, undefined, "interactive");
+    await settle();
+    expect(ends).toHaveLength(1);
+    // The session and the crashed run fill the host, so the factory's run waits.
+    const second = slots.run({ id: id("worker"), kind: "implement", attempt: 1 }, [TEST], signal, true, run);
+    await settle();
+    clock.advance(LEASE / 2);
+    await settle();
+    expect(ends).toHaveLength(1);
+    expect(await cli.listTestSlotHolds()).toEqual([id("crashed"), id("session")]);
+    // The session renews and the crashed run does not: its slot goes to the waiting run when its lease ends.
+    await session.renew();
+    clock.advance(LEASE / 2);
+    await settle();
+    expect(ends).toHaveLength(2);
+    expect(await cli.listTestSlotHolds()).toEqual([id("session"), id("worker")]);
+    ends[0]!();
+    await first;
+    ends[1]!();
+    await second;
+    expect(await cli.listTestSlotHolds()).toEqual([]);
   });
 });
