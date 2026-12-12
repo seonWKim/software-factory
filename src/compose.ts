@@ -73,7 +73,6 @@ import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft, withHandOff } from
 import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesses } from "./cleanup/index.js";
 import { RUN_FOLDER } from "./setup-paths.js";
 import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js"; import { selectStepBrowser } from "./api/capabilities/automation.js";
-
 export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 
 /** The GitHub project key's resolution, for the CLI commands that resolve the key outside startup. */
@@ -185,6 +184,7 @@ export interface Built {
   controller: ControllerRole;
   /** `config.max_workers` worker slots, `workers` of them claiming; `run(signal)` runs them all. */
   worker: WorkerPool;
+  migrate: import("./ui/migrate-api.js").UiMigrate;
   close(): Promise<void>;
 }
 
@@ -349,7 +349,7 @@ export async function build(
     list_mcp_tools: () => listRequestedMcpTools({ db: storeSql(store), now: () => clock.now().toISOString(), by: id_prefix, start: startPackMcpServer }),
   });
 
-  return { loaded, clock, store, secrets, project, controller, worker, close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
+  return { loaded, clock, store, secrets, project, controller, worker, migrate: (await import("./ui/migrate-api.js")).uiMigrate({ stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }), close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
 }
 
 /**
