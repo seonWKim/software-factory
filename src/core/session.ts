@@ -47,8 +47,9 @@ interface SessionDeps {
   slot?: (run_id: RunId, progress?: (line: string) => void) => FinishSlot;
 }
 
-/** A host test slot as the finish uses it: the checks run under it (round `interactive`), renewed each heartbeat. */
+/** A host test slot as the finish uses it: the checks run under it (round `interactive`) with `env` (the CPU share), renewed each heartbeat. */
 export interface FinishSlot {
+  readonly env: Readonly<Record<string, string>>;
   runChecks<R>(commands: GateEntry[], signal: AbortSignal, run: (cs: readonly GateEntry[], sig: AbortSignal) => Promise<{ results: R[]; failed: R | null }>, unwrap: undefined, round: "interactive"): Promise<{ results: R[]; failed: R | null }>;
   renew(): Promise<void>;
 }
@@ -295,11 +296,11 @@ export class Sessions {
   /**
    * The finish's checks, the full test command under a host test slot (round `interactive`, as the worker's runs take
    * one): waits on the store's poll, prints one wait line, renews the slot each heartbeat and frees it at the end,
-   * also on a failure. An abort while it waits ends with no results; the caller reads the signal.
+   * also on a failure. `run` gets the slot's env, also for a narrowed command, which takes no slot. An abort while it waits ends with no results; the caller reads the signal.
    */
-  private async checkUnderSlot<R>(run_id: RunId, commands: GateEntry[], signal: AbortSignal, progress: ((line: string) => void) | undefined, run: (cs: readonly GateEntry[], sig: AbortSignal) => Promise<{ results: R[]; failed: R | null }>): Promise<{ results: R[]; failed: R | null }> {
+  private async checkUnderSlot<R>(run_id: RunId, commands: GateEntry[], signal: AbortSignal, progress: ((line: string) => void) | undefined, run: (cs: readonly GateEntry[], sig: AbortSignal, env: FinishSlot["env"]) => Promise<{ results: R[]; failed: R | null }>): Promise<{ results: R[]; failed: R | null }> {
     const { clock, config } = this.d;
-    if (!this.d.slot) return run(commands, signal);
+    if (!this.d.slot) return run(commands, signal, {});
     const slot = this.d.slot(run_id, progress);
     const stop = new AbortController();
     const beat = (async () => {
@@ -309,7 +310,7 @@ export class Sessions {
       }
     })();
     try {
-      return await slot.runChecks(commands, signal, run, undefined, "interactive");
+      return await slot.runChecks(commands, signal, (cs, sig) => run(cs, sig, slot.env), undefined, "interactive");
     } catch (err) {
       if (signal.aborted) return { results: [], failed: null };
       throw err;
@@ -368,7 +369,7 @@ export class Sessions {
     // selection); a change to a global file, or no `repo.test_selection`: the whole command.
     const sel = new PrePushSelection(cfg.repo, (line) => this.d.log.info(line, { work_item_id: item.id, run_id: file.run_id }));
     const commands = await sel.commands([cfg.repo.test_command], git, base);
-    const checked = await this.checkUnderSlot(file.run_id, commands, signal, o.progress, (cs, sig) => runChecks({ sandbox: this.d.sandbox, handle, commands: cs, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal: sig, redact: [] }));
+    const checked = await this.checkUnderSlot(file.run_id, commands, signal, o.progress, (cs, sig, env) => runChecks({ sandbox: this.d.sandbox, handle, commands: cs, env: { ...this.d.toolEnv, ...env }, timeout_ms: cfg.run_timeout_ms, signal: sig, redact: [] }));
     if (o.signal?.aborted) return this.refuseFinish(file, ["tests: stopped before they finished"]);
     if (checked.failed) {
       const shown = await this.failureLines(checked.failed.tail);
