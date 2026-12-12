@@ -23,7 +23,7 @@ describe("Needs you", () => {
     expect(el.querySelector("h2 + span")!.textContent).toBe("1");
     expect(within(el).queryByText("Needs approval")).toBeNull();
     const r = el.querySelector<HTMLElement>('li[data-key="wi_x"]')!;
-    expect(within(r).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Approve: Approve the spec", "More commands"]);
+    expect(within(r).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["More commands", "Approve: Approve the spec"]);
     expect(menuItems(r)).not.toContain("Approve");
     expect(within(el).queryByText("Busy")).toBeNull();
     expect(el.querySelector("table, thead, th")).toBeNull();
@@ -229,9 +229,9 @@ describe("Needs you", () => {
     const title = within(row).getByRole("link", { name: "Task title that keeps its space" });
     expect(title.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row.querySelector("[data-row-menu]")!.contains(error)).toBe(false);
-    // The title keeps its space: up to two lines, then Show more (Clamp), never one cut line.
+    // The title keeps its space: up to two lines, never one cut line.
     expect(title.className).not.toContain("truncate");
-    expect(title.closest("p")!.className).toContain("line-clamp-2");
+    expect(title.querySelector("span")!.className).toContain("line-clamp-2");
   });
 
   it("a cause row's explanation is in full at every width: no truncation, no clamp", async () => {
