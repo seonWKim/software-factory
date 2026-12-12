@@ -124,6 +124,32 @@ describe("host_process_memory", () => {
     expect(a!.detail).toContain("fseventsd grew 2.5 GB a day over the last 12 hours");
   });
 
+  it("a process that gains 100 MB in its first hour and then stays flat raises nothing", async () => {
+    const m = new Readings();
+    const c = await controller(m);
+    m.next = reading(1, [proc("fseventsd", 1)]);
+    await c.poll();
+    m.next = reading(1, [proc("fseventsd", 1.1)]);
+    await c.later(3_600_000); // +100 MB in an hour: 2.4 GB a day, but far under 1 GB of growth
+    expect(await c.alerts()).toEqual([]);
+    await c.later(3_600_000);
+    await c.later(3_600_000);
+    expect(await c.alerts()).toEqual([]);
+  });
+
+  it("a process that gains 100 MB in its first hour and keeps growing past 1 GB raises memory_growing", async () => {
+    const m = new Readings();
+    const c = await controller(m);
+    m.next = reading(1, [proc("fseventsd", 1)]);
+    await c.poll();
+    m.next = reading(1, [proc("fseventsd", 1.1)]);
+    await c.later(3_600_000);
+    expect(await c.alerts()).toEqual([]);
+    m.next = reading(1, [proc("fseventsd", 2.1)]);
+    await c.later(4 * 3_600_000); // +1.1 GB in 5 hours
+    expect(await c.alerts()).toMatchObject([{ pattern_key: "host_process_memory:fseventsd", error_code: "memory_growing" }]);
+  });
+
   it("many short-lived processes of one name that come and go raise nothing, however much they hold together", async () => {
     const m = new Readings();
     const c = await controller(m);
@@ -151,11 +177,11 @@ describe("host_process_memory", () => {
     const c = await controller(m);
     m.next = reading(1, [proc("node", 3, 11), proc("node", 1, 12)]);
     await c.poll();
-    m.next = reading(1, [proc("node", 3, 11), proc("node", 1.5, 12)]);
+    m.next = reading(1, [proc("node", 3, 11), proc("node", 2, 12)]);
     await c.later(HOUR);
     const [a, ...rest] = await c.alerts();
     expect(rest).toEqual([]);
-    expect(a!.detail).toBe("node grew 12.0 GB a day over the last hour, over the 2 GB a day limit (it holds 1.5 GB)");
+    expect(a!.detail).toBe("node grew 24.0 GB a day over the last hour, over the 2 GB a day limit (it holds 2.0 GB)");
   });
 
   it("two processes of one name over the limit are one alarm, naming the larger", async () => {
