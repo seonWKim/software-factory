@@ -288,7 +288,7 @@ export class RunResultsUnit {
             return approved([autoAnswers(spec)], { actor: AUTO, reason: "spec_approved", detail }, autoApprovedFooter(commandState({ ...it, stage: "RUNNING" }), tier, this.c.k.d.clock.now().toISOString()));
           }
           const patch = { ...fields, stage: "READY" as const, blocked_on: "human" as const, blocked_reason: "spec_pending" };
-          const waits = noFiles ? `This spec cannot be approved: ${NO_FILES_REFUSAL}.\n\n` : oversize ? `${sizeCheckpointNote(spec, caps)}\n\n${held ? heldNote(missing, answers) : ""}` : held ? heldNote(missing, answers) : auto ? `Auto mode is on, but this spec waits for \`/approve\`: ${refusal}.\n\n` : "";
+          const waits = noFiles ? `This plan cannot be approved: ${NO_FILES_REFUSAL}.\n\n` : oversize ? `${sizeCheckpointNote(spec, caps)}\n\n${held ? heldNote(missing, answers) : ""}` : held ? heldNote(missing, answers) : auto ? `Auto mode is on, but this spec waits for \`/approve\`: ${refusal}.\n\n` : "";
           const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`, renderSpec(spec, tier, { floor, previous: it.tier, added }, // no `/approve` in a no-file spec's footer
             `${waits}${noFiles ? commandFooter(commandState({ ...it, ...patch }), ["approve"]) : footerAfter(it, patch)}`, { missing, answers }), "spec_comment_url");
           return {

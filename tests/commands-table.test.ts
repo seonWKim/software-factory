@@ -87,7 +87,7 @@ describe("command table", () => {
     expect(f.indexOf("Commands you can reply with now:")).toBe(3);
     expect(commandFooter(s("merge_pending", false))).not.toContain("On the change");
     expect(commandFooter(s("reviewing", true))).not.toContain("/revise");
-    expect(helpReply(s("failed_review", true))).toContain("`/revise <feedback>` **(now, on the PR)**: Get a new spec written with your feedback. While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review. On the PR:");
+    expect(helpReply(s("failed_review", true))).toContain("`/revise <feedback>` **(now, on the PR)**: Get a new plan written with your feedback. While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review. On the PR:");
     expect(commandsFor(s("implementing")).find((c) => c.name === "revise")!.description).toMatch(/^While implementing: queue your feedback/);
     // On a New or in-triage item it adds context, queued for one re-triage (design 02-attachments).
     expect(commandsFor(s("triaging")).find((c) => c.name === "revise")!.description).toMatch(/^On a New or in-triage item: add context/);
