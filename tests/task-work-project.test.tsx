@@ -118,10 +118,9 @@ describe("the factory's notes follow the project tabs too", () => {
     expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("Factory stopped");
   });
 
-  it("/app/ leads to Tasks with every waiting item", async () => {
-    history.replaceState(null, "", "/app/");
+  it("Tasks lists every waiting item", async () => {
+    history.replaceState(null, "", "/app/tasks");
     render(createElement(QueryClientProvider, { client: client() }, createElement(App)));
-    await waitFor(() => expect(location.pathname).toBe("/app/tasks"));
     await waitFor(async () => expect(await listed()).toEqual(["wi_bare", "wi_both", "wi_home", "wi_plain"]), SLOW);
   });
 });

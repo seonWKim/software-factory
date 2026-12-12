@@ -210,7 +210,7 @@ export function ModalPanel({ title, header, size = "lg", placement = "center", o
       onKeyDown={onKeyDown}
       focusFirst={`${FIRST_FIELD}, [data-panel-body]`}
       className={cn(
-        "flex-col overflow-hidden rounded-card shadow-lg open:flex",
+        "flex-col overflow-hidden rounded-card open:flex",
         PANEL_SIZE[size],
         placement === "top" ? "mx-auto mt-[10dvh] max-h-[80dvh]" : "m-auto max-h-[calc(100dvh-2rem)]",
       )}

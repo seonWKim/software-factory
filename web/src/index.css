@@ -34,6 +34,7 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-selected: var(--selected);
   --color-sidebar: var(--sidebar);
   --color-nav-active: var(--nav-active);
   --color-sidebar-active: var(--sidebar-active);
@@ -68,6 +69,7 @@
   --color-pill-info-fg: var(--pill-info-fg);
   --color-pill-info-border: var(--pill-info-border);
   --radius-control: var(--r-control);
+  --radius-row: var(--r-row);
   --radius-box: var(--r-box);
   --radius-card: var(--r-card);
   --radius-pill: var(--r-pill);

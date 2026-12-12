@@ -210,13 +210,33 @@ describe("the empty chat", () => {
 
   it("shows the mark, the line and then one card per row; an item's card opens its page", async () => {
     mount();
-    const item = await screen.findByRole("link", { name: "Needs approval: Read the repo" }, SLOW);
+    const item = await screen.findByRole("link", { name: "Plan to approve: Read the repo" }, SLOW);
     expect(item.getAttribute("href")).toBe("/app/items/wi_abc");
     expect(cards()).toHaveLength(2);
     const line = screen.getByText("What should we do?");
     expect(screen.getByTestId("brand-mark").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(line.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText("What needs me today?")).toBeNull();
+  });
+
+  it("what waits on you comes first, under Needs you, whatever order the rows came in; each card says why it is here", async () => {
+    const item = (id: string, state: string) => ({ kind: "item", id, title: `T ${id}`, state });
+    starters = json(200, { starters: [item("run", "running"), ROWS[1], item("fail", "failed"), item("new", "no_such_state"), item("merge", "ready_to_merge")] });
+    mount();
+    const needs = await screen.findByRole("list", { name: "Needs you" }, SLOW);
+    const rest = screen.getByRole("list", { name: "Also worth a look" });
+    const says = (list: HTMLElement) => [...list.querySelectorAll("[data-action-card]")].map((c) => [...c.querySelectorAll("span.block")].map((s) => s.textContent));
+    expect(says(needs)).toEqual([["T fail", "Failed, needs a look"], ["T merge", "Waiting for your merge"]]);
+    expect(says(rest)).toEqual([["T run", "Building now"], ["Check the calendar every morning", "Suggestion"], ["T new", "no such state"]]);
+    expect(needs.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("with nothing waiting on you there is no Needs you group and no group title", async () => {
+    starters = json(200, { starters: [{ kind: "item", id: "wi_r", title: "Read", state: "running" }] });
+    mount();
+    expect((await screen.findByRole("list", { name: "Things to start from" }, SLOW)).textContent).toBe("ReadBuilding now");
+    expect(screen.queryByText("Needs you")).toBeNull();
+    expect(screen.queryByText("Also worth a look")).toBeNull();
   });
 
   it("a suggestion's card sends its title as the message", async () => {
