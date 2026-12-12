@@ -38,6 +38,7 @@ import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
+import type { ItemDecisionFields } from "../../shared/item-decision.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { SUGGESTIONS } from "./suggestions.js";
@@ -295,12 +296,15 @@ export const CHAT: readonly Declared[] = [
     id: "chat.decision", area: "chat",
     description: "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), "
       + "In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals "
-      + "(each with its typed lines). An unknown item is a 404.",
+      + "(each with its typed lines). advice is what the owner is advised to do (merge, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
+      + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
+      + "They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",
     input: object({ item: string() }),
     output: object({
       waiting: boolean(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()),
       commands: array(jsonObject()), proposals: array(object({ id: string(), lines: array(string()) })),
+      advice: nullable(string()), main_action: nullable(string()), failure: nullable(string()),
     }),
     run: async (c, i) => {
       const { answerOf, api } = await import("../../ui/api.js");
@@ -419,6 +423,8 @@ interface ChatItemDetail {
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
   proposals: readonly { id: string; commands: readonly { line: string }[] }[];
+  /** What the owner is asked to do (shared/item-decision.ts), as the item page reads it. */
+  decision: ItemDecisionFields;
 }
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
@@ -426,13 +432,14 @@ const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" ||
 
 /**
  * The chat's decision from the item detail: the why as the question, In short and the newest factory message (not a
- * refusal) as evidence, the commands as the buttons and the pending proposals' typed lines. Ids stay data: the page
- * shows none of them.
+ * refusal) as evidence, the commands as the buttons, the pending proposals' typed lines, and the item's own decision
+ * (its advice and main action). Ids stay data: the page shows none of them.
  */
 export function decisionOf(d: ChatItemDetail) {
   const latest = [...d.thread].reverse().find((m) => m.role === "factory" && !isRefusal(m));
   return {
     waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
     commands: d.commands.map((x) => ({ ...x })), proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
+    ...d.decision,
   };
 }

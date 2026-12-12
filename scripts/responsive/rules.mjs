@@ -58,7 +58,10 @@
 //
 //   item-primary-top  on the item page ([data-item-main]) at the 1440x900 viewport (1440px wide or more and 900px
 //                   tall or more), the first primary Button's top is `itemPrimaryTopPx` (600) or more from the
-//                   top of the page: the decision and its action must open the page, not sit under About.
+//                   top of the page: the decision and its action must open the page, not sit under About. At every
+//                   viewport 800px tall or more (1280x800 and 390x844 among them) that button's lower edge is also
+//                   inside the window before any scroll: a long plan must not push Approve out of view. A button row
+//                   pinned to the window's lower edge (a card longer than the window) is in view, so it has no 600px limit.
 //
 // Alignment (design 09-dashboard-components, 2026-11-24, the owner's "vertical and horizontal alignments are all wrong"):
 //
@@ -489,11 +492,16 @@ export function checkLayout(limits) {
 
   // item-primary-top
   const itemMain = document.body.querySelectorAll("[data-item-main]")[0];
-  if (itemMain && window.innerWidth >= 1440 && window.innerHeight >= 900) {
+  if (itemMain && window.innerHeight >= 800) {
     const primary = [...itemMain.querySelectorAll("button.bg-accent")].find(painted);
     if (primary) {
-      const top = Math.round(primary.getBoundingClientRect().top + window.scrollY);
-      if (top >= limits.itemPrimaryTopPx) fail("item-primary-top", primary, `primary button ${top}px from the top, limit ${limits.itemPrimaryTopPx}px`);
+      const box = primary.getBoundingClientRect();
+      const top = Math.round(box.top + window.scrollY);
+      if (box.bottom > window.innerHeight) fail("item-primary-top", primary, `primary button ends ${Math.round(box.bottom)}px down a ${window.innerHeight}px window`);
+      // A card longer than the window pins its button row to the window's lower edge: in view is what counts there.
+      const row = primary.closest("[data-decision-actions]")?.getBoundingClientRect();
+      const pinned = row !== undefined && Math.abs(row.bottom - window.innerHeight) <= 1;
+      if (!pinned && window.innerWidth >= 1440 && window.innerHeight >= 900 && top >= limits.itemPrimaryTopPx) fail("item-primary-top", primary, `primary button ${top}px from the top, limit ${limits.itemPrimaryTopPx}px`);
     }
   }
 
