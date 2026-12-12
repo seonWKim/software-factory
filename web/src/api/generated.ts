@@ -376,6 +376,11 @@ export type LandBranchOutput = { [key: string]: unknown };
 /** Land a hand-built local branch through the merge queue, as `factory land <branch> [--title <t>]`: one owner-approved local item per branch head (a second run for the same head finds it), reviewed first, then entered in the queue, which lands it only after its merge check is green. 400 for no branch, 403 for anyone but the owner, 409 for a missing branch or one that conflicts with the base (the answer names the conflicting files). (POST /api/v1/land, permission owner) */
 export const landBranch = (token: string, input: LandBranchInput, signal?: AbortSignal) => postJson<LandBranchOutput & { error?: string }>("/api/v1/land", token, input, signal);
 
+export type LogsTailInput = { "source": string; "lines"?: number };
+export type LogsTailOutput = { "source": "controller" | "worker" | "loop"; "lines": Array<string>; "truncated": boolean };
+/** The last lines of one process log of the state folder: controller, worker or loop (every other component: outbound, schedules, the forge…). Each line is one JSON log event as written, secrets withheld. lines: how many, default 100, at most 1000; truncated says older lines were left out. A log that does not exist yet answers no lines. (GET /api/v1/logs/tail, permission read) */
+export const logsTail = (input: LogsTailInput): Promise<LogsTailOutput> => getJson<LogsTailOutput>("/api/v1/logs/tail" + query(input));
+
 export type MigrateContractInput = { "confirm"?: boolean; "dry_run"?: boolean };
 export type MigrateContractOutput = { [key: string]: unknown };
 /** Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded). (POST /api/v1/migrate/contract, permission owner) */
