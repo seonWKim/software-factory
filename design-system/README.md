@@ -9,6 +9,7 @@ The dashboard's design source. Decisions: `docs/design/09-brand-and-tokens.md`.
 - `patterns.md` states how a page is laid out: rows, actions, confirmations, states, where autonomous work shows, forms and keyboard.
 - `writing.md` states the rules for the words on a page and for `t()`.
 - `dx.md` lists the build steps, each check with its test and npm script, and the PR checklist for UI changes.
+- `skills/` holds outside design guides as text; start at `skills/README.md`. The rules in this folder win over them.
 - `icon.svg` is the master mark of Gongbang: a white open loop round a plain file on a dark square, ending in the ember dot. It has no letters.
 - Every page is a `PageHeader` (page title `text-xl` semibold) over `Card` blocks (section title `text-base` semibold), with `Badge` for states and `EmptyState` for empty lists (`components.md`).
 - `tests/design-system.test.ts` checks the generated file matches, that every text colour and every Badge tone meets WCAG AA (4.5:1) in both themes, and that no raw form element appears in `web/src/` outside `components/ui/`.

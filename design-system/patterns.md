@@ -2,6 +2,8 @@
 
 How a dashboard page is put together from the shared components (`components.md`) and the scales (`foundations.md`). `components.md` lists each component, and `tests/web-ui-components.test.tsx` checks each exported one has a section. Text rules: `writing.md`. How to build and check a page: `dx.md`.
 
+Outside design guides are in [skills/README.md](skills/README.md), one line per file with when to read it. A change under `web/`, built or reviewed, also goes through the checklist [skills/vercel/command.md](skills/vercel/command.md); building one also reads [skills/impeccable/operate.md](skills/impeccable/operate.md). Open another file there only when its line fits the change. This folder's own rules win over all of them.
+
 These are rules for new and changed pages. Existing pages move onto them in follow-up issues; the first is the Needs you redesign (wi_fc2c), see `dx.md`.
 
 ## Page layout
