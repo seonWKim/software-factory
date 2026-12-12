@@ -6,6 +6,7 @@ import { REGISTRY } from "../src/api/index.js";
 import { callCapability } from "../src/api/registry.js";
 import { ChatToolBroker, callFeatureTool, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { readFeatureMap } from "../src/api/feature-map.js";
+import { whenText } from "../src/shared/plain-words.js";
 import { trimResult } from "../src/core/trim-result.js";
 import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -19,13 +20,15 @@ const scanner = new PatternEgressScanner(async () => []);
 const iso = (minutesAgo: number) => new Date(clock.now().getTime() - minutesAgo * 60_000).toISOString();
 const item = (id: string, over: Record<string, unknown>) => ({ id, title: `Title ${id}`, stage: "CLOSED", close_reason: "completed", merge_sha: null, done_criteria: null, allowed_paths: [], updated_at: iso(0), ...over });
 const ITEMS = [
-  item("wi_old", { merge_sha: "aaa", updated_at: iso(300) }),
+  item("wi_old", { merge_sha: "aaa", updated_at: iso(3) }),
   item("wi_a", { merge_sha: "bbb", updated_at: iso(90) }),
   item("wi_b", { merge_sha: "ccc", updated_at: iso(10) }),
   item("wi_nomerge", { updated_at: iso(5) }),
   item("wi_abandoned", { close_reason: "abandoned", merge_sha: "ddd", updated_at: iso(5) }),
   item("wi_plan", { stage: "IMPLEMENTING", close_reason: null, done_criteria: ["It works"], allowed_paths: ["src/a.ts"], updated_at: iso(1) }),
 ];
+// The merge records. wi_old's item was touched after its merge, so its updated_at (below) is inside a window its merge is not.
+const MERGED_AT: Record<string, string> = { wi_old: iso(300), wi_a: iso(90), wi_b: iso(10) };
 const CHANGES = [
   { seq: 3, key: "auto_merge_max_tier", project: "", old_value: "3", new_value: "2", actor: "local:owner", at: iso(5) },
   { seq: 2, key: "other.key", project: "", old_value: null, new_value: "x", actor: "local:owner", at: iso(50) },
@@ -34,61 +37,12 @@ const CHANGES = [
 const store = {
   getWorkItem: async (id: string) => ITEMS.find((i) => i.id === id) ?? null,
   listWorkItemsWhere: async (f: { stage?: string; updated_since?: string; exclude_closed?: boolean; limit?: number }) => ITEMS.filter((i) => (f.exclude_closed === true ? i.stage !== "CLOSED" : i.stage === f.stage) && (f.updated_since === undefined || i.updated_at >= f.updated_since)).slice(0, f.limit),
-  countWorkItemsWhere: async (f: { exclude_closed?: boolean }) => ITEMS.filter((i) => f.exclude_closed !== true || i.stage !== "CLOSED").length,
+  listMergeEvaluations: async (since: string) => ITEMS.filter((i) => MERGED_AT[i.id] !== undefined && MERGED_AT[i.id]! >= since)
+    .sort((a, b) => MERGED_AT[a.id]!.localeCompare(MERGED_AT[b.id]!)).map((i) => ({ work_item_id: i.id, title: i.title, merge_sha: i.merge_sha, merged_at: MERGED_AT[i.id] })),
   listSettingChanges: async (limit: number) => CHANGES.slice(0, limit),
 };
 const d = { clock, store, scanner } as unknown as ServerDeps;
 const call = (id: string, input: unknown) => callCapability(REGISTRY, d, id, input, new Withholder(scanner));
-
-describe("items.plans", () => {
-  it("answers 100 open items, titles cut and grouped by project, inside the chat's result size", async () => {
-    const saved = ITEMS.length;
-    for (let n = 0; n < 100; n++) {
-      ITEMS.push(item(`wi_ab${String(n).padStart(6, "0")}`, {
-        stage: "IMPLEMENTING", close_reason: null, project: n % 2 === 0 ? "github:github.com:A" : "", blocked_on: n % 3 === 0 ? "human" : "dependency",
-        title: `A long title for the open item number ${n} that runs well past forty characters`,
-        problem: `Chat cannot say what the queue changes in item ${n}. A second sentence follows.`,
-        parent_id: n < 10 ? "wi_cd000001" : null, phase: n < 10 ? n + 1 : null,
-      }));
-    }
-    try {
-      const r = await call("items.plans", {});
-      expect(r.status).toBe(200);
-      const v = r.value as { total: number; projects: Record<string, { id: string; title: string; summary: string; blocked_on: string; parent?: string; phase?: number }[]> };
-      const rows = Object.values(v.projects).flat().filter((x) => x.id.startsWith("ab"));
-      expect(rows).toHaveLength(100);
-      expect(v.total).toBeGreaterThanOrEqual(100);
-      expect(Object.keys(v.projects)).toEqual(expect.arrayContaining(["github:github.com:A", "(none)"]));
-      expect(rows.every((x) => x.title.length <= 40 && x.summary.length <= 30)).toBe(true);
-      const phases = rows.filter((x) => x.phase !== undefined);
-      expect(phases).toHaveLength(10);
-      expect(phases.every((x) => x.parent === "cd000001")).toBe(true);
-      expect(rows.filter((x) => x.phase === undefined).every((x) => !("parent" in x))).toBe(true);
-      const group = v.projects["(none)"]!;
-      expect(group[0]!.blocked_on).toBe("human");
-      const cutResult = trimResult({}, v) as { result: unknown; trimmed?: unknown };
-      expect(cutResult).not.toBeNull();
-      expect(cutResult.trimmed).toBeUndefined();
-      expect(cutResult.result).toEqual(v);
-    } finally {
-      ITEMS.length = saved;
-    }
-  });
-
-  it("counts every open item in total when there are more than it lists, and says how many it listed", async () => {
-    const saved = ITEMS.length;
-    for (let n = 0; n < 210; n++) ITEMS.push(item(`wi_ef${String(n).padStart(6, "0")}`, { stage: "QUEUED", close_reason: null, blocked_on: null, parent_id: null, phase: null }));
-    try {
-      const v = (await call("items.plans", {})).value as { total: number; listed: number; projects: Record<string, unknown[]> };
-      const open = ITEMS.filter((i) => i.stage !== "CLOSED").length;
-      expect(v.total).toBe(open);
-      expect(v.listed).toBe(Object.values(v.projects).flat().length);
-      expect(v.listed).toBeLessThan(v.total);
-    } finally {
-      ITEMS.length = saved;
-    }
-  });
-});
 
 describe("settings.history", () => {
   it("is a registered read and lists the changes newest first", async () => {
@@ -138,15 +92,28 @@ describe("items.plan", () => {
 
 describe("items.merged", () => {
   const ids = (v: unknown) => (v as { items: { id: string }[] }).items.map((i) => i.id);
-  it("lists completed closes with a merge_sha in the last 2 hours by default, newest first", async () => {
+  it("lists the merges of the last 2 hours by default, by merge time: one touched again since its merge is not in it", async () => {
     const r = await call("items.merged", {});
     expect(r.status).toBe(200);
     expect(ids(r.value)).toEqual(["wi_b", "wi_a"]);
-    expect((r.value as { items: Record<string, unknown>[] }).items[0]).toEqual({ id: "wi_b", title: "Title wi_b", merge_sha: "ccc", closed_at: iso(10) });
+    expect((r.value as { items: Record<string, unknown>[] }).items[0]).toEqual({ id: "wi_b", title: "Title wi_b", merge_sha: "ccc", closed_at: iso(10), merged: whenText(iso(10), clock.now()) });
+    expect(r.value).toMatchObject({ total: 2, hours: 2, since: whenText(iso(120), clock.now()), says: `2 items merged in the last 2 hours, since ${whenText(iso(120), clock.now()).replace(/ \(.*/, "")}.` });
   });
   it("takes a hours window", async () => {
     expect(ids((await call("items.merged", { hours: 1 })).value)).toEqual(["wi_b"]);
     expect(ids((await call("items.merged", { hours: 24 })).value)).toEqual(["wi_b", "wi_a", "wi_old"]);
+    expect((await call("items.merged", { hours: 0.1 })).value).toMatchObject({ total: 0, says: expect.stringMatching(/^No item merged in the last 6 minutes, since /) });
+  });
+  it("a list cut to a tool result's size still says the whole window's total", async () => {
+    const saved = ITEMS.length;
+    for (let n = 0; n < 30; n++) (ITEMS.push(item(`wi_m${n}`, { merge_sha: "eee" })), (MERGED_AT[`wi_m${n}`] = iso(20)));
+    try {
+      const cut = trimResult({}, (await call("items.merged", {})).value) as { result: { total: number; says: string; items: unknown[] }; trimmed: unknown };
+      expect(cut.result).toMatchObject({ total: 32, says: expect.stringContaining("32 items merged") });
+      expect(cut.trimmed).toEqual([{ field: "items", shown: cut.result.items.length, total: 32 }]);
+    } finally {
+      ITEMS.length = saved;
+    }
   });
 });
 

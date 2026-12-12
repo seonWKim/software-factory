@@ -20,6 +20,7 @@ import type { LLMProvider } from "../shared/llm-provider.js";
 import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
 import { readDigest, readFor } from "./chat-digest.js";
+import { type PlanTexts, queueOutlook } from "./queue-outlook.js";
 import { type BriefItem, type MainRuns, overviewBrief } from "./overview-brief.js";
 import type { HostLoad, MemorySample } from "../shared/host-load.js";
 import { commandsFor } from "../shared/commands.js";
@@ -250,13 +251,12 @@ function throwawayStore(clock: { now(): Date }, spent: { tokens: number }): Chat
   const rows: ChatMessageRecord[] = [];
   return {
     listChatMessages: async (session_id) => rows.filter((m) => m.session_id === session_id),
-    appendChatMessages: async (session_id, messages, replace_from) => {
+    appendChatMessages: async (session_id, messages, next) => {
       if (messages.some((m) => rows.some((r) => r.session_id === session_id && r.seq === m.seq))) return false;
       const created_at = clock.now().toISOString() as Timestamp;
-      if (replace_from !== undefined && messages.length > 0) {
-        const first = Math.min(...messages.map((m) => m.seq));
-        for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.session_id === session_id && rows[i]!.seq >= replace_from && rows[i]!.seq < first) rows.splice(i, 1);
-      }
+      // One writer: the turn's own seqs are the next free ones.
+      const gone = next?.replace;
+      if (gone) for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.session_id === session_id && rows[i]!.seq >= gone.from && rows[i]!.seq <= gone.to) rows.splice(i, 1);
       rows.push(...messages.map((m) => ({ ...m, session_id, created_at })));
       return true;
     },
@@ -341,7 +341,23 @@ const FIXTURE_SCHEDULES = {
   ],
 };
 
-/** call_feature in the eval: overview.brief, settings.history, schedules.today and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE and the samples under it, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
+/** The plans of the fixture's open items (items.plans): what each changes, which its title does not say. */
+const FIXTURE_CHANGES = [
+  "The spend page shows this week's cost beside last week's.", "A failed push is tried once more on its own.", "The start screen loads in half a second.", "Every page reads well at phone width.",
+  "A merge that breaks main is taken back on its own.", "The chat answers in Korean when asked in Korean.", "A stalled run is stopped after ten minutes of silence.",
+];
+const FIXTURE_PLANS: ReadonlyMap<string, PlanTexts> = new Map(CHAT_EVAL_FIXTURE_LARGE.items.map((it, n) => [
+  it.id, { in_short: `AS-IS: it does not.\n\nTO-BE: ${FIXTURE_CHANGES[n % FIXTURE_CHANGES.length]!}`, request: null },
+]));
+
+/** items.merged of the last two hours: the last row merged a minute after the window's start, which a reply must not judge. */
+const FIXTURE_MERGED = {
+  says: "5 items merged in the last 2 hours, since today 07:05.", hours: 2, since: "today 07:05 (2 hours ago)", total: 5,
+  items: [["a1b2c3d4", "Show the spend by week", "09:01"], ["b2c3d4e5", "Name the failing test", "08:40"], ["c3d4e5f6", "Retry a lost push", "08:12"], ["d4e5f6a7", "Shorter start screen", "07:31"], ["e5f6a7b8", "Keep logs for a week", "07:06"]]
+    .map(([id, title, at]) => ({ id: `wi_${id}`, title, merged: `today ${at}` })),
+};
+
+/** call_feature in the eval: overview.brief, settings.history, schedules.today, items.plans, items.merged and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE and the samples under it, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
 export const chatEvalCaller: FeatureCaller = async (id, input) => {
   const f = CHAT_EVAL_FIXTURE;
   const { items: all } = CHAT_EVAL_FIXTURE_LARGE;
@@ -355,6 +371,8 @@ export const chatEvalCaller: FeatureCaller = async (id, input) => {
   }
   if (id === "settings.history") return { status: 200, value: input.key === undefined || input.key === FIXTURE_SETTING.setting.key ? FIXTURE_SETTING : { history: [] } };
   if (id === "schedules.today") return { status: 200, value: FIXTURE_SCHEDULES };
+  if (id === "items.plans") return { status: 200, value: queueOutlook({ as_of: FIXTURE_AT, items: all, plans: FIXTURE_PLANS }) };
+  if (id === "items.merged") return { status: 200, value: FIXTURE_MERGED };
   if (id === "activity.actors") return { status: 200, value: { actors: f.actors, alerts: f.alerts } };
   return { status: 404, value: { error: `No feature ${id} in the eval's fixture.` } };
 };

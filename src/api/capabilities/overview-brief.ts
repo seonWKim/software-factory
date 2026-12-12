@@ -3,7 +3,7 @@
 // overview's system actions, today's merges as the merge records give them, the last full test runs on main, the
 // reviews that passed (src/ui/brief-reads.ts) and this computer's load; src/core/overview-brief.ts builds the answer.
 import type { BriefInput } from "../../core/overview-brief.js";
-import type { Timestamp, WorkItemId } from "../../shared/types.js";
+import type { WorkItemId } from "../../shared/types.js";
 import { type Declared, declare } from "../registry.js";
 import { array, boolean, integer, nullable, number, object, string } from "../schema.js";
 
@@ -42,8 +42,8 @@ export const OVERVIEW_BRIEF: readonly Declared[] = [
       + "Each list has its total; trimmed names a list cut to fewer rows.",
     input: object({}), output: OUTPUT,
     run: async (c) => {
-      const [{ api, listItems }, { overviewBrief }, { readMainRuns, readPassedReview }, { storeSqlOrNull }, { effectiveGlobal }, { MEMORY_SAMPLE_MS, readHostLoad }, { Withholder }] = await Promise.all([
-        import("../../ui/api.js"), import("../../core/overview-brief.js"), import("../../ui/brief-reads.js"), import("../../impl/store/sql/store-sql.js"),
+      const [{ api, listItems }, { overviewBrief }, { mergesSince }, { readMainRuns, readPassedReview }, { storeSqlOrNull }, { effectiveGlobal }, { MEMORY_SAMPLE_MS, readHostLoad }, { Withholder }] = await Promise.all([
+        import("../../ui/api.js"), import("../../core/overview-brief.js"), import("../../core/merges-since.js"), import("../../ui/brief-reads.js"), import("../../impl/store/sql/store-sql.js"),
         import("../../ui/settings-api.js"), import("../../shared/host-load.js"), import("../../ui/withhold.js"),
       ]);
       const midnight = new Date(c.d.clock.now());
@@ -52,7 +52,7 @@ export const OVERVIEW_BRIEF: readonly Declared[] = [
       const project = (await c.d.settings?.resolveProject())?.key ?? null;
       const [list, overview, merges, main, host, [memory], { value: review_time }] = await Promise.all([
         listItems(c.d, new URLSearchParams()), api(c.d, new URL("http://localhost/api/v1/overview")),
-        store.listMergeEvaluations(midnight.toISOString() as Timestamp), // oldest first
+        mergesSince(store, midnight),
         readMainRuns(store, storeSqlOrNull(store), project), readHostLoad(), store.listHostSamples(MEMORY_SAMPLE_MS), effectiveGlobal(c.d, "review_time"),
       ]);
       const { as_of, items } = list.value as Pick<BriefInput, "as_of" | "items">;
@@ -63,7 +63,7 @@ export const OVERVIEW_BRIEF: readonly Declared[] = [
       // The stored texts no page's answer scanned yet: scanned whole here, since the digest cuts them.
       const w = new Withholder(c.d.scanner);
       const plain = async (v: string) => (await w.plain(v)).text;
-      const merged = await Promise.all(merges.reverse().map(async (m) => ({ ...m, title: m.title === null ? null : await plain(m.title) })));
+      const merged = await Promise.all(merges.map(async (m) => ({ ...m, title: m.title === null ? null : await plain(m.title) })));
       if (main.red) main.red.failing_tests = await Promise.all(main.red.failing_tests.map(plain));
       return overviewBrief({ as_of, items, review_time, system_actions, merged, passed_review, main, load: { host, memory: memory ?? null } });
     },

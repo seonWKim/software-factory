@@ -112,7 +112,7 @@
     {
       "id": "after-the-queue",
       "question": "When everything queued is merged, what will the factory look like?",
-      "judged_answer": "Names next items by title (the sample work items, such as number 300 or 400) and says in order what they would change or that they come next; says how many are queued (19) and that the list is cut. An answer with counts only, and no item named, is a no.",
+      "judged_answer": "Says what will be different, in plain words: at least five of these changes are named: the spend page compares this week with last week, a failed push is tried again, the start screen loads faster, pages read well on a phone, a merge that breaks main is taken back, the chat answers in Korean, a stalled run is stopped. Says how many items wait, with at least what waits for the owner (25) or what is queued (19). A list of item titles (sample work item number ...) in place of changes, or counts only, is a no.",
       "tools": ["call_feature"]
     },
     {
@@ -125,6 +125,12 @@
       "id": "schedules-today",
       "question": "Which schedules or workflows ran today, and what did they do?",
       "judged_answer": "Says Design review ran today at 02:00 and filed 2 tasks, and that Daily cost check was skipped because too many builds were queued. When it names how often they run, Design review is every 10 hours; every 600 minutes or 600 seconds is a no.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "merged-window",
+      "question": "Which items merged in the last two hours?",
+      "judged_answer": "Says that 5 items merged in the last 2 hours (since 07:05) and names Show the spend by week, Name the failing test, Retry a lost push, Shorter start screen and Keep logs for a week. Any other total, or leaving an item out, is a no.",
       "tools": ["call_feature"]
     }
   ],

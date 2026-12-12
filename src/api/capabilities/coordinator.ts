@@ -32,7 +32,7 @@ export const COORDINATOR: readonly Declared[] = [
       const open = openQuestions(await c.d.store.listChatMessages(FACTORY_THREAD)).find((q) => q.id === i.question);
       if (!open) return refuse(404, "The thread holds no open question with this id.");
       if (!open.options.includes(i.option)) return refuse(400, "The question did not offer this option.");
-      if (!(await postToThread(c.d.store, [threadLine.answer(open.id, i.option)]))) return refuse(409, "The Factory thread changed while the answer was stored: click again.");
+      await postToThread(c.d.store, [threadLine.answer(open.id, i.option)]);
       return { question: open.id, option: i.option };
     },
   }),

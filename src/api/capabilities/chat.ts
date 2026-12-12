@@ -230,7 +230,7 @@ async function turnRunner(
     await store.finishChatTurn(turn_id, outcome, reason, trajectory, item_ids);
     const ended = c.d.clock.now().getTime();
     return {
-      turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: items ? withoutCommandHints(result.reply) : result.reply }),
+      turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: shown(result.reply, { items: items !== undefined, card: items !== undefined || held !== undefined || rows.length > 0 }) }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
       ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: ended - started }),
       timing: timer.timing,
@@ -295,7 +295,7 @@ export const CHAT: readonly Declared[] = [
     description: "Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages "
       + `with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. `
       + "It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages "
-      + "(its message carried images, or it was stored before trajectories were kept), whose session has a later message, or that is already continuing is a 409; "
+      + "(its message carried images, or it was stored before trajectories were kept), whose session has a later message of the owner's, or that is already continuing is a 409; "
       + "with no model configured it is a 503. A refusal calls no model and changes nothing.",
     permission: "owner", method: "POST", path: "/api/v1/chat/continue",
     input: object({ turn_id: string() }), output: TURN_OUTPUT,
@@ -305,7 +305,7 @@ export const CHAT: readonly Declared[] = [
       const store = c.d.store;
       const stopped = await store.getChatTurn(i.turn_id);
       if (stopped === null) return refuse(404, "No chat turn has this id.");
-      const [{ CONTINUABLE_REASONS }, { continueChatTurn }] = await Promise.all([import("../../interfaces/factory-store.js"), import("../../core/chat-agent.js")]);
+      const [{ CONTINUABLE_REASONS }, { continueChatTurn, laterOwnerMessage }] = await Promise.all([import("../../interfaces/factory-store.js"), import("../../core/chat-agent.js")]);
       if (stopped.status !== "failed" || !(CONTINUABLE_REASONS as readonly (string | null)[]).includes(stopped.reason)) {
         return refuse(409, "Nothing was continued: only a turn that stopped on too_many_steps or model_cut_off continues.");
       }
@@ -313,7 +313,7 @@ export const CHAT: readonly Declared[] = [
       if (trajectory === null) return refuse(409, "Nothing was continued: this turn kept no messages (its message carried images, or it ran before they were kept).");
       const { session_id, turn_id } = stopped;
       const history = await store.listChatMessages(session_id);
-      if ((history.at(-1)?.seq ?? -1) + 1 !== trajectory.messages[0]?.seq) return refuse(409, "Nothing was continued: the session has a later message.");
+      if (laterOwnerMessage(history, trajectory.messages[0]?.seq ?? 0)) return refuse(409, "Nothing was continued: the session has a later message of yours.");
       if (!(await store.resumeChatTurn(turn_id))) return refuse(409, "Nothing was continued: the turn is already continuing or has ended.");
       const turn = await turnRunner(c, llm, session_id, turn_id, async () => {}, (deps, o) => continueChatTurn(deps, session_id, turn_id, trajectory, o));
       return turn();
@@ -478,7 +478,7 @@ async function sendToCoordinator(c: Ctx, text: string) {
   const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);
   if (text.trim() === "") return refuse(400, "Nothing was sent: the message has no text.");
   if (!(await c.d.scanner.scan("ui", text)).clean) return refuse(400, "The message was withheld: it looks like it holds a secret.");
-  if (!(await postToThread(c.d.store, [{ role: "user", content: text }]))) return refuse(409, "The Factory thread changed while the message was stored: send it again.");
+  await postToThread(c.d.store, [{ role: "user", content: text }]);
   return { turn_id: `ct_${randomUUID()}`, session_id: FACTORY_THREAD, outcome: "answered" as const };
 }
 
@@ -553,6 +553,25 @@ export function withoutCommandHints(reply: string): string {
   const out = reply.replace(COMMAND_HINT, (_m, before: string) => before.trimEnd()).replace(/\n{3,}/g, "\n\n").trim();
   return out === "" ? reply : out;
 }
+
+const BUTTON_PLACE = "(?:(?:shown |right |just )?(?:under|below|beneath|underneath)(?: (?:this|the|my) (?:reply|message|answer))?|(?:on|in|with) (?:this|my) (?:reply|message|answer))";
+/** "… with the Merge button under this reply": the part of a sentence that names the button. */
+const BUTTON_PART = new RegExp(`,? (?:with|using|by using|via|through|by pressing|by clicking) (?:the |its )?[^.!?,\\n]{0,40}\\bbuttons? ${BUTTON_PLACE}(?=[\\s.,;:!?]|$)`, "gi");
+/** A sentence that still points to buttons under the reply, English or Korean. */
+const BUTTON_SENTENCE = new RegExp(`[^.!?\\n]*(?:\\bbuttons?\\b[^.!?\\n]{0,30}\\b${BUTTON_PLACE}\\b|\\b(?:under|below|beneath) (?:this|my) (?:reply|message|answer)\\b[^.!?\\n]{0,40}\\bbuttons?\\b|(?:아래|밑)[^.!?\\n]{0,20}버튼)[^.!?\\n]*(?:[.!?]+|$)`, "gim");
+
+/** The reply of a turn that shows no card, without its "use the buttons under this reply": there are none. A reply of nothing else says where to act. */
+export function withoutButtonClaims(reply: string): string {
+  const out = reply.replace(BUTTON_PART, "").replace(BUTTON_SENTENCE, "");
+  if (out === reply) return reply;
+  return out.replace(/^[ \t]*(?:[-*]|\d+\.)[ \t]*$\n?/gm, "").replace(/\n{3,}/g, "\n\n").trim() || "Open the item to act on it.";
+}
+
+/** The reply as the page shows it: no typed command beside item cards, no button where no card is. */
+const shown = (reply: string, has: { items: boolean; card: boolean }): string => {
+  const text = has.items ? withoutCommandHints(reply) : reply;
+  return has.card ? text : withoutButtonClaims(text);
+};
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
 const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" || m.body.includes(" was not applied");
