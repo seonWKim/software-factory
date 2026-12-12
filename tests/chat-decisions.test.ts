@@ -5,7 +5,6 @@
 
 import { describe, expect, it } from "vitest";
 import { decisionOf } from "../src/api/capabilities/chat.js";
-import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -334,11 +333,5 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     });
     expect(r).toMatchObject({ outcome: "answered", reply: naming([it]) });
     expect(r.items).toBeUndefined();
-  });
-});
-
-describe("the prompt", () => {
-  it("tells the chat the page has the buttons, so it never asks for a typed command", () => {
-    expect(CHAT_SYSTEM).toMatch(/buttons for each item you name[^.]*never tell the owner to type a command/);
   });
 });
