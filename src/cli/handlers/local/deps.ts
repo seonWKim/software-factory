@@ -73,7 +73,7 @@ function waitingWords(store: FactoryStore, loaded: Loaded, Plugins: CliWiring["P
   let rows: Promise<Map<string, string>> | null = null;
   const read = async (): Promise<Map<string, string>> => {
     const [{ NO_FILTERS }, { listRows }, { Withholder }, { reasonWords }] = await Promise.all([
-      import("../../../ui/filters.js"), import("../../../ui/list.js"), import("../../../ui/withhold.js"), import("../status/reason-words.js"),
+      import("../../../ui/filters.js"), import("../../../ui/list.js"), import("../../../ui/withhold.js"), import("../../../shared/reason-words.js"),
     ]);
     const p = new Plugins(loaded);
     const ctx = { store, w: new Withholder(await p.scanner(await p.secrets())), now: (await p.clock()).now(), lease_ms: loaded.config.lease_ms };

@@ -1,5 +1,6 @@
 
-import { changeReasonWords, reasonWords, stageWords } from "./reason-words.js";
+import { reasonWords } from "../../../shared/reason-words.js";
+import { changeReasonWords, stageWords } from "./reason-words.js";
 
 /** What a line reads of one row of the dashboard's list (`ListRow` in ui/list.ts). */
 interface StatusRow {
