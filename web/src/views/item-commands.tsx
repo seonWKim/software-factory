@@ -23,6 +23,9 @@ import { type LocalSend, awaitsReply, commandOutcome, useCommandSend } from "./c
 import { RestartButton } from "./merge-button.js";
 import { RejectDialog, ReviseDialog, commandLabel, type CommandDialogProps } from "./item-decisions.js";
 import { AddContextActions } from "./item-attachments.js";
+import { primaryOf } from "../../../src/shared/item-decision.js";
+
+export { primaryOf };
 
 // Item commands (design §9, issues #228, #526; design 09-dashboard-item-commands): the sends, outcomes and dialogs
 // the item page's DecisionCard (decision-card.tsx) and the Needs you rows share. A send is POST
@@ -50,14 +53,6 @@ const opensDialog = (c: ItemCommand): boolean => DIALOGS.includes(c.name) || (c.
 /** The commands the item's "…" menu holds (on the DecisionCard too): they are rare, so they are no buttons in its row. */
 export const MENU = ["reject", "verdict"];
 export type FormName = "reject" | "revise" | "verdict";
-/**
- * The commands a decision's one primary button can be, in the order the state asks for them: Retry last, so a block
- * reason that accepts Approve or Answer never shows Retry first.
- */
-const PRIMARY = ["approve", "resolve", "retry"];
-/** The main action of an item that stopped the same way three times (`repeated_stop`), in this order, before PRIMARY. */
-const AFTER_REPEATS = ["revise", "reject"];
-
 /** The verdicts a person gives, as `/verdict` takes them, with their button labels. */
 const VERDICTS = [["accept", "commands.accept"], ["changes", "commands.changes"], ["reject", "commands.reject"]] as const satisfies readonly (readonly [string, MessageKey])[];
 export type VerdictChoice = (typeof VERDICTS)[number][0];
@@ -187,19 +182,6 @@ export const allowsResolve = (c: ItemCommand): boolean => c.name === "resolve" &
 export function withPaths(c: ItemCommand, note: string): string {
   const paths = pathsOf(c);
   return paths.length === 0 ? note : [`+paths ${paths.join(" ")}`, note.trim()].filter((l) => l !== "").join("\n");
-}
-
-/**
- * The command the state asks for, of those the viewer may send: the one that allows a permission ask's paths; else,
- * on an item that stopped the same way three times (`repeated_stop`), Revise, then Reject; else the first of approve,
- * resolve and retry (PRIMARY order, not the API's), so Retry only when neither other applies.
- */
-export function primaryOf(commands: readonly ItemCommand[]): ItemCommand | undefined {
-  const allowed = commands.filter((c) => c.allowed);
-  const first = (names: readonly string[], cs: readonly ItemCommand[]) => cs.filter((c) => names.includes(c.name)).sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name))[0];
-  return first(PRIMARY, allowed.filter((c) => pathsOf(c).length > 0))
-    ?? first(AFTER_REPEATS, allowed.filter((c) => c.repeated_stop))
-    ?? first(PRIMARY, allowed);
 }
 
 /**
