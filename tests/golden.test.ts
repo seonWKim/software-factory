@@ -1,5 +1,6 @@
 import { DEFAULT_MODEL_BY, parseModelBy } from "../src/shared/model-choice.js";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,6 +34,7 @@ import { defineRole } from "../src/shared/role.js";
 import reviewRole from "../src/worker/roles/review.role.js";
 import implementRole from "../src/worker/roles/implement.role.js";
 import triageRole from "../src/worker/roles/triage.role.js";
+import { baseCheckoutRunner } from "../src/controller/golden-gate/base-checkout.js";
 import { implementReplayRunner } from "../src/controller/golden-gate/implement-replay.js";
 import { triageReplayRunner } from "../src/controller/golden-gate/triage-replay.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
@@ -883,5 +885,120 @@ describe("golden gen role/triage through the store", () => {
     await expect(genTriageDrafts({ item: specReader(store), llm: none, scanner: cleanScanner, draftsDir }, { from: open.id, force: false })).rejects.toThrow(/not CLOSED/);
     expect(none.calls).toEqual([]);
     expect(existsSync(join(draftsDir, open.id))).toBe(false);
+  });
+});
+
+describe("golden add --item and base checkout", () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e" } }).trim();
+  /** Real local git: main has commit A; a branch adds feature.txt; `merged` is that branch merged with --no-ff. */
+  async function repo() {
+    const dir = join(tmp, "repo");
+    await mkdir(dir, { recursive: true });
+    git(dir, "init", "-q", "-b", "main");
+    await writeFile(join(dir, "a.txt"), "a\n");
+    git(dir, "add", "."), git(dir, "commit", "-qm", "A");
+    const base = git(dir, "rev-parse", "HEAD");
+    git(dir, "checkout", "-qb", "feature");
+    await writeFile(join(dir, "feature.txt"), "feature\n");
+    git(dir, "add", "."), git(dir, "commit", "-qm", "B");
+    const head = git(dir, "rev-parse", "HEAD");
+    git(dir, "checkout", "-q", "main");
+    await writeFile(join(dir, "other.txt"), "other\n");
+    git(dir, "add", "."), git(dir, "commit", "-qm", "C");
+    git(dir, "merge", "-q", "--no-ff", "-m", "merge", "feature");
+    const merge = git(dir, "rev-parse", "HEAD");
+    const parent = git(dir, "rev-parse", "HEAD^1");
+    return { dir, base, head, merge, parent };
+  }
+  const localGit = (dir: string) => ({
+    rev: async (ref: string) => { try { return git(dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`); } catch { return null; } },
+    diff: async (from: string, to: string) => git(dir, "diff", from, to),
+    mergeBase: async (head: string) => git(dir, "merge-base", "main", head),
+  });
+
+  it("writes a merged item's case from its merge commit against the first parent, with base_sha and no pr_number", async () => {
+    const r = await repo();
+    const { store } = await newStore();
+    const item = await seed(store, 7, "clean_merge");
+    git(r.dir, "tag", "sha7", r.merge); // the seeded merge_sha
+    const deps = { ...(await addDeps(store)), git: localGit(r.dir) };
+    const out = await addCase(deps, { role: "review", pr: "", item: item.id, expect: "should_pass" });
+    const dir = join(deps.rolesDir, "review", "golden", item.id);
+    expect(out.dir).toBe(dir);
+    const kase = JSON.parse(await readFile(join(dir, "case.json"), "utf8"));
+    expect(kase).toMatchObject({ id: item.id, work_item_id: item.id, pr_number: null, base_sha: r.parent, expect: "should_pass" });
+    const diff = await readFile(join(dir, "environment", "diff.patch"), "utf8");
+    expect(diff).toContain("feature.txt");
+    expect(diff).not.toContain("other.txt"); // the first parent already has C
+    expect(await readFile(join(dir, "instruction.md"), "utf8")).toContain("Add a scope gate");
+  });
+
+  it("writes an unmerged item's case from its branch head against the merge-base, and needs --expect should_flag", async () => {
+    const r = await repo();
+    const { store } = await newStore();
+    const item = await seed(store, 8, "held");
+    git(r.dir, "checkout", "-qb", `factory/${item.id}`, r.base);
+    await writeFile(join(r.dir, "wip.txt"), "wip\n");
+    git(r.dir, "add", "."), git(r.dir, "commit", "-qm", "wip");
+    git(r.dir, "checkout", "-q", "main");
+    const deps = { ...(await addDeps(store)), git: localGit(r.dir) };
+    await expect(addCase(deps, { role: "review", pr: "", item: item.id })).rejects.toThrow(/should_flag/);
+    await addCase(deps, { role: "review", pr: "", item: item.id, expect: "should_flag" });
+    const dir = join(deps.rolesDir, "review", "golden", item.id);
+    expect(JSON.parse(await readFile(join(dir, "case.json"), "utf8")).base_sha).toBe(r.base);
+    const diff = await readFile(join(dir, "environment", "diff.patch"), "utf8");
+    expect(diff).toContain("wip.txt");
+    expect(diff).not.toContain("other.txt");
+  });
+
+  it("refuses an unknown item, the triage role, and an item with neither merge commit nor branch, writing nothing", async () => {
+    const r = await repo();
+    const { store } = await newStore();
+    const bare = await seed(store, 9, "held");
+    const deps = { ...(await addDeps(store)), git: localGit(r.dir) };
+    await expect(addCase(deps, { role: "review", pr: "", item: "wi_nope", expect: "should_flag" })).rejects.toThrow(/unknown/);
+    await expect(addCase(deps, { role: "triage", pr: "", item: bare.id, expect: "should_flag" })).rejects.toThrow(/triage/);
+    await expect(addCase(deps, { role: "review", pr: "", item: bare.id, expect: "should_flag" })).rejects.toThrow(/neither a merge commit nor a branch/);
+    expect(existsSync(deps.rolesDir)).toBe(false);
+  });
+
+  it("parses --item and refuses it together with a PR number", () => {
+    expect(parseAddArgs(["--item", "wi_x", "--role", "review"])).toMatchObject({ item: "wi_x", role: "review", pr: "" });
+    expect(() => parseAddArgs(["7", "--item", "wi_x"])).toThrow(GoldenError);
+  });
+
+  async function writeBaseCase(role: string, id: string, base?: string) {
+    const rolesDir = join(tmp, "src", "worker", "roles");
+    const dir = join(rolesDir, role, "golden", id);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "instruction.md"), `spec for ${id}`);
+    await writeFile(join(dir, "case.json"), JSON.stringify({ id, work_item_id: `wi_${id}`, expect: "should_pass", checks: [{ kind: "no_question" }], ...(base ? { base_sha: base } : {}) }));
+    return rolesDir;
+  }
+
+  it("checks out base_sha in the replay sandbox before a review agent starts, and not for a case without one", async () => {
+    const rolesDir = await writeBaseCase("review", "b1", "abc123");
+    await mkdir(join(rolesDir, "review", "golden", "b1", "environment"), { recursive: true });
+    await writeFile(join(rolesDir, "review", "golden", "b1", "environment", "diff.patch"), DIFF);
+    await writeCase(join(rolesDir, "review", "golden"), "plain", "should_pass");
+    const runner = new FakeRunner({ review: () => ({ output: null }) });
+    const sandbox = new FakeSandbox();
+    const deps = runDeps(runner, { sandbox, runner: baseCheckoutRunner(runner, sandbox, rolesDir) });
+    await runCases(deps, { role: "review" });
+    expect(sandbox.gitCalls.filter((c) => c.startsWith("checkout"))).toEqual(["checkout --detach abc123"]);
+  });
+
+  it("checks out base_sha for a triage case, and errors the replay when the checkout fails", async () => {
+    const triage = new RoleCatalog([{ file: "worker/roles/triage.role.ts", descriptor: triageRole }]);
+    const rolesDir = await writeBaseCase("triage", "t1", "def456");
+    const fake = new FakeRunner({ triage: () => ({ output: { ...triageSpec } }) });
+    const sandbox = new FakeSandbox();
+    let n = 0;
+    const mk = () => runDeps(fake, { roles: triage, sandbox, resultsDir: join(tmp, "results", String(n++)), runner: baseCheckoutRunner(triageReplayRunner(fake, rolesDir, TRIAGE_PARTS), sandbox, rolesDir) });
+    await runCases(mk(), { role: "triage" });
+    expect(sandbox.gitCalls).toContain("checkout --detach def456");
+    sandbox.failGit = ["checkout"];
+    const report = await runCases(mk(), { role: "triage" });
+    expect(report.cases[0]!.verdict).toBe("errored");
   });
 });
