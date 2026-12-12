@@ -67,7 +67,7 @@ const READS = [
   "getMergeCheck", "getAppCommandRequest", "listItemMessages", "listSettingChanges", "getWorkItemByMergeSha", "findWorkItemIds",
   "listVerdicts", "listStandingRules", "latestSignalTimes", "listSignalRefs", "listStateChangesSince", "listVerdictsSince", "listRunsFinishedSince",
   "listNoticesFor", "listHeldNotices", "listDueReminders", "listMergeEvaluations", "getRoutine", "getRoutineSuggestion", "listRoutineSuggestions", "listScheduleRuns",
-  "listAlerts", "planRunRequests",
+  "listAlerts", "planRunRequests", "listHostSamples",
 ] as const;
 
 /**
@@ -144,6 +144,10 @@ export type ControllerWrite =
    * a person set since is left). A second commit dismisses nothing new and finds the mode change no longer newest.
    */
   | { kind: "resolve_red_main"; alert_ids: readonly string[]; actor: string; note: string; restore: { level: string; mode_change: number; alert_id: string } | null }
+  /** A host memory sample (design 05-alarms), stored once per 10-minute slot; a stored one prunes samples older than `retention_ms`. */
+  | { kind: "host_sample"; sample: Parameters<Store["writeHostSample"]>[0]; retention_ms: number }
+  /** A host alarm back under its limit (design 05-alarms): the open alert `alert_id` dismissed by `actor`, so the next breach alerts at once. */
+  | { kind: "host_alert_clear"; alert_id: string; actor: UserId }
   /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`. */
   | { kind: "alert"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
   /**
@@ -359,6 +363,8 @@ export class Kernel {
       else if (w.kind === "stop_auto") await this.stopAuto(w);
       else if (w.kind === "resolve_red_main") await this.resolveRedMain(w);
       else if (w.kind === "alert") await store.recordAlert(w.alert, w.dedupe_ms);
+      else if (w.kind === "host_sample") { if (await store.writeHostSample(w.sample)) await store.pruneHostSamples(w.retention_ms); }
+      else if (w.kind === "host_alert_clear") await store.dismissAlert(w.alert_id, w.actor);
       else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal);
       else if (w.kind === "standing_rule") await store.putStandingRule(w.rule);
       else if (w.kind === "standing_proposal") await store.recordStandingProposal(w.proposal);
