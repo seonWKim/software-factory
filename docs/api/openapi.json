@@ -6866,6 +6866,68 @@
         }
       }
     },
+    "/api/v1/items/plans": {
+      "get": {
+        "operationId": "items.plans",
+        "summary": "Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges.",
+        "tags": [
+          "items"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "as_of": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "listed": {
+                      "type": "number"
+                    },
+                    "projects": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "as_of",
+                    "total",
+                    "listed",
+                    "projects"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/{id}/merge-check/recheck": {
       "post": {
         "operationId": "items.recheck",

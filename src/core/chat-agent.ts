@@ -77,6 +77,7 @@ export const CHAT_SYSTEM = [
     + "What waits to merge and what passed review: every merging item with its state. What the factory will look like: what the next items' titles change, in plain words and in order, then what waits and for what, never counts only. "
     + "Give each list's total, and say so when trimmed names it. Only for what the digest lacks:",
   'items.list with input {"blocked_on":"human"} for the items blocked on the owner, activity.actors for the open alerts and what is running now.',
+  "For what the factory will look like once the queue merges, call items.plans (every open item's title and plan summary, by project) and group the rows by area of the product, in the order of the digest's next; say apart what waits for another item (it merges after it, not left behind), for a plan approval, or for review time.",
   "For a setting's value, or what the owner decided about it and when, answer from settings.history with its key: setting says the value in force, history each change. Never take a value from a design document or the config file. "
     + "For what the schedules did today, schedules.today.",
   "Ask for the fields you need of a long list's rows with fields. Name each item by its title and short id (the 8 characters after wi_), each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
