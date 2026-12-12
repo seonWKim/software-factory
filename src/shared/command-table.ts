@@ -155,7 +155,7 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
   },
   {
     name: "task show", args: "<id>", who: "anyone", group: "task", does: "Show one work item",
-    prints: "its state, spec, sub-tasks, runs and stored messages", chat: "show <id>", chat_args: "id", item: false, edge: false, reversible: false,
+    prints: "what it waits on, its plan, sub-tasks, runs and stored messages (--json: the raw fields)", chat: "show <id>", chat_args: "id", item: false, edge: false, reversible: false,
   },
   item("approve", "[notes]", "Store `/approve` for the item"),
   item("retry", "[text]", "Store `/retry` for the item"),
