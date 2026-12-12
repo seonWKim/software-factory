@@ -2714,7 +2714,7 @@
     "/api/v1/chat/send": {
       "post": {
         "operationId": "chat.send",
-        "summary": "Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail; a missing model credential answers reason setup_missing with no detail. replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). A plain JSON send runs to its end whether or not the client stays. An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text.",
+        "summary": "Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail; a missing model credential answers reason setup_missing with no detail. replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). A plain JSON send runs to its end whether or not the client stays. target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: the coordinator answers it on its next controller tick, its reply, progress lines and questions (with their options as buttons) landing in the same thread (coordinator.answer answers a question); the turn answers outcome answered with no reply, and the message is withheld (400) when the scan flags it. Any other message in the Factory thread is a 400. An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text.",
         "tags": [
           "chat"
         ],
@@ -2757,6 +2757,12 @@
                   },
                   "stream": {
                     "type": "boolean"
+                  },
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "coordinator"
+                    ]
                   }
                 },
                 "required": [
@@ -4571,10 +4577,86 @@
         }
       }
     },
+    "/api/v1/coordinator/answer": {
+      "post": {
+        "operationId": "coordinator.answer",
+        "summary": "The owner's click on one of the buttons of a coordinator question in the Factory thread: stores the option as the answer, and the coordinator's run resumes on its next controller tick. Only this owner call answers a question, never an agent. 404 for a question the thread does not hold open (unknown or already answered), 400 for an option it did not offer.",
+        "tags": [
+          "coordinator"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  },
+                  "option": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "question",
+                  "option"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "question": {
+                      "type": "string"
+                    },
+                    "option": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "question",
+                    "option"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/coordinator": {
       "get": {
         "operationId": "coordinator.status",
-        "summary": "The coordinator's switch (the coordinator setting), when its next cycle is due (null before the first cycle) and its recent actions, newest first, each with its outcome, reason and the storage key of its cycle's transcript (null when none is stored).",
+        "summary": "The coordinator's switch (the coordinator setting), when its next cycle is due (null before the first cycle) and its recent actions, newest first, the questions the coordinator asked in the Factory thread that no click has answered (id, text and options: the buttons), each with its outcome, reason and the storage key of its cycle's transcript (null when none is stored).",
         "tags": [
           "coordinator"
         ],
@@ -4660,13 +4742,40 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "text",
+                          "options"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "as_of",
                     "on",
                     "next_check_at",
-                    "actions"
+                    "actions",
+                    "questions"
                   ],
                   "additionalProperties": false
                 }
@@ -7507,7 +7616,7 @@
     "/api/v1/overview/brief": {
       "get": {
         "operationId": "overview.brief",
-        "summary": "A short digest for status questions: the open items counted by stage and by what blocks them, what needs the owner as the Tasks page's Needs you shows it (total is that page's count; held, the asks left out of it until review time; each item with its why, since when it waits and its commands), the running items and the items merged since local midnight. Each list has its total; trimmed names a list cut to fewer rows.",
+        "summary": "A short digest for status questions, in plain words with local times; each says sentence explains its numbers. needs_you: what needs the owner now (tasks_page_count is the Tasks page's number: the items under now plus the alarms), the asks under later that wait until review time and are not in that number, and the alarms. merging: the items that passed review, each with its state. main: whether main passes its full test run, from which commit and when, and the failing tests. load: this computer's load, what it means for its cores, its memory and the programs that use the most CPU. running: the runs in progress. open: the open items, each counted once. problems: the items that stopped and why. next: the queued items in order and those that wait for another, by name. merged_today: since local midnight. Each list has its total; trimmed names a list cut to fewer rows.",
         "tags": [
           "overview"
         ],
@@ -7524,94 +7633,280 @@
                     "as_of": {
                       "type": "string"
                     },
-                    "counts": {
-                      "type": "object",
-                      "properties": {
-                        "open": {
-                          "type": "integer"
-                        },
-                        "by_stage": {
-                          "type": "object"
-                        },
-                        "by_blocked_on": {
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "open",
-                        "by_stage",
-                        "by_blocked_on"
-                      ],
-                      "additionalProperties": false
-                    },
                     "needs_you": {
                       "type": "object",
                       "properties": {
-                        "total": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "tasks_page_count": {
                           "type": "integer"
                         },
-                        "held": {
-                          "type": "integer"
+                        "now": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "owner_does": {
+                                    "type": "string"
+                                  },
+                                  "why": {
+                                    "type": "string"
+                                  },
+                                  "waiting_since": {
+                                    "type": "string"
+                                  },
+                                  "can_merge": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "owner_does",
+                                  "why",
+                                  "waiting_since",
+                                  "can_merge"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
                         },
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "title": {
-                                "type": "string"
-                              },
-                              "why": {
-                                "type": "string"
-                              },
-                              "waiting_since": {
-                                "type": "string"
-                              },
-                              "commands": {
-                                "type": "array",
-                                "items": {
+                        "later": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "anyOf": [
+                                {
                                   "type": "string"
+                                },
+                                {
+                                  "type": "null"
                                 }
-                              }
+                              ]
                             },
-                            "required": [
-                              "id",
-                              "title",
-                              "why",
-                              "waiting_since",
-                              "commands"
-                            ],
-                            "additionalProperties": false
-                          }
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "owner_does": {
+                                    "type": "string"
+                                  },
+                                  "why": {
+                                    "type": "string"
+                                  },
+                                  "waiting_since": {
+                                    "type": "string"
+                                  },
+                                  "can_merge": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "owner_does",
+                                  "why",
+                                  "waiting_since",
+                                  "can_merge"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
                         },
-                        "checks": {
+                        "alarms": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "do": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "do"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "tasks_page_count",
+                        "now",
+                        "later",
+                        "alarms"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "merging": {
+                      "type": "object",
+                      "properties": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "passed_review": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "state"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "passed_review"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "main": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "commit": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failing_tests": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "says",
+                        "commit",
+                        "failing_tests"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "load": {
+                      "type": "object",
+                      "properties": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "programs": {
                           "type": "array",
                           "items": {
                             "type": "object",
                             "properties": {
-                              "text": {
+                              "name": {
                                 "type": "string"
                               },
-                              "command": {
-                                "type": "string"
+                              "processes": {
+                                "type": "integer"
+                              },
+                              "cpu_percent": {
+                                "type": "number"
                               }
                             },
                             "required": [
-                              "text",
-                              "command"
+                              "name",
+                              "processes",
+                              "cpu_percent"
                             ],
                             "additionalProperties": false
                           }
                         }
                       },
                       "required": [
-                        "total",
-                        "held",
-                        "items",
-                        "checks"
+                        "says",
+                        "programs"
                       ],
                       "additionalProperties": false
                     },
@@ -7652,6 +7947,144 @@
                       "required": [
                         "total",
                         "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "open": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "says": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "says"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "problems": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "why"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "next": {
+                      "type": "object",
+                      "properties": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "queued": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "next_step": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "next_step"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "waiting": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "waits": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "waits"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "queued",
+                        "waiting"
                       ],
                       "additionalProperties": false
                     },
@@ -7717,9 +8150,14 @@
                   },
                   "required": [
                     "as_of",
-                    "counts",
                     "needs_you",
+                    "merging",
+                    "main",
+                    "load",
                     "running",
+                    "open",
+                    "problems",
+                    "next",
                     "merged_today",
                     "trimmed"
                   ],
@@ -10060,7 +10498,7 @@
     "/api/v1/schedules": {
       "get": {
         "operationId": "schedules.list",
-        "summary": "Every schedule, Check a page ones too, as stored, with skip_when_busy.",
+        "summary": "Every schedule, Check a page ones too, as stored, with skip_when_busy and repeats (its cadence in words).",
         "tags": [
           "schedules"
         ],
@@ -10438,6 +10876,63 @@
         }
       }
     },
+    "/api/v1/schedules/today": {
+      "get": {
+        "operationId": "schedules.today",
+        "summary": "What every schedule did since local midnight, in words with local times: what it repeats on (repeats), its next time, and each run's result and output; says counts the ones that ran.",
+        "tags": [
+          "schedules"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "says": {
+                      "type": "string"
+                    },
+                    "schedules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "says",
+                    "schedules"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/session": {
       "get": {
         "operationId": "session.read",
@@ -10615,7 +11110,7 @@
     "/api/v1/settings/history": {
       "get": {
         "operationId": "settings.history",
-        "summary": "The settings change history alone, newest first (seq, at, actor, key, project, old and new value), with an optional key filter.",
+        "summary": "The settings change history alone, newest first (seq, at, when and by in words, actor, key, project, old and new value), with an optional key filter. With the key of a setting it also answers setting: the value in force now, who set it and when (says), its default and what it does. Read this for any question on a setting's value or on what the owner decided about it.",
         "tags": [
           "settings"
         ],
@@ -10638,6 +11133,41 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "setting": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "default_value": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "says",
+                        "value",
+                        "default_value",
+                        "description",
+                        "projects"
+                      ],
+                      "additionalProperties": false
+                    },
                     "history": {
                       "type": "array",
                       "items": {
@@ -11642,7 +12172,7 @@
     "/api/v1/system/load": {
       "get": {
         "operationId": "system.load",
-        "summary": "This host's load: the 1, 5 and 15 minute load averages and the top processes by CPU (command name and CPU percent; never arguments).",
+        "summary": "This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU (name, how many processes, CPU percent together, where 100 is one core; never arguments).",
         "tags": [
           "system"
         ],
@@ -11656,6 +12186,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "says": {
+                      "type": "string"
+                    },
                     "load_1m": {
                       "type": "number"
                     },
@@ -11665,6 +12198,9 @@
                     "load_15m": {
                       "type": "number"
                     },
+                    "cores": {
+                      "type": "integer"
+                    },
                     "top": {
                       "type": "array",
                       "items": {
@@ -11673,12 +12209,16 @@
                           "name": {
                             "type": "string"
                           },
+                          "processes": {
+                            "type": "integer"
+                          },
                           "cpu_percent": {
                             "type": "number"
                           }
                         },
                         "required": [
                           "name",
+                          "processes",
                           "cpu_percent"
                         ],
                         "additionalProperties": false
@@ -11686,9 +12226,11 @@
                     }
                   },
                   "required": [
+                    "says",
                     "load_1m",
                     "load_5m",
                     "load_15m",
+                    "cores",
                     "top"
                   ],
                   "additionalProperties": false

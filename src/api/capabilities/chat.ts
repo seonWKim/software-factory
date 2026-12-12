@@ -92,12 +92,12 @@ function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number
     call: async (id: string, input: unknown) => {
       const r = await call(id, input);
       if (r.status === 200) {
-        const v = r.value as { needs_you?: { items?: BriefRow[] }; items?: ListRow[] };
+        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[] };
         const keep = (x: BriefRow | ListRow, merge: boolean) => {
           const key = shortOf(x.id);
           if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge });
         };
-        if (id === "overview.brief") for (const x of v.needs_you?.items ?? []) keep(x, x.commands.includes("merge"));
+        if (id === "overview.brief") for (const x of [...(v.needs_you?.now.items ?? []), ...(v.needs_you?.later.items ?? [])]) keep(x, x.can_merge);
         if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true);
       }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
@@ -120,8 +120,8 @@ function causes(err: unknown): unknown[] {
 /** The most rows of the bulk card, and the most cards beside it, of one reply: the rest stay in the reply's words. */
 const CARDS_MAX = 8;
 
-/** The id fields of an overview.brief row (a short id, its commands by name) and of an items.list row (the full id). */
-interface BriefRow { id: string; title: string | null; commands: readonly string[] }
+/** The id fields of an overview.brief row (a short id, whether the owner may merge it now) and of an items.list row (the full id). */
+interface BriefRow { id: string; title: string | null; can_merge: boolean }
 interface ListRow { id: string; title: string | null; merge?: { enabled?: unknown } | null }
 
 /** An item a turn's read returned: its id as the read gave it, its title and whether the owner may merge it now. */
@@ -160,13 +160,13 @@ type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: Ab
  * its plugin import, suggestion answerer, appearance setter and POST capability caller (call_write) over the registry, and answers a function that runs `begin` (chat.send
  * starts the row; chat.continue resumed it already), then `run` with those deps, and ends the turn's row with its
  * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT. With a `question`
- * (chat.send's text) that asks for the status, the digest is read once the turn started and given to `run`.
+ * (chat.send's text) that a read answers (chat-digest.ts readFor: the status, a setting, today's schedules), that read is made once the turn started and given to `run`.
  */
 async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
   run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { asksForStatus, readDigest, DIGEST_FEATURE }, { chatTimer }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
     import("../../core/secret-guard.js"), import("../../core/chat-digest.js"), import("../../core/chat-timing.js"),
@@ -203,7 +203,8 @@ async function turnRunner(
     let setupMissing = false;
     try {
       const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
-      const digest = question !== undefined && asksForStatus(question) ? await timer.read(DIGEST_FEATURE, () => readDigest(read.call, c.d.clock.now())) : null;
+      const ask = question === undefined ? null : readFor(question);
+      const digest = ask === null ? null : await timer.read(ask.id, () => readDigest(read.call, c.d.clock.now(), ask));
       result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), ...(signal && { signal }) });
     } catch (err) {
       // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
@@ -249,6 +250,9 @@ export const CHAT: readonly Declared[] = [
       + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
+      + "target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: "
+      + "the coordinator answers it on its next controller tick, its reply, progress lines and questions (with their options as buttons) landing in the same thread (coordinator.answer answers a question); "
+      + "the turn answers outcome answered with no reply, and the message is withheld (400) when the scan flags it. Any other message in the Factory thread is a 400. "
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
       + "An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). "
       + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
@@ -257,10 +261,13 @@ export const CHAT: readonly Declared[] = [
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
-      replace_last_turn: optional(boolean()), stream: optional(boolean()),
+      replace_last_turn: optional(boolean()), stream: optional(boolean()), target: optional(oneOf(["coordinator"] as const)),
     }),
     output: TURN_OUTPUT,
     run: async (c, i) => {
+      const { FACTORY_THREAD, COORDINATOR_ADDRESS } = await import("../../core/chat-agent.js");
+      if (i.target === "coordinator" || (i.session_id === FACTORY_THREAD && COORDINATOR_ADDRESS.test(i.text))) return sendToCoordinator(c, i.text);
+      if (i.session_id === FACTORY_THREAD) return refuse(400, "The Factory thread is the coordinator's: start the message with \"Coordinator,\" or choose the Coordinator target.");
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, NO_MODEL);
       const [{ randomUUID }, { chatTurn, lastUserMessage }, { chatImages }, { ANONYMOUS_USER }] = await Promise.all([
@@ -463,6 +470,15 @@ export const CHAT: readonly Declared[] = [
     },
   }),
 ];
+
+/** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
+async function sendToCoordinator(c: Ctx, text: string) {
+  const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);
+  if (text.trim() === "") return refuse(400, "Nothing was sent: the message has no text.");
+  if (!(await c.d.scanner.scan("ui", text)).clean) return refuse(400, "The message was withheld: it looks like it holds a secret.");
+  if (!(await postToThread(c.d.store, [{ role: "user", content: text }]))) return refuse(409, "The Factory thread changed while the message was stored: send it again.");
+  return { turn_id: `ct_${randomUUID()}`, session_id: FACTORY_THREAD, outcome: "answered" as const };
+}
 
 /** chat.starters: at most this many rows of each source. */
 const STARTERS_EACH = 2;

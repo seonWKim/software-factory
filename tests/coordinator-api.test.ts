@@ -30,6 +30,14 @@ describe("the coordinator.status read", () => {
     expect(await readCoordinator({ store, clock })).toMatchObject({ next_check_at: null, actions: [] });
   });
 
+  it("reads the Factory thread's open questions, and none once a click answered them", async () => {
+    const { store, clock } = await newStore();
+    await store.appendChatMessages("cs_factory", [{ seq: 0, role: "assistant", content: "[question q_1] Merge both? || Yes || No" }]);
+    expect((await readCoordinator({ store, clock })).questions).toEqual([{ id: "q_1", text: "Merge both?", options: ["Yes", "No"] }]);
+    await store.appendChatMessages("cs_factory", [{ seq: 1, role: "user", content: "[answer q_1] Yes" }]);
+    expect((await readCoordinator({ store, clock })).questions).toEqual([]);
+  });
+
   it("takes only the storage form of a transcript reference", () => {
     expect(transcriptKey("storage:a/b.json")).toBe("a/b.json");
     expect(transcriptKey("storage:")).toBeNull();

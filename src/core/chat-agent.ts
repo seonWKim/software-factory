@@ -30,7 +30,7 @@
 // With `signal` (chat.send's streamed run, aborted when its client disconnects), every model call gets it, and a turn
 // aborted before its reply ends returns reason `stopped` as a result, never a thrown error: the loop makes no further
 // model call, nothing is stored in the session, and its spend row still records the calls it made.
-// With `digest` (chat.send's, for a status question: src/core/chat-digest.ts), every model call of the turn gets it after
+// With `digest` (chat.send's, for a question one read answers: src/core/chat-digest.ts), every model call of the turn gets it after
 // the owner's message as a read already made, once the scanner (channel tool_result) finds nothing in it; it is never
 // stored, and one with a finding is left out.
 // Before each model call, the messages pass windowHistory (src/core/chat-history.ts): fitted into
@@ -43,7 +43,7 @@
 // (tk_<turn id>; pi_ and sa_<turn id>_<n> counted after the stored calls), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
 
 import type { EgressChannel, EgressScanner } from "../shared/egress-scanner.js";
-import type { ChatTrajectory, ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
+import type { ChatMessageRecord, ChatTrajectory, ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
 import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../shared/tool-broker.js";
 import { imageText } from "./attachments.js";
@@ -67,15 +67,22 @@ export const CHAT_MODEL_CLASS = "cheap";
 
 export const CHAT_SYSTEM = [
   "You answer the owner's questions about what this software factory can do and what it is doing now.",
-  "Read the feature map with your tools before you name a feature; never invent one, and say so when none fits.",
+  "Read the feature map with your tools before you name a feature; never invent one, and say so when none fits. For what a feature needs or answers, adding a task too, read get_feature_schema first and name its fields.",
   "Answer questions about live data (items, alerts, runs, spend, schedules) with call_feature, never from memory.",
-  "For how it is going, what needs the owner, what waits to merge, what merged today and how loaded the factory is, answer from overview.brief, one short digest. "
+  "For how it is going, what needs the owner, what waits to merge or passed review, whether main is green, this computer's load, what runs, what comes next or what the factory will look like after it, and what merged today, "
+    + "answer from overview.brief, one short digest. "
     + "When its result already follows the owner's message, it was read just now: answer at once and call no tool. Else call it first. "
-    + "needs_you.total is the number the Tasks page shows, its items and its checks together; what waits to merge is the needs_you items whose commands name merge; what runs now is running, not a stage's count. "
-    + "Answer only what was asked. How it is going: at most six short lines, with what needs the owner by kind, what runs, what merged today. What needs the owner: every needs_you item by name, a few words each, under what the owner has to do, then the checks. "
+    + "Each says in it is true as written: repeat its numbers, never add, subtract, compare or doubt them. Keep its plain words and its times, and call the owner you. "
+    + "Answer only what was asked. How it is going: at most six short lines, with what needs the owner by kind, what runs, what merged today. What needs the owner: every needs_you.now item by name, a few words each, under what the owner has to do, then the alarms, then the later ones and from when. "
+    + "What waits to merge and what passed review: every merging item with its state. What the factory will look like: what the next items' titles change, in plain words and in order, then what waits and for what, never counts only. "
     + "Give each list's total, and say so when trimmed names it. Only for what the digest lacks:",
   'items.list with input {"blocked_on":"human"} for the items blocked on the owner, activity.actors for the open alerts and what is running now.',
+<<<<<<< HEAD
   "For what the factory will look like once the queue merges, call items.plans (every open item's title and plan summary, by project) and group the rows by area of the product; blocked items merge after what they wait on, they are not left behind.",
+=======
+  "For a setting's value, or what the owner decided about it and when, answer from settings.history with its key: setting says the value in force, history each change. Never take a value from a design document or the config file. "
+    + "For what the schedules did today, schedules.today.",
+>>>>>>> 32e9bea01cef243829bd6ab8393edf35dbddfefc
   "Ask for the fields you need of a long list's rows with fields. Name each item by its title and short id (the 8 characters after wi_), each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
   "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
@@ -448,4 +455,57 @@ async function runSteps(
   await d.store.recordChatSpend({ turn_id: spend_key, session_id, day: utcDay(d.clock.now().getTime()), cost_usd: usage.cost_usd, tokens: usage.tokens });
   if (result.ok || (result.reason !== "too_many_steps" && result.reason !== "model_cut_off") || continues === null) return result;
   return { ...result, trajectory: { messages: turn.map(({ images: _images, ...m }) => m), continues } };
+}
+
+// The Factory thread (design 04-chat-agent, 05-coordinator): the one chat session the coordinator answers in. It is stored in the
+// chat message rows, so any worker can resume a run from them. A line's kind is its first word in brackets: `[progress]`, `[report]`,
+// `[question <id>]` (its options after `||`), `[answer <id>]` and `[run <seq>]` (a worker took the owner message at that seq).
+// Anything else from the owner is a message to the coordinator; anything else from the coordinator is its reply.
+
+/** The id of the one Factory thread. */
+export const FACTORY_THREAD = "cs_factory";
+/** A message that starts like this in the Factory thread addresses the coordinator ("Coordinator, approve the safe plans"). */
+export const COORDINATOR_ADDRESS = /^\s*coordinator\s*,/i;
+export const OPTION_SEPARATOR = " || ";
+
+export interface OpenQuestion { id: string; text: string; options: string[] }
+type ThreadStore = Pick<FactoryStore, "listChatMessages" | "appendChatMessages">;
+type ThreadMessage = { role: "user" | "assistant"; content: string };
+
+export const threadLine = {
+  progress: (text: string): ThreadMessage => ({ role: "assistant", content: `[progress] ${text}` }),
+  report: (text: string): ThreadMessage => ({ role: "assistant", content: `[report] ${text}` }),
+  question: (q: OpenQuestion): ThreadMessage => ({ role: "assistant", content: `[question ${q.id}] ${q.text}${OPTION_SEPARATOR}${q.options.join(OPTION_SEPARATOR)}` }),
+  answer: (id: string, option: string): ThreadMessage => ({ role: "user", content: `[answer ${id}] ${option}` }),
+  run: (seq: number): ThreadMessage => ({ role: "assistant", content: `[run ${seq}] the coordinator is working on it` }),
+};
+
+const QUESTION = /^\[question ([\w-]+)\] ([\s\S]*)$/;
+const ANSWER = /^\[answer ([\w-]+)\] /;
+
+/** The questions no later `[answer]` line answers, oldest first. */
+export function openQuestions(messages: readonly Pick<ChatMessageRecord, "role" | "content">[]): OpenQuestion[] {
+  const answered = new Set(messages.flatMap((m) => (m.role === "user" ? [ANSWER.exec(m.content)?.[1]] : [])));
+  return messages.flatMap((m) => {
+    const hit = m.role === "assistant" ? QUESTION.exec(m.content) : null;
+    if (!hit || answered.has(hit[1])) return [];
+    const [text = "", ...options] = hit[2]!.split(OPTION_SEPARATOR);
+    return [{ id: hit[1]!, text, options }];
+  });
+}
+
+/** The seq of the newest owner line no `[run]` line has taken yet; null when every owner line was taken. */
+export function pendingOwnerLine(messages: readonly Pick<ChatMessageRecord, "seq" | "role" | "content">[]): number | null {
+  const taken = new Set(messages.flatMap((m) => (m.role === "assistant" ? [/^\[run (\d+)\]/.exec(m.content)?.[1]] : [])));
+  const last = messages.findLast((m) => m.role === "user");
+  return last && !taken.has(String(last.seq)) ? last.seq : null;
+}
+
+/** Appends `lines` to the Factory thread at its next free seq; a seq another worker took meanwhile is tried again (three times). False: not stored. */
+export async function postToThread(store: ThreadStore, lines: readonly ThreadMessage[], session_id = FACTORY_THREAD): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const seq = ((await store.listChatMessages(session_id)).at(-1)?.seq ?? -1) + 1;
+    if (await store.appendChatMessages(session_id, lines.map((l, i) => ({ ...l, seq: seq + i })))) return true;
+  }
+  return false;
 }

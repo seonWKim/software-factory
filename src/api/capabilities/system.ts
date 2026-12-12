@@ -4,19 +4,26 @@
 // (src/api/legacy.ts), through a dynamic import.
 import { type Declared, declare, refuse } from "../registry.js";
 import { type Answer, answered, wiredPost } from "../legacy.js";
-import { array, boolean, jsonObject, number, object, optional, string } from "../schema.js";
+import { array, boolean, integer, jsonObject, number, object, optional, string } from "../schema.js";
 
 const OUT = jsonObject();
 const migrates = (d: { pauses?: unknown; migrate?: unknown }): boolean => d.pauses !== undefined && d.migrate !== undefined;
 
-const LOAD = object({ load_1m: number(), load_5m: number(), load_15m: number(), top: array(object({ name: string(), cpu_percent: number() })) });
+const LOAD = object({
+  says: string(), load_1m: number(), load_5m: number(), load_15m: number(), cores: integer(), top: array(object({ name: string(), processes: integer(), cpu_percent: number() })),
+});
 
 export const SYSTEM: readonly Declared[] = [
   declare({
     id: "system.load", area: "system", permission: "read", method: "GET", path: "/api/v1/system/load",
-    description: "This host's load: the 1, 5 and 15 minute load averages and the top processes by CPU (command name and CPU percent; never arguments).",
+    description: "This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU "
+      + "(name, how many processes, CPU percent together, where 100 is one core; never arguments).",
     input: object({}), output: LOAD,
-    run: async () => (await import("../../shared/host-load.js")).readHostLoad(),
+    run: async (c) => {
+      const { MEMORY_SAMPLE_MS, loadWords, readHostLoad } = await import("../../shared/host-load.js");
+      const [load, [sample]] = await Promise.all([readHostLoad(), c.d.store.listHostSamples(MEMORY_SAMPLE_MS)]);
+      return { says: loadWords(load, sample ?? null), ...load };
+    },
   }),
   declare({
     id: "migrate.run", area: "migrate", permission: "owner", method: "POST", path: "/api/v1/migrate", status: 202,

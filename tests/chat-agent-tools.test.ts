@@ -206,7 +206,7 @@ describe("call_feature", () => {
 
   it("the system prompt answers status, needs-me, waiting-to-merge, merged and load questions from the digest at once when it is attached, and reads it first only when it is not", () => {
     const at = CHAT_SYSTEM.indexOf("overview.brief");
-    for (const words of ["how it is going", "what needs the owner", "what waits to merge", "what merged today", "how loaded"]) expect(CHAT_SYSTEM.slice(0, at)).toContain(words);
+    for (const words of ["how it is going", "what needs the owner", "what waits to merge", "what merged today", "passed review", "whether main is green", "this computer's load", "what comes next"]) expect(CHAT_SYSTEM.slice(0, at)).toContain(words);
     expect(CHAT_SYSTEM).toMatch(/already follows the owner's message[^.]*answer at once and call no tool\. Else call it first\./);
     expect(at).toBeLessThan(CHAT_SYSTEM.indexOf("items.list"));
   });

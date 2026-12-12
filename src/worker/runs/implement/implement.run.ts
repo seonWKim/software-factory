@@ -6,7 +6,7 @@ import { RESUME_LOST, saveBundle } from "../../bundle.js";
 import { decisionsSection } from "../../../shared/command-notes.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 import { repairedAnswer, type KeepWork } from "./implement-repair.js";
-import { syncBase } from "./implement-sync.js";
+import { installAfterMerge, mergeBaseFirst, syncBase } from "./implement-sync.js";
 import { RATCHET_LISTS, alreadyDoneChecks, checksBeforePush, fixStep, gateHooks, itemCaps, prePushGates } from "./implement-checks.js";
 import { ASKED_NEXT_STEPS, CONTEXT_CEILING_TOKENS, type DiffBudget, commitWorktree, contextCeiling, endSession, keepContinue, keepFailed, keepStopped, keepWip, outcomeFiles, overBudget, pauseImplement, preflight, restoreWip, resumeWip, saveRunBundle, storeWip, watchDiff } from "./implement-wip.js";
 
@@ -37,6 +37,21 @@ async function implement(
     const found = point ? await outcomeFiles(w, run, item, handle, point.base, point.dirs) : { files: [], base_sha: null };
     throw new RunFailure(held.code, held.message, held.infra, { ...held.extra, ...found });
   }
+}
+
+/** The prompt section after the factory merged the base before the builder started: merged, do not merge again, and what is left. */
+function mergedBaseSection(base: string, conflicts: string[], committed: boolean): string {
+  return [
+    "## The base is already merged",
+    "",
+    `The factory already merged \`origin/${base}\` into this branch${committed ? " and committed the merge" : ""}. Do not run \`git merge\`, \`git pull\` or \`git rebase\` of the base again.`,
+    ...(conflicts.length > 0 ? [
+      "",
+      "The merge stopped on these conflicting files, left in the working tree with conflict marks. They are the only files you resolve: remove every mark, \`git add\` them and commit to finish the merge together with your work.",
+      "",
+      ...conflicts.map((f) => `- \`${f}\``),
+    ] : []),
+  ].join("\n");
 }
 
 async function implementSteps(
@@ -76,6 +91,13 @@ async function implementSteps(
     let ran = false;
     const agentStep = await step("run-agent", async (): Promise<AgentStep> => {
       ran = true;
+      // Merge before the builder (design §4): the factory merges the base outside the sandbox, so a base change under
+      // `.claude/` is in place. A clean merge commit is not the builder's: its commits start after it. Never on a
+      // continued run: its WIP commits are the run's own, and moving `start` past them would drop them.
+      const premerge = plan || kept || continued ? null : await mergeBaseFirst(w, item, handle, baseSha);
+      if (premerge && "needs_human" in premerge) return { needs_human: premerge.needs_human };
+      const left = premerge?.left ?? [];
+      if (premerge?.merged) start = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
       const previous = await previousContext(w, item, run);
       const notes = [await w.approverNotes(item), decisionsSection(await w.d.store.listStateChanges(item.id), fenced)].filter(Boolean).join("\n\n");
       const feedback = await prFeedback(w, item, run);
@@ -84,7 +106,7 @@ async function implementSteps(
       const budget = renderBudget(limits);
       // The full prompt of a new session; `more`: the section that says where it starts.
       const fullPrompt = async (more: string) => w.withIndex(
-        [renderWorkItem(item, { includeSpec: true }), newCheckFiles(item), renderRequest(item), budget, notes, feedback, previous, more].filter(Boolean).join("\n\n"),
+        [renderWorkItem(item, { includeSpec: true }), newCheckFiles(item), renderRequest(item), budget, notes, feedback, previous, premerge ? mergedBaseSection(w.cfg.repo.base_branch, left, premerge.merged) : "", more].filter(Boolean).join("\n\n"),
         specQuery(item),
       );
       let prompt = plan?.session || kept
@@ -159,8 +181,13 @@ async function implementSteps(
         if (out.value.already_done) return { already_done: out.value.already_done };
         throw new RunFailure("no_commits", NO_COMMITS_DETAIL, false, { output_tail: tail(result.transcript) });
       }
+      // The files the builder resolved: no conflict marks may be left, and the scope gate lets them through.
+      if (left.length > 0) {
+        const marks = await w.gitRaw(handle, ["grep", "-l", "-E", "^(<<<<<<<|>>>>>>>)( |$)", "HEAD", "--", ...left]);
+        if (marks.exit_code === 0) throw await keep(new RunFailure("merge_conflict", `conflict marks left in: ${marks.stdout.trim().split("\n").join(", ")}`.slice(0, 500)));
+      }
       const done = {
-        commits: commits.length, summary: out.value.summary, next_steps: out.value.next_steps, conflicts: [],
+        commits: commits.length, summary: out.value.summary, next_steps: out.value.next_steps, conflicts: premerge?.conflicts ?? [],
         missing: withoutUiCheck(out.value.missing, w.cfg.repo.ui_check), deviations: out.value.deviations,
       };
       const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
@@ -204,6 +231,7 @@ async function implementSteps(
     const sync = await syncBase(w, run, item, handle, signal, gitDir, dirs, baseSha, model, resumed !== null,
       (err, head, files) => keepAt(err, head, [...new Set([...work.conflicts, ...files])]));
     if ("needs_human" in sync) return { early: sync };
+    await installAfterMerge(w, run, item, handle, signal, agentHead);
     // The files an earlier sync of these commits conflicted in still pass the scope gate.
     const conflicts = [...new Set([...work.conflicts, ...sync.conflicts])];
     // A floor block (data, not a failure) keeps the commits on the wip branch too: `/approve` runs the push again on them, with no agent.

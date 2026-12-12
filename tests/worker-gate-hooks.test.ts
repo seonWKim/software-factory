@@ -336,7 +336,9 @@ describe("worker: pack checks in the implement run", () => {
     const gates = f.order.findIndex((l, i) => i > at("bf") && l.startsWith("git diff"));
     expect(gates).toBeGreaterThan(at("bf"));
     expect(f.order.lastIndexOf("npm test")).toBeGreaterThan(at("bf"));
-    expect(f.order.slice(0, at("bf")).filter((l) => l.startsWith("git diff --name-only") || l === "npm test")).toEqual([]);
+    // The one diff before it reads only the package files, for the install after an early base merge.
+    const installDiff = (l: string) => / -- package\.json package-lock\.json$/.test(l);
+    expect(f.order.slice(0, at("bf")).filter((l) => (l.startsWith("git diff --name-only") && !installDiff(l)) || l === "npm test")).toEqual([]);
     // Triage and review steps run no pack check: only the implement run's step is wrapped.
     expect(f.checkRuns.map((r) => r.argv[0])).toEqual(["ba", "aa", "bf"]);
   });

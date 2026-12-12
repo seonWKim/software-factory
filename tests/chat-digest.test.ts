@@ -2,7 +2,7 @@
 // read: its size cap, its time, and a failed read. The turn that uses it: tests/chat-agent.test.ts, tests/api-chat.test.ts.
 
 import { describe, expect, it } from "vitest";
-import { asksForStatus, readDigest } from "../src/core/chat-digest.js";
+import { asksForStatus, digestMessages, readDigest, readFor } from "../src/core/chat-digest.js";
 import { CALL_FEATURE_MAX_CHARS } from "../src/core/trim-result.js";
 
 const AT = new Date("2026-12-12T09:00:00.000Z");
@@ -15,6 +15,8 @@ describe("asksForStatus", () => {
     "What's waiting to merge?", "waiting to merge", "what is ready to merge", "anything to merge?", "what can i merge", "which items are waiting to merge",
     // The same read answers these.
     "What merged today", "what got merged today?", "how many items merged today", "how loaded are we", "how busy is the factory", "what is running now",
+    "Which items are waiting to merge, and which passed review?", "Is main green? If not, which test fails?", "Is main green?", "is main broken", "메인 초록이야?",
+    "What is the load on this Mac, and what uses it?", "is this mac slow", "what's next", "When everything queued is merged, what will the factory look like?", "What will the factory look like when everything is merged?",
     // Typos.
     "hwo is it going", "how's it goign", "hows it goin", "waht needs me", "what nees me today", "whats wating to merge", "waiting to mereg", "what mergd today", "staus",
     // The message box's commands, today's and with their words.
@@ -31,10 +33,28 @@ describe("asksForStatus", () => {
   it.each([
     "", "hi", "What can you do?", "explain what features we have", "Why is wi_95bc8df1 stuck?", "add a task: show how it's going on the start page", "how's it going with the calendar sync",
     "what needs me to change the theme", "Turn this into a workflow: every morning list what needs me. Show me the plan, don't create it yet.", "merge it", "approve what is waiting to merge",
-    "What merged in the last 2 hours?", "What is the load on this Mac, and what uses it?", "Is main green?", "What failed recently, and why?", "When everything queued is merged, what will the factory look like?",
+    "What merged in the last 2 hours?", "What failed recently, and why?", "Is main green after I change the theme?", "load the page on this mac",
     "What did I decide about auto_merge_max_tier and when?", "what are my tasks", "Command: /items.list\n\nWork items", "/overview.read", "About item: Cache the spend page\n\nhow's it going",
     "머지 해줘", "이 디자인 어때", "할 일 추가해줘", "내 할 일 보여줘", "캘린더 연동은 어떻게 해", "왜 머지가 안 됐어", "이거 승인해줘", "테마 바꿔줘",
   ])("does not match %j", (text) => expect(asksForStatus(text)).toBe(false));
+});
+
+describe("readFor", () => {
+  it.each([
+    ["How's it going?", "overview.brief", {}],
+    ["What did I decide about auto_merge_max_tier and when?", "settings.history", { key: "auto_merge_max_tier" }],
+    ["what is the auto merge max tier now", "settings.history", { key: "auto_merge_max_tier" }],
+    ["auto_merge_max_tier 언제 바꿨어?", "settings.history", { key: "auto_merge_max_tier" }],
+    ["Which schedules or workflows ran today, and what did they do?", "schedules.today", {}],
+  ])("%j is sent with %s", (text, id, input) => expect(readFor(text)).toEqual({ id, input }));
+
+  it.each(["What can you do?", "which mode is the dark theme in", "Command: /settings.set\n\nauto_merge_max_tier", "About item: x\n\nwhat is auto_merge_max_tier", "add a schedule that runs today"])(
+    "%j is sent with no read", (text) => expect(readFor(text)).toBeNull());
+
+  it("the model gets the call the read stands for, with its input, so it does not ask again", async () => {
+    const text = await readDigest(async () => ({ status: 200, value: {} }), AT, { id: "settings.history", input: { key: "review_time" } });
+    expect(JSON.parse(digestMessages(text!)[0]!.tool_calls![0]!.arguments)).toEqual({ id: "settings.history", input: { key: "review_time" } });
+  });
 });
 
 describe("readDigest", () => {
