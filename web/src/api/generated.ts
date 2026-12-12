@@ -150,8 +150,8 @@ export type ChatContinueOutput = { "turn_id": string; "session_id": string; "out
 export const chatContinue = (token: string, input: ChatContinueInput, signal?: AbortSignal) => postJson<ChatContinueOutput & { error?: string }>("/api/v1/chat/continue", token, input, signal);
 
 export type ChatDecisionInput = { "item": string };
-export type ChatDecisionOutput = { "waiting": boolean; "title": string | null; "why": { [key: string]: unknown }; "in_short": string | null; "evidence": string | null; "commands": Array<{ [key: string]: unknown }>; "proposals": Array<{ "id": string; "lines": Array<string> }> };
-/** The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals (each with its typed lines). An unknown item is a 404. (GET /api/v1/chat/decision, permission owner) */
+export type ChatDecisionOutput = { "waiting": boolean; "title": string | null; "why": { [key: string]: unknown }; "in_short": string | null; "evidence": string | null; "commands": Array<{ [key: string]: unknown }>; "proposals": Array<{ "id": string; "lines": Array<string> }>; "advice": string | null; "main_action": string | null; "failure": string | null };
+/** The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals (each with its typed lines). advice is what the owner is advised to do (merge, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404. (GET /api/v1/chat/decision, permission owner) */
 export const chatDecision = (input: ChatDecisionInput): Promise<ChatDecisionOutput> => getJson<ChatDecisionOutput>("/api/v1/chat/decision" + query(input));
 
 export type ChatHeldInput = { "id": string; "answer": "confirm" | "cancel" };
@@ -215,6 +215,11 @@ export type ComputerScreenshotInput = { "held_id": string; "step"?: number };
 export type ComputerScreenshotOutput = { "image": string; "width": number; "height": number };
 /** One screenshot a desktop goal run saved (held_id of its `computer run` write): the one the model saw at step, or without step the last one the run ended with, as a base64 PNG with its size; every saved screenshot passed the egress scan. 404 when the held write is unknown or that screenshot was not saved, 400 for a held write that is not a goal. (GET /api/v1/computer/screenshot, permission owner) */
 export const computerScreenshot = (input: ComputerScreenshotInput): Promise<ComputerScreenshotOutput> => getJson<ComputerScreenshotOutput>("/api/v1/computer/screenshot" + query(input));
+
+export type ContextsFilesInput = { "q"?: string };
+export type ContextsFilesOutput = { "files": Array<{ "context": string; "path": string }> };
+/** The files of the context folders that are on, by name: each one's context and path in it, as context_read takes them. q: the words the name or path must hold, case-insensitive; without it, the files nearest the top of each folder. At most 20 rows, a match in the file's own name first. Reads names only, never a file's text; hidden files and folders and node_modules are left out, and only the first 10,000 names of a very large folder are looked at. (GET /api/v1/contexts/files, permission read) */
+export const contextsFiles = (input: ContextsFilesInput): Promise<ContextsFilesOutput> => getJson<ContextsFilesOutput>("/api/v1/contexts/files" + query(input));
 
 export type ContextsListInput = { [key: string]: never };
 export type ContextsListOutput = { "source": "file" | "settings"; "contexts": Array<{ "name": string; "path": string; "enabled": boolean; "on": boolean }> };
@@ -465,6 +470,11 @@ export type PluginsSkillsRemoveInput = { "source": string; "path": string };
 export type PluginsSkillsRemoveOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
 /** Remove one imported skill's ref row, keyed by its source and SKILL.md path, as `factory plugins skills remove <path>`: the file and the stored versions stay. Answers removed, or absent (ok) when no row; writes nothing then. 403 when no factory user acts; 404 when the row is a command. (POST /api/v1/plugins/skills/remove, permission owner) */
 export const pluginsSkillsRemove = (token: string, input: PluginsSkillsRemoveInput, signal?: AbortSignal) => postJson<PluginsSkillsRemoveOutput & { error?: string }>("/api/v1/plugins/skills/remove", token, input, signal);
+
+export type PluginsSkillsTextInput = { "name": string };
+export type PluginsSkillsTextOutput = { "name": string; "text": string };
+/** The text of one skill settings.capabilities lists (name), for the owner to send with a chat message: its SKILL.md without the front matter. 400 for a text over 16,000 characters, 404 for a name no skill has (a command or a tool is not a skill), 409 for an imported skill whose file changed since its import. (GET /api/v1/plugins/skills/text, permission read) */
+export const pluginsSkillsText = (input: PluginsSkillsTextInput): Promise<PluginsSkillsTextOutput> => getJson<PluginsSkillsTextOutput>("/api/v1/plugins/skills/text" + query(input));
 
 export type ProjectsCreateInput = { "id": string; "name": string };
 export type ProjectsCreateOutput = { [key: string]: unknown };

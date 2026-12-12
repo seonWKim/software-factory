@@ -8,7 +8,8 @@
 // Names only, never a value: the sources are folder listings, tool descriptors and plugin names (capabilitySources),
 // an endpoint is shown as its host, and every string leaves through the Withholder. The broker is built here only to
 // read its descriptor table (allTools): its forge client, credentials, secrets and scanner are stand-ins that throw if
-// touched, and nothing here calls a tool (G2). "Last used" reads stored runs and transcripts, and writes nothing.
+// touched, and nothing here calls a tool (G2). One read answers more than names: readSkillText, one skill's own text for
+// the owner's chat message, which chat.send scans as it scans the rest of the message. "Last used" reads stored runs and transcripts, and writes nothing.
 
 import { TextDecoder } from "node:util";
 import type { Loaded } from "../load-config.js";
@@ -23,7 +24,7 @@ import { type SharedStorage, readRange } from "../interfaces/shared-storage.js";
 import type { ToolBroker } from "../shared/tool-broker.js";
 import {
   type Capability, type CapabilitySources, type ProviderSource, type Skill, type SkillRef, type StoredRun, type ToolSource,
-  capabilityList, grantName, lastUsed, providerId, providerRoles, readSkillRefs, readSkills, skillFolderPath, toolId,
+  capabilityList, grantName, lastUsed, providerId, providerRoles, readSkillRefs, readSkills, skillBody, skillFolderPath, toolId,
 } from "../runtime/capabilities/capabilities.js";
 import type { UiDeps } from "./deps.js";
 import type { UiSettings } from "./settings-api.js";
@@ -121,6 +122,29 @@ export const settingsSources = async (s: Pick<UiSettings, "editFile">): Promise<
 async function importedSkills(store: FactoryStore): Promise<Skill[]> {
   const rows = await storeSql(store).all("SELECT source, kind, name, path, sha256 FROM ext_skill_refs WHERE kind = 'skill'");
   return readSkillRefs(rows.map((r) => ({ source: String(r.source), kind: String(r.kind), name: String(r.name), path: String(r.path), sha256: String(r.sha256) }) satisfies SkillRef));
+}
+
+/** The longest skill text a chat message takes, in characters. */
+export const SKILL_TEXT_MAX_CHARS = 16_000;
+
+/**
+ * The text of the skill named `name` without its front matter (plugins.skills.text), found in the sources the list above
+ * reads: the imported skills, then the skill folders. Refused with words for the page: no such skill, an imported one
+ * whose file changed since its import (the list shows it as not enabled too), or a text over SKILL_TEXT_MAX_CHARS.
+ */
+export async function readSkillText(store: FactoryStore, s: Pick<UiSettings, "editFile">, name: string): Promise<{ name: string; text: string } | { status: number; error: string }> {
+  const named = (list: readonly Skill[]) => list.filter((k) => k.name === name);
+  const imported = named(await importedSkills(store));
+  const skill = imported.find((k) => k.imported?.state === "ok") ?? named(await readSkills((await settingsSources(s)).skill_folders))[0];
+  if (skill === undefined && imported.some((k) => k.imported?.state === "changed")) {
+    return { status: 409, error: `“${name}” can’t be added: its file changed since it was imported. Refresh it in Plugins, then add it again.` };
+  }
+  const text = skill === undefined ? null : await skillBody(skill);
+  if (text === null) return { status: 404, error: `“${name}” can’t be added: no skill has that name now.` };
+  if (text.length > SKILL_TEXT_MAX_CHARS) {
+    return { status: 400, error: `“${name}” can’t be sent: it has ${text.length.toLocaleString("en-US")} characters, and a skill takes at most ${SKILL_TEXT_MAX_CHARS.toLocaleString("en-US")}. Remove it to go on.` };
+  }
+  return { name, text };
 }
 
 /** The model a finished run's usage reports, or null. */

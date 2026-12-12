@@ -1,12 +1,18 @@
-import { type MouseEvent, type ReactNode, type RefObject, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { API, type CommandReply, type ItemCommand, type ItemDetail, type ThreadEntry, mergeReturned, showsMerge, useApi } from "../api.js";
 import { Clamp } from "../components/ui/clamp.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CARD_PAD, CARD_TITLE, SUB_TITLE } from "../components/ui/card.js";
+import { Dialog } from "../components/ui/dialog.js";
+import { Disclosure } from "../components/ui/disclosure.js";
+import { Field } from "../components/ui/field.js";
+import { ValueBlock } from "../components/ui/key-value.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { Textarea } from "../components/ui/textarea.js";
+import { type DecisionAdvice, lastFailedRun } from "../../../src/shared/item-decision.js";
+import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
@@ -19,28 +25,51 @@ import {
 } from "./item-commands.js";
 import { commandOutcome, notAllowed, useCommandSend } from "./command-send.js";
 import { MergeButton } from "./merge-button.js";
-import { ApproveDialog, type DecisionChoice, DecisionsPanel, InShort, approvePhase, chosenAnswers, commandLabel, initialChoices } from "./item-decisions.js";
+import { ApproveDialog, type CommandDialogProps, type DecisionChoice, DecisionsPanel, InShort, approvePhase, chosenAnswers, commandLabel, initialChoices } from "./item-decisions.js";
 import { AddContextActions, ContextDialog } from "./item-attachments.js";
 import { ModelCredentialDialog } from "./model-credential-dialog.js";
 import { summaryOf, threadOrder } from "./thread.js";
 
 // The item page's DecisionCard (design 09-dashboard-item-commands): shown first on the page, and only while the item
-// waits for the owner (why.next_actor is human). It reads top to bottom as the question (the why sentence), the
-// evidence it is based on (the newest factory message with "Show in thread", In short, a permission ask's paths, the
-// feedback queued for the implementer), then the actions that decision takes: the spec's decisions and one note box
-// (Ctrl/⌘+Enter reads it as a sentence, whose proposed commands show with Confirm all and Cancel), then one row of
-// buttons built from the item API's `commands`. The primary comes first (Merge, else the command that allows a
-// permission ask's paths, else Approve, Answer or Retry: primaryOf), then the verdict's Good and Bad (one tap each,
-// oneTapNote) and Feedback (the note box's text), the other commands (Revise, …) in the API's order, and the "…" menu
-// with Reject and Verdict (their dialogs). Revise opens the five-section form only for an item with a spec; without one
-// it opens the Add context modal, and on a New item Add context and Attach take its place. Every button and menu item carries `data-action`, its CLI command's name,
-// and `data-item`, the item's ID (Good, Bad and Feedback are `verdict` with `data-choice`), and sends that command
-// through the item commands route; one the API marks not allowed is disabled with the controller's
-// reason under the row (in the menu, in its label). The command help (every command, how to type it) is behind ? and
-// ⌘K, never in the card.
+// waits for the owner (why.next_actor is human). It reads top to bottom as what happened and what to do (one sentence
+// each, from the item API's `decision`: src/shared/item-decision.ts), what the decision needs on screen (a plan's In
+// short, the files an ask names, the feedback queued for the implementer), the raw failure and the newest factory
+// message folded under Details, the plan's choices, then the one row of buttons, and under it the note box with the
+// verdict's Good, Bad and Feedback. A state with no advice keeps its why sentence and shows the newest factory message.
+// The one filled button is the decision's main action (Merge, Approve, Retry, "Allow these files" or Revise), so it
+// never goes against the advice; the other commands follow in the API's order, then the "…" menu with Reject and
+// Verdict (their dialogs). The row stays at the window's lower edge while the card is taller than the window.
+// Revise opens the five-section form only for an item with a spec; an advised Revise asks what should change and sends
+// `revise`, or `retry` with the words as its notes where the item takes no `revise` (a recurring failure's hold). On a
+// New item Add context and Attach take Revise's place. Every button and menu item carries `data-action`, its CLI
+// command's name, and `data-item`, the item's ID (Good, Bad and Feedback are `verdict`, and the notes' Revise `retry`,
+// with `data-choice`), and sends that command through the item commands route; one the API marks not allowed is
+// disabled with the controller's reason under the row (in the menu, in its label). The command help (every command,
+// how to type it) is behind ? and ⌘K, never in the card.
 
-/** The sub-group heading type (SUB_TITLE) in the warn fill's own fg, which passes 4.5:1 there where text-2 does not. */
-const PANEL_SUB_TITLE = SUB_TITLE.replace(/text-text-\d/, "text-pill-warn-fg");
+/** A catalog key built from a code, when the catalog has it. */
+const known = (key: string): MessageKey | null => (key in en ? (key as MessageKey) : null);
+
+/** Each advice in two sentences: what happened, then what to do. */
+const ADVICE: Readonly<Record<DecisionAdvice, readonly [what: MessageKey, todo: MessageKey]>> = {
+  merge: ["decide.merge.what", "decide.merge.do"],
+  approve_plan: ["decide.approve_plan.what", "decide.approve_plan.do"],
+  start_run: ["decide.start_run.what", "decide.start_run.do"],
+  allow_files: ["decide.allow_files.what", "decide.allow_files.do"],
+  retry: ["decide.retry.what", "decide.retry.do"],
+  retry_tests: ["decide.retry_tests.what", "decide.retry_tests.do"],
+  revise: ["decide.revise.what", "decide.revise.do"],
+};
+
+/**
+ * The two sentences of an item's decision: what happened (a failure in its own plain words when it has them), then what
+ * to do; null for a state with no advice. Codes and raw error text are never in them.
+ */
+function decisionWords(d: ItemDetail["decision"]): { what: string; todo: string } | null {
+  if (!d?.advice) return null;
+  const [what, todo] = ADVICE[d.advice];
+  return { what: t(known(`failure.${d.failure}.meaning`) ?? what), todo: t(todo) };
+}
 
 /** The newest factory message's anchor, shown in the thread (which opens to it). */
 function showInThread(e: MouseEvent<HTMLAnchorElement>, anchor: string) {
@@ -76,12 +105,21 @@ function ThreadContext({ latest }: { latest: ThreadEntry }) {
   );
 }
 
+/** The newest plan in the thread, which the card's "Read the full plan" goes to. */
+const latestPlan = (thread: readonly ThreadEntry[] | undefined): ThreadEntry | undefined => threadOrder(thread ?? []).find((m) => m.role === "factory" && m.kind === "spec");
+
+/** The last failed run's error as stored: its code and its message, for Details. */
+function rawFailure(runs: ItemDetail["runs"]): string | null {
+  const error = lastFailedRun(runs)?.error;
+  return error ? [error.code, error.detail].filter(Boolean).join(": ") : null;
+}
+
 /** The paths a permission ask names, which its button allows. */
 function AskedPaths({ paths }: { paths: readonly string[] }) {
   if (paths.length === 0) return null;
   return (
     <div data-asked-paths className="text-sm text-text-1">
-      <p>{t("decide.askedPaths")}</p>
+      <h3 className={SUB_TITLE}>{t("decide.askedPaths")}</h3>
       <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
         {paths.map((p) => <li key={p}><code className="font-mono text-xs break-all">{p}</code></li>)}
       </ul>
@@ -89,19 +127,36 @@ function AskedPaths({ paths }: { paths: readonly string[] }) {
   );
 }
 
+/**
+ * An advised Revise: what should change, in the owner's words. `consequence` says what they start: a new plan
+ * (`revise`), or another try with them as notes (`retry`, where the item takes no `revise`).
+ */
+function ReviseNotesDialog({ title, consequence, note: initial, busy, error, returnFocusTo, onSend, onClose }: CommandDialogProps & { consequence: string; note: string }) {
+  const [note, setNote] = useState(initial);
+  const uid = useId();
+  return (
+    <Dialog title={title} consequence={consequence} confirmLabel={t("decisions.sendRevise")} confirmDisabled={busy || note.trim() === ""}
+      error={error} returnFocusTo={returnFocusTo} onConfirm={() => onSend(note.trim())} onClose={onClose}>
+      <Field label={t("decide.notesLabel")} htmlFor={`${uid}-note`}>
+        <Textarea id={`${uid}-note`} rows={4} value={note} onChange={(e) => setNote(e.target.value)} className="w-full" />
+      </Field>
+    </Dialog>
+  );
+}
+
 interface DecisionCardProps {
   id: string;
   commands: readonly ItemCommand[];
   replies: readonly CommandReply[];
-  /** The question: the item's why sentence. */
+  /** The item's why sentence: the question of a state with no advice of its own. */
   question?: ReactNode;
 }
 
-/** The item's decision while the owner is next: the question, its evidence, then one button per action it takes. */
+/** The item's decision while the owner is next: what happened, what to do, then one button per action it takes. */
 export function DecisionCard({ id, commands, replies, question = null }: DecisionCardProps) {
   const { session, on: enabled, busy, local, send: post } = useCommandSend(id);
   const [note, setNote] = useState("");
-  const [open, setOpen] = useState<FormName | "approve" | "resolve" | null>(null);
+  const [open, setOpen] = useState<FormName | "approve" | "resolve" | "notes" | null>(null);
   const [credentialOpen, setCredentialOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const [picked, setPicked] = useState<DecisionChoice[] | null>(null);
@@ -119,10 +174,19 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
   const itemTitle = detail?.title ?? id;
   // The credential pause has no spec or run to judge: its one primary action is adding the credential (Good, Bad, Feedback hide).
   const credentialPause = detail?.why?.reason_code === CREDENTIAL_PAUSE;
-  const primary = showMerge || credentialPause ? undefined : primaryOf(commands);
+  const decision = data?.decision;
+  const words = decisionWords(decision);
+  // Where the item takes no `revise`, the advised Revise sends its words as a retry's notes (decision 2026-12-12).
+  const notes = decision?.advice === "revise" && decision.main_action === null ? commands.find((c) => c.name === "retry" && c.allowed) : undefined;
+  const primary = showMerge || credentialPause || notes ? undefined : decision ? commands.find((c) => c.name === decision.main_action && c.allowed) : primaryOf(commands);
   const asked = commands.map(pathsOf).find((p) => p.length > 0) ?? [];
   const latest = latestEvidence(data?.thread);
-  const hasEvidence = !!latest || !!data?.spec?.in_short || asked.length > 0 || pendingFeedback(data?.timeline ?? []).length > 0;
+  const plan = decision?.advice === "approve_plan" || decision?.advice === "start_run" ? latestPlan(data?.thread) : undefined;
+  // With an advice the thread's message only backs it: it folds under Details, unless the card links the plan itself.
+  const folded = words && latest?.anchor !== plan?.anchor ? latest : undefined;
+  const raw = words && decision?.failure ? rawFailure(data?.runs ?? []) : null;
+  const alarms = words ? (detail?.why?.alarms ?? []) : [];
+  const hasEvidence = (!words && !!latest) || !!plan || !!data?.spec?.in_short || asked.length > 0 || pendingFeedback(data?.timeline ?? []).length > 0;
 
   /** Sends `command` with `text`; once sent, empties the note box (`fromBox`: the text is the box's) or closes the dialog. */
   const send = async (command: string, text: string, fromBox: boolean) => {
@@ -155,6 +219,7 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
 
   const button = (c: ItemCommand) => {
     // Allow and resolve (an out_of_scope resolve failure's reply files) lists the files in AllowResolveDialog first.
+    const advisedRevise = c === primary && c.name === "revise" && decision?.advice === "revise";
     const opensDialog = DIALOGS.includes(c.name) || (c.name === "approve" && phase !== null) || allowsResolve(c);
     // Applied at once (its label shows): not sent again before the item's new state arrives.
     const sent = local[c.name];
@@ -172,33 +237,53 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
           onClick={(e) => {
             opener.current = e.currentTarget;
             if (!opensDialog) void send(c.name, withPaths(c, note), true);
-            else setOpen(c.name as FormName | "approve" | "resolve");
+            else setOpen(advisedRevise ? "notes" : (c.name as FormName | "approve" | "resolve"));
           }}
         >
-          {pathsOf(c).length > 0 ? primaryLabel(c) : commandLabel(c.name)}
+          {pathsOf(c).length === 0 ? commandLabel(c.name) : allowsResolve(c) ? primaryLabel(c) : t("decide.allowFiles")}
         </Button>
       </span>
     );
   };
 
   return (
-    <section aria-label={t("decide.title")} data-decide data-decision-card className={cn("space-y-3 rounded-card border border-pill-warn-fg bg-pill-warn-bg text-text-1", CARD_PAD)}>
+    <section aria-label={t("decide.title")} data-decide data-decision-card className={cn("flex flex-col gap-4 rounded-card border border-border-strong bg-surface text-text-1", CARD_PAD)}>
       <div data-decision-question>
-        <h2 className={cn("mb-1", CARD_TITLE)}>{t("decide.title")}</h2>
-        {question}
+        <h2 className={cn("mb-2", CARD_TITLE)}>{t("decide.title")}</h2>
+        {words ? (
+          <div data-testid="why" data-advice={decision!.advice} className="max-w-[75ch] space-y-1 text-sm text-pretty">
+            <p data-decision-what className="text-text-1">{words.what}</p>
+            <p data-decision-todo className="text-text-2">{words.todo}</p>
+          </div>
+        ) : question}
       </div>
       {hasEvidence && (
         <div data-decision-evidence className="space-y-2">
-          <h3 className={PANEL_SUB_TITLE}>{t("decide.evidence")}</h3>
-          {latest && <ThreadContext latest={latest} />}
+          {!words && latest && (
+            <>
+              <h3 className={SUB_TITLE}>{t("decide.evidence")}</h3>
+              <ThreadContext latest={latest} />
+            </>
+          )}
           <InShort spec={data?.spec} />
+          {plan && <a href={`#${plan.anchor}`} onClick={(e) => showInThread(e, plan.anchor)} className={cn("inline-block text-sm", LINK_CLASS)}>{t("decide.fullPlan")}</a>}
           <AskedPaths paths={asked} />
           <QueuedFeedbackList timeline={data?.timeline} />
         </div>
       )}
-      <section aria-label={t("commands.label")}>
+      {(raw || folded || alarms.length > 0) && (
+        <Disclosure data-decision-details summary={t(alarms.length > 0 ? "decide.detailsAlarm" : "decide.details")}>
+          <div data-raw className="max-w-[75ch] space-y-2">
+            {raw && <ValueBlock>{raw}</ValueBlock>}
+            {alarms.map((a) => <p key={a} className="text-sm text-pretty wrap-anywhere text-text-1">{a}</p>)}
+            {folded && <ThreadContext latest={folded} />}
+          </div>
+        </Disclosure>
+      )}
+      {/* No box of its own, so the sticky button row is held by the card and stays in view from a long plan's first line. */}
+      <section aria-label={t("commands.label")} className="contents">
         {off && (
-          <p role="status" data-commands-off className="mb-2 text-sm text-pretty text-pill-warn-fg">
+          <p role="status" data-commands-off className="text-sm text-pretty text-text-2">
             {t("commands.offBefore")}
             <Link href={PAGE_COMMANDS_PATH} className={LINK_CLASS}>
               {t("commands.offSettings")}
@@ -206,57 +291,21 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
             {t("commands.offAfter")}
           </p>
         )}
-        {enabled && session.data?.actor && (
-          <p data-commands-actor className="mb-2 text-xs text-pretty text-pill-warn-fg">
-            {t("commands.actingAs")}<PersonName id={session.data.actor} viewer={session.data.actor} />{t("commands.actorFrom", { source: session.data.actor_source === "config" ? t("commands.sourceConfig") : t("commands.sourceEnv") })}
-          </p>
-        )}
         <DecisionsPanel decisions={decisions} choices={choices} onChange={(i, c) => setPicked(choices.map((x, j) => (j === i ? c : x)))} />
-        <Textarea
-          aria-label={t("commands.note")}
-          rows={3}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onKeyDown={(e) => {
-            // Ctrl/⌘+Enter: the note is read as a sentence; the factory proposes the commands it names (below).
-            if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
-            e.preventDefault();
-            if (enabled && !busy && note.trim() !== "") void send(SENTENCE, note, true);
-          }}
-          placeholder={t("commands.notePlaceholder")}
-          className="mb-3 block w-full max-w-xl"
-        />
-        <div ref={actions} data-decision-actions className="flex flex-wrap items-center gap-2">
+        <div ref={actions} data-decision-actions className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 bg-surface py-2">
           {credentialPause && (
             <Button variant="primary" data-action="add_model_credential" aria-haspopup="dialog" onClick={() => setCredentialOpen(true)}>
               {t("needs.addCredential")}
             </Button>
           )}
           {showMerge ? <span className="inline-flex"><MergeButton id={id} source={detail?.source.type} merge={merge} replies={replies} returned={mergeReturned(data)} /></span> : primary && button(primary)}
-          {verdict && !credentialPause && (
-            <span data-verdict className="inline-flex">
-              {/* Good and Bad send a verdict at once: actions, not a choice, so two Buttons in one named group. */}
-              <ButtonRow role="group" aria-label={t("commands.verdict")}>
-                {([["good", t("commands.good")], ["bad", t("commands.bad")]] as const).map(([choice, label]) => (
-                  <Button key={choice} data-action="verdict" data-item={id} data-choice={choice} onClick={() => tap(choice)}>
-                    {label}
-                  </Button>
-                ))}
-              </ButtonRow>
+          {notes && (
+            <span className="inline-flex">
+              <Button variant="primary" data-action="retry" data-item={id} data-choice="notes" disabled={!enabled || busy} aria-haspopup="dialog"
+                onClick={(e) => { opener.current = e.currentTarget; setOpen("notes"); }}>
+                {commandLabel("revise")}
+              </Button>
             </span>
-          )}
-          {verdict && !credentialPause && (
-            <Button
-              variant="secondary"
-              data-action="verdict"
-              data-item={id}
-              data-choice="feedback"
-              disabled={verdictOff || feedback === null}
-              title={`${verdict.description}${t("commands.needFeedback")}`}
-              onClick={() => feedback !== null && tap("feedback")}
-            >
-              {t("commands.feedback")}
-            </Button>
           )}
           {rest.map(button)}
           {addContext && (
@@ -265,8 +314,54 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
           )}
           {menuItems.length > 0 && <OverflowMenu label={t("commands.more")} items={menuItems} />}
         </div>
-        <div className="mt-2 flex flex-col items-start gap-1">
+        <div className="flex flex-col items-start gap-1 empty:hidden">
           {outcomes.map((o) => <div key={o.name} data-outcome-of={o.name}><OutcomeText outcome={o.outcome} /></div>)}
+        </div>
+        <div data-decision-note className="max-w-xl space-y-2">
+          <Textarea
+            aria-label={t("commands.note")}
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              // Ctrl/⌘+Enter: the note is read as a sentence; the factory proposes the commands it names (below).
+              if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
+              e.preventDefault();
+              if (enabled && !busy && note.trim() !== "") void send(SENTENCE, note, true);
+            }}
+            placeholder={t("commands.notePlaceholder")}
+            className="block w-full"
+          />
+          {verdict && !credentialPause && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span data-verdict className="inline-flex">
+                {/* Good and Bad send a verdict at once: actions, not a choice, so two Buttons in one named group. */}
+                <ButtonRow role="group" aria-label={t("commands.verdict")}>
+                  {([["good", t("commands.good")], ["bad", t("commands.bad")]] as const).map(([choice, label]) => (
+                    <Button key={choice} size="sm" data-action="verdict" data-item={id} data-choice={choice} onClick={() => tap(choice)}>
+                      {label}
+                    </Button>
+                  ))}
+                </ButtonRow>
+              </span>
+              <Button
+                size="sm"
+                data-action="verdict"
+                data-item={id}
+                data-choice="feedback"
+                disabled={verdictOff || feedback === null}
+                title={`${verdict.description}${t("commands.needFeedback")}`}
+                onClick={() => feedback !== null && tap("feedback")}
+              >
+                {t("commands.feedback")}
+              </Button>
+            </div>
+          )}
+          {enabled && session.data?.actor && (
+            <p data-commands-actor className="text-xs text-pretty text-text-2">
+              {t("commands.actingAs")}<PersonName id={session.data.actor} viewer={session.data.actor} />{t("commands.actorFrom", { source: session.data.actor_source === "config" ? t("commands.sourceConfig") : t("commands.sourceEnv") })}
+            </p>
+          )}
         </div>
         <PendingProposals proposals={data?.proposals ?? []} enabled={enabled} busy={busy} outcomes={(proposal) => commandOutcome([], proposal, local[proposal])} send={post} />
         {credentialOpen && <ModelCredentialDialog onClose={() => setCredentialOpen(false)} />}
@@ -293,6 +388,18 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
             onClose={() => setOpen(null)}
           />
         )}
+        {open === "notes" && (
+          <ReviseNotesDialog
+            title={`${commandLabel("revise")} ${itemTitle}`}
+            consequence={t(notes ? "decide.notesConsequence" : "decide.reviseConsequence")}
+            note={note}
+            busy={busy || !enabled}
+            error={((l) => (l && "error" in l ? l.error : null))(local[notes ? "retry" : "revise"])}
+            returnFocusTo={opener}
+            onSend={(text) => void send(notes ? "retry" : "revise", text, false)}
+            onClose={() => setOpen(null)}
+          />
+        )}
         {open === "resolve" && resolve && (
           <AllowResolveDialog
             title={`${t("needs.actAllowResolve")} ${itemTitle}`}
@@ -305,7 +412,7 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
             onClose={() => setOpen(null)}
           />
         )}
-        {open !== null && open !== "approve" && open !== "resolve" && !(open === "revise" && !data?.spec) && (
+        {open !== null && open !== "approve" && open !== "resolve" && open !== "notes" && !(open === "revise" && !data?.spec) && (
           <CommandDialog
             command={open}
             title={itemTitle}
