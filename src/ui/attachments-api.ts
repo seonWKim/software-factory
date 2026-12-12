@@ -8,8 +8,7 @@
 // `attach`, so this route imports no core module.
 
 import { randomUUID } from "node:crypto";
-import { MAX_CHAT_IMAGES } from "../core/attachments.js";
-import { type AttachDeps, type AttachInput, attachStageRefusal } from "../shared/attachments.js";
+import { type AttachDeps, type AttachInput, attachStageRefusal, chatImageIdsRefusal } from "../shared/attachments.js";
 import type { Attachment } from "../shared/stores/attachments.js";
 import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ApiResult } from "./api.js";
@@ -59,9 +58,8 @@ export async function writeAttachment(d: UiDeps, body: unknown, attach: AttachFn
   const id = str(b.id);
   if (id === null) return refused(400, "`id` is required.");
   const imageIds = b.chat_image_ids;
-  if (imageIds !== undefined && (!Array.isArray(imageIds) || imageIds.length === 0 || imageIds.length > MAX_CHAT_IMAGES || !imageIds.every((i) => typeof i === "string" && i !== ""))) {
-    return refused(400, `\`chat_image_ids\` must be a list of 1 to ${MAX_CHAT_IMAGES} chat image IDs.`);
-  }
+  const idsRefusal = imageIds === undefined ? null : chatImageIdsRefusal(imageIds, 200);
+  if (idsRefusal !== null || (Array.isArray(imageIds) && imageIds.length === 0)) return refused(400, idsRefusal ?? "chat_image_ids must name at least one chat image");
   const input = imageIds === undefined ? inputOf(b) : null;
   if (typeof input === "string") return refused(400, input);
   const allowed = d.commands?.allowed ? await d.commands.allowed("approve_spec") : { allow: true as const };

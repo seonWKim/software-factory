@@ -248,23 +248,16 @@ export interface AddTaskTool extends ChatWriteTool {
   added(): AddedTask | null;
 }
 
-/**
- * The held `task add`'s arguments: the words, then (only with a body or images) the item's text and the turn's image
- * IDs, so a confirm files the same item. A held write from before has the words alone.
- */
+/** The held `task add`'s arguments: the words, then (with a body or images) the body and the turn's image IDs, for the confirm. */
 export const taskAddArgs = (words: string, body: string, image_ids: readonly string[]): string[] => (body === "" && image_ids.length === 0 ? [words] : [words, body, ...image_ids]);
 
 /**
- * add_task for the turn `turn_id`: the words through parseQuickAdd, then authorizeWrite as the agent's `task add` in a
- * chat turn (chat_tool add_task), then the store's addTask under `tk_<turn_id>` created by CHAT_ACTOR, `body` its
- * description. With `with_images` true and images in the turn (`image_ids`), the task is filed as a work item with
- * them through tasks.create (`file`, chat.send's owner call; design 04-chat-agent): held, the held write keeps the IDs
- * for its confirm. Held, it answers the held write's `confirm <id>`; refused (a guard), its reason. A second call in the
- * same turn, or the turn sent again with the same ID, stores nothing new and answers the task already stored.
+ * add_task for the turn `turn_id`: quick-add words through parseQuickAdd, authorizeWrite as the agent's `task add` (chat_tool
+ * add_task), then addTask under `tk_<turn_id>` by CHAT_ACTOR, `body` its text. With `with_images` and images in the turn
+ * (`image_ids`), tasks.create files it as a work item with them (`file`; design 04-chat-agent); held, the write keeps the IDs.
+ * A second call in the turn, or the turn sent again, stores nothing new.
  */
-export function addTaskTool(
-  d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"],
-): AddTaskTool {
+export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
   const id = `tk_${turn_id}`;
   let added: AddedTask | null = null;
   return {
@@ -287,9 +280,7 @@ export function addTaskTool(
       const words = stringArg(args, "words");
       if (words === null) return badArgs("words");
       const a = isRecord(args) ? args : {};
-      if ((a.body !== undefined && typeof a.body !== "string") || (a.with_images !== undefined && typeof a.with_images !== "boolean")) {
-        return { ok: false, error_code: "bad_args", message: "body must be a string and with_images true or false" };
-      }
+      if ((a.body !== undefined && typeof a.body !== "string") || (a.with_images !== undefined && typeof a.with_images !== "boolean")) return { ok: false, error_code: "bad_args", message: "body must be a string and with_images true or false" };
       const body = taskBody(typeof a.body === "string" ? a.body : "");
       if (!body.ok) return { ok: false, error_code: "bad_args", message: body.reason };
       const ids = a.with_images === true ? image_ids : [];

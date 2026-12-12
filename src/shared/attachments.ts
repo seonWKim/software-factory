@@ -7,6 +7,14 @@ import { commandPhase, phaseLabel } from "./commands.js";
 /** The largest image taken: 5 MB. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+/** Most chat image IDs one write copies onto an item: a message takes at most this many images (core/attachments.ts). */
+export const MAX_CHAT_IMAGE_IDS = 5;
+
+/** The refusal of a `chat_image_ids` value that is not a list of at most MAX_CHAT_IMAGE_IDS non-empty IDs, else null. */
+export const chatImageIdsRefusal = (v: unknown, maxIdChars: number): string | null =>
+  Array.isArray(v) && v.length <= MAX_CHAT_IMAGE_IDS && v.every((i) => typeof i === "string" && i !== "" && i.length <= maxIdChars)
+    ? null : `chat_image_ids must be a list of at most ${MAX_CHAT_IMAGE_IDS} chat image IDs`;
+
 /** The longest URL and label taken. */
 const MAX_URL_CHARS = 2000;
 

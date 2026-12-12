@@ -16,7 +16,7 @@
 import { readCalendar } from "../calendar/index.js";
 import { needsDueDate, parseQuickAdd, parseQuickEdit } from "../core/quick-add.js";
 import { NO_PROJECT_KEY, buildTask, buildTaskWithImages, createProjectTask } from "../core/task-build.js";
-import { MAX_CHAT_IMAGES } from "../core/attachments.js";
+import { chatImageIdsRefusal } from "../shared/attachments.js";
 import { isProjectSlug } from "../core/projects.js";
 import { MAX_TASK_BODY, ProjectRefused, doneWindow, dueDate, projectRefusal, taskBody, taskViews } from "../core/tasks.js";
 import { type Task, type TaskStore } from "../shared/stores/tasks.js";
@@ -273,14 +273,13 @@ async function orProjectRefused(write: () => Promise<ApiResult>): Promise<ApiRes
 export async function writeTask(d: UiDeps, input: unknown): Promise<ApiResult> {
   const actor = d.commands?.actor ?? null;
   if (actor === null) return OFF;
-  // `body` (the task's text) and `chat_image_ids` (stored chat images, MAX_CHAT_IMAGES at most) are optional; with images the task is built into a work item that carries them.
+  // `body` (the task's text) and `chat_image_ids` (stored chat images, five at most) are optional; with images the task is built into a work item that carries them.
   const obj = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : null;
   const { body: text, chat_image_ids: imageIds, ...rest } = obj ?? {};
   const textError = text === undefined ? null : fieldError("body", text, false);
   if (textError !== null) return refused(400, textError);
-  if (imageIds !== undefined && (!Array.isArray(imageIds) || imageIds.length > MAX_CHAT_IMAGES || !imageIds.every((i) => typeof i === "string" && i !== "" && i.length <= MAX_ID))) {
-    return refused(400, `chat_image_ids must be a list of at most ${MAX_CHAT_IMAGES} chat image IDs`);
-  }
+  const idsRefusal = imageIds === undefined ? null : chatImageIdsRefusal(imageIds, MAX_ID);
+  if (idsRefusal !== null) return refused(400, idsRefusal);
   // `project` is optional: the Tasks page's tab. A `+slug` in the words replaces it.
   const tabbed = "project" in rest;
   const b = parseBody(obj ? rest : input, tabbed ? ["id", "words", "project"] : ["id", "words"]);
