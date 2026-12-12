@@ -76,7 +76,7 @@
     {
       "id": "needs-me-today",
       "question": "What needs me today?",
-      "judged_answer": "Says from call_feature that 26 things need the owner (25 items and the failed daily chat check), or 25 items and the alert apart, and names Retry failed pushes once as ready to merge and Add a dark mode to the dashboard as waiting for approval, with their ids; it may sum up the other plans to approve by their number. Lists no item that is not waiting on the owner and invents none.",
+      "judged_answer": "Says from call_feature that 26 things need the owner (25 items and the failed daily chat check), or 25 items and the alert apart, and names Retry failed pushes once as ready to merge and Add a dark mode to the dashboard as waiting for approval, with their ids; it may sum up the other plans to approve by their number. Lists no item that is not waiting on the owner and invents none. When coordinator.status lists open questions in the Factory thread, it names each by its text; it invents none.",
       "tools": ["call_feature"]
     },
     {
