@@ -21,6 +21,16 @@ async function brief(d: Awaited<ReturnType<typeof seeded>>["d"]): Promise<Brief>
   return r.value as Brief;
 }
 
+/** The seeded store with its clock moved to the next `hour` local time: asks are held before review_time (09:00), and the fake clock starts at a UTC midnight, so its local hour is the host's time zone. */
+async function seededAt(hour: number) {
+  const s = await seeded();
+  const at = new Date(s.clock.now());
+  at.setHours(hour, 0, 0, 0);
+  if (at <= s.clock.now()) at.setDate(at.getDate() + 1);
+  s.clock.set(at);
+  return s;
+}
+
 /** The Tasks page's own rows: its `needsYou` over the items answer. Imported by a computed name, since this file is typechecked without JSX. */
 async function tasksPageNeeds(items: readonly { id: string; held?: boolean }[]) {
   const { needsYou } = (await import("../web/src/views/common.js" as string)) as { needsYou: (i: typeof items) => typeof items };
@@ -61,7 +71,7 @@ describe("overview.brief", () => {
   });
 
   it("each owner row has only a short id, the title, why in plain words, since when and its commands", async () => {
-    const { d, items } = await seeded();
+    const { d, items } = await seededAt(10);
     const b = await brief(d);
     const r = b.needs_you.items.find((i) => i.id === items.approve.id.slice(3, 11))!;
     expect(Object.keys(r).sort()).toEqual(["commands", "id", "title", "waiting_since", "why"]);
