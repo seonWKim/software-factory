@@ -56,6 +56,41 @@ export async function releaseHolder(tx: SqlExecutor, id: string): Promise<void> 
   await tx.run(`DELETE FROM controller_claim_decisions WHERE decision <> '${RELEASED}' AND ${naming}`, [id]);
 }
 
+/** The holder kind of a run an open interactive session holds (design 05-interactive-sessions, 2026-12-11). */
+export const SESSION_HOLDER = "session" as const;
+
+/** The stored session holds by run id, as the start decision wrote them at its last look (a `released` one too). */
+export async function sessionHolds(tx: SqlExecutor): Promise<Map<string, ClaimDecision>> {
+  const rows = await tx.all("SELECT * FROM controller_claim_decisions WHERE holder_kind = ?", [SESSION_HOLDER]);
+  return new Map(rows.map((r) => [r.run_id as string, rowToClaimDecision(r)]));
+}
+
+/**
+ * The start decision's session hold on queued run `run_id` of item `it` (design 05-interactive-sessions, 2026-12-11):
+ * held by the item's own open session, else by the one `hold` names (sessionHold's cost rule). Upserts the run's `held`
+ * decision naming the session's item (holder_kind `session`) and returns true. Held by none: a stored session decision
+ * goes, also from `coord`, so no stale status stays and coordinate starts from no hold; returns false.
+ */
+export async function recordSessionHold(
+  tx: SqlExecutor, insertOnce: (sql: string, params: SqlValue[]) => Promise<boolean>, now: Timestamp,
+  d: { run_id: RunId; it: WorkItem | null; sessions: readonly { run_id: string; item: WorkItem }[]; hold: (Hold & { run_id: string }) | null; stored: ReadonlyMap<string, ClaimDecision>; coord: CoordContext | null; threshold: number },
+): Promise<boolean> {
+  const { it, run_id, hold } = d, was = d.stored.get(run_id) ?? null;
+  const session = it && (d.sessions.find((x) => x.item.id === it.id) ?? d.sessions.find((x) => x.run_id === hold?.run_id))?.item;
+  if (it && session) {
+    const ref = session.change_ref !== null ? `#${session.change_ref}` : shortRef(session.source.id, it.source.id);
+    const holder: Holder = { work_item_id: session.id, project: session.project, ref, kind: SESSION_HOLDER, files: session.files_to_change ?? session.allowed_paths, fallback: false };
+    await writeClaimDecision(tx, insertOnce, now, { it, runId: run_id, decision: "held", hold: { holder, shared: hold?.shared ?? [], cost: hold?.cost ?? 0 }, threshold: d.threshold, existing: was, held_since: was?.held_since ?? now });
+    return true;
+  }
+  if (was) {
+    await tx.run("DELETE FROM controller_claim_decisions WHERE run_id = ? AND holder_kind = ?", [run_id, SESSION_HOLDER]);
+    d.coord?.decisions.delete(run_id);
+    d.coord?.released.delete(run_id);
+  }
+  return false;
+}
+
 /** Per item of `ids`: when its first implement run was queued and when one first started (null: none yet). */
 async function implementTimes(tx: SqlExecutor, ids: readonly string[]): Promise<CoordContext["times"]> {
   const times: CoordContext["times"] = new Map();
@@ -72,7 +107,8 @@ async function implementTimes(tx: SqlExecutor, ids: readonly string[]): Promise<
 
 /**
  * Each queued item's place in the claim order (`runs` come in claim order), and whether its run is held now by its
- * stored decision (`held`, not approved): an older held run holds the newer runs it overlaps.
+ * stored decision (`held`, not approved): an older held run holds the newer runs it overlaps. A session hold does not
+ * count (design 05-interactive-sessions, 2026-12-11): it waits for a person, so it holds back no other run.
  */
 function claimOrder(runs: readonly Row[], decisions: ReadonlyMap<string, ClaimDecision>): Pick<CoordContext, "order" | "held"> {
   const order = new Map<string, number>();
@@ -82,7 +118,7 @@ function claimOrder(runs: readonly Row[], decisions: ReadonlyMap<string, ClaimDe
     if (order.has(id)) continue;
     order.set(id, i);
     const d = decisions.get(q.id as string);
-    held.set(id, d?.decision === "held" && d.approved_by === null);
+    held.set(id, d?.decision === "held" && d.approved_by === null && d.holder_kind !== SESSION_HOLDER);
   }
   return { order, held };
 }

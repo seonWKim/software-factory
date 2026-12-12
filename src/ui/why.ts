@@ -46,7 +46,7 @@ export type ReasonCode =
   | "paused_rate_limit" | "paused_model_stall" | "paused_model_credential" | "paused_forge_auth" | "paused_preflight"
   | "dependency" | "dependency_unknown"
   | "phase_parent_one" | "phase_parent_many" | "phase_parent" | "phase_prev_ref" | "phase_prev" | "ci" | "other_issue"
-  | "held_running" | "held_pr" | "held_waiting"
+  | "held_running" | "held_pr" | "held_waiting" | "held_session"
   | "not_before" | "queued_at" | "queued" | "waits_session" | "idle";
 
 export interface Why {
@@ -266,6 +266,7 @@ const HOLDER: Record<ClaimDecision["holder_kind"], ReasonCode> = {
   running: "held_running",
   pr: "held_pr",
   waiting: "held_waiting",
+  session: "held_session",
 };
 
 /**
@@ -292,7 +293,8 @@ export function whyWaiting(x: WhyInput): Why {
   if (paused) return paused;
   if (p === "dependency_hold") return dependency(i.blocked_reason);
   if (p === "phase_hold" || p === "phases_open" || p === "upstream_wait" || p === "ci_wait" || x.phases.waiting_on > 0) return splitWait(p, x.phases);
-  if (heldBy(d, run)) return why("held", HOLDER[d!.holder_kind], "other_item", { holder: holderName(d!) }, holder);
+  // A session hold waits for the person whose interactive session holds it (05-interactive-sessions, 2026-12-11).
+  if (heldBy(d, run)) return why("held", HOLDER[d!.holder_kind], d!.holder_kind === "session" ? "human" : "other_item", { holder: holderName(d!) }, holder);
   if (run && x.pauses.worker_kinds && !x.pauses.worker_kinds.includes(run.kind)) return why("queued", "waits_session", "human", { kind: run.kind });
   if (run && x.not_before) return why("not_before", "not_before", "factory", { until: x.not_before });
   if (run) return run.position ? why("queued", "queued_at", "factory", { position: run.position }) : why("queued", "queued", "factory", { kind: run.kind });

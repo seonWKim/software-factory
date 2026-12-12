@@ -72,7 +72,7 @@ export type UiServerDeps = ApiDeps & MigrateDeps & EvalsWriteDeps;
 /** What `factory session` builds (src/compose.ts SessionParts), as far as the handler reads it; the rest passes through to `sessionDeps`. */
 export interface SessionPartsLike { readonly clock: Clock; close(): Promise<void> }
 /** Values only the session functions read: the handler passes them on and reads no field. */
-export type SessionActionLike = { readonly cmd: string };
+export type SessionActionLike = { readonly cmd: string; readonly id?: string };
 export type SessionWhoLike = object;
 export type SessionCmdDepsLike = object;
 

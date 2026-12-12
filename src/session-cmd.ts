@@ -25,20 +25,22 @@ import type { ExternalIdentity } from "./shared/auth-provider.js";
 import type { KeepAwake } from "./shared/keep-awake.js";
 
 export const SESSION_USAGE = `factory interactive start <issue number | work item id> [--spec <file> [--wait]] [--transcript <url>] [--as <github login>]
-                    status | note [<text>] [--tokens <n>] [--transcript <url>] | finish [--tokens <n>] | abandon [--tokens <n>]
+                    status | note [<text>] [--tokens <n>] [--transcript <url>] | finish [--tokens <n>] | abandon [--tokens <n>] | release
   an interactive task: you handle the item in your own session (\`factory session\` is the same command)
+  release: the owner ends the session as abandon does, through the session.release capability, so the runs it holds can start
   --wait: on a NEW item, reserve it (triage skips it) and start once no running run shares its files (at most 2 hours)
   you act as the CLI identity (cli_user, else git user.email, else the OS user, else anonymous), with no GitHub call;
   --as <login>: act as that GitHub account instead, checked on GitHub (needs the github-issues source)
-  status, note, finish and abandon take a work item id first, or use the only open interactive task here (SET_UP.md)`;
+  status, note, finish, abandon and release take a work item id first, or use the only open interactive task here (SET_UP.md)`;
 
 type SessionAction =
   | { cmd: "start"; target: string; spec?: string; transcript?: string; as?: string; wait?: true }
   | { cmd: "status"; id?: WorkItemId }
   | { cmd: "note"; id?: WorkItemId; text?: string; tokens?: number; transcript?: string }
-  | { cmd: "finish" | "abandon"; id?: WorkItemId; tokens?: number };
+  | { cmd: "finish" | "abandon"; id?: WorkItemId; tokens?: number }
+  | { cmd: "release"; id?: WorkItemId };
 
-const FLAGS = { start: ["--spec", "--transcript", "--as", "--wait"], status: [], note: ["--tokens", "--transcript"], finish: ["--tokens"], abandon: ["--tokens"] };
+const FLAGS = { start: ["--spec", "--transcript", "--as", "--wait"], status: [], note: ["--tokens", "--transcript"], finish: ["--tokens"], abandon: ["--tokens"], release: [] };
 /** Flags that take no value. */
 const SWITCHES = ["--wait"];
 const ITEM_ID = /^wi_[A-Za-z0-9]+$/;
@@ -74,7 +76,7 @@ export function parseSessionArgs(args: readonly string[]): SessionAction | { err
     return { cmd: c, ...opt("id", id), ...opt("text", text || undefined), ...tokens, ...transcript };
   }
   if (after.length > 0) return { error: `session ${c} takes at most a work item id` };
-  return c === "status" ? { cmd: c, ...opt("id", id) } : { cmd: c, ...opt("id", id), ...tokens };
+  return c === "status" || c === "release" ? { cmd: c, ...opt("id", id) } : { cmd: c, ...opt("id", id), ...tokens };
 }
 
 /** Open sessions as one owner-only JSON file per item under `dir`. A lease token, never a credential. */
@@ -164,8 +166,8 @@ async function startPerson(d: SessionCmdDeps, as: string | undefined): Promise<E
   return (await githubPerson(d.github, as)) ?? { refuse: `refused: no GitHub account ${JSON.stringify(as)} found: check the login, or ${without}` };
 }
 
-/** Runs one command; returns the exit code. `start` returns only when its heartbeat stops. */
-export async function runSession(d: SessionCmdDeps, a: SessionAction): Promise<number> {
+/** Runs one command; returns the exit code. `start` returns only when its heartbeat stops. `release` is the capability's (session.command.ts). */
+export async function runSession(d: SessionCmdDeps, a: Exclude<SessionAction, { cmd: "release" }>): Promise<number> {
   const out = (r: SessionResult): number => {
     for (const l of r.lines) d.print(l);
     return r.ok ? 0 : 1;

@@ -59,6 +59,7 @@ export const REASON_WORDS: Record<string, string> = {
   held_running: "Held behind {holder}, which is running",
   held_pr: "Held behind {holder}, which has an open PR",
   held_waiting: "Held behind {holder}, which is queued ahead of it",
+  held_session: "Held by the interactive session on {holder}",
   not_before: "Retry waits until {until}",
   queued_at: "Queued at position {position}",
   queued: "Queued {kind}",

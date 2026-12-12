@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_FAILURE, type WhyInput, deadlocked, refsOf, whyWaiting } from "../../src/ui/why.js";
 import { localDateTime, whyText } from "../../web/src/lib/format.js";
+import { REASON_WORDS } from "../../src/shared/reason-words.js";
 
 // The server sends a reason code with its values; the web app words it (en.ts, one text per reason code). `said`
 // is the text a person reads for an input.
@@ -208,6 +209,16 @@ describe("a held item names its holder", () => {
     const w = whyWaiting(input({ run: queued(), decision: local }));
     expect(whyText(w)).toBe("Held behind another item, which has an open PR");
     expect(w.holder_id).toBeNull();
+  });
+});
+
+describe("a run an open interactive session holds", () => {
+  it("is held_session, names the session's item and waits for a person", () => {
+    const d = { run_id: "run_q", decision: "held" as const, holder_ref: "#7", holder_kind: "session" as const, approved_by: null, holder_title: "Fix the claim", holder_work_item_id: "wi_session" };
+    const w = whyWaiting(input({ run: queued(), decision: d }));
+    expect(w).toMatchObject({ code: "held", reason_code: "held_session", next_actor: "human", holder_id: "wi_session" });
+    expect(whyText(w)).toBe("Held by the interactive session on Fix the claim");
+    expect(REASON_WORDS.held_session).toBe("Held by the interactive session on {holder}");
   });
 });
 

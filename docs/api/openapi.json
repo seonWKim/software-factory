@@ -9923,6 +9923,75 @@
         }
       }
     },
+    "/api/v1/sessions/release": {
+      "post": {
+        "operationId": "session.release",
+        "summary": "Release: end the open interactive session on work_item_id (or the only open one on this machine) as `factory session abandon` does, so the queued runs it holds can start. The session's branch and run folder are kept. 409 when no such session is open, 403 for anyone but the owner.",
+        "tags": [
+          "session"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "work_item_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "lines"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/capabilities": {
       "get": {
         "operationId": "settings.capabilities",
