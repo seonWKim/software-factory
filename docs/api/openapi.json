@@ -8013,17 +8013,35 @@
                               "name": {
                                 "type": "string"
                               },
+                              "kind": {
+                                "type": "string"
+                              },
                               "processes": {
                                 "type": "integer"
                               },
                               "cpu_percent": {
                                 "type": "number"
+                              },
+                              "folders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
                               "name",
+                              "kind",
                               "processes",
-                              "cpu_percent"
+                              "cpu_percent",
+                              "folders",
+                              "items"
                             ],
                             "additionalProperties": false
                           }
@@ -12297,7 +12315,7 @@
     "/api/v1/system/load": {
       "get": {
         "operationId": "system.load",
-        "summary": "This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU (name, how many processes, CPU percent together, where 100 is one core; never arguments).",
+        "summary": "This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU (name, kind: test run, run, factory or other; how many processes, CPU percent together, where 100 is one core; the checkout folders and the items running there; never arguments or environment).",
         "tags": [
           "system"
         ],
@@ -12334,17 +12352,35 @@
                           "name": {
                             "type": "string"
                           },
+                          "kind": {
+                            "type": "string"
+                          },
                           "processes": {
                             "type": "integer"
                           },
                           "cpu_percent": {
                             "type": "number"
+                          },
+                          "folders": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
                           "name",
+                          "kind",
                           "processes",
-                          "cpu_percent"
+                          "cpu_percent",
+                          "folders",
+                          "items"
                         ],
                         "additionalProperties": false
                       }

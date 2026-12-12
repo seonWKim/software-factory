@@ -19,7 +19,7 @@ const OUTPUT = object({
   }),
   merging: object({ says: string(), passed_review: object({ total: integer(), items: array(object({ id: string(), title: string(), state: string() })) }) }),
   main: object({ state: string(), says: string(), commit: nullable(string()), failing_tests: array(string()) }),
-  load: object({ says: string(), programs: array(object({ name: string(), processes: integer(), cpu_percent: number() })) }),
+  load: object({ says: string(), programs: array(object({ name: string(), kind: string(), processes: integer(), cpu_percent: number(), folders: array(string()), items: array(string()) })) }),
   running: object({ total: integer(), items: array(object({ id: string(), title: string(), doing: string(), since: string() })) }),
   open: object({ total: integer(), says: string() }),
   problems: object({ total: integer(), items: array(object({ id: string(), title: string(), why: string() })) }),
