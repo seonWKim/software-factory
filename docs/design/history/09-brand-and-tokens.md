@@ -1,5 +1,6 @@
 # 09-brand-and-tokens
 
+- **Gongbang had no `data-theme` block, and nothing set `data-theme`** (until 2026-12-12, wi_bfb2f959; replaced by the named themes decision at the top of 09-brand-and-tokens.md). Before: "Gongbang is the default: the root values, no entry"; the build wrote blocks for the five named themes only; "Nothing sets `data-theme` yet: choosing a theme (stored on the server) and see-through panels (off by default) are later phases."
 - **The wide page width was 77rem (1232px)** (decision changed 2026-12-06, owner UI feedback on the Work tab, the page-width decision in 09-brand-and-tokens.md). Before: `tokens.json` `page.wide` 77rem, the widest pages of 2026-11-20, so on a 2,500px window a list page used about half the content area.
 - **The CSP took images from 'self' only** (decision changed 2026-11-27, spec chat-images, the `blob:` decision at the top of 09-brand-and-tokens.md). Before: `img-src 'self'`, so a picture the page made from bytes (a `blob:` URL) was refused.
 - **There were no motion tokens** (until 2026-12-12, the motion decision in 09-brand-and-tokens.md). Before: components wrote `duration-150`, `duration-200` and Tailwind's `ease-out` by hand, and menus, popovers, dialogs and tooltips opened with no motion.
