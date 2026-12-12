@@ -13,12 +13,13 @@ Named themes (Nord, Rosé Pine, Gruvbox, High contrast, Color-blind safe) are to
 | `bg` | `bg-bg` | #F7F9F7 | #151917 | page background |
 | `surface` | `bg-surface` | #FFFFFF | #1E2321 | cards, controls, menus |
 | `surface-2` | `bg-surface-2` | #EEF2EF | #29302D | hover, table heads, neutral badge |
+| `selected` | `bg-selected` | #E6EDEB | #28322F | the selected row and a pressed Button: the accent mixed over `surface` (12%, less where text on it would fall under 4.5:1), with `text-accent` on it |
 | `border` | `border-border` | #DDE3DF | #323A36 | dividers, table and card edges |
 | `border-strong` | `border-border-strong` | #BAC3BE | #56605B | control edges, dashed empty boxes |
 | `text` | `text-text-1` | #1A1F1D | #EFF3F1 | body text |
 | `text-2` | `text-text-2` | #59625E | #9FA8A4 | secondary text, hints |
 | `text-3` | `text-text-3` | #616A66 | #909A95 | placeholders, counts |
-| `accent` | `text-accent` | #2C6A5C | #8CCDBB | the primary Button and the selected-tab underline only |
+| `accent` | `text-accent` | #2C6A5C | #8CCDBB | the primary Button, the selected-tab underline, and text on the `selected` fill (the current row, a pressed Button); never other text |
 | `ember` | `fill-ember` | #F2A55F | #F2A55F | the dot of the Gongbang mark |
 | `running` | | #1D4ED8 | #60A5FA | a running task |
 | `done` | | #15803D | #4ADE80 | a finished task |
@@ -71,17 +72,18 @@ Steps (Tailwind's unit is 0.25rem): `1` 0.25rem, `2` 0.5rem, `3` 0.75rem, `4` 1r
 
 | Step | Value | Class | Use |
 |---|---|---|---|
-| `control` | 0.375rem | `rounded-control` | buttons, inputs, tables, notices |
+| `control` | 0.5rem | `rounded-control` | buttons, inputs, tables, notices |
+| `row` | 0.625rem | `rounded-row` | list rows (`ROW_HOVER`), a list box inside a Card, menu items |
 | `box` | 0.625rem | `rounded-box` | grouped boxes, empty states |
-| `card` | 0.875rem | `rounded-card` | cards |
+| `card` | 1rem | `rounded-card` | cards, dialogs |
 | `pill` | 9999px | `rounded-pill` | badges, switches |
 
 ## Shadow
 
 | Step | Light | Dark | Class | Use |
 |---|---|---|---|---|
-| `sm` | `0 1px 2px 0 rgb(0 0 0 / 0.05)` | `0 1px 2px 0 rgb(0 0 0 / 0.4)` | `shadow-sm` | cards |
-| `lg` | a 12 px soft drop at 16 % black, with a 4 px one at 8 % | the same at 60 % and 40 % | `shadow-lg` | dialogs and floating panels |
+| `sm` | `0 1px 2px 0 rgb(0 0 0 / 0.05)` | `0 1px 2px 0 rgb(0 0 0 / 0.4)` | `shadow-sm` | a raised thumb or a small button over an image; never a card |
+| `lg` | a 12 px soft drop at 16 % black, with a 4 px one at 8 % | the same at 60 % and 40 % | `shadow-lg` | what floats over a live page: menu, popover, toast; never a modal, whose backdrop already sets it apart |
 
 Both live in `tokens.json` (`shadows`, per theme) and reach `tokens.css` as `--sh-sm` and `--sh-lg`.
 

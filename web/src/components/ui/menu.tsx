@@ -47,8 +47,8 @@ const GAP_PX = 4;
 
 /** The menu panel (fixed at its measured place): the elevated surface, box radius, the floating shadow, 4px inside. */
 export const MENU_PANEL = "fixed z-20 min-w-48 max-w-[calc(100vw-1rem)] rounded-box border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-md";
-/** One item: 28px high, a highlight pill (control radius) on hover and keyboard focus. */
-export const MENU_ITEM = "flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-sm whitespace-nowrap outline-none";
+/** One item: 28px high, a highlight pill (row radius) on hover and keyboard focus. */
+export const MENU_ITEM = "flex h-7 w-full items-center gap-2 rounded-row px-2 text-left text-sm whitespace-nowrap outline-none";
 
 /** The menu's enabled items, in order. */
 function itemsIn(list: HTMLElement | null): HTMLButtonElement[] {

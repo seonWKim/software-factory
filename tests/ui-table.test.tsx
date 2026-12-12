@@ -160,13 +160,14 @@ describe("DataTable select", () => {
     const { rerender, unmount } = render(table("b"));
     const current = () => [...document.querySelectorAll("[aria-current=true]")].map((el) => el.textContent);
     expect(current()).toEqual(["Betaoff"]);
-    expect(document.querySelector("tr[aria-current=true]")!.className).toContain("bg-surface-2");
+    expect(document.querySelector("tr[aria-current=true]")!.className.split(" ")).toEqual(expect.arrayContaining(["bg-selected", "text-accent"]));
     rerender(table(null));
     expect(current()).toEqual([]);
     unmount();
     width(390);
     render(table("a"));
     expect(document.querySelector("li[aria-current=true]")!.textContent).toContain("Alpha");
+    expect(document.querySelector("li[aria-current=true]")!.className.split(" ")).toEqual(expect.arrayContaining(["bg-selected", "text-accent"]));
   });
 
   it("the first cell is a named text button that selects its row by key, pressed on the selected row", () => {
