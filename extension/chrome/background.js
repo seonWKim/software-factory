@@ -3,7 +3,7 @@
 // It keeps no state of its own; Chrome may stop it at any time, and everything it needs is in chrome.storage.local.
 
 import { onTab } from "./agent-group.js";
-import { startPolling } from "./run.js";
+import { onRunAlarm, startPolling } from "./run.js";
 import { onAlarm, onStepMessage, record, restore, syncContentScripts } from "./sync.js";
 
 const deps = {
@@ -35,7 +35,10 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
   chrome.tabs.get(tabId).then((tab) => recordTab(tab, "focus"), () => undefined);
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => void onAlarm(deps, alarm));
+chrome.alarms.onAlarm.addListener((alarm) => {
+  void onAlarm(deps, alarm);
+  void onRunAlarm(deps, alarm);
+});
 chrome.runtime.onStartup.addListener(() => void restore(deps));
 chrome.runtime.onInstalled.addListener(() => void restore(deps));
 
@@ -48,5 +51,5 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 chrome.permissions.onAdded.addListener(() => void syncContentScripts(deps).catch(() => undefined));
 chrome.permissions.onRemoved.addListener(() => void syncContentScripts(deps).catch(() => undefined));
 
-// Every 10 seconds while the worker is awake: claim a confirmed run and run it in a new tab (run.js).
+// Every 10 seconds while the worker is awake, and on the run alarm (every 30 seconds) that wakes it: claim a confirmed run and run it in a new tab (run.js).
 startPolling(deps);

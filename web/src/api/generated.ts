@@ -631,6 +631,11 @@ export type SessionReadOutput = { [key: string]: unknown };
 /** Who acts from this page and what that user may do (the item commands the actor may send); 404 on a server with no commands. (GET /api/v1/session, permission read) */
 export const sessionRead = (input: SessionReadInput): Promise<SessionReadOutput> => getJson<SessionReadOutput>("/api/v1/session" + query(input));
 
+export type SessionReleaseInput = { "work_item_id"?: string };
+export type SessionReleaseOutput = { "lines": Array<string> };
+/** Release: end the open interactive session on work_item_id (or the only open one on this machine) as `factory session abandon` does, so the queued runs it holds can start. The session's branch and run folder are kept. 409 when no such session is open, 403 for anyone but the owner. (POST /api/v1/sessions/release, permission owner) */
+export const sessionRelease = (token: string, input: SessionReleaseInput, signal?: AbortSignal) => postJson<SessionReleaseOutput & { error?: string }>("/api/v1/sessions/release", token, input, signal);
+
 export type SettingsCapabilitiesInput = { [key: string]: never };
 export type SettingsCapabilitiesOutput = { "as_of": string; "roles": Array<string>; "capabilities": Array<{ [key: string]: unknown }> };
 /** Every capability source (plugins, skills, MCP servers) with what it gives, and the roles a tool may be granted to. (GET /api/v1/settings/capabilities, permission read) */

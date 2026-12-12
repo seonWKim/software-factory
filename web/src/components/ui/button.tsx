@@ -46,6 +46,9 @@ interface ButtonProps extends ComponentProps<"button"> {
   flush?: boolean;
 }
 
+/** What a hook that returns its Button lets its caller set: a row's one button is `sm` at the row's width. */
+export type ButtonLook = Pick<ButtonProps, "size" | "className">;
+
 /**
  * The Button's classes, for a control that must be another library's button (react-aria's Tree chevron slot) yet look
  * like ours. Every other caller renders `Button`.

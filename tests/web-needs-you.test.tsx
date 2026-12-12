@@ -212,9 +212,8 @@ describe("the Needs you section", () => {
     expect(chip.hasAttribute("data-level")).toBe(false);
     expect(chip.textContent).toBe("failed: spec_conflict");
     expect(row.querySelector("p[data-need]")).toBeNull();
-    // A sentence takes up to two lines, with the full text on hover and behind Show more.
-    const sentence = rowsOf(lists[2]!)[0]!.querySelector<HTMLElement>("[data-need]")!;
-    expect(sentence.className).toContain("line-clamp-2");
+    // A sentence takes up to two lines, with the full text on hover: the row opens the item, so no Show more.
+    const sentence = rowsOf(lists[2]!)[0]!.querySelector<HTMLElement>("[data-need] .line-clamp-2")!;
     expect(sentence.getAttribute("title")).toBe(sentence.textContent);
   });
 
@@ -373,7 +372,7 @@ describe("a Merge row whose last Merge came back (the 2026-11-22 screenshot at a
     const r = rowsOf(first!)[0]!;
     expect(r.textContent).toContain("Conflicts: 9 files");
     expect(r.textContent).not.toContain("Ready to merge");
-    expect(r.querySelector("[data-need]")!.getAttribute("title")).toContain("f0.ts");
+    expect(r.querySelector("[data-need] [title]")!.getAttribute("title")).toContain("f0.ts");
   });
 });
 
@@ -549,7 +548,13 @@ describe("Needs you: an expired calendar sign-in", () => {
     const entry = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.")).closest("li")!;
     expect(entry.getAttribute("data-check")).toBe("calendar_reconnect");
     expect(entry.textContent).not.toMatch(/Settings|invalid_grant/);
+    // The same row as the others: the sentence as its title, why under it, and a small button at the row's end.
+    expect(entry.getAttribute("data-item-row")).toBe("comfortable");
+    expect(entry.querySelector("[data-row-title]")!.textContent).toBe("The Google Calendar sign-in expired. Reconnect to sync again.");
+    expect(entry.querySelector("[data-row-why]")!.textContent).toBe("Your calendar stays as it was at the last sync until you reconnect.");
     const button = within(entry).getByRole("button", { name: "Reconnect google-calendar" });
+    expect(button.closest("[data-row-end] [data-row-action]")).not.toBeNull();
+    expect(button.className).toContain("min-h-7");
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
     await waitFor(() => expect(posts).toEqual([{ url: "/api/v1/calendar/connect", body: { plugin: "google-calendar" } }]));

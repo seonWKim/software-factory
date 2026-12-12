@@ -30,6 +30,8 @@ export const POST_TIMEOUT_MS = 10_000;
 export const FLUSH_ALARM = "flush";
 export const STEPS_FLUSH_ALARM = "flush-steps";
 export const REFRESH_ALARM = "refresh-lists";
+export const RUN_ALARM = "run-poll";
+export const RUN_POLL_MINUTES = 0.5;
 export const PAUSED_BADGE = "paused";
 /** The content script's id, and its files in the order Chrome runs them. */
 export const CONTENT_SCRIPT_ID = "myday-steps";
@@ -308,6 +310,7 @@ export async function pair(deps, token, base = DEFAULT_BASE) {
   const connected = await refreshLists(deps);
   await deps.chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
   await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
+  await deps.chrome.alarms.create(RUN_ALARM, { periodInMinutes: RUN_POLL_MINUTES });
   if (connected) await scheduleFlushes(deps);
   return status(deps);
 }
@@ -418,6 +421,9 @@ export async function restore(deps) {
   }
   if (s.token !== "" && !(await deps.chrome.alarms.get(AGENT_ALARM))) {
     await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
+  }
+  if (s.token !== "" && !(await deps.chrome.alarms.get(RUN_ALARM))) {
+    await deps.chrome.alarms.create(RUN_ALARM, { periodInMinutes: RUN_POLL_MINUTES });
   }
   for (const lane of LANES) if (s[lane.queue].length > 0) await scheduleFlush(deps, lane, FIRST_RETRY_MINUTES, false);
   if (s.token !== "") await trySyncContentScripts(deps);
