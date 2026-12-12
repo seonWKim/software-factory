@@ -257,3 +257,55 @@ describe("a held desktop run under the reply", () => {
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
   });
 });
+
+// A failed turn that stopped on too_many_steps or model_cut_off keeps its turn_id: Continue (chat.continue) sits beside Try again.
+describe("Continue on a failed turn", () => {
+  let continues: unknown[];
+  const stub = (reason: string) => {
+    continues = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(url, "http://127.0.0.1");
+      if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
+      if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") return json(200, { turn_id: "ct_stopped", session_id: "cs_1", outcome: reason === "withheld" ? "refused" : "failed", reason });
+      if (u.pathname === "/api/v1/chat/continue" && init?.method === "POST") {
+        continues.push(JSON.parse(String(init.body)));
+        return json(200, { turn_id: "ct_stopped", session_id: "cs_1", outcome: "answered", reply: "Finished the job." });
+      }
+      if (u.pathname === "/api/v1/items") return json(200, { as_of: AT, total: 0, items: [], facets: {}, counts: {} });
+      return json(404, { error: "Not found." });
+    }));
+  };
+  const send = async () => {
+    render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ChatPage)));
+    fireEvent.change((await screen.findByLabelText("Your message")) as HTMLTextAreaElement, { target: { value: "Do the long job" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false), SLOW);
+    fireEvent.keyDown(screen.getByLabelText("Your message"), { key: "Enter" });
+    await screen.findByRole("button", { name: "Try again" }, SLOW);
+  };
+
+  it("shows Continue beside Try again; clicking posts the turn_id and shows the reply", async () => {
+    stub("too_many_steps");
+    await send();
+    const row = document.querySelector("[data-send-error]") as HTMLElement;
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Try again", "Continue"]);
+    fireEvent.click(within(row).getByRole("button", { name: "Continue" }));
+    await screen.findByText("Finished the job.", {}, SLOW);
+    expect(continues).toEqual([{ turn_id: "ct_stopped" }]);
+    expect(document.querySelector("[data-send-error]")).toBeNull();
+  });
+
+  it("shows no Continue for a refused turn", async () => {
+    stub("withheld");
+    await send();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+
+  it("labels the button Continue and keeps Continue your last chat on an empty page", async () => {
+    stub("model_cut_off");
+    render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ChatPage)));
+    await screen.findByLabelText("Your message");
+    const { t } = (await import("../web/src/i18n/index.js")) as { t: (k: string) => string };
+    expect(t("chat.continueTurn")).toBe("Continue");
+    expect(t("chat.continue")).toBe("Continue your last chat");
+  });
+});

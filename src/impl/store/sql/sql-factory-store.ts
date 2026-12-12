@@ -548,7 +548,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       return requests.planRequests(startable, await this.runningCount(tx), await requests.listRunRequests(tx), input.workers, input.project_workers && { cap: input.project_workers, running: await requests.projectRunning(tx), projectOf });
     });
   }
-  writeHostSample(s: Parameters<FactoryStore["writeHostSample"]>[0]) { return hostSamples.writeHostSample(this.db, s, this.now()); } pruneHostSamples(older_than_ms: number) { return hostSamples.pruneHostSamples(this.db, older_than_ms, this.now()); } recordRunRequest(r: RunRequestKey) { return requests.recordRunRequest(this.db, r, this.now()); } withdrawRunRequest(r: RunRequestKey) { return requests.withdrawRunRequest(this.db, r, this.now()); } // host-samples.ts, run-requests.ts
+  writeHostSample(s: Parameters<FactoryStore["writeHostSample"]>[0]) { return hostSamples.writeHostSample(this.db, s, this.now()); } pruneHostSamples(older_than_ms: number) { return hostSamples.pruneHostSamples(this.db, older_than_ms, this.now()); } listHostSamples(within_ms: number) { return hostSamples.listHostSamples(this.db, within_ms, this.now()); } recordRunRequest(r: RunRequestKey) { return requests.recordRunRequest(this.db, r, this.now()); } withdrawRunRequest(r: RunRequestKey) { return requests.withdrawRunRequest(this.db, r, this.now()); } // host-samples.ts, run-requests.ts
 
   async listQueuedInClaimOrder(limit: number): Promise<Run[]> {
     const order = claimOrderSql(this.db.dialect.seq);

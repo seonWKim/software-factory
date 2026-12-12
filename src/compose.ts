@@ -292,7 +292,7 @@ export async function build(
     log: new ConsoleLogger(clock, "controller"),
     scanner,
     llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, contexts: { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }, // a confirmed `computer run`'s desktop and computer.banks (design 05-computer-use), and a confirmed held contexts.set's checks (design 08-contexts), built once, as buildUiParts does
-    calendar: calendars.feeds, // synced every 5 minutes (design 02-tasks); [] unless the `calendar` setting lists some
+    calendar: calendars.feeds, host_metrics: await createPlugin(registry, "host_metrics", sel.host_metrics, { ...base, run: runProcess }), // calendars synced every 5 minutes (design 02-tasks), [] unless the `calendar` setting lists some; the host read once per 10 minutes for the memory alarms (05-alarms)
     ...(schedule_action ? { schedule_action } : {}), // absent: the schedule unit claims nothing
     network_probe, bus, ticks, tacit, // tacit: the owner's ledger (#570), whose capture CLI outbound runs; no agent run gets it
     // Owner of a stream source's listener lease while this process holds it (docs/architecture.md, Intake).

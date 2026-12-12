@@ -12,6 +12,7 @@ export const chat = {
   "chat.example.cost": "How much has the factory spent this week?",
   "chat.example.addTask": "Add a task: call the dentist on Monday",
   "chat.continue": "Continue your last chat",
+  "chat.continueTurn": "Continue",
   "chat.continueFailed": "The last chat could not be read. Try again.",
   "chat.newChat": "New chat",
   "chat.held.computer_goal": "Run this on your desktop? “{summary}”",

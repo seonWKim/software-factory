@@ -36,6 +36,7 @@ export const GROUP_KEYS: Readonly<Record<AdvancedGroupId, readonly string[]>> = 
     "max_attempts", "max_loops", "max_restart", "retry_base_ms", "retry_max_ms", "auth_pause_ms",
     "run_timeout_ms", "first_output_ms", "stall_ms", "agent_stop_check_ms",
     "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count", "conflict_hotspot_threshold",
+    "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
   ],
   notices: ["notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "notify_channels", "message_style", "appearance", "suggestions_max_per_run", "suggestions_window_days"],
   context: ["contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope", "integrations", "calendar"],

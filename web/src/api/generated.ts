@@ -336,6 +336,16 @@ export type ItemsListOutput = { "as_of": string; "total": number; "items": Array
 /** The work items, ranked, with the list's facets and counts; filtered by state, stage, tier, run kind, unblocks, closed, words (q), task project and blocked_on (human: the items blocked on the owner). (GET /api/v1/items, permission read) */
 export const itemsList = (input: ItemsListInput): Promise<ItemsListOutput> => getJson<ItemsListOutput>("/api/v1/items" + query(input));
 
+export type ItemsMergedInput = { "hours"?: number };
+export type ItemsMergedOutput = { "hours": number; "items": Array<{ "id": string; "title": string | null; "merge_sha": string; "closed_at": string }> };
+/** Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed. (GET /api/v1/items/merged, permission read) */
+export const itemsMerged = (input: ItemsMergedInput): Promise<ItemsMergedOutput> => getJson<ItemsMergedOutput>("/api/v1/items/merged" + query(input));
+
+export type ItemsPlanInput = { "id": string };
+export type ItemsPlanOutput = { "id": string; "title": string | null; "done_criteria": Array<string>; "allowed_paths": Array<string>; "updated_at": string };
+/** One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
+export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
+
 export type ItemsRecheckInput = { "id": string };
 export type ItemsRecheckOutput = { [key: string]: unknown };
 /** Re-check an item's merge check: deletes its stored one, so the next read makes a new one; cleared says whether there was one. 404 for an unknown item. (POST /api/v1/items/:id/merge-check/recheck, permission owner) */
@@ -601,6 +611,11 @@ export type SettingsCapabilitiesOutput = { "as_of": string; "roles": Array<strin
 /** Every capability source (plugins, skills, MCP servers) with what it gives, and the roles a tool may be granted to. (GET /api/v1/settings/capabilities, permission read) */
 export const settingsCapabilities = (input: SettingsCapabilitiesInput): Promise<SettingsCapabilitiesOutput> => getJson<SettingsCapabilitiesOutput>("/api/v1/settings/capabilities" + query(input));
 
+export type SettingsHistoryInput = { "key"?: string };
+export type SettingsHistoryOutput = { "history": Array<{ [key: string]: unknown }> };
+/** The settings change history alone, newest first (seq, at, actor, key, project, old and new value), with an optional key filter. (GET /api/v1/settings/history, permission read) */
+export const settingsHistory = (input: SettingsHistoryInput): Promise<SettingsHistoryOutput> => getJson<SettingsHistoryOutput>("/api/v1/settings/history" + query(input));
+
 export type SettingsReadInput = { [key: string]: never };
 export type SettingsReadOutput = { "as_of": string; "csrf_token": string; "repo": string; "project": string | null; "project_keys": Array<string>; "keys": Array<{ [key: string]: unknown }>; "pr_only": Array<{ [key: string]: unknown }>; "file_keys": { [key: string]: unknown } | null; "integrations": Array<{ [key: string]: unknown }>; "ignored": Array<{ [key: string]: unknown }>; "history": Array<{ [key: string]: unknown }>; "auto_stop": { [key: string]: unknown } | null };
 /** Every settable key with its value, source and per-project values, the file-only keys, integrations, ignored rows and the change history. (GET /api/v1/settings, permission read) */
@@ -655,6 +670,11 @@ export type SupervisorWriteInput = { "action": string; "confirm"?: boolean };
 export type SupervisorWriteOutput = { [key: string]: unknown };
 /** File a request for the supervisor's next poll: action start or restart, with confirm: true. 202 with the action; 400 for another action or no confirm, 403 for anyone but the owner, 409 when it is not offered. (POST /api/v1/supervisor, permission owner) */
 export const supervisorWrite = (token: string, input: SupervisorWriteInput, signal?: AbortSignal) => postJson<SupervisorWriteOutput & { error?: string }>("/api/v1/supervisor", token, input, signal);
+
+export type SystemLoadInput = { [key: string]: never };
+export type SystemLoadOutput = { "load_1m": number; "load_5m": number; "load_15m": number; "top": Array<{ "name": string; "cpu_percent": number }> };
+/** This host's load: the 1, 5 and 15 minute load averages and the top processes by CPU (command name and CPU percent; never arguments). (GET /api/v1/system/load, permission read) */
+export const systemLoad = (input: SystemLoadInput): Promise<SystemLoadOutput> => getJson<SystemLoadOutput>("/api/v1/system/load" + query(input));
 
 export type TasksBodyInput = { "id": string; "body": string };
 export type TasksBodyOutput = { "task": { [key: string]: unknown } };

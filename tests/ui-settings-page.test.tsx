@@ -523,6 +523,24 @@ describe("Settings page", () => {
     expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
   });
 
+  it("General's Appearance card holds the mode, the six theme chips with previews and the See-through panels switch", async () => {
+    await show("");
+    const card = screen.getByRole("region", { name: "Appearance" });
+    expect(within(within(card).getByRole("radiogroup", { name: "Mode" })).getAllByRole("radio").map((r) => r.textContent)).toEqual(["System", "Light", "Dark"]);
+    const chips = within(within(card).getByRole("group", { name: "Theme" })).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["Gongbang", "Nord", "Rosé Pine", "Gruvbox", "High contrast", "Color-blind safe"]);
+    expect(chips.map((c) => c.querySelector("[data-theme-preview]")?.getAttribute("data-theme-preview"))).toEqual(["gongbang", "nord", "rose-pine", "gruvbox", "high-contrast", "color-blind-safe"]);
+    expect(chips.filter((c) => c.getAttribute("aria-pressed") === "true").map((c) => c.textContent)).toEqual(["Gongbang"]);
+    const seeThrough = within(card).getByRole("switch", { name: "See-through panels" });
+    expect(seeThrough.getAttribute("aria-checked")).toBe("false");
+    // The switch saves through appearance.write with the session's token.
+    fireEvent.click(seeThrough);
+    await waitFor(() => expect(posts.map((p) => [p.url, JSON.parse(String(p.init.body))])).toEqual([["/api/v1/appearance", { see_through: true }]]));
+    expect(new Headers(posts[0]!.init.headers).get("x-csrf-token")).toBe("t");
+    fireEvent.click(seeThrough);
+    document.documentElement.removeAttribute("data-see-through");
+  });
+
   it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the goal groups, then Where settings live with the file keys, PR-only keys, History, Commands and the changes not applied", async () => {
     view.ignored = [{ key: "max_loops", project: null, value: "9", reason: "above the config file's limit" }];
     await show("integrations");
