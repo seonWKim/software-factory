@@ -42,6 +42,8 @@ describe("ActionCard", () => {
     expect(screen.getByRole("link", { name: "Needs approval: Read the repo" }).getAttribute("href")).toBe("/app/items/wi_1");
     const button = screen.getByRole("button", { name: "Suggestion: Try this" });
     expect(button.title).toBe("Suggestion: Try this");
+    // The kind is on the card itself, under the text, not only in the name.
+    expect([...button.querySelectorAll("span.block")].map((s) => s.textContent)).toEqual(["Try this", "Suggestion"]);
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledOnce();
   });

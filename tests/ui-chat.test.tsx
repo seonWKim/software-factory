@@ -632,7 +632,7 @@ describe("Continue your last chat", () => {
     page();
     const button = await screen.findByRole("button", { name: "Continue your last chat" }, SLOW);
     expect(button.className).not.toContain("border-border-strong");
-    const cards = await screen.findByRole("list", { name: "Things to start from" }, SLOW);
+    const cards = await screen.findByRole("list", { name: "Needs you" }, SLOW);
     expect(button.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(limits).toEqual(["1"]);
     expect(transcripts).toEqual([]);

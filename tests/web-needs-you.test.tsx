@@ -67,7 +67,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal("scrollTo", () => undefined);
   vi.stubGlobal("innerWidth", 1280);
-  history.replaceState(null, "", "/app/");
+  history.replaceState(null, "", "/app/tasks");
 });
 
 afterEach(() => {
@@ -95,10 +95,9 @@ const openMenu = (r: HTMLElement) => {
 const closeMenu = (r: HTMLElement) => fireEvent.click(within(r).getByRole("button", { name: "More commands" }));
 
 describe("the Needs you section", () => {
-  it("leads from /app/ to the Tasks page, with the count and the groups Merge, Approve, Answer or fix in that order", async () => {
+  it("shows on the Tasks page with the count and the groups Merge, Approve, Answer or fix in that order", async () => {
     mount();
     const lists = await ready();
-    expect(location.pathname).toBe("/app/tasks");
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Tasks"]);
     const section = screen.getByRole("region", { name: "Needs you" });
     expect(section.querySelector("h2 + span")!.textContent).toBe("5");
