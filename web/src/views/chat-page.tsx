@@ -266,7 +266,7 @@ export function ChatPage() {
           )}
           {chat.pending && (
             <li data-from="chat" className="min-w-0">
-              {chat.pending.text === "" ? <TypingDots label={t("chat.answering")} /> : <ChatReply text={chat.pending.text} />}
+              {chat.pending.text === "" ? <TypingDots label={t("chat.answering")} /> : <ChatReply text={chat.pending.text} streaming />}
             </li>
           )}
         </ol>

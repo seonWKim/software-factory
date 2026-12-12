@@ -12,6 +12,7 @@ Pick the component by the need, before drawing anything by hand. A UI spec names
 | an on/off choice in a list | `Checkbox` (`web/src/components/ui/checkbox.tsx`) | One box per row that turns that row's choice on or off, such as a task's completion; never a Button drawn as a box. |
 | a short notice that goes by itself | `Toast` | Top right for 6 s, paused while hovered or focused, with Dismiss; never for a state the owner must act on (that is a `Notice`). |
 | long text in a row or card (a description, a title, an example) | `Clamp` | Clamps to 2 lines and opens in place with Show more / Show less, the button only when the text is cut off; never a hand-written `line-clamp`. Decision rule 7. |
+| a diagram written as mermaid code | `Diagram` | A picture that opens large, with Show code and Download PNG; `Markdown` uses it for a ```` ```mermaid ```` block, drawn inside `DrawDiagrams` (chat replies). |
 | one thing to start from, opened or sent by one click | `ActionCard` | A small card that is itself the link or the button: a tinted icon square and one line, in a grid of at most 6; never a `Card` with a click handler. |
 | a row's extra actions | `OverflowMenu` | The row's secondary actions behind one "more" button at its end, so the row stays one line. |
 | a row of a list of work items | `ItemRow` (`web/src/views/item-row.tsx`) | Tasks, Needs you, Work (table and tree), Runners' running runs, the item page's Runs: title (the link) · StatusBadge · why · project · worker · age · one primary action · ⋯ menu (the tree: the PR link before the age); Copy ID in the menu, never an ID in the text. Design 09-dashboard-tasks. |
@@ -188,7 +189,7 @@ The native modal `<dialog>`, opened on mount and closed on unmount, rendered int
 
 ## ModalPanel
 
-A modal with no confirm, for a reference list (the shortcut list) or a search: the same native `<dialog>` as Dialog (showModal, so the page behind is inert and Tab stays inside; rendered into `document.body`). A header row (12 px top and bottom, 20 px left, a bottom `border`) holds the `text-base` semibold title, or `header` in its place (the search field; the title stays as a hidden heading), and a ghost icon Button with an X (Close) at its right; under it the body (20 px across, 16 px down, `text-sm`) keeps its content height, shrinks to the panel's max height and scrolls by itself, so the header stays put. Radius `card`, `shadow-lg`, the Dialog's backdrop. Sizes: `lg` (42rem, default) and `md` (32rem); both leave a 16 px gutter on a phone. Placement: `center` (default) or `top` (10% down, at most 80% of the window high, so a list that filters as you type does not move it). Esc, a click on the backdrop and the close button close it; a press that starts inside and ends on the backdrop does not. Focus goes to its first field, else its body, and back to `returnFocusTo`, else the element focused when it opened, without scrolling the page.
+A modal with no confirm, for a reference list (the shortcut list) or a search: the same native `<dialog>` as Dialog (showModal, so the page behind is inert and Tab stays inside; rendered into `document.body`). A header row (12 px top and bottom, 20 px left, a bottom `border`) holds the `text-base` semibold title, or `header` in its place (the search field; the title stays as a hidden heading), and a ghost icon Button with an X (Close) at its right; under it the body (20 px across, 16 px down, `text-sm`) keeps its content height, shrinks to the panel's max height and scrolls by itself, so the header stays put. Radius `card`, `shadow-lg`, the Dialog's backdrop. Sizes: `lg` (42rem, default), `md` (32rem) and `full` (the window's width, for a diagram); all leave a 16 px gutter. Placement: `center` (default) or `top` (10% down, at most 80% of the window high, so a list that filters as you type does not move it). Esc, a click on the backdrop and the close button close it; a press that starts inside and ends on the backdrop does not. Focus goes to its first field, else its body, and back to `returnFocusTo`, else the element focused when it opened, without scrolling the page.
 
 ## Popover
 
@@ -240,7 +241,15 @@ The code block for a long value (pretty JSON, a command) beside KeyValue: a `pre
 
 ## Markdown
 
-Renders a markdown string as safe elements. No variants or sizes.
+Renders a markdown string as safe elements. No variants or sizes. A ```` ```mermaid ```` block goes through `Diagram`.
+
+## Diagram
+
+A mermaid code block as a picture (`diagram.tsx`, drawn by `web/src/lib/diagram.ts` in the theme's tokens): `code` is its text, `children` the code block shown in its place. Only inside `DrawDiagrams value` is it drawn; elsewhere the children show. The picture is a full-width `[data-thumb]` button (`surface`, 1px `border`, `rounded-box`, 12px padding, zoom-in cursor, the `FOCUS` ring) with alt text from the diagram's title; it opens in a `ModalPanel` (`full`), at its own size or up to twice it where it fits, scrolling both ways. Under it a `ButtonRow`: Show code (ghost, flush, `aria-expanded`) and Download PNG (secondary, both `sm`). Never taller than 75% of the window: a tall picture is made smaller down to half its size, past that its top shows with a line saying so. States: code (streaming, or being drawn), drawn, drawn with its code, cut off, an error or too big (the code with one `text-sm text-2` line), PNG not made (a line, role alert).
+
+## DrawDiagrams
+
+The switch around a view whose mermaid blocks are drawn (`diagram.tsx`, a React context, false by default). It draws nothing itself.
 
 ## Brand
 

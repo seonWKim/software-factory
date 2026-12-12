@@ -180,8 +180,8 @@ interface ModalPanelProps {
   title: string;
   /** Shown in the header in place of the title (the search field); the title stays as the hidden heading. */
   header?: ReactNode;
-  /** `md` (32rem, a search) or `lg` (42rem, a reference list). */
-  size?: "md" | "lg";
+  /** `md` (32rem, a search), `lg` (42rem, a reference list) or `full` (the window less its gutters, a diagram). */
+  size?: "md" | "lg" | "full";
   /** `center` (default) or `top`: held near the top, so a list that filters as you type does not move the panel. */
   placement?: "center" | "top";
   onClose: () => void;
@@ -193,7 +193,7 @@ interface ModalPanelProps {
   footer?: ReactNode;
 }
 
-const PANEL_SIZE = { md: "max-w-lg", lg: "max-w-2xl" } as const;
+const PANEL_SIZE = { md: "max-w-lg", lg: "max-w-2xl", full: "max-w-none" } as const;
 
 /**
  * A modal panel with no confirm: a reference list or a search. The header holds the title (or `header`) and a close

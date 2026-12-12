@@ -22,7 +22,7 @@ import { StoredImages } from "./chat-images.js";
 // generated typed client (web/src/api/generated.ts) only: no fetch of its own and no route of its own.
 
 /** One piece of a reply: plain words, a fenced code block (a diff) or a table. */
-type Part = { kind: "text"; text: string } | { kind: "code"; text: string } | { kind: "table"; rows: string[][] };
+type Part = { kind: "text"; text: string } | { kind: "code"; text: string; lang: string } | { kind: "table"; rows: string[][] };
 
 const isTableLine = (l: string): boolean => l.trimStart().startsWith("|");
 const isRule = (cells: string[]): boolean => cells.every((c) => /^:?-{2,}:?$/.test(c));
@@ -34,6 +34,7 @@ export function replyParts(reply: string): Part[] {
   let text: string[] = [];
   let table: string[][] = [];
   let code: string[] | null = null;
+  let lang = "";
   const flushText = () => {
     for (const p of text.join("\n").split(/\n{2,}/)) if (p.trim() !== "") parts.push({ kind: "text", text: p.trim() });
     text = [];
@@ -45,13 +46,14 @@ export function replyParts(reply: string): Part[] {
   for (const line of reply.split("\n")) {
     if (code !== null) {
       if (line.trimStart().startsWith("```")) {
-        parts.push({ kind: "code", text: code.join("\n") });
+        parts.push({ kind: "code", text: code.join("\n"), lang });
         code = null;
       } else code.push(line);
     } else if (line.trimStart().startsWith("```")) {
       flushText();
       flushTable();
       code = [];
+      lang = line.trim().slice(3).trim();
     } else if (isTableLine(line)) {
       flushText();
       const cells = cellsOf(line);
@@ -61,7 +63,7 @@ export function replyParts(reply: string): Part[] {
       text.push(line);
     }
   }
-  if (code !== null) parts.push({ kind: "code", text: code.join("\n") });
+  if (code !== null) parts.push({ kind: "code", text: code.join("\n"), lang });
   flushText();
   flushTable();
   return parts;
