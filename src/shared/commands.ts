@@ -342,7 +342,7 @@ export function dependencyHoldRefusal(held: string | null): string {
 }
 
 /** How every "the spec is not waiting" refusal of `/approve` starts (specNotWaiting, the commands unit's approveHold). */
-export const NOT_WAITING = "the spec is not waiting for approval";
+export const NOT_WAITING = "the plan is not waiting for approval";
 
 /** The reason for a spec command on an item whose spec is not waiting for approval. */
 export function specNotWaiting(phase: CommandPhase): string {
@@ -383,11 +383,11 @@ export function approvedRefusal(refusal: string, changes: readonly StateChange[]
   const a = refusal.startsWith(NOT_WAITING) ? lastApproval(changes) : null;
   if (!a) return refusal;
   const source = approvalSourceOf(a), phase = / \(the item is [^)]*\)$/.exec(refusal)?.[0] ?? "";
-  return `the spec was already approved by \`${a.actor.id}\` at ${a.at} through ${SOURCE_WORDS[source]} (source \`${source}\`), so this \`/approve\` changed nothing${phase}`;
+  return `the plan was already approved by \`${a.actor.id}\` at ${a.at} through ${SOURCE_WORDS[source]} (source \`${source}\`), so this \`/approve\` changed nothing${phase}`;
 }
 
 /** The reason for `/approve` on a spec that changes no file in this repo (design 04-spec-gate-commands, 2026-11-20); the spec comment says it too. */
-export const NO_FILES_REFUSAL = "the spec changes no file in this repo (its files_to_change is empty), so there is nothing to implement; reply `/revise <feedback>` for a spec that changes a file here, or `/reject <reason>` to close";
+export const NO_FILES_REFUSAL = "the plan changes no file in this repo (its files_to_change is empty), so there is nothing to implement; reply `/revise <feedback>` for a plan that changes a file here, or `/reject <reason>` to close";
 
 /** Whether `spec` changes no file in this repo: one spec (not a split) whose files_to_change is empty. */
 export const changesNoFile = (spec: TriageOutput | null): boolean => spec !== null && !spec.phases && spec.files_to_change.length === 0;

@@ -538,7 +538,7 @@ export class CommandsUnit {
       .filter((d) => d.decision === "held" && d.approved_by === null && queued.has(d.run_id))
       .at(-1);
     if (!held) {
-      return `the spec is not waiting for approval and no implement run is held by coordination cost (the item is ${phaseLabel(commandPhase(it))})`;
+      return `the plan is not waiting for approval and no implement run is held by coordination cost (the item is ${phaseLabel(commandPhase(it))})`;
     }
     const r = await this.c.k.commitItem([], { kind: "claim_approval", input: { id: it.id, expected_version: it.version, actor, run_id: held.run_id } });
     if (r.ok) {
