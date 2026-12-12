@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { OctagonX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { migrateContract, migrateContractReject } from "../api/generated.js";
 import { API, type AutoStop, type FactoryState, type MigrateDryRun, type PausesView, type SettingsView, type SupervisorView, type SystemAction, postMigrate, postResume, postSupervisor, useApi } from "../api.js";
 import { postDismissAlarm } from "../api/alarms.js";
 import { postJson } from "../api/client.js";
@@ -145,6 +146,7 @@ export function CheckRow({ action }: { action: SystemAction }) {
   if (action.code === "alarm") return <AlarmRow action={action} />;
   if (action.code === "claim_pause" && action.pause) return <PauseCheckRow action={action} pause={action.pause} />;
   if (action.code === "model_credential") return <ModelCredentialRow action={action} />;
+  if (action.code === "contract_pending") return <ContractRow action={action} />;
   return (
     <ListRow
       data-check={action.code}
@@ -192,6 +194,63 @@ function ModelCredentialRow({ action }: { action: SystemAction }) {
       details={<span>{t("needs.credentialWhy")}</span>}
     >
       <AddModelCredential />
+    </ListRow>
+  );
+}
+
+/**
+ * A pending contract migration's Needs-you row: one plain sentence, the ids and tables under Details, Delete old tables
+ * (behind a confirm) and Keep them. The token is the pauses view's, as Resume now's.
+ */
+function ContractRow({ action }: { action: SystemAction }) {
+  const client = useQueryClient();
+  const token = useApi<PausesView>(API.pauses).data?.csrf_token ?? null;
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const c = action.contract;
+  const send = async (call: typeof migrateContract | typeof migrateContractReject, body: { confirm: true } | Record<string, never>, done: MessageKey) => {
+    if (token === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await call(token, body as never);
+      if (!r.ok) return setError(r.value.error ?? t("contract.failed"));
+      announceStatus(t(done));
+      setConfirming(false);
+      await client.invalidateQueries({ queryKey: [API.overview] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ListRow
+      data-check="contract_pending"
+      title={<p title={action.text} className={cn(ROW_TITLE, "text-text-1")}>{action.text}</p>}
+      details={c && (
+        <Disclosure data-contract-details summary={t("contract.details")}>
+          <div className="min-w-0 space-y-1 text-xs text-text-2 wrap-anywhere">
+            <p>{t("contract.id", { id: c.id })}</p>
+            <p>{t("contract.window", { days: c.window_days, end: c.window_end })}</p>
+            <ul>{c.tables.map((x) => <li key={x.table} className="font-mono">{t("contract.tableRow", { table: x.table, rows: x.rows })}</li>)}</ul>
+            <code className="font-mono">{c.command}</code>
+          </div>
+        </Disclosure>
+      )}
+    >
+      {token !== null && (
+        <>
+          <Button variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
+          {error && !confirming && <span role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</span>}
+        </>
+      )}
+      {confirming && (
+        <Dialog title={t("contract.title")} consequence={t("contract.consequence")} confirmLabel={t("contract.delete")} danger confirmDisabled={busy}
+          error={error} onConfirm={() => void send(migrateContract, { confirm: true }, "contract.deleted")} onClose={() => setConfirming(false)} />
+      )}
     </ListRow>
   );
 }
