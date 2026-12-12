@@ -367,8 +367,8 @@ export type ItemsPlanOutput = { "id": string; "title": string | null; "done_crit
 export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
 
 export type ItemsPlansInput = { [key: string]: never };
-export type ItemsPlansOutput = { "as_of": string; "total": number; "listed": number; "projects": { [key: string]: unknown } };
-/** Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges. (GET /api/v1/items/plans, permission read) */
+export type ItemsPlansOutput = { "as_of": string; "says": string; "total": number; "changes_total": number; "groups": Array<{ "group": string; "total": number; "changes": Array<{ "n": number; "id": string; "changes": string }> }>; "cut": string | null; "waiting": { "says": string; "owner": { "total": number; "items": Array<{ "id": string; "title": string; "owner_does": string }> } } };
+/** What the factory will look like once everything queued is merged: each open item's change in one plain sentence from its plan (never its title), in the queue's order (n) and grouped by what it is about; a plan built in phases is one change. says counts them, each group's total counts all of its changes, cut says how many are left out (null: none), and waiting says how many items wait for what, with the ones that wait for the owner by name. (GET /api/v1/items/plans, permission read) */
 export const itemsPlans = (input: ItemsPlansInput): Promise<ItemsPlansOutput> => getJson<ItemsPlansOutput>("/api/v1/items/plans" + query(input));
 
 export type ItemsRecheckInput = { "id": string };

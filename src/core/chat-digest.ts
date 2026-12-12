@@ -2,7 +2,8 @@
 // overview.brief is read as the question is sent and follows it as a read the model already made; a question that names
 // a setting gets that setting's value and changes (settings.history), and one on what the schedules did today gets
 // schedules.today, so neither is answered from a design document. One on what merged in the last hours or minutes gets
-// items.merged of that window, so no reply counts a window itself. readFor picks the read in code. For the digest
+// items.merged of that window, so no reply counts a window itself; one on what the
+// factory will look like once the queue is merged gets items.plans. readFor picks the read in code. For the digest
 // (asksForStatus) the whole message must be such a question, in English or Korean, as the owner types it. A missed one
 // costs the model one read; a false one costs a little context. The read is data: cut to a tool result's cap, dated,
 // scanned by chatTurn (tool_result) and never stored. A read that fails leaves it out.
@@ -21,6 +22,8 @@ const SETTING_FEATURE = "settings.history";
 const SCHEDULES_FEATURE = "schedules.today";
 /** The feature that answers what merged in the last hours or minutes. */
 const MERGED_FEATURE = "items.merged";
+/** The feature that answers what the factory will look like once the queue is merged. */
+const OUTLOOK_FEATURE = "items.plans";
 
 /** Longer messages ask for more than the status. */
 const QUESTION_MAX = 100;
@@ -51,13 +54,16 @@ const ENGLISH = [
   "(?:is )?(?:the )?main(?: branch)? (?:green|red|broken|passing|failing|ok)(?: (?:and )?(?:if not )?(?:which|what) tests? (?:fails?|failed|is failing|are failing))?", "hows main",
   // Which items passed review, with what waits to merge.
   "(?:which|what)(?: items| ones)?(?: are| is)? (?:waiting|ready) to merge and (?:which|what)(?: items| ones)?(?: have| has)? passed review", "(?:which|what)(?: items| ones)?(?: have| has)? passed review",
-  // What comes next, and what the queue will change.
+  // What comes next.
   "whats (?:next|queued|in the queue)", "what (?:is )?(?:comes|coming|runs|will run)(?: next)?",
-  "(?:(?:when|once|after) (?:everything|all|all of this|all this|all of it|it all|the queue)(?: thats| that is| which is)?(?: queued| in the queue)?(?: is| gets| has| are)?(?: been)? (?:merged|done|finished|landed) )what (?:will|would|does|happens)(?: (?:the factory|factory|gongbang|it|we|this))?(?: look like| change| be| do| have)?",
-  "what (?:will|would|happens)(?: (?:the factory|factory|gongbang|it|we|this))?(?: look like| change| be| do| have)? (?:when|once|after) (?:everything|all|all of this|all this|all of it|it all|the queue)(?: thats| that is)?(?: queued| in the queue)?(?: is| gets| has| are)?(?: been)? (?:merged|done|finished|landed)",
 ].map((core) => new RegExp(`^${LEAD}(?:${core})${TAIL}$`));
 
-const SPELLINGS = new Set([LEAD, TAIL, ...ENGLISH.map((p) => p.source)].join(" ").match(/[a-z]{3,}/g));
+// What the factory will look like once the queue is merged: items.plans answers it, not the digest.
+const QUEUE_DONE = "(?:when|once|after) (?:everything|all|all of this|all this|all of it|it all|the queue)(?: thats| that is| which is)?(?: queued| in the queue)?(?: is| gets| has| are)?(?: been)? (?:merged|merges|done|finished|landed)";
+const WILL_BE = "(?:what|how) (?:will|would|does|do|happens|changes)(?: (?:the factory|factory|gongbang|it|we|things|this))?(?: (?:look|be)(?: like)?| change| do| have)?";
+const OUTLOOK = [`${QUEUE_DONE} ${WILL_BE}`, `${WILL_BE} ${QUEUE_DONE}`, "what will the queue change"].map((core) => new RegExp(`^${LEAD}(?:${core})${TAIL}$`));
+
+const SPELLINGS = new Set([LEAD, TAIL, ...[...ENGLISH, ...OUTLOOK].map((p) => p.source)].join(" ").match(/[a-z]{3,}/g));
 
 // Korean, with every space taken out, since the owner's spacing varies.
 const KO_LEAD = "(?:안녕|자|근데|그럼|그래서|일단|혹시|지금|오늘|현재|요즘|이제|팩토리|공방|공장|전체|작업|일|은|는|이|가)*";
@@ -70,6 +76,9 @@ const KOREAN = [
   `(?:머지|merge|병합)(?:를|가)?(?:기다리는|기다리고있는|대기|대기중|대기중인|준비된|남은|가능한|할수있는|할|해야할|해야되는|해야하는)${KO_THING}?`,
   `오늘(?:은)?(?:[뭐머]|[뭐머]가|뭘)?(?:머지|merge|병합)(?:된|한|됐|됬|되었|했)${KO_THING}?`, "(?:얼마나|많이)?바[빠쁘]", "(?:메인|main)(?:브랜치)?(?:은|는|이|가)?(?:초록|그린|green|괜찮|깨졌|빨간|통과)", "부하(?:가)?(?:어[때떄떼]|얼마)",
 ].map((core) => new RegExp(`^${KO_LEAD}(?:${core})${KO_TAIL}$`));
+
+// "큐에 있는 거 다 머지되면 공장이 어떻게 돼?", "전부 머지되면 뭐가 달라져".
+const KO_OUTLOOK = /^(?:지금|그럼|근데)*(?:큐(?:에)?(?:있는|있는거|있는것|쌓인거)?|대기중인(?:거|것)?)?(?:이|가|은|는)?(?:다|전부|모두|모든(?:게|것이|일이)|큐가)(?:다)?(?:머지|병합|끝|완료)(?:가)?(?:[되돼]|나)?(?:면|고나면|면은)(?:팩토리|공방|공장|뭐|뭐가|무엇이|은|는|이|가|어떻게|어떤|모습|달라|바뀌|변하|[되돼]|보일|생기|할까|일까|까|나|지|져|어|요|야|려나)+$/;
 
 /** Whether `a` is `b` with at most `max` letters added, left out, changed or swapped with the next. */
 function near(a: string, b: string, max: number): boolean {
@@ -103,6 +112,18 @@ function spelled(word: string): string {
 const wordsOf = (text: string): string =>
   text.replace(/['’‘`]/g, "").split(/[^a-z0-9]+/).filter((w) => w !== "").map(spelled).join(" ").replace(/\b(what|how|it) (?:is|s)\b/g, "$1s");
 
+/** Whether the whole of the owner's message asks one of `patterns`: English ones on its words, Korean ones with every space taken out. */
+function asks(message: string, english: readonly RegExp[], korean: readonly RegExp[]): boolean {
+  const text = withoutContext(message).normalize("NFKC").toLowerCase().trim();
+  if (text === "" || text.length > QUESTION_MAX) return false;
+  if (/[가-힣]/.test(text)) {
+    const joined = text.replace(/[^a-z0-9가-힣]/g, "");
+    return korean.some((p) => p.test(joined));
+  }
+  const words = wordsOf(text);
+  return english.some((p) => p.test(words));
+}
+
 /** Whether the whole of the owner's message asks what the digest answers. */
 export function asksForStatus(message: string): boolean {
   // The message box's command sends its id on a line of its own, or as the whole message.
@@ -110,14 +131,7 @@ export function asksForStatus(message: string): boolean {
   if (command) return command[1] === DIGEST_FEATURE;
   // About one item: the factory's digest does not answer it.
   if (message.startsWith("About item: ")) return false;
-  const text = withoutContext(message).normalize("NFKC").toLowerCase().trim();
-  if (text === "" || text.length > QUESTION_MAX) return false;
-  if (/[가-힣]/.test(text)) {
-    const joined = text.replace(/[^a-z0-9가-힣]/g, "");
-    return KOREAN.some((p) => p.test(joined));
-  }
-  const words = wordsOf(text);
-  return ENGLISH.some((p) => p.test(words));
+  return asks(message, ENGLISH, KOREAN);
 }
 
 /** One read: the feature and its input. */
@@ -167,6 +181,7 @@ export function readFor(message: string): PreparedRead | null {
   if (asksForStatus(message)) return { id: DIGEST_FEATURE, input: {} };
   // A command names its own feature; a message about one item is answered by the item.
   if (/^(?:Command: )?\//.test(message.trim()) || message.startsWith("About item: ")) return null;
+  if (asks(message, OUTLOOK, [KO_OUTLOOK])) return { id: OUTLOOK_FEATURE, input: {} };
   const text = withoutContext(message).trim();
   const key = settingIn(text);
   if (key !== null) return { id: SETTING_FEATURE, input: { key } };

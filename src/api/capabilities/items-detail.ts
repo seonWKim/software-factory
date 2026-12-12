@@ -3,6 +3,8 @@
 // transcript (src/api/legacy.ts viaApi); the rest call the handler their hand-wired route calls, through a dynamic import.
 // A `:name` segment is a required input field. An attachment's largest body is the server's own (MAX_ATTACH_BODY), checked
 // before the guards.
+import type { BriefInput } from "../../core/overview-brief.js";
+import type { PlanTexts } from "../../core/queue-outlook.js";
 import { type Declared, declare, refuse } from "../registry.js";
 import { type Answer, hasCommands, viaApi, wiredGet, wiredPost } from "../legacy.js";
 import { array, bytes, integer, jsonObject, nullable, number, object, optional, string } from "../schema.js";
@@ -14,14 +16,13 @@ const MERGED = object({
   says: string(), hours: number(), since: string(), total: integer(),
   items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string(), merged: string() })),
 });
-const PLANS = object({ as_of: string(), total: number(), listed: number(), projects: jsonObject() });
-/** The most open items items.plans reads, and the widest title and summary it answers, in characters. */
-const PLANS_SCAN = 200;
-const PLAN_TITLE_MAX = 40;
-const PLAN_SUMMARY_MAX = 30;
-/** Rows within a project: blocked on the owner first, then items nothing blocks, then the rest. */
-const planRank = (blockedOn: string | null): number => (blockedOn === "human" ? 0 : blockedOn === null || blockedOn === "none" ? 1 : 2);
-const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const PLANS = object({
+  as_of: string(), says: string(), total: integer(), changes_total: integer(),
+  groups: array(object({ group: string(), total: integer(), changes: array(object({ n: integer(), id: string(), changes: string() })) })), cut: nullable(string()),
+  waiting: object({ says: string(), owner: object({ total: integer(), items: array(object({ id: string(), title: string(), owner_does: string() })) }) }),
+});
+/** The most open items whose plans items.plans reads. */
+const PLANS_SCAN = 1_000;
 /** The default window of items.merged and its longest, in hours. */
 const MERGED_HOURS = 2;
 const MERGED_HOURS_MAX = 24 * 366;
@@ -45,24 +46,24 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.plans", area: "items", permission: "read", method: "GET", path: "/api/v1/items/plans",
-    description: "Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges.",
+    description: "What the factory will look like once everything queued is merged: each open item's change in one plain sentence from its plan (never its title), in the queue's order (n) and grouped by what it is about; a plan built in phases is one change. "
+      + "says counts them, each group's total counts all of its changes, cut says how many are left out (null: none), and waiting says how many items wait for what, with the ones that wait for the owner by name.",
     input: object({}), output: PLANS,
     run: async (c) => {
-      const { shortItemId } = await import("../../core/local-cli-run.js");
-      const [rows, total] = await Promise.all([
-        c.d.store.listWorkItemsWhere({ exclude_closed: true, limit: PLANS_SCAN }),
-        c.d.store.countWorkItemsWhere({ exclude_closed: true }),
+      const [{ listItems }, { queueOutlook }, { latestSpec }, { Withholder }] = await Promise.all([
+        import("../../ui/api.js"), import("../../core/queue-outlook.js"), import("../../shared/commands.js"), import("../../ui/withhold.js"),
       ]);
-      const projects: Record<string, unknown[]> = {};
-      for (const w of rows) {
-        const first = (w.problem ?? "").trim().split(/(?<=[.!?])\s|\n/)[0] ?? "";
-        const phase = w.parent_id !== null && w.phase !== null ? { parent: shortItemId(w.parent_id), phase: w.phase } : {};
-        (projects[w.project || "(none)"] ??= []).push({
-          id: shortItemId(w.id), title: cut(w.title ?? "(no title)", PLAN_TITLE_MAX), summary: cut(first, PLAN_SUMMARY_MAX), blocked_on: w.blocked_on ?? null, ...phase,
-        });
-      }
-      for (const list of Object.values(projects)) (list as { blocked_on: string | null }[]).sort((a, b) => planRank(a.blocked_on) - planRank(b.blocked_on));
-      return { as_of: c.d.clock.now().toISOString(), total, listed: rows.length, projects };
+      const store = c.d.store;
+      const [list, stored] = await Promise.all([listItems(c.d, new URLSearchParams()), store.listWorkItemsWhere({ exclude_closed: true, limit: PLANS_SCAN })]);
+      const { as_of, items } = list.value as Pick<BriefInput, "as_of" | "items">;
+      const runs = await store.listRunsOfItems(stored.filter((w) => w.stage !== "NEW").map((w) => w.id));
+      // Scanned whole here, since the outlook cuts them.
+      const w = new Withholder(c.d.scanner);
+      const plain = async (v: string | null) => (v === null ? null : (await w.plain(v)).text);
+      const plans = new Map(await Promise.all(stored.map(async (it): Promise<[string, PlanTexts]> => [
+        it.id, { in_short: await plain(latestSpec(runs.filter((r) => r.work_item_id === it.id))?.in_short ?? null), request: await plain(it.issue_text ?? it.problem) },
+      ])));
+      return queueOutlook({ as_of, items, plans });
     },
   }),
   declare({

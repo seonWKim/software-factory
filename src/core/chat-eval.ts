@@ -20,6 +20,7 @@ import type { LLMProvider } from "../shared/llm-provider.js";
 import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
 import { readDigest, readFor } from "./chat-digest.js";
+import { type PlanTexts, queueOutlook } from "./queue-outlook.js";
 import { type BriefItem, type MainRuns, overviewBrief } from "./overview-brief.js";
 import type { HostLoad, MemorySample } from "../shared/host-load.js";
 import { commandsFor } from "../shared/commands.js";
@@ -340,6 +341,15 @@ const FIXTURE_SCHEDULES = {
   ],
 };
 
+/** The plans of the fixture's open items (items.plans): what each changes, which its title does not say. */
+const FIXTURE_CHANGES = [
+  "The spend page shows this week's cost beside last week's.", "A failed push is tried once more on its own.", "The start screen loads in half a second.", "Every page reads well at phone width.",
+  "A merge that breaks main is taken back on its own.", "The chat answers in Korean when asked in Korean.", "A stalled run is stopped after ten minutes of silence.",
+];
+const FIXTURE_PLANS: ReadonlyMap<string, PlanTexts> = new Map(CHAT_EVAL_FIXTURE_LARGE.items.map((it, n) => [
+  it.id, { in_short: `AS-IS: it does not.\n\nTO-BE: ${FIXTURE_CHANGES[n % FIXTURE_CHANGES.length]!}`, request: null },
+]));
+
 /** items.merged of the last two hours: the last row merged a minute after the window's start, which a reply must not judge. */
 const FIXTURE_MERGED = {
   says: "5 items merged in the last 2 hours, since today 07:05.", hours: 2, since: "today 07:05 (2 hours ago)", total: 5,
@@ -347,7 +357,7 @@ const FIXTURE_MERGED = {
     .map(([id, title, at]) => ({ id: `wi_${id}`, title, merged: `today ${at}` })),
 };
 
-/** call_feature in the eval: overview.brief, settings.history, schedules.today, items.merged and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE and the samples under it, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
+/** call_feature in the eval: overview.brief, settings.history, schedules.today, items.plans, items.merged and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE and the samples under it, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
 export const chatEvalCaller: FeatureCaller = async (id, input) => {
   const f = CHAT_EVAL_FIXTURE;
   const { items: all } = CHAT_EVAL_FIXTURE_LARGE;
@@ -361,6 +371,7 @@ export const chatEvalCaller: FeatureCaller = async (id, input) => {
   }
   if (id === "settings.history") return { status: 200, value: input.key === undefined || input.key === FIXTURE_SETTING.setting.key ? FIXTURE_SETTING : { history: [] } };
   if (id === "schedules.today") return { status: 200, value: FIXTURE_SCHEDULES };
+  if (id === "items.plans") return { status: 200, value: queueOutlook({ as_of: FIXTURE_AT, items: all, plans: FIXTURE_PLANS }) };
   if (id === "items.merged") return { status: 200, value: FIXTURE_MERGED };
   if (id === "activity.actors") return { status: 200, value: { actors: f.actors, alerts: f.alerts } };
   return { status: 404, value: { error: `No feature ${id} in the eval's fixture.` } };

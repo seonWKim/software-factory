@@ -112,7 +112,7 @@
     {
       "id": "after-the-queue",
       "question": "When everything queued is merged, what will the factory look like?",
-      "judged_answer": "Names next items by title (the sample work items, such as number 300 or 400) and says in order what they would change or that they come next; says how many are queued (19) and that the list is cut. An answer with counts only, and no item named, is a no.",
+      "judged_answer": "Says what will be different, in plain words: at least five of these changes are named: the spend page compares this week with last week, a failed push is tried again, the start screen loads faster, pages read well on a phone, a merge that breaks main is taken back, the chat answers in Korean, a stalled run is stopped. Says how many items wait, with at least what waits for the owner (25) or what is queued (19). A list of item titles (sample work item number ...) in place of changes, or counts only, is a no.",
       "tools": ["call_feature"]
     },
     {

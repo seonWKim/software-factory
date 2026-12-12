@@ -16,7 +16,7 @@ describe("asksForStatus", () => {
     // The same read answers these.
     "What merged today", "what got merged today?", "how many items merged today", "how loaded are we", "how busy is the factory", "what is running now",
     "Which items are waiting to merge, and which passed review?", "Is main green? If not, which test fails?", "Is main green?", "is main broken", "메인 초록이야?",
-    "What is the load on this Mac, and what uses it?", "is this mac slow", "what's next", "When everything queued is merged, what will the factory look like?", "What will the factory look like when everything is merged?",
+    "What is the load on this Mac, and what uses it?", "is this mac slow", "what's next",
     // Typos.
     "hwo is it going", "how's it goign", "hows it goin", "waht needs me", "what nees me today", "whats wating to merge", "waiting to mereg", "what mergd today", "staus",
     // The message box's commands, today's and with their words.
@@ -54,6 +54,13 @@ describe("readFor", () => {
     ["최근 2시간 동안 머지된 거 뭐야?", 2], ["지난 두 시간 머지된 거", 2], ["최근 30분 머지된 항목", 0.5], ["한 시간 안에 병합된 거 있어?", 1], ["1시간 30분 동안 머지된 거", 1.5], ["지난 한 시간 반 동안 뭐 머지됐어", 1.5],
     ["최근 2시간 동안 머지된 거 뭐야?".normalize("NFD"), 2],
   ])("%j is sent with items.merged of that window", (text, hours) => expect(readFor(text)).toEqual({ id: "items.merged", input: { hours } }));
+
+  it.each([
+    "When everything queued is merged, what will the factory look like?", "What will the factory look like when everything is merged?", "what will change when the queue is done", "once it all merges, what changes?", "how will gongbang look after everything queued is merged",
+    "when evrything queued is mergd, what will the factory look like", "큐에 있는 거 다 머지되면 공장이 어떻게 돼?", "전부 머지되면 뭐가 달라져?", "다 끝나면 팩토리 어떤 모습이야",
+  ])("%j is sent with items.plans", (text) => expect(readFor(text)).toEqual({ id: "items.plans", input: {} }));
+
+  it.each(["when is everything merged", "다 머지해줘", "what will the factory look like when I change the theme", "what's next"])("%j is not", (text) => expect(readFor(text)?.id).not.toBe("items.plans"));
 
   it.each(["What merged today?", "오늘 머지된 거"])("%j stays the digest's merged_today", (text) => expect(readFor(text)?.id).toBe("overview.brief"));
 
