@@ -1,5 +1,18 @@
 # 4. Agents: tests and pre-push checks
 
+**Every test run on this host gets a CPU share, and the full run on main is not a merge check (decision changed 2026-12-12, wi_6f4c1afb; changes who gets `SF_TEST_WORKERS` and the merge-check priority and share of the full run; see History).** One cap (`testSlotCap`, the `test_slots` setting) and one share (`testWorkerShare`) serve all of them; there is no second limit. On ten CPUs with no `test_slots` set (three slots):
+
+| Test run | `SF_TEST_WORKERS` | Slot for the whole test command |
+|---|---|---|
+| Implement, resolve, update, review and other worker runs (agent and checks) | 3 | pre-push and Stop checks take one; they let a waiting merge check go first |
+| Merge check | 5 (at least half the CPUs) | takes one before any other run |
+| Full run on main (a merge-check run with `full_suite`) | 3 | takes one, as an ordinary run: a waiting merge check goes first |
+| Checks of `interactive finish` | 3 | takes one, as an ordinary run |
+
+- **Interactive finish.** `finishSlot` (`src/session-cmd.ts`) gives the finish its slot with `env`, the share for kind `interactive` read when the checks start; `Sessions.finish` runs its checks with `toolEnv` plus that env. A test command narrowed by the test selection gets the share too and, as in a worker's run, takes no slot. The wait line is unchanged.
+- **Full run on main.** `isFullSuite` (`src/worker/test-slot.ts`) marks it: `testWorkerShare` gets `full_suite` and gives the ordinary share, and its slot has no merge-check priority. Its waiting row has `full_suite` 1 (a column of `worker_test_slots`, default 0, additive, no backfill), and `mergeCheckWaits` skips such a row, so a waiting full run holds back no other run. Its waits and holds are still recorded with the round `merge_check`.
+- Why: a finish started one vitest process per CPU beside the worker runs (load 51 to 87 on ten CPUs), and tests ran into their 15 s limit. No merge waits for the full run on main, so it has no claim to go first.
+
 **A resolve or fix session runs the type check and the related tests, never the whole suite (decision changed 2026-12-11, wi_f79a6b19; replaces the full check list in those sessions, see History).** `prompts/resolve.md` uses `{{related_checks}}` (`fillPrompt`, `src/load-config.ts`): the non-test entries of `checkCommands`, then `repo.test_command` "on the test files your change reaches, as file arguments; never the whole suite". The agent picks the test files itself. The fix step (`fixStep`) tells the agent to run the related test files, as file arguments, when the failing command is `repo.test_command`, and to run any other failing command as before; its outside-paths note looks for failing files in the output and the related tests. The factory's own checks after the agent step, and `prompts/implement.md`, are unchanged.
 
 **A merge-check's wait is written in its refused take, and each ended wait is stored (decision changed 2026-12-11, wi_69af5a39; extends the 2026-12-07 merge-check decision below, replaces nothing).** `takeTestSlot` writes a merge-check's waiting row (`waiting:<run id>`) in the same claim-locked transaction as its refusal, so a slot freed before the next poll cannot go to another run. The row gets a nullable `waiting_since` (first wait; `recordTestSlotWait` and a later refusal keep it while the row is live). A grant (`takeTestSlot`) or a release (`releaseTestSlot`, which covers the run's abort) that finds a waiting row deletes it and, in the same transaction, inserts one `worker_test_slot_waits` row (`run_id`, `kind` from `worker_runs` by run ID, `waited_ms`, `ended_at` from the store's time); no row, no write, so a second end writes nothing, and a waiter that dies is not recorded (its row expires and the next take deletes it). Not backfilled. `listTestSlotWaitHistory(limit)` reads them newest first; no display and no API capability yet (follow-up). The refusal rule, the cap, the lease and the 5 s poll are unchanged.
@@ -17,7 +30,7 @@
 
 **A `checks_failed` run names its failing tests first** (decision changed 2026-11-29; current, its grant replaced 2026-12-05): moved to History for the size cap.
 
-**A waiting merge-check takes a freed test slot before any other run, and each attempt records its slot times** (decision changed 2026-12-07, wi_19c0e4ba; current): moved to History, unchanged, for the size cap.
+**A waiting merge-check takes a freed test slot before any other run, and each attempt records its slot times** (decision changed 2026-12-07, wi_19c0e4ba; current, but not for the full run on main since 2026-12-12, top): moved to History, unchanged, for the size cap.
 
 **With a test slot, the Stop hook timeout and the claude exec backstop leave room for the slot wait (decision changed 2026-11-29, phase 4 of local-28caa30d; see History).** Both add `TEST_SLOT_WAIT_CEILING_MS` (2 h, `src/worker/test-slot.ts`) per Stop check (`hookLimits`); a longer wait is still cut. Without a slot both stay; `runDeadline` still ends runs and checks.
 

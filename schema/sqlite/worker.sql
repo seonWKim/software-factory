@@ -119,7 +119,7 @@ CREATE TABLE worker_test_slot_waits (
 CREATE TABLE worker_test_slots (
     holder      TEXT NOT NULL PRIMARY KEY,
     expires_at  TEXT NOT NULL
-  , waiting_since TEXT);
+  , waiting_since TEXT, full_suite INTEGER NOT NULL DEFAULT 0);
 
 CREATE INDEX worker_host_sleeps_run ON worker_host_sleeps (run_id);
 
