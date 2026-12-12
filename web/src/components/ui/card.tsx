@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn.js";
 
-// A page block: the surface, a 1px border, the card radius, 24px of padding (16px below `sm`) and shadow-sm, with an
-// optional title, count and action. design-system/components.md "Card".
+// A page block: the surface, a 1px border, the card radius, 24px of padding (16px below `sm`) and no shadow, with
+// an optional title, count and action. design-system/components.md "Card".
 
 /** The section title's type role (tokens.json `type-roles.section-title`): Card's title and a CardSection's. */
 export const CARD_TITLE = "text-balance text-base font-semibold";
@@ -47,7 +47,7 @@ export function Card({ title, label, count, action, id, live, children }: { titl
     <section
       id={id}
       aria-label={label ?? title}
-      className={cn("mt-6 min-w-0 rounded-card border border-border bg-surface shadow-sm first:mt-0", CARD_PAD)}
+      className={cn("mt-6 min-w-0 rounded-card border border-border bg-surface first:mt-0", CARD_PAD)}
     >
       <TitleRow as="h2" title={title} count={count} action={action} live={live} />
       {children}

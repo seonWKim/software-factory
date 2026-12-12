@@ -25,6 +25,7 @@ A UI change keeps these as they are. The triage spec lists them for a change und
 
 ## Changelog
 
+- 2026-12-12: softer shapes (RFC 0027 §4): `radius.control` 0.5rem (was 0.375rem), `radius.card` 1rem (was 0.875rem), a new `radius.row` 0.625rem (`rounded-row`), and a `selected` colour in every theme (`bg-selected`: the accent mixed up to 12% over `surface`). `Card` and `ModalPanel` have a border and no shadow; the current row and a pressed `Button` are `selected` with accent text; `LIST_BOX`, `MENU_ITEM` and the new `ROW_HOVER` take the row radius.
 - 2026-12-12: motion tokens `motion` (`press` 120 ms, `small` 150 ms, `menu` 180 ms, `panel` 240 ms) and `ease` (`out`, `move`), generated as `--mo-*` and `--ez-*`, with a Motion section in `patterns.md` (RFC 0030). Button, OverflowMenu, Popover, Dialog and Tooltip use them; the chevron, the segment and switch thumbs and the Toast moved onto them.
 - 2026-12-12: `skills/` holds copies of three outside design guides (RFC 0030); `skills/README.md` says what each is for and where our rules win.
 - 2026-12-06: `page.wide` is `100%` (was 77rem, 1232px): a list or table page fills the content area beside the sidebar (owner UI feedback on the Work tab). `page.read` stays 60rem. `check:responsive`'s `page-width` compares a percentage token as written.
