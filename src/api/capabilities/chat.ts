@@ -93,12 +93,12 @@ function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number
       const r = await call(id, input);
       if (r.status === 200) {
         const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[] };
-        const keep = (x: BriefRow | ListRow, merge: boolean) => {
+        const keep = (x: BriefRow | ListRow, merge: boolean, needs: boolean) => {
           const key = shortOf(x.id);
-          if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge });
+          if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge, needs });
         };
-        if (id === "overview.brief") for (const x of [...(v.needs_you?.now.items ?? []), ...(v.needs_you?.later.items ?? [])]) keep(x, x.can_merge);
-        if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true);
+        if (id === "overview.brief") for (const x of [...(v.needs_you?.now.items ?? []), ...(v.needs_you?.later.items ?? [])]) keep(x, x.can_merge, true);
+        if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true, x.blocked_on === "human");
       }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
       for (const s of read ?? []) if (!rows.has(String(s.id))) rows.set(String(s.id), s);
@@ -122,10 +122,10 @@ const CARDS_MAX = 8;
 
 /** The id fields of an overview.brief row (a short id, whether the owner may merge it now) and of an items.list row (the full id). */
 interface BriefRow { id: string; title: string | null; can_merge: boolean }
-interface ListRow { id: string; title: string | null; merge?: { enabled?: unknown } | null }
+interface ListRow { id: string; title: string | null; blocked_on?: unknown; merge?: { enabled?: unknown } | null }
 
 /** An item a turn's read returned: its id as the read gave it, its title and whether the owner may merge it now. */
-export interface ReadItem { id: string; title: string | null; merge: boolean }
+export interface ReadItem { id: string; title: string | null; merge: boolean; /** The read says the owner is next. */ needs: boolean }
 
 /** The 8 characters an item is named by; overview.brief gives them, items.list the full id, so ids are compared by them. */
 const shortOf = (id: string): string => id.replace(/^wi_/, "").slice(0, 8);
@@ -221,13 +221,14 @@ async function turnRunner(
       ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
       : outcomeOf(result);
     const trajectory = result !== null && !result.ok ? result.trajectory : undefined;
-    await store.finishChatTurn(turn_id, outcome, reason, ...(trajectory === undefined ? [] : [trajectory]));
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
     const held = result?.ok ? result.held : undefined;
+    // A card that cannot be built leaves the cards out, never the reply; only an answered turn builds them.
+    const items = result?.ok ? await itemCards(read.items(), (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
+    const item_ids = items ? [...items.cards.map((card) => card.id), ...(items.bulk?.rows.map((r) => r.id) ?? [])] : undefined;
+    await store.finishChatTurn(turn_id, outcome, reason, trajectory, item_ids);
     const ended = c.d.clock.now().getTime();
-    // The turn is answered and stored: a card that cannot be built leaves the cards out, never the reply.
-    const items = result?.ok ? await itemCards(read.items(), result.reply, (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
     return {
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: items ? withoutCommandHints(result.reply) : result.reply }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
@@ -344,6 +345,7 @@ export const CHAT: readonly Declared[] = [
     id: "chat.turns", area: "chat",
     description: `The recent chat turns, newest first, at most limit (default ${CHAT_TURNS_LIMIT}): each with its turn_id, session_id, status, reason and times, `
       + `its phase while it runs (writing, reading or adding_task; null when it is not running), `
+      + `item_ids (the ids of the item cards the answered turn showed, null when none), `
       + `and its session's preview: the first question without its context line, cut to ${CHAT_PREVIEW_MAX} characters (null when it has none).`,
     permission: "owner", method: "GET", path: "/api/v1/chat/turns",
     input: object({ limit: optional(number()) }), output: object({ turns: array(jsonObject()) }),
@@ -519,21 +521,15 @@ async function itemDetail(c: Ctx, id: string) {
   return answerOf<ChatItemDetail>(await api(c.d, new URL(`http://chat/api/v1/items/${encodeURIComponent(id)}`)));
 }
 
-/** Whether the reply names the item: by its short id, or by its title as the read gave it (overview.brief cuts a long one). */
-function namedIn(reply: string, it: ReadItem): boolean {
-  const title = (it.title ?? "").replace(/…$/, "").trim().toLowerCase();
-  return reply.includes(shortOf(it.id)) || (title !== "" && reply.toLowerCase().includes(title));
-}
-
 /**
- * The item cards of a turn (design 09-dashboard-chat-replies): of the items its reads returned, the ones the reply
- * names. Two or more that the owner may merge are one bulk card; each other one that waits for the owner is a card.
- * Everything a card shows comes from the item's stored detail, never from the model's text. Each group has its own cap.
+ * The item cards of a turn (design 09-dashboard-chat-replies): the first 8 of the items its reads
+ * returned that need the owner, whatever the reply names. Two or more that the owner may merge are one bulk card; each other one that waits for the owner is a card.
+ * Everything a card shows comes from the item's stored detail, never from the model's text. The 8 are counted before the groups.
  */
-export async function itemCards(read: readonly ReadItem[], reply: string, detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
-  const named = read.filter((it) => namedIn(reply, it));
+export async function itemCards(read: readonly ReadItem[], detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
+  const named = read.filter((it) => it.needs).slice(0, CARDS_MAX);
   const details = async (rows: readonly ReadItem[]) =>
-    (await Promise.all(rows.slice(0, CARDS_MAX).map((it) => detail(it.id)))).filter((d): d is ChatItemDetail => !("status" in d));
+    (await Promise.all(rows.map((it) => detail(it.id)))).filter((d): d is ChatItemDetail => !("status" in d));
   const [toMerge, others] = await Promise.all([details(named.filter((it) => it.merge)), details(named.filter((it) => !it.merge))]);
   // The detail is newer than the read: an item merged or started meanwhile is in neither group.
   const merges = toMerge.filter((d) => d.item.merge?.enabled === true);

@@ -86,13 +86,14 @@ export async function startChatTurn(db: SqlDriver, turn_id: string, session_id: 
 }
 
 /**
- * Ends a running turn in one transaction, its phase cleared and its trajectory set (as JSON; NULL without one); false
+ * Ends a running turn in one transaction, its phase cleared and its trajectory set (as JSON; NULL without one) and, on an answered finish only, the ids of its item cards (JSON; NULL without); false
  * when no running turn has this id, so an ended turn keeps its end.
  */
-export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp, trajectory?: ChatTrajectory): Promise<boolean> {
-  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL, trajectory = ? WHERE turn_id = ? AND status = 'running'";
+export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp, trajectory?: ChatTrajectory, item_ids?: readonly string[]): Promise<boolean> {
+  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL, trajectory = ?, item_ids = ? WHERE turn_id = ? AND status = 'running'";
   const stored = trajectory === undefined ? null : JSON.stringify(trajectory);
-  return (await db.transaction((tx) => tx.run(sql, [status, reason, at, stored, turn_id]))) > 0;
+  const ids = status === "answered" && item_ids !== undefined && item_ids.length > 0 ? JSON.stringify(item_ids) : null;
+  return (await db.transaction((tx) => tx.run(sql, [status, reason, at, stored, ids, turn_id]))) > 0;
 }
 
 const CONTINUABLE = CONTINUABLE_REASONS.map((r) => `'${r}'`).join(", ");
@@ -137,5 +138,6 @@ function turnRecord(r: Row): Omit<ChatTurnRecord, "preview"> {
     turn_id: String(r.turn_id), session_id: String(r.session_id), status: String(r.status) as ChatTurnStatus,
     phase: String(r.status) === "running" && isPhase(r.phase) ? r.phase : null, reason: r.reason == null ? null : String(r.reason),
     created_at: String(r.created_at) as Timestamp, finished_at: r.finished_at == null ? null : (String(r.finished_at) as Timestamp),
+    item_ids: r.item_ids == null ? null : (JSON.parse(String(r.item_ids)) as string[]),
   };
 }

@@ -289,14 +289,13 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     expect(items!.cards.map((c) => c.id)).toEqual([plan.id]);
   });
 
-  it("each group has its own cap of 8: a long Needs-you list keeps the bulk card", async () => {
+  it("at most 8 items get a card, cards and bulk rows together, whatever the reply names", async () => {
     const h = await cardTurn();
     const plans: WorkItem[] = [];
     for (let i = 0; i < 10; i++) plans.push(await h.spec(`Plan number ${i}`));
     const merges = [await h.merge("First"), await h.merge("Second")];
     const { items } = await h.ask(["overview.brief", "items.list"], naming([...plans, ...merges]));
-    expect(items!.cards).toHaveLength(8);
-    expect(items!.bulk!.rows).toHaveLength(2);
+    expect(items!.cards.length + (items!.bulk?.rows.length ?? 0)).toBe(8);
   });
 
   it("an item both reads return, once by its short id and once by its full id, shows once", async () => {
@@ -310,13 +309,12 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     }
   });
 
-  it("only the items the reply names, by short id or by title, get a card; a reply that names none has none", async () => {
+  it("an item the reply does not name still gets its card, and a reply that names none keeps them", async () => {
     const h = await cardTurn();
     const [a, b] = [await h.spec("Add a chat panel"), await h.spec("Export the spend table")];
-    await h.spec("Not named");
-    const { items } = await h.ask(["overview.brief"], `${shortId(a!)} waits for you, and so does “export the spend table”.`);
+    const { items } = await h.ask(["overview.brief"], `${shortId(a!)} waits for you.`);
     expect(items!.cards.map((c) => c.id).sort()).toEqual([a!.id, b!.id].sort());
-    expect((await h.ask(["overview.brief"], "Three things need you.")).items).toBeUndefined();
+    expect((await h.ask(["overview.brief"], "Two things need you.")).items!.cards).toHaveLength(2);
   });
 
   it("a named item that does not wait for the owner gets no card", async () => {
