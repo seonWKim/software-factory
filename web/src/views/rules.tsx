@@ -344,7 +344,6 @@ export function RulesPage() {
                 {g.classes && (
                   <div className="space-y-1">
                     <p data-group-line className={`${PROSE} ${muted}`}>{t("rules.groupClassesLine")}</p>
-                    <p data-retire-line className={`${PROSE} ${muted}`}>{t("rules.consequenceRetire")}</p>
                   </div>
                 )}
                 <ul aria-label={t(g.title)} className={LIST}>

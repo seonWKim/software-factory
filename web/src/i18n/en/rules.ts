@@ -43,7 +43,7 @@ export const rules = {
   "rules.turnOn": "Turn on",
   "rules.turnOnHint": "It applies with no restart. Turn it off again under Settings, Integrations.",
   "rules.groupClasses": "New rules for your agents",
-  "rules.groupClassesLine": "Approve one and every agent follows it from the next run. You can retire it later under In effect.",
+  "rules.groupClassesLine": "Approve a rule and every agent follows it from the next run. You can undo it later: Rules > In effect > Retire.",
   "rules.groupProposals": "Changes to the factory's files",
   "rules.groupProposalsLine": "Promoting a proposal shows its before and after, then applies it to the target file once you confirm; one with no lines to apply gets a task to build it.",
   "rules.groupAppliedLine": "In effect lists your rules in their order. Suggest marks the ones that look ready to retire; nothing is retired until you choose Retire.",
