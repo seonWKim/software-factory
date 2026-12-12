@@ -9,6 +9,7 @@ import type { Run, WorkItem } from "../../../shared/types.js";
 import { BaseBehindOrigin, type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
 import type { ToolCallContext } from "../../../shared/tool-broker.js";
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
+import { outcomeFiles } from "../implement/implement-wip.js";
 import { conflictAsk } from "../implement/conflict-ask.js";
 import type { Worker } from "../../runner.js";
 import { cachedInstall } from "../../install-cache.js";
@@ -57,7 +58,7 @@ async function resolve(w: Worker, run: Run, item: WorkItem, ctx: ToolCallContext
       ran = true;
       return mergeAndResolve(w, run, item, handle, signal, model, { branch, baseRef, identity, origin });
     });
-    if ("needs_human" in done) return { needs_human: done.needs_human };
+    if ("needs_human" in done) return { needs_human: done.needs_human, files: [], base_sha: null };
     const { conflicts, head, base_sha: baseSha } = done;
     if (!ran) await restoreResolution(w, run, handle, branch, done);
 
@@ -66,7 +67,8 @@ async function resolve(w: Worker, run: Run, item: WorkItem, ctx: ToolCallContext
     const passed = checkCommands(repo).map((e) => ({ ...ranFields(e), ok: true, how: "passed", tail: "" }));
     const push_intent = await w.pushBranch({ run, item, ctx, step }, handle.workdir, branch, head, () =>
       w.prRefresh(item, checkedLines(passed, { fixed: false })));
-    return { result: "pushed", conflicts, head_sha: head, base_sha: baseSha, ...(push_intent ? { push_intent } : {}) };
+    const changed = await outcomeFiles(w, run, item, handle, baseSha, await w.gitDirs(handle));
+    return { result: "pushed", conflicts, head_sha: head, ...changed, ...(push_intent ? { push_intent } : {}) };
   } finally {
     await sandbox.destroy(handle);
   }
