@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import type { Logger } from "../src/core/log.js";
+import type { Logger } from "../src/shared/log.js";
 import type { SourceRef, WorkItem } from "../src/shared/types.js";
 import type { ExternalIdentity } from "../src/shared/auth-provider.js";
 import type { LLMProvider, LLMResponse } from "../src/shared/llm-provider.js";

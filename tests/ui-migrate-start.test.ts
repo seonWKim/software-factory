@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { buildUiParts } from "../src/compose.js";
 import { OwnerAuth } from "../src/core/authorize.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import type { CliIdentity } from "../src/shared/cli-identity.js";
 import type { ProjectRef } from "../src/shared/project.js";
 import type { UserId } from "../src/shared/types.js";

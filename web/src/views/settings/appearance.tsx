@@ -9,7 +9,7 @@ import { type ThemeChoice, chooseTheme, useThemeChoice } from "../../theme.js";
 const APPEARANCE_ANCHOR = "appearance";
 
 /**
- * The theme for this browser (design 09-dashboard-shell, 2026-11-24): System, Light or Dark in one SegmentedControl.
+ * The mode of the stored appearance (design 09-dashboard-shell): System, Light or Dark in one SegmentedControl.
  * It moved here from the top bar, which keeps only what matters at a glance; the choice applies at once.
  */
 export function AppearanceSection() {

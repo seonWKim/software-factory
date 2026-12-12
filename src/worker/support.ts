@@ -46,11 +46,11 @@ export const WORKER_INDEX_ENV = "SF_WORKER_INDEX";
 export const TEST_WORKERS_ENV = "SF_TEST_WORKERS";
 
 /**
- * A run's CPU share: CPUs over the host's runs at claim (it included), rounded down; a merge check (the serial gate) at
- * least ceil(cpus / 2); at most cpus - 1, at least 1. Ten CPUs, five runs: merge check 5, others 2 (design §5).
+ * A run's CPU share: CPUs over the test slot count, rounded down, at least 1; a merge check (the serial gate) at
+ * least ceil(cpus / 2); at most cpus - 1, at least 1. Ten CPUs, three slots: merge check 5, others 3 (design §5).
  */
-export function testWorkerShare(cpus: number, runs: number, kind: RunKind): number {
-  const even = Math.floor(cpus / Math.max(1, runs));
+export function testWorkerShare(cpus: number, slots: number, kind: RunKind): number {
+  const even = Math.floor(cpus / Math.max(1, slots));
   return Math.max(1, Math.min(cpus - 1, kind === "merge-check" ? Math.max(even, Math.ceil(cpus / 2)) : even));
 }
 

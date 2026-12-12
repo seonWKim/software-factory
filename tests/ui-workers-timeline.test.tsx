@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../web/src/App.js";
-import { KIND_CATEGORIES, connectedNodes, kindCategory, layerOrder, packLanes, timelineSpans } from "../web/src/views/workers-layout.js";
+import { KIND_CATEGORIES, attemptSpans, connectedNodes, kindCategory, layerOrder, packLanes, slotLanes, timelineSpans } from "../web/src/views/workers-layout.js";
 import { nodeTipLines, runTipLines } from "../web/src/views/workers.js";
 
 const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start < b.end && b.start < a.end;
@@ -60,6 +60,42 @@ describe("lane packing", () => {
     const { placed } = packLanes([{ start: 20, end: 30 }, { start: 0, end: 5 }]);
     expect(placed.map((p) => p.run.start)).toEqual([0, 20]);
     expect(placed.map((p) => p.lane)).toEqual([0, 0]);
+  });
+});
+
+describe("slot lanes", () => {
+  const now = Date.parse("2026-11-20T12:00:00.000Z");
+  const H = 3_600_000;
+  const att = (attempt: number, host: string | null, slot: number | null, from: number, to: number | null) => ({
+    attempt, status: "succeeded", host, slot, started_at: new Date(now - from * H).toISOString(), finished_at: to === null ? null : new Date(now - to * H).toISOString(), waits: [], holds: [],
+  });
+  const lanesOf = (runs: object[]) => {
+    const { spans } = timelineSpans(runs as never, now, 6 * H);
+    const { placed, lanes } = slotLanes(attemptSpans(spans as never, now, 6 * H));
+    return { placed: placed.map((p) => ({ id: `${p.run.run.id}#${p.run.attempt?.attempt ?? 0}`, lane: p.lane, start: p.run.start, end: p.run.end })), lanes };
+  };
+  const mk = (id: string, attempts: object[], extra = {}) => ({ id, status: "succeeded", started_at: attempts[0]?.started_at ?? null, finished_at: attempts.at(-1)?.finished_at ?? null, attempts, ...extra });
+
+  it("draws one lane per host and slot in host then slot order, an idle gap as empty lane, and an overlap on an extra lane under its slot", () => {
+    const { placed, lanes } = lanesOf([
+      mk("b2", [att(1, "b", 2, 3, 2)]),
+      mk("a1", [att(1, "a", 1, 5, 4), att(2, "a", 1, 2, 1)]), // an idle gap between the attempts: one lane
+      mk("a0", [att(1, "a", 0, 4, 3)]),
+      mk("a1x", [att(1, "a", 1, 4.5, 3)]), // overlaps a1's first attempt: an extra lane under slot 1
+    ]);
+    const lane = Object.fromEntries(placed.map((p) => [p.id, p.lane]));
+    expect(lane["a0#1"]).toBe(0);
+    expect(lane["a1#1"]).toBe(1);
+    expect(lane["a1#2"]).toBe(1);
+    expect(lane["a1x#1"]).toBe(2);
+    expect(lane["b2#1"]).toBe(3);
+    expect(lanes).toBe(4);
+    for (const p of placed) for (const q of placed) if (p !== q && p.lane === q.lane) expect(overlaps(p, q)).toBe(false);
+  });
+
+  it("puts a run with no attempt on its own time-packed lanes after the slots", () => {
+    const { placed } = lanesOf([mk("s", [att(1, "a", 0, 4, 3)]), mk("loose", [], { started_at: new Date(now - 2 * H).toISOString(), finished_at: new Date(now - H).toISOString() })]);
+    expect(placed.find((p) => p.id === "loose#0")!.lane).toBe(1);
   });
 });
 
@@ -170,7 +206,7 @@ const RUNS = {
   as_of: PAGE_AT, window: "6h",
   runs: [
     run("r_run", "wi_dep", "Needs base", { status: "running", started_at: at(1), finished_at: null }),
-    run("r_fail", "wi_base", "Base work", { kind: "review", status: "failed", error_code: "checks_failed", model: "opus", cost_usd: 1.25 }),
+    run("r_fail", "wi_base", "Base work", { kind: "review", status: "failed", error_code: "checks_failed", model: "opus", cost_usd: 1.25, attempts: [{ attempt: 1, status: "failed", host: "h1", slot: 0, started_at: at(2), finished_at: at(1), waits: [{ started_at: at(1.9), ended_at: at(1.7) }], holds: [{ started_at: at(1.5), ended_at: at(1.2) }] }] }),
     run("r_nostart", "wi_base", "Base work", { status: "failed", started_at: null }),
     run("r_q", "wi_dep", "Needs base", { status: "queued", started_at: null, finished_at: null }),
   ],
@@ -226,11 +262,11 @@ const bar = (id: string) => document.querySelector(`[data-run="${id}"]`) as HTML
 const node = (id: string) => document.querySelector(`[data-node="${id}"]`) as HTMLElement;
 
 describe("the Workers cards in Health's Runs tab", () => {
-  it("has window segments 1h, 6h and 24h with 6h checked, and a switch reads the other window", async () => {
+  it("has window segments 1h, 6h, 24h and 7d with 6h checked, and a switch reads the other window", async () => {
     await mountWorkers();
     const group = screen.getByRole("radiogroup", { name: "Time window" });
     const buttons = within(group).getAllByRole("radio");
-    expect(buttons.map((b) => b.textContent)).toEqual(["1h", "6h", "24h"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["1h", "6h", "24h", "7d"]);
     expect(within(group).getByRole("radio", { name: "6h" }).getAttribute("aria-checked")).toBe("true");
     expect(fetched).toContain("/api/v1/runs?window=6h");
     expect(fetched).toContain("/api/v1/items/graph?window=6h");
@@ -238,6 +274,24 @@ describe("the Workers cards in Health's Runs tab", () => {
     await vi.waitFor(() => expect(fetched).toContain("/api/v1/runs?window=1h"));
     expect(fetched).toContain("/api/v1/items/graph?window=1h");
     expect(within(group).getByRole("radio", { name: "1h" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(group).getByRole("radio", { name: "7d" }));
+    await vi.waitFor(() => expect(fetched).toContain("/api/v1/runs?window=7d"));
+    expect(fetched).toContain("/api/v1/items/graph?window=7d");
+  });
+
+  it("draws a test-slot wait hatched and a hold marked on the bar, names both in the tooltip, and counts worker slots", async () => {
+    await mountWorkers();
+    const barEl = bar("r_fail").parentElement!.querySelector("[data-bar]")!;
+    expect(barEl.querySelectorAll('[data-slot-mark="wait"]')).toHaveLength(1);
+    expect(barEl.querySelectorAll('[data-slot-mark="hold"]')).toHaveLength(1);
+    expect(document.querySelector('[data-run="r_run"]')!.parentElement!.querySelector("[data-slot-mark]")).toBeNull();
+    expect(document.querySelector("[data-timeline]")!.textContent).toMatch(/\d+ worker slots/);
+    expect(document.querySelector("[data-timeline]")!.textContent).not.toContain("At most");
+    fireEvent.mouseEnter(bar("r_fail").parentElement!);
+    const tip = screen.getByRole("tooltip").textContent!;
+    expect(tip).toContain("Worker: h1, slot 0");
+    expect(tip).toContain("Waited for a test slot");
+    expect(tip).toContain("Held a test slot");
   });
 
   it("reads again every 10 seconds while visible", async () => {

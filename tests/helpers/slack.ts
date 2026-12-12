@@ -5,7 +5,7 @@ import { expect } from "vitest";
 import { OwnerAuth } from "../../src/core/authorize.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
 import { Listener } from "../../src/core/listener.js";
-import type { Logger } from "../../src/core/log.js";
+import type { Logger } from "../../src/shared/log.js";
 import type { UserId, WorkItem } from "../../src/shared/types.js";
 import type { AuthAction, AuthDecision, AuthProvider, ExternalIdentity, Principal } from "../../src/shared/auth-provider.js";
 import type { FactoryStore } from "../../src/interfaces/factory-store.js";

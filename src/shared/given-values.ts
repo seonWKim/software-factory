@@ -1,7 +1,8 @@
 import type { TriageOutput } from "./outputs.js";
 
 // Given values (design 04-agents.md, 2026-11-12): the exact values a request states, which a spec must keep verbatim.
-// The kinds checked: hex colours, code spans and table cells. A pure check; the controller holds a spec that drops one.
+// The kinds checked: hex colours, code spans and table cells. A code span that is a reference (a file path or an ID)
+// is context, not a value (2026-12-11). A pure check; the controller holds a spec that drops one.
 
 /** A fenced code block (``` or ~~~): its text is skipped for code spans and tables, and scanned for hex colours only. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm;
@@ -41,12 +42,23 @@ function tableCells(text: string): string[] {
  */
 const ANSWER_SYNTAX = /^(?:\d+|N)\s*:\s*(?:<answer>|answer)$/i;
 
-/** The request's given values in the order they appear, each once: hex colours, code spans, table cells. */
+/**
+ * A code span that points at something rather than stating a value: a repo-style path (a slash, a file extension,
+ * optionally `:N`, `:N-M` or `#LN`) or a factory ID (`wi_`, `run_`, `al_`, `tk_`, `cmd_`, `pj_` and hex digits, a shortened
+ * id such as `wi_b96d` too, or a uuid).
+ */
+const REFERENCE = [
+  /^[^\s]*\/[^\s/]*\.[a-z0-9]+(?::\d+(?:-\d+)?|#L\d+)?$/i,
+  /^(?:wi|run|al|tk|cmd|pj)_(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]+)$/,
+];
+const isReference = (v: string): boolean => REFERENCE.some((r) => r.test(v));
+
+/** The request's given values in the order they appear, each once: hex colours, code spans but references, table cells. */
 export function givenValues(request: string): string[] {
   const prose = request.replace(FENCE, "");
   const found = [
     ...[...request.matchAll(HEX)].map((m) => m[0]).filter(isColour),
-    ...[...prose.matchAll(CODE_SPAN)].map((m) => m[1]!.trim()),
+    ...[...prose.matchAll(CODE_SPAN)].map((m) => m[1]!.trim()).filter((v) => !isReference(v)),
     ...tableCells(prose),
   ].filter((v) => v !== "" && !ANSWER_SYNTAX.test(v));
   return [...new Set(found)];

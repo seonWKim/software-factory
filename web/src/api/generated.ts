@@ -84,6 +84,16 @@ export type ActivityStepsOutput = { "stored": number; "skipped": number };
 /** Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default), or on any host when activity.steps_scope is all, and in either case not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/steps, permission source) */
 export const activitySteps = (token: string, input: ActivityStepsInput, signal?: AbortSignal) => postJson<ActivityStepsOutput & { error?: string }>("/api/v1/activity/steps", token, input, signal);
 
+export type AppearanceReadInput = { [key: string]: never };
+export type AppearanceReadOutput = { "mode": "system" | "light" | "dark"; "theme": "gongbang" | "nord" | "rose-pine" | "gruvbox" | "high-contrast" | "color-blind-safe"; "see_through": boolean };
+/** The dashboard's appearance: mode (system, light or dark), theme (gongbang, nord, rose-pine, gruvbox, high-contrast or color-blind-safe) and see_through. Defaults: system, gongbang, false. (GET /api/v1/appearance, permission read) */
+export const appearanceRead = (input: AppearanceReadInput): Promise<AppearanceReadOutput> => getJson<AppearanceReadOutput>("/api/v1/appearance" + query(input));
+
+export type AppearanceWriteInput = { "mode"?: "system" | "light" | "dark"; "theme"?: "gongbang" | "nord" | "rose-pine" | "gruvbox" | "high-contrast" | "color-blind-safe"; "see_through"?: boolean };
+export type AppearanceWriteOutput = { "mode": "system" | "light" | "dark"; "theme": "gongbang" | "nord" | "rose-pine" | "gruvbox" | "high-contrast" | "color-blind-safe"; "see_through": boolean };
+/** Set the dashboard's appearance, such as theme nord for "use Nord": any of mode, theme and see_through; a field left out keeps its value. 400 for an unknown mode or theme, 503 with no acting user. (POST /api/v1/appearance, permission owner) */
+export const appearanceWrite = (token: string, input: AppearanceWriteInput, signal?: AbortSignal) => postJson<AppearanceWriteOutput & { error?: string }>("/api/v1/appearance", token, input, signal);
+
 export type AutomationRunInput = { "id": string; "answer": "confirm" | "save_task" | "save_schedule" | "cancel"; "values"?: Array<{ "step": number; "value": string }> };
 export type AutomationRunOutput = { "state": "cancelled" | "saved" | "scheduled" | "needs_values" | "running"; "run_id"?: string; "steps"?: Array<number>; "task_id"?: string; "schedule_id"?: string; "posted"?: boolean };
 /** Answer an accepted suggestion's confirm card (id: its held write): confirm first checks every stored step (the browse guards, the secret rule, a value for each input or select, the egress scanner); a refused step answers 409 naming its step number and nothing is handed over. Then it queues the run as one pending run and hands its steps and values to the selected step browser, which runs them in the owner's own Chrome: state running with run_id once a source claimed the run, else 409 with the reason; a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. save_task saves the steps as one task (tasks.create); save_schedule stores one schedule (ID automation-<id>, daily at 09:00 in the machine's zone) whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered, or when no step browser (plugins.step_browser) or no activity source is on (day.select-source, or plugins.activity_source), 503 with no acting user. (POST /api/v1/automation/:id/run, permission owner) */
@@ -133,6 +143,11 @@ export type ChatCommandInput = { "item": string; "command": string; "note"?: str
 export type ChatCommandOutput = { "seq": number; "command": string; "outcome"?: string; "refusal"?: string | null; "state"?: { [key: string]: unknown } };
 /** Send one item command from the chat: a decision's button (command, with the reply box's words as note when it takes one), a reply as a sentence (command sentence, its words as note: the controller reads it into pending proposals), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. It is the item commands route's own request, with the same owner check: Approve and Merge answer their outcome and the item's state. (POST /api/v1/chat/command, permission owner) */
 export const chatCommand = (token: string, input: ChatCommandInput, signal?: AbortSignal) => postJson<ChatCommandOutput & { error?: string }>("/api/v1/chat/command", token, input, signal);
+
+export type ChatContinueInput = { "turn_id": string };
+export type ChatContinueOutput = { "turn_id": string; "session_id": string; "outcome": "answered" | "refused" | "failed"; "reason"?: string; "detail"?: string; "reply"?: string; "images_withheld"?: Array<string>; "suggestions"?: Array<{ "id": string; "kind": "automate" | "feedback" | "link" | "skill" | "plugin" | "rule"; "title": string; "body": string; "evidence": string; "proposed_action": string; "created_at": string; "state": "new" | "accepted" | "dismissed" | "became"; "answer_reason": string | null; "answered_at": string | null; "answered_by": string | null }>; "held"?: Array<{ "id": string; "tool": string; "summary"?: string }> };
+/** Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages (its message carried images, or it was stored before trajectories were kept), whose session has a later message, or that is already continuing is a 409; with no model configured it is a 503. A refusal calls no model and changes nothing. (POST /api/v1/chat/continue, permission owner) */
+export const chatContinue = (token: string, input: ChatContinueInput, signal?: AbortSignal) => postJson<ChatContinueOutput & { error?: string }>("/api/v1/chat/continue", token, input, signal);
 
 export type ChatDecisionInput = { "item": string };
 export type ChatDecisionOutput = { "waiting": boolean; "title": string | null; "why": { [key: string]: unknown }; "in_short": string | null; "evidence": string | null; "commands": Array<{ [key: string]: unknown }>; "proposals": Array<{ "id": string; "lines": Array<string> }> };
@@ -313,7 +328,7 @@ export const itemsGet = (input: ItemsGetInput): Promise<ItemsGetOutput> => { con
 
 export type ItemsGraphInput = { "window"?: string };
 export type ItemsGraphOutput = { [key: string]: unknown };
-/** The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
+/** The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take. (GET /api/v1/items/graph, permission read) */
 export const itemsGraph = (input: ItemsGraphInput): Promise<ItemsGraphOutput> => getJson<ItemsGraphOutput>("/api/v1/items/graph" + query(input));
 
 export type ItemsListInput = { "state"?: string; "stage"?: string; "tier"?: string; "kind"?: string; "unblocks"?: string; "closed"?: string; "q"?: string; "project"?: string; "blocked_on"?: string };
@@ -416,6 +431,16 @@ export type PluginsListOutput = { [key: string]: unknown };
 /** The Plugins page: the plugins and skills the factory discovered, which are selected and which can be written; 404 on a server with no settings. (GET /api/v1/plugins, permission read) */
 export const pluginsList = (input: PluginsListInput): Promise<PluginsListOutput> => getJson<PluginsListOutput>("/api/v1/plugins" + query(input));
 
+export type PluginsSkillsRefreshInput = { "source": string; "path": string };
+export type PluginsSkillsRefreshOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
+/** Refresh one imported skill, keyed by its source and SKILL.md path, as `factory plugins skills refresh <path>`: the file's SHA-256 is the row's, answers current and writes nothing; changed, the import path runs (egress scan first, a finding refuses and changes nothing; then the row is updated and the next version kept). A missing SKILL.md is refused and the row stays. 403 when no factory user acts; 404 for an unknown source and path (a command is not a skill). (POST /api/v1/plugins/skills/refresh, permission owner) */
+export const pluginsSkillsRefresh = (token: string, input: PluginsSkillsRefreshInput, signal?: AbortSignal) => postJson<PluginsSkillsRefreshOutput & { error?: string }>("/api/v1/plugins/skills/refresh", token, input, signal);
+
+export type PluginsSkillsRemoveInput = { "source": string; "path": string };
+export type PluginsSkillsRemoveOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
+/** Remove one imported skill's ref row, keyed by its source and SKILL.md path, as `factory plugins skills remove <path>`: the file and the stored versions stay. Answers removed, or absent (ok) when no row; writes nothing then. 403 when no factory user acts; 404 when the row is a command. (POST /api/v1/plugins/skills/remove, permission owner) */
+export const pluginsSkillsRemove = (token: string, input: PluginsSkillsRemoveInput, signal?: AbortSignal) => postJson<PluginsSkillsRemoveOutput & { error?: string }>("/api/v1/plugins/skills/remove", token, input, signal);
+
 export type ProjectsCreateInput = { "id": string; "name": string };
 export type ProjectsCreateOutput = { [key: string]: unknown };
 /** Create a task project from a name under the caller's id (pj_ and 8 to 64 characters), so a retry answers the stored project. 400 for an id or a name the rules refuse; 409 naming the project that holds the name's slug; 503 with no commands actor. (POST /api/v1/projects, permission owner) */
@@ -503,7 +528,7 @@ export const rulesVerdict = (token: string, input: RulesVerdictInput, signal?: A
 
 export type RunsListInput = { "window"?: string };
 export type RunsListOutput = { [key: string]: unknown };
-/** The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take. (GET /api/v1/runs, permission read) */
+/** The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take. (GET /api/v1/runs, permission read) */
 export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
 export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };

@@ -22,10 +22,10 @@ import type { PermissionMode } from "../../../../src/shared/stores/permission-mo
 const TIERS = ["cheap", "standard", "strong"] as const;
 /** permission_mode's values, tightest first (design 08-permissions), with their segment labels; the type keeps them in step with the server's. */
 const PERMISSION_SEGMENTS = [
-  { id: "ask_all", label: "settings.permissionMode.ask_all" },
-  { id: "ask_irreversible", label: "settings.permissionMode.ask_irreversible" },
-  { id: "full", label: "settings.permissionMode.full" },
-] as const satisfies readonly { id: PermissionMode; label: MessageKey }[];
+  { id: "ask_all", label: "settings.permissionMode.ask_all", current: "settings.permissionMode.current.ask_all" },
+  { id: "ask_irreversible", label: "settings.permissionMode.ask_irreversible", current: "settings.permissionMode.current.ask_irreversible" },
+  { id: "full", label: "settings.permissionMode.full", current: "settings.permissionMode.current.full" },
+] as const satisfies readonly { id: PermissionMode; label: MessageKey; current: MessageKey }[];
 /** message_style (design 04-agents): what it does in one line, and an example. */
 const STYLE_HINT = t("settings.styleHint");
 const STYLE_EXAMPLE = t("settings.styleExample");
@@ -87,6 +87,8 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
   const { busy, error, done, write } = useWrite(token);
   // The mode the Mode switch asks to change to, while its confirmation is open.
   const [pendingMode, setPendingMode] = useState<ModeTarget | null>(null);
+  // True while the confirmation for the permission mode Never (full) is open.
+  const [pendingFull, setPendingFull] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [tiers, setTiers] = useState<Record<string, string> | null>(null);
   const [hold, setHold] = useState<HoldDraft | null>(null);
@@ -106,12 +108,13 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
 
   let control;
   if (row.key === "mode") {
-    // The mode (design 03-risk): on is auto, off is manual. JSON text, as `factory settings set mode` takes it. A change
-    // asks first in ModeDialog; only Confirm writes (design 09-dashboard-settings, 2026-11-22).
+    // Auto mode (design 03-risk): on is auto, off is manual, with what that means beside the switch. JSON text, as
+    // `factory settings set mode` takes it. A change asks first in ModeDialog; only Confirm writes (design
+    // 09-dashboard-settings, 2026-11-22).
     control = (
       <span className="flex items-center gap-2 text-sm">
         <Switch aria-label={label} checked={value === '"auto"'} disabled={busy} onCheckedChange={(next) => setPendingMode(next ? "auto" : "manual")} />
-        {value === '"auto"' ? t("settings.modeAuto") : t("settings.modeManual")}
+        <span className="text-pretty">{t(value === '"auto"' ? "settings.modeLineAuto" : "settings.modeLineManual")}</span>
         {pendingMode && (
           <ModeDialog
             to={pendingMode}
@@ -124,14 +127,34 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
       </span>
     );
   } else if (row.key === "permission_mode") {
-    // One segment per mode (design 09-dashboard-settings): a press saves it; a move toward Full the server checks for approve_merge.
+    // One segment per mode (design 09-dashboard-settings): a press saves it, except Never (full), which asks first;
+    // the server still checks a move toward Full for approve_merge, and its refusal shows in that confirmation.
+    const stored = stringOf(value) as PermissionMode;
     control = (
-      <SegmentedControl
-        label={label}
-        options={PERMISSION_SEGMENTS.map((m) => ({ id: m.id, label: t(m.label) }))}
-        value={stringOf(value) as PermissionMode}
-        onChange={(m) => void (!busy && m !== stringOf(value) && save(JSON.stringify(m)))}
-      />
+      <div className="space-y-2">
+        <SegmentedControl
+          label={label}
+          options={PERMISSION_SEGMENTS.map((m) => ({ id: m.id, label: t(m.label) }))}
+          value={stored}
+          onChange={(m) => {
+            if (busy || m === stored) return;
+            if (m === "full") setPendingFull(true);
+            else void save(JSON.stringify(m));
+          }}
+        />
+        {PERMISSION_SEGMENTS.filter((m) => m.id === stored).map((m) => <p key={m.id} className="text-sm text-text-2 text-pretty">{t(m.current)}</p>)}
+        {pendingFull && (
+          <Dialog
+            title={t("settings.permissionMode.confirmTitle")}
+            consequence={t("settings.permissionMode.confirmConsequence")}
+            confirmLabel={t("settings.permissionMode.confirmSave")}
+            confirmDisabled={busy}
+            error={error}
+            onConfirm={() => void save(JSON.stringify("full")).then((ok) => ok && setPendingFull(false))}
+            onClose={() => setPendingFull(false)}
+          />
+        )}
+      </div>
     );
   } else if (row.kind === "boolean") {
     control = <Switch aria-label={label} checked={value === "true"} disabled={busy} onCheckedChange={(next) => void save(String(next))} />;
@@ -263,13 +286,22 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
         form
       );
   } else if (row.key === "auto_merge_max_tier") {
-    // The risk level (design 09-dashboard-settings, 2026-12-10): one radio per level 0 to 3, so no other value can be
-    // entered; a press saves it as text. The API still refuses a value outside 0 to 3.
+    // The risk level (design 09-dashboard-settings, 2026-12-12): one radio per level 0 to 3, so no other value can be
+    // entered; a press or an arrow key saves it as text and confirms with the option's words. Never disabled while
+    // saving, so focus stays on the chosen radio; the busy guard ignores a press during a save. The API still refuses
+    // a value outside 0 to 3.
     control = (
       <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
         {RISK_LEVELS.map(([level, text]) => (
           // min-h-6: the label is the radio's hit area, held to the 24px target (scripts/responsive/rules.mjs small-target).
-          <Radio key={level} className="min-h-6" name={`${uid}-tier`} value={level} checked={value === level} disabled={busy} onChange={() => void (!busy && value !== level && save(level))}>
+          <Radio
+            key={level}
+            className="min-h-6"
+            name={`${uid}-tier`}
+            value={level}
+            checked={value === level}
+            onChange={() => void (!busy && value !== level && write({ action: "set", key: row.key, value: level, ...target }, undefined, t("settings.tierSaved", { level: t(text) })))}
+          >
             {t(text)}
           </Radio>
         ))}
@@ -303,7 +335,7 @@ export function Editor({ row, label, value, token, project }: { row: SettingRow;
     <div>
       {control}
       {/* A Mode or list refusal shows only in its dialog (design 09-dashboard-settings, 2026-12-02 and 2026-12-05). */}
-      <Outcome error={row.key === "mode" || row.kind === "list" ? null : error} done={done} />
+      <Outcome error={row.key === "mode" || row.kind === "list" || (row.key === "permission_mode" && pendingFull) ? null : error} done={done} />
     </div>
   );
 }

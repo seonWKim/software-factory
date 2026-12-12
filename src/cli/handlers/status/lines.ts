@@ -38,6 +38,8 @@ export function statusLines(rows: readonly StatusRow[], owner: OwnerInput): stri
 interface TrailChange {
   id?: string;
   at: string;
+  /** Who made the change (`Actor` in shared/types): a person reads as "you", anything else as "the factory". */
+  actor: { kind: string };
   reason: string;
   changes: { stage?: { from: unknown; to: unknown } };
 }
@@ -55,9 +57,9 @@ const TIME = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short"
 export function trailLines(changes: readonly TrailChange[], { title, id, verdicts = [] }: TrailInput): string[] {
   const heading = `${title || "(no title)"} (${shortId(id)})`;
   if (changes.length === 0) return [heading, "no state changes"];
-  const rows = changes.map(({ id: cid, at, reason, changes: c }) => {
+  const rows = changes.map(({ id: cid, at, actor, reason, changes: c }) => {
     const verdict = verdicts.find((v) => v.state_change_id === cid)?.verdict;
-    const words = changeReasonWords(reason);
+    const words = changeReasonWords(reason, actor);
     return [TIME.format(new Date(at)), stageWords(c.stage), verdict ? `${words}: ${verdict}` : words];
   });
   const widths = [0, 1].map((col) => Math.max(...rows.map((r) => r[col]!.length)));

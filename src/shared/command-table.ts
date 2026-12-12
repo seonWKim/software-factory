@@ -230,6 +230,18 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
     prints: "one line per item: stored, updated, already added, refused or not found", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
     capability: "plugins.import",
   },
+  {
+    name: "plugins skills refresh", args: "<path>", who: "owner", group: "plugins",
+    does: "Re-read one imported skill's SKILL.md: unchanged answers current and writes nothing; changed runs the import's egress scan, updates the row and keeps the new text as a version; a missing file is refused",
+    prints: "one line: current, updated or refused, with the skill's name and source", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
+    capability: "plugins.skills.refresh",
+  },
+  {
+    name: "plugins skills remove", args: "<path>", who: "owner", group: "plugins",
+    does: "Delete one imported skill's ref row; its SKILL.md and stored versions stay, and a later import stores it again",
+    prints: "one line: removed or absent, with the skill's name and source", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
+    capability: "plugins.skills.remove",
+  },
 ];
 
 /** `factory schedule …` (design 08-schedules): list, add, edit, pause, resume, run, runs, delete, draft and improve, in that order; the writes are the owner's only. */

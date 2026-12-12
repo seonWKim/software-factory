@@ -4,7 +4,7 @@
 // value. The secret store is an in-memory fake behind the dialog's `save`; the clock is a FakeClock.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import { MODEL_CREDENTIAL, MODEL_CREDENTIAL_UNTIL } from "../src/shared/policy.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
