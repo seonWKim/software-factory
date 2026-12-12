@@ -346,6 +346,6 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
 
 describe("the prompt", () => {
   it("tells the chat the page has the buttons, so it never asks for a typed command", () => {
-    expect(CHAT_SYSTEM).toMatch(/buttons for each item you name[^.]*never tell the owner to type a command/);
+    expect(CHAT_SYSTEM).toMatch(/buttons for each item that gets a card \(the first 8 that need the owner\)[^.]*never tell the owner to type a command/);
   });
 });
