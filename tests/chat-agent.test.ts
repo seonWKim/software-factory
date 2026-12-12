@@ -275,6 +275,7 @@ describe("claude-cli provider with tools", () => {
     try {
       expect(await chatTurn(d, "s1", "What features are there?")).toEqual({ ok: true, cost_usd: 0.002, reply: "There is one: store.ping." });
       expect(f.stdin()).toHaveLength(2);
+      expect(f.argv().map((a) => argAfter(a, "--effort"))).toEqual(["low", "low"]);
       expect(f.stdin()[1]).toMatch(/TOOL RESULT \(call_[^)]+\):\n.*store\.ping/);
     } finally {
       await store.close();
@@ -319,8 +320,8 @@ describe("claude-cli provider with tools", () => {
         ],
       },
     });
-    // Without images: plain text on stdin and one JSON answer, as before.
-    await cliProvider(f).complete(REQ);
+    // Without images and tools: plain text on stdin and one JSON answer, as before.
+    await cliProvider(f).complete({ ...REQ, tools: [] });
     expect(argAfter(f.argv()[1]!, "--output-format")).toBe("json");
     expect(f.argv()[1]).not.toContain("--input-format");
   });

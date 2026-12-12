@@ -27,9 +27,9 @@ const start = JSON.stringify({ type: "stream_event", event: { type: "message_sta
 
 /**
  * A fake claude CLI that prints `first`, waits until the callback has written `marker` (at most about 5 s), then
- * marks that it waited and prints `rest`; it keeps its argv. So a piece the callback gets before the CLI ends proves it came as it arrived.
+ * marks that it waited and prints `rest`; it keeps its argv. Its second run prints `again` instead, when given. So a piece the callback gets before the CLI ends proves it came as it arrived.
  */
-function fakeClaude(first: string[], rest: string[]): { bin: string; dir: string; marker: string; argv: () => string[][] } {
+function fakeClaude(first: string[], rest: string[], again?: string[]): { bin: string; dir: string; marker: string; argv: () => string[][] } {
   const dir = tempDir("sf-cli-stream-");
   const bin = join(dir, "claude");
   const marker = join(dir, "seen");
@@ -39,6 +39,7 @@ function fakeClaude(first: string[], rest: string[]): { bin: string; dir: string
     `n=$(ls "${dir}" | grep -c '^argv-')`,
     `for a in "$@"; do printf '%s\\0' "$a"; done > "${dir}/argv-$n"`,
     "cat > /dev/null",
+    ...(again ? ['if [ "$n" -gt 0 ]; then', ...echo(again), "exit 0; fi"] : []),
     ...echo(first),
     `i=0; while [ ! -f "${marker}" ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done`,
     `touch "${dir}/waited"`,
@@ -129,6 +130,74 @@ describe("claude-cli provider with a text callback", () => {
     expect(argv[argv.indexOf("--output-format") + 1]).toBe("json");
     expect(argv).not.toContain("--include-partial-messages");
     expect(argv).not.toContain("--verbose");
+  });
+});
+
+describe("claude-cli provider, one model turn per call with tools", () => {
+  const said = (...content: Record<string, unknown>[]) => JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
+  const stopped = result({ is_error: true, subtype: "error_max_turns" });
+  const call = (name: string, input: unknown) => ({ type: "tool_use", id: "t1", name, input });
+
+  // The bug: a tool called by its own name was refused by the CLI, which made a second model call to have it asked again.
+  it("takes an offered tool called by its name as the tool call, with the cost of that one turn", async () => {
+    const f = fakeClaude([said({ type: "text", text: "Let me look." }), said(call("list_features", { area: "tasks" })), stopped], []);
+    const pieces: string[] = [];
+    const r = await provider(f).complete({ ...REQ, tools: TOOLS, onText: (p) => pieces.push(p) });
+    expect(r).toEqual({
+      text: "", stop_reason: "end", usage: { input_tokens: 3, output_tokens: 2, cost_usd: 0.001 },
+      tool_calls: [{ id: expect.stringMatching(/^call_/), name: "list_features", arguments: '{"area":"tasks"}' }],
+    });
+    expect(pieces).toEqual([]);
+    expect(f.argv()).toHaveLength(1);
+    expect(f.argv()[0]!.slice(-2)).toEqual(["--max-turns", "1"]);
+  });
+
+  // Found live: every such call_feature call came with input "{}" as text, was refused, and the turn ran out of steps.
+  it("reads the object, list and number arguments of a call by name that came as JSON text", async () => {
+    const parameters = { type: "object", properties: { id: { type: "string" }, input: { type: "object" }, fields: { type: "array" }, n: { type: "integer" } } };
+    const f = fakeClaude([said(call("call_feature", { id: "12", input: '{"blocked_on":"human"}', fields: '["id"]', n: "3", more: "4" })), stopped], []);
+    const r = await provider(f).complete({ ...REQ, tools: [{ name: "call_feature", description: "Calls.", parameters }] });
+    expect(JSON.parse(r.tool_calls![0]!.arguments)).toEqual({ id: "12", input: { blocked_on: "human" }, fields: ["id"], n: 3, more: "4" });
+  });
+
+  it("takes a plain-text turn as the answer and hands it to the callback", async () => {
+    const f = fakeClaude([said({ type: "text", text: "Two are there." }), stopped], []);
+    const pieces: string[] = [];
+    const r = await provider(f).complete({ ...REQ, tools: TOOLS, onText: (p) => pieces.push(p) });
+    expect(r).toMatchObject({ text: "Two are there.", stop_reason: "end", usage: { cost_usd: 0.001 } });
+    expect(pieces).toEqual(["Two are there."]);
+  });
+
+  it("answers at the result event, before the CLI has exited", async () => {
+    const f = fakeClaude([result({ structured_output: { answer: "Done.", tool_calls: [] } })], []);
+    const r = await provider(f).complete({ ...REQ, tools: TOOLS });
+    expect(existsSync(join(f.dir, "waited"))).toBe(false);
+    writeFileSync(f.marker, "");
+    expect(r).toMatchObject({ text: "Done.", usage: { input_tokens: 3, output_tokens: 2, cost_usd: 0.001 } });
+  });
+
+  it("runs a turn that says neither again without the limit, and counts both", async () => {
+    const f = fakeClaude([said(call("overview.brief", {})), stopped], [], [result({ structured_output: { answer: "Right.", tool_calls: [] } })]);
+    const r = await provider(f).complete({ ...REQ, tools: TOOLS });
+    expect(r).toMatchObject({ text: "Right.", stop_reason: "end", usage: { input_tokens: 6, output_tokens: 4, cost_usd: 0.002 } });
+    expect(f.argv()[1]).not.toContain("--max-turns");
+  });
+
+  it("the cost is unknown when the second run reports none", async () => {
+    const f = fakeClaude([said(call("overview.brief", {})), stopped], [], ["crashed"]);
+    const r = await provider(f).complete({ ...REQ, tools: TOOLS });
+    expect(r).toMatchObject({ stop_reason: "error", usage: { input_tokens: 3, output_tokens: 2, cost_usd: null } });
+  });
+
+  it("passes an effort only when the request sets one, and limits no call without tools", async () => {
+    const f = fakeClaude([], [result({ result: "ok" })]);
+    writeFileSync(f.marker, "");
+    await provider(f).complete({ ...REQ, effort: "low" });
+    await provider(f).complete(REQ);
+    const [low, plain] = f.argv();
+    expect(low!.slice(-2)).toEqual(["--effort", "low"]);
+    expect(plain).not.toContain("--effort");
+    expect(plain).not.toContain("--max-turns");
   });
 });
 
