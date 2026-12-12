@@ -16,7 +16,6 @@ import {
   GoldenError,
   TRIAGE_PARTS,
   addCase,
-  baseCheckoutRunner,
   buildGoldenRunDeps,
   compareCases,
   computeRates,
@@ -35,6 +34,7 @@ import { defineRole } from "../src/shared/role.js";
 import reviewRole from "../src/worker/roles/review.role.js";
 import implementRole from "../src/worker/roles/implement.role.js";
 import triageRole from "../src/worker/roles/triage.role.js";
+import { baseCheckoutRunner } from "../src/controller/golden-gate/base-checkout.js";
 import { implementReplayRunner } from "../src/controller/golden-gate/implement-replay.js";
 import { triageReplayRunner } from "../src/controller/golden-gate/triage-replay.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
