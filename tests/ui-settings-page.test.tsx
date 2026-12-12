@@ -448,10 +448,14 @@ describe("Settings page", () => {
     const select = within(hold).getByRole("combobox", { name: `${keyLabel("hold_policy")}` });
     expect(optionsOf(select).map((o) => o.value)).toEqual(["hold", "start", "wait"]);
     expect(optionsOf(select).map((o) => o.textContent)).toEqual([
-      "Hold: keeps the run queued until /approve",
-      "Start: the run starts at once.",
-      "Wait: starts the run after the minutes below",
+      "Wait for me to approve",
+      "Start anyway",
+      "Start after a delay",
     ]);
+    expect(keyLabel("hold_policy")).toBe("When two tasks would edit the same files");
+    // The chat command appears once, inside Details.
+    expect(hold.textContent?.match(/\/approve/g)).toHaveLength(1);
+    expect(hold.querySelector("details")?.textContent).toContain("From chat: /approve starts a paused task now.");
     expect(hold.querySelector("textarea")).toBeNull();
     expect(within(hold).queryByLabelText(`${keyLabel("hold_policy")} minutes`)).toBeNull();
     // start writes {"mode":"run"}.
@@ -463,6 +467,7 @@ describe("Settings page", () => {
     pick(select, "wait");
     const minutes = within(hold).getByLabelText(`${keyLabel("hold_policy")} minutes`) as HTMLInputElement;
     expect(minutes.value).toBe("120");
+    expect(within(hold).getByText("Wait this many minutes")).toBeTruthy();
     fireEvent.change(minutes, { target: { value: "5" } });
     fireEvent.click(within(hold).getByRole("button", { name: `Save ${keyLabel("hold_policy")}` }));
     await waitFor(() => expect(posts).toHaveLength(2));
