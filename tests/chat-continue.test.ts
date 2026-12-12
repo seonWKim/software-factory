@@ -214,7 +214,7 @@ describe("chat.continue resumes the stored trajectory", () => {
     const first = await chatTurn(deps(scripted([asks("context_read", { context: "notes", path: "plan.md" }), ...loops(CHAT_MAX_STEPS - 1, "notes")])), "s1", "When?");
     const t = trajectoryOf(first);
     const r = await continueChatTurn(deps(scripted([{ text: "You launch on Friday." }])), "s1", "ct_1", t);
-    expect(r).toEqual({ ok: true, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
+    expect(r).toEqual({ ok: true, cost_usd: 0.01, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
     expect(ctx.calls).toBe(1);
     expect((await store.listChatMessages("s1")).at(-1)).toMatchObject({ role: "assistant", content: "You launch on Friday.\n\nSource: notes: plan.md." });
   });

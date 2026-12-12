@@ -32,19 +32,19 @@ const WITH_NOTE: readonly string[] = ["reject", "revise"];
 /** The decision's query key: a send refetches it, so the buttons and proposals follow the item. */
 const decisionKey = (item: string) => ["chat", "decision", item] as const;
 
-/** The stored permission mode (chat.mode), undefined until it has loaded; shared by the badge and the empty page. */
+/** The stored permission mode with the project and the Ask model's name (chat.mode), undefined until it has loaded; shared by the badge and the composer's footer. */
 export function useChatMode() {
-  return useQuery({ queryKey: ["chat", "mode"], queryFn: () => chatMode({}), staleTime: 30_000 }).data?.mode;
+  return useQuery({ queryKey: ["chat", "mode"], queryFn: () => chatMode({}), staleTime: 30_000 }).data;
 }
 
 /** The stored permission mode in a Badge (decision 2: above the conversation), read through chat.mode. */
 export function ModeBadge() {
-  const mode = useChatMode();
+  const mode = useChatMode()?.mode;
   if (mode === undefined) return null;
   const key = `chat.mode.${mode}`;
   return (
     <span data-chat-mode={mode} className="inline-flex min-w-0 items-center gap-2 text-xs text-text-2">
-      <span>{t("chat.mode")}</span>
+      <span className="max-sm:sr-only">{t("chat.mode")}</span>
       <Badge>{key in MODE_WORDS ? t(key as MessageKey) : mode}</Badge>
     </span>
   );

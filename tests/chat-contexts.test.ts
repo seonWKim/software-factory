@@ -170,7 +170,7 @@ describe("a chat turn that uses a context file", () => {
     const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "plan.md" })] }, { text: "You launch on Friday." }]);
     const { d, store } = await turnDeps(llm, FILES);
     try {
-      expect(await chatTurn(d, "s1", "When do I launch?")).toEqual({ ok: true, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
+      expect(await chatTurn(d, "s1", "When do I launch?")).toEqual({ ok: true, cost_usd: null, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
     } finally {
       await store.close();
     }
@@ -180,7 +180,7 @@ describe("a chat turn that uses a context file", () => {
     const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "plan.md" })] }, { text: "Friday (notes, plan.md)." }]);
     const { d, store } = await turnDeps(llm, FILES);
     try {
-      expect(await chatTurn(d, "s1", "When?")).toEqual({ ok: true, reply: "Friday (notes, plan.md)." });
+      expect(await chatTurn(d, "s1", "When?")).toEqual({ ok: true, cost_usd: null, reply: "Friday (notes, plan.md)." });
     } finally {
       await store.close();
     }

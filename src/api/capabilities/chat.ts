@@ -28,6 +28,7 @@
 // The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send,
 // over the effective contexts that are on (contexts.ts effectiveContexts: the owner's runtime `contexts` list, else the
 // file's, each switched by contexts_enabled), so a change needs no restart; with none on it offers neither.
+// chat.starters reads what the empty chat offers: what needs the owner, new suggestions and recent open items.
 // chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from the
 // trajectory its row stores, under the same turn id, through the same turn runner (turnRunner) as chat.send: its
 // refusals (404, 409, 503) call no model and change no row; resumeChatTurn's conditional update claims the row.
@@ -106,6 +107,7 @@ function causes(err: unknown): unknown[] {
 const TURN_OUTPUT = object({
   turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
   images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
+  cost_usd: optional(nullable(number())), duration_ms: optional(integer()),
 });
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
@@ -149,6 +151,7 @@ async function turnRunner(
     call: (id: string, input: Record<string, unknown>) => callWrite(registry, c.d, id, input, owner),
   } : undefined;
   return async (text?: TextStream, signal?: AbortSignal) => {
+    const started = c.d.clock.now().getTime();
     await begin();
     let result: ChatTurnResult | null = null;
     let thrown = "";
@@ -177,6 +180,7 @@ async function turnRunner(
     return {
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(held !== undefined && { held }),
+      ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: c.d.clock.now().getTime() - started }),
     };
   };
 }
@@ -195,7 +199,8 @@ export const CHAT: readonly Declared[] = [
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
-      + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each.",
+      + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
+      + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
@@ -347,15 +352,65 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.mode", area: "chat",
-    description: "The stored permission mode (permission_mode, one setting for the owner): ask_all, ask_irreversible (the default) or full. Read only: the chat shows it in its mode badge.",
+    description: "The stored permission mode (permission_mode, one setting for the owner): ask_all, ask_irreversible (the default) or full. Read only: the chat shows it in its mode badge. "
+      + "With it, what the chat works with: project (the configured repository's name) and model (the Ask model's name as configured); each absent when it is not known.",
     permission: "owner", method: "GET", path: "/api/v1/chat/mode",
-    input: object({}), output: object({ mode: string() }),
+    input: object({}), output: object({ mode: string(), project: optional(string()), model: optional(string()) }),
     run: async (c) => {
       const { effectiveGlobal } = await import("../../ui/settings-api.js");
-      return { mode: String((await effectiveGlobal(c.d, "permission_mode")).value) };
+      const [{ value }, model] = await Promise.all([effectiveGlobal(c.d, "permission_mode"), askModel(c)]);
+      const project = c.d.settings?.repo?.name;
+      return { mode: String(value), ...(project && { project }), ...(model && { model }) };
+    },
+  }),
+  declare({
+    id: "chat.starters", area: "chat",
+    description: "What the empty chat offers to start from, at most 6 rows in this order: up to 2 items that need the owner (as items.list ranks them), up to 2 new suggestions (newest first) "
+      + "and up to 2 other open items (the last changed first). Each row gives its kind (item or suggestion), id, title and state (an item's item_phase, or new). "
+      + "A source with nothing to offer adds no row; only the store is read.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/starters",
+    input: object({}), output: object({ starters: array(object({ kind: oneOf(["item", "suggestion"] as const), id: string(), title: string(), state: string() })) }),
+    run: async (c) => {
+      const { answerOf, listItems } = await import("../../ui/api.js");
+      const list = answerOf<{ items: readonly StarterItem[] }>(await listItems(c.d, new URLSearchParams()));
+      if ("status" in list) return list;
+      const open = list.items.filter((i) => i.title !== null && i.item_phase !== "system");
+      const needs = open.filter((i) => i.blocked_on === "human");
+      const recent = open.filter((i) => i.blocked_on !== "human").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      const suggested = (await c.d.store.listSuggestions(SUGGESTIONS_READ)).filter((s) => s.state === "new");
+      const item = (i: StarterItem) => ({ kind: "item" as const, id: i.id, title: i.title!, state: i.item_phase });
+      return {
+        starters: [
+          ...needs.slice(0, STARTERS_EACH).map(item),
+          ...suggested.slice(0, STARTERS_EACH).map((s) => ({ kind: "suggestion" as const, id: s.id, title: s.title, state: s.state })),
+          ...recent.slice(0, STARTERS_EACH).map(item),
+        ],
+      };
     },
   }),
 ];
+
+/** chat.starters: at most this many rows of each source. */
+const STARTERS_EACH = 2;
+/** The newest suggestions chat.starters looks through for new ones. */
+const SUGGESTIONS_READ = 100;
+
+/** The items.list row fields chat.starters reads (src/ui/api.ts items). */
+interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string }
+
+/**
+ * The Ask model's name as the config file gives it to the one selected Model plugin: the plugin's own models, else the
+ * file's `models`. Null when nothing names it, or when several plugins are selected, since any of them may answer.
+ */
+async function askModel(c: Ctx): Promise<string | null> {
+  const settings = c.d.settings;
+  if (!settings?.ask?.llm) return null;
+  const [{ settingsSources }, { CHAT_MODEL_CLASS }] = await Promise.all([import("../../ui/capabilities-api.js"), import("../../core/chat-agent.js")]);
+  const selected = (await settingsSources(settings)).providers.filter((p) => p.interface === "llm" && p.selected);
+  if (selected.length !== 1) return null;
+  const models = selected[0]!.models ?? (settings.base.file.models as Readonly<Record<string, string>> | undefined);
+  return models?.[CHAT_MODEL_CLASS] ?? null;
+}
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
 interface ChatItemDetail {

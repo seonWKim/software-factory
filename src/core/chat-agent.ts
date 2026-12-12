@@ -57,6 +57,9 @@ import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
 export const CHAT_MAX_STEPS = 6;
 export const CHAT_MAX_TOKENS = 1024;
+/** The model class a chat turn calls: chat.mode names its model. */
+export const CHAT_MODEL_CLASS = "cheap";
+
 export const CHAT_SYSTEM = [
   "You answer the owner's questions about what this software factory can do and what it is doing now.",
   "Read the feature map with your tools before you name a feature; never invent one, and say so when none fits.",
@@ -106,8 +109,8 @@ type Withheld = { images_withheld?: string[] };
 export interface HeldInTurn { id: string; tool: string; summary?: string }
 
 export type ChatTurnResult = (
-  /** `held`: the writes the turn held, in call order; absent when it held none. */
-  | { ok: true; reply: string; held?: HeldInTurn[] }
+  /** `held`: the writes the turn held, in call order; absent when it held none. `cost_usd`: its spend row's cost, null when a call reported none. */
+  | { ok: true; reply: string; cost_usd: number | null; held?: HeldInTurn[] }
   /**
    * `withheld`: the scanner found something in the message, a tool result or a reply. `model_refused`: the provider
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
@@ -358,7 +361,7 @@ async function runSteps(
     const messages = windowed.messages;
     let r: LLMResponse;
     try {
-      r = await d.llm.complete({ model_class: "cheap", system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
+      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
     } catch (err) {
       // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
       // turn's cost is unknown (null), as for any call that reports none.
@@ -385,7 +388,7 @@ async function runSteps(
       const reply = namingRefused(namingSources(namingAdded(r.text, add?.added() ?? resumedAdd), read), call?.refused() ?? []);
       if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
-      result = { ok: true, reply, ...(held.length > 0 && { held }) };
+      result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }) };
       break;
     }
     turn.push({ seq: seq + turn.length, role: "assistant", content: r.text, tool_calls: calls });

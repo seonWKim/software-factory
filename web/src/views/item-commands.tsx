@@ -436,7 +436,60 @@ export interface NeedActionsProps {
   extra?: readonly MenuItem[] | undefined;
   /** The menu button's accessible name; default "More actions". */
   label?: string | undefined;
+  /** The command the row's own button sends (NeedButton): the menu leaves it out, and so does this cell's status text. */
+  shown?: "merge" | "approve" | undefined;
 }
+
+/** Sends `command` on the row's item and, once stored, says so in a status message that outlives the row; false when the send failed. */
+async function sendCommand(cmd: ReturnType<typeof useCommandSend>, command: string, note: string): Promise<boolean> {
+  const ok = await cmd.send(command, note);
+  if (ok) announceStatus(t("commands.commandSent", { command }));
+  return ok;
+}
+
+/** `command`'s send from this row that the controller has not refused, else null: its control says so and stays off until the list moves the row on. */
+function sentOf(cmd: ReturnType<typeof useCommandSend>, command: string) {
+  const l = cmd.local[command];
+  return l !== undefined && "seq" in l && !l.refusal ? l : null;
+}
+
+/** What a Merge control says while the merge check runs or a merge is under way; null when it can be pressed. */
+const mergeProgress = (merge: MergeReadiness | undefined, checking: boolean, r: Pick<ReturnType<typeof useMergeReply>, "queued" | "merging">): string | null =>
+  checking ? t("needs.checking") : r.queued ? (merge?.reason ?? t("commands.merging")) : r.merging ? t("commands.merging") : null;
+
+/**
+ * A Needs you row's one button when one press settles the row (design 09-dashboard-tasks-needs): Merge or Approve, sent
+ * as the menu sends it. It says how its send is going, disabled until the list moves the row on; a Merge that cannot
+ * run is disabled, and the row says why. Approve carries the row's `p` shortcut; Merge has none.
+ */
+export function NeedButton({ command, title, merge, checking, reply, cmd, id }: Pick<NeedActionsProps, "id" | "title" | "merge" | "checking" | "cmd"> & {
+  command: "merge" | "approve";
+  reply: ReturnType<typeof useMergeReply>;
+}) {
+  const off = !cmd.on || cmd.busy;
+  const sent = command === "approve" ? sentOf(cmd, "approve") : null;
+  const progress = command === "merge" ? mergeProgress(merge, checking, reply) : sent && (sent.label ?? t("commands.sentWaiting"));
+  const label = progress ?? t(command === "merge" ? "commands.merge" : "needs.actApprove");
+  return (
+    <Button
+      size="sm"
+      variant="primary"
+      className={NEED_BUTTON}
+      data-action={command}
+      data-item={id}
+      {...(command === "approve" && { "data-shortcut": PRIMARY_KEY })}
+      aria-label={t("needs.actionFor", { action: label, title })}
+      title={command === "merge" && progress === null && !merge?.enabled ? (merge?.reason ?? undefined) : undefined}
+      disabled={off || progress !== null || (command === "merge" && !merge?.enabled)}
+      onClick={() => void sendCommand(cmd, command, "")}
+    >
+      {label}
+    </Button>
+  );
+}
+
+/** The one width of a Needs you row's button, so the buttons and the ages before them line up down the list. */
+export const NEED_BUTTON = "min-w-20 justify-center";
 
 /**
  * The texts of a row's failed sends and refused transitions (NeedActions' `cmd.local`). A Merge the merge queue
@@ -481,16 +534,16 @@ export function useMergeReply(id: string, group: NeedActionsProps["group"], merg
 }
 
 /**
- * A Needs-you row's actions (design §9, issues #453, #513): always one primary button, then the "⋯" menu last. The
- * primary is Merge on a merge row, else the command the state asks for (Approve, Retry or Answer, the first the
- * viewer may send), else "Open" to the item page. The menu holds every other command and the Why text's allow
+ * A Needs-you row's "⋯" menu (design §9, issues #453, #513), its primary command first unless the row shows it as a
+ * button (`shown`, NeedButton). The primary is Merge on a merge row, else the command the state asks for (Approve, Retry or Answer, the first the
+ * viewer may send). The menu holds every other command and the Why text's allow
  * entries; one the viewer may not send stays, disabled, with its reason. Reject, revise, verdict, an over-cap
  * Approve (OverCapApproveDialog) and Allow and resolve (AllowResolveDialog) open a dialog (outside the row, so the row never grows); the others send at once. A send re-reads the list, so the row moves on;
  * a failed send shows its error in the cell (or, with `inlineErrors` false, where the row puts SendErrors), a sent
  * one in a short status message that outlives the row.
  */
-export function NeedActions({ id, title, commands, pr, group, merge, checking, cmd, allow, inlineErrors = true, extra = [], label }: NeedActionsProps) {
-  const { on, busy, local, send: post } = cmd;
+export function NeedActions({ id, title, commands, pr, group, merge, checking, cmd, allow, inlineErrors = true, extra = [], label, shown }: NeedActionsProps) {
+  const { on, busy, local } = cmd;
   const [open, setOpen] = useState<FormName | "approve" | "resolve" | null>(null);
   const wrap = useRef<HTMLSpanElement>(null);
   // The OverflowMenu owns its button, so the dialogs hand focus back to it by looking it up when they close.
@@ -498,11 +551,10 @@ export function NeedActions({ id, title, commands, pr, group, merge, checking, c
   const primary = group === "merge" ? undefined : primaryOf(commands);
   const others = commands.filter((c) => c !== primary);
   const off = !on || busy;
-  const { outcome, queued, merging } = useMergeReply(id, group, merge, cmd);
+  const reply = useMergeReply(id, group, merge, cmd);
+  const { outcome, queued, merging } = reply;
   const send = async (command: string, note: string) => {
-    if (!(await post(command, note))) return;
-    announceStatus(t("commands.commandSent", { command }));
-    setOpen(null);
+    if (await sendCommand(cmd, command, note)) setOpen(null);
   };
   const canRetry = commands.some((c) => c.name === "retry" && c.allowed);
   const rest = [
@@ -510,11 +562,10 @@ export function NeedActions({ id, title, commands, pr, group, merge, checking, c
     ...allow.map((a) => ({ label: a.label, action: "retry", item: id, disabled: off || !canRetry, onSelect: () => void send("retry", a.note) })),
   ];
   // Applied at once (Approve): the row's label, e.g. "Approved", until the list's next read moves the row on.
-  const applied = Object.entries(local).flatMap(([k, l]) => (k !== "merge" && "seq" in l && l.label && !l.refusal ? [l.label] : []));
+  const applied = Object.entries(local).flatMap(([k, l]) => (k !== "merge" && k !== shown && "seq" in l && l.label && !l.refusal ? [l.label] : []));
   // The primary command this row sent and the controller has not refused: its button says so and stays off until the
   // list's next read moves the row on, so a click never looks like nothing happened.
-  const sentLocal = primary ? local[primary.name] : undefined;
-  const sent = sentLocal !== undefined && "seq" in sentLocal && !sentLocal.refusal ? sentLocal : null;
+  const sent = primary ? sentOf(cmd, primary.name) : null;
   // Revise or Reject as the main action (a repeated stop, primaryOf), or an over-cap Approve, opens its dialog, as its menu entry does.
   const sendPrimary = () => {
     if (!primary) return;
@@ -524,8 +575,8 @@ export function NeedActions({ id, title, commands, pr, group, merge, checking, c
   const approve = commands.find((c) => c.name === "approve");
   const resolve = commands.find(allowsResolve);
   // A disabled Merge says why in its label ("Merge: 1 conflicting file"), as a disabled command's menu entry does.
-  const mergeLabel = checking ? t("needs.checking") : queued ? (merge?.reason ?? t("commands.merging")) : merging ? t("commands.merging")
-    : merge && !merge.enabled && merge.reason ? `${t("commands.merge")}: ${merge.reason}` : t("commands.merge");
+  const mergeLabel = mergeProgress(merge, checking, reply)
+    ?? (merge && !merge.enabled && merge.reason ? `${t("commands.merge")}: ${merge.reason}` : t("commands.merge"));
   const head: MenuItem[] = group === "merge"
     ? [{ label: mergeLabel, action: "merge", item: id, disabled: off || checking || merging || !merge?.enabled, onSelect: () => void send("merge", "") }]
     : primary
@@ -533,14 +584,15 @@ export function NeedActions({ id, title, commands, pr, group, merge, checking, c
       : [];
   // Copy as CLI command: the row's main action (its first command entry), as a terminal runs it; before the row's own.
   const main = [...head, ...rest].find((e) => e.action !== undefined);
-  const items = [...head, ...rest, ...(main?.action ? [copyCliEntry(main.action, id)] : []), ...extra];
+  // The row's own button sends the command it shows: the menu holds the others.
+  const items = [...(shown ? [] : head), ...rest, ...(main?.action ? [copyCliEntry(main.action, id)] : []), ...extra];
   return (
     <span ref={wrap} data-need-commands className="inline-flex flex-wrap items-center justify-end gap-2">
-      {/* Every action is in the menu (owner feedback 2026-11-20); this hidden button only carries the row's "p" shortcut. */}
-      {primary && group !== "merge" && (
+      {/* A primary with no button of its own on the row (NeedButton) is in the menu; this hidden button carries its "p" shortcut. */}
+      {primary && group !== "merge" && !shown && (
         <Button hidden data-shortcut={PRIMARY_KEY} data-action={primary.name} data-item={id} disabled={off || sent !== null || !primary.allowed} onClick={sendPrimary} />
       )}
-      {group === "merge" && merging && !queued && <OutcomeText outcome={{ tone: "status", text: t("commands.merging") }} />}
+      {group === "merge" && !shown && merging && !queued && <OutcomeText outcome={{ tone: "status", text: t("commands.merging") }} />}
       {/* With inlineErrors false a merge error is the row's, on its own line (C-050): never in this cell. */}
       {group === "merge" && !awaitsReply(outcome) && !queued && (inlineErrors || outcome?.tone !== "error") && <OutcomeText outcome={outcome} />}
       <OverflowMenu label={label ?? t("commands.more")} items={items.length > 0 ? items : [{ label: t("needs.noMore"), disabled: true, onSelect: () => undefined }]} />
@@ -548,7 +600,7 @@ export function NeedActions({ id, title, commands, pr, group, merge, checking, c
       {applied.map((text) => (
         <OutcomeText key={text} outcome={{ tone: "status", text }} />
       ))}
-      {sent !== null && !sent.label && <OutcomeText outcome={{ tone: "status", text: t("commands.sentWaiting") }} />}
+      {sent !== null && !sent.label && !shown && <OutcomeText outcome={{ tone: "status", text: t("commands.sentWaiting") }} />}
       {inlineErrors && <SendErrors local={local} />}
       {open === "approve" && approve?.over_cap && (
         <OverCapApproveDialog

@@ -45,6 +45,8 @@ export interface ListRow extends FilterRow {
   conflicts: ConflictCounts;
   /** Why the item waits (why.ts), with the open alarms that affect it named; its text is not withheld yet. */
   why: Why;
+  /** The error code of the recurring failure that holds the item (heldFailureOf, through the Withholder); null for any other item. */
+  cause: string | null;
   /** The open alarms that affect the item (alarms.ts). */
   alarms: Alert[];
   /** The owner's dashboard command the controller has not carried out yet (pendingOf), else null. */
@@ -66,7 +68,7 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
   const titles = await holderTitles(c.store, [...decisions.values()]);
   const merges = await mergePositions(c.store, items.filter((it) => phaseOf(it) === "merge_pending"), items.filter(mergeQueued).length);
 
-  const inputs: (PriorityInput & { item: WorkItem; conflicts: ConflictCounts; why: Why; decision: ClaimDecision | null; alarms: Alert[] })[] = [];
+  const inputs: (PriorityInput & { item: WorkItem; conflicts: ConflictCounts; why: Why; decision: ClaimDecision | null; alarms: Alert[]; cause: string | null })[] = [];
   const phases = items.filter((it) => it.parent_id !== null);
   const dependents = await dependentCounts(c.store, items);
   for (const it of items) {
@@ -77,13 +79,15 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
     const runs = await c.store.listRuns(it.id);
     const alarms = alarmsFor(open, it, runs);
     const pending = pendingOf(it, run, changes, merges);
+    const failure = await heldFailureOf(needCtx(c.store, c.w), it, runs);
     inputs.push({
       item: it,
       ...priorityInput(it, run, runs, decision, waiting, changes, pending, it.stage === "CLOSED" ? 0 : (dependents.get(it.source.id) ?? 0)),
       conflicts: conflictCounts(runs, changes),
       decision,
       alarms,
-      why: pendingWhy(pending, alarms) ?? whyOf(it, run, position.get(run?.id ?? "") ?? null, withTitle(decision, titles), pauses, waiting, c.now, alarms, await heldFailureOf(needCtx(c.store, c.w), it, runs)),
+      cause: failure?.code ?? null,
+      why: pendingWhy(pending, alarms) ?? whyOf(it, run, position.get(run?.id ?? "") ?? null, withTitle(decision, titles), pauses, waiting, c.now, alarms, failure),
     });
   }
 
@@ -106,6 +110,7 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
       decision: r.input.decision && r.input.decision.run_id === active.get(it.id)?.id ? r.input.decision : null,
       conflicts: r.input.conflicts,
       why: r.input.why,
+      cause: r.input.cause,
       alarms: r.input.alarms,
       pending: r.input.pending ?? null,
     });
