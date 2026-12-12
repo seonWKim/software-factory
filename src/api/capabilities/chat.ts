@@ -109,26 +109,31 @@ const TURN_OUTPUT = object({
   turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
   images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
   cost_usd: optional(nullable(number())), duration_ms: optional(integer()),
+  timing: optional(object({
+    model_calls: array(object({ start_ms: integer(), ms: integer() })), reads: array(object({ name: string(), start_ms: integer(), ms: integer() })), first_text_ms: optional(integer()),
+  })),
 });
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
 
 type Ctx = Parameters<Declared["run"]>[0];
-type TurnOpts = { onText?: (piece: string) => void; signal?: AbortSignal };
+type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal };
 
 /**
  * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, contexts),
  * its plugin import, suggestion answerer, appearance setter and POST capability caller (call_write) over the registry, and answers a function that runs `begin` (chat.send
  * starts the row; chat.continue resumed it already), then `run` with those deps, and ends the turn's row with its
- * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT.
+ * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT. With a `question`
+ * (chat.send's text) that asks for the status, the digest is read once the turn started and given to `run`.
  */
 async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
-  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>,
+  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { asksForStatus, readDigest, DIGEST_FEATURE }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
+    import("../../core/chat-digest.js"), import("../../core/chat-timing.js"),
   ]);
   const store = c.d.store;
   const registry = registryOf(c.d);
@@ -153,13 +158,15 @@ async function turnRunner(
   } : undefined;
   return async (text?: TextStream, signal?: AbortSignal) => {
     const started = c.d.clock.now().getTime();
+    const timer = chatTimer(c.d.clock);
     await begin();
     let result: ChatTurnResult | null = null;
     let thrown = "";
     let setupMissing = false;
     try {
-      const deps: ChatDeps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
-      result = await run(deps, { ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
+      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
+      const digest = question !== undefined && asksForStatus(question) ? await timer.read(DIGEST_FEATURE, () => readDigest(read.call, c.d.clock.now())) : null;
+      result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), ...(signal && { signal }) });
     } catch (err) {
       // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
       // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
@@ -182,6 +189,7 @@ async function turnRunner(
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(held !== undefined && { held }),
       ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: c.d.clock.now().getTime() - started }),
+      timing: timer.timing,
     };
   };
 }
@@ -201,7 +209,8 @@ export const CHAT: readonly Declared[] = [
       + "A plain JSON send runs to its end whether or not the client stays. "
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
       + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
-      + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither.",
+      + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. "
+      + "timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
@@ -226,7 +235,7 @@ export const CHAT: readonly Declared[] = [
       const turn_id = `ct_${randomUUID()}`;
       const turn = await turnRunner(c, llm, session_id, turn_id, async () => {
         await store.startChatTurn(turn_id, session_id);
-      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }));
+      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }), i.text);
       return i.stream === true ? streamed(turn) : turn();
     },
   }),
