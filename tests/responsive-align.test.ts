@@ -1,5 +1,6 @@
 // The alignment rules of `npm run check:responsive` (scripts/responsive/rules.mjs): row-align (a control or badge off its
-// row's first text line by more than 3px) and toolbar-height (a toolbar's controls not one height), the
+// row's first text line by more than 3px), row-end-align (a card's rows end on different edges) and toolbar-height (a
+// toolbar's controls not one height), the
 // [data-align-skip] opt-out and LIMITS.warnOnly. Run against a stand-in document of boxes, no browser.
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -13,17 +14,18 @@ const { checkLayout, LIMITS } = (await import(pathToFileURL(join(ROOT, "scripts"
   LIMITS: Limits;
 };
 
-/** What a stand-in is, for `matches` and `closest`: a row, an aligned control or badge, a toolbar, a radiogroup, an open menu or popover. */
-type Kind = "row" | "aligned" | "toolbar" | "radiogroup" | "overlay" | "plain";
+/** What a stand-in is, for `matches` and `closest`: a row, an aligned control or badge, a toolbar, a radiogroup, an open menu or popover; a card, a row's main button and its time. */
+type Kind = "card" | "main" | "time" | "title" | "row" | "aligned" | "toolbar" | "radiogroup" | "overlay" | "plain";
 /** Which kind a selector of rules.mjs asks for, by a token only that selector has. */
 const kindOf = (sel: string): Kind | null =>
-  sel.includes("tbody > tr") ? "row" : sel.includes("[data-level]") ? "aligned" : sel.includes("[data-toolbar]") ? "toolbar" : sel === "[role=radiogroup]" ? "radiogroup" : sel.includes("[data-popover]") ? "overlay" : null;
+  sel === "section" ? "card" : sel === "[data-row-title]" ? "title" : sel.startsWith("[data-row-action]") ? "main" : sel.startsWith("[data-row-end]") ? "time" : sel.includes("tbody > tr") || sel === "[data-item-row], [data-list-row]" ? "row" : sel.includes("[data-level]") ? "aligned" : sel.includes("[data-toolbar]") ? "toolbar" : sel === "[role=radiogroup]" ? "radiogroup" : sel.includes("[data-popover]") ? "overlay" : null;
 
 interface Node {
   kind: Kind;
   tag: string;
   top: number;
   height: number;
+  right: number;
   attrs: Record<string, string>;
   parent: Node | null;
   kids: Node[];
@@ -31,8 +33,8 @@ interface Node {
   text?: [number, number] | [number, number, number];
 }
 
-function box(kind: Kind, tag: string, top: number, height: number, opts: { attrs?: Record<string, string>; text?: [number, number] | [number, number, number]; kids?: Node[] } = {}): Node {
-  const n: Node = { kind, tag, top, height, attrs: opts.attrs ?? {}, parent: null, kids: opts.kids ?? [], ...(opts.text ? { text: opts.text } : {}) };
+function box(kind: Kind, tag: string, top: number, height: number, opts: { right?: number; attrs?: Record<string, string>; text?: [number, number] | [number, number, number]; kids?: Node[] } = {}): Node {
+  const n: Node = { kind, tag, top, height, right: opts.right ?? 100, attrs: opts.attrs ?? {}, parent: null, kids: opts.kids ?? [], ...(opts.text ? { text: opts.text } : {}) };
   for (const k of n.kids) k.parent = n;
   return n;
 }
@@ -71,7 +73,7 @@ function el(n: Node): Record<string, unknown> {
       if (sel.startsWith("button, input:not([type=hidden], [type=checkbox]")) return all(n).slice(1).filter((x) => x.kind === "aligned" || x.kind === "radiogroup").map(el);
       return want === null ? [] : all(n).slice(1).filter((x) => x.kind === want).map(el);
     },
-    getBoundingClientRect: () => ({ left: 0, right: 100, width: 100, top: n.top, bottom: n.top + n.height, height: n.height }),
+    getBoundingClientRect: () => ({ left: 0, right: n.right, width: 100, top: n.top, bottom: n.top + n.height, height: n.height }),
     get texts() {
       return all(n).filter((x) => x.text).map((x) => ({ textContent: "text", parentElement: el(x), rects: Array.from({ length: x.text![2] ?? 1 }, (_, i) => ({ top: x.text![0] + i * x.text![1], bottom: x.text![0] + (i + 1) * x.text![1], width: 40, height: x.text![1] })) }));
     },
@@ -143,6 +145,14 @@ describe("check:responsive row-align", () => {
     expect(found("row-align").map((f) => f.detail.split(" ")[1])).toEqual(["+6px"]);
   });
 
+  it("measures from the row's title when it has one: a linked title 14px over the button fails, the reason under it is not the line", () => {
+    const needs = (top: number) => box("row", "li", 0, 80, { kids: [box("title", "a", 18, 20, { text: [18, 20] }), box("plain", "p", 40, 20, { text: [40, 20] }), box("aligned", "button", top, 32)] });
+    pageOf([needs(12)]);
+    expect(found("row-align")).toEqual([]);
+    pageOf([needs(26)]);
+    expect(found("row-align").map((f) => f.detail.split(" ")[1])).toEqual(["+14px"]);
+  });
+
   it("does not compare a control on a later line of the row (its details line)", () => {
     pageOf([box("row", "li", 0, 60, { attrs: { "data-list-row": "" }, kids: [box("plain", "p", 0, 20, { text: [0, 20] }), box("aligned", "button", 30, 28)] })]);
     expect(found("row-align")).toEqual([]);
@@ -177,6 +187,34 @@ describe("check:responsive row-align", () => {
     pageOf([row(box("aligned", "button", 8, 32))]);
     expect(found("row-align")[0]!.warn).toBeUndefined();
     expect(found("row-align", { ...LIMITS, warnOnly: ["row-align"] })[0]!.warn).toBe(true);
+  });
+});
+
+describe("check:responsive row-end-align", () => {
+  type End = { button?: [right: number, height: number]; time?: number; nested?: Node[] };
+  const row = ({ button, time, nested = [] }: End) =>
+    box("row", "li", 0, 56, { kids: [...(time === undefined ? [] : [box("time", "span", 20, 16, { right: time })]), ...(button ? [box("main", "button", 14, button[1], { right: button[0] })] : []), ...nested] });
+  const card = (...rows: End[]) => box("card", "section", 0, 400, { kids: rows.map(row) });
+  const details = () => found("row-end-align").map((f) => f.detail);
+
+  it("fails the owner's rows: Reconnect 44px right of Show, Open and Dismiss, and 32px tall beside 28px", () => {
+    pageOf([card({ button: [986, 28] }, { button: [986, 28] }, { button: [1030, 32] }, { button: [986, 28] })]);
+    expect(details()).toEqual(["button's right edge +44px from the card's other buttons (986px)", "button's height +4px from the card's other buttons (28px)"]);
+  });
+
+  it("fails a time pushed off the others' edge by its row's menu", () => {
+    pageOf([card({ time: 880 }, { time: 844 }, { time: 880 })]);
+    expect(details()).toEqual(["time's right edge -36px from the card's other times (880px)"]);
+  });
+
+  it("passes rows on one edge, within 1px, also when a row has no button, holds nested rows or a text link (under a Button's height)", () => {
+    pageOf([card({ button: [1030, 28], time: 886 }, {}, { button: [1030.6, 28], time: 886, nested: [row({ time: 886 })] }, { button: [700, 24] })]);
+    expect(details()).toEqual([]);
+  });
+
+  it("compares the rows of one card only: another card has its own edge", () => {
+    pageOf([card({ button: [1030, 28] }, { button: [1030, 28] }), card({ button: [600, 32] })]);
+    expect(details()).toEqual([]);
   });
 });
 

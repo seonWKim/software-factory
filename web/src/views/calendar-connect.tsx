@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { API, type CalendarPluginView, type CalendarView, type Session, postCalendarConnect, useApi } from "../api.js";
-import { Button } from "../components/ui/button.js";
+import { Button, type ButtonLook } from "../components/ui/button.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
 import { Input, PASSWORD } from "../components/ui/input.js";
@@ -81,9 +81,9 @@ export function useCalendarConnect(name: string, token: string | undefined) {
  * the same sign-in as Settings' Connect (the own-client one in a build with no default client), and `note` says how it
  * goes: waiting for the browser (with the consent page's link, if the browser blocked it), why it failed, or the
  * refusal. Both reads poll, so the notice and the row go by themselves once a sync succeeds. `banner`: the note sits on
- * a Notice and takes its text colour.
+ * a Notice and takes its text colour. `button`: the button's size and classes where it is a row's.
  */
-export function useReconnect(source: string, { banner = false } = {}): { button: ReactNode; note: ReactNode } {
+export function useReconnect(source: string, { banner = false, button: look = {} }: { banner?: boolean; button?: ButtonLook } = {}): { button: ReactNode; note: ReactNode } {
   const token = useApi<Session>(API.session, false).data?.csrf_token;
   const view = useApi<CalendarView>(API.calendar).data;
   const plugin = view?.plugins?.find((p) => p.name === source);
@@ -94,7 +94,7 @@ export function useReconnect(source: string, { banner = false } = {}): { button:
   return {
     button: (
       <>
-        <Button data-calendar-reconnect={source} aria-label={t("calendar.reconnectLabel", { name: source })} disabled={busy || waiting || !plugin || !token} onClick={() => void connect(plugin?.default_client ? undefined : {})}>
+        <Button {...look} data-calendar-reconnect={source} aria-label={t("calendar.reconnectLabel", { name: source })} disabled={busy || waiting || !plugin || !token} onClick={() => void connect(plugin?.default_client ? undefined : {})}>
           {t("calendar.reconnectButton")}
         </Button>
         {dialog}
