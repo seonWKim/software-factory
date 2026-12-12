@@ -1,0 +1,425 @@
+import { useQuery } from "@tanstack/react-query";
+import { FileText, ListTodo, type LucideIcon } from "lucide-react";
+import { type ComponentProps, type KeyboardEvent, type ReactNode, type RefObject, useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { contextsFiles, itemsList, settingsCapabilities } from "../api/generated.js";
+import { getJson } from "../api.js";
+import { Button } from "../components/ui/button.js";
+import { ButtonRow } from "../components/ui/button-row.js";
+import { Kbd } from "../components/ui/notice.js";
+import { type MessageKey } from "../i18n/en.js";
+import { t } from "../i18n/index.js";
+import { cn } from "../lib/cn.js";
+import { PAGES } from "../pages.js";
+
+// The message box's picker (design 09-dashboard-chat-composer): `/` lists commands, `@` work items, pages and context
+// files, `$` skills. Focus never leaves the message box: it is the combobox, the list over it the listbox. A picked
+// item, page or file becomes text in the message; a skill a chip in the tray; a command a row that asks first. Nothing
+// here runs a command: Confirm sends `/<id>` as a message, and a write the chat then makes is held as any other.
+
+type Trigger = "/" | "@" | "$";
+
+/** The word being typed after a trigger: from its `/`, `@` or `$` (`start`) to the caret (`end`). */
+interface Token {
+  trigger: Trigger;
+  start: number;
+  end: number;
+  query: string;
+}
+
+/**
+ * The trigger word the caret is at the end of, or null: the sign starts a word, so "a/b" and "me@host" open nothing. A
+ * `/` word with a second slash is a path, and `$5` an amount, not a command or a skill.
+ */
+function tokenAt(text: string, caret: number): Token | null {
+  const m = /(?:^|\s)(\/[^\s/]*|@\S*|\$(?!\d)\S*)$/.exec(text.slice(0, caret));
+  if (m === null || /^\S/.test(text.slice(caret))) return null;
+  const word = m[1]!;
+  return { trigger: word[0] as Trigger, start: caret - word.length, end: caret, query: word.slice(1) };
+}
+
+interface Option {
+  key: string;
+  label: string;
+  /** The quiet text after the label: what a command does, a file's folder. */
+  detail?: string | undefined;
+  /** The quiet word at the row's end: an item's state. */
+  note?: string | undefined;
+  icon?: LucideIcon;
+  /** Why it cannot be picked now; the arrows pass over it. */
+  off?: string | undefined;
+  /** Also found by this text, after every match in the label: an item's id, a page's path. */
+  also?: string | undefined;
+  /** What a pick does: text for the message, a command to confirm, or a skill to add. */
+  pick: { insert: string } | { command: string } | { skill: string };
+}
+
+interface Group {
+  label: MessageKey;
+  options: Option[];
+}
+
+/** The commands an unfiltered `/` shows first; one the registry lacks is left out (tests/ui-chat-picker.test.tsx checks each is declared). */
+export const OFTEN_USED = ["overview.brief", "items.list", "tasks.list", "runs.list", "spend.read", "tasks.create"];
+
+/** The most rows of one group of `@`: more letters find the rest. Fewer before the first letter, so the pages show under the items. */
+const GROUP_ROWS = 8;
+const FIRST_ROWS = 5;
+
+const plain = (s: string) => s.normalize("NFC").toLowerCase();
+
+/** How well `o` fits `words`, lower first: its label starts with the first, a word of it does, it holds them all, its other text does; null when it does not fit. */
+function fit(o: Option, words: readonly string[]): number | null {
+  if (words.length === 0) return 0;
+  const label = plain(o.label);
+  if (words.every((w) => label.includes(w))) return label.startsWith(words[0]!) ? 0 : label.split(/[\s.\-_/]+/).some((x) => x.startsWith(words[0]!)) ? 1 : 2;
+  const all = `${label} ${plain(o.detail ?? "")} ${plain(o.also ?? "")}`;
+  return words.every((w) => all.includes(w)) ? 3 : null;
+}
+
+/** The group's options that fit, the best first, at most `max`, and how well the best one fits. */
+function filtered(g: Group, words: readonly string[], max = Number.POSITIVE_INFINITY): Group & { best: number } {
+  const fits = g.options.flatMap((o) => {
+    const at = fit(o, words);
+    return at === null ? [] : [{ o, at: at + (o.off === undefined ? 0 : 10) }];
+  }).sort((a, b) => a.at - b.at);
+  return { ...g, options: fits.slice(0, max).map((f) => f.o), best: fits[0]?.at ?? 99 };
+}
+
+/** A description's first clause: what the command does, without its fields and refusals. */
+const gist = (s: string) => s.split(/\. |: |; | \(|, as `|\.$/, 1)[0]!;
+
+interface Command { id: string; description: string; permission: string; method: "GET" | "POST" }
+
+/** A skill's row of settings.capabilities (src/runtime/capabilities/capabilities.ts Capability), whose output is declared as a plain object. */
+interface Skill { kind: string; name: string; enabled: boolean; description?: string | null; imported?: { state: "ok" | "missing" | "changed" } }
+
+const ITEMS = { queryKey: ["chat", "items"], queryFn: () => itemsList({}), staleTime: 10_000 };
+const COMMANDS = { queryKey: ["chat", "commands"], queryFn: () => getJson<{ capabilities: Command[] }>("/api/v1/feature-map/capabilities"), staleTime: Number.POSITIVE_INFINITY };
+const SKILLS = { queryKey: ["chat", "skills"], queryFn: () => settingsCapabilities({}), staleTime: 60_000 };
+
+/**
+ * What the list shows for `token`. The reads start when the message box is first used (`warm`), not at the first
+ * letter, so the list opens full; a file search keeps the last answer's rows that still fit while the next one is read.
+ */
+function useGroups(token: Token | null, warm: boolean): { groups: Group[]; loading: boolean; failed: boolean } {
+  const on = (x: Trigger) => warm || token?.trigger === x;
+  const items = useQuery({ ...ITEMS, enabled: on("@") });
+  const commands = useQuery({ ...COMMANDS, enabled: on("/") });
+  const skills = useQuery({ ...SKILLS, enabled: on("$") });
+  const q = useDeferredValue(token?.trigger === "@" ? token.query : "");
+  const files = useQuery({ queryKey: ["chat", "files", q], queryFn: () => contextsFiles({ q }), enabled: on("@"), staleTime: 30_000, placeholderData: (last) => last });
+  if (token === null) return { groups: [], loading: false, failed: false };
+  // "tasks.create", "chat-cards" and "docs/plan" find by their parts.
+  const words = plain(token.query).split(/[.\-_/:]+/).filter(Boolean);
+  const shown = (groups: Group[]) => groups.filter((g) => g.options.length > 0);
+  if (token.trigger === "/") {
+    // A paired activity source calls its own routes with its token; the owner never runs one.
+    const rows = (commands.data?.capabilities ?? []).filter((c) => c.permission !== "source");
+    const option = (c: Command): Option => ({ key: c.id, label: c.id, detail: gist(c.description), also: c.description, pick: { command: c.id } });
+    const all = rows.map((c) => ({ c, o: option(c) }));
+    // Letters that some command's name holds find by name only; else "task" lists every command that mentions one.
+    const named = words.length === 0 ? [] : all.filter(({ o }) => (fit(o, words) ?? 3) < 3);
+    const of = (method: Command["method"]) => (named.length > 0 ? named : all).filter(({ c }) => c.method === method).map(({ o }) => o);
+    const groups = [{ label: "chat.pick.look" as const, options: of("GET") }, { label: "chat.pick.change" as const, options: of("POST") }];
+    const often = words.length > 0 ? [] : OFTEN_USED.flatMap((id) => rows.filter((c) => c.id === id).map(option));
+    const rest = groups.map((g) => filtered({ ...g, options: g.options.filter((o) => !often.some((x) => x.key === o.key)) }, words));
+    return { groups: shown([{ label: "chat.pick.often", options: often }, ...rest.sort((a, b) => a.best - b.best)]), loading: commands.isLoading, failed: commands.isError };
+  }
+  if (token.trigger === "$") {
+    const seen = new Set<string>();
+    const rows = ((skills.data?.capabilities ?? []) as unknown as Skill[]).filter((c) => c.kind === "skill" && !seen.has(c.name) && seen.add(c.name));
+    const options = rows.map((c): Option => ({
+      key: c.name, label: c.name, detail: c.description ?? undefined, pick: { skill: c.name },
+      off: c.enabled ? undefined : t(c.imported?.state === "missing" ? "chat.pick.skillMissing" : "chat.pick.skillChanged"),
+    }));
+    return { groups: shown([filtered({ label: "chat.pick.skills", options }, words)]), loading: skills.isLoading, failed: skills.isError };
+  }
+  const rows = words.length === 0 ? FIRST_ROWS : GROUP_ROWS;
+  const found = filtered({ label: "chat.pick.items", options: (items.data?.items ?? []).map((i): Option => ({
+    key: i.id, label: i.title ?? t("chat.untitled"), note: i.state_label, icon: ListTodo, also: i.id, pick: { insert: `@${i.id}` },
+  })) }, words, rows);
+  const pages = filtered({ label: "chat.pick.pages", options: PAGES.map((p): Option => ({
+    key: `page:${p.path}`, label: t(`page.${p.key}` as MessageKey), icon: p.icon, also: `page:${p.path}`, pick: { insert: `@page:${p.path}` },
+  })) }, words);
+  const fileRows = filtered({ label: "chat.pick.files", options: (files.data?.files ?? []).map(({ context, path }): Option => {
+    const cut = path.lastIndexOf("/");
+    return { key: `${context}/${path}`, label: path.slice(cut + 1), detail: cut < 0 ? context : `${context}/${path.slice(0, cut)}`, icon: FileText, also: `${context}/${path}`, pick: { insert: `@${context}/${path}` } };
+  }) }, words, rows);
+  // The files come last: they are read as you type, so a late answer never moves the row you are on.
+  return { groups: shown([found, pages, fileRows]), loading: items.isLoading || files.isLoading || files.isPlaceholderData, failed: items.isError || files.isError };
+}
+
+/** The most the list is tall (20rem), and the room it keeps to the top of the page's content. */
+const MAX_HEIGHT = 320;
+const EDGE = 8;
+
+/**
+ * The picker of the message box `field`. Spread `props` on the Textarea, call `typed` from its onChange and `keyDown`
+ * first in its onKeyDown (true: the picker took the key). `list` goes in the box's `relative` panel, `confirm` above
+ * it. `setText` takes the message after a pick, `addSkill` the picked skill's name, `run` a confirmed command's text.
+ */
+export function useChatPicker({ field, setText, addSkill, run, canRun }: {
+  field: RefObject<HTMLTextAreaElement | null>;
+  setText: (text: string) => void;
+  addSkill: (name: string) => void;
+  run: (text: string) => void;
+  /** False while an answer is on its way: Confirm waits for it. */
+  canRun: boolean;
+}): {
+  props: Partial<ComponentProps<"textarea">>;
+  typed: () => void;
+  keyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  reset: () => void;
+  list: ReactNode;
+  confirm: ReactNode;
+} {
+  const [token, setToken] = useState<Token | null>(null);
+  const [at, setAt] = useState<string | null>(null);
+  const [warm, setWarm] = useState(false);
+  const [command, setCommand] = useState<string | null>(null);
+  // Escape closes the list for the word it was pressed in (where that word starts), until another word is begun.
+  const dismissed = useRef<number | null>(null);
+  const composing = useRef(false);
+  const picking = useRef(false);
+  const id = useId();
+  const { groups, loading, failed } = useGroups(token, warm);
+  const options = groups.flatMap((g) => g.options).filter((o) => o.off === undefined);
+  // A word that is already a whole reference ("@page:tasks") needs no list.
+  const whole = token !== null && options.some((o) => "insert" in o.pick && o.pick.insert === token.trigger + token.query);
+  const open = token !== null && !whole;
+  const active = open ? (options.find((o) => o.key === at) ?? options[0]) : undefined;
+  const idOf = (o: Option) => `${id}-${o.key}`;
+
+  const close = () => setToken(null);
+  /** The word at the caret, read after a keystroke. */
+  const typed = () => {
+    const el = field.current;
+    const next = el && tokenAt(el.value, el.selectionStart);
+    if (!next) dismissed.current = null;
+    setToken(next && next.start !== dismissed.current ? next : null);
+    setAt(null);
+  };
+
+  const pick = (o: Option) => {
+    const el = field.current;
+    if (!el || token === null) return;
+    // A click while Korean is being composed: the blur ends the composition first, so its letters are not typed again.
+    if (composing.current) {
+      picking.current = true;
+      el.blur();
+      el.focus();
+      picking.current = false;
+    }
+    const end = Math.max(token.end, tokenAt(el.value, el.selectionStart)?.end ?? 0);
+    // A reference ends with one space; a command or a skill leaves the message, with one of the spaces beside it.
+    const before = el.value.slice(0, token.start) + ("insert" in o.pick ? `${o.pick.insert} ` : "");
+    // `value`, not setRangeText: React sees only the former, and would take the same word typed again for no change.
+    el.value = before + el.value.slice(end).replace(/^ /, "");
+    el.setSelectionRange(before.length, before.length);
+    setText(el.value);
+    close();
+    if ("command" in o.pick) setCommand(o.pick.command);
+    else el.focus();
+    if ("skill" in o.pick) addSkill(o.pick.skill);
+  };
+
+  const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    // An input method's keys (composing Korean or Japanese) choose its own letters, never a row.
+    if (!open || e.nativeEvent.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+    if (e.key === "Escape") {
+      dismissed.current = token.start;
+      close();
+    } else if (active === undefined) {
+      return false; // Nothing to pick: Enter sends and the arrows move the caret, as without a list.
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const i = options.indexOf(active) + (e.key === "ArrowDown" ? 1 : -1);
+      setAt(options[(i + options.length) % options.length]!.key);
+    } else if (e.key === "Enter" || e.key === "Tab") pick(active);
+    else return false;
+    e.preventDefault();
+    return true;
+  };
+
+  const answer = (confirmed: boolean) => {
+    setCommand(null);
+    if (confirmed && command !== null) run(`/${command}`);
+    field.current?.focus();
+  };
+
+  return {
+    typed,
+    keyDown,
+    reset: () => {
+      close();
+      setCommand(null);
+    },
+    props: {
+      role: "combobox",
+      "aria-autocomplete": "list",
+      "aria-haspopup": "listbox",
+      "aria-expanded": open,
+      "aria-controls": open ? id : undefined,
+      "aria-activedescendant": active && idOf(active),
+      onFocus: () => setWarm(true),
+      onBlur: () => !picking.current && close(),
+      // The caret left the word (a click, an arrow): the list goes. It only opens by typing.
+      onSelect: (e) => {
+        if (token !== null && tokenAt(e.currentTarget.value, e.currentTarget.selectionStart)?.start !== token.start) close();
+      },
+      onCompositionStart: () => {
+        composing.current = true;
+      },
+      onCompositionEnd: () => {
+        composing.current = false;
+      },
+    },
+    list: open && <PickerList id={id} trigger={token.trigger} query={token.query} groups={groups} active={active} idOf={idOf} loading={loading} failed={failed} setAt={setAt} pick={pick} />,
+    confirm: command !== null && <ConfirmCommand key={command} command={command} canRun={canRun} answer={answer} />,
+  };
+}
+
+/** What the list says when no row fits, by its sign: without and with letters typed. */
+const NONE: Record<Trigger, [MessageKey, MessageKey]> = {
+  "/": ["chat.pick.noneYet", "chat.pick.noCommand"],
+  "@": ["chat.pick.noneYet", "chat.pick.noItem"],
+  "$": ["chat.pick.noSkills", "chat.pick.noSkill"],
+};
+
+/** The list itself, over the message box and as wide. It is there at once: a list opened from the keyboard does not move (patterns.md, Motion). */
+function PickerList({ id, trigger, query, groups, active, idOf, loading, failed, setAt, pick }: {
+  id: string;
+  trigger: Trigger;
+  query: string;
+  groups: Group[];
+  active: Option | undefined;
+  idOf: (o: Option) => string;
+  loading: boolean;
+  failed: boolean;
+  setAt: (key: string) => void;
+  pick: (o: Option) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(MAX_HEIGHT);
+  // No taller than the room between the message box and the top bar, so a short window or a phone's keyboard cuts nothing off.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const bottom = box.current?.getBoundingClientRect().bottom ?? 0;
+      const top = document.querySelector("[data-scroll-root] > header")?.getBoundingClientRect().bottom ?? 0;
+      setHeight(Math.max(120, Math.min(MAX_HEIGHT, bottom - Math.max(top, visualViewport?.offsetTop ?? 0) - EDGE)));
+    };
+    measure();
+    addEventListener("resize", measure);
+    visualViewport?.addEventListener("resize", measure);
+    return () => {
+      removeEventListener("resize", measure);
+      visualViewport?.removeEventListener("resize", measure);
+    };
+  }, []);
+  const activeId = active && idOf(active);
+  useEffect(() => {
+    // The first row brings its group's heading into view with it.
+    const row = activeId === undefined ? null : document.getElementById(activeId);
+    const first = groups[0]?.options[0];
+    (first && activeId === idOf(first) ? row?.parentElement : row)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
+  const label = t(trigger === "/" ? "chat.pick.commands" : trigger === "@" ? "chat.pick.things" : "chat.pick.skills");
+  const empty = groups.length === 0;
+  return (
+    <div
+      ref={box}
+      data-chat-picker={trigger}
+      style={{ maxHeight: height }}
+      className="absolute inset-x-0 bottom-full z-20 mb-2 flex flex-col overflow-hidden rounded-box border border-border bg-surface shadow-lg"
+      // The focus stays in the message box, so a click picks and typing goes on.
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <div id={id} role="listbox" aria-label={label} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !empty && "p-1")}>
+        {groups.map((g) => (
+          <div key={g.label} role="group" aria-label={t(g.label)}>
+            <div aria-hidden className="px-2 pt-2 pb-1 text-xs font-medium text-text-2">{t(g.label)}</div>
+            {g.options.map((o) => {
+              const Icon = o.icon;
+              const on = o === active;
+              return (
+                <div
+                  key={o.key}
+                  id={idOf(o)}
+                  role="option"
+                  aria-selected={on}
+                  aria-disabled={o.off !== undefined || undefined}
+                  title={o.also ?? o.detail}
+                  onMouseMove={() => o.off === undefined && !on && setAt(o.key)}
+                  onClick={() => o.off === undefined && pick(o)}
+                  className={cn("flex h-8 cursor-default items-center gap-2 rounded-row px-2 text-sm max-sm:h-10", on && "bg-selected", o.off !== undefined && "opacity-60")}
+                >
+                  {Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-2" />}
+                  <span data-raw className={cn("truncate text-text-1", o.detail === undefined && o.off === undefined ? "min-w-0 flex-1" : "max-w-[60%] shrink-0")}>{o.label}</span>
+                  {(o.off ?? o.detail) !== undefined && <span data-raw className="min-w-0 flex-1 truncate text-xs text-text-2">{o.off ?? o.detail}</span>}
+                  {o.note !== undefined && <span className="shrink-0 text-xs text-text-2">{o.note}</span>}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {(empty || failed) && (
+        <p role="status" data-raw className="px-3 py-2.5 text-sm text-text-2 wrap-anywhere">
+          {failed ? t("chat.pick.failed") : loading ? t("chat.pick.loading") : t(NONE[trigger][query === "" ? 0 : 1], { query })}
+        </p>
+      )}
+      {!empty && (
+        <p aria-hidden className="flex shrink-0 items-center gap-x-4 border-t border-border px-3 py-1.5 text-xs text-text-2 [@media(hover:none)]:hidden">
+          <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> {t("chat.pick.keyMove")}</span>
+          <span><Kbd>↵</Kbd> {t("chat.pick.keyPick")}</span>
+          <span><Kbd>{t("chat.pick.keyEsc")}</Kbd> {t("chat.pick.keyClose")}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A picked command, asked about before it is sent: Confirm sends it as a message, Cancel or Escape drops it. */
+function ConfirmCommand({ command, canRun, answer }: { command: string; canRun: boolean; answer: (confirmed: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const what = useQuery({ ...COMMANDS, enabled: false }).data?.capabilities.find((c) => c.id === command);
+  const question = t("chat.command.run", { command });
+  // The focus comes here from the message box, so the next Enter answers: Confirm, or Cancel while Confirm waits.
+  useEffect(() => {
+    const el = box.current;
+    (el?.querySelector<HTMLElement>("[data-action=command_confirm]:not(:disabled)") ?? el?.querySelector<HTMLElement>("[data-action=command_cancel]"))?.focus();
+  }, []);
+  return (
+    <div
+      ref={box}
+      role="group"
+      aria-label={question}
+      data-chat-command={command}
+      className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-box border border-border-strong bg-surface p-3"
+      onKeyDown={(e) => {
+        // The Enter that picked the command, still held down, does not confirm it too.
+        if (e.repeat && e.key === "Enter") e.preventDefault();
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        answer(false);
+      }}
+    >
+      <div className="min-w-0 flex-1 basis-60">
+        <p data-raw className="text-sm font-medium text-text-1 wrap-anywhere">{question}</p>
+        <p data-raw className="text-xs text-pretty text-text-2 wrap-anywhere">{canRun ? what && gist(what.description) : t("chat.command.wait")}</p>
+      </div>
+      <ButtonRow>
+        <Button type="button" variant="secondary" data-action="command_cancel" onClick={() => answer(false)}>{t("common.cancel")}</Button>
+        <Button type="button" variant="primary" data-action="command_confirm" disabled={!canRun} onClick={() => answer(true)}>{t("chat.held.confirm")}</Button>
+      </ButtonRow>
+    </div>
+  );
+}
+
+/** The titles of the items a message names by id, in one quiet line over the message box: an id alone says nothing to the reader. */
+export function NamedItems({ text }: { text: string }) {
+  const ids = [...new Set([...text.matchAll(/(?<=^|\s)@(wi_\w+)/g)].map((m) => m[1]!))];
+  const items = useQuery({ ...ITEMS, enabled: ids.length > 0 }).data?.items ?? [];
+  const titles = ids.flatMap((id) => items.find((i) => i.id === id)?.title ?? []);
+  if (titles.length === 0) return null;
+  return <p data-named-items data-raw className="truncate px-3 pb-1.5 text-xs text-text-2" title={titles.join("\n")}>{t("chat.about", { titles: titles.join(" · ") })}</p>;
+}

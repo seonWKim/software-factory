@@ -5,12 +5,13 @@
 // one per configured endpoint. Pack MCP servers are listed beside them by src/ui/plugins-api.ts.
 //
 // Names only: the registry reads folder listings, a skill file's front matter description, tool descriptors and
-// plugin selections, never a secret, a skill file's body or a credential. An imported skill is read from its file each
+// plugin selections, never a secret or a credential, nor a skill file's body (but skillBody, below). An imported skill is read from its file each
 // time (readSkillRefs): its bytes are hashed against the stored SHA-256 and only its front matter description is kept.
 // "Last used" comes from runs already stored (their finish time, their reported model and their stored transcript), so
 // a tool call writes nothing new. Pure but for the skill folder listing and the skill file reads.
 //
-// A skill's version (skillVersion) is the one place a skill folder's bodies are read: they are hashed, never kept.
+// A skill's text is read in two places: its version (skillVersion) hashes a skill folder's files and keeps none, and
+// skillBody gives one skill's own text when the owner adds it to a chat message (plugins.skills.text).
 
 import { sha256Hex } from "../../shared/hash.js";
 import { open, readFile, readdir } from "node:fs/promises";
@@ -227,6 +228,21 @@ export async function readSkillRefs(refs: readonly SkillRef[]): Promise<Skill[]>
     out.push({ name: r.name, folder: dirname(dirname(r.path)), description, imported: { source: r.source, path: r.path, state } });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+}
+
+/**
+ * A listed skill's text without its front matter, trimmed: an imported one's from its SKILL.md path, a folder one's from
+ * `<name>/SKILL.md` or `<name>.md` in its folder. Null when no such file can be read.
+ */
+export async function skillBody(skill: Skill): Promise<string | null> {
+  const files = skill.imported ? [skill.imported.path] : [join(skill.folder, skill.name, "SKILL.md"), join(skill.folder, `${skill.name}.md`)];
+  for (const file of files) {
+    const text = await readFile(file, "utf8").catch(() => null);
+    if (text === null) continue;
+    const front = frontMatterLines(text);
+    return (front === null ? text : text.replace(/^\uFEFF/, "").split(/\r?\n/).slice(front.length + 2).join("\n")).trim();
+  }
+  return null;
 }
 
 /** Every regular file under `dir`, as absolute paths; symbolic links and other entries are left out. */
