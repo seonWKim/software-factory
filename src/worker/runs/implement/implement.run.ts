@@ -93,7 +93,7 @@ async function implementSteps(
       ran = true;
       // Merge before the builder (design §4): the factory merges the base outside the sandbox, so a base change under
       // `.claude/` is in place. A clean merge commit is not the builder's: its commits start after it.
-      const premerge = plan || kept ? null : await mergeBaseFirst(w, run, item, handle, baseSha);
+      const premerge = plan || kept ? null : await mergeBaseFirst(w, item, handle, baseSha);
       if (premerge && "needs_human" in premerge) return { needs_human: premerge.needs_human };
       const left = premerge?.conflicts ?? [];
       if (premerge?.merged) start = (await w.git(handle, ["rev-parse", "HEAD"])).trim();

@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pipeline } from "./helpers/harness.js";
+
+/** When set, the in-code merge of appended lines succeeds; otherwise the real one runs. */
+const appendedOnly = vi.hoisted(() => ({ on: false }));
+vi.mock("../src/worker/mechanical.js", async (original) => {
+  const real = await original<typeof import("../src/worker/mechanical.js")>();
+  return { ...real, mergeAppendedConflicts: (...a: Parameters<typeof real.mergeAppendedConflicts>) => appendedOnly.on ? Promise.resolve(true) : real.mergeAppendedConflicts(...a) };
+});
 
 // The implement run split by job (issue #751): the run kind and main flow stay in implement.run.ts; sync and
 // conflicts, the pre-push checks and gates, and the diff, WIP and bundle handling each have their own file, so
@@ -106,6 +113,24 @@ describe("implement run: the base is merged before the builder starts", () => {
     expect(prompt).toContain("- `src/a.ts`");
     expect(prompt).toContain("Do not run `git merge`");
     expect(prompt.match(/^- `[^`]+`$/gm)).toEqual(["- `src/a.ts`"]);
+  });
+
+  it("a conflict of only appended lines is merged in code and committed: the builder is given no conflict", async () => {
+    let prompt = "";
+    let f!: Awaited<ReturnType<typeof pipeline>>;
+    f = await pipeline({ implement: (spec) => { prompt = spec.prompt; f.sandbox.ancestorExit = 0; return answer; } });
+    f.sandbox.ancestorExit = 1;
+    conflicting(f, ["docs/design.md"]);
+    appendedOnly.on = true;
+    try {
+      await f.submit();
+      await f.step();
+    } finally {
+      appendedOnly.on = false;
+    }
+    expect(prompt).toContain("## The base is already merged");
+    expect(prompt).not.toContain("conflicting files");
+    expect(prompt).not.toContain("- `docs/design.md`");
   });
 
   it("a conflict inside .claude/ asks the owner and names the file; the builder does not run", async () => {

@@ -28,12 +28,12 @@ async function fetchBase(w: Worker, item: WorkItem, handle: SandboxHandle, trust
  * Merge before the builder (design §4, decided 2026-12-13): the factory merges the fetched base into the branch
  * in its own git, outside the agent's sandbox, so a base change under `.claude/` (read-only for the builder)
  * is in place before the builder starts. A clean merge is committed (`merged`: the caller moves its start past
- * it, so it is not the builder's commit). A conflict of only appended lines is merged in code. Other conflicts
+ * it, so it is not the builder's commit). A conflict of only appended lines is merged in code and committed the same way (no conflicts left). Other conflicts
  * stay in the working tree for the builder, listed in `conflicts`; one inside `.claude/` aborts the merge and
  * asks the owner.
  */
 export async function mergeBaseFirst(
-  w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, trustedBaseSha: string,
+  w: Worker, item: WorkItem, handle: SandboxHandle, trustedBaseSha: string,
 ): Promise<{ merged: boolean; baseSha: string; conflicts: string[] } | { needs_human: NeedsHuman }> {
   const baseRef = `origin/${w.cfg.repo.base_branch}`;
   const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
@@ -48,7 +48,7 @@ export async function mergeBaseFirst(
   if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
   if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
     await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], identity);
-    return { merged: true, baseSha, conflicts };
+    return { merged: true, baseSha, conflicts: [] };
   }
   const locked = conflicts.filter((f) => f === ".claude" || f.startsWith(".claude/"));
   if (locked.length > 0) {
