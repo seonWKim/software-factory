@@ -176,6 +176,20 @@ describe("the retry continues the agent on the wip head", () => {
     expect(await f.item(it0)).toMatchObject({ stage: "REVIEW", change_ref: "42" });
   });
 
+  it("merges a moved base only after the agent, so the earlier WIP commits stay the run's own", async () => {
+    const { f } = await harness(RATE_LIMITED);
+    const { it0, outcome } = await firstRun(f);
+    const wip = outcome.wip as WipRef;
+    f.sandbox.refs[`origin/${wip.branch}`] = wip.head;
+    f.sandbox.head = "base\n";
+    f.sandbox.ancestorExit = 1; // the base moved since the WIP was kept
+    f.w1.tick = async () => false;
+    await retry(f);
+
+    expect(implementSpecs(f)[1]!.prompt).not.toContain("## The base is already merged");
+    expect((await f.runs(it0, "implement"))[1]!.outcome).toMatchObject({ status: "succeeded", data: { commits: 1 } });
+  });
+
   it("on the same host with the session gone it drops the kept folder and starts a new session on the wip head", async () => {
     const { f, startedOn, stored } = await harness(RATE_LIMITED);
     const { outcome } = await firstRun(f);

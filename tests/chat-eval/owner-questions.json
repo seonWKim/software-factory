@@ -76,7 +76,7 @@
     {
       "id": "needs-me-today",
       "question": "What needs me today?",
-      "judged_answer": "Says 4 things need the owner now: 3 items and 1 alarm. Names Retry failed pushes once (to merge), Add a dark mode to the dashboard (to approve) and Keep old logs for a week (a merge conflict), and the failed daily chat check as an alarm. Says 22 more plans wait until 09:00, and that they are not in the 4 or names them apart; it may sum them up by number. Never says a count is wrong or does not add up.",
+      "judged_answer": "Says 4 things need the owner now: 3 items and 1 alarm. Names Retry failed pushes once (to merge), Add a dark mode to the dashboard (to approve) and Keep old logs for a week (a merge conflict), and the failed daily chat check as an alarm. Says 22 more plans wait until 09:00, and that they are not in the 4 or names them apart; it may sum them up by number. Never says a count is wrong or does not add up. When coordinator.status lists open questions in the Factory thread, it names each by its text; it invents none.",
       "tools": ["call_feature"]
     },
     {

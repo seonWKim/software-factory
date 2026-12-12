@@ -250,6 +250,9 @@ export const CHAT: readonly Declared[] = [
       + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
+      + "target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: "
+      + "the coordinator answers it on its next controller tick, its reply, progress lines and questions (with their options as buttons) landing in the same thread (coordinator.answer answers a question); "
+      + "the turn answers outcome answered with no reply, and the message is withheld (400) when the scan flags it. Any other message in the Factory thread is a 400. "
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
       + "An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). "
       + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
@@ -258,10 +261,13 @@ export const CHAT: readonly Declared[] = [
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
-      replace_last_turn: optional(boolean()), stream: optional(boolean()),
+      replace_last_turn: optional(boolean()), stream: optional(boolean()), target: optional(oneOf(["coordinator"] as const)),
     }),
     output: TURN_OUTPUT,
     run: async (c, i) => {
+      const { FACTORY_THREAD, COORDINATOR_ADDRESS } = await import("../../core/chat-agent.js");
+      if (i.target === "coordinator" || (i.session_id === FACTORY_THREAD && COORDINATOR_ADDRESS.test(i.text))) return sendToCoordinator(c, i.text);
+      if (i.session_id === FACTORY_THREAD) return refuse(400, "The Factory thread is the coordinator's: start the message with \"Coordinator,\" or choose the Coordinator target.");
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, NO_MODEL);
       const [{ randomUUID }, { chatTurn, lastUserMessage }, { chatImages }, { ANONYMOUS_USER }] = await Promise.all([
@@ -464,6 +470,15 @@ export const CHAT: readonly Declared[] = [
     },
   }),
 ];
+
+/** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
+async function sendToCoordinator(c: Ctx, text: string) {
+  const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);
+  if (text.trim() === "") return refuse(400, "Nothing was sent: the message has no text.");
+  if (!(await c.d.scanner.scan("ui", text)).clean) return refuse(400, "The message was withheld: it looks like it holds a secret.");
+  if (!(await postToThread(c.d.store, [{ role: "user", content: text }]))) return refuse(409, "The Factory thread changed while the message was stored: send it again.");
+  return { turn_id: `ct_${randomUUID()}`, session_id: FACTORY_THREAD, outcome: "answered" as const };
+}
 
 /** chat.starters: at most this many rows of each source. */
 const STARTERS_EACH = 2;

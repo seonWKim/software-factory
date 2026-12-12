@@ -35,12 +35,13 @@ describe("Rules page", () => {
     const how = waiting.querySelector<HTMLDetailsElement>("details[data-how-promoting]")!;
     expect(how.open).toBe(false);
     expect(how.querySelector("summary")!.textContent).toBe("How promoting works");
-    // The candidates group's line and the Retire line sit under its title, above its list; the disclosure keeps the proposals line.
+    // The candidates group's one line sits under its title, above its list (no Retire line); the disclosure keeps the proposals line.
     const classSection = classes.parentElement!;
     expect([...classSection.querySelectorAll("[data-group-line], [data-retire-line]")].map((l) => l.textContent)).toEqual([
-      "Approve one and every agent follows it from the next run. You can retire it later under In effect.",
-      "Retiring removes this rule from your rules, records the verdict and updates your agents' instructions; it leaves every run's prompt from the next run on.",
+      "Approve a rule and every agent follows it from the next run. You can undo it later: Rules > In effect > Retire.",
     ]);
+    expect(waiting.querySelector("[data-retire-line]")).toBeNull();
+    expect(waiting.textContent).not.toContain("Retiring removes");
     expect(classSection.querySelector("[data-group-line]")!.compareDocumentPosition(classes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card("C-012").textContent).toContain("Approve");
     expect([...how.querySelectorAll("[data-group-line]")].map((l) => l.textContent)).toEqual([

@@ -730,3 +730,38 @@ describe("chat.send and the status digest (design 04-chat-agent)", () => {
     expect((await send({ text: "Hi" })).value).toMatchObject({ outcome: "failed", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [] } });
   });
 });
+
+describe("chat.send to the coordinator (design 05-coordinator)", () => {
+  const answerPost = (d: Awaited<ReturnType<typeof setup>>["d"], body: unknown) =>
+    respond(d, { method: "POST", url: "/api/v1/coordinator/answer", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: d.pauses!.csrfToken, body: JSON.stringify(body) });
+
+  it("stores the message in the Factory thread and calls no Ask model, with the target or with the address in that thread", async () => {
+    const llm = scripted([]);
+    const { send, store } = await setup(llm);
+    const a = await send({ target: "coordinator", text: "approve the safe plans" });
+    const b = await send({ session_id: "cs_factory", text: "Coordinator, approve the safe plans" });
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(a.value).toMatchObject({ session_id: "cs_factory", outcome: "answered" });
+    expect((await store.listChatMessages("cs_factory")).map((m) => [m.role, m.content])).toEqual([
+      ["user", "approve the safe plans"], ["user", "Coordinator, approve the safe plans"],
+    ]);
+    expect(llm.seen).toEqual([]);
+  });
+
+  it("refuses an unaddressed message in the Factory thread and a message with a secret", async () => {
+    const { send, store } = await setup(scripted([]));
+    expect((await send({ session_id: "cs_factory", text: "hello" })).status).toBe(400);
+    expect((await send({ target: "coordinator", text: `key ${SECRET}` })).status).toBe(400);
+    expect(await store.listChatMessages("cs_factory")).toEqual([]);
+  });
+
+  it("answers a question only by the owner's click on one of its options, which the coordinator then reads", async () => {
+    const { d, store } = await setup(null);
+    await store.appendChatMessages("cs_factory", [{ seq: 0, role: "assistant", content: "[question q_1] Merge both? || Yes || No" }]);
+    expect((await answerPost(d, { question: "q_1", option: "Maybe" })).status).toBe(400);
+    expect((await answerPost(d, { question: "q_9", option: "Yes" })).status).toBe(404);
+    expect((await answerPost(d, { question: "q_1", option: "Yes" })).status).toBe(200);
+    expect((await answerPost(d, { question: "q_1", option: "Yes" })).status).toBe(404);
+    expect((await store.listChatMessages("cs_factory")).map((m) => m.content)).toContain("[answer q_1] Yes");
+  });
+});

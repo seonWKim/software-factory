@@ -6,7 +6,7 @@ import { Button } from "../components/ui/button.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
-import { ErrorNote } from "../components/ui/parts.js";
+import { ErrorNote, LIST_BOX } from "../components/ui/parts.js";
 import { Switch } from "../components/ui/switch.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
@@ -290,7 +290,7 @@ export function ApprovalsSection() {
   return (
     <Card title={t("rules.autoApprove")}>
       <p className={`mb-2 ${muted}`}>{t("rules.autoApproveLine", { n: on, m: v.rules.length - on })}</p>
-      <ul aria-label={t("rules.autoApprove")} className="divide-y divide-border rounded-control border border-border">
+      <ul aria-label={t("rules.autoApprove")} className={`divide-y divide-border ${LIST_BOX}`}>
         {v.proposals.map((p) => (
           <StandingProposal key={p.id} proposal={p} token={v.csrf_token} />
         ))}

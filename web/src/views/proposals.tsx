@@ -12,7 +12,7 @@ import { KeyValue, ValueBlock } from "../components/ui/key-value.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { EmptyState, PageHeader } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, Loading, LIST_BOX } from "../components/ui/parts.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { errorLabel, localDateTime, relativeTime } from "../lib/format.js";
@@ -168,7 +168,7 @@ function List({ title, rows, token }: { title: string; rows: ProposalRow[]; toke
   if (rows.length === 0) return null;
   return (
     <Card title={title} count={rows.length}>
-      <ul aria-label={title} className="divide-y divide-border rounded-control border border-border">
+      <ul aria-label={title} className={`divide-y divide-border ${LIST_BOX}`}>
         {rows.map((p) => <ProposalItem key={p.id} p={p} token={token} />)}
       </ul>
     </Card>

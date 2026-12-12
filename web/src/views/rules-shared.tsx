@@ -1,5 +1,6 @@
 import type { AppliedRule, RuleVerdict } from "../api.js";
 import { READ_WIDTH } from "../components/ui/card.js";
+import { LIST_BOX } from "../components/ui/parts.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 
@@ -18,7 +19,7 @@ export const waitPill = (state: string): string | null => (state === "held" ? "h
 /** The reading width of description prose (a group's line, How this works): the one intro width, READ_WIDTH. */
 export const PROSE = READ_WIDTH;
 /** A bordered list of rows. */
-export const LIST = "divide-y divide-border rounded-control border border-border";
+export const LIST = `divide-y divide-border ${LIST_BOX}`;
 /**
  * A waiting row's title: the whole text, wrapped, never cut (2026-11-27: a one-line title beside Promote and ⋯ read a
  * dozen characters on a phone); break-keep keeps a Korean word whole, wrap-anywhere breaks an unbroken identifier.
