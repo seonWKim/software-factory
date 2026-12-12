@@ -366,6 +366,11 @@ export type ItemsPlanOutput = { "id": string; "title": string | null; "done_crit
 /** One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
 export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
 
+export type ItemsPlansInput = { [key: string]: never };
+export type ItemsPlansOutput = { "as_of": string; "total": number; "listed": number; "projects": { [key: string]: unknown } };
+/** Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges. (GET /api/v1/items/plans, permission read) */
+export const itemsPlans = (input: ItemsPlansInput): Promise<ItemsPlansOutput> => getJson<ItemsPlansOutput>("/api/v1/items/plans" + query(input));
+
 export type ItemsRecheckInput = { "id": string };
 export type ItemsRecheckOutput = { [key: string]: unknown };
 /** Re-check an item's merge check: deletes its stored one, so the next read makes a new one; cleared says whether there was one. 404 for an unknown item. (POST /api/v1/items/:id/merge-check/recheck, permission owner) */
