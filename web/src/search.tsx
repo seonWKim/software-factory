@@ -228,6 +228,7 @@ export function SearchDialog({ navigate, onClose }: { navigate: (to: string) => 
 const GROUP_LABEL: Record<ShortcutGroup, MessageKey> = {
   general: "keys.group.general",
   navigation: "keys.group.navigation",
+  chat: "keys.group.chat",
   rows: "keys.group.rows",
   tasks: "keys.group.tasks",
 };

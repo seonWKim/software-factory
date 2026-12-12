@@ -182,7 +182,7 @@ describe("shortcuts", () => {
     mount();
     press("?");
     const box = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
-    expect(within(box).getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["General", "Navigation", "Lists", "Tasks page", "Commands"]);
+    expect(within(box).getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["General", "Navigation", "In the chat’s message box", "Lists", "Tasks page", "Commands"]);
     // g w and g a do the same thing: one Go to Work row with both.
     const work = within(within(box).getByRole("region", { name: "Navigation" })).getAllByRole("listitem");
     expect(work.map((li) => [li.firstElementChild!.textContent, [...li.querySelectorAll("kbd")].map((k) => k.textContent)])).toEqual([["Go to Work", ["g", "w", "g", "a"]]]);
