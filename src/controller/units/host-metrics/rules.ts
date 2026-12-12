@@ -31,13 +31,15 @@ const swapPct = (s: StoredHostSample) => (s.swap_total_mb > 0 ? (s.swap_used_mb 
 const over = (s: StoredHostSample, l: HostLimits) => (swapPct(s) ?? 0) > l.swap_pct;
 /** One process in two samples. A sample stored before 2026-12-12 has no pid, so nothing matches it. */
 const same = (p: HostProcess, q: HostProcess) => q.pid === p.pid && q.started === p.started;
+/** A growth alarm also needs this much real increase in the one process, so a warm-up hour is not scaled to a day. */
+const MIN_GROWTH_MB = 1024;
 const span = (hours: number) => (Math.round(hours) === 1 ? "the last hour" : `the last ${Math.round(hours)} hours`);
 
 /**
  * The breaches in `samples` (newest first) as of `now`, and whether the newest swap reading is back under its limit.
  * host_swap: the `swap_samples` newest all over `swap_pct`. host_process_memory, for one process of the newest sample,
  * never the sum of a name: its resident memory over `process_gb`, or its growth over the last 24 hours, scaled to a
- * day, over `growth_gb_per_day`; growth needs two samples of that process at least an hour apart. One alert per name:
+ * day, over `growth_gb_per_day`; growth needs two samples of that process at least an hour apart and a rise of at least 1 GB. One alert per name:
  * the breaching process with the most memory.
  */
 export function hostAlarms(samples: readonly StoredHostSample[], now: number, l: HostLimits): { alerts: NewAlert[]; swap_under: boolean } {
@@ -59,7 +61,8 @@ export function hostAlarms(samples: readonly StoredHostSample[], now: number, l:
     const hours = (Date.parse(newest.sampled_at) - Date.parse(oldest.sampled_at)) / HOUR_MS;
     const per_day = hours >= 1 ? ((p.rss_mb - first.rss_mb) / hours) * 24 : 0;
     const big = p.rss_mb > l.process_gb * MB_PER_GB;
-    if (!big && per_day <= l.growth_gb_per_day * MB_PER_GB) continue;
+    const grows = per_day > l.growth_gb_per_day * MB_PER_GB && p.rss_mb - first.rss_mb >= MIN_GROWTH_MB;
+    if (!big && !grows) continue;
     const what = big
       ? `${p.name} holds ${gb(p.rss_mb)} GB of memory, over the ${l.process_gb} GB limit`
       : `${p.name} grew ${gb(per_day)} GB a day over ${span(hours)}, over the ${l.growth_gb_per_day} GB a day limit (it holds ${gb(p.rss_mb)} GB)`;

@@ -17,7 +17,7 @@ import { Input } from "../components/ui/input.js";
 import { type MenuItem, OverflowMenu, Tooltip } from "../components/ui/menu.js";
 import { EMPTY_BOX, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { cn } from "../lib/cn.js";
-import { ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
+import { ErrorNote, Loading, type StoredFlags, useRefetchWhile, LIST_BOX } from "../components/ui/parts.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { useUrlParam } from "../lib/url-param.js";
 import type { MessageKey } from "../i18n/en.js";
@@ -317,7 +317,7 @@ function ImportDialog({ tab, token, report, onClose }: { tab: ListTab; token: st
       ) : items.length === 0 ? (
         <p className="text-sm text-pretty">{t("plugins.importNone")}</p>
       ) : (
-        <ul aria-label={t(of.title)} className="max-h-72 divide-y divide-border overflow-y-auto rounded-control border border-border">
+        <ul aria-label={t(of.title)} className={`max-h-72 divide-y divide-border overflow-y-auto ${LIST_BOX}`}>
           {items.map((i) => {
             const key = itemKey(i);
             const locked = i.imported || i.refused.length > 0;
