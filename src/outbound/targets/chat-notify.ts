@@ -4,14 +4,17 @@
 // outbound retries until the first one. The chat is local: no external call, always on, never in `notify_channels`.
 
 import type { ActionRow } from "../intents.js";
-import type { FactoryStore } from "../../interfaces/factory-store.js";
 import type { DeliveryTarget } from "./target.js";
 
 /** The source type of a chat notice's intent target. */
 export const CHAT_NOTIFY_TYPE = "chat";
 
 /** What the target needs of the chat's store. */
-export type ChatPoster = Pick<FactoryStore, "listChatTurns" | "listChatMessages" | "appendChatMessages">;
+export interface ChatPoster {
+  listChatTurns(limit: number): Promise<readonly { session_id: string }[]>;
+  listChatMessages(session_id: string): Promise<readonly { seq: number }[]>;
+  appendChatMessages(session_id: string, messages: readonly { seq: number; role: "assistant"; content: string }[]): Promise<boolean>;
+}
 
 const TITLE_MAX = 120;
 

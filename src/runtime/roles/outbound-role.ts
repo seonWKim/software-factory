@@ -15,7 +15,6 @@ import { INBOUND } from "../../inbound/index.js";
 import {
   GIT_TARGET, LOCAL_GIT_HOST, OUTBOUND, TACIT_TARGET, OUTBOUND_FLUSH_MS, Outbound, type OutboundContext, buildTargets, localGit, policyFor,
 } from "../../outbound/index.js";
-import { CHAT_NOTIFY_TYPE } from "../../outbound/targets/chat-notify.js";
 import type { SourceType } from "../../shared/types.js";
 import { TimeBasedTicks } from "../../shared/ticks/plugins/time-based/time-based-tick-generator.js";
 import type { Tick } from "../../shared/ticks/tick-generator.js";
@@ -141,7 +140,7 @@ export class OutboundRole {
         return { lease_ms: c.lease_ms, retry_base_ms: c.retry_base_ms, retry_max_ms: c.retry_max_ms, project_key: c.project.key };
       },
       canSend,
-      kinds: () => [...[...new Set([...byType.keys(), ...(forge ? [SYNCED] : [])])].filter(canSend), ...pushes, ...ledger, CHAT_NOTIFY_TYPE],
+      kinds: () => [...[...new Set([...byType.keys(), ...(forge ? [SYNCED] : [])])].filter(canSend), ...pushes, ...ledger, "chat"], // "chat": the owner's notices posted in the chat (chat-notify target)
       fenceFor: (type) => d.fences.fenceFor(type),
       fenceRefused: (fence) => d.fences.fenceRefused(fence),
     });
