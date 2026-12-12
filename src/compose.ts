@@ -73,7 +73,6 @@ import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft, withHandOff } from
 import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesses } from "./cleanup/index.js";
 import { RUN_FOLDER } from "./setup-paths.js";
 import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js"; import { selectStepBrowser } from "./api/capabilities/automation.js";
-
 export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 
 /** The GitHub project key's resolution, for the CLI commands that resolve the key outside startup. */
@@ -185,7 +184,6 @@ export interface Built {
   controller: ControllerRole;
   /** `config.max_workers` worker slots, `workers` of them claiming; `run(signal)` runs them all. */
   worker: WorkerPool;
-  /** The UI's migrate parts (as the dashboard gets them): `factory status` reads the contract checkpoint through them. */
   migrate: import("./ui/migrate-api.js").UiMigrate;
   close(): Promise<void>;
 }

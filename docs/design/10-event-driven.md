@@ -1,10 +1,8 @@
 # 10. Event-driven factory (RFC 0015)
 
 The factory is moving to independent, restartable actors that talk only through messages on a bus (RFC 0015,
-kept outside the repo with the other RFCs). The RFC 0015 progress record, kept in the RFC repo with the
-RFCs (outside this repository), holds the snapshot of the move; its open items are rows in `docs/architecture-open-items.md`.
-This file holds the decisions already in
-force.
+kept outside the repo with the other RFCs). The RFC 0015 progress record (in the RFC repo) holds the snapshot of the move; open items are rows in
+`docs/architecture-open-items.md`. This file holds the decisions in force.
 
 ## Current decisions
 
@@ -16,41 +14,32 @@ force.
   `schema/sqlite/<prefix>.sql` (`bus.sql`, `controller.sql`, `authz.sql`, ...) with every table and index of that
   owner; tables with no prefix are in `unprefixed.sql`. `npm run schema:snapshot` rewrites the files and removes any
   it no longer produces; `tests/architecture/schema-snapshot.test.ts` fails when one is stale, missing or extra.
-  Reason: the one file was a path companion of every migration, so items for different owners held each other on
-  it (5 held items in a week, no conflict runs). One file per table (about 104) would pass the file cap.
-- **ARCHITECTURE.md's unit, plugin and topic tables are generated** (since 2026-12-05, owner goal "keep the
-  codebase cheap for agents to change"). Only the text between `<!-- generated:<units|plugins|topics> -->` and
-  its closing marker is generated, from the discovered `*.unit.ts`, `*.plugin.ts` and `*.topic.ts` descriptors,
-  sorted, with their counts; the rest stays hand-written and names no count. `npm run gen:architecture` rewrites
-  the blocks; `tests/architecture/architecture-doc.test.ts` fails while one is stale. Reason: the hand-written
-  "23 units" had drifted to 34, and agents read this file first.
+  Reason: the one file was a path companion of every migration, so items held each other. One file per table (about 104) would pass the file cap.
+- **ARCHITECTURE.md's unit, plugin and topic tables are generated** (since 2026-12-05). Only the text between `<!-- generated:<units|plugins|topics> -->` and its closing marker is generated, from the discovered `*.unit.ts`, `*.plugin.ts` and `*.topic.ts` descriptors,
+  sorted, with counts; the rest is hand-written and names no count. `npm run gen:architecture` rewrites them; `tests/architecture/architecture-doc.test.ts` fails while one is stale. Reason: the hand-written
+  "23 units" had drifted to 34.
 - **Schema changes are timestamped migrations** (since 2026-11-08): `<yyyymmddThhmm>-<component>-<slug>.migration.ts`
   in the owning component's `migrations/` folder, found by discovery, recorded in `runtime_schema_migrations`.
   They run after the frozen numbered baseline (the list in `src/impl/store/sqlite/schema.ts`), which gets no
   new entries. SQLite applies them when it opens, in the same transaction as the baseline.
 - **No data moves in place** (since 2026-11-08). A breaking migration first writes every table it names to
-  `backups/<time>-<id>/<table>.jsonl` with a manifest of row counts and checksums: beside the SQLite file. A fresh database is not backed up. Renames copy each table under its new
-  name from its own DDL, verify every column of every row, and only then rename all old tables to
-  `legacy_<old>` at once (one transaction). The legacy tables stay
-  until a contract migration drops them after the owner confirms.
+  `backups/<time>-<id>/<table>.jsonl` with a manifest of row counts and checksums, beside the SQLite file. A fresh database is not backed up. Renames copy each table under its new name from its own DDL, verify every column of
+  every row, and only then rename all old tables to `legacy_<old>` at once (one transaction). The legacy tables stay until a contract migration drops them.
 - **A contract migration runs on the owner's approval, at any age (decision changed 2026-12-07;
   see History).** One contract migration copies missing `legacy_*` rows, then drops every
   `legacy_*` table; SQLite only. A `contract` migration names the breaking migrations it follows (`after`) and is never
-  pending for an open, start or update. It is pending for the owner once it is not applied
-  and every `after` migration is. No wait and no `--waive-wait` (an unknown argument); an unapplied `after`
-  migration holds a contract back, approved or not.
+  pending for an open, start or update. It is pending once it is not applied and every
+  `after` migration is. No wait, no `--waive-wait`; an unapplied `after` migration holds it back, approved or not.
   **The checkpoint** is derived from the store: one Needs-you row (system action `contract_pending`) per
-  pending contract. **The row reads one plain sentence (decision changed 2026-12-12, issue #1068; see History):**
-  "Delete old database tables. Tables with rows are archived first." It names no id, table, date or command. Its
-  `contract` field holds the id, the tables with their row counts, the window end (newest `after` applied day plus 14 days,
-  `CONTRACT_WINDOW_DAYS`) and the command; the dashboard shows them under Details only. Every pending contract shows and
-  counts, with Delete old tables (behind a confirm) and Keep them, which call `/approve` and `/reject`. `factory status`
-  gets the same migrate deps, so its Needs-you count equals the dashboard's.
+  pending contract. **It reads one plain sentence (changed 2026-12-12, #1068; see History):** "Delete old database
+  tables. Tables with rows are archived first." The id, tables with row counts, window end (newest `after` applied
+  day plus `CONTRACT_WINDOW_DAYS`, 14) and command sit in its `contract` field, shown under Details only. Every
+  pending contract counts, with Delete old tables (behind a confirm) and Keep them (`/approve`, `/reject`).
+  `factory status` gets the same migrate deps, so its count matches.
   **`/approve`** (chat with no item, the dashboard, or `factory migrate --contract`) is the capability
   `migrate.contract` (`POST /api/v1/migrate/contract`, owner; without `confirm`, or with `dry_run`, the dry run): it
   prints, each table with rows is archived to `db/backups/` (manifest reason `before migration <id>, approved by
-  <approver>`: the caller's user id), then dropped; the
-  run's finish time is `finished_at` in `runtime_schema_migrations`. With no backup folder the drop is refused (D4). No
+  <approver>`: the caller's user id), then dropped; the run's finish time is `finished_at` in `runtime_schema_migrations`. With no backup folder the drop is refused (D4). No
   drain: a contract drops only tables no live code uses. A busy database
   retries the whole approval (three attempts, waits on the `Clock`). **`/reject`** keeps every table and stores each pending contract id in `runtime_contract_rejections`; the checkpoint skips them; a new contract migration asks again. `/approve` still runs it.
   `20261109T0900-state-drop-legacy-tables` is the only one for legacy tables. It follows M1's rename, M4's command
@@ -81,8 +70,9 @@ force.
   components use it, else into its one component. `core/` and `interfaces/` may import `shared/`. `src/shared/` has
   a tier-3 floor, so moved core code keeps it. Plugin contracts used by two or more components live in `shared/`; one used
   by a single component goes into it. The core import cycle is split: pure types and constants go to `shared/`.
-  `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open factory branch imports the old path. Not moved (runs on the
-  bus replaces them): the worker's claim path and its FactoryStore methods.
+  `ExternalIdentity.provider` is a string; a provider plugin checks its own names. A shim stays only while an open
+  factory branch imports the old path. Not moved (runs on the bus replaces them): the worker's claim path and its
+  FactoryStore methods.
   - Shims: `core/types.ts`, `interfaces/sandbox.ts`, `core/policy.ts`.
 - **Runs execute as journaled steps** (since 2026-11-08, RFC 0015 M6; decision changed: the worker now runs on the
   engine). The worker lives in `src/worker/`: `pool.ts` runs the worker loops, `runner.ts` claims a run and drives it,
