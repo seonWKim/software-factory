@@ -2,9 +2,11 @@
 // `merge_conflict` failure. Split out of implement.run.ts so parallel items that change different parts of the
 // run do not share one file.
 import { type ModelClass, type CheckResult, commandText, failingTestFiles, IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, branchFor, isCovered, mergeAppendedConflicts, type ConflictFile, renderResolvePrompt, type Run, type WorkItem, type AgentRunSpec, type SandboxHandle } from "./legacy-imports.js";
-import { MAX_CONFLICT_COMMITS, NO_HOOKS, RunFailure, baseRefspec, gitIdentity, renderWorkItem, tail } from "../../support.js";
+import { MAX_CONFLICT_COMMITS, NO_HOOKS, RunFailure, WARM_FAILED, baseRefspec, gitIdentity, renderWorkItem, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { conflictAsk, conflictRetryLines } from "./conflict-ask.js";
+import { installStep } from "../../../shared/checks.js";
+import { cachedInstall } from "../../install-cache.js";
 import { differs, unmerged } from "./implement-checks.js";
 
 /**
@@ -297,4 +299,22 @@ async function mergeConflict(
   ].join("\n");
   await w.comment(item, { pr: null, body, marker: `<!-- factory:merge-conflict:${run.id} -->` });
   throw kept;
+}
+
+/**
+ * The install step after the base merge (design 04-pre-push-gates): when the merge from `before` (the implementer's
+ * last commit) to HEAD changed `package.json` or `package-lock.json`, the install step runs again on the merged
+ * result, the same one the resolve and merge-check runs use (`installStep` through the run-side install cache), before
+ * any check. A failed install is an infra failure (`warm_failed`) naming the command; no check runs.
+ */
+export async function installAfterMerge(
+  w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, before: string,
+): Promise<void> {
+  const changed = await w.git(handle, ["diff", "--name-only", before, "HEAD", "--", "package.json", "package-lock.json"]);
+  if (changed.trim() === "") return;
+  const round = await installStep(
+    w.cfg.repo, async (commands) => w.runCheckList(run, handle, signal, { commands }), (go) => cachedInstall(w, handle, go),
+  );
+  const f = round?.failed;
+  if (f) throw new RunFailure(WARM_FAILED, `install \`${commandText(f.command)}\` ${f.how} after merging the base (${item.id}); no check ran`, true, f.tail ? { output_tail: f.tail } : {});
 }

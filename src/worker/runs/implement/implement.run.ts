@@ -6,7 +6,7 @@ import { RESUME_LOST, saveBundle } from "../../bundle.js";
 import { decisionsSection } from "../../../shared/command-notes.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 import { repairedAnswer, type KeepWork } from "./implement-repair.js";
-import { mergeBaseFirst, syncBase } from "./implement-sync.js";
+import { installAfterMerge, mergeBaseFirst, syncBase } from "./implement-sync.js";
 import { RATCHET_LISTS, alreadyDoneChecks, checksBeforePush, fixStep, gateHooks, itemCaps, prePushGates } from "./implement-checks.js";
 import { ASKED_NEXT_STEPS, CONTEXT_CEILING_TOKENS, type DiffBudget, commitWorktree, contextCeiling, endSession, keepContinue, keepFailed, keepStopped, keepWip, outcomeFiles, overBudget, pauseImplement, preflight, restoreWip, resumeWip, saveRunBundle, storeWip, watchDiff } from "./implement-wip.js";
 
@@ -231,6 +231,7 @@ async function implementSteps(
     const sync = await syncBase(w, run, item, handle, signal, gitDir, dirs, baseSha, model, resumed !== null,
       (err, head, files) => keepAt(err, head, [...new Set([...work.conflicts, ...files])]));
     if ("needs_human" in sync) return { early: sync };
+    await installAfterMerge(w, run, item, handle, signal, agentHead);
     // The files an earlier sync of these commits conflicted in still pass the scope gate.
     const conflicts = [...new Set([...work.conflicts, ...sync.conflicts])];
     // A floor block (data, not a failure) keeps the commits on the wip branch too: `/approve` runs the push again on them, with no agent.
