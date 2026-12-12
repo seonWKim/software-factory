@@ -38,7 +38,7 @@
 // A turn that stops on too_many_steps or model_cut_off returns its trajectory (its scanned messages with their seqs),
 // unless its message carried images, which are never kept for it, or it replaced the last turn (an Edit, whose
 // removal only an answered append makes); chat.send stores it on the turn's row.
-// continueChatTurn (chat.continue) resumes one through the same step loop with a fresh CHAT_MAX_STEPS budget: the
+// continueChatTurn (chat.continue) resumes one through the same step loop with a fresh token budget: the
 // stored tool results are the model's history and no stored call runs again, the writes keep the stopped turn's id
 // (tk_<turn id>; pi_ and sa_<turn id>_<n> counted after the stored calls), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
 
@@ -59,11 +59,12 @@ import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 
-/** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
-export const CHAT_MAX_STEPS = 6;
-export const CHAT_MAX_TOKENS = 1024;
+/** The output tokens of one chat model call; a call without usage counts this many toward the turn's budget. */
+export const CHAT_MAX_TOKENS = 4096;
+/** The tokens (input plus output of its calls and summaries) a turn spends before it stops on too_many_steps. */
+export const CHAT_TURN_TOKEN_BUDGET = 300000;
 /** The model class a chat turn calls: chat.mode names its model. */
-export const CHAT_MODEL_CLASS = "cheap";
+export const CHAT_MODEL_CLASS = "standard";
 
 export const CHAT_SYSTEM = [
   "You answer the owner's questions about what this software factory can do and what it is doing now.",
@@ -134,7 +135,7 @@ export type ChatTurnResult = (
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
    * "error"); `detail` holds the provider's own words (a login, quota or tool problem), scanned and capped at
    * CHAT_DETAIL_MAX characters, absent when it gave none or the scan flagged it. `too_many_steps`: still asking for
-   * tools after CHAT_MAX_STEPS calls. `seq_taken`: the session's next seq was written meanwhile. `stopped`: the
+   * tools once its tokens reach CHAT_TURN_TOKEN_BUDGET. `seq_taken`: the session's next seq was written meanwhile. `stopped`: the
    * turn's signal aborted before its reply ended (only a caller that passes a signal gets it). None stores a message.
    */
   /** `trajectory`: on too_many_steps and model_cut_off only, when the owner's message carried no image (design 04-chat-agent). */
@@ -316,7 +317,7 @@ export async function chatTurn(
 
 /**
  * Resumes the stopped turn `turn_id` of `session_id` from its stored `trajectory` (chat.continue, design
- * 04-chat-agent): the session's messages, then the trajectory's, are the model's history, with a fresh CHAT_MAX_STEPS
+ * 04-chat-agent): the session's messages, then the trajectory's, are the model's history, with a fresh token
  * budget; no stored tool call runs again. Its writes keep `turn_id` as their key, its spend row is `<turn id>_c<n>`.
  * Answered, it appends the trajectory's messages and the new ones; stopped again, it returns the longer trajectory.
  * A session whose next free seq is not the trajectory's first is a seq_taken failure, calling no model.
@@ -334,7 +335,7 @@ export async function continueChatTurn(
 }
 
 /**
- * The step loop of a turn (chatTurn and continueChatTurn): at most CHAT_MAX_STEPS model calls on `before` and `turn`,
+ * The step loop of a turn (chatTurn and continueChatTurn): model calls on `before` and `turn` until the turn's tokens reach CHAT_TURN_TOKEN_BUDGET,
  * pushing each new message onto `turn`, then the turn's spend row under `spend_key`. Stopped on too_many_steps or
  * model_cut_off with `continues` not null, the result carries the trajectory (`turn` without images). Stores no message.
  */
@@ -376,11 +377,16 @@ async function runSteps(
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
   const summaries = new Map<number, string>();
-  const spent = (u: LLMResponse["usage"]): void => {
+  const spent = (u: LLMResponse["usage"] | undefined): void => {
+    if (!u) {
+      usage.tokens += CHAT_MAX_TOKENS;
+      usage.cost_usd = null;
+      return;
+    }
     usage.tokens += u.input_tokens + u.output_tokens;
     usage.cost_usd = usage.cost_usd === null || u.cost_usd === null ? null : usage.cost_usd + u.cost_usd;
   };
-  for (let step = 0; step < CHAT_MAX_STEPS; step++) {
+  while (usage.tokens < CHAT_TURN_TOKEN_BUDGET) {
     if (signal?.aborted) {
       result = stopped;
       break;
