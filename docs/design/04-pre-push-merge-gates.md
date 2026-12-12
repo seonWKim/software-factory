@@ -36,7 +36,4 @@
   The implement run's pre-push step (scope against base, size, floor) does not run for a resolve, and the implement path keeps its own gate; a separate hard CI scope gate is still open (`docs/architecture-open-items.md`, "Carried over from PLAN.md"). **Known gap:** a resolve that touches a floor path inside `allowed_paths` is not floor-checked again. The review that follows rechecks the tier.
 
 Replaced: frozen history/04-pre-push-gates.md; new ones in history/04-pre-push-gates/
-
-## History
-
-[history/04-pre-push-merge-gates.md](history/04-pre-push-merge-gates.md)
+Replaced since 2026-12-13: history/04-pre-push-merge-gates.md
