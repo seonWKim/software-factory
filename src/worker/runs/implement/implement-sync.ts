@@ -8,6 +8,61 @@ import { conflictAsk, conflictRetryLines } from "./conflict-ask.js";
 import { differs, unmerged } from "./implement-checks.js";
 
 /**
+ * Fetches origin/<base> into the clone from the factory repo (never the clone's own remote, design §5) and
+ * returns its SHA. The base may only move forward from the base the sandbox resolved before any agent ran.
+ */
+async function fetchBase(w: Worker, item: WorkItem, handle: SandboxHandle, trustedBaseSha: string): Promise<string> {
+  const { repo } = w.cfg;
+  const fresh = await w.route(item).sandbox.updateBase({ repo: repo.path, base_ref: repo.base_branch });
+  await w.git(handle, ["fetch", "--quiet", "--no-tags", repo.path, baseRefspec(w.cfg, w.route(item).local)]);
+  const baseSha = (await w.git(handle, ["rev-parse", "--verify", "--end-of-options", `origin/${repo.base_branch}^{commit}`])).trim();
+  if (baseSha !== fresh) throw new RunFailure("untrusted_base", "the clone's base does not match the factory repo's");
+  if (baseSha !== trustedBaseSha) {
+    const forward = await w.gitRaw(handle, ["merge-base", "--is-ancestor", trustedBaseSha, baseSha]);
+    if (forward.exit_code !== 0) throw new RunFailure("untrusted_base", "the fetched base does not contain the base resolved before the run");
+  }
+  return baseSha;
+}
+
+/**
+ * Merge before the builder (design §4, decided 2026-12-13): the factory merges the fetched base into the branch
+ * in its own git, outside the agent's sandbox, so a base change under `.claude/` (read-only for the builder)
+ * is in place before the builder starts. A clean merge is committed (`merged`: the caller moves its start past
+ * it, so it is not the builder's commit). A conflict of only appended lines is merged in code. Other conflicts
+ * stay in the working tree for the builder, listed in `conflicts`; one inside `.claude/` aborts the merge and
+ * asks the owner.
+ */
+export async function mergeBaseFirst(
+  w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, trustedBaseSha: string,
+): Promise<{ merged: boolean; baseSha: string; conflicts: string[] } | { needs_human: NeedsHuman }> {
+  const baseRef = `origin/${w.cfg.repo.base_branch}`;
+  const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
+  const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
+  if (ancestor.exit_code === 0) return { merged: false, baseSha, conflicts: [] };
+  if (ancestor.exit_code !== 1) throw new RunFailure("git_failed", `git merge-base: ${ancestor.stderr.trim()}`, true);
+  const identity = gitIdentity(w.cfg.agent_git_identity);
+  const message = `Merge ${baseRef} (${baseSha.slice(0, 8)}) into ${branchFor(item, w.cfg.branch_prefix)}`;
+  const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
+  if (merge.exit_code === 0) return { merged: true, baseSha, conflicts: [] };
+  const conflicts = await unmerged(w, handle);
+  if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
+  if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
+    await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], identity);
+    return { merged: true, baseSha, conflicts };
+  }
+  const locked = conflicts.filter((f) => f === ".claude" || f.startsWith(".claude/"));
+  if (locked.length > 0) {
+    await w.gitRaw(handle, [...NO_HOOKS, "merge", "--abort"]);
+    return { needs_human: {
+      reason: `merging ${baseRef} into the branch conflicts in files the builder may not change: ${locked.join(", ")}`.slice(0, NEEDS_HUMAN_MAX_CHARS),
+      question: `Merge ${baseRef} into the branch outside the sandbox, resolve ${locked.join(", ")}, then reply with /retry.`.slice(0, NEEDS_HUMAN_MAX_CHARS),
+    } };
+  }
+  await w.recordConflicts(item, baseSha, conflicts);
+  return { merged: false, baseSha, conflicts };
+}
+
+/**
  * Sync before push (design §4, decided 2026-11-01): fetches origin/<base> after the implementer exited and
  * merges that commit into the branch with a merge commit (never a rebase, never a force push). A conflict
  * gets an agent step in the same run to resolve the files; the worker, not the agent, then decides: no
@@ -32,18 +87,8 @@ export async function syncBase(
   resumed: boolean, // a resumed run (design §5 Restarts): one resolve step only
   keep: (err: RunFailure, head: string, conflicts: string[]) => Promise<RunFailure>, // keeps head on the wip branch
 ): Promise<{ baseSha: string; merged: boolean; conflicts: string[] } | { needs_human: NeedsHuman }> {
-  const { repo } = w.cfg;
-  const baseRef = `origin/${repo.base_branch}`;
-  // From the factory repo, freshly fetched outside the clone; never the clone's own remote (design §5).
-  const fresh = await w.route(item).sandbox.updateBase({ repo: repo.path, base_ref: repo.base_branch });
-  await w.git(handle, ["fetch", "--quiet", "--no-tags", repo.path, baseRefspec(w.cfg, w.route(item).local)]);
-  const baseSha = (await w.git(handle, ["rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`])).trim();
-  if (baseSha !== fresh) throw new RunFailure("untrusted_base", "the clone's base does not match the factory repo's");
-  // The fetched base may only move forward from the base the sandbox resolved before any agent ran.
-  if (baseSha !== trustedBaseSha) {
-    const forward = await w.gitRaw(handle, ["merge-base", "--is-ancestor", trustedBaseSha, baseSha]);
-    if (forward.exit_code !== 0) throw new RunFailure("untrusted_base", "the fetched base does not contain the base resolved before the run");
-  }
+  const baseRef = `origin/${w.cfg.repo.base_branch}`;
+  const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
 
   const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
   if (ancestor.exit_code === 0) return { baseSha, merged: false, conflicts: [] };

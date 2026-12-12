@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { pipeline } from "./helpers/harness.js";
 
 // The implement run split by job (issue #751): the run kind and main flow stay in implement.run.ts; sync and
 // conflicts, the pre-push checks and gates, and the diff, WIP and bundle handling each have their own file, so
@@ -47,5 +48,77 @@ describe("implement run split", () => {
       if (file !== "implement.run.ts") expect(text, file).not.toMatch(/from\s+["']\.\/implement\.run\.js["']/);
       expect(text.split("\n").length, file).toBeLessThan(600);
     }
+  });
+});
+
+describe("implement run: the base is merged before the builder starts", () => {
+  const answer = { output: { summary: "s", next_steps: "n" } };
+  /** Makes the hooks-off merge the factory runs conflict (the fake only honours `mergeExit` on a bare `merge`). */
+  const conflicting = (f: Awaited<ReturnType<typeof pipeline>>, files: string[]) => {
+    const exec = f.sandbox.exec.bind(f.sandbox);
+    f.sandbox.exec = async (h, cmd, opts) => {
+      const r = await exec(h, cmd, opts);
+      return cmd[0] === "git" && cmd.slice(1).join(" ").startsWith("-c core.hooksPath=/dev/null merge --no-ff") ? { ...r, exit_code: 1 } : r;
+    };
+    f.sandbox.conflicts = files;
+  };
+  const mergeCalls = (f: Awaited<ReturnType<typeof pipeline>>) => f.sandbox.gitCalls.filter((c) => /(^| )merge --no-ff/.test(c));
+
+  it("a clean merge (a base commit that adds a file under .claude/) is made before the builder, which is told not to merge again", async () => {
+    const seen: { merges: number; prompt: string }[] = [];
+    let f!: Awaited<ReturnType<typeof pipeline>>;
+    f = await pipeline({ implement: (spec) => {
+      seen.push({ merges: mergeCalls(f).length, prompt: spec.prompt });
+      f.sandbox.ancestorExit = 0; // the base is in the branch from here on
+      return answer;
+    } });
+    f.sandbox.ancestorExit = 1;
+    const item = await f.submit();
+    await f.step();
+    expect(seen[0]!.merges).toBe(1);
+    expect(seen[0]!.prompt).toContain("## The base is already merged");
+    expect(seen[0]!.prompt).toMatch(/Do not run `git merge`/);
+    expect(seen[0]!.prompt).not.toContain("conflicting files");
+    expect((await f.runs(item, "implement")).map((r) => r.outcome)).not.toContainEqual(expect.objectContaining({ status: "needs_human" }));
+    expect(f.runner.specs.find((s) => s.role === "implement")!.writable_paths).toEqual([]);
+  });
+
+  it("the merge commit is not the builder's commit: no commits after it still fails no_commits", async () => {
+    let f!: Awaited<ReturnType<typeof pipeline>>;
+    f = await pipeline({ implement: () => { f.sandbox.ancestorExit = 0; return answer; } });
+    f.sandbox.ancestorExit = 1;
+    f.sandbox.head = "mergecommit\n";
+    f.sandbox.revLists = { "rev-list --reverse mergecommit..HEAD": [] };
+    f.sandbox.commits = [];
+    const item = await f.submit();
+    await f.step();
+    expect((await f.runs(item, "implement")).map((r) => r.outcome)).toContainEqual(expect.objectContaining({ error_code: "no_commits" }));
+  });
+
+  it("a conflict outside .claude/ is left to the builder, and the prompt lists only that file", async () => {
+    let prompt = "";
+    let f!: Awaited<ReturnType<typeof pipeline>>;
+    f = await pipeline({ implement: (spec) => { prompt = spec.prompt; f.sandbox.ancestorExit = 0; return answer; } });
+    f.sandbox.ancestorExit = 1;
+    conflicting(f, ["src/a.ts"]);
+    await f.submit();
+    await f.step();
+    expect(prompt).toContain("- `src/a.ts`");
+    expect(prompt).toContain("Do not run `git merge`");
+    expect(prompt.match(/^- `[^`]+`$/gm)).toEqual(["- `src/a.ts`"]);
+  });
+
+  it("a conflict inside .claude/ asks the owner and names the file; the builder does not run", async () => {
+    let f!: Awaited<ReturnType<typeof pipeline>>;
+    f = await pipeline();
+    f.sandbox.ancestorExit = 1;
+    conflicting(f, [".claude/agents/security-reviewer.md", "src/a.ts"]);
+    const it = await f.submit();
+    await f.step();
+    expect(f.runner.specs.some((s) => s.role === "implement")).toBe(false);
+    expect(f.sandbox.gitCalls.some((c) => /merge --abort/.test(c))).toBe(true);
+    expect(await f.item(it)).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human" });
+    const ask = JSON.stringify((await f.runs(it, "implement")).map((r) => r.outcome));
+    expect(ask).toContain(".claude/agents/security-reviewer.md");
   });
 });
