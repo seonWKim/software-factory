@@ -6,9 +6,14 @@ import { REGISTRY } from "../src/api/index.js";
 import { callCapability } from "../src/api/registry.js";
 import { callFeatureTool } from "../src/core/chat-agent-tools.js";
 import { CHAT_EVAL_FIXTURE, CHAT_EVAL_FIXTURE_LARGE, chatEvalCaller } from "../src/core/chat-eval.js";
-import { BRIEF_ROWS, type BriefItem, overviewBrief } from "../src/core/overview-brief.js";
+import { BRIEF_ROWS, type BriefInput, type BriefItem, overviewBrief } from "../src/core/overview-brief.js";
 import { CALL_FEATURE_MAX_CHARS } from "../src/core/trim-result.js";
-import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
+import { GreenBaseStore } from "../src/controller/units/local-merge/green-base.js";
+import { storeSql } from "../src/impl/store/sql/store-sql.js";
+import { ALERT_DEDUPE_MS, REVERTED_TO_GREEN } from "../src/shared/alerts.js";
+import { whenText } from "../src/shared/plain-words.js";
+import { claimRequested } from "./helpers/bus-claim.js";
+import { w1 } from "./helpers/store.js";
 import type { ServerDeps } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
 import { enqueue, json, make, patch, seeded } from "./ui-api-fixtures.js";
@@ -38,10 +43,15 @@ async function tasksPageNeeds(items: readonly { id: string; held?: boolean }[]) 
 }
 
 const row = (n: number, over: Partial<BriefItem> = {}): BriefItem => ({
-  id: `wi_${String(n).padStart(8, "0")}ffff`, title: `Item ${n}`, item_phase: "needs_approval", stage: "READY", blocked_on: "human", since: "2026-12-12T00:00:00.000Z",
-  why: { reason_code: "spec_pending", params: {} }, commands: [{ name: "approve" }], run: null, ...over,
+  id: `wi_${String(n).padStart(8, "0")}ffff`, title: `Item ${n}`, item_phase: "needs_approval", stage: "READY", since: "2026-12-12T00:00:00.000Z",
+  why: { reason_code: "spec_pending", params: {} }, run: null, ...over,
 });
-const of = (items: readonly BriefItem[]) => overviewBrief({ as_of: "2026-12-12T01:00:00.000Z", items, system_actions: [], merged: [] });
+const of = (items: readonly BriefItem[], over: Partial<BriefInput> = {}) => overviewBrief({
+  as_of: "2026-12-12T01:00:00.000Z", items, review_time: "09:00", system_actions: [], merged: [], passed_review: new Set(), main: { green: null, red: null },
+  load: { host: { load_1m: 1, load_5m: 1, load_15m: 1, cores: 10, top: [] }, memory: null }, ...over,
+});
+const queued = (n: number, position: number, over: Partial<BriefItem> = {}) =>
+  row(n, { item_phase: "queued", stage: "RUNNING", why: { reason_code: "queued", params: {} }, run: { kind: "implement", status: "queued", position }, ...over });
 
 describe("overview.brief", () => {
   it("is a read GET capability", () => {
@@ -62,29 +72,65 @@ describe("overview.brief", () => {
     const overview = await json<{ needs_you: number; system_actions: unknown[] }>(d, "/api/v1/overview");
     expect(page.length).toBeGreaterThan(1);
     expect(overview.system_actions.length).toBeGreaterThan(0);
-    expect(b.needs_you.items.map((i) => i.id)).toEqual(page.map((i) => i.id.slice(3, 11)));
-    expect(b.needs_you.checks).toHaveLength(overview.system_actions.length);
-    expect(b.needs_you.total).toBe(overview.needs_you);
-    expect(b.needs_you.items.map((i) => i.title)).not.toContain("Failed build");
-    // More items are blocked on the owner than wait in Needs you: the count by block is not the Needs-you total.
-    expect(b.counts.by_blocked_on.human).toBeGreaterThan(b.needs_you.items.length);
+    const listed = [...b.needs_you.now.items, ...b.needs_you.later.items];
+    expect(listed.map((i) => i.id).sort()).toEqual(page.map((i) => i.id.slice(3, 11)).sort());
+    expect(b.needs_you.alarms.total).toBe(overview.system_actions.length);
+    expect(b.needs_you.tasks_page_count).toBe(overview.needs_you);
+    expect(listed.map((i) => i.title)).not.toContain("Failed build");
+    expect(b.problems.items.map((i) => i.title)).toContain("Failed build");
   });
 
-  it("each owner row has only a short id, the title, why in plain words, since when and its commands", async () => {
+  it("each owner row has only a short id, the title, what the owner does, why in plain words, since when and whether they may merge it", async () => {
     const { d, items } = await seededAt(10);
     const b = await brief(d);
-    const r = b.needs_you.items.find((i) => i.id === items.approve.id.slice(3, 11))!;
-    expect(Object.keys(r).sort()).toEqual(["commands", "id", "title", "waiting_since", "why"]);
-    expect(r.why).toBe("Waiting for a person to approve the plan");
-    expect(r.commands).toEqual(expect.arrayContaining(["approve", "reject", "revise"]));
+    const r = b.needs_you.now.items.find((i) => i.id === items.approve.id.slice(3, 11))!;
+    expect(Object.keys(r).sort()).toEqual(["can_merge", "id", "owner_does", "title", "waiting_since", "why"]);
+    expect(r).toMatchObject({ owner_does: "Approve", why: "Waiting for the owner to approve the plan", can_merge: false });
   });
 
-  it("counts the open items by stage", async () => {
+  it("the runs in progress are the sidebar's count, and the open items' parts add up to the total", async () => {
     const { d } = await seeded();
     const b = await brief(d);
-    const items = (await json<{ items: { stage: string }[] }>(d, "/api/v1/items")).items;
-    expect(b.counts.open).toBe(items.length);
-    expect(b.counts.by_stage.RUNNING).toBe(items.filter((i) => i.stage === "RUNNING").length);
+    const overview = await json<{ open: number; running: number }>(d, "/api/v1/overview");
+    expect(b.running.total).toBe(overview.running);
+    expect(b.open.total).toBe(overview.open);
+    const [total, ...parts] = b.open.says.match(/\d+/g)!.map(Number);
+    expect(parts.reduce((x, y) => x + y, 0)).toBe(total);
+  });
+
+  it("an item whose review passed and whose merge conflicts is in the passed ones; one built again after its review is not", async () => {
+    const { d, store, clock } = await seeded();
+    const reviewed = async (n: number, title: string) => {
+      const it = await make(store, n, title);
+      const r = (await claimRequested(store, clock, await enqueue(store, it, "review", `r-${n}`, { stage: "REVIEW" }), w1))!;
+      await store.completeRun(r.id, r.lease!.token, { status: "succeeded", summary: "review done", data: { review: { verdict: "pass", tier: 1, findings: [], summary: "ok" } } });
+      return it;
+    };
+    await patch(store, await reviewed(60, "Passed and conflicts"), { blocked_on: "human", blocked_reason: "merge_conflict_pending" });
+    await enqueue(store, await reviewed(61, "Built again"), "implement", "i-61", { stage: "REVIEW" });
+    const passed = (await brief(d)).merging.passed_review.items;
+    expect(passed.find((i) => i.title === "Passed and conflicts")?.state).toContain("A merge conflict needs the owner");
+    expect(passed.map((i) => i.title)).toContain("Merge me");
+    expect(passed.map((i) => i.title)).not.toContain("Built again");
+  });
+
+  it("main's last full run is read from the stored green base and the red_main alert, whichever is newer", async () => {
+    const { d, store, clock } = await seeded();
+    const settings = { repo: { owner: "o", name: "r" }, resolveProject: async () => ({ key: "p", label: "p" }), base: { file: {}, layers: { defaults: {}, projects: {} } } };
+    const withProject = { ...d, settings } as unknown as typeof d;
+    const bases = new GreenBaseStore(storeSql(store), () => clock.now().toISOString());
+    expect((await brief(withProject)).main.state).toBe("unknown");
+    await bases.set("p", "a".repeat(40));
+    expect((await brief(withProject)).main).toMatchObject({ state: "green", commit: "a".repeat(12) });
+    clock.advance(60_000);
+    await store.recordAlert({ pattern: "red_main", pattern_key: `red_main:${"b".repeat(40)}`, error_code: "red_main", count: 1, detail: JSON.stringify({ text: "red", failing_tests: ["tests/x.test.ts > y"], output_tail: null }) }, ALERT_DEDUPE_MS);
+    expect((await brief(withProject)).main).toMatchObject({ state: "red", commit: "b".repeat(12), failing_tests: ["tests/x.test.ts > y"] });
+    // A merge reverted with the checks passing after it is green again: its alert is no red main.
+    clock.advance(60_000);
+    await bases.set("p", "c".repeat(40));
+    clock.advance(10);
+    await store.recordAlert({ pattern: "red_main", pattern_key: `red_main:${"d".repeat(40)}`, error_code: "red_main", count: 1, detail: JSON.stringify({ text: `x; the factory reverted it, ${REVERTED_TO_GREEN}`, failing_tests: [], output_tail: null }) }, ALERT_DEDUPE_MS);
+    expect((await brief(withProject)).main).toMatchObject({ state: "green", commit: "c".repeat(12) });
   });
 
   it("merged today holds the merge records since local midnight, newest first", async () => {
@@ -102,36 +148,56 @@ describe("overview.brief", () => {
     });
     const b = await brief({ ...d, store });
     expect(asked).toEqual([midnight.toISOString()]);
-    expect(b.merged_today).toEqual({ total: 2, items: [{ id: "bbbbbbbb", title: "Second", merged_at: now.toISOString() }, { id: "aaaaaaaa", title: "First", merged_at: midnight.toISOString() }] });
+    expect(b.merged_today).toEqual({ total: 2, items: [{ id: "bbbbbbbb", title: "Second", merged_at: whenText(now.toISOString(), now) }, { id: "aaaaaaaa", title: "First", merged_at: whenText(midnight.toISOString(), now) }] });
   });
 });
 
-describe("the digest's cuts", () => {
-  it("keeps 40 owner rows, with the right total and the cut named", () => {
+describe("the digest's numbers explain themselves", () => {
+  it("keeps 40 owner rows, with the right count and the cut named", () => {
     const b = of(Array.from({ length: 45 }, (_, n) => row(n)));
-    expect(b.needs_you.items).toHaveLength(40);
-    expect(b.needs_you.total).toBe(45);
-    expect(b.trimmed).toEqual([{ field: "needs_you.items", shown: BRIEF_ROWS.needs_you, total: 45 }]);
+    expect(b.needs_you.now.items).toHaveLength(BRIEF_ROWS.now);
+    expect(b.needs_you.tasks_page_count).toBe(45);
+    expect(b.trimmed).toEqual([{ field: "needs_you.now.items", shown: BRIEF_ROWS.now, total: 45 }]);
   });
 
-  it("an ask held until review time is listed, says so, and is left out of the total as the page leaves it out", () => {
-    const b = of([row(1), row(2, { held: true, rank_reason: "Held until 09:00" })]);
-    expect(b.needs_you).toMatchObject({ total: 1, held: 1 });
-    expect(b.needs_you.items[1]!.why).toBe("Waiting for a person to approve the plan (Held until 09:00)");
+  it("due asks, held asks and alarms are three lists, and the sentence's numbers are theirs (2 = 1 item + 1 alarm, 2 held apart)", () => {
+    const b = of([row(1), row(2, { held: true }), row(3, { held: true })], { system_actions: [{ text: "Alarm: low memory", command: "Close a program" }] });
+    expect(b.needs_you.says).toBe("2 things need the owner now: 1 item and 1 alarm or notice. 2 more items wait until 09:00 and are not in that count.");
+    expect(b.needs_you).toMatchObject({ tasks_page_count: 2, now: { total: 1 }, later: { from: "09:00", total: 2 }, alarms: { total: 1 } });
   });
 
-  it("lists the running items with what runs and since when", () => {
-    const b = of([row(1), row(2, { item_phase: "running", blocked_on: "none", run: { kind: "review", started_at: "2026-12-12T00:30:00.000Z" } })]);
-    expect(b.running).toEqual({ total: 1, items: [{ id: "00000002", title: "Item 2", doing: "review", since: "2026-12-12T00:30:00.000Z" }] });
+  it("a run that clashes with another item's counts as running, not as waiting, though its state is blocked", () => {
+    const b = of([row(2, { item_phase: "blocked_by_task", run: { kind: "review", status: "running", started_at: "2026-12-12T00:30:00.000Z" } })]);
+    expect(b.running).toMatchObject({ total: 1, items: [{ id: "00000002", title: "Item 2", doing: "review" }] });
+    expect(b.next.waiting.total).toBe(0);
   });
 
-  it("a row's why holds the agent's question, and a mergeable item takes merge", () => {
+  it("what comes next is the queued items by their place, then each waiting one with the title it waits for, with no full id", () => {
+    const b = of([
+      queued(1, 2), queued(2, 1, { run: { kind: "resolve", status: "queued", position: 1 } }),
+      row(3, { item_phase: "blocked_by_task", why: { reason_code: "dependency", params: { refs: "wi_00000001ffff" } } }),
+      row(4, { item_phase: "blocked_by_task", parent_id: "wi_x", why: { reason_code: "phase_prev", params: {} } }),
+    ]);
+    expect(b.next.queued.items).toEqual([{ id: "00000002", title: "Item 2", next_step: "fixing a merge conflict" }, { id: "00000001", title: "Item 1", next_step: "building" }]);
+    expect(b.next.waiting).toEqual({ total: 1, items: [{ id: "00000003", title: "Item 3", waits: 'Waiting for "Item 1" (00000001) to merge' }] });
+    expect(b.next.says).toContain("1 later phase waits for an earlier phase");
+  });
+
+  it("the agent's question is in the why, and a mergeable item may be merged", () => {
     const b = of([
       row(1, { item_phase: "needs_you", why: { reason_code: "agent_needs_human", params: {} }, need: { reason: "Which colour?" } }),
-      row(2, { item_phase: "ready_to_merge", why: { reason_code: "merge_pending", params: {} }, need: { reason: "mergeable" }, merge: { enabled: true }, commands: [{ name: "reject" }] }),
+      row(2, { item_phase: "ready_to_merge", why: { reason_code: "merge_pending", params: {} }, need: { reason: "mergeable" }, merge: { enabled: true } }),
     ]);
-    expect(b.needs_you.items[0]!.why).toBe("The agent asked a question: a person answers it (Which colour?)");
-    expect(b.needs_you.items[1]!.commands).toEqual(["merge", "reject"]);
+    expect(b.needs_you.now.items[0]!.why).toBe("The agent asked a question: the owner answers it (Which colour?)");
+    expect(b.needs_you.now.items[1]).toMatchObject({ owner_does: "Merge", can_merge: true, why: "Ready to merge: waiting for the owner to merge it" });
+  });
+
+  it("a red main whose alarm was closed with no pass after it is not called green, and merges after a green run are named as untested", () => {
+    const red = { sha: "b".repeat(40), at: "2026-12-12T00:30:00.000Z", open: false, failing_tests: [] };
+    const green = { sha: "a".repeat(40), at: "2026-12-12T00:10:00.000Z" };
+    expect(of([], { main: { green, red } }).main.state).toBe("unknown");
+    const merged = [{ work_item_id: "wi_1", title: "Late", merged_at: "2026-12-12T00:20:00.000Z" }, { work_item_id: "wi_2", title: "Early", merged_at: "2026-12-12T00:05:00.000Z" }];
+    expect(of([], { main: { green, red: null }, merged }).main).toMatchObject({ state: "green", says: expect.stringContaining("1 change merged today after that run") as string });
   });
 });
 
@@ -146,7 +212,7 @@ describe("at a real store's size (CHAT_EVAL_FIXTURE_LARGE)", () => {
     const c = await call({ id: "overview.brief" });
     expect(JSON.stringify(c).length).toBeLessThanOrEqual(CALL_FEATURE_MAX_CHARS);
     expect(c.trimmed).toBeUndefined();
-    expect(c.result).toMatchObject({ counts: { open: 72, by_blocked_on: { human: 25 } }, needs_you: { total: 25 + CHAT_EVAL_FIXTURE.alerts.length }, running: { total: 28 } });
+    expect(c.result).toMatchObject({ open: { total: 72 }, needs_you: { tasks_page_count: 3 + CHAT_EVAL_FIXTURE.alerts.length, later: { total: 22 } }, running: { total: 28 } });
   });
 
   it("items.list of the items blocked on the owner fits too, cut to fewer rows with its total named", async () => {

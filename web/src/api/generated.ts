@@ -422,8 +422,8 @@ export type NoticesListOutput = { [key: string]: unknown };
 export const noticesList = (input: NoticesListInput): Promise<NoticesListOutput> => getJson<NoticesListOutput>("/api/v1/notices" + query(input));
 
 export type OverviewBriefInput = { [key: string]: never };
-export type OverviewBriefOutput = { "as_of": string; "counts": { "open": number; "by_stage": { [key: string]: unknown }; "by_blocked_on": { [key: string]: unknown } }; "needs_you": { "total": number; "held": number; "items": Array<{ "id": string; "title": string; "why": string; "waiting_since": string; "commands": Array<string> }>; "checks": Array<{ "text": string; "command": string }> }; "running": { "total": number; "items": Array<{ "id": string; "title": string; "doing": string; "since": string }> }; "merged_today": { "total": number; "items": Array<{ "id": string; "title": string; "merged_at": string }> }; "trimmed": Array<{ "field": string; "shown": number; "total": number }> };
-/** A short digest for status questions: the open items counted by stage and by what blocks them, what needs the owner as the Tasks page's Needs you shows it (total is that page's count; held, the asks left out of it until review time; each item with its why, since when it waits and its commands), the running items and the items merged since local midnight. Each list has its total; trimmed names a list cut to fewer rows. (GET /api/v1/overview/brief, permission read) */
+export type OverviewBriefOutput = { "as_of": string; "needs_you": { "says": string; "tasks_page_count": number; "now": { "total": number; "items": Array<{ "id": string; "title": string; "owner_does": string; "why": string; "waiting_since": string; "can_merge": boolean }> }; "later": { "from": string | null; "total": number; "items": Array<{ "id": string; "title": string; "owner_does": string; "why": string; "waiting_since": string; "can_merge": boolean }> }; "alarms": { "total": number; "items": Array<{ "text": string; "do": string }> } }; "merging": { "says": string; "passed_review": { "total": number; "items": Array<{ "id": string; "title": string; "state": string }> } }; "main": { "state": string; "says": string; "commit": string | null; "failing_tests": Array<string> }; "load": { "says": string; "programs": Array<{ "name": string; "processes": number; "cpu_percent": number }> }; "running": { "total": number; "items": Array<{ "id": string; "title": string; "doing": string; "since": string }> }; "open": { "total": number; "says": string }; "problems": { "total": number; "items": Array<{ "id": string; "title": string; "why": string }> }; "next": { "says": string; "queued": { "total": number; "items": Array<{ "id": string; "title": string; "next_step": string }> }; "waiting": { "total": number; "items": Array<{ "id": string; "title": string; "waits": string }> } }; "merged_today": { "total": number; "items": Array<{ "id": string; "title": string; "merged_at": string }> }; "trimmed": Array<{ "field": string; "shown": number; "total": number }> };
+/** A short digest for status questions, in plain words with local times; each says sentence explains its numbers. needs_you: what needs the owner now (tasks_page_count is the Tasks page's number: the items under now plus the alarms), the asks under later that wait until review time and are not in that number, and the alarms. merging: the items that passed review, each with its state. main: whether main passes its full test run, from which commit and when, and the failing tests. load: this computer's load, what it means for its cores, its memory and the programs that use the most CPU. running: the runs in progress. open: the open items, each counted once. problems: the items that stopped and why. next: the queued items in order and those that wait for another, by name. merged_today: since local midnight. Each list has its total; trimmed names a list cut to fewer rows. (GET /api/v1/overview/brief, permission read) */
 export const overviewBrief = (input: OverviewBriefInput): Promise<OverviewBriefOutput> => getJson<OverviewBriefOutput>("/api/v1/overview/brief" + query(input));
 
 export type OverviewReadInput = { "rev"?: string };
@@ -603,7 +603,7 @@ export const schedulesImprove = (token: string, input: SchedulesImproveInput, si
 
 export type SchedulesListInput = { [key: string]: never };
 export type SchedulesListOutput = { "schedules": Array<{ [key: string]: unknown }> };
-/** Every schedule, Check a page ones too, as stored, with skip_when_busy. (GET /api/v1/schedules, permission read) */
+/** Every schedule, Check a page ones too, as stored, with skip_when_busy and repeats (its cadence in words). (GET /api/v1/schedules, permission read) */
 export const schedulesList = (input: SchedulesListInput): Promise<SchedulesListOutput> => getJson<SchedulesListOutput>("/api/v1/schedules" + query(input));
 
 export type SchedulesPauseInput = { "id": string };
@@ -631,6 +631,11 @@ export type SchedulesSuggestionsOutput = { "suggestions": Array<{ [key: string]:
 /** One schedule's suggestions, oldest first, each state as of now (?schedule=<id>). (GET /api/v1/schedules/suggestions, permission read) */
 export const schedulesSuggestions = (input: SchedulesSuggestionsInput): Promise<SchedulesSuggestionsOutput> => getJson<SchedulesSuggestionsOutput>("/api/v1/schedules/suggestions" + query(input));
 
+export type SchedulesTodayInput = { [key: string]: never };
+export type SchedulesTodayOutput = { "says": string; "schedules": Array<{ [key: string]: unknown }> };
+/** What every schedule did since local midnight, in words with local times: what it repeats on (repeats), its next time, and each run's result and output; says counts the ones that ran. (GET /api/v1/schedules/today, permission read) */
+export const schedulesToday = (input: SchedulesTodayInput): Promise<SchedulesTodayOutput> => getJson<SchedulesTodayOutput>("/api/v1/schedules/today" + query(input));
+
 export type SessionReadInput = { [key: string]: never };
 export type SessionReadOutput = { [key: string]: unknown };
 /** Who acts from this page and what that user may do (the item commands the actor may send); 404 on a server with no commands. (GET /api/v1/session, permission read) */
@@ -647,8 +652,8 @@ export type SettingsCapabilitiesOutput = { "as_of": string; "roles": Array<strin
 export const settingsCapabilities = (input: SettingsCapabilitiesInput): Promise<SettingsCapabilitiesOutput> => getJson<SettingsCapabilitiesOutput>("/api/v1/settings/capabilities" + query(input));
 
 export type SettingsHistoryInput = { "key"?: string };
-export type SettingsHistoryOutput = { "history": Array<{ [key: string]: unknown }> };
-/** The settings change history alone, newest first (seq, at, actor, key, project, old and new value), with an optional key filter. (GET /api/v1/settings/history, permission read) */
+export type SettingsHistoryOutput = { "setting"?: { "key": string; "says": string; "value": string; "default_value": string; "description": string; "projects": Array<{ [key: string]: unknown }> }; "history": Array<{ [key: string]: unknown }> };
+/** The settings change history alone, newest first (seq, at, when and by in words, actor, key, project, old and new value), with an optional key filter. With the key of a setting it also answers setting: the value in force now, who set it and when (says), its default and what it does. Read this for any question on a setting's value or on what the owner decided about it. (GET /api/v1/settings/history, permission read) */
 export const settingsHistory = (input: SettingsHistoryInput): Promise<SettingsHistoryOutput> => getJson<SettingsHistoryOutput>("/api/v1/settings/history" + query(input));
 
 export type SettingsReadInput = { [key: string]: never };
@@ -707,8 +712,8 @@ export type SupervisorWriteOutput = { [key: string]: unknown };
 export const supervisorWrite = (token: string, input: SupervisorWriteInput, signal?: AbortSignal) => postJson<SupervisorWriteOutput & { error?: string }>("/api/v1/supervisor", token, input, signal);
 
 export type SystemLoadInput = { [key: string]: never };
-export type SystemLoadOutput = { "load_1m": number; "load_5m": number; "load_15m": number; "top": Array<{ "name": string; "cpu_percent": number }> };
-/** This host's load: the 1, 5 and 15 minute load averages and the top processes by CPU (command name and CPU percent; never arguments). (GET /api/v1/system/load, permission read) */
+export type SystemLoadOutput = { "says": string; "load_1m": number; "load_5m": number; "load_15m": number; "cores": number; "top": Array<{ "name": string; "processes": number; "cpu_percent": number }> };
+/** This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU (name, how many processes, CPU percent together, where 100 is one core; never arguments). (GET /api/v1/system/load, permission read) */
 export const systemLoad = (input: SystemLoadInput): Promise<SystemLoadOutput> => getJson<SystemLoadOutput>("/api/v1/system/load" + query(input));
 
 export type TasksBodyInput = { "id": string; "body": string };

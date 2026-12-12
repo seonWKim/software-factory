@@ -1,16 +1,23 @@
-// The digest a status question is sent with (design 04-chat-agent): "how's it going" is answered by one model call,
-// since overview.brief is read as the question is sent and follows it as a read the model already made. asksForStatus
-// says which messages get it: the whole message must be such a question, in English or Korean, as the owner types it.
-// A missed one costs the model one read; a false one costs a little context. The digest is data: cut to a tool
-// result's cap, dated, scanned by chatTurn (tool_result) and never stored. A read that fails leaves it out.
+// The read a question is sent with (design 04-chat-agent): "how's it going" is answered by one model call, since
+// overview.brief is read as the question is sent and follows it as a read the model already made; a question that names
+// a setting gets that setting's value and changes (settings.history), and one on what the schedules did today gets
+// schedules.today, so neither is answered from a design document. readFor picks the read in code. For the digest
+// (asksForStatus) the whole message must be such a question, in English or Korean, as the owner types it. A missed one
+// costs the model one read; a false one costs a little context. The read is data: cut to a tool result's cap, dated,
+// scanned by chatTurn (tool_result) and never stored. A read that fails leaves it out.
 
 import { withoutContext } from "../shared/chat-context.js";
+import { SETTABLE_KEYS } from "../shared/settings-keys.js";
 import type { LLMMessage } from "../shared/llm-provider.js";
 import type { FeatureCaller } from "./chat-agent-tools.js";
 import { trimResult } from "./trim-result.js";
 
 /** The feature that answers a status question. */
 export const DIGEST_FEATURE = "overview.brief";
+
+/** The feature that answers a question on one setting, and the one on what ran today. */
+const SETTING_FEATURE = "settings.history";
+const SCHEDULES_FEATURE = "schedules.today";
 
 /** Longer messages ask for more than the status. */
 const QUESTION_MAX = 100;
@@ -35,7 +42,16 @@ const ENGLISH = [
   `(?:${ANY} )?(?:is |are )?(?:waiting|waits|wait|ready|pending|left|queued)(?: to| for| for a| for my| to be)? (?:merge|merged)`, "(?:whats|anything|is there anything|whats left) to merge", "(?:what|anything) (?:can|should|do) i (?:need to |have to )?merge",
   "(?:what|whats|which items|how many|how much|anything|what all|what items)(?: has| have| got| was| were| been| did| we| you| items)* (?:merge|merged|landed|shipped) today",
   // How loaded it is.
-  `how (?:loaded|busy)(?: (?:is|are))?(?: ${THINGS})?`, `(?:is|are) ${THINGS} (?:loaded|busy)`, "hows the load",
+  `how (?:loaded|busy)(?: (?:is|are))?(?: ${THINGS}| this mac| this computer)?`, `(?:is|are) (?:${THINGS}|this mac|this computer) (?:loaded|busy|slow)`,
+  "(?:hows|whats) the (?:load|memory|cpu)(?: on| of)?(?: this| the| my)?(?: mac| computer| machine)?(?: and what uses (?:it|the cpu|the memory))?", "whats using (?:the cpu|this mac|this computer|my mac)",
+  // Whether main passes its tests.
+  "(?:is )?(?:the )?main(?: branch)? (?:green|red|broken|passing|failing|ok)(?: (?:and )?(?:if not )?(?:which|what) tests? (?:fails?|failed|is failing|are failing))?", "hows main",
+  // Which items passed review, with what waits to merge.
+  "(?:which|what)(?: items| ones)?(?: are| is)? (?:waiting|ready) to merge and (?:which|what)(?: items| ones)?(?: have| has)? passed review", "(?:which|what)(?: items| ones)?(?: have| has)? passed review",
+  // What comes next, and what the queue will change.
+  "whats (?:next|queued|in the queue)", "what (?:is )?(?:comes|coming|runs|will run)(?: next)?",
+  "(?:(?:when|once|after) (?:everything|all|all of this|all this|all of it|it all|the queue)(?: thats| that is| which is)?(?: queued| in the queue)?(?: is| gets| has| are)?(?: been)? (?:merged|done|finished|landed) )what (?:will|would|does|happens)(?: (?:the factory|factory|gongbang|it|we|this))?(?: look like| change| be| do| have)?",
+  "what (?:will|would|happens)(?: (?:the factory|factory|gongbang|it|we|this))?(?: look like| change| be| do| have)? (?:when|once|after) (?:everything|all|all of this|all this|all of it|it all|the queue)(?: thats| that is)?(?: queued| in the queue)?(?: is| gets| has| are)?(?: been)? (?:merged|done|finished|landed)",
 ].map((core) => new RegExp(`^${LEAD}(?:${core})${TAIL}$`));
 
 const SPELLINGS = new Set([LEAD, TAIL, ...ENGLISH.map((p) => p.source)].join(" ").match(/[a-z]{3,}/g));
@@ -49,7 +65,7 @@ const KOREAN = [
   "(?:내가|나는|난|나|제가)?(?:[뭐머]|[뭐머]부터|뭘|무엇을)(?:하면|해야|봐야|승인해야|결정해야)(?:[되돼하할해될됨])(?:는)?(?:거|것|게|건|일|지)?", `(?:내가|제가)(?:(?:해야|봐야)?[할될]|볼|승인할|확인할|결정할|처리할)${KO_THING}`, `(?:볼|승인할|확인할|결정할)${KO_THING}`,
   `(?:나|나를|내|날|저|저를)(?:한테|에게)?(?:필요한|기다리는|기다리고있는)${KO_THING}`,
   `(?:머지|merge|병합)(?:를|가)?(?:기다리는|기다리고있는|대기|대기중|대기중인|준비된|남은|가능한|할수있는|할|해야할|해야되는|해야하는)${KO_THING}?`,
-  `오늘(?:은)?(?:[뭐머]|[뭐머]가|뭘)?(?:머지|merge|병합)(?:된|한|됐|됬|되었|했)${KO_THING}?`, "(?:얼마나|많이)?바[빠쁘]", "부하(?:가)?(?:어[때떄떼]|얼마)",
+  `오늘(?:은)?(?:[뭐머]|[뭐머]가|뭘)?(?:머지|merge|병합)(?:된|한|됐|됬|되었|했)${KO_THING}?`, "(?:얼마나|많이)?바[빠쁘]", "(?:메인|main)(?:브랜치)?(?:은|는|이|가)?(?:초록|그린|green|괜찮|깨졌|빨간|통과)", "부하(?:가)?(?:어[때떄떼]|얼마)",
 ].map((core) => new RegExp(`^${KO_LEAD}(?:${core})${KO_TAIL}$`));
 
 /** Whether `a` is `b` with at most `max` letters added, left out, changed or swapped with the next. */
@@ -101,19 +117,48 @@ export function asksForStatus(message: string): boolean {
   return ENGLISH.some((p) => p.test(words));
 }
 
-/** The digest as it is now, `{ id, read_at, result }` cut to a tool result's cap, or null when the read fails. */
-export async function readDigest(read: FeatureCaller, read_at: Date): Promise<string | null> {
+/** One read: the feature and its input. */
+export interface PreparedRead { id: string; input: Record<string, unknown> }
+
+/** The setting a message names: its key as it is stored (`review_time`) or spaced, a one-word key (`mode`) only beside the word setting. */
+function settingIn(text: string): string | null {
+  const spaced = ` ${text.toLowerCase().replace(/[^a-z0-9가-힣]+/g, " ")} `;
+  const about = /\bsettings?\b|설정/.test(spaced);
+  const keys = SETTABLE_KEYS.filter((k) => spaced.includes(` ${k.replace(/[._]/g, " ")} `) && (about || /[._]/.test(k)));
+  return keys.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+const SCHEDULES_TODAY = /\b(?:schedules?|workflows?|routines?)\b.*\b(?:ran|run|fired|did|do)\b.*\btoday\b|\btoday\b.*\b(?:schedules?|workflows?|routines?)\b.*\b(?:ran|run|fired|did|do)\b/;
+
+/** The read a message is sent with, or null for none. */
+export function readFor(message: string): PreparedRead | null {
+  if (asksForStatus(message)) return { id: DIGEST_FEATURE, input: {} };
+  // A command names its own feature; a message about one item is answered by the item.
+  if (/^(?:Command: )?\//.test(message.trim()) || message.startsWith("About item: ")) return null;
+  const text = withoutContext(message).trim();
+  const key = settingIn(text);
+  if (key !== null) return { id: SETTING_FEATURE, input: { key } };
+  const asks = text.length <= QUESTION_MAX && SCHEDULES_TODAY.test(text.toLowerCase());
+  return asks ? { id: SCHEDULES_FEATURE, input: {} } : null;
+}
+
+/** The read's answer as it is now, `{ id, input?, read_at, result }` cut to a tool result's cap, or null when the read fails. */
+export async function readDigest(read: FeatureCaller, read_at: Date, ask: PreparedRead = { id: DIGEST_FEATURE, input: {} }): Promise<string | null> {
   try {
-    const r = await read(DIGEST_FEATURE, {});
-    const content = r.status === 200 ? trimResult({ id: DIGEST_FEATURE, read_at: read_at.toISOString() }, r.value) : null;
+    const r = await read(ask.id, ask.input);
+    const head = { id: ask.id, ...(Object.keys(ask.input).length > 0 && { input: ask.input }), read_at: read_at.toISOString() };
+    const content = r.status === 200 ? trimResult(head, r.value) : null;
     return content === null ? null : JSON.stringify(content);
   } catch {
     return null;
   }
 }
 
-/** The digest as the model gets it after the owner's message: the read it would have asked for, and its result. */
-export const digestMessages = (digest: string): LLMMessage[] => [
-  { role: "assistant", content: "", tool_calls: [{ id: "digest", name: "call_feature", arguments: JSON.stringify({ id: DIGEST_FEATURE }) }] },
-  { role: "tool", content: digest, tool_call_id: "digest" },
-];
+/** The read (readDigest's text) as the model gets it after the owner's message: the call it would have made, and its result. */
+export function digestMessages(digest: string): LLMMessage[] {
+  const { id, input } = JSON.parse(digest) as Pick<PreparedRead, "id"> & Partial<PreparedRead>;
+  return [
+    { role: "assistant", content: "", tool_calls: [{ id: "digest", name: "call_feature", arguments: JSON.stringify({ id, ...(input && { input }) }) }] },
+    { role: "tool", content: digest, tool_call_id: "digest" },
+  ];
+}
