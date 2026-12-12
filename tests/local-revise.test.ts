@@ -195,7 +195,7 @@ describe("revise on a local item at the merge wait (issue #563)", { timeout: 60_
     expect(await f.store.getWorkItem(id)).toEqual(blocked);
     const refused = await f.messages(id, "<!-- factory:refused:");
     expect(refused).toHaveLength(1);
-    expect(refused[0]).toContain("the spec is not waiting for approval (the item is blocked by a failed review run)");
+    expect(refused[0]).toContain("the plan is not waiting for approval (the item is blocked by a failed review run)");
     expect(refused[0]).not.toContain("PR #");
   });
 
@@ -234,7 +234,7 @@ describe("revise on a local item at the merge wait (issue #563)", { timeout: 60_
     expect(await f.store.getWorkItem(id)).toEqual(reviewing);
     const refused = await f.messages(id, "<!-- factory:refused:");
     expect(refused).toHaveLength(1);
-    expect(refused[0]).toContain("the spec is not waiting for approval");
+    expect(refused[0]).toContain("the plan is not waiting for approval");
   });
 
   it("while implementing: the /revise is queued, then applied as one more implement run on the local branch before review", async () => {
