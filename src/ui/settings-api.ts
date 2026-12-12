@@ -253,6 +253,7 @@ const NUMBER_KEYS: ReadonlySet<string> = new Set([
   "alarm_restart_count", "standing_approvals.threshold", "auto_merge_max_tier", "stall_ms", "probe_interval_ms", "auth_pause_ms",
   "max_coordination_cost", "hotspot_weight", "mechanical_weight", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd",
   "conflict_hotspot_threshold", "agent_stop_check_ms", "suggestions_max_per_run", "suggestions_window_days",
+  "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
 ]);
 /** A key's kind from its built-in default's type; a number box only for a listed numeric key, so an unmapped key reads as text. */
 const kindOf = (k: SettableKey): Kind => {

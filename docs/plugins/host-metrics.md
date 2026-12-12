@@ -2,7 +2,7 @@
 
 What it does: reads how much memory and swap the host has left, and which processes hold the most. `sample()` returns `swap_used_mb` and `swap_total_mb` (whole megabytes), `free_memory_percent` (0 to 100) and `processes`: the top 5 process names by resident memory, each `{ name, rss_mb, compressed_mb }` in whole megabytes; or null when the host cannot be read. It never throws. Samples are stored one per 10-minute slot in `controller_host_samples` (`writeHostSample`, insert-or-ignore by `slot_at`, `processes` as a JSON array; `pruneHostSamples` deletes the old ones).
 
-Phase 1 of the host memory alarms: the interface, its plugins and the store table only. Nothing calls `sample()`, `writeHostSample` or `pruneHostSamples` yet; phase 2 samples on the controller's poll and raises the alarms.
+The controller's `host-metrics` unit calls `sample()` once per 10-minute slot on its poll, stores the reading, reads the last 24 hours back (`listHostSamples`, newest first) and raises the host memory alarms (design 05-alarms). compose.ts builds the selected plugin once, with `runProcess` as its command runner.
 
 Privacy: a plugin keeps only each process's name (the last path segment of its executable), never its command line, which may carry a secret.
 

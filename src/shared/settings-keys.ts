@@ -23,6 +23,7 @@ export const SETTABLE_KEYS = [
   "workers", "project_workers", "test_slots",
   "phases_auto_approve", "hold_policy", "auto_grant_test_paths", "test_globs",
   "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count",
+  "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
   "standing_approvals.threshold",
   "mode", "auto_merge_max_tier", "permission_mode",
   "message_style", "notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "suggestions_max_per_run", "suggestions_window_days", "notify_channels", "integrations", "calendar", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope", "appearance",
@@ -75,6 +76,7 @@ export interface SettableValues {
   alarm_repeat_count: number;
   alarm_window_minutes: number;
   alarm_restart_count: number;
+  host_swap_limit_pct: number; host_swap_samples: number; host_process_limit_gb: number; host_process_growth_gb_per_day: number; host_samples_retention_days: number; // the host memory alarms (design 05-alarms)
   "standing_approvals.threshold": number; "spend.daily_budget_usd": number | null; "spend.weekly_budget_usd": number | null; "spend.coordinator_daily_usd": number; // dollars; null: no budget (the coordinator's daily limit is never null, design 06-spend)
   mode: Mode; permission_mode: PermissionMode;
   auto_merge_max_tier: number;
