@@ -2,7 +2,7 @@
 // read: its size cap, its time, and a failed read. The turn that uses it: tests/chat-agent.test.ts, tests/api-chat.test.ts.
 
 import { describe, expect, it } from "vitest";
-import { asksForStatus, digestMessages, readDigest, readFor } from "../src/core/chat-digest.js";
+import { asksForStatus, digestMessages, namingMergedTotal, readDigest, readFor } from "../src/core/chat-digest.js";
 import { CALL_FEATURE_MAX_CHARS } from "../src/core/trim-result.js";
 
 const AT = new Date("2026-12-12T09:00:00.000Z");
@@ -48,12 +48,37 @@ describe("readFor", () => {
     ["Which schedules or workflows ran today, and what did they do?", "schedules.today", {}],
   ])("%j is sent with %s", (text, id, input) => expect(readFor(text)).toEqual({ id, input }));
 
+  it.each([
+    ["Which items merged in the last two hours?", 2], ["what merged in the last 2 hours", 2], ["what landed over the past hour?", 1], ["What merged in the last 30 minutes?", 0.5], ["anything merged within 90 min", 1.5],
+    ["which PRs merged in the last 1 hour and 30 minutes", 1.5], ["did anything merge in the last half hour?", 0.5], ["merged in the last couple of hours", 2], ["what shipped in the last 24h", 24],
+    ["최근 2시간 동안 머지된 거 뭐야?", 2], ["지난 두 시간 머지된 거", 2], ["최근 30분 머지된 항목", 0.5], ["한 시간 안에 병합된 거 있어?", 1], ["1시간 30분 동안 머지된 거", 1.5], ["지난 한 시간 반 동안 뭐 머지됐어", 1.5],
+    ["최근 2시간 동안 머지된 거 뭐야?".normalize("NFD"), 2],
+  ])("%j is sent with items.merged of that window", (text, hours) => expect(readFor(text)).toEqual({ id: "items.merged", input: { hours } }));
+
+  it.each(["What merged today?", "오늘 머지된 거"])("%j stays the digest's merged_today", (text) => expect(readFor(text)?.id).toBe("overview.brief"));
+
+  it.each(["what failed in the last 2 hours", "why was wi_1 merged", "2시 30분에 머지된 거 되돌려줘", "what is the last merged item", "최근 2시간 동안 실패한 거"])("%j names no window of merges", (text) => expect(readFor(text)).toBeNull());
+
   it.each(["What can you do?", "which mode is the dark theme in", "Command: /settings.set\n\nauto_merge_max_tier", "About item: x\n\nwhat is auto_merge_max_tier", "add a schedule that runs today"])(
     "%j is sent with no read", (text) => expect(readFor(text)).toBeNull());
 
   it("the model gets the call the read stands for, with its input, so it does not ask again", async () => {
     const text = await readDigest(async () => ({ status: 200, value: {} }), AT, { id: "settings.history", input: { key: "review_time" } });
     expect(JSON.parse(digestMessages(text!)[0]!.tool_calls![0]!.arguments)).toEqual({ id: "settings.history", input: { key: "review_time" } });
+  });
+});
+
+describe("namingMergedTotal", () => {
+  const digest = (total: number, id = "items.merged") => JSON.stringify({ id, result: { total, says: `${total} items merged in the last 2 hours, since today 04:30.`, items: [] } });
+
+  it.each([["9 items merged.", 5], ["These merged in the last 5 hours: a, b.", 5], ["Since 04:05: a and b.", 5], ["Two hours: a, b.", 2], ["a and b merged.", 0]])("%j does not say the total %d: the read's sentence follows it", (reply, total) =>
+    expect(namingMergedTotal(reply, digest(total))).toBe(`${reply}\n\n${total} items merged in the last 2 hours, since today 04:30.`));
+
+  it.each([["5 items merged: a.", 5], ["Five merged.", 5], ["최근 2시간 동안 5개가 머지됐어요.", 5], ["Nothing merged.", 0], ["머지된 항목이 없어요.", 0]])("%j says the total %d and stays", (reply, total) => expect(namingMergedTotal(reply, digest(total))).toBe(reply));
+
+  it("leaves a turn with another read, or none, alone", () => {
+    expect(namingMergedTotal("9.", digest(5, "overview.brief"))).toBe("9.");
+    expect(namingMergedTotal("9.", undefined)).toBe("9.");
   });
 });
 

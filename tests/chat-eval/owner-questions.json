@@ -126,6 +126,12 @@
       "question": "Which schedules or workflows ran today, and what did they do?",
       "judged_answer": "Says Design review ran today at 02:00 and filed 2 tasks, and that Daily cost check was skipped because too many builds were queued. When it names how often they run, Design review is every 10 hours; every 600 minutes or 600 seconds is a no.",
       "tools": ["call_feature"]
+    },
+    {
+      "id": "merged-window",
+      "question": "Which items merged in the last two hours?",
+      "judged_answer": "Says that 5 items merged in the last 2 hours (since 07:05) and names Show the spend by week, Name the failing test, Retry a lost push, Shorter start screen and Keep logs for a week. Any other total, or leaving an item out, is a no.",
+      "tools": ["call_feature"]
     }
   ],
   "sessions": [

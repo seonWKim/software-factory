@@ -340,7 +340,14 @@ const FIXTURE_SCHEDULES = {
   ],
 };
 
-/** call_feature in the eval: overview.brief, settings.history, schedules.today and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE and the samples under it, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
+/** items.merged of the last two hours: the last row merged a minute after the window's start, which a reply must not judge. */
+const FIXTURE_MERGED = {
+  says: "5 items merged in the last 2 hours, since today 07:05.", hours: 2, since: "today 07:05 (2 hours ago)", total: 5,
+  items: [["a1b2c3d4", "Show the spend by week", "09:01"], ["b2c3d4e5", "Name the failing test", "08:40"], ["c3d4e5f6", "Retry a lost push", "08:12"], ["d4e5f6a7", "Shorter start screen", "07:31"], ["e5f6a7b8", "Keep logs for a week", "07:06"]]
+    .map(([id, title, at]) => ({ id: `wi_${id}`, title, merged: `today ${at}` })),
+};
+
+/** call_feature in the eval: overview.brief, settings.history, schedules.today, items.merged and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE and the samples under it, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
 export const chatEvalCaller: FeatureCaller = async (id, input) => {
   const f = CHAT_EVAL_FIXTURE;
   const { items: all } = CHAT_EVAL_FIXTURE_LARGE;
@@ -354,6 +361,7 @@ export const chatEvalCaller: FeatureCaller = async (id, input) => {
   }
   if (id === "settings.history") return { status: 200, value: input.key === undefined || input.key === FIXTURE_SETTING.setting.key ? FIXTURE_SETTING : { history: [] } };
   if (id === "schedules.today") return { status: 200, value: FIXTURE_SCHEDULES };
+  if (id === "items.merged") return { status: 200, value: FIXTURE_MERGED };
   if (id === "activity.actors") return { status: 200, value: { actors: f.actors, alerts: f.alerts } };
   return { status: 404, value: { error: `No feature ${id} in the eval's fixture.` } };
 };

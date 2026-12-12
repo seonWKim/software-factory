@@ -6687,7 +6687,7 @@
     "/api/v1/items/merged": {
       "get": {
         "operationId": "items.merged",
-        "summary": "Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed.",
+        "summary": "The items merged in the last `hours` (default 2, a fraction for minutes), by merge time, newest first. says is the answer in one sentence: the total and the window's start (since) in local words; total counts every merge of the window. Each item: id, title, merge_sha, when it merged (closed_at, and merged in local words).",
         "tags": [
           "items"
         ],
@@ -6710,8 +6710,17 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "says": {
+                      "type": "string"
+                    },
                     "hours": {
                       "type": "number"
+                    },
+                    "since": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer"
                     },
                     "items": {
                       "type": "array",
@@ -6736,20 +6745,27 @@
                           },
                           "closed_at": {
                             "type": "string"
+                          },
+                          "merged": {
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
                           "title",
                           "merge_sha",
-                          "closed_at"
+                          "closed_at",
+                          "merged"
                         ],
                         "additionalProperties": false
                       }
                     }
                   },
                   "required": [
+                    "says",
                     "hours",
+                    "since",
+                    "total",
                     "items"
                   ],
                   "additionalProperties": false

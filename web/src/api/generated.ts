@@ -357,8 +357,8 @@ export type ItemsListOutput = { "as_of": string; "total": number; "items": Array
 export const itemsList = (input: ItemsListInput): Promise<ItemsListOutput> => getJson<ItemsListOutput>("/api/v1/items" + query(input));
 
 export type ItemsMergedInput = { "hours"?: number };
-export type ItemsMergedOutput = { "hours": number; "items": Array<{ "id": string; "title": string | null; "merge_sha": string; "closed_at": string }> };
-/** Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed. (GET /api/v1/items/merged, permission read) */
+export type ItemsMergedOutput = { "says": string; "hours": number; "since": string; "total": number; "items": Array<{ "id": string; "title": string | null; "merge_sha": string; "closed_at": string; "merged": string }> };
+/** The items merged in the last `hours` (default 2, a fraction for minutes), by merge time, newest first. says is the answer in one sentence: the total and the window's start (since) in local words; total counts every merge of the window. Each item: id, title, merge_sha, when it merged (closed_at, and merged in local words). (GET /api/v1/items/merged, permission read) */
 export const itemsMerged = (input: ItemsMergedInput): Promise<ItemsMergedOutput> => getJson<ItemsMergedOutput>("/api/v1/items/merged" + query(input));
 
 export type ItemsPlanInput = { "id": string };

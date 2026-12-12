@@ -10,7 +10,10 @@ import { array, bytes, integer, jsonObject, nullable, number, object, optional, 
 const OUT = jsonObject();
 
 const PLAN = object({ id: string(), title: nullable(string()), done_criteria: array(string()), allowed_paths: array(string()), updated_at: string() });
-const MERGED = object({ hours: number(), items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string() })) });
+const MERGED = object({
+  says: string(), hours: number(), since: string(), total: integer(),
+  items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string(), merged: string() })),
+});
 const PLANS = object({ as_of: string(), total: number(), listed: number(), projects: jsonObject() });
 /** The most open items items.plans reads, and the widest title and summary it answers, in characters. */
 const PLANS_SCAN = 200;
@@ -19,9 +22,9 @@ const PLAN_SUMMARY_MAX = 30;
 /** Rows within a project: blocked on the owner first, then items nothing blocks, then the rest. */
 const planRank = (blockedOn: string | null): number => (blockedOn === "human" ? 0 : blockedOn === null || blockedOn === "none" ? 1 : 2);
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-/** The default window of items.merged, in hours, and the most closed items it reads. */
+/** The default window of items.merged and its longest, in hours. */
 const MERGED_HOURS = 2;
-const MERGED_SCAN = 500;
+const MERGED_HOURS_MAX = 24 * 366;
 
 export const ITEMS_DETAIL: readonly Declared[] = [
   declare({
@@ -64,16 +67,17 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.merged", area: "items", permission: "read", method: "GET", path: "/api/v1/items/merged",
-    description: "Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed.",
+    description: "The items merged in the last `hours` (default 2, a fraction for minutes), by merge time, newest first. says is the answer in one sentence: the total and the window's start (since) in local words; total counts every merge of the window. Each item: id, title, merge_sha, when it merged (closed_at, and merged in local words).",
     input: object({ hours: optional(number()) }), output: MERGED,
     run: async (c, i) => {
-      const hours = i.hours !== undefined && i.hours > 0 ? i.hours : MERGED_HOURS;
-      const since = new Date(c.d.clock.now().getTime() - hours * 3_600_000).toISOString();
-      const rows = await c.d.store.listWorkItemsWhere({ stage: "CLOSED", updated_since: since as never, limit: MERGED_SCAN });
-      const items = rows.filter((w) => w.close_reason === "completed" && w.merge_sha !== null)
-        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
-        .map((w) => ({ id: w.id, title: w.title, merge_sha: w.merge_sha!, closed_at: String(w.updated_at) }));
-      return { hours, items };
+      const { mergedSays, mergesSince } = await import("../../core/merges-since.js"), { whenText } = await import("../../shared/plain-words.js");
+      const now = c.d.clock.now(), hours = i.hours !== undefined && i.hours > 0 ? Math.min(i.hours, MERGED_HOURS_MAX) : MERGED_HOURS;
+      const since = new Date(now.getTime() - hours * 3_600_000);
+      const merges = await mergesSince(c.d.store, since);
+      return {
+        says: mergedSays(merges.length, hours, since, now), hours, since: whenText(since.toISOString(), now), total: merges.length,
+        items: merges.map((m) => ({ id: m.work_item_id, title: m.title, merge_sha: m.merge_sha, closed_at: String(m.merged_at), merged: whenText(m.merged_at, now) })),
+      };
     },
   }),
   declare({

@@ -1,7 +1,8 @@
 // The read a question is sent with (design 04-chat-agent): "how's it going" is answered by one model call, since
 // overview.brief is read as the question is sent and follows it as a read the model already made; a question that names
 // a setting gets that setting's value and changes (settings.history), and one on what the schedules did today gets
-// schedules.today, so neither is answered from a design document. readFor picks the read in code. For the digest
+// schedules.today, so neither is answered from a design document. One on what merged in the last hours or minutes gets
+// items.merged of that window, so no reply counts a window itself. readFor picks the read in code. For the digest
 // (asksForStatus) the whole message must be such a question, in English or Korean, as the owner types it. A missed one
 // costs the model one read; a false one costs a little context. The read is data: cut to a tool result's cap, dated,
 // scanned by chatTurn (tool_result) and never stored. A read that fails leaves it out.
@@ -18,6 +19,8 @@ export const DIGEST_FEATURE = "overview.brief";
 /** The feature that answers a question on one setting, and the one on what ran today. */
 const SETTING_FEATURE = "settings.history";
 const SCHEDULES_FEATURE = "schedules.today";
+/** The feature that answers what merged in the last hours or minutes. */
+const MERGED_FEATURE = "items.merged";
 
 /** Longer messages ask for more than the status. */
 const QUESTION_MAX = 100;
@@ -130,6 +133,35 @@ function settingIn(text: string): string | null {
 
 const SCHEDULES_TODAY = /\b(?:schedules?|workflows?|routines?)\b.*\b(?:ran|run|fired|did|do)\b.*\btoday\b|\btoday\b.*\b(?:schedules?|workflows?|routines?)\b.*\b(?:ran|run|fired|did|do)\b/;
 
+const NUMBERS: Readonly<Record<string, number>> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, "couple of": 2, half: 0.5, "half a": 0.5, "half an": 0.5,
+  한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열두: 12, 반: 0.5,
+};
+const numbersOf = (hangul: boolean): string =>
+  ["\\d+(?:\\.\\d+)?", ...Object.keys(NUMBERS).filter((k) => /[가-힣]/.test(k) === hangul).sort((a, b) => b.length - a.length)].join("|");
+// "in the last 2 hours", "over the past hour", "within 90 min", "last 1 hour and 30 minutes".
+const EN_UNIT = "(hours?|hrs?|h|minutes?|mins?|m)";
+const EN_WINDOW = new RegExp(`\\b(?:last|past|previous|within)(?: the)?(?: (${numbersOf(false)}))? ?${EN_UNIT}\\b(?:(?: and)? (\\d+) ?(?:minutes?|mins?|m)\\b)?`);
+// "최근 2시간", "지난 두 시간 동안", "30분 사이에", "1시간 30분 안에": a window word before or after, so a clock time ("2시 30분에") is none.
+const KO_SPAN = `(?:(${numbersOf(true)})\\s*시간(?:\\s*(반|\\d+\\s*분))?|(\\d+)\\s*분)`;
+const KO_WINDOW = new RegExp(`(?:최근|지난|마지막)\\s*${KO_SPAN}|${KO_SPAN}\\s*(?:동안|사이|이내|안에|내에|간)`);
+
+/** The hours of "the last N hours or minutes" in a lower-case text, or null when it names no such window. */
+function windowHours(text: string): number | null {
+  const en = EN_WINDOW.exec(text);
+  if (en) {
+    const n = en[1] === undefined ? 1 : (NUMBERS[en[1]] ?? Number(en[1]));
+    return en[2]!.startsWith("h") ? n + Number(en[3] ?? 0) / 60 : n / 60;
+  }
+  const ko = KO_WINDOW.exec(text);
+  if (!ko) return null;
+  const [hours, more, minutes] = ko[1] !== undefined || ko[3] !== undefined ? ko.slice(1, 4) : ko.slice(4, 7);
+  if (minutes !== undefined) return Number(minutes) / 60;
+  return (NUMBERS[hours!] ?? Number(hours)) + (more === undefined ? 0 : more === "반" ? 0.5 : parseInt(more, 10) / 60);
+}
+
+const MERGED_WORDS = /\b(?:merged|landed|shipped|merges)\b|\bdid\b.*\bmerge\b|머지|병합/;
+
 /** The read a message is sent with, or null for none. */
 export function readFor(message: string): PreparedRead | null {
   if (asksForStatus(message)) return { id: DIGEST_FEATURE, input: {} };
@@ -138,8 +170,11 @@ export function readFor(message: string): PreparedRead | null {
   const text = withoutContext(message).trim();
   const key = settingIn(text);
   if (key !== null) return { id: SETTING_FEATURE, input: { key } };
-  const asks = text.length <= QUESTION_MAX && SCHEDULES_TODAY.test(text.toLowerCase());
-  return asks ? { id: SCHEDULES_FEATURE, input: {} } : null;
+  if (text.length > QUESTION_MAX) return null;
+  const words = text.normalize("NFKC").toLowerCase();
+  const hours = MERGED_WORDS.test(words) ? windowHours(words.replace(/\s+/g, " ")) : null;
+  if (hours !== null && hours > 0) return { id: MERGED_FEATURE, input: { hours } };
+  return SCHEDULES_TODAY.test(words) ? { id: SCHEDULES_FEATURE, input: {} } : null;
 }
 
 /** The read's answer as it is now, `{ id, input?, read_at, result }` cut to a tool result's cap, or null when the read fails. */
@@ -152,6 +187,17 @@ export async function readDigest(read: FeatureCaller, read_at: Date, ask: Prepar
   } catch {
     return null;
   }
+}
+
+/** The reply, with the window's own sentence when it does not say the total items.merged gave: the total is the read's, never the model's count. */
+export function namingMergedTotal(reply: string, digest: string | undefined): string {
+  if (digest === undefined) return reply;
+  const { id, result } = JSON.parse(digest) as { id: string; result?: { total?: unknown; says?: unknown } };
+  if (id !== MERGED_FEATURE || typeof result?.total !== "number" || typeof result.says !== "string") return reply;
+  const word = Object.keys(NUMBERS).find((k) => /^[a-z]{3,}$/.test(k) && k !== "half" && NUMBERS[k] === result.total);
+  const said = result.total === 0 ? /\b(?:no|none|nothing|0)\b|없/i
+    : new RegExp(`(?<![\\d:.])${result.total}(?![\\d:]|\\.\\d|\\s*(?:hours?|minutes?|mins?|시간|분))${word ? `|\\b${word}\\b(?! (?:hours?|minutes?))` : ""}`, "i");
+  return said.test(reply) ? reply : `${reply.trimEnd()}\n\n${result.says}`.trim();
 }
 
 /** The read (readDigest's text) as the model gets it after the owner's message: the call it would have made, and its result. */

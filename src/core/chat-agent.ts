@@ -53,7 +53,7 @@ import {
   suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
-import { digestMessages } from "./chat-digest.js";
+import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
@@ -79,7 +79,7 @@ export const CHAT_SYSTEM = [
   'items.list with input {"blocked_on":"human"} for the items blocked on the owner, activity.actors for the open alerts and what is running now.',
   "For what the factory will look like once the queue merges, call items.plans (every open item's title and plan summary, by project) and group the rows by area of the product, in the order of the digest's next; say apart what waits for another item (it merges after it, not left behind), for a plan approval, or for review time.",
   "For a setting's value, or what the owner decided about it and when, answer from settings.history with its key: setting says the value in force, history each change. Never take a value from a design document or the config file. "
-    + "For what the schedules did today, schedules.today.",
+    + "For what the schedules did today, schedules.today. For what merged in the last hours or minutes, items.merged with hours (0.5 is 30 minutes): begin with its says, then the items; never count them or judge a time yourself.",
   "Ask for the fields you need of a long list's rows with fields. Name each item by its title and short id (the 8 characters after wi_), each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
   "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
@@ -434,7 +434,7 @@ async function runSteps(
       break;
     }
     if (calls.length === 0) {
-      const reply = namingRefused(namingSources(namingAdded(r.text, add?.added() ?? resumedAdd), read), call?.refused() ?? []);
+      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(r.text, digest.length > 0 ? opts.digest : undefined), add?.added() ?? resumedAdd), read), call?.refused() ?? []);
       if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
       result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }) };
