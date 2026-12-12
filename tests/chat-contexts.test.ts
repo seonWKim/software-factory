@@ -166,6 +166,11 @@ describe("a chat turn that uses a context file", () => {
     expect(CHAT_SYSTEM).toContain("name the context and the file's path");
   });
 
+  it("the system prompt names the factory repo context at origin/main and logs.tail", () => {
+    expect(CHAT_SYSTEM).toMatch(/factory context is the factory's own repository at origin\/main, read-only/);
+    expect(CHAT_SYSTEM).toContain("logs.tail");
+  });
+
   it("a reply that does not name the file gets a line naming the context and the path", async () => {
     const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "plan.md" })] }, { text: "You launch on Friday." }]);
     const { d, store } = await turnDeps(llm, FILES);
