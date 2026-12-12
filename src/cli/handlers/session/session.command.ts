@@ -36,7 +36,7 @@ async function release(ctx: CommandContext, id: string | undefined): Promise<num
   ]);
   const parts = await ctx.wiring.buildUiParts(await ctx.load(), { identity: await ctx.identity() });
   try {
-    const d = parts as unknown as import("../../../ui/server.js").ServerDeps;
+    const d = parts as unknown as Parameters<typeof registryWrite>[1];
     const r = await registryWrite(REGISTRY, d, "/api/v1/sessions/release", id === undefined ? {} : { work_item_id: id }, new Withholder(parts.scanner));
     const v = r.value as { error?: string; lines?: string[] };
     if (r.status !== 200) {
