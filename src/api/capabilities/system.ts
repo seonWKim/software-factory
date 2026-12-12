@@ -4,12 +4,20 @@
 // (src/api/legacy.ts), through a dynamic import.
 import { type Declared, declare, refuse } from "../registry.js";
 import { type Answer, answered, wiredPost } from "../legacy.js";
-import { boolean, jsonObject, object, optional, string } from "../schema.js";
+import { array, boolean, jsonObject, number, object, optional, string } from "../schema.js";
 
 const OUT = jsonObject();
 const migrates = (d: { pauses?: unknown; migrate?: unknown }): boolean => d.pauses !== undefined && d.migrate !== undefined;
 
+const LOAD = object({ load_1m: number(), load_5m: number(), load_15m: number(), top: array(object({ name: string(), cpu_percent: number() })) });
+
 export const SYSTEM: readonly Declared[] = [
+  declare({
+    id: "system.load", area: "system", permission: "read", method: "GET", path: "/api/v1/system/load",
+    description: "This host's load: the 1, 5 and 15 minute load averages and the top processes by CPU (command name and CPU percent; never arguments).",
+    input: object({}), output: LOAD,
+    run: async () => (await import("../../shared/host-load.js")).readHostLoad(),
+  }),
   declare({
     id: "migrate.run", area: "migrate", permission: "owner", method: "POST", path: "/api/v1/migrate", status: 202,
     description: "Migrate now: without confirm the dry run (200 with what would change); with confirm: true the migration starts in the background (202). 403 for anyone but the owner, 409 with no live supervisor or a migration under way.",
