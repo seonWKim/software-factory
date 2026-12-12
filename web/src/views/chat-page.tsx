@@ -236,7 +236,7 @@ export function ChatPage() {
         {(!empty || text !== "" || composer.images.length > 0) && <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>}
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
-      {itemId === null ? null : <ChatDecision item={itemId} token={token} />}
+      {itemId === null ? null : <ChatDecision key={itemId} item={itemId} token={token} />}
       {empty ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 py-4 sm:gap-8 sm:py-8">
           <ChatStarters canSend={token !== undefined && chat.pending === undefined} send={(message) => void send(message, [])} />

@@ -356,6 +356,25 @@ export const CHAT: readonly Declared[] = [
     },
   }),
   declare({
+    id: "chat.held-result", area: "chat",
+    description: "How a held write stands after its Confirm: pending (not answered), confirmed (the factory took it, or takes it on its next pass) or refused "
+      + "(cancelled, or the factory did not run it), with the factory's reason when it gave one (else null). A read: it answers nothing. 404 for an unknown id.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/held",
+    input: object({ id: string() }), output: object({ state: oneOf(["pending", "confirmed", "refused"] as const), reason: nullable(string()) }),
+    run: async (c, i) => {
+      const held = await c.d.store.getHeldWrite(i.id);
+      if (held === null) return refuse(404, "This held write is not stored.");
+      const refusal = await c.d.store.commandRefusal(`chat-held:${held.id}`);
+      // A guard refuses the confirm itself and leaves the write pending; a confirmed write ran, whatever a repeat of its confirm was told.
+      const state = held.status === "pending" ? (refusal === null ? "pending" as const : "refused" as const) : held.status === "refused" ? "refused" as const : "confirmed" as const;
+      // The controller's reply names the write and its id first; the page names the write itself. A guard's bare code is no reason to show.
+      const why = state === "refused" ? / was not applied: ([\s\S]+)$/.exec(refusal ?? "")?.[1] : undefined;
+      if (why === undefined) return { state, reason: null };
+      const { Withholder } = await import("../../ui/withhold.js");
+      return { state, reason: (await new Withholder(c.d.scanner).plain(why, { channel: "ui" })).text };
+    },
+  }),
+  declare({
     id: "chat.mode", area: "chat",
     description: "The stored permission mode (permission_mode, one setting for the owner): ask_all, ask_irreversible (the default) or full. Read only: the chat shows it in its mode badge. "
       + "With it, what the chat works with: project (the configured repository's name) and model (the Ask model's name as configured); each absent when it is not known.",

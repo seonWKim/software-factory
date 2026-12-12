@@ -17,6 +17,9 @@ const GATE: ReadonlyMap<string, Exclude<CommandEvent["kind"], "budget_continue">
 /** The commands applied from an app request, as a refusal names them. */
 const APPLIED = "only `approve`, `merge`, `reject`, `resolve`, `retry`, `revise` and `verdict` are applied from an app request";
 
+/** Why a gate command that met no refusal and left the item as it was is not marked done. */
+const UNCHANGED = "nothing changed and the item still waits for you; send it again, or open the item to see what it waits for";
+
 /** Applies the status page's requests (approve, reject, revise, retry, resolve, verdict, merge; anything else is refused). */
 export class AppRequestsUnit {
   constructor(private readonly c: Ctx) {}
@@ -78,6 +81,11 @@ export class AppRequestsUnit {
     }
     // Refused here, but applied by a concurrent try of the same request (or the dashboard's request path): that one stands.
     if (refusal !== null && (await applied())) return settle();
+    // Nothing refused it and nothing changed: said, so the press never ends in silence (design 09-dashboard-item-commands).
+    if (refusal === null && gate) {
+      const now = await this.c.k.reader.getWorkItem(item.id);
+      if (now?.blocked_on === "human" && now.version === item.version) refusal = UNCHANGED;
+    }
     if (refusal !== null && r.command === MERGE_COMMAND) await this.c.unit("merge-queue").returned(item.id, refusal);
     await this.finishAppRequest(r, item, refusal === null ? null : say(refusal));
   }

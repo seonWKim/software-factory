@@ -15,6 +15,8 @@ export const chat = {
   "chat.held.confirmed": "Confirmed. It starts in a moment.",
   "chat.held.added": "Confirmed. Adding “{summary}”.",
   "chat.held.cancelled": "Cancelled. Nothing ran.",
+  "chat.held.refused": "This did not run, and nothing changed. Ask again if you still want it.",
+  "chat.held.refusedWhy": "This did not run: {reason} Ask again if you still want it.",
   "chat.held.answered": "Already answered.",
   "chat.held.failed": "The answer did not send. Try again.",
   "chat.run.steps": "What the desktop run did",
