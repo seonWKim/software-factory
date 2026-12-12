@@ -576,7 +576,8 @@ describe("ListRow", () => {
     // The leading control and the menu are both pulled up 6px, so their 32px boxes centre on the title's 20px line.
     expect(parts[0]!.matches("[data-row-leading]")).toBe(true);
     expect(parts[0]!.firstElementChild!.tagName).toBe("INPUT");
-    expect(parts[0]!.className).toContain("-mt-1.5");
+    // A leading control shorter than 32px (a 24px Switch) is centred in that box, not at its top, where it sat 3px high.
+    expect(parts[0]!.className.split(" ")).toEqual(expect.arrayContaining(["-mt-1.5", "h-8", "items-center"]));
     expect(parts[2]!.className).toContain("-mt-1.5");
     expect(parts[1]!.textContent).toBe("Full title2 itemsextra");
     expect(parts[1]!.querySelector("[data-details]")!.textContent).toBe("2 items");
