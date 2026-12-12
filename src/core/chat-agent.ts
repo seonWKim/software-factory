@@ -380,7 +380,7 @@ async function runSteps(
     const messages = windowed.messages;
     let r: LLMResponse;
     try {
-      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
+      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
     } catch (err) {
       // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
       // turn's cost is unknown (null), as for any call that reports none.

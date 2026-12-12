@@ -48,6 +48,8 @@ export interface LLMRequest {
   /** Environment label (design §8). The provider refuses "prod" data. */
   data_env: "test" | "prod";
   signal?: AbortSignal;
+  /** How much the model thinks before it answers; absent: the provider's default. openai-compatible ignores it. */
+  effort?: "low" | "medium" | "high";
   /**
    * Each piece of the answer's text as the model writes it, in order (design 04-chat-agent); with tools offered, the
    * pieces of the answer of a reply that asks for no tool (one that asks for a tool streams nothing). The response's
