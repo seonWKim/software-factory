@@ -114,7 +114,9 @@ async function runImport(post: Post, held: Pick<Held, "args">): Promise<string |
  * its selection as words) scanned again and stored through plugins.import; the chat's suggestion_answer
  * (`suggestions answer`, its words the id, the answer and the reason when given) as suggestions.answer, which keeps
  * a suggestion's first answer, so a second run changes nothing; the chat's computer_goal (`computer run`, its words
- * the goal and its caps) as computer.goal on the held write's own ID, which runs the goal once (design 05-computer-use).
+ * the goal and its caps) as computer.goal on the held write's own ID, which runs the goal once (design 05-computer-use);
+ * the chat's appearance_set (`appearance set`, its words `--mode`, `--theme`, `--see-through` with their values, read
+ * back by appearanceOfWords, imported at the call) as appearance.write, which sets the same values again on a second run.
  */
 export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
   "task add": { capability: "tasks.create", run: async (post, h) => refusalOf("tasks.create", await post({ id: h.key, words: h.args.join(" ") })) },
@@ -127,6 +129,10 @@ export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
     },
   },
   "computer run": { capability: "computer.goal", run: async (post, h) => refusalOf("computer.goal", await post({ held_id: h.id })) },
+  "appearance set": {
+    capability: "appearance.write",
+    run: async (post, h) => refusalOf("appearance.write", await post((await import("../../../core/chat-appearance.js")).appearanceOfWords(h.args))),
+  },
 };
 
 /** A capability call in process as the owner (the registry's callWrite), by capability ID. */

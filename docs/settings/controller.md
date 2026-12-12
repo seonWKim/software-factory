@@ -13,6 +13,7 @@ Direction: `tighten-only` keys may only be tightened by a lower level (owner →
 | `alarm_repeat_count` | controller | runtime | global | free |  | `3` | Matching failed runs on distinct items, or zero-token agent runs in a row, that raise an alert. |
 | `alarm_restart_count` | controller | runtime | global | free |  | `5` | Child restarts within 30 minutes that raise an alert. |
 | `alarm_window_minutes` | controller | runtime | global | free |  | `60` | Minutes over which the alarm counts matching failed runs and zero-token runs. |
+| `appearance` | controller | runtime | global | free |  | `{"mode":"system","theme":"gongbang","see_through":false}` | The dashboard's look: light or dark (system, light, dark), the palette, and see-through panels. |
 | `auto_grant_test_paths` | controller | runtime | project | tighten-only |  | `true` | Whether an implement run asking for test paths, or up to 3 other unprotected files, gets them once. |
 | `auto_merge_max_tier` | controller | runtime | global | tighten-only | dial (approve_merge) | `0` | In auto mode, the highest tier (0 to 3) a reviewed local change merges at by itself; 0 is none. |
 | `conflict_hotspot_threshold` | controller | runtime | global | free |  | `3` | Conflicts or held items on one file in 7 days that file a task to reduce conflicts on it. |

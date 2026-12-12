@@ -12,18 +12,21 @@ export const POLL_MS = 3000;
 /** A read the server refused: its status and the `error` text of its JSON body (null when the body has none). */
 export class HttpError extends Error {
   constructor(readonly url: string, readonly status: number, readonly serverText: string | null) {
-    super(`${url}: HTTP ${status}`);
+    super(`${status} ${url}`);
   }
+}
+
+/** The HttpError for a refused read of `url`: its status and its JSON body's `error` text. */
+export async function httpError(url: string, res: Response): Promise<HttpError> {
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  return new HttpError(url, res.status, typeof body?.error === "string" && body.error !== "" ? body.error : null);
 }
 
 export const isNotFound = (e: unknown): e is HttpError => e instanceof HttpError && e.status === 404;
 
 export async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { accept: "application/json" } });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    throw new HttpError(url, res.status, typeof body?.error === "string" && body.error !== "" ? body.error : null);
-  }
+  if (!res.ok) throw await httpError(url, res);
   return (await res.json()) as T;
 }
 
