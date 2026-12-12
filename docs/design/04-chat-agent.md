@@ -1,5 +1,10 @@
 # 4. Agents: the chat turn
 
+**The chat reads the factory repo (context `factory`, 08-contexts) and the logs (`logs.tail`); `CHAT_SYSTEM` names both** (decision added 2026-12-12, wi_5a15722e; current; replaces "logs on the console only" and a prompt naming context folders only, see History).
+
+- **Log files.** After `logToFiles` (compose.ts `build`), each `ConsoleLogger` line also goes to `<state>/logs/<source>.log`: `controller`, `worker`, else `loop`. No rotation.
+- **`logs.tail`** (GET, read): `source`, `lines` (default 100, cut to 1,000); each line a string, so the Withholder scans it. Chat, dashboard and `factory logs tail` call it. Tests: `tests/api-logs.test.ts`.
+
 **An answered turn says what it cost and how long it took, `chat.starters` answers what to start from, and `chat.mode` names the project and the model** (decision added 2026-12-12, RFC 0027 U2, wi_2028dfba; current; replaces none).
 
 - **Facts.** `chat.send` and `chat.continue` answer `cost_usd` (the sum of the turn's calls, null when any reported none) and `duration_ms` (the injected clock, the turn's start to its end), on an answered turn only; a continued turn counts its own calls. Nothing new is stored.
@@ -63,7 +68,6 @@
 - **Egress.** Each result passes the `tool_result` scan in `chatTurn`; a finding withholds the turn.
 - **The prompt.** Live-data questions go to `call_feature`, never memory; each item and alert is named, and a list in `trimmed` is said to be cut.
 - **items.list `blocked_on`** (decision 1). An optional filter (`parseBlockedOn`, `src/ui/filters.ts`; an unknown value is a 400), applied to the listed rows after the others; the facets do not count it.
-- Not built here: a sensitive marker on capabilities. Chat writes: those of the decisions above.
 
 **`chat.send` takes up to 5 images with the text, the model reads them after it in order, and they are stored with the turn in the attachment table** (decision changed 2026-11-27, owner "image upload to chat isn't working" then "build it now", spec chat-images; current; replaces "`chat.send` takes `session_id` and `text`" of the chat.send decision below, see History).
 
@@ -85,7 +89,7 @@
 
 - **The run.** `runChatEval` sends each question of `tests/chat-eval/owner-questions.json` through `chatTurn` in a new session (`cs_<uuid>`) on a throwaway in-memory store, never the owner's. Each turn gets the four feature-map tools, `call_feature` over the eval's fixture (top of this file) and the Ask model (`settings.ask.llm`, as `chat.send`). Model calls go only through `LLMProvider`.
 - **The pass rule.** A replay passes only when its turn answered, called every tool the question's `tools` lists, and the judge (the same `LLMProvider`, `model_class: "standard"`, fixed `JUDGE_SYSTEM`, given the question, its `judged_answer` and the reply) answers starting "yes". A failed turn or missed tool skips the judge.
-- **Replays and compare.** `--replays <n>` runs each question n times, each in a new session; n is 1 to 10, default 1; the daily run keeps 1. A bad flag prints usage and exits 1 before any model call. A question passes when more than half its replays pass; its line shows passes over replays and tokens (input plus output of its chat turns, from their spend rows; not the judge's); the summary adds the total. `--json <file>` writes each question's `replays`, `passes`, `pass_rate`, `tokens`, `passed` (`chatEvalJson`). `--compare <base.json>` prints each question's base and head pass rate and delta (`compareChatEval`) and exits 1 when one fell by more than `--margin` (0 to 1, default 0.05, as golden `regression_margin`; exactly the margin passes). A question in one report only is listed, unchecked. Tests: `tests/chat-eval-replays.test.ts`.
+- **Replays and compare.** `--replays <n>` (1 to 10, default 1): a question passes when over half pass. `--json <file>` writes rates and tokens; `--compare <base.json>` exits 1 on a drop over `--margin` (0.05). In full: History. Tests: `tests/chat-eval-replays.test.ts`.
 - **Sessions** (added 2026-12-10, wi_4af8fe2d; replaces none). `sessions` (goal, `opening`, `max_turns` ≤6, `tools`, `edit_turn`) run after the questions: a simulated owner (cheap model) writes each next turn until `DONE` or `max_turns`; `edit_turn` rewrites its last via `replace_last_turn`. The standard judge grades the goal once on the transcript, with tools called. The bar counts questions only.
 - **The pass bar.** `CHAT_EVAL_PASS_BAR` is 8 passing questions. The run prints one `PASS` or `FAIL` line per question, then the passed count out of those run; `npm run eval:chat` (`scripts/chat-eval.mjs` loads `scripts/chat-eval.ts` from source, no build) exits 1 below 8 or on a compare drop, else 0. Tests: `tests/chat-eval-run.test.ts`.
 - **The schedule.** `chat_eval.schedule` in factory.config.json (`daily`, the only value; checked by `chatEvalProblems`) turns on the daily run (this repo sets it). Each poll with a model credential saved (above), the unit `src/controller/units/chat-eval/` claims the UTC day through the store cursor `chat_eval:daily` (a conditional advance: replicas run the day once) and starts the run on main, not awaited.
