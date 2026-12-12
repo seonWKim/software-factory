@@ -67,6 +67,7 @@ export function googleCalendarConnect<N extends string>(o: GoogleConnectOptions<
   const all = [o.names.clientId, o.names.clientSecret, o.names.refreshToken];
   return {
     command: "google",
+    label: "Google Calendar",
     connect: (ctx: ConnectCtx<N>) => connect(o, ctx),
     hasDefault: async () => (await o.defaultClient()) !== null,
     async disconnect(ctx: ConnectCtx<N>) {
