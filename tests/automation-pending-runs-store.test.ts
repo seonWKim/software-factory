@@ -44,7 +44,7 @@ describe("pending automation runs in the store", () => {
     clock.advance(10_001);
     expect(await store.claimPendingRun("browser")).toMatchObject({ id: edge.id, status: "claimed" });
     const [row] = await store.db.all(`SELECT status, reason, finished_at, claimed_by, typed_values FROM ${TABLE} WHERE id = ?`, [old.id]);
-    expect(row).toEqual({ status: "failed", reason: "no extension claimed this run within 30 seconds", finished_at: "2026-12-05T10:00:30.001Z", claimed_by: null, typed_values: null });
+    expect(row).toEqual({ status: "failed", reason: "no extension poll arrived within 30 seconds", finished_at: "2026-12-05T10:00:30.001Z", claimed_by: null, typed_values: null });
     expect(await store.claimPendingRun("browser")).toBeNull();
   });
 
