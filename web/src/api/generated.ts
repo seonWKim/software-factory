@@ -146,7 +146,7 @@ export const chatCommand = (token: string, input: ChatCommandInput, signal?: Abo
 
 export type ChatContinueInput = { "turn_id": string };
 export type ChatContinueOutput = { "turn_id": string; "session_id": string; "outcome": "answered" | "refused" | "failed"; "reason"?: string; "detail"?: string; "reply"?: string; "images_withheld"?: Array<string>; "suggestions"?: Array<{ "id": string; "kind": "automate" | "feedback" | "link" | "skill" | "plugin" | "rule"; "title": string; "body": string; "evidence": string; "proposed_action": string; "created_at": string; "state": "new" | "accepted" | "dismissed" | "became"; "answer_reason": string | null; "answered_at": string | null; "answered_by": string | null }>; "items"?: { "cards": Array<{ "id": string; "title": string | null; "why": { [key: string]: unknown }; "in_short": string | null; "evidence": string | null; "commands": Array<{ [key: string]: unknown }> }>; "bulk"?: { "command": string; "rows": Array<{ "id": string; "title": string | null; "why": { [key: string]: unknown } }> } }; "held"?: Array<{ "id": string; "tool": string; "summary"?: string }>; "cost_usd"?: number | null; "duration_ms"?: number; "timing"?: { "model_calls": Array<{ "start_ms": number; "ms": number }>; "reads": Array<{ "name": string; "start_ms": number; "ms": number }>; "first_text_ms"?: number } };
-/** Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages (its message carried images, or it was stored before trajectories were kept), whose session has a later message, or that is already continuing is a 409; with no model configured it is a 503. A refusal calls no model and changes nothing. (POST /api/v1/chat/continue, permission owner) */
+/** Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages (its message carried images, or it was stored before trajectories were kept), whose session has a later message of the owner's, or that is already continuing is a 409; with no model configured it is a 503. A refusal calls no model and changes nothing. (POST /api/v1/chat/continue, permission owner) */
 export const chatContinue = (token: string, input: ChatContinueInput, signal?: AbortSignal) => postJson<ChatContinueOutput & { error?: string }>("/api/v1/chat/continue", token, input, signal);
 
 export type ChatDecisionInput = { "item": string };
@@ -193,7 +193,7 @@ export const chatTranscript = (input: ChatTranscriptInput): Promise<ChatTranscri
 
 export type ChatTurnsInput = { "limit"?: number };
 export type ChatTurnsOutput = { "turns": Array<{ [key: string]: unknown }> };
-/** The recent chat turns, newest first, at most limit (default 50): each with its turn_id, session_id, status, reason and times, its phase while it runs (writing, reading or adding_task; null when it is not running), and its session's preview: the first question without its context line, cut to 120 characters (null when it has none). (GET /api/v1/chat/turns, permission owner) */
+/** The recent chat turns, newest first, at most limit (default 50): each with its turn_id, session_id, status, reason and times, its phase while it runs (writing, reading or adding_task; null when it is not running), item_ids (the ids of the item cards the answered turn showed, null when none), and its session's preview: the first question without its context line, cut to 120 characters (null when it has none). (GET /api/v1/chat/turns, permission owner) */
 export const chatTurns = (input: ChatTurnsInput): Promise<ChatTurnsOutput> => getJson<ChatTurnsOutput>("/api/v1/chat/turns" + query(input));
 
 export type ComputerAgentActiveInput = { "token"?: string };
@@ -357,14 +357,19 @@ export type ItemsListOutput = { "as_of": string; "total": number; "items": Array
 export const itemsList = (input: ItemsListInput): Promise<ItemsListOutput> => getJson<ItemsListOutput>("/api/v1/items" + query(input));
 
 export type ItemsMergedInput = { "hours"?: number };
-export type ItemsMergedOutput = { "hours": number; "items": Array<{ "id": string; "title": string | null; "merge_sha": string; "closed_at": string }> };
-/** Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed. (GET /api/v1/items/merged, permission read) */
+export type ItemsMergedOutput = { "says": string; "hours": number; "since": string; "total": number; "items": Array<{ "id": string; "title": string | null; "merge_sha": string; "closed_at": string; "merged": string }> };
+/** The items merged in the last `hours` (default 2, a fraction for minutes), by merge time, newest first. says is the answer in one sentence: the total and the window's start (since) in local words; total counts every merge of the window. Each item: id, title, merge_sha, when it merged (closed_at, and merged in local words). (GET /api/v1/items/merged, permission read) */
 export const itemsMerged = (input: ItemsMergedInput): Promise<ItemsMergedOutput> => getJson<ItemsMergedOutput>("/api/v1/items/merged" + query(input));
 
 export type ItemsPlanInput = { "id": string };
 export type ItemsPlanOutput = { "id": string; "title": string | null; "done_criteria": Array<string>; "allowed_paths": Array<string>; "updated_at": string };
 /** One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
 export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
+
+export type ItemsPlansInput = { [key: string]: never };
+export type ItemsPlansOutput = { "as_of": string; "says": string; "total": number; "changes_total": number; "groups": Array<{ "group": string; "total": number; "changes": Array<{ "n": number; "id": string; "changes": string }> }>; "cut": string | null; "waiting": { "says": string; "owner": { "total": number; "items": Array<{ "id": string; "title": string; "owner_does": string }> } } };
+/** What the factory will look like once everything queued is merged: each open item's change in one plain sentence from its plan (never its title), in the queue's order (n) and grouped by what it is about; a plan built in phases is one change. says counts them, each group's total counts all of its changes, cut says how many are left out (null: none), and waiting says how many items wait for what, with the ones that wait for the owner by name. (GET /api/v1/items/plans, permission read) */
+export const itemsPlans = (input: ItemsPlansInput): Promise<ItemsPlansOutput> => getJson<ItemsPlansOutput>("/api/v1/items/plans" + query(input));
 
 export type ItemsRecheckInput = { "id": string };
 export type ItemsRecheckOutput = { [key: string]: unknown };

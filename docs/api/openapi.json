@@ -1883,7 +1883,7 @@
     "/api/v1/chat/continue": {
       "post": {
         "operationId": "chat.continue",
-        "summary": "Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages (its message carried images, or it was stored before trajectories were kept), whose session has a later message, or that is already continuing is a 409; with no model configured it is a 503. A refusal calls no model and changes nothing.",
+        "summary": "Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages (its message carried images, or it was stored before trajectories were kept), whose session has a later message of the owner's, or that is already continuing is a 409; with no model configured it is a 503. A refusal calls no model and changes nothing.",
         "tags": [
           "chat"
         ],
@@ -3655,7 +3655,7 @@
     "/api/v1/chat/turns": {
       "get": {
         "operationId": "chat.turns",
-        "summary": "The recent chat turns, newest first, at most limit (default 50): each with its turn_id, session_id, status, reason and times, its phase while it runs (writing, reading or adding_task; null when it is not running), and its session's preview: the first question without its context line, cut to 120 characters (null when it has none).",
+        "summary": "The recent chat turns, newest first, at most limit (default 50): each with its turn_id, session_id, status, reason and times, its phase while it runs (writing, reading or adding_task; null when it is not running), item_ids (the ids of the item cards the answered turn showed, null when none), and its session's preview: the first question without its context line, cut to 120 characters (null when it has none).",
         "tags": [
           "chat"
         ],
@@ -6687,7 +6687,7 @@
     "/api/v1/items/merged": {
       "get": {
         "operationId": "items.merged",
-        "summary": "Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed.",
+        "summary": "The items merged in the last `hours` (default 2, a fraction for minutes), by merge time, newest first. says is the answer in one sentence: the total and the window's start (since) in local words; total counts every merge of the window. Each item: id, title, merge_sha, when it merged (closed_at, and merged in local words).",
         "tags": [
           "items"
         ],
@@ -6710,8 +6710,17 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "says": {
+                      "type": "string"
+                    },
                     "hours": {
                       "type": "number"
+                    },
+                    "since": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer"
                     },
                     "items": {
                       "type": "array",
@@ -6736,20 +6745,27 @@
                           },
                           "closed_at": {
                             "type": "string"
+                          },
+                          "merged": {
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
                           "title",
                           "merge_sha",
-                          "closed_at"
+                          "closed_at",
+                          "merged"
                         ],
                         "additionalProperties": false
                       }
                     }
                   },
                   "required": [
+                    "says",
                     "hours",
+                    "since",
+                    "total",
                     "items"
                   ],
                   "additionalProperties": false
@@ -6839,6 +6855,173 @@
                     "done_criteria",
                     "allowed_paths",
                     "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/plans": {
+      "get": {
+        "operationId": "items.plans",
+        "summary": "What the factory will look like once everything queued is merged: each open item's change in one plain sentence from its plan (never its title), in the queue's order (n) and grouped by what it is about; a plan built in phases is one change. says counts them, each group's total counts all of its changes, cut says how many are left out (null: none), and waiting says how many items wait for what, with the ones that wait for the owner by name.",
+        "tags": [
+          "items"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "as_of": {
+                      "type": "string"
+                    },
+                    "says": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "changes_total": {
+                      "type": "integer"
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "integer"
+                          },
+                          "changes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "n": {
+                                  "type": "integer"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "changes": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "n",
+                                "id",
+                                "changes"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "group",
+                          "total",
+                          "changes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "cut": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "waiting": {
+                      "type": "object",
+                      "properties": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "owner": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "owner_does": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "owner_does"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "owner"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "as_of",
+                    "says",
+                    "total",
+                    "changes_total",
+                    "groups",
+                    "cut",
+                    "waiting"
                   ],
                   "additionalProperties": false
                 }

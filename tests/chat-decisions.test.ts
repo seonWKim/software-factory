@@ -4,7 +4,7 @@
 // permission_mode. Through respond() with the store, a FakeSource and a scripted model; no live model call.
 
 import { describe, expect, it } from "vitest";
-import { decisionOf } from "../src/api/capabilities/chat.js";
+import { withoutButtonClaims, decisionOf } from "../src/api/capabilities/chat.js";
 import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
@@ -289,14 +289,13 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     expect(items!.cards.map((c) => c.id)).toEqual([plan.id]);
   });
 
-  it("each group has its own cap of 8: a long Needs-you list keeps the bulk card", async () => {
+  it("at most 8 items get a card, cards and bulk rows together, whatever the reply names", async () => {
     const h = await cardTurn();
     const plans: WorkItem[] = [];
     for (let i = 0; i < 10; i++) plans.push(await h.spec(`Plan number ${i}`));
     const merges = [await h.merge("First"), await h.merge("Second")];
     const { items } = await h.ask(["overview.brief", "items.list"], naming([...plans, ...merges]));
-    expect(items!.cards).toHaveLength(8);
-    expect(items!.bulk!.rows).toHaveLength(2);
+    expect(items!.cards.length + (items!.bulk?.rows.length ?? 0)).toBe(8);
   });
 
   it("an item both reads return, once by its short id and once by its full id, shows once", async () => {
@@ -310,13 +309,12 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     }
   });
 
-  it("only the items the reply names, by short id or by title, get a card; a reply that names none has none", async () => {
+  it("an item the reply does not name still gets its card, and a reply that names none keeps them", async () => {
     const h = await cardTurn();
     const [a, b] = [await h.spec("Add a chat panel"), await h.spec("Export the spend table")];
-    await h.spec("Not named");
-    const { items } = await h.ask(["overview.brief"], `${shortId(a!)} waits for you, and so does “export the spend table”.`);
+    const { items } = await h.ask(["overview.brief"], `${shortId(a!)} waits for you.`);
     expect(items!.cards.map((c) => c.id).sort()).toEqual([a!.id, b!.id].sort());
-    expect((await h.ask(["overview.brief"], "Three things need you.")).items).toBeUndefined();
+    expect((await h.ask(["overview.brief"], "Two things need you.")).items!.cards).toHaveLength(2);
   });
 
   it("a named item that does not wait for the owner gets no card", async () => {
@@ -335,6 +333,25 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     expect((await h.ask(["overview.brief"], "Type /approve to start it.")).reply).toBe("Type /approve to start it.");
   });
 
+  it("a reply with no card says nothing of buttons under it; with a card the sentence stays", async () => {
+    const h = await cardTurn();
+    const it = await h.spec("A plan");
+    const said = `${shortId(it)} waits for your approval. Use the buttons under this reply.`;
+    expect((await h.ask(["overview.brief"], said)).reply).toBe(said);
+    // A turn that read no item needing the owner has no card.
+    const quiet = await cardTurn();
+    await quiet.running("Building now");
+    expect((await quiet.ask(["items.list"], "One plan waits for your approval. Use the buttons under this reply.")).reply).toBe("One plan waits for your approval.");
+  });
+
+  it.each([
+    ["It waits for you to merge it with the Merge button under this reply.", "It waits for you to merge it."],
+    ["The plan is ready.\n\n- Use the Approve and Revise buttons below.\n- It is tier 2.", "The plan is ready.\n\n- It is tier 2."],
+    ["Under this reply you find a Merge button.", "Open the item to act on it."],
+    ["머지를 기다려요. 아래 버튼을 눌러 주세요.", "머지를 기다려요."],
+    ["The Regenerate button sits beside Copy. Buttons in the sidebar are larger.", "The Regenerate button sits beside Copy. Buttons in the sidebar are larger."],
+  ])("withoutButtonClaims(%j)", (reply, want) => expect(withoutButtonClaims(reply)).toBe(want));
+
   it("a card that cannot be built leaves the cards out; the answered turn keeps its reply", async () => {
     const h = await cardTurn();
     const it = await h.spec("A plan");
@@ -348,6 +365,6 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
 
 describe("the prompt", () => {
   it("tells the chat the page has the buttons, so it never asks for a typed command", () => {
-    expect(CHAT_SYSTEM).toMatch(/buttons for each item you name[^.]*never tell the owner to type a command/);
+    expect(CHAT_SYSTEM).toMatch(/buttons for each item that gets a card \(the first 8 that need the owner\)[^.]*never tell the owner to type a command/);
   });
 });
