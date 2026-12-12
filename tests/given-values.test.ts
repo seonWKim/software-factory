@@ -56,8 +56,9 @@ describe("givenValues", () => {
       "tk_b404619e-950e-4fd2-b981-df44d2b40b0b",
       "cmd_0123abcd",
       "pj_deadbeef01",
+      "wi_b96d",
     ];
-    const kept = ["message_style", "npm run build:tokens", "Upcoming 7 days", "given-values.ts", "wi_b96d", "src/shared", "scripts/x.sh --dry-run"];
+    const kept = ["message_style", "npm run build:tokens", "Upcoming 7 days", "given-values.ts", "wi_new", "src/shared", "scripts/x.sh --dry-run"];
     expect(givenValues([...refs, ...kept].map((v) => `See \`${v}\`.`).join("\n"))).toEqual(kept);
   });
 });

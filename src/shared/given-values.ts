@@ -44,12 +44,12 @@ const ANSWER_SYNTAX = /^(?:\d+|N)\s*:\s*(?:<answer>|answer)$/i;
 
 /**
  * A code span that points at something rather than stating a value: a repo-style path (a slash, a file extension,
- * optionally `:N`, `:N-M` or `#LN`) or a factory ID (`wi_`, `run_`, `al_`, `tk_`, `cmd_`, `pj_` and 8+ hex digits or a
- * uuid).
+ * optionally `:N`, `:N-M` or `#LN`) or a factory ID (`wi_`, `run_`, `al_`, `tk_`, `cmd_`, `pj_` and hex digits, a shortened
+ * id such as `wi_b96d` too, or a uuid).
  */
 const REFERENCE = [
   /^[^\s]*\/[^\s/]*\.[a-z0-9]+(?::\d+(?:-\d+)?|#L\d+)?$/i,
-  /^(?:wi|run|al|tk|cmd|pj)_(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{8,})$/,
+  /^(?:wi|run|al|tk|cmd|pj)_(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]+)$/,
 ];
 const isReference = (v: string): boolean => REFERENCE.some((r) => r.test(v));
 
