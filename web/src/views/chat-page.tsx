@@ -91,6 +91,11 @@ export function ChatPage() {
     setMissed(false);
   };
 
+  // A desktop (fine pointer) opens the empty chat ready to type; a touch screen keeps its keyboard closed.
+  useEffect(() => {
+    if (chat.said.length === 0 && typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches) field.current?.focus();
+  }, []);
+
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
   useLayoutEffect(() => {
     const el = field.current;
