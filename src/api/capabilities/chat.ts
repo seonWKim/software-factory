@@ -5,6 +5,8 @@
 // plugins.import through the same registry's write (registryWrite) as the page's factory user; and its
 // suggestion_answer bound to suggestions.answer through the same registry's callWrite as the owner's user ID (the
 // page's acting user; with none, the turn does not offer it), and its appearance_set bound to appearance.write the same way;
+// and its call_write bound to the same registry's POST capabilities, each with its reversible declaration, run through
+// callWrite as the owner's user ID (none: not offered);
 // chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
 // controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
 // end), then answered, refused or failed. With no Ask model
@@ -113,7 +115,7 @@ type TurnOpts = { onText?: (piece: string) => void; signal?: AbortSignal };
 
 /**
  * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, contexts),
- * its plugin import, suggestion answerer and appearance setter over the registry, and answers a function that runs `begin` (chat.send
+ * its plugin import, suggestion answerer, appearance setter and POST capability caller (call_write) over the registry, and answers a function that runs `begin` (chat.send
  * starts the row; chat.continue resumed it already), then `run` with those deps, and ends the turn's row with its
  * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT.
  */
@@ -138,13 +140,21 @@ async function turnRunner(
   const owner = c.d.commands?.actor;
   const suggestions = owner ? { owner, answer: (input: SuggestionAnswerInput) => callWrite(registry, c.d, "suggestions.answer", input, owner) } : undefined;
   const appearance = owner ? { owner, set: (input: AppearanceInput) => callWrite(registry, c.d, "appearance.write", input, owner) } : undefined;
+  const writes = owner ? {
+    owner,
+    declared: (id: string) => {
+      const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
+      return cap ? { reversible: cap.reversible === true } : null;
+    },
+    call: (id: string, input: Record<string, unknown>) => callWrite(registry, c.d, id, input, owner),
+  } : undefined;
   return async (text?: TextStream, signal?: AbortSignal) => {
     await begin();
     let result: ChatTurnResult | null = null;
     let thrown = "";
     let setupMissing = false;
     try {
-      const deps: ChatDeps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }) };
+      const deps: ChatDeps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
       result = await run(deps, { ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
     } catch (err) {
       // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail

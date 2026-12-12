@@ -2,9 +2,10 @@
 // a sibling of the commands unit, as proposals.ts is. It hands `authorizeWrite` (src/core/authorize.ts) the store,
 // for the mode read at each write, the held-write rows (controller_held_writes) and the run agent writes' command
 // rows, since the kernel has no such write yet, and the egress scanner, one of the guards. A held write that names
-// no work item runs on confirm through its declared capability (HELD_CAPABILITIES, runHeldCapability). The API
-// registry, and the chat import's scan (src/import/import-plugins.ts), are imported at that call, as import-plugins.ts
-// imports the registry, so loading the controller never loads the capabilities and their handlers.
+// no work item runs on confirm through its declared capability (HELD_CAPABILITIES, or the chat's call_write's own
+// capability: runHeldCapability). The API registry, the chat's write gate (src/core/authorize.ts) and the chat
+// import's scan (src/import/import-plugins.ts) are imported at that call, as import-plugins.ts imports the registry,
+// so loading the controller never loads the capabilities and their handlers.
 
 import { automationTask } from "../../../shared/step-browser.js";
 import type { StateChangeDetail } from "../../../shared/types.js";
@@ -135,6 +136,30 @@ export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
   },
 };
 
+/**
+ * The held command's capability on confirm: its HELD_CAPABILITIES entry, or for the chat's call_write (`call write`,
+ * its words the capability's id and its input as JSON) that capability on that input, refused when it is on
+ * CHAT_DENIED or its input is not a JSON object. Undefined for any other command.
+ */
+async function heldCapabilityOf(command: string, args: readonly string[]): Promise<HeldCapability | { refuse: string } | undefined> {
+  if (Object.hasOwn(HELD_CAPABILITIES, command)) return HELD_CAPABILITIES[command];
+  const { CHAT_CALL_WRITE, CHAT_DENIED } = await import("../../../core/authorize.js");
+  if (command !== CHAT_CALL_WRITE.command) return undefined;
+  const [capability = "", json = "{}"] = args;
+  if (CHAT_DENIED.includes(capability)) return { refuse: `the chat may never run ${capability}` };
+  let input: unknown;
+  try {
+    input = JSON.parse(json);
+  } catch { /* checked below */ }
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return { refuse: "its input is not a JSON object" };
+  return { capability, run: async (post) => refusalOf(capability, await post(input)) };
+}
+
+/** Whether a held command runs on confirm through a capability (never a work item's command): see heldCapabilityOf. */
+export async function runsByCapability(command: string): Promise<boolean> {
+  return Object.hasOwn(HELD_CAPABILITIES, command) || command === (await import("../../../core/authorize.js")).CHAT_CALL_WRITE.command;
+}
+
 /** A capability call in process as the owner (the registry's callWrite), by capability ID. */
 type Call = (capability: string, input: unknown) => Promise<{ status: number; value: unknown }>;
 
@@ -156,13 +181,20 @@ export async function saveAutomationTask(call: Call, held: { id: string; args: r
  * a command with no mapped capability, or a confirmer who is not the owner, runs nothing.
  */
 export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command" | "key" | "args">, actor: string): Promise<string | null> {
-  const mapped = Object.hasOwn(HELD_CAPABILITIES, held.command) ? HELD_CAPABILITIES[held.command] : undefined;
+  const mapped = await heldCapabilityOf(held.command, held.args);
   if (!mapped) return "it names no stored work item and no capability a confirm can run";
+  if ("refuse" in mapped) return mapped.refuse;
   const principal = await c.unit("auth").allowed({ user_id: actor as Principal["user_id"] }, "approve_spec", held.id);
   if ("refuse" in principal) return principal.refuse;
   const [{ REGISTRY }, { callWrite }] = await Promise.all([import("../../../api/index.js"), import("../../../api/registry.js")]);
-  // A goal run's desktop, computer.banks and model, read by computer.goal as the dashboard's settings (UiSettings).
-  const d = c.k.d, settings = { computer: d.computer?.computer ?? null, computer_banks: d.computer?.banks ?? [], ask: { llm: d.llm ?? null } };
-  const deps = { store: d.store, scanner: d.scanner, clock: d.clock, settings };
+  // A goal run's desktop, computer.banks and model, read by computer.goal, and the context folders' checks, read by
+  // contexts.set, as the dashboard's settings (UiSettings). A capability's own owner check (ownerOf) gets the same
+  // decision the confirmer just passed, asked again for the user it names.
+  const d = c.k.d, settings = { computer: d.computer?.computer ?? null, computer_banks: d.computer?.banks ?? [], ask: { llm: d.llm ?? null }, ...(d.contexts && { contexts: d.contexts }) };
+  const authorize = async (user_id: Principal["user_id"]) => {
+    const r = await c.unit("auth").allowed({ user_id }, "approve_spec", held.id);
+    return "refuse" in r ? { allow: false as const, reason: r.refuse } : { allow: true as const };
+  };
+  const deps = { store: d.store, scanner: d.scanner, clock: d.clock, settings, pauses: { authorize } };
   return mapped.run((input) => callWrite(REGISTRY, deps, mapped.capability, input, principal.user_id), held);
 }
