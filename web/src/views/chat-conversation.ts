@@ -7,6 +7,7 @@ import { reasonWords } from "./chat-card.js";
 import { type SentImage } from "./chat-images.js";
 import type { HeldWrite } from "./chat-held.js";
 import { withheldNote } from "./chat-parts.js";
+import type { ReplyItems } from "./chat-decision.js";
 import type { SuggestionRow } from "./suggestions-row.js";
 
 /**
@@ -19,7 +20,7 @@ import type { SuggestionRow } from "./suggestions-row.js";
  */
 export type Said =
   | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true; turn?: string }
-  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; held?: HeldWrite[] };
+  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; items?: ReplyItems; held?: HeldWrite[] };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -44,7 +45,7 @@ const LAST = ["chat", "last"] as const;
 /** The chat's reply entry for an answered turn (chat.send or chat.continue), under your message `id`. */
 const replyEntry = (id: number, v: ChatContinueOutput): Said => {
   const note = withheldNote(v.images_withheld);
-  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.held?.length && { held: v.held }) };
+  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.items && { items: v.items }), ...(v.held?.length && { held: v.held }) };
 };
 
 /** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line. */

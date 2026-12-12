@@ -10,7 +10,7 @@ import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
-import { ChatDecision, ModeBadge, useChatMode } from "./chat-decision.js";
+import { ChatDecision, ChatItemCards, ModeBadge, useChatMode } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
 import { ChatHeld } from "./chat-held.js";
@@ -277,6 +277,8 @@ export function ChatPage() {
                   />
                   {/* The suggestions the turn read, under its reply: answered from their own rows, never by a chat turn. */}
                   {m.suggestions && <ChatSuggestionsCard rows={m.suggestions} token={token ?? null} />}
+                  {/* The items the turn named, as cards built from store rows: a button sends only on the owner's click. */}
+                  {m.items && <ChatItemCards items={m.items} token={token} />}
                   {/* The writes the turn held: Cancel and Confirm under the reply, never the held write's id. */}
                   {m.held && <ChatHeld held={m.held} token={token} onAnswered={(id, state) => answerHeld(m.id, id, state)} />}
                 </li>

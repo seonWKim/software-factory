@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { type ChatCommandInput, type ChatDecisionOutput, chatCommand, chatDecision, chatMode } from "../api/generated.js";
+import { type ChatCommandInput, type ChatSendOutput, chatCommand, chatDecision, chatMode } from "../api/generated.js";
 import { type ItemCommand, plainRefusal } from "../api/item-commands.js";
 import type { Why } from "../api/items.js";
 import { Badge } from "../components/ui/badge.js";
@@ -149,12 +149,101 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
 }
 
 /** The evidence: In short, then the newest factory message's summary, each clamped. */
-function Evidence({ data }: { data: ChatDecisionOutput }) {
+function Evidence({ data }: { data: { in_short: string | null; evidence: string | null } }) {
   if (!data.in_short && !data.evidence) return null;
   return (
     <div data-decision-evidence className="min-w-0 space-y-1 text-sm text-pretty text-text-1">
       {data.in_short ? <Clamp className="break-words">{data.in_short}</Clamp> : null}
       {data.evidence ? <Clamp className="break-words">{summaryOf(data.evidence)}</Clamp> : null}
+    </div>
+  );
+}
+
+/** A reply's item rows: the cards and the one bulk card chat.send answers (design 09-dashboard-chat-replies). */
+export type ReplyItems = NonNullable<ChatSendOutput["items"]>;
+
+/** Sends one item command through chat.command, the item commands route's own path; busy while it runs. */
+function useItemSend(token: string | undefined) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const send = async (items: readonly string[], command: string) => {
+    if (token === undefined || busy) return;
+    setBusy(true);
+    try {
+      let last: Result = { outcome: { tone: "status", text: t("chat.decisionApplied") } };
+      for (const item of items) {
+        last = resultOf(await chatCommand(token, { item, command }));
+        if ("refusal" in last) break;
+      }
+      setResult(last);
+    } catch {
+      setResult({ refusal: t("chat.decisionFailed") });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, result, send };
+}
+
+function ResultLine({ result }: { result: Result | null }) {
+  if (!result) return null;
+  return "refusal" in result ? <Notice tone="bad">{result.refusal}</Notice> : <div data-decision-result><OutcomeText outcome={result.outcome} /></div>;
+}
+
+/** One item's card: title, why, evidence and one button per allowed command (the recommendation first); a click is the only send. */
+function ItemCard({ card, token }: { card: ReplyItems["cards"][number]; token: string | undefined }) {
+  const { busy, result, send } = useItemSend(token);
+  const commands = (card.commands as unknown as ItemCommand[]).filter((c) => c.name !== "verdict");
+  const primary = primaryOf(commands);
+  const ordered = primary ? [primary, ...commands.filter((c) => c !== primary)] : commands;
+  return (
+    <section data-chat-item-card data-item={card.id} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+      {card.title ? <p data-raw className="text-sm font-medium break-words">{card.title}</p> : null}
+      <div data-decision-question className="min-w-0 break-words"><Markdown text={whyText(card.why as unknown as Why)} /></div>
+      <Evidence data={card} />
+      {ordered.length > 0 ? (
+        <ButtonRow data-decision-actions>
+          {ordered.map((c) => (
+            <Button key={c.name} variant={c === primary ? "primary" : "secondary"} data-action={c.name} disabled={!c.allowed || busy || token === undefined} onClick={() => void send([card.id], c.name)}>
+              {commandLabel(c.name)}
+            </Button>
+          ))}
+        </ButtonRow>
+      ) : null}
+      <ResultLine result={result} />
+    </section>
+  );
+}
+
+/** The bulk card: one row per item and one "Merge N" action, sent per item only on the owner's click. */
+function BulkCard({ bulk, token }: { bulk: NonNullable<ReplyItems["bulk"]>; token: string | undefined }) {
+  const { busy, result, send } = useItemSend(token);
+  return (
+    <section data-chat-bulk-card aria-label={t("chat.bulkCard")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+      <ul className="divide-y divide-border">
+        {bulk.rows.map((r) => (
+          <li key={r.id} data-bulk-row={r.id} className="min-w-0 py-2 first:pt-0">
+            {r.title ? <p data-raw className="text-sm font-medium break-words">{r.title}</p> : null}
+            <Markdown text={whyText(r.why as unknown as Why)} />
+          </li>
+        ))}
+      </ul>
+      <ButtonRow data-decision-actions>
+        <Button variant="primary" data-action={bulk.command} disabled={busy || token === undefined} onClick={() => void send(bulk.rows.map((r) => r.id), bulk.command)}>
+          {t("chat.bulkAction", { command: commandLabel(bulk.command), count: String(bulk.rows.length) })}
+        </Button>
+      </ButtonRow>
+      <ResultLine result={result} />
+    </section>
+  );
+}
+
+/** The item cards under a reply that names items: built by the server from store rows; showing them sends nothing. */
+export function ChatItemCards({ items, token }: { items: ReplyItems; token: string | undefined }) {
+  return (
+    <div data-chat-items className="mt-3 space-y-3">
+      {items.cards.map((c) => <ItemCard key={c.id} card={c} token={token} />)}
+      {items.bulk ? <BulkCard bulk={items.bulk} token={token} /> : null}
     </div>
   );
 }
