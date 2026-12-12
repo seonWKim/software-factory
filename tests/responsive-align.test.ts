@@ -1,5 +1,5 @@
 // The alignment rules of `npm run check:responsive` (scripts/responsive/rules.mjs): row-align (a control or badge off its
-// row's first text line by more than 3px), row-end-align (a card's rows end on different edges) and toolbar-height (a
+// row's first text line by more than 2.5px), row-end-align (a card's rows end on different edges) and toolbar-height (a
 // toolbar's controls not one height), the
 // [data-align-skip] opt-out and LIMITS.warnOnly. Run against a stand-in document of boxes, no browser.
 import { join } from "node:path";
@@ -132,9 +132,14 @@ describe("check:responsive row-align", () => {
     expect(found("row-align").map((f) => f.detail.split(" ")[1])).toEqual(["+5px", "-4px"]);
   });
 
-  it("passes a button, a switch and a badge centred on the text line, and one within 3px", () => {
+  it("passes a button, a switch and a badge centred on the text line, and one within 2.5px", () => {
     pageOf([row(box("aligned", "button", 1, 32), box("aligned", "button", 5, 24), box("aligned", "span", 8, 18, { attrs: { "data-level": "ok" } }), box("aligned", "a", 10, 18))]);
     expect(found("row-align")).toEqual([]);
+  });
+
+  it("fails a 24px link with its text at the top of its box, 3px low, so the Mac fails what CI's Linux fonts measure as 3.5px", () => {
+    pageOf([row(box("aligned", "a", 8, 24, { text: [8, 18] }))]);
+    expect(found("row-align").map((f) => f.detail.split(" ")[1])).toEqual(["+3px"]);
   });
 
   it("measures a link whose text wraps onto two lines by its first line (Health > Cost's title at 1440 in CI, 36px tall)", () => {

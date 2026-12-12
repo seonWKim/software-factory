@@ -2,6 +2,7 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { rules } from "../web/src/i18n/en/rules.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AT, card, h1s, HOMES, off, reset, s, sent, show, SLOW, teardown, TOKEN } from "./ui-rules-fixtures.js";
 
@@ -19,10 +20,13 @@ describe("Rules page", () => {
     const turnOn = await screen.findByRole("button", { name: "Turn on" }, SLOW);
     expect(screen.getAllByRole("button")).toEqual([turnOn]);
     expect(turnOn.className).toContain("bg-accent"); // the primary variant
-    const radios = within(screen.getByRole("radiogroup", { name: "Agents home" })).getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((r) => [r.value, r.checked])).toEqual([["/Users/me/.agents", true]]);
-    expect(check().textContent).toBe("The rules tools are ready in /Users/me/.agents.");
-    // No path field: the picker offers only the known homes.
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(check().textContent).toContain("Rules need two helper programs on this computer. They are ready.");
+    // The path is not in the page until Details is opened.
+    expect(document.body.textContent).not.toMatch(/~\/\.agents|\.agents|Agents home/);
+    fireEvent.click(within(check()).getByText("Details"));
+    expect(check().textContent).toContain("The rules tools are ready in /Users/me/.agents.");
     expect(screen.queryByRole("textbox")).toBeNull();
     // The page's own header is the one "Rules"; the page adds no second h1 and no step list.
     expect(h1s()).toEqual(["Rules"]);
@@ -32,20 +36,22 @@ describe("Rules page", () => {
     expect(document.querySelector('[class*="max-w-5xl"]')).toBeNull();
   });
 
-  it("the picker lists only the known homes, AGENTS_HOME first, and shows the check of the one chosen: the missing file, or both executable", async () => {
+  it("the picker shows the home in use only: no radio, the path and the missing file only inside Details", async () => {
     s.current = off({ home: { path: "/Users/me/agents", missing: "bin/evolve", homes: HOMES }, turn_on: null });
     await show();
-    const group = await screen.findByRole("radiogroup", { name: "Agents home" }, SLOW);
-    const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((r) => [r.value, r.checked])).toEqual([["/Users/me/agents", true], ["/Users/me/.agents", false]]);
-    expect(group.textContent).toContain("/Users/me/agents (in use)");
+    await waitFor(() => expect(check()).not.toBeNull(), SLOW);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(check().textContent).toContain("They are missing: how to set them up.");
+    expect(check().textContent).not.toMatch(/\/Users\/me|bin\/evolve|not this one/);
+    fireEvent.click(within(check()).getByText("Details"));
     expect(check().textContent).toContain("The rules tools are missing or cannot run in /Users/me/agents.");
-    fireEvent.click(radios[1]!);
-    expect(check().textContent).toContain("The rules tools are ready in /Users/me/.agents.");
-    expect(check().textContent).toContain("The factory reads the home in use, /Users/me/agents, not this one.");
-    // Choosing writes nothing, and with the home in use not found there is no Turn on.
+    expect(check().textContent).toContain("Missing: bin/evolve");
     expect(s.posts).toEqual([]);
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryAllByRole("button", { name: "Turn on" })).toEqual([]);
+  });
+
+  it("the picker's dead strings are gone from the dictionary", () => {
+    for (const k of ["rules.homePick", "rules.homePickHelp", "rules.homeInUse", "rules.homeNotUsed"]) expect(k in rules).toBe(false);
   });
 
   it("Turn on writes the integrations entry through POST /api/v1/settings, then loads the rules with no reload", async () => {
@@ -75,7 +81,7 @@ describe("Rules page", () => {
     await show();
     await waitFor(() => expect(document.querySelector("[data-home]")).not.toBeNull(), SLOW);
     const text = document.querySelector("[data-home]")!.textContent!;
-    expect(text).toContain("The rules tools are missing or cannot run in /Users/me/.agents.");
+    expect(text).toContain("They are missing: how to set them up.");
     expect(text).not.toMatch(/\bput\b/i);
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -99,8 +105,10 @@ describe("Rules page", () => {
     expect(visible).not.toContain("AGENTS_HOME");
     expect(visible).not.toMatch(/[A-Z][A-Z0-9_]{3,}/);
     expect(visible).not.toMatch(/bin\/(tacit|evolve)/);
-    expect(visible).toContain("The factory reads the rules tools from the home in use.");
-    expect(document.querySelector("details")!.textContent).toContain("Missing: bin/tacit");
+    expect(visible).toContain("They are missing: how to set them up.");
+    expect(document.body.textContent).not.toContain("Missing: bin/tacit"); // lazy: not in the page until opened
+    fireEvent.click(within(check()).getByText("Details"));
+    expect(check().textContent).toContain("Missing: bin/tacit");
   });
 
   it("with the rules home off, the Turn on empty state comes before Auto-approve", async () => {

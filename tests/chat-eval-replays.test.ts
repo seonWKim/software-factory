@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readFor } from "../src/core/chat-digest.js";
 import {
   CHAT_EVAL_PASS_BAR, CHAT_EVAL_QUESTIONS, type ChatEvalDeps, type ChatEvalQuestion, chatEvalJson, chatEvalLines, compareChatEval, parseChatEvalArgs,
   parseChatEvalQuestions, runChatEval,
@@ -61,8 +62,8 @@ function deps(llm: LLMProvider, judge: LLMProvider): ChatEvalDeps {
   return { llm, judge, read: () => null, scanner: new PatternEgressScanner(async () => []), clock: { now: () => new Date("2026-12-05T09:00:00Z") }, newId: () => `id${n++}` };
 }
 
-/** Ask calls of one turn: one for the tool calls when the question lists tools, then the reply. */
-const callsPerTurn = (q: ChatEvalQuestion) => (q.tools.length > 0 ? 2 : 1);
+/** Ask calls of one turn: one for the tool calls when the question lists tools and is sent with no read, then the reply. */
+const callsPerTurn = (q: ChatEvalQuestion) => (q.tools.length > 0 && readFor(q.question) === null ? 2 : 1);
 const turnTokens = (q: ChatEvalQuestion) => callsPerTurn(q) * (ASK_USAGE.input_tokens + ASK_USAGE.output_tokens);
 
 const tmp = () => tempDir("chat-eval-");

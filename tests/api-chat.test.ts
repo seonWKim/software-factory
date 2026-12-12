@@ -702,9 +702,18 @@ describe("chat.send and the status digest (design 04-chat-agent)", () => {
     const { send } = await setup(llm);
     const r = await send({ text: "hows it going" });
     expect(r.value).toMatchObject({ outcome: "answered", reply: "All quiet.", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief" }] } });
-    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: "2026-11-26T09:00:00.000Z", result: { needs_you: { total: 0 }, merged_today: { total: 0 } } });
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: "2026-11-26T09:00:00.000Z", result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
     expect((await send({ text: "What can you do?" })).value.timing.reads).toEqual([]);
     expect(digestOf(llm.seen[1]!)).toBeUndefined();
+  });
+
+  it("a question that names a setting is sent with that setting's stored value and changes", async () => {
+    const llm = scripted([{ text: "It is unset." }]);
+    const { send, d } = await setup(llm);
+    Object.assign(d.settings!, { base: { file: {}, layers: { defaults: {}, projects: {} } } });
+    const r = await send({ text: "What did I decide about review_time and when?" });
+    expect(r.value.timing.reads).toMatchObject([{ name: "settings.history" }]);
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "settings.history", input: { key: "review_time" }, result: { setting: { value: expect.stringContaining("09:00") as string }, history: [] } });
   });
 
   it("a failed digest read never fails the turn: the model is called without it", async () => {

@@ -16,6 +16,12 @@ export class GreenBaseStore {
     return row ? String(row.base_sha) : null;
   }
 
+  /** That tip with when its check passed (the chat's "is main green"). */
+  async last(project: string): Promise<{ sha: string; at: string } | null> {
+    const [row] = await this.db.all("SELECT base_sha, checked_at FROM controller_green_bases WHERE project_key = ?", [project]);
+    return row ? { sha: String(row.base_sha), at: String(row.checked_at) } : null;
+  }
+
   async set(project: string, base_sha: string): Promise<void> {
     await this.db.run(
       `INSERT INTO controller_green_bases (project_key, base_sha, checked_at) VALUES (?, ?, ?)
