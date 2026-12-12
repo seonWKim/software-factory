@@ -4,6 +4,7 @@
 
 import type { SourceRef } from "../../shared/types.js";
 import { GIT_TARGET, TACIT_TARGET, type ActionRow } from "../intents.js";
+import { CHAT_NOTIFY_TYPE, chatNotifyTarget } from "./chat-notify.js";
 import { deliverGit, gitAccepts } from "./local-git.js";
 import { act, sourceNotice, type Delivery, type DeliveryTarget, type TargetDeps } from "./target.js";
 
@@ -49,6 +50,7 @@ export function buildTargets(t: TargetDeps): DeliveryTarget[] {
     await to.notifyOwner(rows.map((r) => sourceNotice(to, r)));
   };
   return [
+    chatNotifyTarget(t.chat),
     {
       // The owner's notices of one batch, one call to the adapter (one message); outbound calls deliverBatch.
       name: "notify",
@@ -167,7 +169,7 @@ export function buildTargets(t: TargetDeps): DeliveryTarget[] {
     {
       name: "source",
       accepts: (d) =>
-        ![GITHUB, SLACK, LOCAL, GIT_TARGET, TACIT_TARGET].includes(typeOf(d)) && prStatus(d) === null && !notifying(d) && adapter(typeOf(d)) !== null,
+        ![GITHUB, SLACK, LOCAL, GIT_TARGET, TACIT_TARGET, CHAT_NOTIFY_TYPE].includes(typeOf(d)) && prStatus(d) === null && !notifying(d) && adapter(typeOf(d)) !== null,
       deliver: (d) => (d.kind === "comment" ? adapter(d.source_type)!.postComment(d.target, d.body, d.marker) : act(adapter(typeOf(d))!, d.row)),
     },
   ];
