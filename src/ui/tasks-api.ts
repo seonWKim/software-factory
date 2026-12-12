@@ -85,6 +85,8 @@ export async function readTasks(d: UiDeps, project: string | null = null): Promi
   const kept = project === null ? rows : rows.filter((t) => t.projects.includes(project));
   const active_projects = await Promise.all((await d.store.listProjects("active")).map(async (p) => ({ slug: p.slug, name: (await w.plain(p.name)).text })));
   const calendar = await readCalendar(storeSql(d.store));
+  // Each source's sync without its error text: only the Calendar page shows that, scanned (calendar-events-api.ts).
+  const sources = calendar.sources.map(({ error: _, ...s }) => s);
   // The Tasks views show an event's title and time only; its details are the Calendar page's (calendar-events-api.ts).
   const events = await shown(w, calendar.events.map(({ details: _, ...e }) => e));
   const can_build = (d.commands?.actor ?? null) !== null;
@@ -92,7 +94,7 @@ export async function readTasks(d: UiDeps, project: string | null = null): Promi
   return {
     status: 200,
     value: {
-      as_of: now.toISOString(), ...taskViews(kept, now, events), active_projects, calendar: calendar.sources, csrf_token: d.commands?.token ?? null, can_build, add_key,
+      as_of: now.toISOString(), ...taskViews(kept, now, events), active_projects, calendar: sources, csrf_token: d.commands?.token ?? null, can_build, add_key,
     },
   };
 }

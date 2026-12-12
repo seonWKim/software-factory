@@ -17,6 +17,7 @@ import { BASE } from "../pages.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { type MenuItem, OverflowMenu } from "../components/ui/menu.js";
 import { useWide } from "../components/ui/parts.js";
+import { useReconnect } from "./calendar-connect.js";
 import { When, useNow } from "./common.js";
 import { alarmAnchor } from "./settings/general.js";
 import { Outcome, useWrite } from "./settings-file-keys.js";
@@ -140,12 +141,13 @@ export function FactoryRevision({ factory }: { factory: FactoryState | null | un
 
 /**
  * One system action as a Needs-you row in the Check group (design 09-status-page): an open alarm (AlarmRow), a claim
- * pause (PauseCheckRow), a missing model credential (ModelCredentialRow), else its sentence and the command that clears it.
+ * pause (PauseCheckRow), a missing model credential (ModelCredentialRow), an expired calendar sign-in (CalendarReconnectRow), else its sentence and the command that clears it.
  */
 export function CheckRow({ action }: { action: SystemAction }) {
   if (action.code === "alarm") return <AlarmRow action={action} />;
   if (action.code === "claim_pause" && action.pause) return <PauseCheckRow action={action} pause={action.pause} />;
   if (action.code === "model_credential") return <ModelCredentialRow action={action} />;
+  if (action.code === "calendar_reconnect" && action.calendar) return <CalendarReconnectRow action={action} source={action.calendar} />;
   if (action.code === "contract_pending") return <ContractRow action={action} />;
   return (
     <ListRow
@@ -194,6 +196,24 @@ function ModelCredentialRow({ action }: { action: SystemAction }) {
       details={<span>{t("needs.credentialWhy")}</span>}
     >
       <AddModelCredential />
+    </ListRow>
+  );
+}
+
+/**
+ * An expired calendar sign-in's Needs-you row (design 09-status-page): its sentence, what stays stale until then, no
+ * command, and Reconnect, the Calendar page's own button; how the sign-in goes shows on a line below (C-050).
+ */
+function CalendarReconnectRow({ action, source }: { action: SystemAction; source: string }) {
+  const { button, note } = useReconnect(source);
+  return (
+    <ListRow
+      data-check="calendar_reconnect"
+      title={<p title={action.text} className="text-sm text-pretty text-text-1">{action.text}</p>}
+      details={<span>{t("calendar.reconnectWhy")}</span>}
+      action={button}
+    >
+      {note}
     </ListRow>
   );
 }

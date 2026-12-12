@@ -111,7 +111,7 @@ describe("on-demand calendar sync", () => {
     expect(await state("home")).toMatchObject({ error: null });
     const r = await days("2026-11-02", "2026-11-08");
     // The page's "Sync failed" notice reads `failed`; the week is not synced, since work never read it.
-    expect(r.calendar).toEqual([{ source: "home", synced_at: NOW.toISOString(), failed: false }, { source: "work", synced_at: NOW.toISOString(), failed: true }]);
+    expect(r.calendar).toEqual([{ source: "home", synced_at: NOW.toISOString(), failed: false }, { source: "work", synced_at: NOW.toISOString(), failed: true, error: "calendar provider unreachable" }]);
     expect(r.days.every((d) => !d.synced)).toBe(true);
     expect((await db.all("SELECT event_id FROM calendar_events WHERE source = 'work' ORDER BY event_id")).map((e) => e.event_id)).toEqual(["past", "soon"]);
     const [request] = await db.all("SELECT results, done_at FROM calendar_sync_requests");
