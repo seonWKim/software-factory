@@ -67,8 +67,10 @@ describe("Settings → Integrations: turning the TacitLedger on", () => {
     open(settings("none", "config"));
     flip();
     const d = await dialog();
-    await d.findByRole("radiogroup", { name: "Agents home" }, SLOW);
-    expect((d.getByRole("radio", { name: "/h/.agents (in use)" }) as HTMLInputElement).checked).toBe(true);
+    await d.findByText("Rules need two helper programs on this computer. They are ready.", {}, SLOW);
+    expect(d.queryByRole("radio")).toBeNull();
+    expect(d.queryByText(/\/h\/\.agents/)).toBeNull();
+    fireEvent.click(d.getByText("Details"));
     expect(d.getByText("The rules tools are ready in /h/.agents.")).not.toBeNull();
     expect(posted()).toEqual([]);
     expect(rulesReads()).toBe(1);
@@ -86,7 +88,9 @@ describe("Settings → Integrations: turning the TacitLedger on", () => {
     open(settings("none", "config"));
     flip();
     const d = await dialog();
-    await d.findByText(/The rules tools are missing or cannot run in \/h\/\.agents\./, {}, SLOW);
+    await d.findByText("They are missing: how to set them up.", {}, SLOW);
+    fireEvent.click(d.getByText("Details"));
+    d.getByText(/The rules tools are missing or cannot run in \/h\/\.agents\./);
     const on = d.getByRole("button", { name: "Turn on" }) as HTMLButtonElement;
     expect(on.disabled).toBe(true);
     fireEvent.click(on);
