@@ -1,5 +1,16 @@
 ## History
 
+- **A clash or a red batch came back with every moved base** (decision changed 2026-12-12, wi_d779407a; changes "The
+  merge queue"). Before: "waiting entries are checked as one batch", with no look at migration file names and no
+  memory of a red batch: a timestamp clash showed only as a red batch check, the batch was split, and a base that moved
+  put every entry back to `queued`, so the same full batch ran again. On 2026-12-12 wi_6dfb84ca's timestamp
+  20261212T1000 was already on main; every batch failed the naming test and five finished items waited about two
+  hours. Now a clash leaves before any check, and an entry of a red batch is checked alone before it is batched again.
+- **How a red check's failing tests are read** (moved here from "The merge queue" on 2026-12-12, wi_d779407a, size cap;
+  no decision changed). Vitest `file > name`, Gradle `<class> > <method>`, a suite that failed before its tests
+  `file > (suite failed): <first error line>`, in output order, at most 10. The rerun's file list reads failed vitest
+  tests only; with none, a failure naming Gradle tests reruns only their classes once, one `--tests <class>` each, and
+  a passing rerun lists them in `flaky_tests`. The CI-log parser stays vitest-only.
 - **A passed check was redone on any moved base** (decision changed 2026-12-11, wi_af4124eb; changes "The merge queue").
   Before: a base that moved after an entry's check passed (a hand push, a merge outside the queue) was found at the
   landing, which sent the entry and every entry checked with it back to be checked, whatever the move changed; the
