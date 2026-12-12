@@ -2,7 +2,7 @@
 const shortItemId = (id: string): string => /^wi_([0-9a-f]{8})/.exec(id)?.[1] ?? id;
 const SHOW_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); // local, no seconds, no zone
 
-/** A stored thread entry,as the store lists it (`listItemMessages`). */
+/** A stored thread entry, as the store lists it (`listItemMessages`). */
 type Message = { seq: number; created_at: string; marker: string; body: string };
 
 /** The marker the controller puts on its reply to a refused command, from any origin (CLI, dashboard, Slack, GitHub). */
