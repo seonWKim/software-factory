@@ -48,11 +48,11 @@ const fail = (r: ApiResult): number => (console.error((r.value as { error?: stri
 
 /** Runs `fn` with calls of suggestions.list (GET) and suggestions.answer (POST, as the CLI identity) in process, over the configured store. */
 async function withCapabilities(ctx: CommandContext, fn: (call: Call) => Promise<number>): Promise<number> {
-  const [{ buildUiParts }, { REGISTRY }, { callCapability, callWrite }, { Withholder }] = await Promise.all([
-    import("../../../compose.js"), import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
+  const [{ REGISTRY }, { callCapability, callWrite }, { Withholder }] = await Promise.all([
+    import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
   ]);
   const identity = await ctx.identity();
-  const parts = await buildUiParts(await ctx.load(), { identity });
+  const parts = await ctx.wiring.buildUiParts(await ctx.load(), { identity });
   // Both capabilities read only the store, the clock and the scanner.
   const d = parts as unknown as import("../../../ui/server.js").ServerDeps, w = new Withholder(parts.scanner);
   try {
