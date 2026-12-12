@@ -18,6 +18,8 @@ const sync = (await import(pathToFileURL(join(DIR, "sync.js")).href)) as {
   INGEST_PATH: string;
   QUEUE_LIMIT: number;
   FLUSH_ALARM: string;
+  RUN_ALARM: string;
+  RUN_POLL_MINUTES: number;
   PAUSED_BADGE: string;
   postScreenshot(d: Deps, id: string, screenshot: string): Promise<boolean>;
   pair(d: Deps, token: string, base?: string): Promise<string>;
@@ -69,6 +71,15 @@ describe("pairing and status", () => {
     expect(await sync.pair(f.deps, "  tok  ")).toBe("paired");
     expect(f.posts).toEqual([{ url: `http://localhost:4310${sync.INGEST_PATH}`, method: "POST", body: { token: "tok", events: [] } }]);
     expect(await sync.status(f.deps)).toBe("paired");
+  });
+
+  it("makes the run alarm when pairing, and again at browser start when it is missing", async () => {
+    const f = fakes();
+    await sync.pair(f.deps, "tok");
+    expect(f.alarms.get(sync.RUN_ALARM)).toEqual({ periodInMinutes: sync.RUN_POLL_MINUTES });
+    f.alarms.delete(sync.RUN_ALARM);
+    await sync.restore(f.deps);
+    expect(f.alarms.has(sync.RUN_ALARM)).toBe(true);
   });
 
   it("shows not connected for a token the factory refuses, or a factory that is down", async () => {

@@ -68,6 +68,8 @@ export interface CalendarSync {
   source: string;
   synced_at: string | null;
   failed: boolean;
+  /** Only on a failed source of the Calendar page's read: that sync's error (RECONNECT_ERROR: the sign-in expired). */
+  error?: string;
 }
 
 /**

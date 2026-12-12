@@ -38,6 +38,8 @@ export interface MergeQueueEntry {
   readonly heads: Readonly<Record<string, string>>;
   /** The batch whose one merge-check run checks it with the entries sharing this id (checking, passed), else null. */
   readonly batch_id: string | null;
+  /** The branch head it had when a batch holding it came back red (it is checked alone first), else null. */
+  readonly suspect_head: string | null;
   /** Why it was removed (removed). */
   readonly reason: string | null;
   readonly version: number;
@@ -58,6 +60,7 @@ export interface EntryFields {
   readonly base_sha?: string | null;
   readonly heads?: Readonly<Record<string, string>>;
   readonly batch_id?: string | null;
+  readonly suspect_head?: string | null;
   readonly reason?: string | null;
 }
 
@@ -78,6 +81,7 @@ function entryOf(r: Row): MergeQueueEntry {
     run_key: r.run_key == null ? null : String(r.run_key), base_sha: r.base_sha == null ? null : String(r.base_sha),
     heads: r.heads == null ? {} : (JSON.parse(String(r.heads)) as Record<string, string>),
     batch_id: r.batch_id == null ? null : String(r.batch_id),
+    suspect_head: r.suspect_head == null ? null : String(r.suspect_head),
     reason: r.reason == null ? null : String(r.reason), version: Number(r.version),
   };
 }

@@ -1,5 +1,6 @@
 ## History
 
+- **Cards and the ModalPanel drew a shadow, and a selected row or a pressed Button was `surface-2`** (until 2026-12-12, wi_363256be, the softer-shapes decision at the top of 09-dashboard-components.md). Before: `Card` was `shadow-sm` and `ModalPanel` `shadow-lg` beside their borders; the list box and the menu item had the control radius (6 px); the current row was the hover's `surface-2` with the `nav-active` bar, its text unchanged.
 - **A failed read showed the server's text only through `ErrorNote`** (decision changed 2026-12-12, issue #1069, the failed-read decision at the top of 09-dashboard-components.md). Before: the Add model credential and Turn on dialogs showed "Could not load: <url>: HTTP <status>" through the Dialog `error` prop, `getPluginsImport` threw a plain `Error` with its route and status, and `ErrorDetails` showed the error's message.
 - **Every failed read showed "Could not load: <url>: HTTP <status>" and a 404 was retried and polled every 3 s** (decision changed 2026-12-10, issue #1041, the nightly UI review, the failed-read decision at the top of 09-dashboard-components.md). Before: `getJson` dropped the server's `error` body and `useApi` kept `refetchInterval` while a query was in error.
 

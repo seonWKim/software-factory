@@ -1,7 +1,7 @@
 // The chat's eval run (design 04-chat-agent): each owner question of tests/chat-eval/owner-questions.json goes
 // through chatTurn in a new session, on a throwaway in-memory store (the owner's sessions and store rows are never
 // touched), with the chat's tools and the Ask model: the four feature-map tools and call_feature, which answers from
-// CHAT_EVAL_FIXTURE (sample items and alerts), never from a store. A reply passes only when the turn answered, called
+// CHAT_EVAL_FIXTURE_LARGE (72 sample items) and CHAT_EVAL_FIXTURE (actors and alerts), never from a store. A reply passes only when the turn answered, called
 // every tool the question lists, and the judge (the LLMProvider, model_class "standard") answers yes against the
 // question's judged_answer. Each question runs `replays` times (default 1; the daily run keeps 1) and passes when more
 // than half its replays pass; the run passes at CHAT_EVAL_PASS_BAR passing questions or more. Each question reports its
@@ -18,6 +18,9 @@ import type { ChatMessageRecord } from "../interfaces/factory-store.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
 import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
+import { type BriefItem, overviewBrief } from "./overview-brief.js";
+import { commandsFor } from "../shared/commands.js";
+import type { CommandPhase } from "../shared/command-specs.js";
 import { type ChatTool, ChatToolBroker, type FeatureCaller, type FeatureMapReader, chatToolsOf } from "./chat-agent-tools.js";
 import type { Timestamp } from "../shared/types.js";
 import { isRecord } from "../shared/is-record.js";
@@ -264,9 +267,9 @@ function throwawayStore(clock: { now(): Date }, spent: { tokens: number }): Chat
  */
 export const CHAT_EVAL_FIXTURE = {
   items: [
-    { id: "wi_eval_spec", title: "Add a dark mode to the dashboard", item_phase: "spec_pending", stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", run_status: null },
-    { id: "wi_eval_merge", title: "Retry failed pushes once", item_phase: "merge_pending", stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", run_status: null },
-    { id: "wi_eval_build", title: "Cache the spend page", item_phase: "implementing", stage: "RUNNING", blocked_on: "none", blocked_reason: null, run_status: "running" },
+    { id: "wi_eval_spec", title: "Add a dark mode to the dashboard", item_phase: "needs_approval", stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", run_status: null },
+    { id: "wi_eval_merge", title: "Retry failed pushes once", item_phase: "ready_to_merge", stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", run_status: null },
+    { id: "wi_eval_build", title: "Cache the spend page", item_phase: "running", stage: "RUNNING", blocked_on: "none", blocked_reason: null, run_status: "running" },
   ],
   actors: [
     { actor_id: "worker", name: "Worker", state: "running", now: "Implementing wi_eval_build (Cache the spend page)" },
@@ -275,11 +278,44 @@ export const CHAT_EVAL_FIXTURE = {
   alerts: [{ alert_id: "al_eval_chat", text: "Alarm: the daily chat check failed; 3 of 12 answered (needs 8).", created_at: "2026-11-27T00:05:00.000Z" }],
 } as const;
 
-/** call_feature in the eval: items.list (its blocked_on filter too) and activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
+const FIXTURE_AT = "2026-11-27T00:05:00.000Z";
+
+/** One fixture row as items.list answers it: its why and, when it waits on the owner, its commands with their texts, which make up most of a real row. */
+function fixtureRow(it: { id: string; title: string; item_phase: string; stage: string; blocked_on: string; blocked_reason: string | null; run_status: string | null }) {
+  const waits = it.blocked_on === "human";
+  return {
+    ...it, since: FIXTURE_AT, why: { reason_code: it.blocked_reason ?? "running", params: waits ? {} : { kind: "implement" } },
+    run: it.run_status === null ? null : { kind: "implement", started_at: FIXTURE_AT },
+    ...(waits && { commands: commandsFor({ phase: it.blocked_reason as CommandPhase, has_pr: false, local: true }).map(({ name, usage, description }) => ({ name, usage, description, allowed: true, reason: null })) }),
+  } satisfies BriefItem;
+}
+
+/** `n` more fixture rows, numbered from `from`. */
+const fixtureRows = (n: number, from: number, rest: Omit<Parameters<typeof fixtureRow>[0], "id" | "title">) =>
+  Array.from({ length: n }, (_, i) => fixtureRow({ id: `wi_${String(from + i).padStart(8, "0").repeat(4)}`, title: `Sample work item number ${from + i}, with a title as long as most`, ...rest }));
+
+/** The same data at a real store's size: CHAT_EVAL_FIXTURE's items first, 72 in all, 25 blocked on the owner, 28 running and 6 in review. */
+export const CHAT_EVAL_FIXTURE_LARGE = {
+  items: [
+    ...CHAT_EVAL_FIXTURE.items.map(fixtureRow),
+    ...fixtureRows(23, 100, { item_phase: "needs_approval", stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", run_status: null }),
+    ...fixtureRows(27, 200, { item_phase: "running", stage: "RUNNING", blocked_on: "none", blocked_reason: null, run_status: "running" }),
+    ...fixtureRows(5, 300, { item_phase: "queued", stage: "REVIEW", blocked_on: "none", blocked_reason: null, run_status: "queued" }),
+    ...fixtureRows(14, 400, { item_phase: "queued", stage: "NEW", blocked_on: "none", blocked_reason: null, run_status: "queued" }),
+  ],
+  merged: [{ work_item_id: "wi_eval_done", title: "Show the spend by week", merged_at: "2026-11-27T00:01:00.000Z" }],
+};
+
+/** call_feature in the eval: overview.brief and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
 export const chatEvalCaller: FeatureCaller = async (id, input) => {
   const f = CHAT_EVAL_FIXTURE;
+  const { items: all, merged } = CHAT_EVAL_FIXTURE_LARGE;
+  if (id === "overview.brief") {
+    const system_actions = f.alerts.map((a) => ({ text: a.text, command: "Health page (/app/health)" }));
+    return { status: 200, value: overviewBrief({ as_of: FIXTURE_AT, items: all, system_actions, merged }) };
+  }
   if (id === "items.list") {
-    const items = f.items.filter((it) => typeof input.blocked_on !== "string" || input.blocked_on === "" || it.blocked_on === input.blocked_on);
+    const items = all.filter((it) => typeof input.blocked_on !== "string" || input.blocked_on === "" || it.blocked_on === input.blocked_on);
     return { status: 200, value: { total: items.length, items } };
   }
   if (id === "activity.actors") return { status: 200, value: { actors: f.actors, alerts: f.alerts } };

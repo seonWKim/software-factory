@@ -165,21 +165,20 @@ const regions = () => [...document.querySelectorAll<HTMLElement>("section[aria-l
 const fileValue = (row: HTMLElement) => row.querySelectorAll("details[data-details] dd")[2]!;
 
 describe("Settings page", () => {
-  it("has a Commands from the page section (#page-commands) under Where settings live: who commands act as, and and no how-to-act sentence", async () => {
+  it("has a Buttons on item pages section (#page-commands) under Where settings live: who they act for, and no how-to-turn-on sentence", async () => {
     await show();
     const section = document.querySelector<HTMLElement>("#page-commands")!;
     expect(section.closest("section")!.getAttribute("aria-label")).toBe("Where settings live");
-    expect(within(section).getByRole("heading", { level: 3, name: "Commands from the page" })).not.toBeNull();
-    await waitFor(() => expect(section.textContent).toContain("Commands act as local:me@example.com (from environment)"));
+    expect(within(section).getByRole("heading", { level: 3, name: "Buttons on item pages" })).not.toBeNull();
+    await waitFor(() => expect(section.textContent).toContain("Buttons on item pages act for you."));
     expect(section.textContent).not.toContain("ui.user_id");
-    expect(section.textContent).not.toContain("another user");
   });
 
-  it("says commands are off when the session has no actor", async () => {
+  it("says the buttons on item pages are turned off when the session has no actor", async () => {
     session = { ...session, commands_enabled: false, actor: null, actor_source: null };
     await show();
     const section = document.querySelector<HTMLElement>("#page-commands")!;
-    await waitFor(() => expect(section.textContent).toContain("Item commands are off"));
+    await waitFor(() => expect(section.textContent).toContain("Approve, retry and other buttons on item pages are turned off."));
   });
 
   it("shows a row per settable key with its value, source and applies-at", async () => {
@@ -541,7 +540,7 @@ describe("Settings page", () => {
     document.documentElement.removeAttribute("data-see-through");
   });
 
-  it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the goal groups, then Where settings live with the file keys, PR-only keys, History, Commands and the changes not applied", async () => {
+  it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the goal groups, then Where settings live with the file keys, PR-only keys, History, Buttons on item pages and the changes not applied", async () => {
     view.ignored = [{ key: "max_loops", project: null, value: "9", reason: "above the config file's limit" }];
     await show("integrations");
     expect(selectedTab()).toBe("Integrations");
@@ -554,7 +553,7 @@ describe("Settings page", () => {
     // The fixture has no Chat context key, so that group is left out.
     expect(regions()).toEqual(["Speed", "Cost", "Safety and approvals", "When something goes wrong", "Notices and schedule", "Internals", "Where settings live"]);
     const storage = screen.getByRole("region", { name: "Where settings live" });
-    expect([...storage.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Project", "Change on a branch you merge", "Read only here", PR_ONLY, "History", "Commands from the page", "Changes not applied"]);
+    expect([...storage.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Project", "Change on a branch you merge", "Read only here", PR_ONLY, "History", "Buttons on item pages", "Changes not applied"]);
     view.ignored = [];
   });
 

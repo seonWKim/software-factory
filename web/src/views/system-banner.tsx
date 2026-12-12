@@ -5,7 +5,8 @@ import { migrateContract, migrateContractReject } from "../api/generated.js";
 import { API, type AutoStop, type FactoryState, type MigrateDryRun, type PausesView, type SettingsView, type SupervisorView, type SystemAction, postMigrate, postResume, postSupervisor, useApi } from "../api.js";
 import { postDismissAlarm } from "../api/alarms.js";
 import { postJson } from "../api/client.js";
-import { Button } from "../components/ui/button.js";
+import { Button, type ButtonLook } from "../components/ui/button.js";
+import { ButtonRow } from "../components/ui/button-row.js";
 import { Dialog, announceStatus } from "../components/ui/dialog.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { BANNER_LINK_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
@@ -14,10 +15,12 @@ import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
-import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { type MenuItem, OverflowMenu } from "../components/ui/menu.js";
 import { useWide } from "../components/ui/parts.js";
+import { useReconnect } from "./calendar-connect.js";
 import { When, useNow } from "./common.js";
+import { NEED_BUTTON } from "./item-commands.js";
+import { ItemRow } from "./item-row.js";
 import { alarmAnchor } from "./settings/general.js";
 import { Outcome, useWrite } from "./settings-file-keys.js";
 import { ModeDialog } from "./settings/mode-dialog.js";
@@ -140,21 +143,35 @@ export function FactoryRevision({ factory }: { factory: FactoryState | null | un
 
 /**
  * One system action as a Needs-you row in the Check group (design 09-status-page): an open alarm (AlarmRow), a claim
- * pause (PauseCheckRow), a missing model credential (ModelCredentialRow), else its sentence and the command that clears it.
+ * pause (PauseCheckRow), a missing model credential (ModelCredentialRow), an expired calendar sign-in (CalendarReconnectRow), a pending migration
+ * (MigrationRow), else its sentence and the command that clears it. Each is an ItemRow in its `ask` layout, as the work rows.
  */
 export function CheckRow({ action }: { action: SystemAction }) {
   if (action.code === "alarm") return <AlarmRow action={action} />;
   if (action.code === "claim_pause" && action.pause) return <PauseCheckRow action={action} pause={action.pause} />;
   if (action.code === "model_credential") return <ModelCredentialRow action={action} />;
+  if (action.code === "calendar_reconnect" && action.calendar) return <CalendarReconnectRow source={action.calendar} />;
   if (action.code === "contract_pending") return <ContractRow action={action} />;
+  if (action.code === "migration_pending") return <MigrationRow action={action} />;
   return (
-    <ListRow
-      data-check={action.code}
-      title={<p title={action.text} className={cn(ROW_TITLE, "text-text-1")}>{action.text}</p>}
-      details={<code className="min-w-0 font-mono wrap-anywhere">{action.command}</code>}
-    >
-      {action.code === "migration_pending" && <SupervisorActions actions={["migrate"]} />}
-    </ListRow>
+    <ItemRow layout="ask" variant="comfortable" data-check={action.code} title={action.text} why={<code className="font-mono wrap-anywhere">{action.command}</code>} />
+  );
+}
+
+/** A pending migration's row: Migrate now as the row's button when the server offers it, else why not under the command. */
+function MigrationRow({ action }: { action: SystemAction }) {
+  const offered = useApi<SupervisorView>(API.supervisor).data?.migrate.offered;
+  const migrate = <SupervisorActions actions={["migrate"]} size="sm" />;
+  return (
+    <ItemRow
+      layout="ask"
+      variant="comfortable"
+      data-check="migration_pending"
+      title={action.text}
+      why={<code className="font-mono wrap-anywhere">{action.command}</code>}
+      action={offered && migrate}
+      second={!offered && migrate}
+    />
   );
 }
 
@@ -166,19 +183,22 @@ function PauseCheckRow({ action, pause }: { action: SystemAction; pause: string 
   const now = useNow();
   const pauses = useApi<PausesView>(API.pauses).data;
   const token = pauses?.csrf_token ?? null;
+  const resume = useResume(pause, token, { size: "sm", className: NEED_BUTTON });
   if (pause === OWNER_PAUSE) return <OwnerPauseRow action={action} since={pauses?.pauses.find((p) => p.name === OWNER_PAUSE)?.since ?? null} token={token} />;
   const due = action.until !== null && Date.parse(action.until) <= now;
   const stall = pause === "model_stall";
   const label = stall ? (due ? "needs.pauseNextDue" : "needs.pauseNext") : due ? "needs.pauseEnded" : "needs.pauseEnds";
   return (
-    <ListRow
+    <ItemRow
+      layout="ask"
+      variant="comfortable"
       data-check="claim_pause"
       data-pause={pause}
-      title={<p title={action.text} className={cn(ROW_TITLE, "text-text-1")}>{action.text}</p>}
-      {...(action.until !== null ? { details: <When at={action.until} now={now} label={label} /> } : {})}
-    >
-      <ResumeNow name={pause} token={token} />
-    </ListRow>
+      title={action.text}
+      why={action.until !== null && <When at={action.until} now={now} label={label} />}
+      action={resume.button}
+      second={resume.error}
+    />
   );
 }
 
@@ -188,13 +208,20 @@ function PauseCheckRow({ action, pause }: { action: SystemAction; pause: string 
  */
 function ModelCredentialRow({ action }: { action: SystemAction }) {
   return (
-    <ListRow
-      data-check="model_credential"
-      title={<p title={action.text} className={cn(ROW_TITLE, "text-text-1")}>{action.text}</p>}
-      details={<span>{t("needs.credentialWhy")}</span>}
-    >
-      <AddModelCredential />
-    </ListRow>
+    <ItemRow layout="ask" variant="comfortable" data-check="model_credential" title={action.text} why={t("needs.credentialWhy")} action={<AddModelCredential />} />
+  );
+}
+
+/**
+ * An expired calendar sign-in's Needs-you row (design 09-status-page): its sentence, what stays stale until then, no
+ * command, and Reconnect, the Calendar page's own button; how the sign-in goes shows on a line below (C-050).
+ */
+function CalendarReconnectRow({ source }: { source: string }) {
+  const { button, note } = useReconnect(source, { button: { size: "sm", className: NEED_BUTTON } });
+  return (
+    <ItemRow layout="ask" variant="comfortable" data-check="calendar_reconnect" title={t("calendarPage.signInExpired")} why={t("calendar.reconnectWhy")} action={button}>
+      {note}
+    </ItemRow>
   );
 }
 
@@ -226,10 +253,12 @@ function ContractRow({ action }: { action: SystemAction }) {
     }
   };
   return (
-    <ListRow
+    <ItemRow
+      layout="ask"
+      variant="comfortable"
       data-check="contract_pending"
-      title={<p title={action.text} className={cn(ROW_TITLE, "text-text-1")}>{action.text}</p>}
-      details={c && (
+      title={action.text}
+      why={c && (
         <Disclosure data-contract-details summary={t("contract.details")}>
           <div className="min-w-0 space-y-1 text-xs text-text-2 wrap-anywhere">
             <p>{t("contract.id", { id: c.id })}</p>
@@ -242,8 +271,10 @@ function ContractRow({ action }: { action: SystemAction }) {
     >
       {token !== null && (
         <>
-          <Button variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
+          <ButtonRow>
+            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
+            <Button size="sm" disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
+          </ButtonRow>
           {error && !confirming && <span role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</span>}
         </>
       )}
@@ -251,7 +282,7 @@ function ContractRow({ action }: { action: SystemAction }) {
         <Dialog title={t("contract.title")} consequence={t("contract.consequence")} confirmLabel={t("contract.delete")} danger confirmDisabled={busy}
           error={error} onConfirm={() => void send(migrateContract, { confirm: true }, "contract.deleted")} onClose={() => setConfirming(false)} />
       )}
-    </ListRow>
+    </ItemRow>
   );
 }
 
@@ -264,11 +295,8 @@ const OWNER_PAUSE = "owner";
  */
 function OwnerPauseRow({ action, since, token }: { action: SystemAction; since: string | null; token: string | null }) {
   const title = since === null ? action.text : t("stop.stoppedAt", { time: clockTime(since) });
-  return (
-    <ListRow data-check="claim_pause" data-pause={OWNER_PAUSE} title={<p title={title} className={cn(ROW_TITLE, "text-text-1")}>{title}</p>}>
-      <ResumeNow name={OWNER_PAUSE} token={token} />
-    </ListRow>
-  );
+  const { button, error } = useResume(OWNER_PAUSE, token, { size: "sm", className: NEED_BUTTON });
+  return <ItemRow layout="ask" variant="comfortable" data-check="claim_pause" data-pause={OWNER_PAUSE} title={title} action={button} second={error} />;
 }
 
 /** POST /api/v1/agents/stop (src/ui/agents-api.ts): starts the owner pause. */
@@ -326,14 +354,15 @@ export function StopAllAgents() {
 
 /**
  * "Resume now" for one claim pause, the one copy of its handler (the Tasks pause row and Health's pause list): posts
- * `{ name }` with the page's CSRF token, then reloads the pauses and the overview. The endpoint's refusal shows beside
- * the button. Nothing while the server has no resume route (`token` null).
+ * `{ name }` with the page's CSRF token, then reloads the pauses and the overview. `button` and `error`, the endpoint's
+ * refusal, are apart so a row puts the refusal on its own line (patterns C-050). Neither while the server has no resume
+ * route (`token` null).
  */
-export function ResumeNow({ name, token }: { name: string; token: string | null }) {
+function useResume(name: string, token: string | null, look: ButtonLook = {}): { button: ReactNode; error: ReactNode } {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (token === null) return null;
+  if (token === null) return { button: null, error: null };
   const resume = async () => {
     setBusy(true);
     setError(null);
@@ -347,12 +376,16 @@ export function ResumeNow({ name, token }: { name: string; token: string | null 
       setBusy(false);
     }
   };
-  return (
-    <>
-      <Button variant="secondary" disabled={busy} onClick={() => void resume()}>{t("pause.resume")}</Button>
-      {error && <span role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</span>}
-    </>
-  );
+  return {
+    button: <Button {...look} disabled={busy} onClick={() => void resume()}>{t("pause.resume")}</Button>,
+    error: error && <span role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</span>,
+  };
+}
+
+/** useResume's button with its refusal beside it (Health's pause list). */
+export function ResumeNow({ name, token }: { name: string; token: string | null }) {
+  const { button, error } = useResume(name, token);
+  return <>{button}{error}</>;
 }
 
 /** One of the supervisor's dashboard actions (design 08-self-update): Migrate now, Start, Restart now. */
@@ -365,7 +398,7 @@ const ACTION_LABEL = { migrate: "supervisor.migrate", start: "supervisor.start",
  * none of them, the first one's reason in plain words (no live supervisor, a migration under way, …). Nothing while
  * the read fails (a server without these routes).
  */
-export function SupervisorActions({ actions }: { actions: readonly SupervisorActionName[] }) {
+export function SupervisorActions({ actions, size }: { actions: readonly SupervisorActionName[]; size?: "sm" }) {
   const view = useApi<SupervisorView>(API.supervisor);
   const [open, setOpen] = useState<SupervisorActionName | null>(null);
   const v = view.data;
@@ -378,7 +411,7 @@ export function SupervisorActions({ actions }: { actions: readonly SupervisorAct
   return (
     <span className="flex flex-wrap gap-2">
       {offered.map((a) => (
-        <Button key={a} data-supervisor-action={a} variant="secondary" onClick={() => setOpen(a)}>{t(ACTION_LABEL[a])}</Button>
+        <Button key={a} data-supervisor-action={a} {...(size && { size, className: NEED_BUTTON })} onClick={() => setOpen(a)}>{t(ACTION_LABEL[a])}</Button>
       ))}
       {open === "migrate" && <MigrateDialog token={v.csrf_token} onClose={() => setOpen(null)} />}
       {(open === "start" || open === "restart") && <SupervisorDialog action={open} token={v.csrf_token} onClose={() => setOpen(null)} />}
@@ -480,8 +513,8 @@ const STOP_CAUSE: Readonly<Record<string, MessageKey>> = {
 const clockTime = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /**
- * An open alarm's row on the shared ListRow (design 09-dashboard-tasks-needs): Dismiss at the row's end, then its "⋯"
- * menu. The auto-mode stop's alarm (design 03-risk) is AutoStopRow, which has no Dismiss. A held skill version's alarm is
+ * An open alarm's row, an ItemRow in its `ask` layout as every Needs you row (design 09-dashboard-tasks-needs): Dismiss
+ * is its one button, then its "⋯" menu. The auto-mode stop's alarm (design 03-risk) is AutoStopRow, which has no Dismiss. A held skill version's alarm is
  * HeldVersionAlarmRow, settled by its buttons. A red_main alarm has What failed; a repeated error has Show failures; both
  * open a dialog on this page. Other alarms have no menu.
  */
@@ -499,53 +532,57 @@ function HeldVersionAlarmRow({ action }: { action: SystemAction }) {
   const held = useHeldVersions().data?.held?.find((h) => h.alert_id !== null && h.alert_id === action.alert_id);
   if (!held?.skill) return <PlainAlarmRow action={action} />;
   return (
-    <ListRow
+    <ItemRow
+      layout="ask"
+      variant="comfortable"
       data-check="alarm"
       data-held-alarm={held.version}
-      title={<p data-alarm-summary data-raw title={action.text} className={cn(ROW_TITLE, "text-text-1")}>{action.text}</p>}
-      details={<><span>{t("evals.heldTitle", { n: held.version })}</span><span>{heldRates(held)}</span></>}
+      title={action.text}
+      titleRaw
+      titleData={ALARM_TITLE}
+      why={<span className="flex flex-wrap gap-x-3"><span>{t("evals.heldTitle", { n: held.version })}</span><span>{heldRates(held)}</span></span>}
     >
       <p className="text-xs font-medium text-text-2">{t("evals.heldWorse")}</p>
       <HeldCases held={held} />
       <HeldVersionActions held={held} skill={held.skill} size="sm" />
-    </ListRow>
+    </ItemRow>
   );
 }
 
 /**
  * A non-auto-stop alarm's row: Dismiss and its refusal, then the "⋯" menu when the alarm has a dialog. A failed chat
- * check (issues #915, #930) has "See the chat check", a link to Health's Chat check card, before Dismiss, both in the
- * row's action slot, so below `sm` they take the line under the full-width sentence. An alarm with a raw `detail` shows
- * it under a closed Details toggle only, and its plain sentence wraps instead of being cut.
+ * check (issues #915, #930) says where to look in its reason line: "See the chat check", a link to Health's Chat check
+ * card. An alarm with a raw `detail` shows it under a closed Details toggle only. The action carries no time of its
+ * own, so the row shows none.
  */
 function PlainAlarmRow({ action }: { action: SystemAction }) {
   const what = action.pattern === "red_main" ? "what_failed" : action.pattern === "repeated_error" && action.error_code ? "show_failures" : null;
   const dismiss = useDismissAlarm(action.alert_id ?? null);
-  const chat = action.pattern === "chat_eval_failed";
   const detail = action.detail ?? null;
-  const buttons = chat ? (
-    <span className="flex items-center gap-3">
-      <Link data-alarm-chat-check href={`${BASE}health?tab=chatcheck`} className={cn(LINK_CLASS, "shrink-0 text-sm")}>{t("system.seeChatCheck")}</Link>
-      {dismiss.button}
-    </span>
-  ) : null;
   return (
-    <AlarmMenuRow action={action} title={action.text} wrap={action.detail !== undefined} lead={[]} dialog={what} output={action} buttons={buttons} end={chat ? null : dismiss.button}>
+    <AlarmMenuRow
+      action={action}
+      title={action.text}
+      lead={[]}
+      dialog={what}
+      output={action}
+      why={action.pattern === "chat_eval_failed" && <Link data-alarm-chat-check href={`${BASE}health?tab=chatcheck`} className={cn(LINK_CLASS, "-my-0.5 leading-6")}>{t("system.seeChatCheck")}</Link>}
+      button={dismiss.button}
+      error={dismiss.error}
+    >
       {detail !== null && (
         <Disclosure data-alarm-details lazy summary={t("needs.alarmDetails")}>
           <p data-raw className="text-xs text-pretty wrap-anywhere text-text-2">{detail}</p>
         </Disclosure>
       )}
-      {dismiss.error}
     </AlarmMenuRow>
   );
 }
 
 /**
  * Dismiss on an alarm row, modelled on ResumeNow: posts the alarm's `alert_id` with the pauses' CSRF token, then
- * reloads the overview, so the row leaves Needs you. `button` goes in the row's end slot (the sm Button's negative
- * margin keeps the row's height); `error`, a refusal, goes on its own line below the row's title, never in the actions
- * column (patterns C-050). Neither while the alarm has no `alert_id` or the server has no pause routes.
+ * reloads the overview, so the row leaves Needs you. `button` is the row's one button; `error`, a refusal, goes on the
+ * row's own line for it, never in the actions column (patterns C-050). Neither while the alarm has no `alert_id` or the server has no pause routes.
  */
 function useDismissAlarm(alertId: string | null): { button: ReactNode; error: ReactNode } {
   const client = useQueryClient();
@@ -567,24 +604,25 @@ function useDismissAlarm(alertId: string | null): { button: ReactNode; error: Re
     }
   };
   return {
-    button: <Button data-dismiss-alarm size="sm" variant="secondary" className="-my-1" disabled={busy} onClick={() => void dismiss()}>{t("needs.dismissAlarm")}</Button>,
+    button: <Button data-dismiss-alarm size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => void dismiss()}>{t("needs.dismissAlarm")}</Button>,
     error: error && <p data-row-error role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</p>,
   };
 }
 
 /**
  * The auto-mode stop's row, the target of the Settings link to it: one sentence in local time, "Auto mode stopped at
- * 16:03: <cause>", with the server's full text behind a Details toggle (closed); its menu has Turn auto back on, then
+ * 16:03: <cause>", and how long ago that was, with the server's full text behind a Details toggle (closed); its menu has Turn auto back on, then
  * What failed.
  */
 function AutoStopRow({ action, stop }: { action: SystemAction; stop: AutoStop }) {
   const turnOn = useTurnAutoOn();
+  const now = useNow();
   const [confirming, setConfirming] = useState(false);
   const cause = STOP_CAUSE[stop.cause];
   const sentence = t("needs.autoStopped", { time: clockTime(stop.at), cause: cause ? t(cause) : stop.cause });
   const lead = [{ label: t("needs.autoStopTurnOn"), action: "auto_on", disabled: !turnOn.ready, onSelect: () => setConfirming(true) }];
   return (
-    <AlarmMenuRow action={action} id={alarmAnchor(stop.alert_id)} title={sentence} lead={lead} dialog="what_failed" output={stop}>
+    <AlarmMenuRow action={action} id={alarmAnchor(stop.alert_id)} title={sentence} age={<When at={stop.at} now={now} />} lead={lead} dialog="what_failed" output={stop}>
       <Disclosure data-alarm-details lazy summary={t("needs.alarmDetails")}>
         <p className="text-xs text-pretty wrap-anywhere text-text-2">{action.text}</p>
       </Disclosure>
@@ -594,40 +632,48 @@ function AutoStopRow({ action, stop }: { action: SystemAction; stop: AutoStop })
   );
 }
 
+/** Marks an alarm's sentence, its row's title. */
+const ALARM_TITLE = { "data-alarm-summary": "" };
+
 /**
- * An alarm row's ListRow: its title on one line (or wrapped), `buttons` in the row's action slot (below the title under
- * `sm`), `end` (Dismiss) in the row's end slot before the "⋯" menu, `lead` then the item that opens its dialog in that
- * menu, and the dialog.
+ * An alarm's ItemRow: its sentence as the title, `why`, `age`, `button` (Dismiss), `error` (its refusal), `lead` then the
+ * item that opens its dialog in the "⋯" menu, and the dialog.
  */
-function AlarmMenuRow({ action, id, title, wrap = false, lead, dialog, output, buttons, end, children }: {
+function AlarmMenuRow({ action, id, title, why, age, lead, dialog, output, button, error, children }: {
   action: SystemAction;
   id?: string;
   title: string;
-  /** The title wraps onto more lines instead of being cut with an ellipsis (a fixed, plain sentence). */
-  wrap?: boolean;
+  why?: ReactNode;
+  age?: ReactNode;
   lead: MenuItem[];
   dialog: "what_failed" | "show_failures" | null;
   output: Pick<SystemAction, "failing_tests" | "output_tail">;
-  /** The row's visible buttons in ListRow's action slot. */
-  buttons?: ReactNode;
-  end?: ReactNode;
+  button?: ReactNode;
+  error?: ReactNode;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const opener = dialog === "what_failed" ? "needs.whatFailed" : "needs.showFailures";
   const items = dialog === null ? lead : [...lead, { label: t(opener), action: dialog, onSelect: () => setOpen(true) }];
   return (
-    <ListRow
+    <ItemRow
+      layout="ask"
+      variant="comfortable"
       data-check="alarm"
-      {...(id ? { id } : {})}
-      title={<p data-alarm-summary data-raw title={title} className={cn(wrap ? "block text-sm text-pretty" : ROW_TITLE, "text-text-1")}>{title}</p>}
-      {...(buttons ? { action: buttons } : {})}
-      {...(items.length > 0 || end ? { menu: <span className="flex items-center gap-2">{end}{items.length > 0 && <OverflowMenu label={t("commands.more")} items={items} />}</span> } : {})}
+      id={id}
+      title={title}
+      titleRaw
+      titleData={ALARM_TITLE}
+      why={why}
+      age={age}
+      action={button}
+      menuItems={items}
+      second={error}
     >
       {children}
       {open && dialog === "what_failed" && <WhatFailedDialog output={output} onClose={() => setOpen(false)} />}
       {open && dialog === "show_failures" && <ShowFailuresDialog code={action.error_code ?? ""} onClose={() => setOpen(false)} />}
-    </ListRow>
+    </ItemRow>
   );
 }
 

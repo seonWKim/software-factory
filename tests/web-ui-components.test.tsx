@@ -2,7 +2,7 @@
 // @ts-nocheck -- tsconfig.test.json has no DOM or JSX; like the other ui tests this file typechecks under the web config.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DataTable } from "../web/src/components/ui/data-table.js";
 import { Button } from "../web/src/components/ui/button.js";
 import { ButtonRow } from "../web/src/components/ui/button-row.js";
@@ -11,9 +11,10 @@ import { Input } from "../web/src/components/ui/input.js";
 import { OverflowMenu, Tooltip } from "../web/src/components/ui/menu.js";
 import { Badge, StatusBadge, TONE_CLASS } from "../web/src/components/ui/badge.js";
 import { STATES } from "../src/shared/states.js";
+import { ActionCard, ActionCardPlaceholder } from "../web/src/components/ui/action-card.js";
 import { Card, CardSection } from "../web/src/components/ui/card.js";
 import { Chart } from "../web/src/components/ui/chart.js";
-import { Clamp } from "../web/src/components/ui/clamp.js";
+import { Clamp, CutText } from "../web/src/components/ui/clamp.js";
 import { Disclosure } from "../web/src/components/ui/disclosure.js";
 import { ListRow, ROW_TITLE } from "../web/src/components/ui/list-row.js";
 import { EmptyState, Kbd, Notice, PageHeader, PageToolbar } from "../web/src/components/ui/notice.js";
@@ -33,6 +34,29 @@ import { act } from "@testing-library/react";
 afterEach(cleanup);
 
 const setWidth = (px: number) => Object.defineProperty(window, "innerWidth", { value: px, configurable: true });
+
+describe("ActionCard", () => {
+  it("is a link with href and a button without, named by its kind and its text", () => {
+    const onClick = vi.fn();
+    render(<><ActionCard icon={Inbox} tone="warn" kind="Needs approval" text="Read the repo" href="/app/items/wi_1" /><ActionCard icon={Inbox} tone="ok" kind="Suggestion" text="Try this" onClick={onClick} /></>);
+    expect(screen.getByRole("link", { name: "Needs approval: Read the repo" }).getAttribute("href")).toBe("/app/items/wi_1");
+    const button = screen.getByRole("button", { name: "Suggestion: Try this" });
+    expect(button.title).toBe("Suggestion: Try this");
+    // The kind is on the card itself, under the text, not only in the name.
+    expect([...button.querySelectorAll("span.block, span.line-clamp-2")].map((s) => s.textContent)).toEqual(["Try this", "Suggestion"]);
+    expect(button.querySelector("[data-raw]")!.className).toContain("line-clamp-2");
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it("disabled, the button does nothing; the placeholder is hidden from screen readers", () => {
+    const onClick = vi.fn();
+    const { container } = render(<><ActionCard icon={Inbox} tone="ok" kind="Suggestion" text="Try this" disabled onClick={onClick} /><ActionCardPlaceholder /></>);
+    fireEvent.click(screen.getByRole("button"));
+    expect(onClick).not.toHaveBeenCalled();
+    expect(container.querySelector("[data-action-card-place]").getAttribute("aria-hidden")).toBe("true");
+  });
+});
 
 describe("form controls", () => {
   it.each(["text", "search", "number"])("Input renders as type %s, 32px high", (type) => {
@@ -306,10 +330,11 @@ describe("status and message pieces", () => {
     }
   });
 
-  it("Card is a region on the surface with a 1px border, the card radius, 24px padding and shadow-sm", () => {
+  it("Card is a region on the surface with a 1px border, the card radius, 24px padding and no shadow", () => {
     render(<Card title="Runs" count={3} action={<button>More</button>}>Body</Card>);
     const card = screen.getByRole("region", { name: "Runs" });
-    for (const c of ["bg-surface", "border", "border-border", "rounded-card", "sm:p-6", "shadow-sm"]) expect(card.className.split(" ")).toContain(c);
+    for (const c of ["bg-surface", "border", "border-border", "rounded-card", "sm:p-6"]) expect(card.className.split(" ")).toContain(c);
+    expect(card.className).not.toContain("shadow");
     const title = screen.getByRole("heading", { level: 2, name: "Runs" });
     expect(title.className).toContain("text-balance text-base font-semibold");
     expect(card.textContent).toContain("3");
@@ -593,6 +618,34 @@ describe("TypingDots", () => {
       expect(classes.filter((c) => c.includes("animate-")).every((c) => c.startsWith("motion-safe:"))).toBe(true);
       expect(classes.some((c) => c.startsWith("motion-safe:animate-"))).toBe(true);
     }
+  });
+});
+
+describe("CutText", () => {
+  // A box whose two lines hold 24 characters, whatever is drawn in it.
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { value: 40, configurable: true });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { get() { return Math.max(40, Math.ceil(this.textContent.length / 12) * 20); }, configurable: true });
+  });
+  afterEach(() => {
+    delete HTMLElement.prototype.scrollHeight;
+    delete HTMLElement.prototype.clientHeight;
+  });
+
+  it("cuts after the last whole word that fits, with the full text as its title and no button", () => {
+    const { container, rerender } = render(<CutText text="Adds one import, and the worker's own tests" />);
+    const el = container.firstElementChild!;
+    expect(el.textContent).toBe("Adds one import, and…");
+    expect(el.getAttribute("title")).toBe("Adds one import, and the worker's own tests");
+    expect(screen.queryByRole("button")).toBeNull();
+    // A new text replaces the cut one; a comma at the cut goes.
+    rerender(<CutText text="Adds one more import, and the worker's own tests" />);
+    expect(el.textContent).toBe("Adds one more import…");
+  });
+
+  it("draws a text that fits as it is", () => {
+    const { container } = render(<CutText text="Short" title="Why" />);
+    expect([container.textContent, container.firstElementChild!.getAttribute("title")]).toEqual(["Short", "Why"]);
   });
 });
 

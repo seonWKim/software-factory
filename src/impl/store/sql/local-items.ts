@@ -176,6 +176,12 @@ export async function refuseCommand(db: SqlDriver, time: StoreTime, id: string, 
   return (await db.run("UPDATE inbound_commands SET handled_at = ?, refusal = ? WHERE id = ? AND handled_at IS NULL", [time.now(), refusal, id])) > 0;
 }
 
+/** The refusal of the command stored under `key`; null when it has none or is not stored. */
+export async function commandRefusal(db: SqlDriver, key: string): Promise<string | null> {
+  const [row] = await db.all("SELECT refusal FROM inbound_commands WHERE command_key = ?", [key]);
+  return row?.refusal == null ? null : String(row.refusal);
+}
+
 export async function listCliCommandsAfter(db: SqlDriver, after_seq: number, limit: number): Promise<CliCommand[]> {
   const rows = await db.all(`SELECT * FROM inbound_commands WHERE seq > ? ORDER BY seq LIMIT ${Math.max(0, Math.floor(limit))}`, [
     after_seq,

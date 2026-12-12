@@ -6,9 +6,10 @@ import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, callCapability, declare, refuse } from "../src/api/registry.js";
 import { array, integer, jsonObject, object, optional, string } from "../src/api/schema.js";
 import {
-  CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, type ChatTool, ChatToolBroker, type FeatureCaller, type PluginImport, type PluginItem, type PluginResult,
+  type ChatTool, ChatToolBroker, type FeatureCaller, type PluginImport, type PluginItem, type PluginResult,
   type PluginSelectionInput, type WriteCaller, callFeatureTool, callWriteTool, chatCallContext, chatToolsOf, computerGoalTool, featureMapTools, pluginsImportTool,
 } from "../src/core/chat-agent-tools.js";
+import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS } from "../src/core/trim-result.js";
 import { AGENT_WRITE_IN_CHAT, CHAT_DENIED, CHAT_WRITE_DENIED, CHAT_WRITES, permissionGate } from "../src/core/authorize.js";
 import type { UserId } from "../src/shared/types.js";
 import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
@@ -171,11 +172,43 @@ describe("call_feature", () => {
     expect(short).toEqual({ ok: true, content: { id: "items.list", result: { items: [{ id: "a" }] } } });
   });
 
-  it("answers too_large for a result still over the cap once trimmed, never a part of it", async () => {
+  const answering = (value: unknown) => callFeatureTool(async () => ({ status: 200, value }));
+  type Content = { result: Record<string, unknown[]>; trimmed: { field: string; shown: number; total: number }[] };
+  const contentOf = async (value: unknown, args: object = {}) => {
+    const r = await answering(value).call({ id: "items.list", ...args });
+    return (r.ok ? r.content : r) as Content;
+  };
+
+  it("with fields, each list row keeps only those keys, and the rest of the answer stays", async () => {
+    const items = Array.from({ length: 30 }, (_, n) => ({ id: `wi_${n}`, title: `T${n}`, why: "x".repeat(2_000) }));
+    const c = await contentOf({ total: 30, items }, { fields: ["id", "title"] });
+    expect(c.result.total).toBe(30);
+    expect(c.result.items).toEqual(items.slice(0, CALL_FEATURE_ROWS).map(({ id, title }) => ({ id, title })));
+    expect(await answering({ items }).call({ id: "items.list", fields: "id" })).toMatchObject({ ok: false, error_code: "bad_args" });
+  });
+
+  it("an answer over the cap cuts its largest lists to fewer rows until it fits, and names each cut", async () => {
+    const big = Array.from({ length: 30 }, (_, n) => ({ id: n, text: "x".repeat(1_500) }));
+    const c = await contentOf({ items: big, alerts: [{ id: "a" }], nested: { rows: big } });
+    expect(JSON.stringify(c).length).toBeLessThanOrEqual(CALL_FEATURE_MAX_CHARS);
+    expect(c.result.alerts).toEqual([{ id: "a" }]);
+    const nested = (c.result.nested as unknown as { rows: unknown[] }).rows;
+    expect(c.trimmed).toEqual([{ field: "items", shown: c.result.items!.length, total: 30 }, { field: "nested.rows", shown: nested.length, total: 30 }]);
+    expect(c.result.items!.length + nested.length).toBeGreaterThan(5);
+  });
+
+  it("answers too_large only for a result over the cap with no list to cut, never a part of it", async () => {
     const r = await tool().call({ id: "store.big" });
     expect(r).toMatchObject({ ok: false, error_code: "too_large" });
     expect(r.ok ? "" : r.message).toMatch(/^too_large/);
     expect(JSON.stringify(r)).not.toContain("xxxxxxxxxx");
+  });
+
+  it("the system prompt answers status, needs-me, waiting-to-merge, merged and load questions from the digest at once when it is attached, and reads it first only when it is not", () => {
+    const at = CHAT_SYSTEM.indexOf("overview.brief");
+    for (const words of ["how it is going", "what needs the owner", "what waits to merge", "what merged today", "how loaded"]) expect(CHAT_SYSTEM.slice(0, at)).toContain(words);
+    expect(CHAT_SYSTEM).toMatch(/already follows the owner's message[^.]*answer at once and call no tool\. Else call it first\./);
+    expect(at).toBeLessThan(CHAT_SYSTEM.indexOf("items.list"));
   });
 
   it("the system prompt sends live-data questions to call_feature and asks it to say when a list was trimmed", () => {
@@ -365,10 +398,10 @@ describe("computer_goal, the chat's goal run (design 05-computer-use)", () => {
 describe("call_write, the chat's write of any POST capability (design 04-chat-agent, 08-permissions)", () => {
   const scanner = new PatternEgressScanner(async () => []);
   const OWNER = "local:owner" as UserId;
-  /** A write caller over two POST capabilities: `notes.undoable` declared reversible, `notes.final` not; every call it runs. */
+  /** A write caller over POST capabilities: `notes.undoable` declared reversible, `notes.final` and `items.command` not; every call it runs. */
   function writer(): WriteCaller & { calls: [string, unknown][] } {
     const calls: [string, unknown][] = [];
-    const known: Record<string, boolean> = { "notes.undoable": true, "notes.final": false, ...Object.fromEntries(CHAT_DENIED.map((id) => [id, true])) };
+    const known: Record<string, boolean> = { "notes.undoable": true, "notes.final": false, "items.command": false, ...Object.fromEntries(CHAT_DENIED.map((id) => [id, true])) };
     return {
       owner: OWNER, calls,
       declared: (id) => (Object.hasOwn(known, id) ? { reversible: known[id]! } : null),
@@ -422,6 +455,23 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
       expect(full.w.calls).toEqual([[id, {}]]);
       expect(await commandRows(full.store)).toEqual([["call write", expect.anything(), "agent", "full"]]);
     }
+  });
+
+  it("holds items.command in every mode, full too: only the owner's click on the card counts (RFC 0028 open question 2)", async () => {
+    const input = { item: "wi_1", command: "approve" };
+    for (const mode of PERMISSION_MODES) {
+      const { store, w, tool } = await setup(mode);
+      const r = await tool.call({ id: "items.command", input });
+      expect(r).toMatchObject({ ok: true, content: { outcome: "held", id: "items.command", mode } });
+      expect(w.calls).toEqual([]);
+      expect((await store.listHeldWrites(10)).map((h) => [h.command, h.args, h.write_origin, h.mode])).toEqual([["call write", ["items.command", JSON.stringify(input)], "agent", mode]]);
+      expect(await commandRows(store)).toEqual([]);
+      for (const reversible of [true, false, undefined]) {
+        expect(permissionGate({ mode, reversible, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "items.command" })).toEqual({ outcome: "hold" });
+      }
+    }
+    expect(permissionGate({ mode: "full", reversible: true, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "notes.undoable" })).toEqual({ outcome: "run" });
+    expect(permissionGate({ mode: "full", reversible: undefined, origin: "human_command", in_chat_turn: false, command: "call write", capability: "items.command" })).toEqual({ outcome: "run" });
   });
 
   it("refuses a capability on the deny list in every mode, storing and running nothing, and keeps the refusal", async () => {

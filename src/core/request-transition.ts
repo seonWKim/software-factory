@@ -66,8 +66,13 @@ const RULE_OF_TWO_WAITS = "the item waits for a person to approve its run (Rule 
 /** An app request reads no `+paths`, so it widens nothing. */
 const NOT_WIDENED: Widened = { patch: {}, detail: {} };
 
-/** Whether the item's newest change, at its current version, is an approval: a further Approve is a repeat of it. */
+/**
+ * Whether the item's newest change, at its current version, is an approval that settled it: a further Approve is a
+ * repeat of it. Never while the item waits for a person: the approval (auto mode's, or an agent session's) is then the
+ * change that held its run (Rule of Two), and a person's Approve answers that hold.
+ */
 function approvedAlready(changes: readonly StateChange[], it: WorkItem): boolean {
+  if (it.blocked_on === "human") return false;
   const last = changes.at(-1);
   return last?.version === it.version && APPROVALS.includes(last.reason);
 }
@@ -479,7 +484,7 @@ export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>,
   const finish = async (it: WorkItem, refusal: string | null): Promise<RequestOutcome> => {
     const text = refusal === null ? null : refusalText(name, refusal);
     await d.store.markAppCommandRequest(r.seq, text);
-    return text === null ? { outcome: "already_done", item: it, label: null } : { outcome: "refused", item: it, label: null, refusal: text };
+    return text === null ? { outcome: "already_done", item: it, label: merge ? null : ROW_LABELS.approved } : { outcome: "refused", item: it, label: null, refusal: text };
   };
   const grant = await d.allowed(merge ? "approve_merge" : "approve_spec");
   if (!grant.allow) return finish(item, refusalReply(grant.reason));

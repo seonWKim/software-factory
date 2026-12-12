@@ -1,6 +1,6 @@
 // The Settings page's API (design §8 and §9, issue #236): GET /api/v1/settings reads every settable key with its
 // description, effective value, source, file value, project values, learned values (each resolved through settingsFor,
-// with its evidence run IDs and set time) and "applies at", the PR-only keys with their
+// with its evidence run IDs, their items and set time) and "applies at", the PR-only keys with their
 // descriptions and the last 50 audit rows; POST /api/v1/settings sets or resets one key, or (`"action": "edit-file"`)
 // sets one file-only key of factory.config.json on a new local branch (design 08-settings), or (`"action": "project-label"`)
 // stores the configured repo's project label. Every setting write goes through runSettings (src/settings-cmd.ts),
@@ -48,6 +48,8 @@ export const SETTINGS_HISTORY = 50;
 const HISTORY_SCAN = 1000;
 /** Work items read to find the configured repo's project key from a stored label. */
 const PROJECT_SCAN = 500;
+/** Characters kept of a learned value's item title (an untitled item shows its text). */
+const TITLE_MAX = 120;
 /** Learned audit rows read to find each learned value's evidence: far more than the per-project keys a daily run writes. */
 const LEARNED_SCAN = 500;
 
@@ -320,6 +322,18 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
     if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
   }
 
+  // One read per run and per item behind a learned value: the page names the items, not the runs.
+  const items = new Map<WorkItemId, Promise<{ id: WorkItemId; title: string } | null>>();
+  const readItem = async (id: WorkItemId) => {
+    const item = await d.store.getWorkItem(id);
+    return item && { id, title: (await w.plain(item.title ?? item.problem, { max: TITLE_MAX })).text };
+  };
+  const evidence = async (run_id: RunId) => {
+    const id = (await d.store.getRun(run_id))?.work_item_id;
+    if (id !== undefined && !items.has(id)) items.set(id, readItem(id));
+    return { run_id, item: id === undefined ? null : await items.get(id)! };
+  };
+
   const keys = [];
   for (const k of SETTABLE_KEYS) {
     const e = effectiveSetting(r, k);
@@ -343,6 +357,7 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
           value: await text(fmt(v)),
           source: settingsFor(l.project, r.layers, learned.source)[k].layer,
           evidence_run_ids: rec?.evidence_run_ids ?? [],
+          evidence_runs: await Promise.all((rec?.evidence_run_ids ?? []).map(evidence)),
           set_at: rec?.set_at ?? l.updated_at,
         });
       }

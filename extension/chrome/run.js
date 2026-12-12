@@ -7,7 +7,7 @@
 // extension has no access to the page's host, or when a control is not found. `deps` is `{ chrome, fetch, now, sleep }`.
 
 import { webPage } from "./filter.js";
-import { claimRun, finishRun, isPaused, postScreenshot, postStepResult } from "./sync.js";
+import { RUN_ALARM, claimRun, finishRun, isPaused, postScreenshot, postStepResult } from "./sync.js";
 
 /** How often the worker asks for a confirmed run while it is awake. */
 export const POLL_MS = 10_000;
@@ -27,6 +27,11 @@ let running = false;
 export function startPolling(deps, every = setInterval) {
   void poll(deps);
   return every(() => void poll(deps), POLL_MS);
+}
+
+/** The run alarm wakes a sleeping worker: one claim poll. Any other alarm is ignored. */
+export async function onRunAlarm(deps, alarm) {
+  if (alarm.name === RUN_ALARM) await poll(deps);
 }
 
 /** Claims the next run and runs it, unless one is running in this worker. Answers the finish, or null for no run. */

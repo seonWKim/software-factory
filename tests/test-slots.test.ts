@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RunId, RunKind } from "../src/shared/types.js";
 import { recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
 import setting, { testSlotCap } from "../src/worker/settings/test-slots.setting.js";
+import { TestSlots } from "../src/worker/test-slot.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
@@ -185,5 +186,58 @@ describe("test slots: stored waits", () => {
     expect(await take(holder, false)).toBe(true); // deletes the expired waiting row of `gone`
     expect(await rows(store)).toEqual([{ holder }]);
     expect(await waitRows()).toEqual([]);
+  });
+});
+
+describe("test slots: the full run on main", () => {
+  const TEST = ["npm", "test"];
+  const settle = async () => { for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); };
+
+  /** A worker's slots on a host with one slot, held by `holder`; `gate(run)` runs the test command under the run's slot. */
+  async function fullFixture() {
+    const f = await waitFixture();
+    const holder = await f.start("implement");
+    expect(await f.take(holder, false)).toBe(true);
+    const slots = new TestSlots({ d: { store: f.store, clock: f.clock, log: { warn: () => {} }, cpus: 3 }, cfg: { repo: { test_command: TEST } }, live: { values: () => ({ test_slots: 1, lease_ms: LEASE }) } });
+    const ran: string[] = [];
+    const gate = async (name: string, full_suite: boolean) => {
+      const id = await f.start("merge-check");
+      const input = { merge_check: full_suite ? { full_suite: { tip: null, ui: false } } : {} };
+      const done = slots.run({ id, kind: "merge-check", attempt: 1, input }, [TEST], new AbortController().signal, true, async () => (ran.push(name), { results: [], failed: null }));
+      await settle();
+      return { id, done };
+    };
+    const free = async () => {
+      await f.store.releaseTestSlot(holder, f.clock.now().toISOString());
+      f.clock.advance(5_000);
+    };
+    return { ...f, gate, ran, free };
+  }
+
+  it("gives way to a merge check that started to wait after it, and is recorded with the merge check's round", async () => {
+    const f = await fullFixture();
+    const full = await f.gate("full run", true);
+    const check = await f.gate("merge check", false);
+    expect(f.ran).toEqual([]);
+    await f.free();
+    await check.done;
+    await settle();
+    f.clock.advance(5_000);
+    await full.done;
+    expect(f.ran).toEqual(["merge check", "full run"]);
+    const uses = await f.store.listTestSlotUse("2000-01-01T00:00:00.000Z", "2100-01-01T00:00:00.000Z");
+    expect(uses.filter((u) => u.run_id === full.id).map((u) => u.round)).toEqual(["merge_check", "merge_check"]);
+  });
+
+  it("holds back no other run while it waits", async () => {
+    const f = await fullFixture();
+    const impl = await f.start("implement");
+    const full = await f.gate("full run", true);
+    expect(await f.store.listTestSlotWaits()).toEqual([full.id]);
+    // Two slots for this take: one is free, and only a waiting merge check would refuse it.
+    expect(await f.take(impl, false, 2)).toBe(true);
+    await f.store.releaseTestSlot(impl, f.clock.now().toISOString());
+    await f.free();
+    await full.done;
   });
 });

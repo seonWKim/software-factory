@@ -228,7 +228,7 @@ describe("ui api: pauses and Needs-you reasons (issue: floor banner)", () => {
     expect(rows.map((r) => r.need!.reason ?? "").filter((t) => t.startsWith("failed: "))).toEqual([]);
   });
 
-  it("a failed item's reason is the first line of its latest failed run's stored message, through the Withholder, cut at 80 characters", async () => {
+  it("a failed item's reason is the first line of its latest failed run's stored message, through the Withholder, cut at 600 characters", async () => {
     const { d, store, clock } = await seeded();
     const failed = async (n: number, details: string[]) => {
       const it = await make(store, n, `Failed ${n}`);
@@ -242,15 +242,15 @@ describe("ui api: pauses and Needs-you reasons (issue: floor banner)", () => {
     };
     const plain = await failed(30, ["an older failure", "no model credential in the secret file\n    at loadSecrets (secrets.ts:12)"]);
     const leaky = await failed(31, [`push failed: token ${SECRET} rejected`]);
-    const long = await failed(32, ["x".repeat(200)]);
+    const long = await failed(32, ["x".repeat(700)]);
     // A failed run is in the Problem group, with its need and its commands.
     const rows = (await json<{ items: NeedRow[] }>(d, "/api/v1/items?state=problem")).items;
     const row = (id: string) => rows.find((r) => r.id === id)!;
     expect(row(plain.id).need!.reason).toBe("no model credential in the secret file");
     expect(row(plain.id).commands!.map((c) => c.name)).toContain("retry");
     expect(row(leaky.id).need!.reason).not.toContain(SECRET);
-    // The Withholder's cut: 80 characters and its ellipsis.
-    expect(row(long.id).need!.reason).toBe(`${"x".repeat(80)}…`);
+    // The Withholder's cut: 600 characters and its ellipsis; the row cuts the rest at a word.
+    expect(row(long.id).need!.reason).toBe(`${"x".repeat(600)}…`);
   });
 
   it("a ready-to-merge row shows the merge check: mergeable, or the conflict count", async () => {

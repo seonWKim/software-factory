@@ -44,7 +44,7 @@ const TABS: readonly { id: SettingsTab; label: MessageKey }[] = [
 
 /**
  * The selected tab: the `tab` query parameter; when it names no tab, Advanced for the item page's `#page-commands` link
- * (Commands from the page lives there), else General.
+ * (Buttons on item pages lives there), else General.
  */
 function useTabParam(): [SettingsTab, (tab: SettingsTab) => void] {
   const [tab, choose] = useUrlParam("tab", (v) => TABS.some((x) => x.id === v));

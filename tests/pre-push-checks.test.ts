@@ -61,12 +61,14 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
       // The whole list ran again after the fix: every command once more, in order.
       const ran = f.checkExecs().map((e) => e.cmd);
       const failedAt = CHECKS.findIndex((x) => x === c.cmd);
-      expect(ran).toEqual([...CHECKS.slice(0, failedAt + 1), ...CHECKS].map((x) => x.join(" ")));
+      // The failing test file ran once more alone before the fix step (tests/implement-checks-second-try.test.ts).
+      const alone = c.cmd === SQLITE ? [[...SQLITE, "tests/store-contract.test.ts"]] : [];
+      expect(ran).toEqual([...CHECKS.slice(0, failedAt + 1), ...alone, ...CHECKS].map((x) => x.join(" ")));
       expect(f.broker.prBody()).toContain(`Checked before push: \`${c.cmd.join(" ")}\` passed (after one fix step)`);
     });
   }
 
-  it("a failing test command: the fix step is told to run the related test files as file arguments, not the whole command", async () => {
+  it("a failing test command: the fix step is told to run only the failed test files, not the whole command", async () => {
     const f = await setup({
       repo: { test_command: SQLITE },
       implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
@@ -74,7 +76,7 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     });
     await f.approveAndImplement();
     const prompt = f.fixSteps[0]!.prompt;
-    expect(prompt).toContain("run the test files related to your change yourself to confirm, as file arguments, never the whole test command");
+    expect(prompt).toContain(`run only the failed test files yourself to confirm, \`${SQLITE.join(" ")} tests/store-contract.test.ts\`, never the whole test command`);
     expect(prompt).not.toContain(`run \`${SQLITE.join(" ")}\` yourself`);
   });
 

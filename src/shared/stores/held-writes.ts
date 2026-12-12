@@ -12,11 +12,13 @@ export interface HeldWrite extends Omit<NewHeldWrite, "args"> { id: string; args
 /**
  * The gate's rows (part of FactoryStore): a hold of a key already pending writes nothing and gives the pending row (`created` false);
  * a list reads the newest first. `recordAgentWrite` stores a run agent write once per key as a handled command row the inbox skips;
- * `refuseCommand` marks a pending command row handled with its refusal (false when it was handled already).
+ * `refuseCommand` marks a pending command row handled with its refusal (false when it was handled already);
+ * `commandRefusal` reads the refusal of the command stored under `key` (null: none, or no such command).
  */
 export interface HeldWriteStore {
   holdWrite(w: NewHeldWrite): Promise<{ created: boolean; write: HeldWrite }>;
   listHeldWrites(limit: number): Promise<HeldWrite[]>;
   recordAgentWrite(w: NewHeldWrite): Promise<{ created: boolean }>;
   refuseCommand(id: string, refusal: string): Promise<boolean>;
+  commandRefusal(key: string): Promise<string | null>;
 }

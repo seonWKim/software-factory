@@ -31,6 +31,8 @@ describe("session flow and CLI", () => {
     expect(parseSessionArgs(["note", "wi_abc", "--transcript", "https://x/t"])).toEqual({ cmd: "note", id: "wi_abc", transcript: "https://x/t" });
     expect(parseSessionArgs(["finish", "--tokens", "0"])).toEqual({ cmd: "finish", tokens: 0 });
     expect(parseSessionArgs(["abandon", "wi_abc", "--tokens", "9"])).toEqual({ cmd: "abandon", id: "wi_abc", tokens: 9 });
+    expect(parseSessionArgs(["release", "wi_abc"])).toEqual({ cmd: "release", id: "wi_abc" }); // the session.release capability's verb
+    expect(parseSessionArgs(["release", "wi_abc", "--tokens", "9"])).toHaveProperty("error");
     for (const t of ["-1", "1.5", "x"]) expect(parseSessionArgs(["finish", "--tokens", t])).toEqual({ error: "--tokens takes a whole number of 0 or more" });
     for (const bad of [["finish", "--spec", "x"], ["start"], ["note"], ["push"], ["finish", "--wait"]]) expect(parseSessionArgs(bad)).toHaveProperty("error");
     expect(parseSessionArgs(["start", "wi_abc", "--spec", "s.json", "--wait"])).toEqual({ cmd: "start", target: "wi_abc", spec: "s.json", wait: true });

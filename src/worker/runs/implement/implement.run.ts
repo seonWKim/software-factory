@@ -313,6 +313,7 @@ async function implementSteps(
     deviations: work.deviations,
     ...(post.sync_conflicts.length ? { conflicts: post.sync_conflicts } : {}), test_selection: post.test_selection ?? undefined, // the selection before push (design §4)
     ...(checked.done ? { done_checks: checked.done } : {}), // each done-when line: pass, fail, manual or not_run (design §4)
+    ...(checked.flaky ? { flaky_tests: checked.flaky } : {}), // the tests that passed on a second try, for the improve report
   };
 }
 
@@ -440,7 +441,7 @@ async function postAgentBundle(w: Worker, run: Run, item: WorkItem, handle: Sand
   return saveBundle(w, run, item, handle, dirs, { revs: [`${from}..HEAD`], patch, what: "post-agent", suffix: ".post-agent" });
 }
 
-type Checked = { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem };
+type Checked = { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem; flaky?: string[] };
 
 /** The journaled result of the post-agent step: an early end (a needs_human sync, a floor block), or what the push needs. */
 type PostAgent =
