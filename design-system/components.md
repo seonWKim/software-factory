@@ -12,7 +12,7 @@ Pick the component by the need, before drawing anything by hand. A UI spec names
 | an on/off choice in a list | `Checkbox` (`web/src/components/ui/checkbox.tsx`) | One box per row that turns that row's choice on or off, such as a task's completion; never a Button drawn as a box. |
 | a short notice that goes by itself | `Toast` | Top right for 6 s, paused while hovered or focused, with Dismiss; never for a state the owner must act on (that is a `Notice`). |
 | long text in a row or card (a description, a title, an example) | `Clamp` | Clamps to 2 lines and opens in place with Show more / Show less, the button only when the text is cut off; never a hand-written `line-clamp`. Decision rule 7. |
-| one thing to start from, opened or sent by one click | `ActionCard` | A small card that is itself the link or the button: a tinted icon square and one line, in a grid of at most 6; never a `Card` with a click handler. |
+| one thing to start from, opened or sent by one click | `ActionCard` | A small card that is itself the link or the button: a tinted icon square, one line and why it is there, in a grid of at most 6; never a `Card` with a click handler. |
 | a row's extra actions | `OverflowMenu` | The row's secondary actions behind one "more" button at its end, so the row stays one line. |
 | a row of a list of work items | `ItemRow` (`web/src/views/item-row.tsx`) | Tasks, Needs you, Work (table and tree), Runners' running runs, the item page's Runs: title (the link) · StatusBadge · why · project · worker · age · one primary action · ⋯ menu (the tree: the PR link before the age); Copy ID in the menu, never an ID in the text. Design 09-dashboard-tasks. |
 | any other row in a bordered list | `ListRow` | Leading control, one-line title with ellipsis, details line, at most one visible action, the rest in its ⋯ menu. |
@@ -27,7 +27,7 @@ A block of a page (`card.tsx`): the `surface` background, a 1px `border`, the `c
 
 ## ActionCard
 
-One thing to start from, as a small card that is itself a link (`href`) or a button (`onClick`) (`action-card.tsx`), such as the empty chat's starters: `surface` with a 1px `border`, `rounded-box`, 12px padding (8px below `sm`), a 32px icon square (`rounded-control`) tinted by `tone` (`TONE_CLASS`, as a Badge) and one line of `text-sm` cut with an ellipsis. `kind` is the state or kind in words: it starts the accessible name and the tooltip ("Needs approval: Read the repo"), so colour alone tells nothing; the tooltip holds the whole text. One size. States: default, hover (`surface-2`, `border-strong`), focus-visible, `disabled` (button only).
+One thing to start from, as a small card that is itself a link (`href`) or a button (`onClick`) (`action-card.tsx`), such as the empty chat's starters: `surface` with a 1px `border`, `rounded-box`, 12px padding (8px below `sm`), a 32px icon square (`rounded-control`) tinted by `tone` (`TONE_CLASS`, as a Badge), one line of `text-sm` and under it `kind` in `text-xs` `text-2`, each cut with an ellipsis. `kind` says in a few words why the card is there ("Plan to approve"); it also starts the accessible name and the tooltip ("Plan to approve: Read the repo"), so colour alone tells nothing; the tooltip holds the whole text. One size. States: default, hover (`surface-2`, `border-strong`), focus-visible, `disabled` (button only).
 
 ## ActionCardPlaceholder
 

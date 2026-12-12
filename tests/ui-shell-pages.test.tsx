@@ -62,13 +62,14 @@ describe("one queued count", () => {
 
 
 describe("app pages", () => {
-  it("/app/ opens the Tasks page with what needs you in its section; Work shows what runs", async () => {
+  it("/app/tasks opens the Tasks page with what needs you in its section; Work shows what runs", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
     // An update in progress is no page banner and there is no header status.
     expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeTruthy();
     expect(screen.queryByTestId("factory-status")).toBeNull();
     expect(screen.queryByTestId("factory-banner")).toBeNull();
-    await vi.waitFor(() => expect(location.pathname).toBe("/app/tasks"));
+    expect(location.pathname).toBe("/app/tasks");
     const needs = await screen.findByRole("region", { name: "Needs you" });
     expect(within(needs).getByText("Spec waiting")).toBeTruthy();
     expect(within(needs).queryByText("Being built")).toBeNull();
@@ -191,7 +192,7 @@ describe("app pages", () => {
   });
 
   it("every sidebar page has exactly one h1, its menu name, from its own PageHeader", async () => {
-    const names: Record<string, string> = { "": "Tasks", tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", chat: "Chat", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
+    const names: Record<string, string> = { "": "Chat", tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", chat: "Chat", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
     for (const [path, name] of Object.entries(names)) {
       history.replaceState(null, "", `/app/${path}`);
       mount();
@@ -227,6 +228,7 @@ describe("app pages", () => {
   });
 
   it("an item link opens its page: runs with their error, the timeline, and a way back", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
     fireEvent.click(await screen.findByText("Spec waiting"));
     expect(location.pathname).toBe("/app/items/wi_1");
