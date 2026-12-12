@@ -44,19 +44,42 @@ export function parseFreePercent(out: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** One process as ps lists it, its resident memory in bytes. */
+export interface PsRow {
+  pid: number;
+  ppid: number;
+  rss: number;
+  started: string;
+  name: string;
+}
+
 /**
- * `ps -Ao rss=,comm=`: one "<rss KB> <executable path>" line per process. Resident bytes summed per base name; the
- * path's directories, and anything else, are dropped.
+ * `ps -Ao pid=,ppid=,rss=,lstart=,comm=`: one "<pid> <ppid> <rss KB> <Sat Dec 12 15:30:00 2026> <executable path>" line
+ * per process. The path's directories are dropped; ps prints no arguments with comm.
  */
-export function parseResident(out: string): Map<string, number> {
-  const byName = new Map<string, number>();
+export function parseProcesses(out: string): PsRow[] {
+  const rows: PsRow[] = [];
   for (const line of out.split("\n")) {
-    const m = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
-    if (!m) continue;
-    const name = basename(m[2]!);
-    byName.set(name, (byName.get(name) ?? 0) + Number(m[1]) * KB);
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d{4})\s+(.+?)\s*$/.exec(line);
+    if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), rss: Number(m[3]) * KB, started: m[4]!, name: basename(m[5]!) });
   }
-  return byName;
+  return rows;
+}
+
+/** The pids in `rows` whose parent chain reaches one of `roots`, the roots themselves not among them. */
+function descendants(rows: readonly PsRow[], roots: readonly number[]): Set<number> {
+  const children = new Map<number, number[]>();
+  for (const r of rows) children.set(r.ppid, [...(children.get(r.ppid) ?? []), r.pid]);
+  const found = new Set<number>();
+  const queue = [...roots];
+  for (let pid = queue.pop(); pid !== undefined; pid = queue.pop()) {
+    for (const c of children.get(pid) ?? []) {
+      if (found.has(c)) continue;
+      found.add(c);
+      queue.push(c);
+    }
+  }
+  return found;
 }
 
 /**
@@ -77,38 +100,42 @@ export function parseCompressed(out: string): Map<string, number> {
   return byName;
 }
 
-/** The compressed bytes top printed for `name`: its own row, or a cut name `name` starts with; 0 when none. */
-function compressedFor(name: string, compressed: ReadonlyMap<string, number>): number {
-  const exact = compressed.get(name);
-  if (exact !== undefined) return exact;
-  if (name.length <= TOP_NAME_WIDTH) return 0;
-  return compressed.get(name.slice(0, TOP_NAME_WIDTH)) ?? 0;
-}
-
-/** The TOP_N names with the most resident memory, each with its compressed memory, in whole MB. Inputs in bytes. */
-export function topProcesses(resident: ReadonlyMap<string, number>, compressed: ReadonlyMap<string, number>): HostProcess[] {
-  return [...resident]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, TOP_N)
-    .map(([name, rss]) => ({ name, rss_mb: wholeMb(rss), compressed_mb: wholeMb(compressedFor(name, compressed)) }));
+/**
+ * The TOP_N processes with the most resident memory, in whole MB, without those started by `exclude_pids`. top gives
+ * compressed memory per printed name only: it goes to the process of that name with the most resident memory, counted
+ * before the exclusion so that a factory process's share never lands on another, and the rest get 0.
+ */
+export function topProcesses(rows: readonly PsRow[], compressed: ReadonlyMap<string, number>, exclude_pids: readonly number[]): HostProcess[] {
+  const excluded = descendants(rows, exclude_pids);
+  const unclaimed = new Map(compressed);
+  return [...rows]
+    .sort((a, b) => b.rss - a.rss || a.name.localeCompare(b.name) || a.pid - b.pid)
+    .map((r) => {
+      const printed = r.name.slice(0, TOP_NAME_WIDTH).trimEnd();
+      const held = unclaimed.get(printed) ?? 0;
+      unclaimed.delete(printed);
+      return { pid: r.pid, started: r.started, name: r.name, rss_mb: wholeMb(r.rss), compressed_mb: wholeMb(held) };
+    })
+    .filter((p) => !excluded.has(p.pid))
+    .slice(0, TOP_N);
 }
 
 /** macOS: sysctl, ps, memory_pressure and top, run through `run` (runProcess in production) only when sampled. */
 export class DarwinHostMetrics implements HostMetrics {
   constructor(private readonly run: CommandRunner) {}
 
-  async sample(): Promise<HostSample | null> {
+  async sample(exclude_pids: readonly number[]): Promise<HostSample | null> {
     try {
       const [swap, ps, pressure, top] = await Promise.all([
         this.stdout(["sysctl", "vm.swapusage"]),
-        this.stdout(["ps", "-Ao", "rss=,comm="]),
+        this.stdout(["ps", "-Ao", "pid=,ppid=,rss=,lstart=,comm="]),
         this.stdout(["memory_pressure"]),
         this.stdout(["top", "-l", "1", "-stats", "cmprs,command"]),
       ]);
       const s = swap === null ? null : parseSwap(swap);
       const free = pressure === null ? null : parseFreePercent(pressure);
       if (s === null || free === null || ps === null || top === null) return null;
-      return { swap_used_mb: s.used_mb, swap_total_mb: s.total_mb, free_memory_percent: free, processes: topProcesses(parseResident(ps), parseCompressed(top)) };
+      return { swap_used_mb: s.used_mb, swap_total_mb: s.total_mb, free_memory_percent: free, processes: topProcesses(parseProcesses(ps), parseCompressed(top), exclude_pids) };
     } catch {
       return null;
     }

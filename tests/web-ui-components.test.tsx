@@ -42,6 +42,8 @@ describe("ActionCard", () => {
     expect(screen.getByRole("link", { name: "Needs approval: Read the repo" }).getAttribute("href")).toBe("/app/items/wi_1");
     const button = screen.getByRole("button", { name: "Suggestion: Try this" });
     expect(button.title).toBe("Suggestion: Try this");
+    // The kind is on the card itself, under the text, not only in the name.
+    expect([...button.querySelectorAll("span.block")].map((s) => s.textContent)).toEqual(["Try this", "Suggestion"]);
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledOnce();
   });
@@ -327,10 +329,11 @@ describe("status and message pieces", () => {
     }
   });
 
-  it("Card is a region on the surface with a 1px border, the card radius, 24px padding and shadow-sm", () => {
+  it("Card is a region on the surface with a 1px border, the card radius, 24px padding and no shadow", () => {
     render(<Card title="Runs" count={3} action={<button>More</button>}>Body</Card>);
     const card = screen.getByRole("region", { name: "Runs" });
-    for (const c of ["bg-surface", "border", "border-border", "rounded-card", "sm:p-6", "shadow-sm"]) expect(card.className.split(" ")).toContain(c);
+    for (const c of ["bg-surface", "border", "border-border", "rounded-card", "sm:p-6"]) expect(card.className.split(" ")).toContain(c);
+    expect(card.className).not.toContain("shadow");
     const title = screen.getByRole("heading", { level: 2, name: "Runs" });
     expect(title.className).toContain("text-balance text-base font-semibold");
     expect(card.textContent).toContain("3");

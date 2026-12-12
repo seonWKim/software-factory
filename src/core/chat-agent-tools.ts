@@ -32,7 +32,7 @@ import type { RunId, UserId, WorkItemId } from "../shared/types.js";
 import { CHAT_ADD_TASK, CHAT_CALL_WRITE, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
-import { ProjectRefused } from "./tasks.js";
+import { ProjectRefused, taskBody } from "./tasks.js";
 import { isRecord } from "../shared/is-record.js";
 import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, trimResult } from "./trim-result.js";
 
@@ -248,13 +248,16 @@ export interface AddTaskTool extends ChatWriteTool {
   added(): AddedTask | null;
 }
 
+/** The held `task add`'s arguments: the words, then (with a body or images) the body and the turn's image IDs, for the confirm. */
+export const taskAddArgs = (words: string, body: string, image_ids: readonly string[]): string[] => (body === "" && image_ids.length === 0 ? [words] : [words, body, ...image_ids]);
+
 /**
- * add_task for the turn `turn_id`: the words through parseQuickAdd, then authorizeWrite as the agent's `task add` in a
- * chat turn (chat_tool add_task), then the store's addTask under `tk_<turn_id>` created by CHAT_ACTOR. Held, it answers
- * the held write's `confirm <id>`; refused (a guard), its reason. A second call in the same turn, or the turn sent
- * again with the same ID, stores nothing new and answers the task already stored.
+ * add_task for the turn `turn_id`: quick-add words through parseQuickAdd, authorizeWrite as the agent's `task add` (chat_tool
+ * add_task), then addTask under `tk_<turn_id>` by CHAT_ACTOR, `body` its text. With `with_images` and images in the turn
+ * (`image_ids`), tasks.create files it as a work item with them (`file`; design 04-chat-agent); held, the write keeps the IDs.
+ * A second call in the turn, or the turn sent again, stores nothing new.
  */
-export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string): AddTaskTool {
+export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
   const id = `tk_${turn_id}`;
   let added: AddedTask | null = null;
   return {
@@ -262,21 +265,42 @@ export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScann
       name: CHAT_ADD_TASK.tool,
       read_only: false,
       description: "Adds one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; "
-        + "the words left are its title), under the permission mode: it may be held for the owner's confirm. Never files an issue or a work item.",
-      input_schema: stringInput("words", "The task's quick-add words, such as `call the bank tomorrow 09:00`."),
+        + "the words left are its title), under the permission mode: it may be held for the owner's confirm. `body` is the task's text. "
+        + "With `with_images` true, the images of the owner's message are filed with it: the task becomes a work item with them attached (for \"make this a fix\" or \"file this\"); false or absent, none are.",
+      input_schema: {
+        type: "object", additionalProperties: false, required: ["words"],
+        properties: {
+          words: { type: "string", description: "The task's quick-add words, such as `call the bank tomorrow 09:00`." },
+          body: { type: "string", description: "The task's text: for a picture, the page, what is wrong and the design-system parts involved (design-system/components.md)." },
+          with_images: { type: "boolean", description: "True to file the owner's message's images with the task." },
+        },
+      },
     },
     async call(args) {
       const words = stringArg(args, "words");
       if (words === null) return badArgs("words");
+      const a = isRecord(args) ? args : {};
+      if ((a.body !== undefined && typeof a.body !== "string") || (a.with_images !== undefined && typeof a.with_images !== "boolean")) return { ok: false, error_code: "bad_args", message: "body must be a string and with_images true or false" };
+      const body = taskBody(typeof a.body === "string" ? a.body : "");
+      if (!body.ok) return { ok: false, error_code: "bad_args", message: body.reason };
+      const ids = a.with_images === true ? image_ids : [];
       const parsed = parseQuickAdd(words);
       if (!parsed.ok) return { ok: false, error_code: "bad_args", message: parsed.reason };
       const gate = await authorizeWrite(d, {
-        command: CHAT_ADD_TASK.command, args: [words], actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
+        command: CHAT_ADD_TASK.command, args: taskAddArgs(words, body.body ?? "", ids), actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
       if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }) } };
       try {
-        const task = await d.store.addTask({ ...parsed.task, id, created_by: CHAT_ACTOR });
+        if (ids.length > 0) {
+          if (!file) return { ok: false, error_code: "unavailable", message: "this chat cannot file images" };
+          const r = await file("tasks.create", { id, words, ...(body.body !== null && { body: body.body }), chat_image_ids: [...ids] });
+          if (r.status !== 200) return { ok: false, error_code: "refused", message: String((r.value as { error?: unknown } | null)?.error ?? `tasks.create answered ${r.status}`) };
+          const task = (r.value as { task: { id: string; title: string; due_date: string | null; due_time: string | null; list: string | null } }).task;
+          added = { id: task.id, title: task.title };
+          return { ok: true, content: { outcome: "added", mode: gate.mode, task: { id: task.id, title: task.title, due_date: task.due_date, due_time: task.due_time, list: task.list }, filed_with_images: ids.length } };
+        }
+        const task = await d.store.addTask({ ...parsed.task, ...(body.body !== null && { body: body.body }), id, created_by: CHAT_ACTOR });
         added = { id: task.id, title: task.title };
         return { ok: true, content: { outcome: "added", mode: gate.mode, task: { id: task.id, title: task.title, due_date: task.due_date, due_time: task.due_time, list: task.list } } };
       } catch (err) {

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
+import { DrawDiagrams } from "../components/ui/diagram.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { locale, t } from "../i18n/index.js";
 import { duration } from "../lib/format.js";
@@ -40,15 +41,15 @@ export function ComposerFooter({ project, model, hint }: { project: string | und
   );
 }
 
-/** A reply as readable markdown: paragraphs, lists and code blocks in Markdown, a pipe table as a DataTable. */
-export function ChatReply({ text, note, stopped, facts, regenerate }: { text: string; facts?: ReplyFacts | undefined; note?: string | undefined; stopped?: true | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {
+/** A reply as readable markdown: paragraphs, lists and code blocks in Markdown, a pipe table as a DataTable; a ```mermaid block as a picture once the reply is no longer `streaming`. */
+export function ChatReply({ text, note, stopped, facts, regenerate, streaming = false }: { text: string; streaming?: boolean; facts?: ReplyFacts | undefined; note?: string | undefined; stopped?: true | undefined; regenerate?: { onClick: () => void; disabled: boolean } }) {
   const groups: ({ kind: "md"; text: string } | { kind: "table"; rows: string[][] })[] = [];
   for (const p of replyParts(text)) {
     if (p.kind === "table") {
       groups.push({ kind: "table", rows: p.rows });
       continue;
     }
-    const md = p.kind === "code" ? `\`\`\`\n${p.text}\n\`\`\`` : p.text;
+    const md = p.kind === "code" ? `\`\`\`${p.lang}\n${p.text}\n\`\`\`` : p.text;
     const last = groups.at(-1);
     if (last?.kind === "md") last.text += `\n\n${md}`;
     else groups.push({ kind: "md", text: md });
@@ -57,7 +58,7 @@ export function ChatReply({ text, note, stopped, facts, regenerate }: { text: st
   return (
     <div className="min-w-0 space-y-3">
       {note !== undefined && <p data-raw className="text-sm text-text-2 wrap-anywhere">{note}</p>}
-      {groups.map((g, i) => (g.kind === "md" ? <Markdown key={i} text={g.text} /> : <ReplyTable key={i} rows={g.rows} />))}
+      {groups.map((g, i) => (g.kind === "md" ? <DrawDiagrams key={i} value={!streaming}><Markdown text={g.text} /></DrawDiagrams> : <ReplyTable key={i} rows={g.rows} />))}
       {stopped && <p className="text-sm text-text-2">{t("chat.stoppedNote")}</p>}
       <ButtonRow>
         {meta && <p data-reply-facts className="text-xs text-text-2 tabular-nums">{meta}</p>}

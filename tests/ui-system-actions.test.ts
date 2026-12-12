@@ -8,6 +8,10 @@ import { chatEvalFailedAlert } from "../src/core/alarms.js"; import { ALERT_DEDU
 import { migrationPendingError } from "../src/shared/updater.js";
 import type { FactoryStatus } from "../src/ui/factory-status.js";
 import { respond } from "../src/ui/server.js";
+import { syncCalendars } from "../src/calendar/index.js";
+import { storeSql } from "../src/impl/store/sql/store-sql.js";
+import type { UiSettings } from "../src/ui/settings-api.js";
+import { FakeCalendarSource } from "./calendar/fakes.js";
 import { issue, system } from "./helpers/store.js";
 import { REV_A, REV_B, codes, setup } from "./helpers/system-actions.js";
 
@@ -85,6 +89,41 @@ describe("system actions: GitHub token expiry from the last health run", () => {
     expect(requests).toBe(0);
     // Only the one report above ran the checks: the polls read its result.
     expect(runs()).toBe(1);
+  });
+});
+
+describe("system actions: an expired calendar sign-in", () => {
+  /** The overview of a factory whose live `calendar` setting lists `connected`; `sync` runs one sync of google-calendar. */
+  async function calendars(connected: string[]) {
+    const s = await setup();
+    s.d.settings = { calendar: { flow: { listed: async () => connected } }, env: {}, base: { file: {}, layers: { defaults: {}, projects: {} } } } as unknown as UiSettings;
+    const source = new FakeCalendarSource();
+    const sync = async (failWith: string | null) => {
+      source.failWith = failWith;
+      s.clock.advance(10 * 60_000);
+      await syncCalendars(storeSql(s.store), [{ name: "google-calendar", source }], s.clock.now().getTime());
+    };
+    return { ...s, sync };
+  }
+
+  it("a sync that stored the reconnect error is one Needs-you row naming its calendar, gone after a good sync", async () => {
+    const { overview, sync } = await calendars(["google-calendar"]);
+    await sync("invalid_grant");
+    const o = await overview();
+    expect(o.system_actions).toEqual([{
+      code: "calendar_reconnect", text: "The calendar sign-in expired. Reconnect to sync again.", command: "Reconnect, or Settings > Calendar", until: null, calendar: "google-calendar",
+    }]);
+    expect(o.needs_you).toBe(1);
+    await sync(null);
+    const after = await overview();
+    expect(after.system_actions).toEqual([]);
+    expect(after.needs_you).toBe(0);
+    // Another error, which a sign-in would not fix, and a calendar the owner disconnected ask for nothing.
+    await sync("calendar provider unreachable");
+    expect(codes(await overview())).toEqual([]);
+    const gone = await calendars([]);
+    await gone.sync("invalid_grant");
+    expect(codes(await gone.overview())).toEqual([]);
   });
 });
 

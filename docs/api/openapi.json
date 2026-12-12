@@ -5112,7 +5112,7 @@
     "/api/v1/attachments": {
       "post": {
         "operationId": "items.attach",
-        "summary": "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor.",
+        "summary": "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. chat_image_ids (stored chat images, at most 5; kind then left out) copies those images onto the item as new attachments, only while it is New (409 otherwise); the chat keeps its own.",
         "tags": [
           "items"
         ],
@@ -5129,6 +5129,12 @@
                   },
                   "kind": {
                     "type": "string"
+                  },
+                  "chat_image_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "url": {
                     "type": "string"
@@ -5148,8 +5154,7 @@
                   }
                 },
                 "required": [
-                  "id",
-                  "kind"
+                  "id"
                 ],
                 "additionalProperties": false
               }
@@ -10911,7 +10916,7 @@
     "/api/v1/tasks": {
       "post": {
         "operationId": "tasks.create",
-        "summary": "Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one.",
+        "summary": "Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one. body is the task's text. chat_image_ids (the IDs of stored chat images, at most 5) build the task into a work item at once, as tasks.build does, and copy those images onto it as its attachments, under new ids (the chat keeps its own); 409 for an unknown image or no stored project key.",
         "tags": [
           "tasks"
         ],
@@ -10931,6 +10936,15 @@
                   },
                   "project": {
                     "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "chat_image_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [

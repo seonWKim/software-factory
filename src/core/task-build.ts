@@ -104,3 +104,19 @@ export async function createProjectTask(
   }
   return buildTask(store, i.task_id, i.project, i.user);
 }
+
+/**
+ * Task `id`, built as a local work item (buildTask), with the stored chat images `image_ids` copied onto it as its
+ * attachments (design 04-chat-agent, 02-attachments): the picture a chat message carried goes to the item's triage.
+ * Refused: what buildTask refuses, an image ID that is not stored, and an item that left New (nothing is copied).
+ * A retry adds no second copy.
+ */
+export async function buildTaskWithImages(
+  store: Pick<FactoryStore, "getTask" | "linkTask" | "createWorkItem" | "getWorkItem" | "copyChatImages">,
+  id: string, project: string | null, user: UserId, image_ids: readonly string[],
+): Promise<BuildTaskResult> {
+  const built = await buildTask(store, id, project, user);
+  if (!built.ok) return built;
+  const copied = await store.copyChatImages(built.item.id, [...new Set(image_ids)], user);
+  return copied === null ? { ok: false, reason: `the images were not attached: one is not stored, or ${built.item.id} left triage` } : built;
+}

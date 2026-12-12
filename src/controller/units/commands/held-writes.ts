@@ -120,7 +120,14 @@ async function runImport(post: Post, held: Pick<Held, "args">): Promise<string |
  * back by appearanceOfWords, imported at the call) as appearance.write, which sets the same values again on a second run.
  */
 export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
-  "task add": { capability: "tasks.create", run: async (post, h) => refusalOf("tasks.create", await post({ id: h.key, words: h.args.join(" ") })) },
+  "task add": {
+    capability: "tasks.create",
+    // The words, then (taskAddArgs) the item's text and the turn's image IDs: a confirm files the same item with them.
+    run: async (post, h) => {
+      const [words = "", body = "", ...images] = h.args;
+      return refusalOf("tasks.create", await post({ id: h.key, words, ...(body !== "" && { body }), ...(images.length > 0 && { chat_image_ids: images }) }));
+    },
+  },
   "plugins import": { capability: "plugins.import", run: runImport },
   "suggestions answer": {
     capability: "suggestions.answer",

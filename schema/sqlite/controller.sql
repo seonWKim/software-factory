@@ -386,7 +386,7 @@ CREATE TABLE controller_merge_queue_entries (
     version       INTEGER NOT NULL,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
-  , heads TEXT, batch_id TEXT);
+  , heads TEXT, batch_id TEXT, suspect_head TEXT);
 
 CREATE TABLE controller_merge_queues (
     queue_id     TEXT PRIMARY KEY,

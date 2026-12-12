@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import { TestSlot } from "./worker/test-slot.js";
+import { TEST_WORKERS_ENV, testWorkerShare } from "./worker/support.js";
 import { testSlotCap } from "./worker/settings/test-slots.setting.js";
 import { recordTestSlotWait } from "./impl/store/sql/test-slots.js";
 import { INTERACTIVE } from "./shared/policy.js";
@@ -189,18 +190,25 @@ export async function runSession(d: SessionCmdDeps, a: SessionAction): Promise<n
   return 0;
 }
 
-/** The finish's host test slot: the worker's `TestSlot` with round `interactive`, the cap and lease live (absent: the host's cores and `config.lease_ms`). */
-export function finishSlot(p: Pick<SessionParts, "store" | "clock" | "config" | "live">, log: Logger): NonNullable<ConstructorParameters<typeof Sessions>[0]["slot"]> {
+/** The finish's host test slot: the worker's `TestSlot` with round `interactive`, the cap and lease live (absent: the host's cores and `config.lease_ms`), and SF_TEST_WORKERS as a worker's run gets it: the share of `cpus` at the start. */
+export function finishSlot(p: Pick<SessionParts, "store" | "clock" | "config" | "live">, log: Logger, cpus = availableParallelism()): NonNullable<ConstructorParameters<typeof Sessions>[0]["slot"]> {
   const { store, clock, config, live } = p;
   const v = () => live?.values() ?? { test_slots: null, lease_ms: config.lease_ms };
-  const cap = () => testSlotCap(v().test_slots, availableParallelism());
-  return (run_id, progress) => new TestSlot({
-    store, clock, test_command: config.repo.test_command, cap, lease_ms: () => v().lease_ms,
-    recordWait: (holder, lease_ms) => recordTestSlotWait(store, clock.now(), { holder, lease_ms }),
-    use: { attempt: 1, kind: INTERACTIVE, record: (u) => store.recordTestSlotUse(u) },
-    warn: (msg, fields) => log.warn(msg, fields),
-    on_wait: async () => progress?.(`waiting for a test slot: ${(await store.listTestSlotHolds()).length} of ${cap()} in use`),
-  }, run_id);
+  const cap = () => testSlotCap(v().test_slots, cpus);
+  return (run_id, progress) => {
+    const slot = new TestSlot({
+      store, clock, test_command: config.repo.test_command, cap, lease_ms: () => v().lease_ms,
+      recordWait: (holder, lease_ms) => recordTestSlotWait(store, clock.now(), { holder, lease_ms }),
+      use: { attempt: 1, kind: INTERACTIVE, record: (u) => store.recordTestSlotUse(u) },
+      warn: (msg, fields) => log.warn(msg, fields),
+      on_wait: async () => progress?.(`waiting for a test slot: ${(await store.listTestSlotHolds()).length} of ${cap()} in use`),
+    }, run_id);
+    return {
+      env: { [TEST_WORKERS_ENV]: String(testWorkerShare(cpus, cap(), INTERACTIVE)) },
+      runChecks: (commands, signal, run, unwrap, round) => slot.runChecks(commands, signal, run, unwrap, round),
+      renew: () => slot.renew(),
+    };
+  };
 }
 
 /**

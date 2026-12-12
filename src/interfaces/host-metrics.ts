@@ -1,14 +1,22 @@
 // How much memory and swap the host has left, and which processes hold the most (docs/plugins/host-metrics.md; the host
 // memory alarms, design 05-alarms). Names only: a plugin never reads or keeps a command line, which may carry a secret.
 
-/** One process name (the last path segment of its executable) and the memory its processes hold, in whole megabytes. */
+/**
+ * One process and the memory it holds, in whole megabytes. `pid` and `started` together follow it from sample to
+ * sample (a pid is reused); they are stored, never shown. A sample stored before 2026-12-12 has neither, and one row
+ * per name.
+ */
 export interface HostProcess {
+  pid: number;
+  /** When it started, as the host prints it: compared for equality only. */
+  started: string;
+  /** The last path segment of its executable. */
   name: string;
   rss_mb: number;
   compressed_mb: number;
 }
 
-/** One reading of the host, memory in whole megabytes. `processes`: at most 5, the most resident memory first. */
+/** One reading of the host, memory in whole megabytes. `processes`: at most 5, one per process, the most resident memory first. */
 export interface HostSample {
   swap_used_mb: number;
   swap_total_mb: number;
@@ -18,8 +26,12 @@ export interface HostSample {
 }
 
 export interface HostMetrics {
-  /** Reads the host now. null: this host cannot be read (no plugin for it, or a command failed). Never throws. */
-  sample(): Promise<HostSample | null>;
+  /**
+   * Reads the host now, leaving out of `processes` every process started, directly or through others, by one of
+   * `exclude_pids` (the factory's workers); those processes themselves stay. null: this host cannot be read (no plugin
+   * for it, or a command failed). Never throws.
+   */
+  sample(exclude_pids: readonly number[]): Promise<HostSample | null>;
 }
 
 /** A stored sample: the start of its 10-minute slot and when it was read. */

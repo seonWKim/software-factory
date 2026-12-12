@@ -28,13 +28,13 @@ describe("system actions, revisions and the tab title (issue #311)", () => {
   it("the tab title leads with the Needs you count, and has no prefix at 0", async () => {
     mount();
     await waitBadge();
-    await vi.waitFor(() => expect(document.title).toBe("(4) Tasks · Gongbang"));
+    await vi.waitFor(() => expect(document.title).toBe("(4) Chat · Gongbang"));
     cleanup();
     const before = overview.needs_you;
     overview.needs_you = 0;
     try {
       mount();
-      await vi.waitFor(() => expect(document.title).toBe("Tasks · Gongbang"));
+      await vi.waitFor(() => expect(document.title).toBe("Chat · Gongbang"));
     } finally {
       overview.needs_you = before;
     }

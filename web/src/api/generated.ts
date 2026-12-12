@@ -311,9 +311,9 @@ export type HealthRunOutput = { [key: string]: unknown };
 /** Run the health checks now, as `factory doctor` without --llm (GitHub reads included), and answer the new report as health.read does. Takes no field; a request during a run waits for that run. (POST /api/v1/health/run, permission owner) */
 export const healthRun = (token: string, input: HealthRunInput, signal?: AbortSignal) => postJson<HealthRunOutput & { error?: string }>("/api/v1/health/run", token, input, signal);
 
-export type ItemsAttachInput = { "id": string; "kind": string; "url"?: string; "label"?: string; "data"?: string; "name"?: string; "size"?: number };
+export type ItemsAttachInput = { "id": string; "kind"?: string; "chat_image_ids"?: Array<string>; "url"?: string; "label"?: string; "data"?: string; "name"?: string; "size"?: number };
 export type ItemsAttachOutput = { [key: string]: unknown };
-/** Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. (POST /api/v1/attachments, permission owner) */
+/** Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. chat_image_ids (stored chat images, at most 5; kind then left out) copies those images onto the item as new attachments, only while it is New (409 otherwise); the chat keeps its own. (POST /api/v1/attachments, permission owner) */
 export const itemsAttach = (token: string, input: ItemsAttachInput, signal?: AbortSignal) => postJson<ItemsAttachOutput & { error?: string }>("/api/v1/attachments", token, input, signal);
 
 export type ItemsChangesInput = { "id": string; "path"?: string };
@@ -691,9 +691,9 @@ export type TasksBuildOutput = { "task_id": string; "work_item_id": string; "cre
 /** Build a task (Build this, as `factory task build`): a work item from its title and description; created is false when the task already had one. 503 with no actor; 409 for a done or unknown task or no stored project key. (POST /api/v1/tasks/build, permission owner) */
 export const tasksBuild = (token: string, input: TasksBuildInput, signal?: AbortSignal) => postJson<TasksBuildOutput & { error?: string }>("/api/v1/tasks/build", token, input, signal);
 
-export type TasksCreateInput = { "id": string; "words": string; "project"?: string };
+export type TasksCreateInput = { "id": string; "words": string; "project"?: string; "body"?: string; "chat_image_ids"?: Array<string> };
 export type TasksCreateOutput = { "task": { [key: string]: unknown } };
-/** Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one. (POST /api/v1/tasks, permission owner) */
+/** Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one. body is the task's text. chat_image_ids (the IDs of stored chat images, at most 5) build the task into a work item at once, as tasks.build does, and copy those images onto it as its attachments, under new ids (the chat keeps its own); 409 for an unknown image or no stored project key. (POST /api/v1/tasks, permission owner) */
 export const tasksCreate = (token: string, input: TasksCreateInput, signal?: AbortSignal) => postJson<TasksCreateOutput & { error?: string }>("/api/v1/tasks", token, input, signal);
 
 export type TasksCreateInProjectInput = { "id": string; "title": string; "body": string; "project": string };
