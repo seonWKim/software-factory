@@ -7,6 +7,7 @@ import { reasonWords } from "./chat-card.js";
 import { type SentImage } from "./chat-images.js";
 import type { HeldWrite } from "./chat-held.js";
 import { type ReplyFacts, withheldNote } from "./chat-parts.js";
+import type { ReplyItems } from "./chat-decision.js";
 import type { SuggestionRow } from "./suggestions-row.js";
 
 /**
@@ -16,11 +17,12 @@ import type { SuggestionRow } from "./suggestions-row.js";
  * A `partial` reply is the text that had streamed when a send broke or ended without an answer; that send's error row sits beneath it.
  * A reply's `suggestions` are the rows its turn's suggestions.list read returned (chat.send's suggestions), drawn under it as a card.
  * A reply's `facts` are what its turn cost and how long it took (chat.send's cost_usd and duration_ms), kept for this page session only.
+ * A reply's `items` are the item cards the server built for it (chat.send's items); `sent` holds, per item id, the words for the command you sent from its card.
  * A reply's `held` are the writes its turn held for your Confirm (chat.send's held), each with how you answered it once you did.
  */
 export type Said =
   | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true; turn?: string }
-  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; held?: HeldWrite[]; facts?: ReplyFacts };
+  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; items?: ReplyItems; sent?: Readonly<Record<string, string>>; held?: HeldWrite[]; facts?: ReplyFacts };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -45,7 +47,7 @@ const LAST = ["chat", "last"] as const;
 /** The chat's reply entry for an answered turn (chat.send or chat.continue), under your message `id`. */
 const replyEntry = (id: number, v: ChatContinueOutput): Said => {
   const note = withheldNote(v.images_withheld);
-  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
+  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.items && { items: v.items }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
 };
 
 /** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line. */
@@ -257,5 +259,9 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
   const answerHeld = (reply: number, id: string, state: NonNullable<HeldWrite["state"]>) =>
     update((c) => ({ ...c, said: c.said.map((m) => (m.id === reply && m.who === "chat" && m.held ? { ...m, held: m.held.map((h) => (h.id === id ? { ...h, state } : h)) } : m)) }));
 
-  return { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld };
+  /** The command you sent for item `item` from a card under reply `reply`, kept on the reply so its card stays answered. */
+  const answerItem = (reply: number, item: string, words: string) =>
+    update((c) => ({ ...c, said: c.said.map((m) => (m.id === reply && m.who === "chat" ? { ...m, sent: { ...m.sent, [item]: words } } : m)) }));
+
+  return { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld, answerItem };
 }

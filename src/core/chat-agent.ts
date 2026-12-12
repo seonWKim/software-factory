@@ -70,6 +70,7 @@ export const CHAT_SYSTEM = [
   "Ask for the fields you need of a long list's rows with fields. Name each item by its title and short id (the 8 characters after wi_), each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
   "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
+  "Under your reply the page shows buttons for each item you name that waits for the owner, and one Merge button for several that wait to merge: never tell the owner to type a command for them.",
   "When the owner asks to import skills or MCP servers from Claude Code or Codex, call plugins_import with dry_run true first, then import what the owner named, and say each result.",
   "When the owner asks to accept or dismiss a suggestion, call suggestion_answer with its id, accept or dismiss, and the owner's reason when given, and say the result, also when it was already answered.",
   "When the owner asks for something done on their desktop, call computer_goal once with the goal (and caps the owner names): it only holds the goal for the owner's Confirm.",
