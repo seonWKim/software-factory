@@ -4,7 +4,7 @@
 // permission_mode. Through respond() with the store, a FakeSource and a scripted model; no live model call.
 
 import { describe, expect, it } from "vitest";
-import { decisionOf } from "../src/api/capabilities/chat.js";
+import { withoutButtonClaims, decisionOf } from "../src/api/capabilities/chat.js";
 import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
@@ -334,6 +334,22 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     // With no card there is no button, so the words stay.
     expect((await h.ask(["overview.brief"], "Type /approve to start it.")).reply).toBe("Type /approve to start it.");
   });
+
+  it("a reply with no card says nothing of buttons under it; with a card the sentence stays", async () => {
+    const h = await cardTurn();
+    const it = await h.spec("A plan");
+    const said = `${shortId(it)} waits for your approval. Use the buttons under this reply.`;
+    expect((await h.ask(["overview.brief"], said)).reply).toBe(said);
+    expect((await h.ask(["overview.brief"], "One plan waits for your approval. Use the buttons under this reply.")).reply).toBe("One plan waits for your approval.");
+  });
+
+  it.each([
+    ["It waits for you to merge it with the Merge button under this reply.", "It waits for you to merge it."],
+    ["The plan is ready.\n\n- Use the Approve and Revise buttons below.\n- It is tier 2.", "The plan is ready.\n\n- It is tier 2."],
+    ["Under this reply you find a Merge button.", "Open the item to act on it."],
+    ["머지를 기다려요. 아래 버튼을 눌러 주세요.", "머지를 기다려요."],
+    ["The Regenerate button sits beside Copy. Buttons in the sidebar are larger.", "The Regenerate button sits beside Copy. Buttons in the sidebar are larger."],
+  ])("withoutButtonClaims(%j)", (reply, want) => expect(withoutButtonClaims(reply)).toBe(want));
 
   it("a card that cannot be built leaves the cards out; the answered turn keeps its reply", async () => {
     const h = await cardTurn();
