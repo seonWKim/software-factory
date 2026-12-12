@@ -47,7 +47,7 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
+  const { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
     token,
     itemId,
     onSend: () => {
@@ -127,6 +127,11 @@ export function ChatPage() {
       ) : (
         <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void send(m.text, m.images ?? [], m.id)}>
           {t("chat.retry")}
+        </Button>
+      )}
+      {m.turn !== undefined && (
+        <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void continueTurn(m.id, m.turn!)}>
+          {t("chat.continueTurn")}
         </Button>
       )}
     </li>
