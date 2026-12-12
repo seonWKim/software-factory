@@ -44,9 +44,11 @@ export const TASKS: readonly Declared[] = [
   declare({
     id: "tasks.create", area: "tasks",
     description: "Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) "
-      + "under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one.",
+      + "under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one. "
+      + "body is the task's text. chat_image_ids (the IDs of stored chat images, at most 5) build the task into a work item at once, as tasks.build does, "
+      + "and copy those images onto it as its attachments, under new ids (the chat keeps its own); 409 for an unknown image or no stored project key.",
     permission: "owner", method: "POST", path: "/api/v1/tasks",
-    input: object({ id: string(), words: string(), project: optional(string()) }), output: object({ task: jsonObject() }),
+    input: object({ id: string(), words: string(), project: optional(string()), body: optional(string()), chat_image_ids: optional(array(string())) }), output: object({ task: jsonObject() }),
     run: async (c, i) => answer((await handlers()).writeTask(c.d, i)),
   }),
   declare({
