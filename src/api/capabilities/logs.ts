@@ -17,7 +17,7 @@ declare module "../../ui/settings-api.js" {
 /** The log files, as console-logger.ts LOG_SOURCES names them (tests/api-logs.test.ts checks they match). */
 const SOURCES = ["controller", "worker", "loop"] as const;
 /** The lines logs.tail answers when the call names none. */
-export const LOGS_TAIL_DEFAULT_LINES = 100;
+const LOGS_TAIL_DEFAULT_LINES = 100;
 /** The most lines one logs.tail answers; a larger `lines` is cut to it. */
 export const LOGS_TAIL_MAX_LINES = 1_000;
 /** The most bytes of a log one logs.tail reads from its end, so a long line cannot make a huge answer. */

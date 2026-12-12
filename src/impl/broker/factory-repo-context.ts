@@ -22,7 +22,7 @@ export type FactoryGit = (repo: string, args: string[]) => Promise<ExecResult>;
 export const factoryRepoContext = (repo: string): ContextEntry => ({ name: FACTORY_CONTEXT, path: normalize(repo), enabled: true });
 
 /** The refs the factory context reads, in order: the remote's base branch, then the local one. */
-export const factoryRefs = (base: string): string[] => [`origin/${base}`, `refs/heads/${base}`];
+const factoryRefs =(base: string): string[] => [`origin/${base}`, `refs/heads/${base}`];
 
 /** One entry of the commit's tree, by its path in the repo. */
 interface TreeEntry { type: "dir" | "file" | "other"; oid: string }
