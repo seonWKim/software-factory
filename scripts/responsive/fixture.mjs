@@ -64,6 +64,11 @@ const LONG_BODY = [
   "- a short point",
 ].join("\n");
 
+const LONG_QUESTION =
+  "Can this resolve also change tests/helpers/harness.ts? The change is one line: it adds FakeSessionPassports to the import and passes " +
+  "`passports: new FakeSessionPassports()` in the session deps. The worker's own tests build their sessions through that helper, so without it " +
+  "every one of them stops at the missing dependency before it reaches the code this item changes.";
+
 /** A local source with a long ID, as `factory task create` files it. */
 const local = (id) => ({ type: "local", id, link: `local:${id}` });
 
@@ -80,6 +85,7 @@ export async function startFixture(extend = () => ({})) {
   await store.migrate();
   const storage = new FsSharedStorage(join(dir, "storage"));
   const seeded = await seed(store, storage, dir);
+  await store.claimOwner(OWNER);
 
   const csrfToken = newCsrfToken();
   const ui = await startUi(
@@ -114,6 +120,9 @@ export async function startFixture(extend = () => ({})) {
       storage,
       commands: { actor: OWNER, source: "config", token: csrfToken, allowed: async () => ({ allow: true }), localMerge: true },
       tacit: rulesOn(seedRulesHome(join(dir, "agents"))),
+      // The owner-checked write routes: an alarm's Dismiss, a pause's Resume now and the Rules page's verdicts show only
+      // with them, to the store's owner (claimOwner).
+      pauses: { principal: async () => OWNER, authorize: async () => ({ allow: true }), csrfToken, log: new Proxy({}, { get: () => () => {} }) },
       ...(await extend({ store, csrfToken, owner: OWNER })),
     },
     0,
@@ -276,6 +285,18 @@ async function seed(store, storage, dir) {
     await patch(store, held, { stage: "RUNNING" });
     await runOnce(store, held, "implement", `held:${held.id}`, { status: "failed", error_code: "stop_check_timed_out", detail: "the gate Stop check `npm test` ran past its 2400000 ms limit", infra: true });
     await patch(store, held, { blocked_on: "human", blocked_reason: "recurring_failure" });
+  }
+
+  // Two items whose agent asked a question, as the rows of Answer or fix with Open and a "⋯" menu: a one-line question,
+  // and one longer than two lines at every width (the owner's row of 2026-12-12, cut inside a word).
+  for (const [title, question] of [
+    ["UI routes stop reaching into the SQL adapter", "Allow these test files, so the implementer can run again and update them with the merge?"],
+    ["Sessions and chat carry a passport", LONG_QUESTION],
+  ]) {
+    const asked = await make(store, `local-asked-${createHash("sha256").update(title).digest("hex").slice(0, 32)}`, title);
+    await patch(store, asked, { stage: "RUNNING" });
+    await runOnce(store, asked, "implement", `asked:${asked.id}`, { status: "succeeded", summary: "", data: { needs_human: { reason: "a file outside the allowed paths", question } } });
+    await patch(store, asked, { blocked_on: "human", blocked_reason: "agent_needs_human" });
   }
 
   // Host sleeps (Health's Runs tab): one that held the failed run, on two workers, and an idle one.
@@ -473,9 +494,13 @@ function rulesOn(home) {
   };
 }
 
+/** The connected calendar whose sign-in expired. */
+const EXPIRED_CALENDAR = "google-calendar";
+
 /**
- * The Settings page's Calendar section, as compose.ts wires it for the UI: two plugins with long names, one connected
- * whose last sync failed with a long error, one never connected. Its connect flow is never run by the check. Before
+ * The Settings page's Calendar section, as compose.ts wires it for the UI: one plugin with a long name, connected, whose
+ * last sync failed with a long error, one never connected, and one connected whose sign-in expired (the Needs you row
+ * with Reconnect; its error is RECONNECT_ERROR as the calendar stores it). Its connect flow is never run by the check. Before
  * that failure the connected one synced the events of calendarEvents for this week and month (a scheduled sync and an
  * on-demand one), so the Calendar page draws them with the stale notice, and its first event chip opens the detail
  * popover (capture.mjs `open: "calendar-event"`).
@@ -498,12 +523,15 @@ async function seedCalendar(store, clock) {
   await runSyncRequests(db, [{ name: connected, source: ok }], before);
   const failing = { events: async () => { throw new Error(`token refresh failed: invalid_grant for ${LONG_WORD} ${"while reading the calendar list ".repeat(4)}`); } };
   await syncCalendars(db, [{ name: connected, source: failing }], now.getTime());
+  const expired = { events: async () => { throw new Error("invalid_grant"); } };
+  await syncCalendars(db, [{ name: EXPIRED_CALENDAR, source: expired }], now.getTime());
   return new UiCalendar({
     plugins: [
       { name: connected, secrets: ["CALENDAR_CLIENT_ID", "CALENDAR_CLIENT_SECRET"] },
       { name: "second-calendar", secrets: ["SECOND_CALENDAR_TOKEN"] },
+      { name: EXPIRED_CALENDAR, secrets: ["EXPIRED_CALENDAR_TOKEN"] },
     ],
-    listed: async () => [connected],
+    listed: async () => [connected, EXPIRED_CALENDAR],
     run: async () => {
       throw new Error("the responsive check never connects a calendar");
     },

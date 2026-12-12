@@ -1,6 +1,6 @@
 import { Copy } from "lucide-react";
 import type { KeyboardEventHandler, ReactNode, Ref } from "react";
-import { Clamp } from "../components/ui/clamp.js";
+import { Clamp, CutText } from "../components/ui/clamp.js";
 import { copyToClipboard } from "../components/ui/copy.js";
 import { announceStatus } from "../components/ui/dialog.js";
 import { LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
@@ -13,10 +13,10 @@ import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 
 // The one row of every list of work items (design 09-dashboard-tasks, 09-dashboard-system, 09-dashboard-item): Tasks,
-// the Needs you rows (items, causes and alarms), Work (its table and its tree), Runners' running runs and the item page's Runs. The slots come in
+// the Needs you rows (items, causes and Check rows), Work (its table and its tree), Runners' running runs and the item page's Runs. The slots come in
 // one order: title (the link to the item) · StatusBadge · why it is in this state · project · worker · age · one
 // primary action · "⋯" menu. The title comes first (design-system/patterns.md "List rows"), so the titles of a list
-// start on one left edge whatever badge a row has (2026-11-24, the owner's alignment review). A Needs you row (`ask`) has no badge and puts its reason under the title. A second line shows only for "held behind X" or an error. A raw ID is never row text:
+// start on one left edge whatever badge a row has (2026-11-24, the owner's alignment review). A Needs you row (`ask`) has no badge, puts its reason under the title and ends with its button, after the "⋯". A second line shows only for "held behind X" or an error. A raw ID is never row text:
 // Copy ID in the "⋯" menu is the way to it.
 
 /** compact (Work, Runners) or comfortable (Tasks): they differ in spacing only. */
@@ -198,38 +198,44 @@ function ListRowOf(props: ListProps & DataAttrs) {
   );
 }
 
+/** The one title style of a Needs you row: the row title weight on 20px lines, linked or not. */
+const ASK_TITLE = "text-sm leading-5 font-medium text-text-1";
+
 /**
- * One Needs you row (a waiting item, a cause, an alarm; design 09-dashboard-tasks-needs): the title on up to two lines
- * (Clamp), why it waits under it, the details and the age, one button, the "⋯" menu. One grid for every row, with the
- * menu's 32px column kept when there is no menu, so the buttons share one right edge. From `sm` up the age, the button
- * and the menu are on the title's first line. Below it the title and the menu come first, then the reason, then the age
- * with the button at the row's right edge, under the menu; a row with no age has its reason on the button's line.
+ * One Needs you row (a waiting item, a cause, a Check row; design 09-dashboard-tasks-needs): the text (the title on up
+ * to two lines and why it waits under it), then the row's end: the time, the "⋯" menu, the one button. Every slot of the
+ * end keeps its width when it is empty, so down the card the texts share one measure, the times one right edge and the
+ * buttons another, which is the row's own padding; a row with no button has its menu in the button's place. From `md` up
+ * the end is on the title's first line; below it, on a line of its own under the text. A title that links to its item is
+ * a CutText; one that opens nothing is a Clamp, whose Show more is the only way to its rest.
  */
 function AskRow(props: AskProps & DataAttrs) {
   const { variant, itemId, id, title, href, titleRaw, titleData, why, details, age, action, second, className, children } = props;
   const menu = rowMenu(props);
-  const meta = Boolean(details) || Boolean(age);
-  const mark = { title, "data-row-title": "", "data-raw": titleRaw ? "" : undefined, ...titleData };
+  const time = Boolean(details) || Boolean(age);
+  const mark = { "data-row-title": "", "data-raw": titleRaw ? "" : undefined, ...titleData };
   return (
-    <li id={id} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("grid grid-cols-[minmax(0,1fr)_auto_2rem] items-start gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto_2rem]", ROW_SPACE.list[variant], className)}>
-      {/* The first 20px line is centred on the button's and the menu's 32px line. */}
-      <div className={cn("min-w-0 pt-1.5 pb-0.5 text-text-2 sm:col-span-1 sm:col-start-1", menu ? "col-span-2" : "col-span-3")}>
-        {href ? (
-          // The focus ring is inside the link's box: Clamp cuts what is outside its own.
-          <Clamp className="text-sm font-medium text-text-1"><Link href={href} {...mark} className={cn(ROW_LINK_CLASS, "focus-visible:-outline-offset-2")}>{title}</Link></Clamp>
-        ) : (
-          <Clamp {...mark} className="text-sm font-medium text-text-1">{title}</Clamp>
-        )}
+    <li id={id} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-y-1 md:grid-cols-[minmax(0,1fr)_auto]", ROW_SPACE.list[variant], className)}>
+      {/* 6px above and under the text: its first 20px line is centred on the end's 32px line, and a row is as deep under its text as over it. */}
+      <div className="min-w-0 space-y-0.5 py-1.5">
+        <div>
+          {href ? (
+            // A 24px target on a 20px line.
+            <Link href={href} aria-label={title} {...mark} className={cn(ROW_LINK_CLASS, "-my-0.5 py-0.5")}><CutText text={title} className={ASK_TITLE} /></Link>
+          ) : (
+            <Clamp title={title} {...mark} className={ASK_TITLE}>{title}</Clamp>
+          )}
+        </div>
+        {why && <div data-row-why className="text-xs leading-5 text-text-2">{why}</div>}
       </div>
-      {why && <div data-row-why className={cn("min-w-0 text-xs leading-5 text-text-2", meta || !action ? "col-span-full" : "self-center sm:col-span-full")}>{why}</div>}
-      {meta && (
-        <div data-details className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-3 text-xs text-text-2 sm:col-start-2 sm:row-start-1">
+      <div data-row-end className={cn("flex min-h-8 items-center justify-end gap-x-2 md:gap-x-3", !time && !action && !menu && "max-md:hidden")}>
+        <div data-details={time ? "" : undefined} className="flex items-center justify-end gap-x-2 text-xs whitespace-nowrap text-text-2 md:min-w-28">
           {details}
           {age && <span data-row-age className={AGE}>{age}</span>}
         </div>
-      )}
-      {action && <div data-row-action className="col-start-2 col-end-4 flex min-h-8 items-center justify-end sm:col-start-3 sm:row-start-1">{action}</div>}
-      {menu && <div data-row-menu className="col-start-3 row-start-1 flex items-start sm:col-start-4">{menu}</div>}
+        <div data-row-menu={action && menu ? "" : undefined} className="min-w-8">{action && menu}</div>
+        <div {...(action ? { "data-row-action": "" } : menu ? { "data-row-menu": "" } : {})} className="flex min-w-22 items-center justify-end">{action || menu}</div>
+      </div>
       {second && <div data-row-second className="col-span-full text-xs text-pretty break-words">{second}</div>}
       {children && <div className="col-span-full min-w-0 space-y-1 empty:hidden">{children}</div>}
     </li>

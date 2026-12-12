@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { API, type ItemRow as Item, type Items, type Overview, type SystemAction, type UnreviewedMerges, mergeCheckLabel, mergeInFlight, useApi, useItems } from "../api.js";
 import { Button, buttonClass } from "../components/ui/button.js";
-import { Clamp } from "../components/ui/clamp.js";
+import { CutText } from "../components/ui/clamp.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { DisclosureChevron } from "../components/ui/disclosure.js";
 import { BLOCK_LINK_CLASS, LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
@@ -151,8 +151,8 @@ function WorkRow({ it, member = false }: { it: Item; member?: boolean }) {
   const toNeed = it.need?.anchor ? `${itemPath(it.id)}#${it.need.anchor}` : null;
   const title = it.title ?? t("item.untitled");
   const code = CODE_REASON.test(reason);
-  const said = code ? <Badge>{reason}</Badge> : reason;
-  const linked = toNeed ? <Link href={toNeed} className={cn(ROW_LINK_CLASS, "text-text-2 focus-visible:-outline-offset-2")}>{said}</Link> : said;
+  const said = code ? <Badge>{reason}</Badge> : <CutText text={reason} {...(conflicts && { title: conflicts.join("\n") })} />;
+  const linked = toNeed ? <Link href={toNeed} aria-label={reason} className={cn(ROW_LINK_CLASS, "-my-0.5 py-0.5 text-text-2 focus-visible:-outline-offset-2")}>{said}</Link> : said;
   return (
     <ItemRow
       layout="ask"
@@ -163,7 +163,7 @@ function WorkRow({ it, member = false }: { it: Item; member?: boolean }) {
       title={title}
       titleRaw={it.title !== null}
       href={itemPath(it.id)}
-      why={reason !== "" && (code ? <span data-need>{linked}</span> : <Clamp data-need title={conflicts ? conflicts.join("\n") : reason}>{linked}</Clamp>)}
+      why={reason !== "" && <span data-need className="block">{linked}</span>}
       details={it.change_ref !== null && <span className="shrink-0 tabular-nums">#{it.change_ref}</span>}
       age={<Waited since={it.since} />}
       action={shown ? (

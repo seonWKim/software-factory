@@ -471,7 +471,7 @@ export function NeedButton({ command, title, merge, checking, reply, cmd, id }: 
 }
 
 /** The one width of a Needs you row's button, so the buttons and the ages before them line up down the list. */
-export const NEED_BUTTON = "min-w-20 justify-center";
+export const NEED_BUTTON = "min-w-22 justify-center";
 
 /**
  * The texts of a row's failed sends and refused transitions (NeedActions' `cmd.local`). A Merge the merge queue
