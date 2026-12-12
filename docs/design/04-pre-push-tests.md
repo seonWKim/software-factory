@@ -1,15 +1,17 @@
 # 4. Agents: tests and pre-push checks
 
+**A test command narrowed to more than 100 test files takes a test slot, like the whole test command (decision changed 2026-12-13, wi_2d4f54e2; replaces "a narrowed test command takes no slot", see History).** `takesTestSlot` (`src/worker/test-slot.ts`) matches `repo.test_command` itself, or that argv followed by more than 100 test files (`LARGE_RUN_FILES`, a constant, no setting): it counts the arguments after the test command but `--` and `--tests`, so a Gradle `--tests <class>` pair counts once. 100 files or fewer takes no slot. Every `runChecks` caller follows: the implement check rounds, the Stop check, the implement base rerun of failing test files (`failsOnBase`, now `slot: true`), the merge check and `interactive finish`. The slot's priority is the run's, unchanged: in an ordinary run a waiting merge check goes first (`mergeCheckWaits`). No store change. Why: the finish of wi_6f4c1afb ran 684 files with no slot, and several such runs at once overloaded the host.
+
 **Every test run on this host gets a CPU share, and the full run on main is not a merge check (decision changed 2026-12-12, wi_6f4c1afb; changes who gets `SF_TEST_WORKERS` and the merge-check priority and share of the full run; see History).** One cap (`testSlotCap`, the `test_slots` setting) and one share (`testWorkerShare`) serve all of them; there is no second limit. On ten CPUs with no `test_slots` set (three slots):
 
-| Test run | `SF_TEST_WORKERS` | Slot for the whole test command |
+| Test run | `SF_TEST_WORKERS` | Slot for the whole test command, or one narrowed to more than 100 files |
 |---|---|---|
 | Implement, resolve, update, review and other worker runs (agent and checks) | 3 | pre-push and Stop checks take one; they let a waiting merge check go first |
 | Merge check | 5 (at least half the CPUs) | takes one before any other run |
 | Full run on main (a merge-check run with `full_suite`) | 3 | takes one, as an ordinary run: a waiting merge check goes first |
 | Checks of `interactive finish` | 3 | takes one, as an ordinary run |
 
-- **Interactive finish.** `finishSlot` (`src/session-cmd.ts`) gives the finish its slot with `env`, the share for kind `interactive` read when the checks start; `Sessions.finish` runs its checks with `toolEnv` plus that env. A test command narrowed by the test selection gets the share too and, as in a worker's run, takes no slot. The wait line is unchanged.
+- **Interactive finish.** `finishSlot` (`src/session-cmd.ts`) gives the finish its slot with `env`, the share for kind `interactive` read when the checks start; `Sessions.finish` runs its checks with `toolEnv` plus that env. A test command narrowed by the test selection gets the share too and, as in a worker's run, takes a slot only above 100 test files (top). The wait line is unchanged.
 - **Full run on main.** `isFullSuite` (`src/worker/test-slot.ts`) marks it: `testWorkerShare` gets `full_suite` and gives the ordinary share, and its slot has no merge-check priority. Its waiting row has `full_suite` 1 (a column of `worker_test_slots`, default 0, additive, no backfill), and `mergeCheckWaits` skips such a row, so a waiting full run holds back no other run. Its waits and holds are still recorded with the round `merge_check`.
 - Why: a finish started one vitest process per CPU beside the worker runs (load 51 to 87 on ten CPUs), and tests ran into their 15 s limit. No merge waits for the full run on main, so it has no claim to go first.
 
