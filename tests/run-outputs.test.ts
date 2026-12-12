@@ -6,7 +6,12 @@ import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import type { Run, RunId, WorkItemId } from "../src/shared/types.js";
 import { outputRecorder } from "../src/worker/support.js";
-import { PROGRESS_RECORD_MS, progressRecorder, watchFolder } from "../src/worker/runner-git.js";
+import { PROGRESS_RECORD_MS, folderState, progressRecorder, watchFolder } from "../src/worker/runner-git.js";
+import { runProcess } from "../src/impl/process/run-process.js";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { Read } from "../src/worker/tools/index.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { pipeline } from "./helpers/harness.js";
@@ -208,5 +213,32 @@ describe("ClaudeCodeRunner passes the started tool's name through on_output", ()
     };
     await runner.run(spec);
     expect(tools).toEqual([undefined, "Grep", undefined]);
+  });
+});
+
+describe("folderState", () => {
+  it("reads the run folder from file sizes and times, so a clean filter the agent planted never runs", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sbx_"));
+    const marker = join(dir, "..", `${basename(dir)}-filter-ran`);
+    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir, GIT_CONFIG_NOSYSTEM: "1" };
+    const sandbox = { exec: (h: { workdir: string }, cmd: readonly string[], o: { env: Record<string, string> }) => runProcess(cmd, { cwd: h.workdir, env: o.env }) } as unknown as Sandbox;
+    const w = { d: { sandbox, toolEnv: env }, cfg: { repo: { path: dir, base_branch: "main" } } };
+    const handle = { id: "sbx_0000abcd", workdir: dir };
+    const sh = (s: string) => runProcess(["sh", "-c", s], { cwd: dir, env });
+    try {
+      await sh("git init -q . && echo one > a.txt && git -c user.email=t@t -c user.name=t add a.txt && git -c user.email=t@t -c user.name=t commit -qm one");
+      await sh(`git config filter.x.clean 'touch ${marker}; cat' && echo '* filter=x' > .gitattributes`);
+      const before = await folderState(w, handle);
+      expect(before).toContain("a.txt");
+      await writeFile(join(dir, "a.txt"), "one two\n");
+      const after = await folderState(w, handle);
+      expect(after).not.toBe(before);
+      expect(existsSync(marker)).toBe(false);
+      await sh("git add a.txt"); // the planted filter is live: a git call that reads the config runs it
+      expect(existsSync(marker)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(marker, { force: true });
+    }
   });
 });

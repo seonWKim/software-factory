@@ -74,14 +74,23 @@ export async function liveUntracked(w: GitCtx, handle: SandboxHandle): Promise<S
 }
 
 /**
- * The run folder's state (its `sbx_<hex>` checkout) for the progress watch (design 05-restarts): HEAD, the status of
- * every changed or untracked file and the changed line counts, from trusted git calls that take no index lock. Any
- * change to it is progress. Null when git cannot read it: then that check is skipped. Best effort, never a failure.
+ * The listing behind folderState: every file's path, size and change time under the run folder, from `find` and
+ * `stat` (GNU flags first, then BSD), never git. `.git/objects` and `node_modules` are skipped; links are not followed.
+ */
+const FOLDER_LISTING = [
+  "find . \\( -path ./.git/objects -o -name node_modules \\) -prune -o -type f -exec sh -c",
+  `'stat -c "%n %s %Y" "$@" 2>/dev/null || stat -f "%N %z %m" "$@"' sh {} +`,
+].join(" ");
+
+/**
+ * The run folder's state (its `sbx_<hex>` checkout) for the progress watch (design 05-restarts): each file's size and
+ * modification time, from a plain listing. While the agent runs, the worker starts no git command there, since the
+ * agent's .git/config may name a program (a clean filter, an include) before distrustAgentGit has removed it. Any
+ * change to it is progress. Null when the folder cannot be listed: then that check is skipped. Never a failure.
  */
 export async function folderState(w: GitCtx, handle: SandboxHandle): Promise<string | null> {
-  const read = (args: string[]) => gitRaw(w, handle, ["--no-optional-locks", ...args]).then((r) => (r.exit_code === 0 ? r.stdout : null), () => null);
-  const [status, diff] = await Promise.all([read(["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"]), read(["diff", "--no-ext-diff", "--no-textconv", "--numstat", "HEAD"])]);
-  return status === null ? null : `${status}\0${diff ?? ""}`;
+  const r = await w.d.sandbox.exec(handle, ["sh", "-c", FOLDER_LISTING], { env: w.d.toolEnv }).catch(() => null);
+  return r?.exit_code === 0 ? r.stdout.split("\n").sort().join("\n") : null;
 }
 
 /** At most one write of a run's last progress per this many ms; also the run folder check's period (design 05-restarts). */
