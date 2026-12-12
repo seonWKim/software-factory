@@ -12,6 +12,7 @@ import { requestCalendarSync, runSyncRequests, syncCalendars } from "../../dist/
 import { ALERT_DEDUPE_MS } from "../../dist/shared/alerts.js";
 import { SkillRefsStore, skillRefId } from "../../dist/import/import-plugins.js";
 import { skillVersion } from "../../dist/runtime/capabilities/capabilities.js";
+import { chatEvalFailedAlert } from "../../dist/core/alarms.js";
 import { saveProject } from "../../dist/core/project-labels.js";
 import { writeSchedule } from "../../dist/core/schedule.js";
 import { STANDING_TIER } from "../../dist/core/standing.js";
@@ -248,6 +249,15 @@ async function seed(store, storage, dir) {
     await runOnce(store, it, "implement", `run:${n}`, null, `host-${n}-${"b".repeat(30)}:1:${n}`);
   }
 
+  // Three items one recurring failure holds: one cause row in Needs you (its explanation is the longest in the catalog of
+  // failures), closed on the Tasks page and open on the check's "tasks-cause" page.
+  for (const title of ["JDK mismatch fails where Node mismatch is solved", "Phase 1/2: Queue the desktop on the backend", `Held: ${LONG_TITLE}`]) {
+    const held = await make(store, `local-held-${createHash("sha256").update(title).digest("hex").slice(0, 32)}`, title);
+    await patch(store, held, { stage: "RUNNING" });
+    await runOnce(store, held, "implement", `held:${held.id}`, { status: "failed", error_code: "stop_check_timed_out", detail: "the gate Stop check `npm test` ran past its 2400000 ms limit", infra: true });
+    await patch(store, held, { blocked_on: "human", blocked_reason: "recurring_failure" });
+  }
+
   // Host sleeps (Health's Runs tab): one that held the failed run, on two workers, and an idle one.
   const woke = (min) => new Date(Date.now() - min * 60_000).toISOString();
   for (const slot of [0, 1]) await store.recordHostSleep({ worker_id: `host-with-a-long-name.example.internal:4242:${slot}`, woke_at: woke(90), gap_ms: 15 * 60_000, run_id: slot === 0 ? failed.id : null });
@@ -263,6 +273,9 @@ async function seed(store, storage, dir) {
   // Alerts and a claim pause, for the Floor and Health banners.
   await store.recordAlert({ pattern: "repeated_error", pattern_key: "repeated_error:responsive", error_code: "checks_failed", count: 7, detail: `npm test exited 1 in ${LONG_WORD}` }, ALERT_DEDUPE_MS);
   await store.recordAlert({ pattern: "zero_tokens", pattern_key: "zero_tokens:responsive", error_code: "agent_error", count: 3, detail: null }, ALERT_DEDUPE_MS);
+  // A failed daily chat check: the alarm row with a link in its reason line, Details and Dismiss.
+  const chatCheck = chatEvalFailedAlert(new Date().toISOString().slice(0, 10), { error: "no answer from CHAT_MODEL (docs/setup.md, run: npm run setup)" });
+  await store.recordAlert(chatCheck.alert, chatCheck.dedupe_ms);
   await store.pauseClaims(new Date(Date.now() + 3_600_000).toISOString(), "model_stall");
 
   await seedStanding(store);

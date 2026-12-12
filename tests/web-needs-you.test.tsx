@@ -212,9 +212,9 @@ describe("the Needs you section", () => {
     expect(chip.hasAttribute("data-level")).toBe(false);
     expect(chip.textContent).toBe("failed: spec_conflict");
     expect(row.querySelector("p[data-need]")).toBeNull();
-    // A sentence joins the same second line, cut to one line with the full text on hover (owner feedback 2026-11-20).
+    // A sentence takes up to two lines, with the full text on hover and behind Show more.
     const sentence = rowsOf(lists[2]!)[0]!.querySelector<HTMLElement>("[data-need]")!;
-    expect(sentence.className).toContain("truncate");
+    expect(sentence.className).toContain("line-clamp-2");
     expect(sentence.getAttribute("title")).toBe(sentence.textContent);
   });
 
@@ -400,13 +400,15 @@ describe("an alarm row's Dismiss (design 09-dashboard-tasks-needs)", () => {
     return { alarm, stop };
   }
 
-  it("shows Dismiss, the sm Button, in the row's end slot beside the ⋯ menu, and none on the auto-mode stop row", async () => {
+  it("shows Dismiss, the sm Button, as the row's one button before the ⋯ menu, and none on the auto-mode stop row", async () => {
     const { alarm, stop } = await checkRows();
     const button = within(alarm).getByRole("button", { name: "Dismiss" });
-    expect(button.closest("[data-row-menu]")).not.toBeNull();
+    expect(button.closest("[data-row-action]")).not.toBeNull();
     expect(button.className).toContain("min-h-7");
     expect(button.closest("[role='menu']")).toBeNull();
     expect(within(alarm).getByRole("button", { name: "More commands" })).toBeTruthy();
+    expect(alarm.querySelector("[data-row-age]")).toBeNull(); // the alarm carries no time of its own
+    expect(stop.querySelector("[data-row-age] time")!.getAttribute("datetime")).toBe(STOP.auto_stop.at);
     expect(stop.querySelector("[data-dismiss-alarm]")).toBeNull();
     expect(within(stop).queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
@@ -430,8 +432,7 @@ describe("an alarm row's Dismiss (design 09-dashboard-tasks-needs)", () => {
     const refusal = await within(alarm).findByRole("alert");
     expect(refusal.textContent).toBe("Dismissing needs write permission (approve_spec).");
     expect(refusal.closest("[data-row-error]")).toBeTruthy();
-    expect(refusal.closest("[data-row-menu]")).toBeNull();
-    expect(within(alarm).getByRole("button", { name: "Dismiss" }).closest("[data-row-menu]")).not.toBeNull();
+    expect(refusal.closest("[data-row-menu], [data-row-action]")).toBeNull();
   });
 });
 
