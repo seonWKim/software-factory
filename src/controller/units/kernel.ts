@@ -67,7 +67,7 @@ const READS = [
   "getMergeCheck", "getAppCommandRequest", "listItemMessages", "listSettingChanges", "getWorkItemByMergeSha", "findWorkItemIds",
   "listVerdicts", "listStandingRules", "latestSignalTimes", "listSignalRefs", "listStateChangesSince", "listVerdictsSince", "listRunsFinishedSince",
   "listNoticesFor", "listHeldNotices", "listDueReminders", "listMergeEvaluations", "getRoutine", "getRoutineSuggestion", "listRoutineSuggestions", "listScheduleRuns",
-  "listAlerts", "planRunRequests", "listHostSamples",
+  "listAlerts", "planRunRequests", "listHostSamples", "listWorkerProcesses",
 ] as const;
 
 /**

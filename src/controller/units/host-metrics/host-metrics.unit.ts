@@ -18,7 +18,7 @@ type HostSample = Extract<ControllerWrite, { kind: "host_sample" }>["sample"];
 declare module "../../../core/controller-deps.js" {
   interface ControllerDeps {
     /** The selected `plugins.host_metrics` (a HostMetrics), built once by compose.ts. Absent: no host is read. */
-    host_metrics?: { sample(): Promise<HostSample | null> };
+    host_metrics?: { sample(exclude_pids: readonly number[]): Promise<HostSample | null> };
   }
 }
 
@@ -37,7 +37,9 @@ export class HostMetricsUnit {
     const slot_at = hostSampleSlot(now);
     const stored = await r.listHostSamples(DAY_MS);
     if (stored[0]?.slot_at === slot_at) return null;
-    const sample = await metrics.sample();
+    // What this machine's live workers started for a run or a check comes and goes with the work: it is not counted.
+    const workers = (await r.listWorkerProcesses(this.c.k.cfg.lease_ms)).filter((w) => w.host === this.c.k.d.git_host?.id);
+    const sample = await metrics.sample(workers.map((w) => w.pid));
     if (!sample) return null;
     const v = this.c.k.live.values();
     const found = hostAlarms([{ ...sample, slot_at, sampled_at: tick.now }, ...stored], now, {
