@@ -8,6 +8,7 @@ import { FilePicker } from "../components/ui/file-picker.js";
 import { ImageThumb, type ThumbState } from "../components/ui/image-thumb.js";
 import { t } from "../i18n/index.js";
 import { base64Of } from "../lib/bytes.js";
+import { cn } from "../lib/cn.js";
 
 // Images in the chat (design 09-dashboard-chat, 04-chat-agent): the composer's images to send (paste, drop, the attach
 // button), a sent message's images above its text, opened larger in a ModalPanel, and a stored turn's images in the
@@ -34,6 +35,8 @@ interface Pending {
   data?: string;
   /** Set on a text file's row from the start: it takes no image slot. */
   textFile?: true;
+  /** Set on a skill's row: a chip with its name from the start, also while read and when refused. */
+  skill?: true;
   /** A text file's text, once read. */
   text?: string;
   error?: string;
@@ -123,6 +126,18 @@ export function useComposerImages() {
     for (const [key, file] of texts) void readText(key, file);
   };
 
+  /** Adds a text no file picker gave (a `$` skill) as a text file's chip: `read` gives its text, or throws the words to show. Once per name. */
+  const addText = async (name: string, read: () => Promise<string>) => {
+    if (now.current.some((i) => i.name === name && i.state !== "error")) return;
+    const key = next.current++;
+    set([...now.current.filter((i) => i.name !== name), { key, name, state: "reading", textFile: true, skill: true }]);
+    try {
+      patch(key, { state: "ready", text: await read() });
+    } catch (e) {
+      patch(key, { state: "error", error: (e as Error).message });
+    }
+  };
+
   const remove = (key: number) => {
     const url = now.current.find((i) => i.key === key)?.url;
     if (url) URL.revokeObjectURL(url);
@@ -139,7 +154,7 @@ export function useComposerImages() {
 
   const ready = images.filter((i) => i.state === "ready").length;
   const reading = images.some((i) => i.state === "reading");
-  return { images, add, remove, take, ready, reading };
+  return { images, add, addText, remove, take, ready, reading };
 }
 
 type ComposerImages = ReturnType<typeof useComposerImages>;
@@ -190,8 +205,8 @@ export function ComposerTray({ images, remove }: Pick<ComposerImages, "images" |
       <ul aria-label={t("chat.imagesToSend")} className="flex flex-wrap gap-3 pt-2 pr-2">
         {images.map((i) => (
           <li key={i.key}>
-            {i.text !== undefined ? (
-              <span data-text-chip className="relative inline-flex max-w-56 items-center rounded-box border border-border bg-surface-2 py-2 pr-4 pl-3 text-sm text-text-1">
+            {i.skill || i.text !== undefined ? (
+              <span data-text-chip data-state={i.state} aria-busy={i.state === "reading" || undefined} className={cn("relative inline-flex max-w-56 items-center rounded-box border bg-surface-2 py-2 pr-5 pl-3 text-sm", i.state === "error" ? "border-failed text-failed" : "border-border", i.state === "reading" ? "text-text-2" : i.state === "ready" && "text-text-1")}>
                 <span className="truncate" title={i.name}>{i.name}</span>
                 <Button size="sm" variant="secondary" aria-label={t("chat.imageRemove", { name: i.name })} onClick={() => remove(i.key)} className="absolute -top-2 -right-2 size-7 justify-center rounded-pill! px-0 shadow-sm">
                   <X aria-hidden className="size-3.5" />

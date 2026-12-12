@@ -53,6 +53,20 @@ export const CONTEXTS: readonly Declared[] = [
     run: (c) => listed(c.d),
   }),
   declare({
+    id: "contexts.files", area: "contexts", permission: "read", method: "GET", path: "/api/v1/contexts/files",
+    description: "The files of the context folders that are on, by name: each one's context and path in it, as context_read takes them. "
+      + "q: the words the name or path must hold, case-insensitive; without it, the files nearest the top of each folder. At most 20 rows, a match in the file's own name first. "
+      + "Reads names only, never a file's text; hidden files and folders and node_modules are left out, and only the first 10,000 names of a very large folder are looked at.",
+    input: object({ q: optional(string()) }),
+    output: object({ files: array(object({ context: string(), path: string() })) }),
+    run: async (c, i) => {
+      const reader = c.d.settings?.contexts?.reader;
+      if (reader === undefined) return { files: [] };
+      const { contextFiles } = await import("../../core/contexts.js");
+      return { files: await contextFiles(reader, (await effectiveContexts(c.d)).on, i.q ?? "", c.now) };
+    },
+  }),
+  declare({
     id: "contexts.set", area: "contexts", permission: "owner", method: "POST", path: "/api/v1/contexts", reversible: true, // contexts.set again, or null, puts any list back
     description: "Replace the owner's runtime list of context folders (name, path absolute or ~/, enabled default true); the next chat turn reads it, with no restart. "
       + "Every entry is checked with the load rules first: one refused entry (missing folder, the home folder, an overlap with the repo, the state folder or a denied path, a name given twice) "
