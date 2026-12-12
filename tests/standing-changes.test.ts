@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { parseTriage } from "../src/shared/outputs.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import type { Tier, UserId, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

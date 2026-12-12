@@ -69,14 +69,18 @@ function plainSettingsRefusal(text: string): string {
   });
 }
 
-/** A write and its outcome for one field (`named` is a row's label when the key's own differs, as a plugin kind's): the refusal stays next to the field until the next try. */
+/**
+ * A write and its outcome for one field (`named` is a row's label when the key's own differs, as a plugin kind's;
+ * `said` replaces the whole confirmation when the field's words read better than "<label> saved: <value>", as the
+ * risk level's): the refusal stays next to the field until the next try.
+ */
 export function useWrite(token: string) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [filed, setFiled] = useState<{ item: string; branch: string } | null>(null);
-  const write = async (body: SettingsWrite, named?: string): Promise<boolean> => {
+  const write = async (body: SettingsWrite, named?: string, said?: string): Promise<boolean> => {
     setBusy(true);
     setError(null);
     setDone(null);
@@ -86,7 +90,7 @@ export function useWrite(token: string) {
         setError(plainSettingsRefusal(r.error));
         return false;
       }
-      setDone(confirmation(body, named));
+      setDone(said ?? confirmation(body, named));
       setFiled(r.filed ?? null);
       await client.invalidateQueries({ queryKey: [API.settings] });
       return true;
