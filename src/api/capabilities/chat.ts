@@ -84,14 +84,23 @@ const SUGGESTION_ROWS = (SUGGESTIONS.find((c) => c.id === "suggestions.list")!.o
  */
 function suggestionsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
   const rows = new Map<string, Record<string, unknown>>();
+  const named = new Set<string>();
+  const listed = new Set<string>();
   return {
     call: async (id: string, input: unknown) => {
       const r = await call(id, input);
+      if (r.status === 200) {
+        const v = r.value as { needs_you?: { items?: { id: string }[] }; items?: { id: string }[] };
+        if (id === "overview.brief") for (const x of v.needs_you?.items ?? []) named.add(x.id);
+        if (id === "items.list") for (const x of v.items ?? []) listed.add(x.id);
+      }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
       for (const s of read ?? []) if (!rows.has(String(s.id))) rows.set(String(s.id), s);
       return r;
     },
     rows: () => [...rows.values()],
+    /** The item ids the turn's reads named: the Needs-you list's, and the filtered list's (the bulk card's). */
+    items: () => ({ named: [...named], listed: [...listed] }),
   };
 }
 
@@ -102,10 +111,23 @@ function causes(err: unknown): unknown[] {
   return seen;
 }
 
+/** The most items one reply shows as cards: the rest stay in the reply's words. */
+const CARDS_MAX = 8;
+
+const CARD = object({
+  id: string(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()), commands: array(jsonObject()),
+});
+
+/** One item's card, or one bulk card: the rows of a filtered list whose items all take Merge, one Merge action for the group. */
+const ITEM_CARDS = object({
+  cards: array(CARD),
+  bulk: optional(object({ command: string(), rows: array(object({ id: string(), title: nullable(string()), why: jsonObject() })) })),
+});
+
 /** chat.send's and chat.continue's answer. */
 const TURN_OUTPUT = object({
   turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
-  images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
+  images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), items: optional(ITEM_CARDS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
 });
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
@@ -174,9 +196,10 @@ async function turnRunner(
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
     const held = result?.ok ? result.held : undefined;
+    const items = result?.ok ? await itemCards(c, read.items()) : undefined;
     return {
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
-      ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(held !== undefined && { held }),
+      ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
     };
   };
 }
@@ -298,8 +321,7 @@ export const CHAT: readonly Declared[] = [
       commands: array(jsonObject()), proposals: array(object({ id: string(), lines: array(string()) })),
     }),
     run: async (c, i) => {
-      const { answerOf, api } = await import("../../ui/api.js");
-      const detail = answerOf<ChatItemDetail>(await api(c.d, new URL(`http://chat/api/v1/items/${encodeURIComponent(i.item)}`)));
+      const detail = await itemDetail(c, i.item);
       if ("status" in detail) return detail;
       return decisionOf(detail);
     },
@@ -367,6 +389,33 @@ interface ChatItemDetail {
 }
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
+/** One item's detail as the item API answers it, or its refusal. */
+async function itemDetail(c: Ctx, id: string) {
+  const { answerOf, api } = await import("../../ui/api.js");
+  return answerOf<ChatItemDetail>(await api(c.d, new URL(`http://chat/api/v1/items/${encodeURIComponent(id)}`)));
+}
+
+/**
+ * The item cards of a turn (design 09-dashboard-chat-replies), built from the store's rows, never from the model's text: a card per item the
+ * turn's Needs-you read named, and one bulk card for the items of a filtered list that all take Merge (two or more). Reading sends nothing.
+ */
+async function itemCards(c: Ctx, read: { named: string[]; listed: string[] }) {
+  const details = new Map<string, ChatItemDetail>();
+  for (const id of [...new Set([...read.named, ...read.listed])].slice(0, CARDS_MAX)) {
+    const d = await itemDetail(c, id);
+    if (!("status" in d)) details.set(id, d);
+  }
+  const mergeable = [...details].filter(([id, d]) => read.listed.includes(id) && !read.named.includes(id) && d.commands.some((x) => x.name === "merge" && x.allowed));
+  const bulk = mergeable.length >= 2 ? mergeable : [];
+  const cards = [...details].filter(([id]) => !bulk.some(([b]) => b === id)).map(([id, d]) => {
+    const { waiting: _w, proposals: _p, ...card } = decisionOf(d);
+    return { id, ...card };
+  });
+  const rows = bulk.map(([id, d]) => ({ id, title: d.item.title, why: { ...d.item.why } }));
+  if (cards.length === 0 && rows.length === 0) return undefined;
+  return { cards, ...(rows.length > 0 && { bulk: { command: "merge", rows } }) };
+}
+
 const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" || m.body.includes(" was not applied");
 
 /**
