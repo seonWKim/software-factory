@@ -43,7 +43,7 @@
 // (tk_<turn id>; pi_ and sa_<turn id>_<n> counted after the stored calls), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
 
 import type { EgressChannel, EgressScanner } from "../shared/egress-scanner.js";
-import type { ChatTrajectory, ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
+import type { ChatMessageRecord, ChatTrajectory, ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
 import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../shared/tool-broker.js";
 import { imageText } from "./attachments.js";
@@ -447,4 +447,57 @@ async function runSteps(
   await d.store.recordChatSpend({ turn_id: spend_key, session_id, day: utcDay(d.clock.now().getTime()), cost_usd: usage.cost_usd, tokens: usage.tokens });
   if (result.ok || (result.reason !== "too_many_steps" && result.reason !== "model_cut_off") || continues === null) return result;
   return { ...result, trajectory: { messages: turn.map(({ images: _images, ...m }) => m), continues } };
+}
+
+// The Factory thread (design 04-chat-agent, 05-coordinator): the one chat session the coordinator answers in. It is stored in the
+// chat message rows, so any worker can resume a run from them. A line's kind is its first word in brackets: `[progress]`, `[report]`,
+// `[question <id>]` (its options after `||`), `[answer <id>]` and `[run <seq>]` (a worker took the owner message at that seq).
+// Anything else from the owner is a message to the coordinator; anything else from the coordinator is its reply.
+
+/** The id of the one Factory thread. */
+export const FACTORY_THREAD = "cs_factory";
+/** A message that starts like this in the Factory thread addresses the coordinator ("Coordinator, approve the safe plans"). */
+export const COORDINATOR_ADDRESS = /^\s*coordinator\s*,/i;
+export const OPTION_SEPARATOR = " || ";
+
+export interface OpenQuestion { id: string; text: string; options: string[] }
+type ThreadStore = Pick<FactoryStore, "listChatMessages" | "appendChatMessages">;
+type ThreadMessage = { role: "user" | "assistant"; content: string };
+
+export const threadLine = {
+  progress: (text: string): ThreadMessage => ({ role: "assistant", content: `[progress] ${text}` }),
+  report: (text: string): ThreadMessage => ({ role: "assistant", content: `[report] ${text}` }),
+  question: (q: OpenQuestion): ThreadMessage => ({ role: "assistant", content: `[question ${q.id}] ${q.text}${OPTION_SEPARATOR}${q.options.join(OPTION_SEPARATOR)}` }),
+  answer: (id: string, option: string): ThreadMessage => ({ role: "user", content: `[answer ${id}] ${option}` }),
+  run: (seq: number): ThreadMessage => ({ role: "assistant", content: `[run ${seq}] the coordinator is working on it` }),
+};
+
+const QUESTION = /^\[question ([\w-]+)\] ([\s\S]*)$/;
+const ANSWER = /^\[answer ([\w-]+)\] /;
+
+/** The questions no later `[answer]` line answers, oldest first. */
+export function openQuestions(messages: readonly Pick<ChatMessageRecord, "role" | "content">[]): OpenQuestion[] {
+  const answered = new Set(messages.flatMap((m) => (m.role === "user" ? [ANSWER.exec(m.content)?.[1]] : [])));
+  return messages.flatMap((m) => {
+    const hit = m.role === "assistant" ? QUESTION.exec(m.content) : null;
+    if (!hit || answered.has(hit[1])) return [];
+    const [text = "", ...options] = hit[2]!.split(OPTION_SEPARATOR);
+    return [{ id: hit[1]!, text, options }];
+  });
+}
+
+/** The seq of the newest owner line no `[run]` line has taken yet; null when every owner line was taken. */
+export function pendingOwnerLine(messages: readonly Pick<ChatMessageRecord, "seq" | "role" | "content">[]): number | null {
+  const taken = new Set(messages.flatMap((m) => (m.role === "assistant" ? [/^\[run (\d+)\]/.exec(m.content)?.[1]] : [])));
+  const last = messages.findLast((m) => m.role === "user");
+  return last && !taken.has(String(last.seq)) ? last.seq : null;
+}
+
+/** Appends `lines` to the Factory thread at its next free seq; a seq another worker took meanwhile is tried again (three times). False: not stored. */
+export async function postToThread(store: ThreadStore, lines: readonly ThreadMessage[], session_id = FACTORY_THREAD): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const seq = ((await store.listChatMessages(session_id)).at(-1)?.seq ?? -1) + 1;
+    if (await store.appendChatMessages(session_id, lines.map((l, i) => ({ ...l, seq: seq + i })))) return true;
+  }
+  return false;
 }

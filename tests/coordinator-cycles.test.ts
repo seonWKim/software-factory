@@ -13,7 +13,9 @@ import { COORDINATOR_LEASE, CYCLE, CYCLE_MS, Coordinator, type CoordinatorAgent,
 import { CoordinatorStore } from "../src/coordinator/store.js";
 import { StoreLease, syncLeaseOps } from "../src/core/lease.js";
 import { awaitingMerge } from "../src/shared/phase.js";
-import type { UserId } from "../src/shared/types.js";
+import type { UserId, WorkItem } from "../src/shared/types.js";
+import { FACTORY_THREAD, openQuestions, postToThread, threadLine } from "../src/core/chat-agent.js";
+import { COORDINATOR_COMMANDS, type ChatAnswer, type CoordinatorChatParts, commandRefusal } from "../src/coordinator/cycle.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -26,10 +28,11 @@ const OWNER = "local:me" as UserId;
 const DAY_MS = 24 * 3_600_000;
 
 /** A local tier 1 item waiting for a merge. */
-async function seedWaiting(store: FactoryStore): Promise<void> {
-  const { item } = await store.createWorkItem({ source: { type: "local", id: "coord-1", link: "local:coord-1" }, title: "item", requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
-  const r = await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "test_seed", patch: { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", tier: 1 } });
+async function seedWaiting(store: FactoryStore, tier = 1, id = "coord-1"): Promise<WorkItem> {
+  const { item } = await store.createWorkItem({ source: { type: "local", id, link: `local:${id}` }, title: "item", requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
+  const r = await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "test_seed", patch: { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", tier } });
   if (!r.ok) throw new Error(r.reason);
+  return { ...item, ...r.item };
 }
 
 /**
@@ -216,5 +219,119 @@ describe("answering the question with the common /approve and /reject", () => {
     clock.advance(DAY_MS);
     await next();
     expect(calls).toHaveLength(3);
+  });
+});
+
+describe("the Factory thread (design 05-coordinator, 04-chat-agent)", () => {
+  const done = (a: Partial<ChatAnswer>): ChatAnswer => ({ status: "completed", reply: "", commands: [], question: null, cost_usd: 0.1, tokens: 10, ...a });
+
+  /** A coordinator whose chat agent answers `answers` in turn; `merges` and `stored` record what its commands did. Everything is a fake. */
+  async function thread(max_tier: number, answers: ChatAnswer[]) {
+    const { store, clock } = await newStore();
+    const merges: string[] = [];
+    const stored: string[] = [];
+    const prompts: string[][] = [];
+    const items = new Map<string, WorkItem>();
+    const chat: CoordinatorChatParts = {
+      threads: store,
+      agent: async ({ history }) => (prompts.push(history.map((m) => m.content)), answers.shift() ?? done({})),
+      item: async (t) => items.get(t),
+      command: async (command, item) => (stored.push(`${command} ${item.id}`), null),
+      createTask: async (title) => (stored.push(`task create ${title}`), null),
+      clean: async (t) => t,
+    };
+    const ports: CoordinatorPorts = {
+      settings: async () => ({ on: true, max_tier, daily_usd: 100 }), waiting: async () => [],
+      merge: async (id) => (merges.push(id), null), limitReached: async () => {},
+    };
+    const lease = new StoreLease(syncLeaseOps(store, COORDINATOR_LEASE), clock, { lease_ms: 60_000, heartbeat_ms: 10_000 }, "a");
+    const agent: CoordinatorAgent = async () => ({ status: "completed", actions: [], transcript_link: null, cost_usd: null, tokens: 0 });
+    const c = new Coordinator({ store: new CoordinatorStore(storeSql(store)), lease, agent, clock, log: silent, chat }, ports);
+    const owner = (text: string) => postToThread(store, [{ role: "user", content: text }]);
+    const lines = async () => (await store.listChatMessages(FACTORY_THREAD)).map((m) => m.content);
+    const seed = async (tier: number, id: string) => { const it = await seedWaiting(store, tier, id); items.set(it.id, it); return it; };
+    return { c, store, owner, lines, merges, stored, prompts, seed };
+  }
+
+  it("answers an owner line once: reply and a progress line per command, and no second run for the same line", async () => {
+    const t = await thread(2, [done({ reply: "On it.", commands: [{ command: "approve", item: "nope", text: "", reason: "safe" }] })]);
+    await t.owner("Coordinator, approve the safe plans");
+    expect(await t.c.chatStep()).toBe("ran");
+    const lines = await t.lines();
+    expect(lines[0]).toBe("Coordinator, approve the safe plans");
+    expect(lines).toContain("On it.");
+    expect(lines.some((l) => l.startsWith("[progress] refused approve"))).toBe(true); // "nope" names no item
+    expect(await t.c.chatStep()).toBe("idle");
+  });
+
+  it("takes each command through its capability and shows a progress line; refuses a command outside the set", async () => {
+    const answers: ChatAnswer[] = [];
+    const t = await thread(2, answers);
+    const { id } = await t.seed(1, "b");
+    const at = (command: string, text = "") => ({ command, item: id, text, reason: "" });
+    answers.push(done({ reply: "Done.", commands: [at("approve"), at("revise", "tighten it"), { ...at("task create", "write docs"), item: null }, at("delete"), at("merge")] }));
+    await t.owner("Coordinator, go");
+    await t.c.chatStep();
+    const progress = (await t.lines()).filter((l) => l.startsWith("[progress]"));
+    expect(t.stored).toEqual([`approve ${id}`, `revise ${id}`, "task create write docs"]);
+    expect(t.merges).toEqual([id]);
+    expect(progress).toHaveLength(5);
+    expect(progress.some((l) => l.includes("refused delete") && l.includes("takes only"))).toBe(true);
+    for (const c of COORDINATOR_COMMANDS) expect(commandRefusal(c)).toBeNull();
+  });
+
+  it("merges a tier-3 item with auto_merge_max_tier at 5 and not at 2; never a tier-4 item", async () => {
+    const merge = (id: string) => done({ commands: [{ command: "merge", item: id, text: "", reason: "" }] });
+    for (const [max, tier, merged] of [[2, 3, false], [5, 3, true], [5, 4, false], [3, 3, true]] as const) {
+      const answers: ChatAnswer[] = [];
+      const t = await thread(max, answers);
+      const it = await t.seed(tier, `m${max}${tier}`);
+      answers.push(merge(it.id));
+      await t.owner("Coordinator, merge it");
+      await t.c.chatStep();
+      expect(t.merges).toEqual(merged ? [it.id] : []);
+    }
+  });
+
+  it("stores a question as buttons and resumes the run from the stored answer, in a second worker with no shared state", async () => {
+    const answers = [done({ question: { text: "Merge both?", options: ["Yes", "No"] } }), done({ reply: "Merged both." })];
+    const t = await thread(2, answers);
+    await t.owner("Coordinator, what now?");
+    await t.c.chatStep();
+    const [q] = openQuestions(await t.store.listChatMessages(FACTORY_THREAD));
+    expect(q).toMatchObject({ text: "Merge both?", options: ["Yes", "No"] });
+    // Until a click, no run resumes.
+    expect(await t.c.chatStep()).toBe("idle");
+    await postToThread(t.store, [threadLine.answer(q!.id, "Yes")]);
+    expect(openQuestions(await t.store.listChatMessages(FACTORY_THREAD))).toEqual([]);
+    // The run resumes from the stored thread alone: the answer is in the prompt, whichever worker takes it.
+    expect(await t.c.chatStep()).toBe("ran");
+    expect(t.prompts.at(-1)!.some((l) => l.startsWith(`[answer ${q!.id}] Yes`))).toBe(true);
+    expect((await t.lines()).at(-1)).toBe("Merged both.");
+  });
+
+  it("two workers handling one owner line run it once", async () => {
+    const t = await thread(2, [done({ reply: "once" })]);
+    await t.owner("Coordinator, hi");
+    const results = await Promise.all([t.c.chatStep(), t.c.chatStep()]);
+    expect(results.filter((r) => r === "ran")).toHaveLength(1);
+    expect((await t.lines()).filter((l) => l === "once")).toHaveLength(1);
+  });
+
+  it("a cycle that acts posts one loop report to the thread; a cycle with nothing to do posts none", async () => {
+    const idle = await thread(2, []);
+    await idle.c.tick();
+    expect(await idle.lines()).toEqual([]);
+    const { store, clock } = await newStore();
+    await seedWaiting(store, 3);
+    const ports: CoordinatorPorts = { settings: async () => ({ on: true, max_tier: 2, daily_usd: 100 }), waiting: async () => (await store.listWorkItemsWhere({ stage: "REVIEW", blocked_on: "human", limit: 50 })), merge: async () => null, limitReached: async () => {} };
+    const lease = new StoreLease(syncLeaseOps(store, COORDINATOR_LEASE), clock, { lease_ms: 60_000, heartbeat_ms: 10_000 }, "a");
+    const agent: CoordinatorAgent = async ({ items }) => ({ status: "completed", actions: [{ command: "merge", work_item_id: items[0]!.id, reason: "ready" }], transcript_link: null, cost_usd: 0, tokens: 1 });
+    const chat = { threads: store } as CoordinatorChatParts;
+    const c = new Coordinator({ store: new CoordinatorStore(storeSql(store)), lease, agent, clock, log: silent, chat }, ports);
+    await c.tick();
+    const lines = (await store.listChatMessages(FACTORY_THREAD)).map((m) => m.content);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[report\] cycle coordinator-.*1 refused/); // tier 3 over max 2: the gate refuses it
   });
 });
