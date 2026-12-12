@@ -1,7 +1,7 @@
 // One chat turn (design 04-chat-agent): the owner's message, the model's tool calls, their results and the reply.
 // The model is offered every read-only tool of the chat's broker (src/core/chat-agent-tools.ts) and nothing else; a
 // call to any other name is refused without reaching the broker. Each tool result passes the EgressScanner
-// (channel tool_result) before the model sees it, and the owner's message and each reply pass it (channel ui) before
+// (channel tool_result), then loses whatever looks like a secret (secret-guard.ts), before the model sees it, and the owner's message and each reply pass it (channel ui) before
 // any of it is stored or returned; a finding stores no message and returns nothing (design 04-chat-commands). The
 // turn's messages are stored in one append keyed by (session, seq), so a turn written twice is stored once. Every
 // turn that called the model stores one spend row (`chat`, design 06-spend) under its own turn id, withheld and
@@ -51,6 +51,7 @@ import {
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
 import { windowHistory } from "./chat-history.js";
+import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 
@@ -78,8 +79,11 @@ export const CHAT_SYSTEM = [
     + "then call call_write with its id and input, and say the result or the refusal.",
   "A held write waits for the owner's Confirm or Cancel, the buttons the page shows under your reply: say so in one sentence and write no id and no command for it.",
   "When an answer uses a file of the owner's context folders (context_search, context_read), name the context and the file's path.",
+  "The factory context is the factory's own repository at origin/main, read-only (context_search, context_read with context factory; .env files and denied paths are never read): "
+    + "read it for how the factory works or why it does something, and logs.tail (call_feature, source controller, worker or loop) for what it logged.",
   "A message may name things the owner picked from a list: an item as @<id> (read it with items.get), a context file as @<context>/<path> (read it with context_read), "
     + "a dashboard page as @page:<path>, or a command as /<capability id> (find it in the feature map first, then run it with call_feature or call_write; ask for an input it needs and the message lacks). "
+    + "When the first line is Command: /<capability id>, the words under it are the owner's question or wish for that command. "
     + "Answer from what you read, never from the reference's text alone, and call the item by its title.",
   "The page draws a ```mermaid code block as a picture the owner can enlarge and download as a PNG. When the owner asks for a diagram, picture or chart of how things connect, "
     + "answer with one, with no colours of your own; never say you cannot show images and never send the owner to another site to see it.",
@@ -140,8 +144,9 @@ export const CHAT_DETAIL_MAX = 300;
 async function modelFailure(scanner: EgressScanner, stop: "max_tokens" | "refused" | "error", text: string): Promise<ChatTurnResult> {
   if (stop === "refused") return { ok: false, reason: "model_refused" };
   if (stop === "max_tokens") return { ok: false, reason: "model_cut_off" };
-  const detail = text.trim().slice(0, CHAT_DETAIL_MAX);
-  return { ok: false, reason: "model_error", ...(detail !== "" && (await clean(scanner, "ui", detail)) && { detail }) };
+  // Scanned whole, then cut: a cut first could leave the part of a secret no scan knows.
+  const whole = text.trim(), detail = whole !== "" && (await clean(scanner, "ui", whole)) ? (await redactText(scanner, whole)).slice(0, CHAT_DETAIL_MAX) : "";
+  return { ok: false, reason: "model_error", ...(detail !== "" && { detail }) };
 }
 
 /** The tools a chat turn offers: every read-only tool of the broker, in its order. */
@@ -331,6 +336,8 @@ async function runSteps(
 ): Promise<ChatTurnResult> {
   const { onText, signal } = opts;
   const seq = turn[0]!.seq;
+  const earlier = await Promise.all(before.map((m) => redactMessage(d.scanner, m)));
+  turn.splice(0, turn.length, ...(await Promise.all(turn.map((m) => redactMessage(d.scanner, m)))));
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
   const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
@@ -370,12 +377,12 @@ async function runSteps(
       break;
     }
     await phase("writing");
-    const windowed = await windowHistory(d.llm, [...before, ...turn.map(toLLM)], summaries, signal);
+    const windowed = await windowHistory(d.llm, [...earlier, ...turn.map(toLLM)], summaries, signal);
     if (windowed.usage) spent(windowed.usage);
     const messages = windowed.messages;
     let r: LLMResponse;
     try {
-      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
+      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
     } catch (err) {
       // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
       // turn's cost is unknown (null), as for any call that reports none.
@@ -393,11 +400,13 @@ async function runSteps(
       result = await modelFailure(d.scanner, r.stop_reason, r.text);
       break;
     }
-    if (r.text !== "" && !(await clean(d.scanner, "ui", r.text))) {
+    const calls = r.tool_calls ?? [];
+    // What the model writes: its text, and each call's arguments before the call runs (a task, a write, a search).
+    const written = [r.text, ...calls.map((c) => c.arguments)].filter((s) => s !== "");
+    if (!(await Promise.all(written.map((s) => clean(d.scanner, "ui", s)))).every(Boolean)) {
       result = { ok: false, reason: "withheld" };
       break;
     }
-    const calls = r.tool_calls ?? [];
     if (calls.length === 0) {
       const reply = namingRefused(namingSources(namingAdded(r.text, add?.added() ?? resumedAdd), read), call?.refused() ?? []);
       if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
@@ -409,11 +418,13 @@ async function runSteps(
     let withheld = false;
     for (const call of calls) {
       await phase(toolPhase(call, allowed, writes));
-      const content = await runTool(d.broker, allowed, ctx, call, writes, held);
-      if (!(await clean(d.scanner, "tool_result", content))) {
+      const raw = await runTool(d.broker, allowed, ctx, call, writes, held);
+      if (!(await clean(d.scanner, "tool_result", raw))) {
         withheld = true;
         break;
       }
+      // The one place every tool result passes, errors too: the model, the store and the page get it without what looks like a secret.
+      const content = JSON.stringify(await redactDeep(d.scanner, JSON.parse(raw)));
       const file = contextFile(call, content);
       if (file) read.set(`${file.context}: ${file.path}`, file.path);
       turn.push({ seq: seq + turn.length, role: "tool", content, tool_call_id: call.id });

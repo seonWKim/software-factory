@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool, LLMToolCall } from "../../shared/llm-provider.js";
 import type { SecretStore } from "../../shared/secret-store.js";
-import { runProcess } from "../process/run-process.js";
+import { runProcess, type RunProcessOptions } from "../process/run-process.js";
 import { buildAgentEnv, harnessCredential, parseJsonResult } from "../runner/claude-code-runner.js";
 
 /**
@@ -20,6 +20,8 @@ import { buildAgentEnv, harnessCredential, parseJsonResult } from "../runner/cla
  * --include-partial-messages` and hands each text piece of the answer to it as the CLI prints it (`textPieces`): the
  * text deltas, or with tools offered the answer field of the structured reply as its JSON streams in, only in a reply
  * that asks for no tool. The last `result` event is the answer, as without it.
+ * With tools offered, the call is one model turn and ends at its `result` event (`callWithTools`): the CLI's own second
+ * model call, after a turn that did not use the reply's shape, and its slow exit are not waited for.
  */
 export class ClaudeCliLLMProvider implements LLMProvider {
   constructor(
@@ -33,7 +35,7 @@ export class ClaudeCliLLMProvider implements LLMProvider {
   ) {}
 
   async complete(req: LLMRequest): Promise<LLMResponse> {
-    const usage = { input_tokens: 0, output_tokens: 0, cost_usd: null as number | null };
+    let usage: LLMResponse["usage"] = { input_tokens: 0, output_tokens: 0, cost_usd: null };
     if (req.data_env === "prod") return { text: "", stop_reason: "refused", usage };
     const tools = req.tools ?? [];
     if (tools.length > 0 && req.output_schema !== undefined) {
@@ -47,7 +49,7 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       path: process.env.PATH ?? "/usr/bin:/bin",
     });
     const withImages = req.messages.some((m) => (m.images?.length ?? 0) > 0);
-    const streamed = withImages || req.onText !== undefined;
+    const streamed = withImages || req.onText !== undefined || tools.length > 0;
     const system = tools.length > 0 ? [req.system, toolsSection(tools)].filter((x) => x).join("\n\n") : req.system;
     const schema = tools.length > 0 ? toolReplySchema(tools) : req.output_schema;
     const args = [
@@ -62,21 +64,21 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       "--model", this.opts.models[req.model_class],
       ...(system ? ["--system-prompt", system] : []),
       ...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
+      ...(req.effort !== undefined ? ["--effort", req.effort] : []),
     ];
-    const r = await runProcess(args, {
+    const opts: RunProcessOptions = {
       cwd: this.opts.workDir,
       env,
       stdin: withImages ? imageInput(req.messages) : req.messages.map(promptPart).join("\n\n"),
       ...(req.signal !== undefined && { signal: req.signal }),
       ...(req.onText !== undefined && { onStdout: textPieces(tools.length > 0, req.onText) }),
-    });
+    };
+    if (tools.length > 0) return callWithTools(args, opts, tools, req.onText);
+    const r = await runProcess(args, opts);
     try {
       const out = parseJsonResult(r.stdout);
       if (out === null) throw new Error("no result");
-      usage.input_tokens = out.usage?.input_tokens ?? 0;
-      usage.output_tokens = out.usage?.output_tokens ?? 0;
-      usage.cost_usd = out.total_cost_usd ?? null;
-      if (tools.length > 0 && !out.is_error) return toolReply(out.structured_output, usage);
+      usage = usageOf(out);
       return {
         text: out.result ?? "",
         ...(out.structured_output !== undefined && { parsed: out.structured_output }),
@@ -87,6 +89,98 @@ export class ClaudeCliLLMProvider implements LLMProvider {
       return { text: "", stop_reason: "error", usage };
     }
   }
+}
+
+const usageOf = (out: NonNullable<ReturnType<typeof parseJsonResult>>): LLMResponse["usage"] => ({
+  input_tokens: out.usage?.input_tokens ?? 0,
+  output_tokens: out.usage?.output_tokens ?? 0,
+  cost_usd: out.total_cost_usd ?? null,
+});
+
+/**
+ * A call that offers tools. The model often names an offered tool directly or answers in plain text instead of using
+ * the reply's shape; the CLI then makes a second model call to have it said again. So the CLI gets one turn
+ * (`--max-turns 1`) and such a turn is read as what it says (`firstTurn`). A turn that says neither (a reply that does not
+ * match the shape, a tool not offered) is run again without the limit, and the usage of both is summed.
+ */
+async function callWithTools(args: readonly string[], opts: RunProcessOptions, tools: readonly LLMTool[], onText?: (piece: string) => void): Promise<LLMResponse> {
+  const stdout = await untilResult([...args, "--max-turns", "1"], opts);
+  const out = parseJsonResult(stdout);
+  if (out === null) return { text: "", stop_reason: "error", usage: { input_tokens: 0, output_tokens: 0, cost_usd: null } };
+  const usage = usageOf(out);
+  if (!out.is_error) return toolReply(out.structured_output, usage);
+  if (out.subtype !== "error_max_turns") return { text: out.result ?? "", stop_reason: "error", usage };
+  const said = firstTurn(stdout, tools);
+  if (said !== null) {
+    if (said.answer !== "") onText?.(said.answer);
+    return toolReply(said, usage);
+  }
+  if (opts.signal?.aborted) return { text: "", stop_reason: "error", usage };
+  const again = parseJsonResult(await untilResult(args, opts));
+  if (again === null) return { text: "", stop_reason: "error", usage: { ...usage, cost_usd: null } };
+  const second = usageOf(again);
+  const both = {
+    input_tokens: usage.input_tokens + second.input_tokens,
+    output_tokens: usage.output_tokens + second.output_tokens,
+    cost_usd: usage.cost_usd === null || second.cost_usd === null ? null : usage.cost_usd + second.cost_usd,
+  };
+  return again.is_error ? { text: again.result ?? "", stop_reason: "error", usage: both } : toolReply(again.structured_output, both);
+}
+
+/**
+ * The CLI's stdout up to its `result` event, which holds the answer and the cost: the CLI takes about 0.6 s more to
+ * exit, and does so on its own. A CLI that ends without one answers its whole stdout; one that cannot start throws.
+ */
+function untilResult(args: readonly string[], opts: RunProcessOptions): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let stdout = "";
+    let line = 0; // where the line still being written starts
+    const onStdout = (chunk: string): void => {
+      opts.onStdout?.(chunk);
+      stdout += chunk;
+      for (let end = stdout.indexOf("\n", line); end !== -1; end = stdout.indexOf("\n", line)) {
+        const text = stdout.slice(line, end);
+        line = end + 1;
+        if (text.includes('"type":"result"') && parseJsonResult(text)?.type === "result") resolve(stdout.slice(0, line));
+      }
+    };
+    runProcess(args, { ...opts, onStdout }).then((r) => resolve(r.stdout), reject);
+  });
+}
+
+/**
+ * A model turn that did not use the reply's shape, as the reply it means: its calls of offered tools by name, or its
+ * plain text as the answer. Null when it is neither: a call of another name (the reply's own shape refused too), or nothing.
+ */
+function firstTurn(stdout: string, tools: readonly LLMTool[]): { answer: string; tool_calls: { name: string; arguments: unknown }[] } | null {
+  const offered = new Map(tools.map((t) => [t.name, t]));
+  const tool_calls: { name: string; arguments: unknown }[] = [];
+  let answer = "";
+  for (const line of stdout.split("\n")) {
+    const event = parsedOr(line) as { type?: string; message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] } };
+    if (event.type !== "assistant") continue;
+    for (const block of event.message?.content ?? []) {
+      if (block.type === "text") answer += block.text ?? "";
+      if (block.type !== "tool_use") continue;
+      const tool = offered.get(block.name ?? "");
+      if (tool === undefined) return null;
+      tool_calls.push({ name: tool.name, arguments: typedArguments(tool, block.input ?? {}) });
+    }
+  }
+  if (tool_calls.length > 0) return { answer: "", tool_calls };
+  return answer.trim() === "" ? null : { answer, tool_calls };
+}
+
+/**
+ * The arguments of a call made by name: the CLI does not know the tool's schema, so it passes an object, a list or a
+ * number as its JSON text. A text the tool's schema does not take as text is read as JSON; one that is not JSON stays.
+ */
+function typedArguments(tool: LLMTool, input: Record<string, unknown>): Record<string, unknown> {
+  const props = (tool.parameters.properties ?? {}) as Record<string, { type?: string | string[] } | undefined>;
+  return Object.fromEntries(Object.entries(input).map(([key, value]) => {
+    const type = props[key]?.type;
+    return [key, typeof value === "string" && type !== undefined && ![type].flat().includes("string") ? parsedOr(value) : value];
+  }));
 }
 
 /**

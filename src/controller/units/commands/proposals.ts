@@ -187,7 +187,7 @@ export async function confirmHeldWrite(c: Ctx, cmd: Pick<InboxCommand, "id" | "k
   const line = `\`${[held.command, ...held.args].join(" ")}\``;
   const say = async (body: string, marker: string) => {
     if (item) await c.unit("outbox").post(item, item.source, body, marker);
-    else await store.refuseCommand(cmd.id, body);
+    await store.refuseCommand(cmd.id, body);
   };
   if (!(await store.answerHeldWrite({ id, from: "pending", to: "confirmed" }))) {
     const now = await store.getHeldWrite(id);

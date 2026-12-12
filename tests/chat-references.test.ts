@@ -46,6 +46,7 @@ function readerOf(files: readonly string[]): ContextReader & { lists: string[] }
 }
 const NOTES = { name: "notes", path: "/ctx/notes", enabled: true };
 const OFF = { name: "private", path: "/ctx/private", enabled: false };
+const SCANNER = new PatternEgressScanner(async () => []);
 const NOW = new Date("2026-12-12T09:00:00Z");
 
 async function server(files: readonly string[], folder = "/none") {
@@ -75,22 +76,22 @@ describe("contexts.files", () => {
   it("answers at most 20 rows, and finds a file near the top past a deep folder of thousands", async () => {
     const deep = Array.from({ length: 3_000 }, (_, i) => `/ctx/notes/archive/x/y/${i}.md`);
     const reader = readerOf([...deep, "/ctx/notes/work/plan.md"]);
-    expect(await contextFiles(reader, [NOTES], "plan", NOW)).toEqual([{ context: "notes", path: "work/plan.md" }]);
-    expect(await contextFiles(reader, [NOTES], "md", NOW)).toHaveLength(CONTEXT_FILES_MAX_ROWS);
+    expect(await contextFiles(reader, SCANNER, [NOTES], "plan", NOW)).toEqual([{ context: "notes", path: "work/plan.md" }]);
+    expect(await contextFiles(reader, SCANNER, [NOTES], "md", NOW)).toHaveLength(CONTEXT_FILES_MAX_ROWS);
     expect(CONTEXT_FILES_MAX_ROWS).toBe(20);
   });
 
   it("lists a folder once while a name is typed, and again after a while", async () => {
     const reader = readerOf(["/ctx/notes/plan.md"]);
-    for (const q of ["p", "pl", "pla"]) await contextFiles(reader, [NOTES], q, NOW);
+    for (const q of ["p", "pl", "pla"]) await contextFiles(reader, SCANNER, [NOTES], q, NOW);
     expect(reader.lists).toEqual(["/ctx/notes"]);
-    await contextFiles(reader, [NOTES], "plan", new Date(NOW.getTime() + 60_000));
+    await contextFiles(reader, SCANNER, [NOTES], "plan", new Date(NOW.getTime() + 60_000));
     expect(reader.lists).toHaveLength(2);
   });
 
   it("a Korean name macOS stores in decomposed letters is found as it is typed, and answered as stored", async () => {
     const stored = "회의록.md".normalize("NFD");
-    expect(await contextFiles(readerOf([`/ctx/notes/${stored}`]), [NOTES], "회의", NOW)).toEqual([{ context: "notes", path: stored }]);
+    expect(await contextFiles(readerOf([`/ctx/notes/${stored}`]), SCANNER, [NOTES], "회의", NOW)).toEqual([{ context: "notes", path: stored }]);
   });
 });
 
