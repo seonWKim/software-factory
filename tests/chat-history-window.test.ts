@@ -134,7 +134,7 @@ describe("the window in chatTurn", () => {
       const d: ChatDeps = {
         store, llm, broker: new ChatToolBroker([]), clock: new FakeClock(), scanner: new PatternEgressScanner(async () => []), newTurnId: () => "ct_1",
       };
-      expect(await chatTurn(d, "s1", "the current question")).toEqual({ ok: true, reply: "Here." });
+      expect(await chatTurn(d, "s1", "the current question")).toEqual({ ok: true, cost_usd: 0.02, reply: "Here." });
       const chat = llm.calls.filter((c) => c.tools);
       expect(chat).toHaveLength(1);
       const sent = chat[0]!.messages;

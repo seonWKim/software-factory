@@ -273,7 +273,7 @@ describe("claude-cli provider with tools", () => {
     const f = fakeClaude();
     const { d, store } = await turnDeps(cliProvider(f));
     try {
-      expect(await chatTurn(d, "s1", "What features are there?")).toEqual({ ok: true, reply: "There is one: store.ping." });
+      expect(await chatTurn(d, "s1", "What features are there?")).toEqual({ ok: true, cost_usd: 0.002, reply: "There is one: store.ping." });
       expect(f.stdin()).toHaveLength(2);
       expect(f.stdin()[1]).toMatch(/TOOL RESULT \(call_[^)]+\):\n.*store\.ping/);
     } finally {
@@ -370,7 +370,7 @@ describe("chatTurn", () => {
     const llm = scripted([{ text: "", tool_calls: [call("list_areas", {})] }, { text: "One area: store." }]);
     const { d, store } = await turnDeps(llm);
     try {
-      expect(await chatTurn(d, "s1", "What areas are there?")).toEqual({ ok: true, reply: "One area: store." });
+      expect(await chatTurn(d, "s1", "What areas are there?")).toEqual({ ok: true, cost_usd: 0.02, reply: "One area: store." });
       expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["list_areas", "list_features", "get_feature", "get_feature_schema", "add_task", "computer_goal"]);
       const tool = { role: "tool", content: JSON.stringify({ areas: [{ id: "store", capabilities: ["store.ping"], undeclared: 0 }] }), tool_call_id: "c_list_areas" };
       expect(llm.seen[1]!.messages).toContainEqual(tool);
@@ -380,7 +380,7 @@ describe("chatTurn", () => {
 
       // The next turn sends the stored history and takes the next seqs.
       const again = scripted([{ text: "Still one." }]);
-      expect(await chatTurn({ ...d, llm: again }, "s1", "And now?")).toEqual({ ok: true, reply: "Still one." });
+      expect(await chatTurn({ ...d, llm: again }, "s1", "And now?")).toEqual({ ok: true, cost_usd: 0.01, reply: "Still one." });
       expect(again.seen[0]!.messages.map((m) => m.content)).toEqual(["What areas are there?", "", tool.content, "One area: store.", "And now?"]);
       expect((await store.listChatMessages("s1")).map((m) => m.seq)).toContain(5);
       expect((await store.listChatSpendBetween("2026-11-26", "2026-11-26")).map((s) => s.turn_id)).toEqual(["ct_0", "ct_1"]);
@@ -394,7 +394,7 @@ describe("chatTurn", () => {
     const llm = scripted([{ text: "", tool_calls: [call("store.count", {})] }, { text: "Seven." }]);
     const { d, store } = await turnDeps(llm, new ChatToolBroker([...mapTools(), count]));
     try {
-      expect(await chatTurn(d, "s1", "How many?")).toEqual({ ok: true, reply: "Seven." });
+      expect(await chatTurn(d, "s1", "How many?")).toEqual({ ok: true, cost_usd: 0.02, reply: "Seven." });
       expect(llm.seen[0]!.tools!.map((t) => t.name)).toContain("store.count");
       expect(llm.seen[1]!.messages).toContainEqual({ role: "tool", content: '{"count":7}', tool_call_id: "c_store.count" });
     } finally {
@@ -419,7 +419,7 @@ describe("chatTurn", () => {
     const llm = scripted([{ text: "", tool_calls: [call("git.store_branch", { branch: "main" }), call("no.such_tool", {}), call("repo.read", {})] }, { text: "I cannot write." }]);
     const { d, store } = await turnDeps(llm, broker);
     try {
-      expect(await chatTurn(d, "s1", "Push it.")).toEqual({ ok: true, reply: "I cannot write." });
+      expect(await chatTurn(d, "s1", "Push it.")).toEqual({ ok: true, cost_usd: 0.02, reply: "I cannot write." });
       expect(llm.seen[0]!.tools!.map((t) => t.name)).toEqual(["repo.read", "add_task", "computer_goal"]);
       expect(calls).toEqual(["repo.read"]);
       const refused = llm.seen[1]!.messages.find((m) => m.tool_call_id === "c_git.store_branch")!;
@@ -534,7 +534,7 @@ describe("chatTurn", () => {
     const { d, store } = await turnDeps(llm);
     try {
       expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_error" });
-      expect(await chatTurn(d, "s1", "Hi again")).toEqual({ ok: true, reply: "Hello." });
+      expect(await chatTurn(d, "s1", "Hi again")).toEqual({ ok: true, cost_usd: 0.01, reply: "Hello." });
       expect((await store.listChatMessages("s1")).map((m) => m.seq)).toEqual([0, 1]);
       const spend = await store.listChatSpendBetween("2026-11-26", "2026-11-26");
       expect(spend.map((s) => [s.turn_id, s.session_id])).toEqual([["ct_0", "s1"], ["ct_1", "s1"]]);
@@ -557,7 +557,7 @@ describe("chatTurn", () => {
     const { d, store } = await turnDeps(llm);
     try {
       const pieces: string[] = [];
-      expect(await chatTurn(d, "s1", "What areas?", [], { onText: (p) => pieces.push(p) })).toEqual({ ok: true, reply: "One area: store." });
+      expect(await chatTurn(d, "s1", "What areas?", [], { onText: (p) => pieces.push(p) })).toEqual({ ok: true, cost_usd: 0, reply: "One area: store." });
       expect(seen.map((r) => typeof r.onText)).toEqual(["function", "function"]);
       expect(pieces).toEqual(["One ", "area: ", "store."]);
       expect((await store.listChatMessages("s1")).at(-1)).toMatchObject({ role: "assistant", content: "One area: store." });
@@ -644,7 +644,7 @@ describe("chatTurn with an abort signal", () => {
     const llm = abortable([{ text: "One area." }], null);
     const { d, store } = await turnDeps(llm);
     try {
-      expect(await chatTurn(d, "s1", "What areas?", [], { signal: stop.signal })).toEqual({ ok: true, reply: "One area." });
+      expect(await chatTurn(d, "s1", "What areas?", [], { signal: stop.signal })).toEqual({ ok: true, cost_usd: 0.01, reply: "One area." });
       stop.abort();
       expect((await store.listChatMessages("s1")).map((m) => m.content)).toEqual(["What areas?", "One area."]);
     } finally {

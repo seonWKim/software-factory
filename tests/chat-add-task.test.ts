@@ -66,7 +66,7 @@ describe("add a task: <words> in the chat", () => {
 
   it("a reply that already names the task is kept as the model wrote it", async () => {
     const { deps } = await setup("full", counter());
-    expect(await chatTurn(deps(adder(`Added tk_ct_1: ${TITLE}.`)), "s1", `add a task: ${WORDS}`)).toEqual({ ok: true, reply: `Added tk_ct_1: ${TITLE}.` });
+    expect(await chatTurn(deps(adder(`Added tk_ct_1: ${TITLE}.`)), "s1", `add a task: ${WORDS}`)).toEqual({ ok: true, cost_usd: 0, reply: `Added tk_ct_1: ${TITLE}.` });
   });
 
   it("the same chat turn sent again adds no second task: the task id is tk_ plus the turn's id", async () => {
@@ -101,7 +101,7 @@ describe("the chat's add through permissionGate", () => {
     const tool = llm.seen[1]!.messages.find((m) => m.role === "tool")!.content;
     expect(JSON.parse(tool)).toEqual({ outcome: "held", mode: "ask_all", message: HELD_FOR_CONFIRM });
     expect(tool).not.toContain("hw_");
-    expect(r).toEqual({ ok: true, reply: "It waits for your confirm.", held: [{ id: held[0]!.id, tool: "add_task", summary: "call the bank" }] });
+    expect(r).toEqual({ ok: true, cost_usd: 0, reply: "It waits for your confirm.", held: [{ id: held[0]!.id, tool: "add_task", summary: "call the bank" }] });
   });
 
   it.each(["ask_irreversible", "full"] as const)("%s runs it at once (task add is reversible) and its row records origin agent and the mode", async (mode) => {
