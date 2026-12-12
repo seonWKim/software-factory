@@ -126,9 +126,9 @@ async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
   run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
-    import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
+    import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"), import("../../core/secret-guard.js"),
   ]);
   const store = c.d.store;
   const registry = registryOf(c.d);
@@ -137,7 +137,7 @@ async function turnRunner(
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
   const read = suggestionsRead((id, input) => callCapability(registry, c.d, id, input, w));
   const broker = new ChatToolBroker([
-    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader) : []),
+    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
   ]);
   const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
   const owner = c.d.commands?.actor;
@@ -149,7 +149,9 @@ async function turnRunner(
       const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
       return cap ? { reversible: cap.reversible === true } : null;
     },
-    call: (id: string, input: Record<string, unknown>) => callWrite(registry, c.d, id, input, owner),
+    // A credential file reads as missing here too (projects.read-file takes a path).
+    call: async (id: string, input: Record<string, unknown>) =>
+      typeof input.path === "string" && isCredentialPath(input.path) ? { status: 404, value: { error: "No such file." } } : callWrite(registry, c.d, id, input, owner),
   } : undefined;
   return async (text?: TextStream, signal?: AbortSignal) => {
     const started = c.d.clock.now().getTime();
@@ -165,11 +167,12 @@ async function turnRunner(
       // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
       // keeps as the error's cause) is its own reason, setup_missing, with no detail.
       setupMissing = causes(err).some(isSetupMissing);
-      thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
+      thrown = (err instanceof Error ? err.message : String(err)).trim();
     }
     // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
     if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
-    const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: thrown } : {};
+    // Scanned whole, then cut: a cut first could leave the part of a secret no scan knows.
+    const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: (await redactText(c.d.scanner, thrown)).slice(0, CHAT_DETAIL_MAX) } : {};
     const { outcome, reason, detail } = result === null
       ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
       : outcomeOf(result);
@@ -265,7 +268,7 @@ export const CHAT: readonly Declared[] = [
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
     input: object({ session_id: string() }), output: object({ messages: array(jsonObject()) }),
     run: async (c, i) => ({
-      messages: (await c.d.store.listChatMessages(i.session_id)).map(({ images, ...m }) => ({
+      messages: (await Promise.all((await c.d.store.listChatMessages(i.session_id)).map(async (m) => (await import("../../core/secret-guard.js")).redactMessage(c.d.scanner, m)))).map(({ images, ...m }) => ({
         ...m, ...(images?.length && { images: images.map(({ id, name, media_type, size_bytes }) => ({ id, name, media_type, size_bytes })) }),
       })),
     }),
@@ -352,6 +355,25 @@ export const CHAT: readonly Declared[] = [
       const { HELD_CONFIRM_COMMAND } = await import("../../shared/local-commands.js");
       await c.d.store.appendCliCommand({ key: `chat-held:${held.id}`, actor, command: HELD_CONFIRM_COMMAND, args: { held: held.id }, write_origin: "human_command" });
       return { state: "confirmed" as const };
+    },
+  }),
+  declare({
+    id: "chat.held-result", area: "chat",
+    description: "How a held write stands after its Confirm: pending (not answered), confirmed (the factory took it, or takes it on its next pass) or refused "
+      + "(cancelled, or the factory did not run it), with the factory's reason when it gave one (else null). A read: it answers nothing. 404 for an unknown id.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/held",
+    input: object({ id: string() }), output: object({ state: oneOf(["pending", "confirmed", "refused"] as const), reason: nullable(string()) }),
+    run: async (c, i) => {
+      const held = await c.d.store.getHeldWrite(i.id);
+      if (held === null) return refuse(404, "This held write is not stored.");
+      const refusal = await c.d.store.commandRefusal(`chat-held:${held.id}`);
+      // A guard refuses the confirm itself and leaves the write pending; a confirmed write ran, whatever a repeat of its confirm was told.
+      const state = held.status === "pending" ? (refusal === null ? "pending" as const : "refused" as const) : held.status === "refused" ? "refused" as const : "confirmed" as const;
+      // The controller's reply names the write and its id first; the page names the write itself. A guard's bare code is no reason to show.
+      const why = state === "refused" ? / was not applied: ([\s\S]+)$/.exec(refusal ?? "")?.[1] : undefined;
+      if (why === undefined) return { state, reason: null };
+      const { Withholder } = await import("../../ui/withhold.js");
+      return { state, reason: (await new Withholder(c.d.scanner).plain(why, { channel: "ui" })).text };
     },
   }),
   declare({

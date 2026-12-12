@@ -115,7 +115,7 @@ describe("English catalog wording", () => {
 
   it("the empty chat's line and the message box's hint read as the owner gave them, and the old greeting and examples are gone", () => {
     expect(en["chat.greeting"]).toBe("What should we do?");
-    expect(en["chat.placeholder"]).toBe("/command · @item · $skill");
+    expect(en["chat.placeholder"]).toBe("Ask, or type / for commands, @ for a task");
     expect(Object.keys(en).filter((k) => /^chat\.(example|greetingBody|greetingMode)/.test(k))).toEqual([]);
   });
 });

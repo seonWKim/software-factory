@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { API, type ItemDetail, type ItemRow, type Items, type Session, useApi } from "./api.js";
+import { API, type ItemDetail, type ItemRow, type Items, type Session, plainRefusal, useApi } from "./api.js";
 import { Button } from "./components/ui/button.js";
 import { SUB_TITLE } from "./components/ui/card.js";
 import { Input } from "./components/ui/input.js";
@@ -96,7 +96,8 @@ function itemHit(i: ItemRow): Hit {
 const approveOf = (i: ItemRow) => (i.stage === "CLOSED" ? undefined : i.commands?.find((c) => c.name === "approve" && c.allowed));
 
 /**
- * Approve from ⌘K: the item page's approve. Where its button opens the approve dialog (a held spec, floor or Rule of Two
+ * Approve from ⌘K: the item page's approve. A send that failed or was refused says why: in the dialog, or in the status
+ * line where none is open. Where its button opens the approve dialog (a held spec, floor or Rule of Two
  * step: approvePhase), the same dialog, with the spec's default answers, and nothing sent before its confirm; else sent
  * at once. Either way POST /api/v1/items/:id/commands with `approve`; `onClose` once it is sent or cancelled.
  */
@@ -106,17 +107,20 @@ function SearchApprove({ row, onClose }: { row: ItemRow; onClose: () => void }) 
   const detail = useApi<ItemDetail>(API.item(row.id), false);
   const title = row.title ?? row.id;
   const sent = useRef(false);
-  const done = () => {
-    announceStatus(t("search.approveSent", { title }));
-    onClose();
-  };
+  const answer = local.approve;
+  const problem = !answer ? null : "error" in answer ? answer.error : answer.refusal ? plainRefusal(answer.refusal) : null;
   const command = approveOf(row);
   useEffect(() => {
     // Sent once, however often the effect runs; the session's token first.
     if (phase !== null || !on || sent.current || !command) return;
     sent.current = true;
-    void send("approve", withPaths(command, "")).then((ok) => (ok ? done() : onClose()));
+    void send("approve", withPaths(command, ""));
   }, [on]);
+  useEffect(() => {
+    if (!answer || (problem !== null && phase !== null)) return;
+    announceStatus(problem ?? t("search.approveSent", { title }));
+    onClose();
+  }, [answer]);
   if (phase === null || !detail.data) return null;
   const decisions = phase === "spec_pending" || phase === "max_revisions" ? (detail.data.spec?.decisions ?? []) : [];
   return (
@@ -126,9 +130,9 @@ function SearchApprove({ row, onClose }: { row: ItemRow; onClose: () => void }) 
       answers={chosenAnswers(decisions, initialChoices(decisions))}
       note=""
       busy={busy || !on}
-      error={local.approve && "error" in local.approve ? local.approve.error : null}
+      error={problem}
       returnFocusTo={{ current: null }}
-      onSend={(text) => void send("approve", text).then((ok) => ok && done())}
+      onSend={(text) => void send("approve", text)}
       onClose={onClose}
     />
   );
@@ -228,6 +232,7 @@ export function SearchDialog({ navigate, onClose }: { navigate: (to: string) => 
 const GROUP_LABEL: Record<ShortcutGroup, MessageKey> = {
   general: "keys.group.general",
   navigation: "keys.group.navigation",
+  chat: "keys.group.chat",
   rows: "keys.group.rows",
   tasks: "keys.group.tasks",
 };

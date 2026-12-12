@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +15,9 @@ const { ChatHeld } = (await import(/* @vite-ignore */ MODULE)) as {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const card = (h: { tool: string; summary?: string; state?: "confirmed" }) =>
   render(createElement(ChatHeld, { held: [{ id: "hw_1", ...h }], token: "tok", onAnswered: () => {} }));
+
+const client = new QueryClient();
+const queried = (props: Parameters<typeof ChatHeld>[0]) => createElement(QueryClientProvider, { client }, createElement(ChatHeld, props));
 
 describe("the held card", () => {
   it("names the task a held add_task adds", () => {
@@ -41,10 +45,10 @@ describe("the held card", () => {
   it("names the task after Confirm", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ state: "confirmed" }), { status: 200, headers: { "content-type": "application/json" } })));
     const answered: string[] = [];
-    const { rerender } = render(createElement(ChatHeld, { held: [{ id: "hw_1", tool: "add_task", summary: "Fix login" }], token: "tok", onAnswered: (_id, s) => void answered.push(s) }));
+    const { rerender } = render(queried({ held: [{ id: "hw_1", tool: "add_task", summary: "Fix login" }], token: "tok", onAnswered: (_id, s) => void answered.push(s) }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(answered).toEqual(["confirmed"]));
-    rerender(createElement(ChatHeld, { held: [{ id: "hw_1", tool: "add_task", summary: "Fix login", state: "confirmed" }], token: "tok", onAnswered: () => {} }));
+    rerender(queried({ held: [{ id: "hw_1", tool: "add_task", summary: "Fix login", state: "confirmed" }], token: "tok", onAnswered: () => {} }));
     expect(document.body.textContent).toContain("Confirmed. Adding “Fix login”.");
   });
 });
