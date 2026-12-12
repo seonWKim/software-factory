@@ -367,15 +367,18 @@ async function runSteps(
   turn.splice(0, turn.length, ...(await Promise.all(turn.map((m) => redactMessage(d.scanner, m)))));
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
-  const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
+  // The gate's deps: the store, the leak scanner and the injected clock, which the permission window is read at.
+  const gate = <S extends object>(store: S) => ({ store, scanner: d.scanner, now: () => d.clock.now() });
+  const add = canAddTask(d.store) ? addTaskTool(gate(d.store), turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
   // A resumed turn's counted keys start after the calls its trajectory already made, so no write key is reused.
   const made = (name: string) => turn.flatMap((m) => m.tool_calls ?? []).filter((c) => c.name === name).length;
-  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool({ store: d.store, scanner: d.scanner }, d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;
-  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool({ store: d.store, scanner: d.scanner }, d.suggestions, turn_id, made(CHAT_SUGGESTION_ANSWER.tool)) : null;
-  const goal = canGate(d.store) ? computerGoalTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
-  const look = d.appearance && canGate(d.store) ? appearanceSetTool({ store: d.store, scanner: d.scanner }, d.appearance, turn_id) : null;
-  const call = d.writes && canGate(d.store) ? callWriteTool({ store: d.store, scanner: d.scanner }, d.writes, turn_id) : null;
-  const writes = [add, plugins, answer, goal, look, call].filter((w): w is ChatWriteTool => w !== null);
+  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool(gate(d.store), d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;
+  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool(gate(d.store), d.suggestions, turn_id, made(CHAT_SUGGESTION_ANSWER.tool)) : null;
+  const goal = canGate(d.store) ? computerGoalTool(gate(d.store), turn_id) : null;
+  const look = d.appearance && canGate(d.store) ? appearanceSetTool(gate(d.store), d.appearance, turn_id) : null;
+  const call = d.writes && canGate(d.store) ? callWriteTool(gate(d.store), d.writes, turn_id) : null;
+  const build = d.writes && canGate(d.store) ? buildNowTool(gate(d.store), d.writes, turn_id) : null;
+  const writes = [add, plugins, answer, goal, look, call, build].filter((w): w is ChatWriteTool => w !== null);
   const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
   // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
@@ -508,6 +511,33 @@ export function pendingOwnerLine(messages: readonly Pick<ChatMessageRecord, "seq
   const taken = new Set(messages.flatMap((m) => (m.role === "assistant" ? [/^\[run (\d+)\]/.exec(m.content)?.[1]] : [])));
   const last = messages.findLast((m) => m.role === "user");
   return last && !taken.has(String(last.seq)) ? last.seq : null;
+}
+
+/**
+ * build_now for turn `turn_id` ("Build it now", design 04-chat-agent): `items.command` with `retry` for a queued item, or
+ * `tasks.build` for a task with no work item yet, through call_write's gate as a write that cannot be undone: held in
+ * ask_all and ask_irreversible (items.command in every mode), run as the owner on Confirm.
+ */
+export function buildNowTool(d: Parameters<typeof callWriteTool>[0], w: WriteCaller, turn_id: string): ChatWriteTool {
+  const inner = callWriteTool(d, { ...w, declared: (id) => (w.declared(id) === null ? null : { reversible: false }) }, `bn_${turn_id}`);
+  return {
+    descriptor: {
+      name: "build_now",
+      read_only: false,
+      description: "Asks for a queued work item or a task to be built now by the next free worker, as one held card the owner confirms. Give item_id for a queued work item, or task_id for a task that has no work item yet.",
+      input_schema: { type: "object", additionalProperties: false, properties: {
+        item_id: { type: "string", description: "The queued work item's ID." },
+        task_id: { type: "string", description: "The task's ID, when it has no work item yet." },
+      } },
+    },
+    async call(args) {
+      const field = (k: string) => { const v = (args as Record<string, unknown> | null)?.[k]; return typeof v === "string" && v.trim() !== "" ? v.trim() : null; };
+      const [item, task] = [field("item_id"), field("task_id")];
+      if ((item === null) === (task === null)) return { ok: false, error_code: "bad_args", message: "give exactly one of item_id and task_id" };
+      const r = await inner.call(item !== null ? { id: "items.command", input: { id: item, command: "retry" } } : { id: "tasks.build", input: { id: task } });
+      return r.ok && typeof r.content === "object" && r.content !== null ? { ...r, content: { ...r.content, summary: `Build ${item ?? task} now` } } : r;
+    },
+  };
 }
 
 /** Appends `lines` to the Factory thread, together, after whatever it holds by then. */

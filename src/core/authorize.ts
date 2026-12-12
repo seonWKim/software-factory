@@ -1,6 +1,7 @@
 import type { UserId } from "../shared/types.js";
 import { COMMAND_TABLE } from "../shared/command-table.js";
 import permissionMode from "../controller/settings/permission-mode.setting.js";
+import { windowOfJson } from "../controller/settings/permission-window.setting.js";
 import { PERMISSION_MODES, type PermissionMode } from "../shared/stores/permission-mode.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { AuthAction, AuthDecision, AuthProvider, AuthResource, ExternalIdentity, Principal } from "../shared/auth-provider.js";
@@ -166,14 +167,18 @@ export function permissionGate(i: {
   return { outcome: hold ? "hold" : "run" };
 }
 
-/** The mode in force, read from the store's override at each write (never a process cache); none, or a bad one, is the default. */
-export async function readPermissionMode(store: Pick<FactoryStore, "listSettingOverrides">): Promise<PermissionMode> {
-  const json = (await store.listSettingOverrides()).find((r) => r.key === "permission_mode" && r.project === "")?.value;
+/** The mode in force, read from the store's overrides at each write (never a process cache); none, or a bad one, is the default. */
+export async function readPermissionMode(store: Pick<FactoryStore, "listSettingOverrides">, now?: Date): Promise<PermissionMode> {
+  const rows = (await store.listSettingOverrides()).filter((r) => r.project === "");
+  const json = rows.find((r) => r.key === "permission_mode")?.value;
   let value: unknown = null;
   try {
     value = json === undefined ? null : JSON.parse(json);
   } catch { /* a bad stored value reads as the default */ }
-  return PERMISSION_MODES.find((m) => m === value) ?? (permissionMode.default as PermissionMode);
+  const stored = PERMISSION_MODES.find((m) => m === value) ?? (permissionMode.default as PermissionMode);
+  // A timed window (design 08-permissions, permission_window): its mode until its end, then the stored mode again.
+  const window = now === undefined ? null : windowOfJson(rows.find((r) => r.key === "permission_window")?.value);
+  return window !== null && now!.getTime() < Date.parse(window.ends_at) ? window.mode : stored;
 }
 
 /** One write to authorize: the command table's name (`merge`), its arguments, who wrote it, and the key that makes it the same write again. */
@@ -194,6 +199,8 @@ export interface WriteRequest {
 export interface WriteGateDeps {
   store: Pick<FactoryStore, "listSettingOverrides" | "holdWrite" | "recordAgentWrite">;
   scanner: Pick<EgressScanner, "scan">;
+  /** The injected clock's time, which the permission window is read at; absent, no window applies. */
+  now?: () => Date;
 }
 export type WriteDecision =
   | { outcome: "run"; mode: PermissionMode }
@@ -205,7 +212,7 @@ export async function authorizeWrite(d: WriteGateDeps, w: WriteRequest): Promise
   const refused = (reason: string, why: string): WriteDecision => ({ outcome: "refused", reason, why, reply: `\`${w.command}\` was refused: ${why}` });
   if (w.reads_secret ?? SECRET_COMMANDS.includes(w.command)) return refused(SECRET_READ, "it reads a secret");
   if (!(await d.scanner.scan("tool_result", [w.command, ...w.args].join(" "))).clean) return refused(EGRESS_BLOCKED, "the leak scanner flagged it, so nothing of it was stored and nothing changed");
-  const mode = await readPermissionMode(d.store);
+  const mode = await readPermissionMode(d.store, d.now?.());
   const reversible = w.capability !== undefined ? w.reversible : COMMAND_TABLE.find((c) => c.name === w.command)?.reversible;
   const gate = permissionGate({
     mode, reversible, origin: w.origin, in_chat_turn: w.in_chat_turn, command: w.command,
