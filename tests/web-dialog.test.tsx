@@ -24,7 +24,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     // A re-read of the session (the row's own query) keeps commands on.
     if (init?.method !== "POST") {
-      const body = String(url).startsWith("/api/v1/session") ? { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:me", actor_source: "environment" } : {};
+      const body = String(url).startsWith("/api/v1/session") ? { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:me", actor_source: "environment" }
+        // The item a row reads after a command it sent (a refusal shows on the row).
+        : String(url).startsWith("/api/v1/items/") ? { item: { id: "wi_1" }, replies: [] } : {};
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     }
     const body = JSON.parse(String(init.body));
