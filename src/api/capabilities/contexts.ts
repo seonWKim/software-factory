@@ -5,6 +5,8 @@
 // checked it (null: no override); contexts_enabled still switches each one by name (enabledContexts). contexts.set
 // checks every entry with the load rules first and writes nothing when one is refused, naming it and why; it stores
 // each entry's checked real path. Nothing here writes into a context folder: the only write is the setting row.
+// The built-in factory context (compose.ts, the factory repo at origin/main) is in `on` unless contexts_enabled
+// switches it off by name, with no config; it is not in `all`, so contexts.list and contexts.set never list or store it.
 // Code outside src/api/ is imported inside each run, so scripts/gen-api.mjs never loads it.
 
 import type { ContextReader, ContextsCheck } from "../../core/contexts.js"; import type { ContextEntry } from "../../shared/config-types.js";
@@ -16,23 +18,28 @@ declare module "../../ui/settings-api.js" {
   interface UiSettings {
     /**
      * The file's checked `contexts`, the reader the context tools read with, and what the load checks need (compose.ts
-     * buildUiParts), so a runtime list is checked as the load checks the file's. Absent: no context tools.
+     * buildUiParts), so a runtime list is checked as the load checks the file's, and the built-in factory context
+     * (`builtin`, on by default; the reader routes its paths to the git reader). Absent: no context tools.
      */
-    contexts?: { entries: readonly ContextEntry[]; reader: ContextReader; check: ContextsCheck };
+    contexts?: { entries: readonly ContextEntry[]; reader: ContextReader; check: ContextsCheck; builtin?: ContextEntry };
   }
 }
 
 /** Where the effective list comes from: the config file (no override stored) or the owner's runtime setting. */
 const SOURCES = ["file", "settings"] as const;
 
-/** The effective contexts: every checked one (`all`) and those on (`on`, after contexts_enabled), and where the list comes from. */
+/**
+ * The effective contexts: every checked one (`all`) and those on (`on`, after contexts_enabled; the built-in first,
+ * and an owner entry of the same name left off), and where the list comes from.
+ */
 export async function effectiveContexts(d: ServerDeps): Promise<{ source: (typeof SOURCES)[number]; all: ContextEntry[]; on: ContextEntry[] }> {
   const ctx = d.settings?.contexts;
   if (ctx === undefined) return { source: "file", all: [], on: [] };
   const [{ contextsConfig, enabledContexts }, { effectiveGlobal }] = await Promise.all([import("../../core/contexts.js"), import("../../ui/settings-api.js")]);
   const stored = (await effectiveGlobal(d, "contexts")).value;
   const all = stored === null ? [...ctx.entries] : contextsConfig(stored, ctx.check).contexts;
-  return { source: stored === null ? "file" : "settings", all, on: enabledContexts(all, (await effectiveGlobal(d, "contexts_enabled")).value) };
+  const builtin = ctx.builtin, candidates = builtin === undefined ? all : [builtin, ...all.filter((e) => e.name !== builtin.name)];
+  return { source: stored === null ? "file" : "settings", all, on: enabledContexts(candidates, (await effectiveGlobal(d, "contexts_enabled")).value) };
 }
 
 /** contexts.list's answer, which contexts.set gives after its write too. */
