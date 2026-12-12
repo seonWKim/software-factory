@@ -7,7 +7,7 @@
 // extension has no access to the page's host, or when a control is not found. `deps` is `{ chrome, fetch, now, sleep }`.
 
 import { webPage } from "./filter.js";
-import { claimRun, finishRun, isPaused, postStepResult } from "./sync.js";
+import { claimRun, finishRun, isPaused, postScreenshot, postStepResult } from "./sync.js";
 
 /** How often the worker asks for a confirmed run while it is awake. */
 export const POLL_MS = 10_000;
@@ -93,7 +93,7 @@ async function runSteps(deps, run, at, fail) {
     if (webPage(step.url)?.host !== webPage(await urlOf(deps, tab.id))?.host) await navigateTo(deps, tab.id, step.url);
     const nav = navigation(deps, tab.id);
     try {
-      const result = await runStep(deps, tab.id, step);
+      const result = await runStep(deps, tab.id, step, valueOf(run, index + 1));
       if (!result.ok) return fail(result.reason);
       await settled(deps, tab.id, nav);
     } finally {
@@ -101,10 +101,26 @@ async function runSteps(deps, run, at, fail) {
     }
     await postStepResult(deps, run.id, index + 1, { ok: true, url: await urlOf(deps, tab.id) });
   }
+  await screenshot(deps, run.id, tab);
   return finish(deps, run.id, "done", NO_REASON);
 }
 
-/** A run that finishes done has no reason; the finish route takes a string, so it is empty. No screenshot is taken. */
+/**
+ * Posts the run tab's one screenshot (a JPEG data URL, quality 60). captureVisibleTab captures the window's visible tab,
+ * so the run's own tab is made the active one first (it was opened in the background); no other tab is touched. A capture
+ * that fails does not fail a run whose steps all succeeded.
+ */
+async function screenshot(deps, id, tab) {
+  const tabId = tab.id;
+  try {
+    await deps.chrome.tabs.update(tabId, { active: true });
+    await postScreenshot(deps, id, await deps.chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 60 }));
+  } catch {
+    // The run is done; a missing screenshot is not a failed step.
+  }
+}
+
+/** A run that finishes done has no reason; the finish route takes a string, so it is empty. */
 const NO_REASON = "";
 
 async function finish(deps, id, status, reason) {
@@ -117,11 +133,15 @@ async function urlOf(deps, tabId) {
 }
 
 /** Injects steps.js into the run's tab and runs the step there: `{ ok }` or `{ ok: false, reason }`. */
-async function runStep(deps, tabId, step) {
+function valueOf(run, number) {
+  return (run.values ?? []).find((v) => v.step === number)?.value;
+}
+
+async function runStep(deps, tabId, step, value) {
   try {
     await deps.chrome.scripting.executeScript({ target: { tabId }, files: [STEP_FILE] });
     const [answer] = await deps.chrome.scripting.executeScript({
-      target: { tabId }, func: (s) => globalThis.mydaySteps.run(document, s), args: [{ action: step.action, role: step.role, name: step.name }],
+      target: { tabId }, func: (s) => globalThis.mydaySteps.run(document, s), args: [{ action: step.action, role: step.role, name: step.name, value }],
     });
     return answer?.result ?? { ok: false, reason: "the page gave no answer" };
   } catch {
