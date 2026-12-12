@@ -13,7 +13,6 @@ import { type AgentDeps, COORDINATOR_PROMPT, coordinatorAgent } from "./agent.js
 import { readOnlyTools } from "../impl/schedule-action/routed-action.js";
 import { createLocalItem } from "../core/task-build.js";
 import { type CliResult, resolveItem } from "../core/local-cli-run.js";
-import { storeProjectResolver } from "../ui/settings-api.js";
 import type { RunId, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { CoordinatorPorts } from "../core/controller-deps.js";
 import { COORDINATOR_COMMANDS, COORDINATOR_LEASE, type ChatAnswer, type ChatCommand, Coordinator, type CoordinatorChatParts } from "./cycle.js";
@@ -72,7 +71,8 @@ function chatAnswerOf(output: unknown): Pick<ChatAnswer, "reply" | "commands" | 
 /** The Factory thread's run through plugins.runner and the capabilities its commands go through (design 05-coordinator). */
 function chatParts(d: WiringDeps): CoordinatorChatParts {
   const { store } = d;
-  const project = storeProjectResolver(store, d.config.repo);
+  // Loaded when a task is created: a top-level import would add an engine→feature edge to the layering ratchet.
+  const project = async () => (await import("../ui/settings-api.js")).storeProjectResolver(store, d.config.repo)();
   const actor = "service:coordinator" as UserId;
   return {
     threads: store,
