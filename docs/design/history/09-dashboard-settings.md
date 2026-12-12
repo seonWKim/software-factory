@@ -1,5 +1,6 @@
 ## History
 
+- **The item-page commands card was "Commands from the page"** (until 2026-12-12, wi_94be5e5b; replaced by the item-page commands decision at the top of 09-dashboard-settings.md). Off it read "Item commands are off: this server is not on loopback, so it needs a user to act as."; on, "Commands act as {actor} (from {source}).", with the raw user ID and "config" or "environment" in the sentence.
 - **The Appearance card was the theme for this browser** (until 2026-12-12, wi_bfb2f959; replaced by the Appearance decision at the top of 09-dashboard-settings.md). Before, in the Settings cards decision: "**Appearance:** General ends with an Appearance card, the theme for this browser (09-dashboard-shell, 2026-11-24)." The card held only the System, Light, Dark `SegmentedControl`.
 - **(moved here 2026-12-12 to keep the topic file under its size cap; still current)** **A Plugins page sits in the sidebar's bottom group above Settings (decision changed 2026-11-18; current; see History).** "Plugins" here means what agents can use, never `docs/plugins.md`.
   - **Sidebar.** `PAGES` in `web/src/pages.ts` adds Plugins (`/app/plugins`, icon `Puzzle`) in group `bottom`; `web/src/shell/sidebar.tsx` draws it in the untitled bottom block, after Rules and before Settings (design 09-status-page).
