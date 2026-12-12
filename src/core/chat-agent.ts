@@ -30,6 +30,9 @@
 // With `signal` (chat.send's streamed run, aborted when its client disconnects), every model call gets it, and a turn
 // aborted before its reply ends returns reason `stopped` as a result, never a thrown error: the loop makes no further
 // model call, nothing is stored in the session, and its spend row still records the calls it made.
+// With `digest` (chat.send's, for a status question: src/core/chat-digest.ts), every model call of the turn gets it after
+// the owner's message as a read already made, once the scanner (channel tool_result) finds nothing in it; it is never
+// stored, and one with a finding is left out.
 // Before each model call, the messages pass windowHistory (src/core/chat-history.ts): fitted into
 // CHAT_HISTORY_BUDGET_TOKENS, with dropped turns replaced by a cheap-model summary whose cost the turn's spend adds.
 // A turn that stops on too_many_steps or model_cut_off returns its trajectory (its scanned messages with their seqs),
@@ -50,6 +53,7 @@ import {
   suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
+import { digestMessages } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
@@ -65,12 +69,16 @@ export const CHAT_SYSTEM = [
   "You answer the owner's questions about what this software factory can do and what it is doing now.",
   "Read the feature map with your tools before you name a feature; never invent one, and say so when none fits.",
   "Answer questions about live data (items, alerts, runs, spend, schedules) with call_feature, never from memory.",
-  "For how it is going, what needs the owner, what waits to merge and how loaded the factory is, call overview.brief first: one short digest, whose needs_you.total is the number the Tasks page shows. "
+  "For how it is going, what needs the owner, what waits to merge, what merged today and how loaded the factory is, answer from overview.brief, one short digest. "
+    + "When its result already follows the owner's message, it was read just now: answer at once and call no tool. Else call it first. "
+    + "needs_you.total is the number the Tasks page shows, its items and its checks together; what waits to merge is the needs_you items whose commands name merge; what runs now is running, not a stage's count. "
+    + "Answer only what was asked. How it is going: at most six short lines, with what needs the owner by kind, what runs, what merged today. What needs the owner: every needs_you item by name, a few words each, under what the owner has to do, then the checks. "
     + "Give each list's total, and say so when trimmed names it. Only for what the digest lacks:",
   'items.list with input {"blocked_on":"human"} for the items blocked on the owner, activity.actors for the open alerts and what is running now.',
   "Ask for the fields you need of a long list's rows with fields. Name each item by its title and short id (the 8 characters after wi_), each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
   "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
+  "Under your reply the page shows buttons for each item you name that waits for the owner, and one Merge button for several that wait to merge: never tell the owner to type a command for them.",
   "When the owner asks to import skills or MCP servers from Claude Code or Codex, call plugins_import with dry_run true first, then import what the owner named, and say each result.",
   "When the owner asks to accept or dismiss a suggestion, call suggestion_answer with its id, accept or dismiss, and the owner's reason when given, and say the result, also when it was already answered.",
   "When the owner asks for something done on their desktop, call computer_goal once with the goal (and caps the owner names): it only holds the goal for the owner's Confirm.",
@@ -278,7 +286,7 @@ export const lastUserMessage = (history: readonly LLMMessage[]): number => histo
  */
 export async function chatTurn(
   d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = [],
-  opts: { replace_last_turn?: boolean; onText?: (piece: string) => void; signal?: AbortSignal } = {},
+  opts: { replace_last_turn?: boolean; digest?: string; onText?: (piece: string) => void; signal?: AbortSignal } = {},
 ): Promise<ChatTurnResult> {
   if (!(await clean(d.scanner, "ui", text))) return { ok: false, reason: "withheld" };
   const sent: ChatImage[] = [];
@@ -332,9 +340,10 @@ export async function continueChatTurn(
  */
 async function runSteps(
   d: ChatDeps, session_id: string, turn_id: string, before: LLMMessage[], turn: NewChatMessage[],
-  opts: { onText?: (piece: string) => void; signal?: AbortSignal }, continues: number | null, spend_key: string,
+  opts: { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal }, continues: number | null, spend_key: string,
 ): Promise<ChatTurnResult> {
   const { onText, signal } = opts;
+  const digest = opts.digest !== undefined && (await clean(d.scanner, "tool_result", opts.digest)) ? await Promise.all(digestMessages(opts.digest).map((m) => redactMessage(d.scanner, m))) : [];
   const seq = turn[0]!.seq;
   const earlier = await Promise.all(before.map((m) => redactMessage(d.scanner, m)));
   turn.splice(0, turn.length, ...(await Promise.all(turn.map((m) => redactMessage(d.scanner, m)))));
@@ -377,7 +386,7 @@ async function runSteps(
       break;
     }
     await phase("writing");
-    const windowed = await windowHistory(d.llm, [...earlier, ...turn.map(toLLM)], summaries, signal);
+    const windowed = await windowHistory(d.llm, [...earlier, ...turn.slice(0, 1).map(toLLM), ...digest, ...turn.slice(1).map(toLLM)], summaries, signal);
     if (windowed.usage) spent(windowed.usage);
     const messages = windowed.messages;
     let r: LLMResponse;

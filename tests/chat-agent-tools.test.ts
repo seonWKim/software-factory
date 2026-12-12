@@ -204,10 +204,11 @@ describe("call_feature", () => {
     expect(JSON.stringify(r)).not.toContain("xxxxxxxxxx");
   });
 
-  it("the system prompt asks for overview.brief first, for status, needs-me, waiting-to-merge and load questions", () => {
-    const first = CHAT_SYSTEM.slice(0, CHAT_SYSTEM.indexOf("overview.brief first"));
-    for (const words of ["how it is going", "what needs the owner", "what waits to merge", "how loaded"]) expect(first).toContain(words);
-    expect(CHAT_SYSTEM.indexOf("overview.brief")).toBeLessThan(CHAT_SYSTEM.indexOf("items.list"));
+  it("the system prompt answers status, needs-me, waiting-to-merge, merged and load questions from the digest at once when it is attached, and reads it first only when it is not", () => {
+    const at = CHAT_SYSTEM.indexOf("overview.brief");
+    for (const words of ["how it is going", "what needs the owner", "what waits to merge", "what merged today", "how loaded"]) expect(CHAT_SYSTEM.slice(0, at)).toContain(words);
+    expect(CHAT_SYSTEM).toMatch(/already follows the owner's message[^.]*answer at once and call no tool\. Else call it first\./);
+    expect(at).toBeLessThan(CHAT_SYSTEM.indexOf("items.list"));
   });
 
   it("the system prompt sends live-data questions to call_feature and asks it to say when a list was trimmed", () => {

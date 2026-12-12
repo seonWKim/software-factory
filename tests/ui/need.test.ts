@@ -43,6 +43,12 @@ describe("a recurring-failure hold names its failure", () => {
     expect(n.command).toBe("/retry");
   });
 
+  it("a failed run's message reaches the row whole, so only the row cuts it, at a word", async () => {
+    const said = "npm test exited 1 in tests/helpers/harness.ts: the session deps of the worker's own tests have no passports, so every one of them stops there";
+    const item = { ...held, blocked_reason: "run_failed:implement:checks_failed" } as WorkItem;
+    expect((await needOf(ctx([run("run_f", "2026-11-14T10:00:00.000Z", failed("checks_failed", said))]), item)).reason).toBe(said);
+  });
+
   it("a detail the scanner flags shows the withheld marker, not the text", async () => {
     const token = `ghp_${"b".repeat(36)}`;
     const c = ctx([run("run_s", "2026-11-14T10:00:00.000Z", failed("agent_stalled", `stalled after ${token}`, true))]);

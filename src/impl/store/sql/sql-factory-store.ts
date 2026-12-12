@@ -36,7 +36,7 @@ import * as proposals from "./command-proposals.js";
 import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import * as stopResults from "./stop-check-results.js"; import { readPermissionMode } from "../../../core/authorize.js";
 import { SqlRoutineStore } from "./routines.js"; import { publishRunEnds } from "./run-ends.js"; import * as hostSamples from "./host-samples.js";
 import { claimLock, endReservations, liveReservations, reservationOf } from "./reservations.js";
-import { type CoordContext, claimOrderSql, coordinationContext, releaseHolder, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
+import { type CoordContext, claimOrderSql, coordinationContext, recordSessionHold, releaseHolder, sessionHolds, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
 import * as notices from "./notices.js";
 import * as alerts from "./alerts.js";
 import * as noticeMessages from "./notice-messages.js";
@@ -499,12 +499,12 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
     // allowed_paths overlap do run side by side; their conflicts are resolved at merge.
     const writing = await tx.all(`SELECT work_item_id FROM worker_runs WHERE status = 'running' AND kind IN (${placeholders(IMPLEMENT_KINDS.length)})`, [...IMPLEMENT_KINDS]);
     const busy = new Set(writing.map((r) => r.work_item_id as string));
-    // Open sessions (design §5, 2026-11-01): an implement-type run waits while its item has one, or while its cost against one reaches max_cost (sessionHold, 2026-11-21).
-    const sessions = await this.runningItems(tx, [INTERACTIVE]), settings = s.coordination;
-    const overlapsSession = async (itemId: string): Promise<boolean> => {
-      if (sessions.length === 0 || sessions.some((x) => x.item.id === itemId)) return sessions.length > 0;
-      const it = await this.selectItem(tx, itemId as WorkItemId);
-      return it !== null && sessionHold(it, sessions, await this.projectConflicts(tx, it.project, settings), settings) !== null;
+    // Open sessions (design §5, 2026-11-01): an implement-type run waits while its item has one, or while its cost against one reaches max_cost (sessionHold, 2026-11-21); stored as its claim decision (05-interactive-sessions, 2026-12-11).
+    const sessions = await this.runningItems(tx, [INTERACTIVE]), settings = s.coordination, stored = await sessionHolds(tx);
+    const sessionHeld = async (run: Row): Promise<boolean> => {
+      const it = sessions.length === 0 ? null : await this.selectItem(tx, run.work_item_id as WorkItemId);
+      const hold = it && !sessions.some((x) => x.item.id === it.id) ? sessionHold(it, sessions, await this.projectConflicts(tx, it.project, settings), settings) : null;
+      return recordSessionHold(tx, (sql, params) => this.insertOnce(tx, sql, params), now, { run_id: run.id as RunId, it, sessions, hold, stored, coord, threshold: settings.max_cost });
     };
 
     // Queued runs in claim order (claimOrderSql, design §5 Coordination). not_before: a retry waits out its backoff, whichever worker looks; a held item's (05-alarms) waits for its release.
@@ -524,7 +524,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       // An implement-type run waits while its own item has one running; it stays queued.
       const writer = (IMPLEMENT_KINDS as readonly string[]).includes(next.kind as string);
       if (writer && busy.has(next.work_item_id as string)) continue;
-      if (writer && (await overlapsSession(next.work_item_id as string))) continue;
+      if (writer && (await sessionHeld(next))) continue;
       // An implement run also waits for its dependencies and, before its PR exists, while its cost is too high.
       if (next.kind === "implement" && coord && !(await this.coordinate(tx, next.id as RunId, next.work_item_id as WorkItemId, coord, settings))) {
         continue;
