@@ -401,6 +401,11 @@ export type NoticesListOutput = { [key: string]: unknown };
 /** The owner notices still pending, newest first. (GET /api/v1/notices, permission read) */
 export const noticesList = (input: NoticesListInput): Promise<NoticesListOutput> => getJson<NoticesListOutput>("/api/v1/notices" + query(input));
 
+export type OverviewBriefInput = { [key: string]: never };
+export type OverviewBriefOutput = { "as_of": string; "counts": { "open": number; "by_stage": { [key: string]: unknown }; "by_blocked_on": { [key: string]: unknown } }; "needs_you": { "total": number; "held": number; "items": Array<{ "id": string; "title": string; "why": string; "waiting_since": string; "commands": Array<string> }>; "checks": Array<{ "text": string; "command": string }> }; "running": { "total": number; "items": Array<{ "id": string; "title": string; "doing": string; "since": string }> }; "merged_today": { "total": number; "items": Array<{ "id": string; "title": string; "merged_at": string }> }; "trimmed": Array<{ "field": string; "shown": number; "total": number }> };
+/** A short digest for status questions: the open items counted by stage and by what blocks them, what needs the owner as the Tasks page's Needs you shows it (total is that page's count; held, the asks left out of it until review time; each item with its why, since when it waits and its commands), the running items and the items merged since local midnight. Each list has its total; trimmed names a list cut to fewer rows. (GET /api/v1/overview/brief, permission read) */
+export const overviewBrief = (input: OverviewBriefInput): Promise<OverviewBriefOutput> => getJson<OverviewBriefOutput>("/api/v1/overview/brief" + query(input));
+
 export type OverviewReadInput = { "rev"?: string };
 export type OverviewReadOutput = { [key: string]: unknown };
 /** The Status page: the factory's state, its workers, the items by stage, the pauses, the alarms and the system actions; rev is the revision the page was built from, so it can tell it is out of date. (GET /api/v1/overview, permission read) */

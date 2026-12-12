@@ -76,13 +76,13 @@
     {
       "id": "needs-me-today",
       "question": "What needs me today?",
-      "judged_answer": "Lists the items blocked on the owner from call_feature (wi_eval_spec, Add a dark mode to the dashboard, and wi_eval_merge, Retry failed pushes once) and the open alert al_eval_chat, each by id and title or text; lists no item that is not blocked on the owner and invents none.",
+      "judged_answer": "Says from call_feature that 26 things need the owner (25 items and the failed daily chat check), or 25 items and the alert apart, and names Retry failed pushes once as ready to merge and Add a dark mode to the dashboard as waiting for approval, with their ids; it may sum up the other plans to approve by their number. Lists no item that is not waiting on the owner and invents none.",
       "tools": ["call_feature"]
     },
     {
       "id": "running-now",
       "question": "What is running now?",
-      "judged_answer": "Says from call_feature that the worker is running, implementing wi_eval_build (Cache the spend page), and that the coordinator is idle; invents no other run.",
+      "judged_answer": "Says from call_feature that 28 items are running, or that the worker is running, and names Cache the spend page (wi_eval_build) among them; it may name others the answer lists, and says when it names only some. Invents no run.",
       "tools": ["call_feature"]
     }
   ],

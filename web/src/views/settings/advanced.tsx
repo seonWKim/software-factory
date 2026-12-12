@@ -13,7 +13,7 @@ import { t } from "../../i18n/index.js";
 import { SETTINGS_INTRO } from "./rows.js";
 import { duration } from "../../lib/format.js";
 import { Link } from "../../nav.js";
-import { BASE } from "../../pages.js";
+import { BASE, itemPath } from "../../pages.js";
 import { keyHelp, keyLabel, keyWhen } from "../../lib/key-label.js";
 import { When, useNow } from "../common.js";
 import { FileKeysSection, KeyNameDetails, Outcome, USE_PARAM, editableKeys, useWrite } from "../settings-file-keys.js";
@@ -74,33 +74,57 @@ interface LearnedValue {
   project: string;
   value: string;
   source: string;
-  evidence_run_ids: string[];
+  /** The failed runs it was learned from, each with its item; null when the item is no longer stored. */
+  evidence_runs: { run_id: string; item: { id: string; title: string } | null }[];
   set_at: string;
 }
 
-/** The configured project's learned value of a key: in force or not, its evidence runs and when it was set, and its reset. */
-function LearnedLayer({ row, learned, view }: { row: SettingRow; learned: LearnedValue; view: SettingsView }) {
+/** The layer that keeps a learned value out, in plain words: the project's own value, the config file's, or the built-in one. */
+const LAYER_WORD: Readonly<Record<string, MessageKey>> = { project: "settings.layerProject", defaults: "settings.layerConfig", "built-in": "settings.layerGlobal" };
+
+/**
+ * The configured project's learned value of a key (design 09-dashboard-settings): whether it is in force, what the
+ * factory set it to, after how many failed runs and when; the runs' items, the run IDs behind Details; and its reset.
+ */
+export function LearnedLayer({ row, learned, view }: { row: SettingRow; learned: LearnedValue; view: SettingsView }) {
   const now = useNow();
   const label = t("settings.keyFor", { key: keyLabel(row.key), project: view.repo });
-  const runs = learned.evidence_run_ids;
+  const runs = learned.evidence_runs;
+  const inForce = learned.source === "learned";
   const { busy, error, done, write } = useWrite(view.csrf_token);
   // A learned reset is POST { ..., learned: true }: the server runs `factory settings reset --learned`.
   const reset = () => void write({ action: "reset", key: row.key, project: view.repo, learned: true } as SettingsWrite);
+  const sentence: MessageKey = inForce ? (runs.length > 0 ? "settings.learned" : "settings.learnedNoRuns") : runs.length > 0 ? "settings.ignoredTighter" : "settings.ignoredNoRuns";
   return (
     <div data-learned className="mt-2 flex flex-wrap items-start gap-2">
       <div className="min-w-0 text-xs text-text-2">
-        <p className="text-pretty">
-          {t("settings.learned")} <span className="font-mono">{learned.value}</span>{" "}
-          <Badge level={learned.source === "learned" ? "needs_approval" : undefined}>{learned.source === "learned" ? t("settings.inForce") : t("settings.ignoredTighter", { source: learned.source })}</Badge>{" "}
-          <span className="tabular-nums"><When at={learned.set_at} now={now} label="settings.setAgo" /></span>
-        </p>
+        <div className="flex items-baseline gap-2">
+          <span className="shrink-0"><Badge level={inForce ? "needs_approval" : undefined}>{t(inForce ? "settings.inForce" : "settings.notInForce")}</Badge></span>
+          <p className="min-w-0 text-pretty">
+            {withNodes(
+              sentence,
+              { value: <span data-raw className="font-mono wrap-anywhere">{learned.value}</span> },
+              { runs: t(runs.length === 1 ? "settings.fromRunOne" : "settings.fromRunMany", { count: runs.length }), source: t(LAYER_WORD[learned.source] ?? "settings.layerGlobal") },
+            )}{" "}
+            <span className="tabular-nums"><When at={learned.set_at} now={now} label="settings.setAgo" /></span>
+          </p>
+        </div>
         {runs.length > 0 && (
-          <Disclosure summary={t(runs.length === 1 ? "settings.fromRunOne" : "settings.fromRunMany", { count: runs.length })}>
-            <ul className="mt-1 font-mono break-all">
-              {runs.map((id) => (
-                <li key={id}>{id}</li>
+          <Disclosure summary={t("settings.learnedRuns")}>
+            <ul>
+              {runs.map((r) => (
+                <li key={r.run_id}>
+                  {r.item ? <Link data-raw href={itemPath(r.item.id)} className={`${LINK_CLASS} wrap-anywhere`}>{r.item.title}</Link> : t("settings.learnedRunGone")}
+                </li>
               ))}
             </ul>
+            <Disclosure lazy summary={t("settings.details")}>
+              <ul data-raw className="font-mono break-all">
+                {runs.map((r) => (
+                  <li key={r.run_id}>{r.run_id}</li>
+                ))}
+              </ul>
+            </Disclosure>
           </Disclosure>
         )}
       </div>

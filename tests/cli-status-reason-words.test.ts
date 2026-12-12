@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { trailLines } from "../src/cli/handlers/status/lines.js";
-import { REASON_WORDS, TIMELINE_WORDS, changeReasonWords, reasonWords } from "../src/cli/handlers/status/reason-words.js";
+import { TIMELINE_WORDS, changeReasonWords } from "../src/cli/handlers/status/reason-words.js";
+import { REASON_WORDS, reasonWords } from "../src/shared/reason-words.js";
 import { en } from "../web/src/i18n/en.js";
 
 const person = { kind: "user" };

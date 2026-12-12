@@ -6,9 +6,10 @@ import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, callCapability, declare, refuse } from "../src/api/registry.js";
 import { array, integer, jsonObject, object, optional, string } from "../src/api/schema.js";
 import {
-  CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, type ChatTool, ChatToolBroker, type FeatureCaller, type PluginImport, type PluginItem, type PluginResult,
+  type ChatTool, ChatToolBroker, type FeatureCaller, type PluginImport, type PluginItem, type PluginResult,
   type PluginSelectionInput, type WriteCaller, callFeatureTool, callWriteTool, chatCallContext, chatToolsOf, computerGoalTool, featureMapTools, pluginsImportTool,
 } from "../src/core/chat-agent-tools.js";
+import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS } from "../src/core/trim-result.js";
 import { AGENT_WRITE_IN_CHAT, CHAT_DENIED, CHAT_WRITE_DENIED, CHAT_WRITES, permissionGate } from "../src/core/authorize.js";
 import type { UserId } from "../src/shared/types.js";
 import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
@@ -171,11 +172,42 @@ describe("call_feature", () => {
     expect(short).toEqual({ ok: true, content: { id: "items.list", result: { items: [{ id: "a" }] } } });
   });
 
-  it("answers too_large for a result still over the cap once trimmed, never a part of it", async () => {
+  const answering = (value: unknown) => callFeatureTool(async () => ({ status: 200, value }));
+  type Content = { result: Record<string, unknown[]>; trimmed: { field: string; shown: number; total: number }[] };
+  const contentOf = async (value: unknown, args: object = {}) => {
+    const r = await answering(value).call({ id: "items.list", ...args });
+    return (r.ok ? r.content : r) as Content;
+  };
+
+  it("with fields, each list row keeps only those keys, and the rest of the answer stays", async () => {
+    const items = Array.from({ length: 30 }, (_, n) => ({ id: `wi_${n}`, title: `T${n}`, why: "x".repeat(2_000) }));
+    const c = await contentOf({ total: 30, items }, { fields: ["id", "title"] });
+    expect(c.result.total).toBe(30);
+    expect(c.result.items).toEqual(items.slice(0, CALL_FEATURE_ROWS).map(({ id, title }) => ({ id, title })));
+    expect(await answering({ items }).call({ id: "items.list", fields: "id" })).toMatchObject({ ok: false, error_code: "bad_args" });
+  });
+
+  it("an answer over the cap cuts its largest lists to fewer rows until it fits, and names each cut", async () => {
+    const big = Array.from({ length: 30 }, (_, n) => ({ id: n, text: "x".repeat(1_500) }));
+    const c = await contentOf({ items: big, alerts: [{ id: "a" }], nested: { rows: big } });
+    expect(JSON.stringify(c).length).toBeLessThanOrEqual(CALL_FEATURE_MAX_CHARS);
+    expect(c.result.alerts).toEqual([{ id: "a" }]);
+    const nested = (c.result.nested as unknown as { rows: unknown[] }).rows;
+    expect(c.trimmed).toEqual([{ field: "items", shown: c.result.items!.length, total: 30 }, { field: "nested.rows", shown: nested.length, total: 30 }]);
+    expect(c.result.items!.length + nested.length).toBeGreaterThan(5);
+  });
+
+  it("answers too_large only for a result over the cap with no list to cut, never a part of it", async () => {
     const r = await tool().call({ id: "store.big" });
     expect(r).toMatchObject({ ok: false, error_code: "too_large" });
     expect(r.ok ? "" : r.message).toMatch(/^too_large/);
     expect(JSON.stringify(r)).not.toContain("xxxxxxxxxx");
+  });
+
+  it("the system prompt asks for overview.brief first, for status, needs-me, waiting-to-merge and load questions", () => {
+    const first = CHAT_SYSTEM.slice(0, CHAT_SYSTEM.indexOf("overview.brief first"));
+    for (const words of ["how it is going", "what needs the owner", "what waits to merge", "how loaded"]) expect(first).toContain(words);
+    expect(CHAT_SYSTEM.indexOf("overview.brief")).toBeLessThan(CHAT_SYSTEM.indexOf("items.list"));
   });
 
   it("the system prompt sends live-data questions to call_feature and asks it to say when a list was trimmed", () => {

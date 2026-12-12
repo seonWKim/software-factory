@@ -4,7 +4,7 @@
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
 // factory tools is kept here. call_feature answers live data from any GET capability through an injected caller, cut
-// to CALL_FEATURE_ROWS rows per list and refused over CALL_FEATURE_MAX_CHARS. core/ imports only core/ and interfaces/,
+// to CALL_FEATURE_ROWS rows per list, to the asked fields, and to fewer rows over CALL_FEATURE_MAX_CHARS. core/ imports only core/ and interfaces/,
 // so both are passed in: chat.send binds the reader to `readFeatureMap(registry, path)` and the caller to the
 // registry's callCapability, the eval binds the caller to its fixture. A result may hold store text, so the chat scans
 // every result (src/core/chat-agent.ts). add_task parses quick-add words as `factory task add` and tasks.create do and
@@ -34,6 +34,7 @@ import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
 import { isRecord } from "../shared/is-record.js";
+import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, trimResult } from "./trim-result.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
 export type FeatureMapReader = (path: string) => { status: number; value: unknown } | null;
@@ -136,31 +137,6 @@ export function featureMapTools(read: FeatureMapReader): ChatTool[] {
   ];
 }
 
-/** The rows call_feature keeps of each top-level array of a result. */
-export const CALL_FEATURE_ROWS = 20;
-/** The most characters of a trimmed result call_feature answers; a larger one answers `too_large`. */
-export const CALL_FEATURE_MAX_CHARS = 16_000;
-
-/** One cut field of a result: its name, the rows shown and the rows it had. */
-export interface TrimmedField { field: string; shown: number; total: number }
-
-/** `value` with each top-level array cut to its first CALL_FEATURE_ROWS rows, and the fields cut. */
-export function trimResult(value: unknown): { value: unknown; trimmed: TrimmedField[] } {
-  if (Array.isArray(value)) {
-    return value.length > CALL_FEATURE_ROWS ? { value: value.slice(0, CALL_FEATURE_ROWS), trimmed: [{ field: "", shown: CALL_FEATURE_ROWS, total: value.length }] } : { value, trimmed: [] };
-  }
-  if (!isRecord(value)) return { value, trimmed: [] };
-  const trimmed: TrimmedField[] = [];
-  const out: Record<string, unknown> = {};
-  for (const [field, v] of Object.entries(value)) {
-    if (Array.isArray(v) && v.length > CALL_FEATURE_ROWS) {
-      out[field] = v.slice(0, CALL_FEATURE_ROWS);
-      trimmed.push({ field, shown: CALL_FEATURE_ROWS, total: v.length });
-    } else out[field] = v;
-  }
-  return { value: out, trimmed };
-}
-
 /** A caller's status as the tool's error code. */
 const callError = (status: number): string => (status === 404 ? "not_found" : status === 405 ? "not_get" : status === 400 ? "bad_input" : "refused");
 
@@ -170,13 +146,14 @@ export function callFeatureTool(callFeature: FeatureCaller): ChatTool {
     name: "call_feature",
     read_only: true,
     description: "Calls one GET feature by its id with its input, and answers its live data. "
-      + `Each list in the answer keeps its first ${CALL_FEATURE_ROWS} rows; \`trimmed\` names each cut list with the rows shown and its total. `
+      + `Each list in the answer keeps its first ${CALL_FEATURE_ROWS} rows, fewer when the answer is over ${CALL_FEATURE_MAX_CHARS} characters; \`trimmed\` names each cut list with the rows shown and its total. `
       + "Only GET features run: any other answers an error.",
     input_schema: {
       type: "object",
       properties: {
         id: { type: "string", description: "The feature's id, such as items.list." },
         input: { type: "object", description: "The feature's input, as get_feature_schema gives it; {} for none." },
+        fields: { type: "array", items: { type: "string" }, description: 'The only keys to keep of each list row, such as ["id","title"]; every key when absent. Name them for a long list.' },
       },
       required: ["id"],
       additionalProperties: false,
@@ -186,16 +163,15 @@ export function callFeatureTool(callFeature: FeatureCaller): ChatTool {
       if (id === null) return badArgs("id");
       const input = isRecord(args) ? (args.input ?? {}) : {};
       if (!isRecord(input)) return { ok: false, error_code: "bad_args", message: "input must be an object" };
+      const fields = isRecord(args) ? (args.fields ?? []) : [];
+      if (!Array.isArray(fields) || !fields.every((f) => typeof f === "string")) return { ok: false, error_code: "bad_args", message: "fields must be a list of strings" };
       const r = await callFeature(id, input);
       if (r.status !== 200) {
         const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}`;
         return { ok: false, error_code: callError(r.status), message: error };
       }
-      const { value, trimmed } = trimResult(r.value);
-      const content = { id, result: value, ...(trimmed.length > 0 && { trimmed }) };
-      if (JSON.stringify(content).length > CALL_FEATURE_MAX_CHARS) {
-        return { ok: false, error_code: "too_large", message: `too_large: ${id}'s answer is over ${CALL_FEATURE_MAX_CHARS} characters even trimmed; narrow its input.` };
-      }
+      const content = trimResult({ id }, r.value, fields);
+      if (content === null) return { ok: false, error_code: "too_large", message: `too_large: ${id}'s answer is over ${CALL_FEATURE_MAX_CHARS} characters with no list to cut; narrow its input.` };
       return { ok: true, content };
     },
   };
@@ -532,8 +508,8 @@ export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressSca
       if (gate.outcome === "held") return { ok: true, content: { outcome: "held", id, held_write: gate.id, mode: gate.mode, message: gate.reply } };
       const r = await w.call(id, input);
       if (r.status !== 200) return { ok: false, error_code: callError(r.status), message: isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}` };
-      const { value, trimmed } = trimResult(r.value);
-      return { ok: true, content: { outcome: "ran", id, mode: gate.mode, result: value, ...(trimmed.length > 0 && { trimmed }) } };
+      const ran = { outcome: "ran", id, mode: gate.mode };
+      return { ok: true, content: trimResult(ran, r.value) ?? { ...ran, result: "The result is too large to show." } };
     },
     refused: () => [...refusals],
   };
