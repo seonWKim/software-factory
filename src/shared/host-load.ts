@@ -4,19 +4,38 @@
 // returned), so tests use a fake and never run them.
 import { execFile } from "node:child_process";
 import { availableParallelism, loadavg } from "node:os";
-import { basename } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, isAbsolute, join } from "node:path";
+import type { FactoryStore } from "../interfaces/factory-store.js";
 
 /** What a process is for: a vitest run, a factory run (in a run folder), the factory itself, or something else. */
 export type HostKind = "test run" | "run" | "factory" | "other";
-/** One process: its program name, CPU, kind and checkout folder name (null when unknown). Never its arguments or environment. */
-export interface HostProcess { name: string; cpu_percent: number; kind: HostKind; folder: string | null }
+/** One process: its program name, CPU, kind, checkout folder name and that checkout's branch (null when unknown). Never its arguments or environment. */
+export interface HostProcess { name: string; cpu_percent: number; kind: HostKind; folder: string | null; branch: string | null }
 /** One program of one kind: its processes, their CPU percent together (100 is one whole core), the checkout folder names, sorted, and the items running there. */
 export interface HostProgram { name: string; kind: HostKind; processes: number; cpu_percent: number; folders: string[]; items: string[] }
 export interface HostLoad { load_1m: number; load_5m: number; load_15m: number; cores: number; top: HostProgram[] }
 /** Where the process list comes from: rows already classified; arguments never leave the reader. */
 export type ProcessReader = () => Promise<HostProcess[]>;
-/** The title of the item whose running run holds a folder (by its name), when there is one. */
-export type ItemLookup = (folder: string) => string | undefined;
+/** The title of the item whose running run is on a checkout's branch, when there is one. */
+export type ItemLookup = (branch: string) => string | undefined;
+/** What the lookup reads of an item with a running run. */
+export interface RunningItem { id: string; title: string | null; head_branch: string | null }
+
+/** A lookup over the running runs' items: a branch names an item when it is the item's head branch or ends in its id (`<branch_prefix><id>`); by title, else id. */
+export function itemLookup(items: readonly RunningItem[]): ItemLookup {
+  return (branch) => {
+    const it = items.find((i) => i.head_branch === branch || branch === i.id || branch.endsWith(`/${i.id}`));
+    return it === undefined ? undefined : (it.title ?? it.id);
+  };
+}
+
+/** The items of the store's running runs, each once (at most 100 runs). */
+export async function runningItems(store: Pick<FactoryStore, "listRunsByStatus" | "getWorkItem">): Promise<RunningItem[]> {
+  const ids = [...new Set((await store.listRunsByStatus(["running"], 100)).map((r) => r.work_item_id))];
+  const items = await Promise.all(ids.map((id) => store.getWorkItem(id)));
+  return items.filter((it) => it !== null).map((it) => ({ id: it.id, title: it.title, head_branch: it.head_branch }));
+}
 
 export const TOP_PROGRAMS = 5;
 /** The memory sample a load answer uses is at most this old: one is stored every 10 minutes. */
@@ -36,8 +55,24 @@ const sh = (cmd: string, args: string[]): Promise<string> =>
 /** The real reader: `ps` for names and CPU, `ps` for arguments (read here only to classify), `lsof -d cwd` for folders. Empty when `ps` fails. */
 export const psReader: ProcessReader = async () => {
   const [comm, args, cwd] = await Promise.all([sh("ps", ["-A", "-o", "pid=,pcpu=,comm="]), sh("ps", ["-A", "-o", "pid=,args="]), sh("lsof", ["-n", "-P", "-d", "cwd", "-F", "pn"])]);
-  return classifyProcesses(comm, args, cwd, process.pid);
+  const roots = new Set(cwd.split("\n").filter((l) => l.startsWith("n")).map((l) => checkoutRoot(l.slice(1))).filter((r) => r !== null));
+  const branches = new Map<string, string>();
+  await Promise.all([...roots].map(async (r) => {
+    const b = await branchOf(r);
+    if (b !== null) branches.set(r, b);
+  }));
+  return classifyProcesses(comm, args, cwd, process.pid, branches);
 };
+
+/** The branch a checkout is on, from its `.git/HEAD` (a clone) or the git folder its `.git` file names (a worktree); null when detached or unreadable. */
+async function branchOf(root: string): Promise<string | null> {
+  const dotGit = join(root, ".git");
+  const file = await readFile(dotGit, "utf8").catch(() => null);
+  const gitdir = file === null ? dotGit : /^gitdir:\s*(.+)$/m.exec(file)?.[1]?.trim();
+  if (gitdir === undefined) return null;
+  const head = await readFile(join(isAbsolute(gitdir) ? gitdir : join(root, gitdir), "HEAD"), "utf8").catch(() => "");
+  return /^ref: refs\/heads\/(.+)$/m.exec(head)?.[1]?.trim() ?? null;
+}
 
 /** A command path's program: the app it is in ("Safari" for its helpers), the folder over `versions/` (claude's files are named by version), else its file name. */
 function programOf(path: string): string {
@@ -51,10 +86,18 @@ export function checkoutOf(cwd: string): string {
   return m ? m[1]! : basename(cwd);
 }
 
-const isRunFolder = (cwd: string): boolean => /\/\.worktrees\/[^/]+\/runs\//.test(cwd);
+/** The checkout folder's path for a working folder under a `.worktrees/<project>/`, null elsewhere. */
+export function checkoutRoot(cwd: string): string | null {
+  return /^.*\/\.worktrees\/[^/]+\/(?:runs\/(?:\.pool\/)?)?[^/]+/.exec(cwd)?.[0] ?? null;
+}
 
-/** Parse `ps pid pcpu comm` and `ps pid args` and `lsof -F pn` outputs into rows. The arguments are read here only to tell a vitest run; no row holds them. */
-export function classifyProcesses(comm: string, args: string, lsof: string, ownPid: number): HostProcess[] {
+const isRunFolder =(cwd: string): boolean => /\/\.worktrees\/[^/]+\/runs\//.test(cwd);
+
+/**
+ * Parse `ps pid pcpu comm` and `ps pid args` and `lsof -F pn` outputs into rows, with `branches` (checkout root to branch). The
+ * arguments are read here only to tell a vitest run; no row holds them.
+ */
+export function classifyProcesses(comm: string, args: string, lsof: string, ownPid: number, branches: ReadonlyMap<string, string> = new Map()): HostProcess[] {
   const argsOf = new Map<number, string>();
   for (const line of args.split("\n")) {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
@@ -75,7 +118,8 @@ export function classifyProcesses(comm: string, args: string, lsof: string, ownP
     if (name === "") continue;
     const cwd = cwdOf.get(id);
     const kind: HostKind = /\bvitest\b/.test(argsOf.get(id) ?? "") ? "test run" : cwd !== undefined && isRunFolder(cwd) ? "run" : id === ownPid ? "factory" : "other";
-    rows.push({ name, cpu_percent: Number(m[2]), kind, folder: cwd === undefined ? null : checkoutOf(cwd) });
+    const root = cwd === undefined ? null : checkoutRoot(cwd);
+    rows.push({ name, cpu_percent: Number(m[2]), kind, folder: cwd === undefined ? null : checkoutOf(cwd), branch: root === null ? null : (branches.get(root) ?? null) });
   }
   return rows;
 }
@@ -87,7 +131,7 @@ export async function readHostLoad(read: ProcessReader = psReader, avg: () => nu
   for (const p of await read()) {
     const key = `${p.kind}\0${p.name}`;
     const row = programs.get(key) ?? { name: p.name, kind: p.kind, processes: 0, cpu_percent: 0, folders: [], items: [] };
-    const title = p.folder === null ? undefined : item(p.folder);
+    const title = p.branch === null ? undefined : item(p.branch);
     programs.set(key, {
       ...row, processes: row.processes + 1, cpu_percent: Math.round((row.cpu_percent + p.cpu_percent) * 10) / 10,
       folders: p.folder === null || row.folders.includes(p.folder) ? row.folders : [...row.folders, p.folder].sort(),

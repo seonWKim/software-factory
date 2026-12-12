@@ -42,7 +42,7 @@ export const OVERVIEW_BRIEF: readonly Declared[] = [
       + "Each list has its total; trimmed names a list cut to fewer rows.",
     input: object({}), output: OUTPUT,
     run: async (c) => {
-      const [{ api, listItems }, { overviewBrief }, { mergesSince }, { readMainRuns, readPassedReview }, { storeSqlOrNull }, { effectiveGlobal }, { MEMORY_SAMPLE_MS, readHostLoad }, { Withholder }] = await Promise.all([
+      const [{ api, listItems }, { overviewBrief }, { mergesSince }, { readMainRuns, readPassedReview }, { storeSqlOrNull }, { effectiveGlobal }, { MEMORY_SAMPLE_MS, itemLookup, readHostLoad, runningItems }, { Withholder }] = await Promise.all([
         import("../../ui/api.js"), import("../../core/overview-brief.js"), import("../../core/merges-since.js"), import("../../ui/brief-reads.js"), import("../../impl/store/sql/store-sql.js"),
         import("../../ui/settings-api.js"), import("../../shared/host-load.js"), import("../../ui/withhold.js"),
       ]);
@@ -50,19 +50,21 @@ export const OVERVIEW_BRIEF: readonly Declared[] = [
       midnight.setHours(0, 0, 0, 0);
       const store = c.d.store;
       const project = (await c.d.settings?.resolveProject())?.key ?? null;
+      // The stored texts no page's answer scanned yet: scanned whole here, since the digest cuts them.
+      const w = new Withholder(c.d.scanner);
+      const plain = async (v: string) => (await w.plain(v)).text;
+      const running = runningItems(store).then((rs) => Promise.all(rs.map(async (it) => ({ ...it, title: it.title === null ? null : await plain(it.title) }))));
       const [list, overview, merges, main, host, [memory], { value: review_time }] = await Promise.all([
         listItems(c.d, new URLSearchParams()), api(c.d, new URL("http://localhost/api/v1/overview")),
         mergesSince(store, midnight),
-        readMainRuns(store, storeSqlOrNull(store), project), readHostLoad(), store.listHostSamples(MEMORY_SAMPLE_MS), effectiveGlobal(c.d, "review_time"),
+        readMainRuns(store, storeSqlOrNull(store), project), running.then((rs) => readHostLoad(undefined, undefined, undefined, itemLookup(rs))),
+        store.listHostSamples(MEMORY_SAMPLE_MS), effectiveGlobal(c.d, "review_time"),
       ]);
       const { as_of, items } = list.value as Pick<BriefInput, "as_of" | "items">;
       const { system_actions } = overview.value as Pick<BriefInput, "system_actions">;
       // Only an item past its build can have passed a review that still holds.
       const built = items.filter((it) => it.stage === "REVIEW" || (it.run !== null && it.run.kind !== "triage" && it.run.kind !== "implement"));
       const passed_review = await readPassedReview(store, built.map((it) => it.id as WorkItemId));
-      // The stored texts no page's answer scanned yet: scanned whole here, since the digest cuts them.
-      const w = new Withholder(c.d.scanner);
-      const plain = async (v: string) => (await w.plain(v)).text;
       const merged = await Promise.all(merges.map(async (m) => ({ ...m, title: m.title === null ? null : await plain(m.title) })));
       if (main.red) main.red.failing_tests = await Promise.all(main.red.failing_tests.map(plain));
       return overviewBrief({ as_of, items, review_time, system_actions, merged, passed_review, main, load: { host, memory: memory ?? null } });

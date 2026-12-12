@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
-import { classifyProcesses, loadWords, readHostLoad } from "../src/shared/host-load.js";
+import { checkoutRoot, classifyProcesses, itemLookup, loadWords, readHostLoad, runningItems } from "../src/shared/host-load.js";
 
-const row = (name: string, cpu_percent: number, kind: "test run" | "run" | "factory" | "other" = "other", folder: string | null = null) => ({ name, cpu_percent, kind, folder });
+const row = (name: string, cpu_percent: number, kind: "test run" | "run" | "factory" | "other" = "other", folder: string | null = null, branch: string | null = null) => ({ name, cpu_percent, kind, folder, branch });
 
 describe("readHostLoad", () => {
   it("answers the 1, 5 and 15 minute averages and the top programs by CPU, each with its processes together, highest first", async () => {
@@ -17,14 +17,28 @@ describe("readHostLoad", () => {
     expect(r.cores).toBe(10);
   });
   it("names both folders of two test runs, labels them, and names the item of a folder a run holds", async () => {
-    const read = async () => [row("node", 100, "test run", "slot-0"), row("node", 100, "test run", "ci-green"), row("node", 100, "test run", "slot-0"), row("node", 20, "other")];
-    const r = await readHostLoad(read, () => [14.7, 10, 8], 10, (f) => (f === "slot-0" ? "Fix the load answer" : undefined));
+    const read = async () => [row("node", 100, "test run", "slot-0", "factory/wi_0e12"), row("node", 100, "test run", "ci-green", "ci-green"), row("node", 100, "test run", "slot-0", "factory/wi_0e12"), row("node", 20, "other")];
+    const r = await readHostLoad(read, () => [14.7, 10, 8], 10, itemLookup([{ id: "wi_0e12", title: "Fix the load answer", head_branch: null }]));
     expect(r.top[0]).toEqual({ name: "node", kind: "test run", processes: 3, cpu_percent: 300, folders: ["ci-green", "slot-0"], items: ["Fix the load answer"] });
     expect(r.top[1]!.kind).toBe("other");
     const words = loadWords(r, null);
     expect(words).toContain("3 node (test runs for Fix the load answer) 300%");
     const plain = await readHostLoad(read, () => [14.7, 10, 8], 10);
     expect(loadWords(plain, null)).toContain("3 node (test runs in ci-green, slot-0) 300%");
+  });
+});
+
+describe("itemLookup", () => {
+  it("names the item of a factory branch or an adopted head branch, by title, else by id", () => {
+    const find = itemLookup([{ id: "wi_aa", title: "Load answer", head_branch: null }, { id: "wi_bb", title: null, head_branch: "fix/x" }]);
+    expect([find("factory/wi_aa"), find("fix/x"), find("factory/wi_cc"), find("main")]).toEqual(["Load answer", "wi_bb", undefined, undefined]);
+  });
+  it("reads the items of the running runs from the store, each once", async () => {
+    const store = {
+      listRunsByStatus: async () => [{ work_item_id: "wi_aa" }, { work_item_id: "wi_aa" }, { work_item_id: "wi_gone" }],
+      getWorkItem: async (id: string) => (id === "wi_aa" ? { id, title: "Load answer", head_branch: null } : null),
+    };
+    expect(await runningItems(store as never)).toEqual([{ id: "wi_aa", title: "Load answer", head_branch: null }]);
   });
 });
 
@@ -35,6 +49,13 @@ describe("classifyProcesses", () => {
   it("labels test runs, runs, the factory and other programs, with their checkout folders", () => {
     const rows = classifyProcesses(comm, args, lsof, 14);
     expect(rows.map((r) => [r.kind, r.folder])).toEqual([["test run", "slot-0"], ["test run", "ci-green"], ["run", "slot-0"], ["other", "x"], ["factory", "y"]]);
+  });
+  it("gives each process the branch of its checkout, from the branches read per checkout root", () => {
+    const branches = new Map([["/Users/a/.worktrees/software-factory/runs/.pool/slot-0", "factory/wi_aa"]]);
+    const rows = classifyProcesses(comm, args, lsof, 14, branches);
+    expect(rows.map((r) => r.branch)).toEqual(["factory/wi_aa", null, "factory/wi_aa", null, null]);
+    expect([checkoutRoot("/Users/a/.worktrees/p/runs/.pool/slot-0/src"), checkoutRoot("/Users/a/.worktrees/p/ci-green"), checkoutRoot("/tmp/x")])
+      .toEqual(["/Users/a/.worktrees/p/runs/.pool/slot-0", "/Users/a/.worktrees/p/ci-green", null]);
   });
   it("never returns arguments or environment: a planted token in an argument is in no row nor sentence", async () => {
     const rows = classifyProcesses(comm, args, lsof, 14);

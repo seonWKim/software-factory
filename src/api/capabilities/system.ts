@@ -20,8 +20,10 @@ export const SYSTEM: readonly Declared[] = [
       + "(name, kind: test run, run, factory or other; how many processes, CPU percent together, where 100 is one core; the checkout folders and the items running there; never arguments or environment).",
     input: object({}), output: LOAD,
     run: async (c) => {
-      const { MEMORY_SAMPLE_MS, loadWords, readHostLoad } = await import("../../shared/host-load.js");
-      const [load, [sample]] = await Promise.all([readHostLoad(), c.d.store.listHostSamples(MEMORY_SAMPLE_MS)]);
+      const [{ MEMORY_SAMPLE_MS, itemLookup, loadWords, readHostLoad, runningItems }, { Withholder }] = await Promise.all([import("../../shared/host-load.js"), import("../../ui/withhold.js")]);
+      const w = new Withholder(c.d.scanner);
+      const running = await Promise.all((await runningItems(c.d.store)).map(async (it) => ({ ...it, title: it.title === null ? null : (await w.plain(it.title)).text })));
+      const [load, [sample]] = await Promise.all([readHostLoad(undefined, undefined, undefined, itemLookup(running)), c.d.store.listHostSamples(MEMORY_SAMPLE_MS)]);
       return { says: loadWords(load, sample ?? null), ...load };
     },
   }),
