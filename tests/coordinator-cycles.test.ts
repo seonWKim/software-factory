@@ -13,7 +13,7 @@ import { COORDINATOR_LEASE, CYCLE, CYCLE_MS, Coordinator, type CoordinatorAgent,
 import { CoordinatorStore } from "../src/coordinator/store.js";
 import { StoreLease, syncLeaseOps } from "../src/core/lease.js";
 import { awaitingMerge } from "../src/shared/phase.js";
-import type { UserId, WorkItem } from "../src/shared/types.js";
+import type { Tier, UserId, WorkItem } from "../src/shared/types.js";
 import { FACTORY_THREAD, openQuestions, postToThread, threadLine } from "../src/core/chat-agent.js";
 import { COORDINATOR_COMMANDS, type ChatAnswer, type CoordinatorChatParts, commandRefusal } from "../src/coordinator/cycle.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
@@ -28,7 +28,7 @@ const OWNER = "local:me" as UserId;
 const DAY_MS = 24 * 3_600_000;
 
 /** A local tier 1 item waiting for a merge. */
-async function seedWaiting(store: FactoryStore, tier = 1, id = "coord-1"): Promise<WorkItem> {
+async function seedWaiting(store: FactoryStore, tier: Tier = 1, id = "coord-1"): Promise<WorkItem> {
   const { item } = await store.createWorkItem({ source: { type: "local", id, link: `local:${id}` }, title: "item", requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
   const r = await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "test_seed", patch: { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", tier } });
   if (!r.ok) throw new Error(r.reason);
@@ -249,7 +249,7 @@ describe("the Factory thread (design 05-coordinator, 04-chat-agent)", () => {
     const c = new Coordinator({ store: new CoordinatorStore(storeSql(store)), lease, agent, clock, log: silent, chat }, ports);
     const owner = (text: string) => postToThread(store, [{ role: "user", content: text }]);
     const lines = async () => (await store.listChatMessages(FACTORY_THREAD)).map((m) => m.content);
-    const seed = async (tier: number, id: string) => { const it = await seedWaiting(store, tier, id); items.set(it.id, it); return it; };
+    const seed = async (tier: Tier, id: string) => { const it = await seedWaiting(store, tier, id); items.set(it.id, it); return it; };
     return { c, store, owner, lines, merges, stored, prompts, seed };
   }
 
@@ -327,7 +327,7 @@ describe("the Factory thread (design 05-coordinator, 04-chat-agent)", () => {
     const ports: CoordinatorPorts = { settings: async () => ({ on: true, max_tier: 2, daily_usd: 100 }), waiting: async () => (await store.listWorkItemsWhere({ stage: "REVIEW", blocked_on: "human", limit: 50 })), merge: async () => null, limitReached: async () => {} };
     const lease = new StoreLease(syncLeaseOps(store, COORDINATOR_LEASE), clock, { lease_ms: 60_000, heartbeat_ms: 10_000 }, "a");
     const agent: CoordinatorAgent = async ({ items }) => ({ status: "completed", actions: [{ command: "merge", work_item_id: items[0]!.id, reason: "ready" }], transcript_link: null, cost_usd: 0, tokens: 1 });
-    const chat = { threads: store } as CoordinatorChatParts;
+    const chat = { threads: store } as unknown as CoordinatorChatParts;
     const c = new Coordinator({ store: new CoordinatorStore(storeSql(store)), lease, agent, clock, log: silent, chat }, ports);
     await c.tick();
     const lines = (await store.listChatMessages(FACTORY_THREAD)).map((m) => m.content);

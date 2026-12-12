@@ -724,7 +724,7 @@ describe("chat.send and the status digest (design 04-chat-agent)", () => {
 
 describe("chat.send to the coordinator (design 05-coordinator)", () => {
   const answerPost = (d: Awaited<ReturnType<typeof setup>>["d"], body: unknown) =>
-    respond(d, { method: "POST", url: "/api/v1/coordinator/answer", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: d.pauses.csrfToken, body: JSON.stringify(body) });
+    respond(d, { method: "POST", url: "/api/v1/coordinator/answer", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: d.pauses!.csrfToken, body: JSON.stringify(body) });
 
   it("stores the message in the Factory thread and calls no Ask model, with the target or with the address in that thread", async () => {
     const llm = scripted([]);
