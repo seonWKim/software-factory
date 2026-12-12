@@ -3,6 +3,7 @@ import { CARD_INTRO, Card } from "../components/ui/card.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { EmptyState } from "../components/ui/notice.js";
+import { LIST_BOX } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { localClock, runStatusLabel, shortItemId } from "../lib/format.js";
 import { Link } from "../nav.js";
@@ -98,7 +99,7 @@ export function HostSleeps({ sleeps, now }: { sleeps: readonly HostSleepRow[]; n
               {t("health.sleepHint")} <Link href={`${BASE}settings?tab=advanced`} className={LINK_CLASS}>{t("health.sleepHintLink")}</Link>
             </p>
           )}
-          <ul aria-label={t("health.sleeps")} className="divide-y divide-border rounded-control border border-border">
+          <ul aria-label={t("health.sleeps")} className={`divide-y divide-border ${LIST_BOX}`}>
             {groups.map((g) => <SleepRow key={g.woke_at} g={g} now={now} />)}
           </ul>
           <RawDetails className="mt-2">
