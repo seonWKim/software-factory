@@ -82,27 +82,31 @@ const SUGGESTION_ROWS = (SUGGESTIONS.find((c) => c.id === "suggestions.list")!.o
 
 /**
  * The suggestion rows the turn's suggestions.list reads returned (design 04-chat-agent): `call` passes every call_feature
- * read through and keeps each answered suggestions.list read's rows, one per id, the first read's order.
+ * read through and keeps each answered suggestions.list read's rows, one per id, the first read's order; and the items
+ * its overview.brief and items.list reads returned, which the turn's item cards choose from (itemCards).
  */
-function suggestionsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
+function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
   const rows = new Map<string, Record<string, unknown>>();
-  const named = new Set<string>();
-  const listed = new Set<string>();
+  const items = new Map<string, ReadItem>();
   return {
     call: async (id: string, input: unknown) => {
       const r = await call(id, input);
       if (r.status === 200) {
-        const v = r.value as { needs_you?: { items?: { id: string }[] }; items?: { id: string }[] };
-        if (id === "overview.brief") for (const x of v.needs_you?.items ?? []) named.add(x.id);
-        if (id === "items.list") for (const x of v.items ?? []) listed.add(x.id);
+        const v = r.value as { needs_you?: { items?: BriefRow[] }; items?: ListRow[] };
+        const keep = (x: BriefRow | ListRow, merge: boolean) => {
+          const key = shortOf(x.id);
+          if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge });
+        };
+        if (id === "overview.brief") for (const x of v.needs_you?.items ?? []) keep(x, x.commands.includes("merge"));
+        if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true);
       }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
       for (const s of read ?? []) if (!rows.has(String(s.id))) rows.set(String(s.id), s);
       return r;
     },
     rows: () => [...rows.values()],
-    /** The item ids the turn's reads named: the Needs-you list's, and the filtered list's (the bulk card's). */
-    items: () => ({ named: [...named], listed: [...listed] }),
+    /** The items the turn's overview.brief (Needs you) and items.list reads returned, each once, the first read's order. */
+    items: () => [...items.values()],
   };
 }
 
@@ -113,14 +117,24 @@ function causes(err: unknown): unknown[] {
   return seen;
 }
 
-/** The most items one reply shows as cards: the rest stay in the reply's words. */
+/** The most rows of the bulk card, and the most cards beside it, of one reply: the rest stay in the reply's words. */
 const CARDS_MAX = 8;
+
+/** The id fields of an overview.brief row (a short id, its commands by name) and of an items.list row (the full id). */
+interface BriefRow { id: string; title: string | null; commands: readonly string[] }
+interface ListRow { id: string; title: string | null; merge?: { enabled?: unknown } | null }
+
+/** An item a turn's read returned: its id as the read gave it, its title and whether the owner may merge it now. */
+export interface ReadItem { id: string; title: string | null; merge: boolean }
+
+/** The 8 characters an item is named by; overview.brief gives them, items.list the full id, so ids are compared by them. */
+const shortOf = (id: string): string => id.replace(/^wi_/, "").slice(0, 8);
 
 const CARD = object({
   id: string(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()), commands: array(jsonObject()),
 });
 
-/** One item's card, or one bulk card: the rows of a filtered list whose items all take Merge, one Merge action for the group. */
+/** The item cards of a reply: one per item, and one bulk card for two or more items that wait to merge, with one Merge action for all its rows. */
 const ITEM_CARDS = object({
   cards: array(CARD),
   bulk: optional(object({ command: string(), rows: array(object({ id: string(), title: nullable(string()), why: jsonObject() })) })),
@@ -157,7 +171,7 @@ async function turnRunner(
   const w = new Withholder(c.d.scanner);
   const contexts = c.d.settings?.contexts;
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
-  const read = suggestionsRead((id, input) => callCapability(registry, c.d, id, input, w));
+  const read = rowsRead((id, input) => callCapability(registry, c.d, id, input, w));
   const broker = new ChatToolBroker([
     ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader) : []),
   ]);
@@ -200,11 +214,13 @@ async function turnRunner(
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
     const held = result?.ok ? result.held : undefined;
-    const items = result?.ok ? await itemCards(read.items(), (id) => itemDetail(c, id)) : undefined;
+    const ended = c.d.clock.now().getTime();
+    // The turn is answered and stored: a card that cannot be built leaves the cards out, never the reply.
+    const items = result?.ok ? await itemCards(read.items(), result.reply, (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
     return {
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: items ? withoutCommandHints(result.reply) : result.reply }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
-      ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: c.d.clock.now().getTime() - started }),
+      ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: ended - started }),
     };
   };
 }
@@ -223,7 +239,7 @@ export const CHAT: readonly Declared[] = [
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
-      + "An answered turn whose reads named items answers items: cards, one per item its needs-you read named (id, title, why, in_short, evidence and the item's commands), and bulk, one card for the items of a filtered list that all take merge (the command and a row per item). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when it named none). "
+      + "An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). "
       + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
       + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
@@ -441,7 +457,7 @@ async function askModel(c: Ctx): Promise<string | null> {
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
 export interface ChatItemDetail {
-  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown> };
+  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; merge?: { enabled: boolean } | null };
   thread: readonly { role: string; kind: string; body: string }[];
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
@@ -456,40 +472,43 @@ async function itemDetail(c: Ctx, id: string) {
   return answerOf<ChatItemDetail>(await api(c.d, new URL(`http://chat/api/v1/items/${encodeURIComponent(id)}`)));
 }
 
-/**
- * The item cards of a turn (design 09-dashboard-chat-replies), built from the store's rows, never from the model's text: a card per item the
- * turn's Needs-you read named, and one bulk card for the items of a filtered list that all take Merge (two or more). Reading sends nothing.
- */
-export async function itemCards(read: { named: string[]; listed: string[] }, detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
-  // Each group is capped on its own, and an item is keyed by its full id (the brief names short ids, items.list full ones).
-  const detailsOf = async (ids: string[]) => {
-    const out = new Map<string, ChatItemDetail>();
-    for (const id of ids.slice(0, CARDS_MAX)) {
-      const d = await detail(id);
-      if (!("status" in d)) out.set(d.item.id, d);
-    }
-    return out;
-  };
-  const named = await detailsOf(read.named);
-  const listed = await detailsOf(read.listed.filter((id) => !named.has(id)));
-  for (const id of named.keys()) listed.delete(id); // a listed short id that names a Needs-you item
-  const mergeable = [...listed].filter(([, d]) => d.commands.some((x) => x.name === "merge" && x.allowed));
-  const bulk = mergeable.length >= 2 ? mergeable : [];
-  const cards = [...named, ...listed].filter(([id]) => !bulk.some(([b]) => b === id)).slice(0, CARDS_MAX).map(([id, d]) => {
-    const { waiting: _w, proposals: _p, ...card } = decisionOf(d);
-    return { id, ...card };
-  });
-  const rows = bulk.map(([id, d]) => ({ id, title: d.item.title, why: { ...d.item.why } }));
-  if (cards.length === 0 && rows.length === 0) return undefined;
-  return { cards, ...(rows.length > 0 && { bulk: { command: "merge", rows } }) };
+/** Whether the reply names the item: by its short id, or by its title as the read gave it (overview.brief cuts a long one). */
+function namedIn(reply: string, it: ReadItem): boolean {
+  const title = (it.title ?? "").replace(/…$/, "").trim().toLowerCase();
+  return reply.includes(shortOf(it.id)) || (title !== "" && reply.toLowerCase().includes(title));
 }
 
-/** A sentence that tells the owner to type a slash command ("type /approve"): the cards' buttons replace it. */
-const SLASH_HINT = /[^.!?\n]*(?:^|[\s`'"(])\/(?:approve|reject|retry|revise|merge|cancel)\b[^.!?\n]*[.!?]?[ \t]*/gim;
+/**
+ * The item cards of a turn (design 09-dashboard-chat-replies): of the items its reads returned, the ones the reply
+ * names. Two or more that the owner may merge are one bulk card; each other one that waits for the owner is a card.
+ * Everything a card shows comes from the item's stored detail, never from the model's text. Each group has its own cap.
+ */
+export async function itemCards(read: readonly ReadItem[], reply: string, detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
+  const named = read.filter((it) => namedIn(reply, it));
+  const details = async (rows: readonly ReadItem[]) =>
+    (await Promise.all(rows.slice(0, CARDS_MAX).map((it) => detail(it.id)))).filter((d): d is ChatItemDetail => !("status" in d));
+  const [toMerge, others] = await Promise.all([details(named.filter((it) => it.merge)), details(named.filter((it) => !it.merge))]);
+  // The detail is newer than the read: an item merged or started meanwhile is in neither group.
+  const merges = toMerge.filter((d) => d.item.merge?.enabled === true);
+  const bulk = merges.length >= 2 ? merges : [];
+  const cards = [...toMerge.filter((d) => !bulk.includes(d)), ...others].filter((d) => d.item.why.next_actor === "human");
+  if (cards.length === 0 && bulk.length === 0) return undefined;
+  return {
+    cards: cards.map((d) => {
+      const { waiting: _w, proposals: _p, ...card } = decisionOf(d);
+      return { id: d.item.id, ...card };
+    }),
+    ...(bulk.length > 0 && { bulk: { command: "merge", rows: bulk.map((d) => ({ id: d.item.id, title: d.item.title, why: { ...d.item.why } })) } }),
+  };
+}
 
-/** The reply of a turn that answers item cards, without the sentences that tell the owner to type a command. */
+/** A sentence that tells the owner to type a command ("Type `/approve` to start it."): a verb of sending, then the command. Never crosses a line. */
+const COMMAND_HINT = /(^|[.!?:][ \t]+)(?:you can |please |to [^.!?\n/]{1,60}, )?(?:type|reply|send|run|use|enter|write|comment)\b[^.!?\n/]{0,40}\/(?:approve|reject|retry|revise|resolve|merge|cancel|answer)\b[^.!?\n]*[.!?]?/gim;
+
+/** The reply of a turn that answers item cards, without its "type /approve" sentences: the buttons replace them. Every other word stays, and a reply of nothing else stays whole. */
 export function withoutCommandHints(reply: string): string {
-  return reply.replace(SLASH_HINT, "").replace(/\n{3,}/g, "\n\n").trim();
+  const out = reply.replace(COMMAND_HINT, (_m, before: string) => before.trimEnd()).replace(/\n{3,}/g, "\n\n").trim();
+  return out === "" ? reply : out;
 }
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
@@ -498,13 +517,14 @@ const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" ||
 /**
  * The chat's decision from the item detail: the why as the question, In short and the newest factory message (not a
  * refusal) as evidence, the commands as the buttons, the pending proposals' typed lines, and the item's own decision
- * (its advice and main action). Ids stay data: the page shows none of them.
+ * (its advice and main action). The item API gives Merge apart from its commands (`merge`), so an item the owner may
+ * merge has it here as its first command. Ids stay data: the page shows none of them.
  */
 export function decisionOf(d: ChatItemDetail) {
   const latest = [...d.thread].reverse().find((m) => m.role === "factory" && !isRefusal(m));
   return {
     waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
-    commands: d.commands.map((x) => ({ ...x })), proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
+    commands: [...(d.item.merge?.enabled === true ? [{ name: "merge", allowed: true, reason: null }] : []), ...d.commands.map((x) => ({ ...x }))], proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
     ...d.decision,
   };
 }

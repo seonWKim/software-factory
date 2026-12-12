@@ -4,7 +4,8 @@
 // permission_mode. Through respond() with the store, a FakeSource and a scripted model; no live model call.
 
 import { describe, expect, it } from "vitest";
-import { type ChatItemDetail, decisionOf, itemCards, withoutCommandHints } from "../src/api/capabilities/chat.js";
+import { decisionOf } from "../src/api/capabilities/chat.js";
+import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -75,7 +76,7 @@ async function setup() {
     changes: (await store.listStateChanges(it.id)).slice(2).map((c) => ({ reason: c.reason, actor: c.actor, changes: c.changes })),
     runs: (await store.listRuns(it.id)).map((r) => ({ kind: r.kind, status: r.status })),
   });
-  return { store, clock, source, llm, controller, itemIn, post, get, chat, decision, shape };
+  return { d, store, clock, source, llm, controller, itemIn, post, get, chat, decision, shape };
 }
 
 describe("chat.decision", () => {
@@ -214,59 +215,130 @@ describe("chat.mode", () => {
   });
 });
 
-describe("a turn's item cards", () => {
-  const full = (n: number) => `wi_${String(n).padStart(8, "a")}ffff`;
-  const short = (n: number) => full(n).slice(3, 11);
-  const detail = (n: number, merge: boolean): ChatItemDetail => ({
-    item: { id: full(n), title: `Item ${n}`, why: { next_actor: "human", reason_code: merge ? "merge_pending" : "spec_pending" } },
-    thread: [], spec: null, proposals: [],
-    commands: [{ name: merge ? "merge" : "approve", allowed: true }],
-    decision: merge ? { advice: "merge", main_action: "merge", failure: null } : { advice: "approve_plan", main_action: "approve", failure: null },
-  });
-  /** A detail read that resolves a short id as the item API does, and records every id it read. */
-  const reader = (merge: (n: number) => boolean) => {
-    const asked: string[] = [];
-    const read = async (id: string) => {
-      asked.push(id);
-      const n = Number(/^(?:wi_)?a*(\d+)/.exec(id)?.[1]);
-      return Number.isNaN(n) ? { status: 404 } : detail(n, merge(n));
-    };
-    return { asked, read };
+/** The chat over stored items: the model makes `calls` (feature ids), then answers `reply` of the items' short ids. */
+async function cardTurn() {
+  const h = await setup();
+  h.d.commands = { ...h.d.commands!, allowed: async () => ({ allow: true }) }; // the owner check the page has, which Merge needs
+  const system = { kind: "system" as const, id: "system:test" };
+  let n = 100;
+  const add = async (title: string, patch: WorkItemPatch, run = false, local = false): Promise<WorkItem> => {
+    const source = local ? { type: "local" as const, id: `local-${++n}`, link: `local:local-${n}` } : issueRef(++n);
+    const { item } = await h.store.createWorkItem({ source, requester_id: OWNER, project: PROJECT_KEY, problem: "p", resources: [], title }, system);
+    const r = await h.store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "setup", patch: { tier: 2, ...patch }, ...(run && { enqueue: { kind: "implement" as const, idempotency_key: `run-${n}` } }) });
+    if (!r.ok) throw new Error("setup");
+    return r.item;
   };
+  const spec = (title: string) => add(title, SPEC_PENDING);
+  const merge = (title: string) => add(title, { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending" }, false, true);
+  const running = (title: string) => add(title, { stage: "RUNNING" }, true);
+  const ask = async (calls: readonly string[], reply: string, beforeReply: () => void = () => {}) => {
+    const steps: LLMResponse[] = [
+      { text: "", tool_calls: calls.map((id, k) => ({ id: `c${k}`, name: "call_feature", arguments: JSON.stringify({ id, input: {} }) })), stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } },
+      { text: reply, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } },
+    ];
+    let at = 0;
+    const llm: LLMProvider = {
+      async complete() {
+        if (at === 1) beforeReply();
+        return steps[at++]!;
+      },
+    };
+    h.d.settings = { ask: { llm, log: silent }, resolveProject: async () => null, repo: { owner: "o", name: "r" } } as unknown as NonNullable<PauseDeps["settings"]>;
+    const r = await h.post("/api/v1/chat/send", { text: "What needs me today?" });
+    expect(r.status).toBe(200);
+    return JSON.parse(r.body) as {
+      outcome: string; reply: string;
+      items?: { cards: { id: string; title: string; why: { reason_code: string }; commands: { name: string; allowed: boolean }[] }[]; bulk?: { command: string; rows: { id: string; title: string }[] } };
+    };
+  };
+  return { ...h, spec, merge, running, ask };
+}
+const shortId = (it: WorkItem) => it.id.slice(3, 11);
+const naming = (items: readonly WorkItem[]) => items.map((it) => `- ${it.title} (${shortId(it)})`).join("\n");
 
-  it("caps each group on its own: a long Needs-you list keeps the bulk card of the filtered list", async () => {
-    const needs = Array.from({ length: 12 }, (_, i) => short(i + 1));
-    const listed = [full(21), full(22), full(23)];
-    const r = reader((n) => n > 20);
-    const out = await itemCards({ named: needs, listed }, r.read);
-    expect(out?.bulk?.rows.map((x) => x.id)).toEqual(listed);
-    expect(out?.bulk?.command).toBe("merge");
-    expect(out?.cards.map((c) => c.id)).toContain(full(1));
-    expect(out?.cards.map((c) => c.id)).not.toContain(full(12));
-    expect(out?.cards.some((c) => listed.includes(c.id))).toBe(false);
+describe("a chat reply's item cards, through chat.send over stored items", () => {
+  it("one item the owner may merge is a card whose first command is Merge, as chat.decision gives it", async () => {
+    const h = await cardTurn();
+    const it = await h.merge("Faster start");
+    const { items } = await h.ask(["overview.brief"], naming([it]));
+    expect(items!.bulk).toBeUndefined();
+    expect(items!.cards.map((c) => [c.id, c.title, c.why.reason_code, c.commands[0]])).toEqual([[it.id, "Faster start", "merge_pending", { name: "merge", allowed: true, reason: null }]]);
+    expect((await h.decision(it)).commands[0]).toMatchObject({ name: "merge", allowed: true });
   });
 
-  it("compares the brief's short ids with the list's full ids: an item that needs you is one card, never a bulk row", async () => {
-    const r = reader(() => true);
-    const out = await itemCards({ named: [short(1)], listed: [full(1), full(2), full(3)] }, r.read);
-    expect(out?.cards.map((c) => c.id)).toEqual([full(1)]);
-    expect(out?.bulk?.rows.map((x) => x.id)).toEqual([full(2), full(3)]);
-    expect(r.asked).not.toContain(full(1));
+  it("items waiting to merge, read by overview.brief alone, are one bulk card; another ask is its own card", async () => {
+    const h = await cardTurn();
+    const merges = [await h.merge("First"), await h.merge("Second"), await h.merge("Third")];
+    const plan = await h.spec("A plan");
+    const { items } = await h.ask(["overview.brief"], naming([...merges, plan]));
+    expect(items!.bulk!.command).toBe("merge");
+    expect(items!.bulk!.rows.map((r) => r.id).sort()).toEqual(merges.map((m) => m.id).sort());
+    expect(items!.cards.map((c) => c.id)).toEqual([plan.id]);
+    expect(items!.cards[0]!.commands.map((c) => c.name)).toEqual(expect.arrayContaining(["approve", "reject", "revise"]));
+    expect(items!.cards[0]!.commands.map((c) => c.name)).not.toContain("merge");
+    // Showing cards sends nothing.
+    for (const it of [...merges, plan]) expect(await h.store.listAppCommandRequestsForItem(it.id, 10)).toEqual([]);
   });
 
-  it("builds a card from the store's detail: title, plain-words why, evidence and the item's commands; one mergeable row is a card", async () => {
-    const r = reader((n) => n === 2);
-    const out = await itemCards({ named: [], listed: [full(2)] }, r.read);
-    expect(out?.bulk).toBeUndefined();
-    expect(out?.cards[0]).toMatchObject({ id: full(2), title: "Item 2", why: { reason_code: "merge_pending" }, commands: [{ name: "merge", allowed: true }] });
-    expect(await itemCards({ named: [], listed: [] }, r.read)).toBeUndefined();
+  it("each group has its own cap of 8: a long Needs-you list keeps the bulk card", async () => {
+    const h = await cardTurn();
+    const plans: WorkItem[] = [];
+    for (let i = 0; i < 10; i++) plans.push(await h.spec(`Plan number ${i}`));
+    const merges = [await h.merge("First"), await h.merge("Second")];
+    const { items } = await h.ask(["overview.brief", "items.list"], naming([...plans, ...merges]));
+    expect(items!.cards).toHaveLength(8);
+    expect(items!.bulk!.rows).toHaveLength(2);
   });
 
-  it("drops the reply's sentences that tell the owner to type a command, and keeps the rest", () => {
-    const reply = "Two items need you. Type `/approve` on the first to start it.\nReply /reject <reason> to drop the second!\nBoth wait since Monday.";
-    const out = withoutCommandHints(reply);
-    expect(out).not.toMatch(/\/approve|\/reject/);
-    expect(out).toContain("Two items need you.");
-    expect(out).toContain("Both wait since Monday.");
+  it("an item both reads return, once by its short id and once by its full id, shows once", async () => {
+    const h = await cardTurn();
+    const plan = await h.spec("A plan");
+    const merges = [await h.merge("First"), await h.merge("Second")];
+    for (const calls of [["overview.brief", "items.list"], ["items.list", "overview.brief"]]) {
+      const { items } = await h.ask(calls, naming([plan, ...merges]));
+      expect(items!.cards.map((c) => c.id)).toEqual([plan.id]);
+      expect(items!.bulk!.rows.map((r) => r.id).sort()).toEqual(merges.map((m) => m.id).sort());
+    }
+  });
+
+  it("only the items the reply names, by short id or by title, get a card; a reply that names none has none", async () => {
+    const h = await cardTurn();
+    const [a, b] = [await h.spec("Add a chat panel"), await h.spec("Export the spend table")];
+    await h.spec("Not named");
+    const { items } = await h.ask(["overview.brief"], `${shortId(a!)} waits for you, and so does “export the spend table”.`);
+    expect(items!.cards.map((c) => c.id).sort()).toEqual([a!.id, b!.id].sort());
+    expect((await h.ask(["overview.brief"], "Three things need you.")).items).toBeUndefined();
+  });
+
+  it("a named item that does not wait for the owner gets no card", async () => {
+    const h = await cardTurn();
+    const it = await h.running("Building now");
+    expect((await h.ask(["items.list"], naming([it]))).items).toBeUndefined();
+  });
+
+  it("loses only the sentence that tells the owner to type a command; a line that names an item stays", async () => {
+    const h = await cardTurn();
+    const it = await h.spec("A plan");
+    const id = shortId(it);
+    const r = await h.ask(["overview.brief"], `- **A plan** (${id}) waits (it takes /approve and /reject). Type \`/approve\` to start it.\nIt waits since Monday.`);
+    expect(r.reply).toBe(`- **A plan** (${id}) waits (it takes /approve and /reject).\nIt waits since Monday.`);
+    // With no card there is no button, so the words stay.
+    expect((await h.ask(["overview.brief"], "Type /approve to start it.")).reply).toBe("Type /approve to start it.");
+  });
+
+  it("a card that cannot be built leaves the cards out; the answered turn keeps its reply", async () => {
+    const h = await cardTurn();
+    const it = await h.spec("A plan");
+    const r = await h.ask(["overview.brief"], naming([it]), () => {
+      h.d.store = new Proxy(h.store, { get: (s, k) => (k === "listStateChanges" ? async () => { throw new Error("store down"); } : Reflect.get(s, k, s)) });
+    });
+    expect(r).toMatchObject({ outcome: "answered", reply: naming([it]) });
+    expect(r.items).toBeUndefined();
+  });
+});
+
+describe("the prompt", () => {
+  it("tells the chat the page has the buttons, so it never asks for a typed command", () => {
+    expect(CHAT_SYSTEM).toMatch(/buttons for each item you name[^.]*never tell the owner to type a command/);
   });
 });

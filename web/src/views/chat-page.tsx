@@ -47,7 +47,7 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
+  const { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld, answerItem } = useChatConversation({
     token,
     itemId,
     onSend: () => {
@@ -288,7 +288,7 @@ export function ChatPage() {
                   {/* The suggestions the turn read, under its reply: answered from their own rows, never by a chat turn. */}
                   {m.suggestions && <ChatSuggestionsCard rows={m.suggestions} token={token ?? null} />}
                   {/* The items the turn named, as cards built from store rows: a button sends only on the owner's click. */}
-                  {m.items && <ChatItemCards items={m.items} token={token} />}
+                  {m.items && <ChatItemCards items={m.items} token={token} sent={m.sent} onSent={(item, words) => answerItem(m.id, item, words)} />}
                   {/* The writes the turn held: Cancel and Confirm under the reply, never the held write's id. */}
                   {m.held && <ChatHeld held={m.held} token={token} onAnswered={(id, state) => answerHeld(m.id, id, state)} />}
                 </li>
