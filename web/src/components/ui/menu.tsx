@@ -47,8 +47,8 @@ const GAP_PX = 4;
 
 /** The menu panel (fixed at its measured place): the elevated surface, box radius, the floating shadow, 4px inside. */
 export const MENU_PANEL = "fixed z-20 min-w-48 max-w-[calc(100vw-1rem)] rounded-box border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-md";
-/** One item: 28px high, a highlight pill (control radius) on hover and keyboard focus. */
-export const MENU_ITEM = "flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-sm whitespace-nowrap outline-none";
+/** One item: 28px high, a highlight pill (row radius) on hover and keyboard focus. */
+export const MENU_ITEM = "flex h-7 w-full items-center gap-2 rounded-row px-2 text-left text-sm whitespace-nowrap outline-none";
 
 /** The menu's enabled items, in order. */
 function itemsIn(list: HTMLElement | null): HTMLButtonElement[] {
@@ -88,7 +88,8 @@ export function OverflowMenu({ label, items, icon }: { label: string; items: rea
     const measure = () => {
       if (!root.current || !list.current) return;
       const button = root.current.getBoundingClientRect();
-      const panel = list.current.getBoundingClientRect();
+      // The layout size, not the drawn one: the panel is measured while it still grows in.
+      const panel = { width: list.current.offsetWidth, height: list.current.offsetHeight };
       const edge = (root.current.closest("main")?.getBoundingClientRect().left ?? 0) + EDGE_PX;
       const start = button.right - panel.width < edge && button.left + panel.width <= innerWidth - EDGE_PX;
       const below = innerHeight - button.bottom;
@@ -142,7 +143,7 @@ export function OverflowMenu({ label, items, icon }: { label: string; items: rea
   return (
     <div
       ref={root}
-      className="relative inline-block"
+      className="group/menu relative inline-block"
       onKeyDown={(e) => {
         if (e.key !== "Escape" || !open) return;
         // Not the dialog the menu sits in: Esc closes the menu only.
@@ -181,7 +182,13 @@ export function OverflowMenu({ label, items, icon }: { label: string; items: rea
           onKeyDown={onListKey}
           onMouseLeave={() => list.current?.focus({ preventScroll: true })}
           style={at ?? undefined}
-          className={cn(MENU_PANEL, "outline-none")}
+          className={cn(
+            MENU_PANEL,
+            "outline-none",
+            // It grows out of its button, only when the pointer opened it: a menu opened from the keyboard is there at once.
+            "transition-[opacity,scale] duration-menu ease-out group-hover/menu:starting:scale-[0.97] group-hover/menu:starting:opacity-0",
+            up ? (fromStart ? "origin-bottom-left" : "origin-bottom-right") : fromStart ? "origin-top-left" : "origin-top-right",
+          )}
         >
           {items.map((entry, i) => {
             if ("separator" in entry) return <li key={`sep-${i}`} role="separator" className="mx-2 my-1 h-px bg-border" />;
@@ -257,7 +264,7 @@ export function Tooltip({ text, shortcut, placement = "top", align = "center", c
   const id = useId();
   return (
     <span
-      className={cn("relative inline-flex", className)}
+      className={cn("group/tip relative inline-flex", className)}
       aria-describedby={shown ? id : undefined}
       onMouseEnter={() => setShown(true)}
       onMouseLeave={() => setShown(false)}
@@ -269,7 +276,7 @@ export function Tooltip({ text, shortcut, placement = "top", align = "center", c
       {shown && (
         // The padding, not a margin, bridges trigger and bubble, so the pointer can move onto the bubble.
         <span id={id} role="tooltip" className={cn("absolute z-10", placement === "beside" ? cn("top-0", BESIDE[align]) : cn(ALIGN[align], PLACE[placement]))}>
-          <span className="block w-max max-w-56 rounded-control bg-text-1 px-2 py-1 text-xs text-surface">
+          <span className="block w-max max-w-56 rounded-control bg-text-1 px-2 py-1 text-xs text-surface transition-opacity duration-small ease-out group-hover/tip:starting:opacity-0">
             {text}
             {shortcut && <span className="ml-1.5"><Kbd>{shortcut}</Kbd></span>}
           </span>

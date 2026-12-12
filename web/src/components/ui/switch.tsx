@@ -39,7 +39,7 @@ export function Switch({ checked, onCheckedChange, className, disabled, readOnly
       >
         <span
           className={cn(
-            "block size-4 rounded-pill bg-surface shadow motion-safe:transition-transform",
+            "block size-4 rounded-pill bg-surface shadow motion-safe:transition-transform motion-safe:duration-small motion-safe:ease-move",
             checked ? "translate-x-4" : "translate-x-0",
           )}
         />

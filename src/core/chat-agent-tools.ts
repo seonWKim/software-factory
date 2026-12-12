@@ -4,7 +4,7 @@
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
 // factory tools is kept here. call_feature answers live data from any GET capability through an injected caller, cut
-// to CALL_FEATURE_ROWS rows per list and refused over CALL_FEATURE_MAX_CHARS. core/ imports only core/ and interfaces/,
+// to CALL_FEATURE_ROWS rows per list, to the asked fields, and to fewer rows over CALL_FEATURE_MAX_CHARS. core/ imports only core/ and interfaces/,
 // so both are passed in: chat.send binds the reader to `readFeatureMap(registry, path)` and the caller to the
 // registry's callCapability, the eval binds the caller to its fixture. A result may hold store text, so the chat scans
 // every result (src/core/chat-agent.ts). add_task parses quick-add words as `factory task add` and tasks.create do and
@@ -20,6 +20,8 @@
 // the owner. A suggestion already answered keeps its first answer, and the result says so.
 // computer_goal holds one goal run per turn (design 05-computer-use): the write `computer run`, its words the goal and
 // its caps, held in every mode, full too; it never runs one. The owner's confirm of the held write runs it.
+// call_write runs any POST capability by id and input through authorizeWrite with its declared reversible (design
+// 04-chat-agent); CHAT_DENIED is refused in every mode. Run, chat.send's caller runs it as the owner; held, the confirm.
 // A tool call that names a command of the command table (`task_done`, `merge`) is an agent write in a chat turn: the
 // permission gate refuses it in every mode, and the owner types the command instead.
 
@@ -27,11 +29,12 @@ import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../shared/tool-broker.js";
 import type { RunId, UserId, WorkItemId } from "../shared/types.js";
-import { CHAT_ADD_TASK, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
+import { CHAT_ADD_TASK, CHAT_CALL_WRITE, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
-import { ProjectRefused } from "./tasks.js";
+import { ProjectRefused, taskBody } from "./tasks.js";
 import { isRecord } from "../shared/is-record.js";
+import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, trimResult } from "./trim-result.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
 export type FeatureMapReader = (path: string) => { status: number; value: unknown } | null;
@@ -134,31 +137,6 @@ export function featureMapTools(read: FeatureMapReader): ChatTool[] {
   ];
 }
 
-/** The rows call_feature keeps of each top-level array of a result. */
-export const CALL_FEATURE_ROWS = 20;
-/** The most characters of a trimmed result call_feature answers; a larger one answers `too_large`. */
-export const CALL_FEATURE_MAX_CHARS = 16_000;
-
-/** One cut field of a result: its name, the rows shown and the rows it had. */
-export interface TrimmedField { field: string; shown: number; total: number }
-
-/** `value` with each top-level array cut to its first CALL_FEATURE_ROWS rows, and the fields cut. */
-export function trimResult(value: unknown): { value: unknown; trimmed: TrimmedField[] } {
-  if (Array.isArray(value)) {
-    return value.length > CALL_FEATURE_ROWS ? { value: value.slice(0, CALL_FEATURE_ROWS), trimmed: [{ field: "", shown: CALL_FEATURE_ROWS, total: value.length }] } : { value, trimmed: [] };
-  }
-  if (!isRecord(value)) return { value, trimmed: [] };
-  const trimmed: TrimmedField[] = [];
-  const out: Record<string, unknown> = {};
-  for (const [field, v] of Object.entries(value)) {
-    if (Array.isArray(v) && v.length > CALL_FEATURE_ROWS) {
-      out[field] = v.slice(0, CALL_FEATURE_ROWS);
-      trimmed.push({ field, shown: CALL_FEATURE_ROWS, total: v.length });
-    } else out[field] = v;
-  }
-  return { value: out, trimmed };
-}
-
 /** A caller's status as the tool's error code. */
 const callError = (status: number): string => (status === 404 ? "not_found" : status === 405 ? "not_get" : status === 400 ? "bad_input" : "refused");
 
@@ -168,13 +146,14 @@ export function callFeatureTool(callFeature: FeatureCaller): ChatTool {
     name: "call_feature",
     read_only: true,
     description: "Calls one GET feature by its id with its input, and answers its live data. "
-      + `Each list in the answer keeps its first ${CALL_FEATURE_ROWS} rows; \`trimmed\` names each cut list with the rows shown and its total. `
+      + `Each list in the answer keeps its first ${CALL_FEATURE_ROWS} rows, fewer when the answer is over ${CALL_FEATURE_MAX_CHARS} characters; \`trimmed\` names each cut list with the rows shown and its total. `
       + "Only GET features run: any other answers an error.",
     input_schema: {
       type: "object",
       properties: {
         id: { type: "string", description: "The feature's id, such as items.list." },
         input: { type: "object", description: "The feature's input, as get_feature_schema gives it; {} for none." },
+        fields: { type: "array", items: { type: "string" }, description: 'The only keys to keep of each list row, such as ["id","title"]; every key when absent. Name them for a long list.' },
       },
       required: ["id"],
       additionalProperties: false,
@@ -184,16 +163,15 @@ export function callFeatureTool(callFeature: FeatureCaller): ChatTool {
       if (id === null) return badArgs("id");
       const input = isRecord(args) ? (args.input ?? {}) : {};
       if (!isRecord(input)) return { ok: false, error_code: "bad_args", message: "input must be an object" };
+      const fields = isRecord(args) ? (args.fields ?? []) : [];
+      if (!Array.isArray(fields) || !fields.every((f) => typeof f === "string")) return { ok: false, error_code: "bad_args", message: "fields must be a list of strings" };
       const r = await callFeature(id, input);
       if (r.status !== 200) {
         const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}`;
         return { ok: false, error_code: callError(r.status), message: error };
       }
-      const { value, trimmed } = trimResult(r.value);
-      const content = { id, result: value, ...(trimmed.length > 0 && { trimmed }) };
-      if (JSON.stringify(content).length > CALL_FEATURE_MAX_CHARS) {
-        return { ok: false, error_code: "too_large", message: `too_large: ${id}'s answer is over ${CALL_FEATURE_MAX_CHARS} characters even trimmed; narrow its input.` };
-      }
+      const content = trimResult({ id }, r.value, fields);
+      if (content === null) return { ok: false, error_code: "too_large", message: `too_large: ${id}'s answer is over ${CALL_FEATURE_MAX_CHARS} characters with no list to cut; narrow its input.` };
       return { ok: true, content };
     },
   };
@@ -270,13 +248,16 @@ export interface AddTaskTool extends ChatWriteTool {
   added(): AddedTask | null;
 }
 
+/** The held `task add`'s arguments: the words, then (with a body or images) the body and the turn's image IDs, for the confirm. */
+export const taskAddArgs = (words: string, body: string, image_ids: readonly string[]): string[] => (body === "" && image_ids.length === 0 ? [words] : [words, body, ...image_ids]);
+
 /**
- * add_task for the turn `turn_id`: the words through parseQuickAdd, then authorizeWrite as the agent's `task add` in a
- * chat turn (chat_tool add_task), then the store's addTask under `tk_<turn_id>` created by CHAT_ACTOR. Held, it answers
- * the held write's `confirm <id>`; refused (a guard), its reason. A second call in the same turn, or the turn sent
- * again with the same ID, stores nothing new and answers the task already stored.
+ * add_task for the turn `turn_id`: quick-add words through parseQuickAdd, authorizeWrite as the agent's `task add` (chat_tool
+ * add_task), then addTask under `tk_<turn_id>` by CHAT_ACTOR, `body` its text. With `with_images` and images in the turn
+ * (`image_ids`), tasks.create files it as a work item with them (`file`; design 04-chat-agent); held, the write keeps the IDs.
+ * A second call in the turn, or the turn sent again, stores nothing new.
  */
-export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string): AddTaskTool {
+export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
   const id = `tk_${turn_id}`;
   let added: AddedTask | null = null;
   return {
@@ -284,21 +265,42 @@ export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScann
       name: CHAT_ADD_TASK.tool,
       read_only: false,
       description: "Adds one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; "
-        + "the words left are its title), under the permission mode: it may be held for the owner's confirm. Never files an issue or a work item.",
-      input_schema: stringInput("words", "The task's quick-add words, such as `call the bank tomorrow 09:00`."),
+        + "the words left are its title), under the permission mode: it may be held for the owner's confirm. `body` is the task's text. "
+        + "With `with_images` true, the images of the owner's message are filed with it: the task becomes a work item with them attached (for \"make this a fix\" or \"file this\"); false or absent, none are.",
+      input_schema: {
+        type: "object", additionalProperties: false, required: ["words"],
+        properties: {
+          words: { type: "string", description: "The task's quick-add words, such as `call the bank tomorrow 09:00`." },
+          body: { type: "string", description: "The task's text: for a picture, the page, what is wrong and the design-system parts involved (design-system/components.md)." },
+          with_images: { type: "boolean", description: "True to file the owner's message's images with the task." },
+        },
+      },
     },
     async call(args) {
       const words = stringArg(args, "words");
       if (words === null) return badArgs("words");
+      const a = isRecord(args) ? args : {};
+      if ((a.body !== undefined && typeof a.body !== "string") || (a.with_images !== undefined && typeof a.with_images !== "boolean")) return { ok: false, error_code: "bad_args", message: "body must be a string and with_images true or false" };
+      const body = taskBody(typeof a.body === "string" ? a.body : "");
+      if (!body.ok) return { ok: false, error_code: "bad_args", message: body.reason };
+      const ids = a.with_images === true ? image_ids : [];
       const parsed = parseQuickAdd(words);
       if (!parsed.ok) return { ok: false, error_code: "bad_args", message: parsed.reason };
       const gate = await authorizeWrite(d, {
-        command: CHAT_ADD_TASK.command, args: [words], actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
+        command: CHAT_ADD_TASK.command, args: taskAddArgs(words, body.body ?? "", ids), actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
       if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }) } };
       try {
-        const task = await d.store.addTask({ ...parsed.task, id, created_by: CHAT_ACTOR });
+        if (ids.length > 0) {
+          if (!file) return { ok: false, error_code: "unavailable", message: "this chat cannot file images" };
+          const r = await file("tasks.create", { id, words, ...(body.body !== null && { body: body.body }), chat_image_ids: [...ids] });
+          if (r.status !== 200) return { ok: false, error_code: "refused", message: String((r.value as { error?: unknown } | null)?.error ?? `tasks.create answered ${r.status}`) };
+          const task = (r.value as { task: { id: string; title: string; due_date: string | null; due_time: string | null; list: string | null } }).task;
+          added = { id: task.id, title: task.title };
+          return { ok: true, content: { outcome: "added", mode: gate.mode, task: { id: task.id, title: task.title, due_date: task.due_date, due_time: task.due_time, list: task.list }, filed_with_images: ids.length } };
+        }
+        const task = await d.store.addTask({ ...parsed.task, ...(body.body !== null && { body: body.body }), id, created_by: CHAT_ACTOR });
         added = { id: task.id, title: task.title };
         return { ok: true, content: { outcome: "added", mode: gate.mode, task: { id: task.id, title: task.title, due_date: task.due_date, due_time: task.due_time, list: task.list } } };
       } catch (err) {
@@ -362,12 +364,13 @@ const selectionWords = (sel: PluginSelectionInput): string[] => [
 /**
  * plugins_import for the turn `turn_id`: the selection through `plugins.find` first (it writes nothing); a dry run
  * answers the found items there. Otherwise, with anything found, authorizeWrite as the agent's `plugins import` in a
- * chat turn (chat_tool plugins_import), keyed `pi_<turn_id>_<n>` for its nth call; held, it answers the held write's
+ * chat turn (chat_tool plugins_import), keyed `pi_<turn_id>_<n>` for its nth call, counted after `start` (the calls a
+ * resumed turn's stored trajectory already made, design 04-chat-agent, so no key is reused); held, it answers the held write's
  * `confirm <id>` and stores nothing; run, it stores the found items through `plugins.store` and answers each result,
  * with the named items not found as not_found.
  */
-export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string): ChatWriteTool {
-  let calls = 0;
+export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string, start = 0): ChatWriteTool {
+  let calls = start;
   return {
     descriptor: {
       name: CHAT_PLUGINS_IMPORT.tool,
@@ -430,13 +433,14 @@ export interface SuggestionAnswerer {
 
 /**
  * suggestion_answer for the turn `turn_id`: authorizeWrite as the agent's `suggestions answer` in a chat turn
- * (chat_tool suggestion_answer) with the owner's user ID as actor, keyed `sa_<turn_id>_<n>` for its nth call, its
+ * (chat_tool suggestion_answer) with the owner's user ID as actor, keyed `sa_<turn_id>_<n>` for its nth call (counted
+ * after `start`, as plugins_import's), its
  * words the id, the answer and the reason when given. Held, it answers the held write's `confirm <id>` and changes
  * nothing; run, suggestions.answer through `s.answer`: the stored suggestion, `already_answered` when it kept its first
  * answer, or the capability's refusal (an unknown id: "No such suggestion.") as the error.
  */
-export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string): ChatWriteTool {
-  let calls = 0;
+export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string, start = 0): ChatWriteTool {
+  let calls = start;
   return {
     descriptor: {
       name: CHAT_SUGGESTION_ANSWER.tool,
@@ -481,6 +485,57 @@ export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<Eg
         ? { ok: true, content: { outcome: "answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} is now ${String(suggestion.state)}.` } }
         : { ok: true, content: { outcome: "already_answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} was already answered (${String(suggestion.state)}): its first answer stays and nothing changed.` } };
     },
+  };
+}
+
+/** call_write's capabilities, injected by chat.send: the owner (the gate's actor), a POST id's declared reversible
+ * (null for none), and a call as the owner: 200 with its answer, else a status with `{ error }`. */
+export interface WriteCaller {
+  owner: UserId;
+  declared(id: string): { reversible: boolean } | null;
+  call(id: string, input: Record<string, unknown>): Promise<{ status: number; value: unknown }>;
+}
+
+/** call_write for one chat turn: its descriptor, its call, and the gate's refusal replies, in call order. */
+export interface CallWriteTool extends ChatWriteTool {
+  refused(): string[];
+}
+
+/** call_write for turn `turn_id`: the agent's `call write <id> <input JSON>`, keyed `cw_<turn_id>_<n>`, through
+ * authorizeWrite. Refused, `refused` keeps the reply; held, it answers `confirm <id>`; run, the answer, cut as
+ * call_feature's. An id that is no POST capability writes nothing. */
+export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, w: WriteCaller, turn_id: string): CallWriteTool {
+  let calls = 0;
+  const refusals: string[] = [];
+  return {
+    descriptor: {
+      name: CHAT_CALL_WRITE.tool,
+      read_only: false,
+      description: "Runs one POST feature (a write) by its id with its input, as the owner, under the permission mode: it may be held for the owner's confirm, and some features are never run from the chat. Find the feature and its input with the feature map first.",
+      input_schema: { type: "object", required: ["id"], additionalProperties: false, properties: {
+        id: { type: "string", description: "The POST feature's id, such as contexts.set." },
+        input: { type: "object", description: "The feature's input, as get_feature_schema gives it; {} for none." },
+      } },
+    },
+    async call(args) {
+      const id = stringArg(args, "id");
+      if (id === null) return badArgs("id");
+      const input = isRecord(args) ? (args.input ?? {}) : {};
+      if (!isRecord(input)) return { ok: false, error_code: "bad_args", message: "input must be an object" };
+      const declared = w.declared(id);
+      if (declared === null) return { ok: false, error_code: "not_found", message: `No POST feature ${id}.` };
+      const gate = await authorizeWrite(d, {
+        command: CHAT_CALL_WRITE.command, args: [id, JSON.stringify(input)], actor: w.owner, origin: "agent", in_chat_turn: true,
+        chat_tool: CHAT_CALL_WRITE.tool, capability: id, reversible: declared.reversible, key: `cw_${turn_id}_${++calls}`,
+      });
+      if (gate.outcome === "refused") return (refusals.push(gate.reply), { ok: false, error_code: gate.reason, message: gate.reply });
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", id, held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      const r = await w.call(id, input);
+      if (r.status !== 200) return { ok: false, error_code: callError(r.status), message: isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}` };
+      const ran = { outcome: "ran", id, mode: gate.mode };
+      return { ok: true, content: trimResult(ran, r.value) ?? { ...ran, result: "The result is too large to show." } };
+    },
+    refused: () => [...refusals],
   };
 }
 

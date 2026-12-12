@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  CHAT_EVAL_CURSOR, CHAT_EVAL_FIXTURE, CHAT_EVAL_PASS_BAR, chatEvalCaller, CHAT_EVAL_QUESTIONS, type ChatEvalDeps, type ChatEvalQuestion, chatEvalDaily, chatEvalExitCode,
+  CHAT_EVAL_CURSOR, CHAT_EVAL_FIXTURE, CHAT_EVAL_FIXTURE_LARGE, CHAT_EVAL_PASS_BAR, chatEvalCaller, CHAT_EVAL_QUESTIONS, type ChatEvalDeps, type ChatEvalQuestion, chatEvalDaily, chatEvalExitCode,
   chatEvalJson, chatEvalLines, chatEvalSchedule, type ChatEvalSession, parseChatEvalQuestions, parseChatEvalSessions, runChatEval,
 } from "../src/core/chat-eval.js";
 import { ChatEvalUnit } from "../src/controller/units/chat-eval/chat-eval.unit.js";
@@ -110,8 +110,11 @@ describe("the eval's live data", () => {
     const owner = await chatEvalCaller("items.list", { blocked_on: "human" });
     expect(owner.status).toBe(200);
     const rows = (owner.value as { items: { id: string; blocked_on: string }[] }).items;
-    expect(rows.map((r) => r.id)).toEqual(CHAT_EVAL_FIXTURE.items.filter((i) => i.blocked_on === "human").map((i) => i.id));
-    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((r) => r.id)).toEqual(CHAT_EVAL_FIXTURE_LARGE.items.filter((i) => i.blocked_on === "human").map((i) => i.id));
+    expect([CHAT_EVAL_FIXTURE_LARGE.items.length, rows.length]).toEqual([72, 25]);
+    const brief = (await chatEvalCaller("overview.brief", {})).value as { counts: { open: number }; needs_you: { items: { title: string }[] } };
+    expect(brief.counts.open).toBe(72);
+    expect(brief.needs_you.items.map((i) => i.title)).toContain("Retry failed pushes once");
     expect(await chatEvalCaller("activity.actors", {})).toEqual({ status: 200, value: { actors: CHAT_EVAL_FIXTURE.actors, alerts: CHAT_EVAL_FIXTURE.alerts } });
     expect((await chatEvalCaller("chat.send", {})).status).toBe(404);
   });

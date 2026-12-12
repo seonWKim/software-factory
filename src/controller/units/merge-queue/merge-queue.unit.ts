@@ -11,6 +11,8 @@
 // starts it. Each check stores the base tip it started on; when the base moves while it runs (a hand push), the next
 // step cancels its run and checks the entry again at its place on the new base (the landing still refuses a moved base).
 // Two or more waiting entries are checked as one batch of up to 5 by one run (design 10-event-driven, `decideBatch`).
+// Before any check, a waiting entry whose migration timestamp the base or an entry ahead uses leaves with the reason
+// (`clashesLeave`). An entry whose batch came back red is a suspect at that head: checked alone before it is batched again.
 //
 // Crash safety: every write is keyed or conditional, so each step may run again. A checking entry whose run is
 // missing (the process died before it was queued) gets it again. The landing is an outbound delivery keyed by the
@@ -20,16 +22,17 @@
 // moves nothing: every such move names the run.
 
 import { sha256Hex } from "../../../shared/hash.js";
-import { runKey } from "../../../shared/policy.js";
-import type { EntryFields, MergeQueue, MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
-import { MergeQueueStore } from "../../actors/merge-queue/merge-queue.store.js";
-import { BATCH_CAP, BATCH_KEY, decideBatch } from "../../actors/merge-queue/merge-queue.batch.js";
+import { MergeQueueStore, type EntryFields, type MergeQueue, type MergeQueueEntry } from "../../actors/merge-queue/merge-queue.store.js";
+import { BATCH_KEY, decideBatch } from "../../actors/merge-queue/merge-queue.batch.js";
 import { LIVE_ENTRY_STATES } from "../../actors/merge-queue-entry/merge-queue-entry.actor.js";
 import { mergeOutcome, type ActionRow } from "../../../outbound/index.js";
 import { MERGE_CHECK_TIMED_OUT } from "../../topics/controller-events.topic.js";
 import { AUTO, SYSTEM } from "../support.js";
-import type { Ctx } from "../context.js";
-import { controllerUnit } from "../context.js";
+import { baseMoveKeeps, checkedSelection } from "./base-move.js";
+import { checksRedReason } from "./checks-red.js";
+import { clashCheck } from "./migration-clash.js";
+import { batchMembers, headOf } from "./suspects.js";
+import { controllerUnit, type Ctx } from "../context.js";
 import type { UnitOperations } from "../../router/unit.js";
 
 // The legacy types through the units that own them, so this unit imports no legacy module.
@@ -39,8 +42,6 @@ type Run = Parameters<UnitOperations["run-results"]["apply"]>[0];
 
 /** The run kind that checks an entry's merged result (src/worker/runs/merge-check/). */
 const MERGE_CHECK = "merge-check";
-/** The state change that sends an item whose merged result failed its checks back to implement (a loop start). */
-const MERGE_CHECK_FAILED = "merge_check_failed";
 /** How long a timer message's key is kept: past any check's time limit. */
 const TIMER_KEY_TTL_MS = 30 * 24 * 3_600_000;
 
@@ -57,7 +58,11 @@ function alreadyQueued(item: WorkItem, state: string): string {
 
 /** The merge queue: entry, check, land or remove, rebuild. */
 export class MergeQueueUnit {
-  constructor(private readonly c: Ctx) {}
+  private readonly clashesLeave: ReturnType<typeof clashCheck>;
+
+  constructor(private readonly c: Ctx) {
+    this.clashesLeave = clashCheck(c);
+  }
 
   private store(): MergeQueueStore {
     const db = this.c.k.db;
@@ -145,6 +150,7 @@ export class MergeQueueUnit {
     if (q.state === "merging" || head?.state === "passed" || head?.state === "merging") return this.land(q, head);
     const inBatch = (l: readonly MergeQueueEntry[]) => l.some((e) => e.batch_id !== null);
     if (await this.restartStale(inBatch(live) ? live : live.slice(0, this.c.k.cfg.merge_queue_depth))) live = await s.live(q.queue_id);
+    if (await this.clashesLeave(live, items, (e, why) => this.leave(e, why, true))) live = await s.live(q.queue_id);
     // Two or more waiting entries are checked as one batch, which replaces the speculative depth (design 10-event-driven).
     if (inBatch(live)) {
       await this.ensureBatches(live, items);
@@ -187,12 +193,17 @@ export class MergeQueueUnit {
     });
   }
 
-  /** Two or more waiting entries, none checking or held on a red base: the first `BATCH_CAP` start one batch (its id from the members, so a second replica forms the same). */
+  /**
+   * Two or more waiting entries, none checking or held on a red base: the first `BATCH_CAP` start one batch (its id
+   * from the members, so a second replica forms the same). The batch ends before the first suspect, so the queue's
+   * order holds: a suspect is checked alone once it is the head.
+   */
   private async formBatch(live: readonly MergeQueueEntry[], items: ReadonlyMap<string, WorkItem>): Promise<boolean> {
     if (live.length < 2 || !live.every((e) => e.state === "queued")) return false;
     const tip = await this.c.unit("local-merge").baseTip();
     if (live.some((e) => e.base_sha !== null && e.base_sha === tip)) return false;
-    const members = live.slice(0, BATCH_CAP);
+    const members = await batchMembers(this.c, live, items);
+    if (members.length < 2) return false;
     await this.startBatch(`mqb_${sha256Hex(members.map((e) => `${e.entry_id}:v${e.version}`).join("\n"), 24)}`, members, "queued", items);
     return true;
   }
@@ -294,7 +305,7 @@ export class MergeQueueUnit {
     const key = run.idempotency_key;
     const moved = await decideBatch<WorkItem>(run, {
       store: this.store(), base: this.c.k.cfg.repo.base_branch,
-      item: (id) => lm.item(id as WorkItemId), branchOf: (it) => lm.branchOf(it),
+      item: (id) => lm.item(id as WorkItemId), branchOf: (it) => lm.branchOf(it), headOf: (it) => headOf(this.c, it),
       startResolve: (id, base_sha) => lm.startLocalResolve(id as WorkItemId, base_sha, "merge_check_conflict"),
       leave: (e, reason) => this.leave(e, reason, true, key, false),
       baseRed: (e, d) => this.baseRed(e, d), checksRed: (e, d) => this.checksRed(e, run, d),
@@ -324,7 +335,7 @@ export class MergeQueueUnit {
     // entry ahead landed as, which that landing writes (see landHead), so it is left as it is here.
     const branches = (run.input?.merge_check as { branches?: unknown[] } | undefined)?.branches ?? [];
     const heads = d.heads !== null && typeof d.heads === "object" ? (d.heads as Record<string, string>) : {};
-    const set: EntryFields = branches.length === 1 ? { heads, base_sha: String(d.base_sha) } : { heads };
+    const set: EntryFields = { heads, suspect_head: null, ...(branches.length === 1 ? { base_sha: String(d.base_sha) } : {}) };
     if (!(await s.move(e.entry_id, "checking", "passed", set, e.run_key))) return;
     await this.advance();
   }
@@ -383,11 +394,22 @@ export class MergeQueueUnit {
     }
     const item = await lm.item(id);
     const head = item ? (e.heads[lm.branchOf(item)] ?? null) : null;
-    const r = await lm.requestMerge(id, e.entered_by, key, { entry_id: e.entry_id, run_key: e.run_key }, e.base_sha, head);
+    const r = await lm.requestMerge(id, e.entered_by, key, { entry_id: e.entry_id, run_key: e.run_key }, await this.keptBase(e, head), head);
     if (r === "requested") return true;
     if (r === "landed") return this.landed(e, (await lm.item(id))?.merge_sha ?? null);
     await this.leave(e, r, true);
     return false;
+  }
+
+  /** The base the landing expects: the new tip when the base moved and the passed entry's check holds (`baseMoveKeeps`), else the checked base. */
+  private async keptBase(e: MergeQueueEntry, head: string | null): Promise<string | null> {
+    const tip = await this.c.unit("local-merge").baseTip();
+    if (tip === null || e.base_sha === null || e.base_sha === tip || head === null || e.batch_id !== null || (await this.behind(e)).length > 0) return e.base_sha;
+    const run = (await this.c.k.reader.listRuns(e.work_item_id as WorkItemId)).find((r) => r.idempotency_key === e.run_key);
+    const d = await baseMoveKeeps({ d: this.c.k.d, repo: this.c.k.cfg.repo.path, base_branch: this.c.k.cfg.repo.base_branch, selection: this.c.k.cfg.repo.test_selection, base_sha: e.base_sha, tip, head, checked: checkedSelection(run) });
+    const kept = d.keep && await this.store().move(e.entry_id, "merging", "merging", { base_sha: tip });
+    this.c.k.d.log.info(kept ? "merge check kept: the base moved where its tests do not reach" : "merge check redone: the base moved", { work_item_id: e.work_item_id, entry_id: e.entry_id, checked: e.base_sha, tip, ...(d.keep ? {} : { why: d.why }) });
+    return kept ? tip : e.base_sha;
   }
 
   /**
@@ -451,48 +473,9 @@ export class MergeQueueUnit {
     return moved;
   }
 
-  /**
-   * A red check for failing checks on the merged result: the item goes back to an implement run as a loop
-   * (`merge_check_failed`: stage RUNNING, loop_count + 1, the run keyed by the new loop), or at `max_loops` blocks on
-   * a human (a base reconcile neither: it only returns to merge_pending); then the entry leaves with the reason. Both name the failing tests, or with none the command and its exit
-   * text; the state change keeps the output tail. The item first, conditional on it still waiting for the merge: a crash after it leaves an entry whose item
-   * no longer waits, which the next step removes; a repeat changes nothing.
-   */
+  /** A red check for failing checks on the merged result: the item first (`checksRedReason`), then the entry leaves with the reason. */
   private async checksRed(e: MergeQueueEntry, run: Run, d: Record<string, unknown>): Promise<void> {
-    const base = this.c.k.cfg.repo.base_branch;
-    const limit = this.c.k.cfg.max_loops;
-    const tests = (Array.isArray(d.failing_tests) ? d.failing_tests : []).map(String);
-    const command = String(d.command);
-    const how = String(d.how);
-    // The tail as the run kept it (egress-scanned there; null when flagged).
-    const tail = typeof d.output_tail === "string" ? d.output_tail : null;
-    const what = tests.length > 0
-      ? `the merged commit failed its checks; failing tests: ${tests.map((t) => `\`${t.replace(/`/g, "'")}\``).join(", ")}`
-      : `\`${command}\` ${how} on the merged commit`;
-    let next = `fix it on the branch and run the merge again`;
-    await this.c.unit("transitions").decide(e.work_item_id as WorkItemId, (it) => {
-      if (!this.c.unit("commands").merge.waits(it)) return null;
-      // A base reconcile has no spec to implement (design 05-sources): it returns to merge_pending, and Needs you asks the owner.
-      if (this.c.unit("local-merge").reconcileOf(it)) {
-        next = "the reconcile moved nothing; resolve it by hand";
-        return null;
-      }
-      const loop = it.loop_count + 1;
-      const detail = { entry_id: e.entry_id, run_id: run.id, command, how, failing_tests: JSON.stringify(tests), output_tail: tail };
-      if (loop >= limit) {
-        next = `that makes ${loop} loops (limit \`max_loops\` = ${limit}), so the factory started no implement run; a human needs to decide`;
-        return { patch: { blocked_on: "human", blocked_reason: "max_loops" }, actor: SYSTEM, reason: "max_loops", detail };
-      }
-      next = `the factory sent it back to the implementer (loop ${loop} of ${limit})`;
-      return {
-        patch: { stage: "RUNNING", blocked_on: "none", blocked_reason: null, loop_count: loop },
-        actor: SYSTEM,
-        reason: MERGE_CHECK_FAILED,
-        detail,
-        enqueue: { kind: "implement", idempotency_key: runKey({ ...it, loop_count: loop }, "implement") },
-      };
-    });
-    return this.red(e, `${what}, so \`${base}\` did not move and the change left the merge queue; ${next}`);
+    return this.red(e, await checksRedReason(this.c, e, run, d));
   }
 
   /**

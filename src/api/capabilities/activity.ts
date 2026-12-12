@@ -41,10 +41,14 @@ const ACTIONS = ["click", "input", "submit", "select"] as const;
 /** The longest control name stored; a longer one is cut to it. */
 const NAME_MAX = 80;
 const STEP = object({ url: string(), at: string(), action: oneOf(ACTIONS), role: string(), name: string(), order: integer() });
+/** The largest screenshot body, in bytes; a larger one is a 413. */
+const SCREENSHOT_MAX = 1_048_576;
+const JPEG_URL = "data:image/jpeg;base64,";
 const PENDING_RUN = object({
   id: string(), held_id: string(), steps: array(object({ action: oneOf(ACTIONS), role: string(), name: string(), url: string() })),
   status: oneOf(["pending", "claimed", "done", "failed"] as const), reason: nullable(string()), created_at: string(),
   claimed_at: nullable(string()), claimed_by: nullable(string()), finished_at: nullable(string()),
+  values: array(object({ step: integer(), value: string() })),
 });
 
 /** The claimed run `id` the token's source holds, or the refusal: the token's, 404 for an unknown run, 409 for one it does not hold. */
@@ -258,6 +262,22 @@ export const ACTIVITY: readonly Declared[] = [
       if (i.step < 1 || i.step > held.run.steps.length) return refuse(400, `step must be from 1 to ${held.run.steps.length}.`);
       const step = { step: i.step, ok: i.ok, url: i.ok ? (i.url ?? null) : null, reason: i.ok ? null : (i.reason ?? null) };
       if (!(await c.d.store.recordPendingRunStep({ id: i.id, by: held.source, ...step }))) return refuse(409, `The automation run ${i.id} is no longer claimed.`);
+      return { recorded: true };
+    },
+  }),
+  declare({
+    id: "activity.pending-screenshot", area: "activity",
+    description: "Where the source that claimed an automation run posts its one final screenshot of the run's tab, once: its pairing token and the screenshot (a JPEG data URL, at most 1 MB). "
+      + "404 for an unknown run, 409 for a run this source did not claim, one already finished, or one that already has a screenshot, 400 for a screenshot that is not a JPEG data URL, 413 for a body over 1 MB. "
+      + "401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+    permission: "source", method: "POST", path: "/api/v1/automation/pending/:id/screenshot", max_body: SCREENSHOT_MAX,
+    input: object({ id: string(), token: optional(string()), screenshot: string() }),
+    output: object({ recorded: boolean() }),
+    run: async (c, i) => {
+      const held = await heldRun(c, i.token, i.id);
+      if ("status" in held) return held;
+      if (!i.screenshot.startsWith(JPEG_URL)) return refuse(400, "The screenshot must be a JPEG data URL.");
+      if (!(await c.d.store.recordPendingRunScreenshot(i.id, held.source, i.screenshot))) return refuse(409, `The automation run ${i.id} already has a screenshot or is no longer claimed.`);
       return { recorded: true };
     },
   }),

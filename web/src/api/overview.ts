@@ -22,7 +22,7 @@ export interface FactoryState {
 
 /** What the factory needs from the operator besides a work item (design §9), with the command that clears it. */
 export interface SystemAction {
-  code: "migration_pending" | "token_expiring" | "model_credential" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
+  code: "migration_pending" | "contract_pending" | "token_expiring" | "model_credential" | "calendar_reconnect" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
   text: string;
   command: string;
   /** When it ends by itself, else null. */
@@ -41,8 +41,12 @@ export interface SystemAction {
   output_tail?: string | null;
   /** On the alarm of the auto-mode stop still in force: its row's sentence, Turn auto back on and What failed. */
   auto_stop?: AutoStop;
+  /** On an expired calendar sign-in: the calendar its row's Reconnect signs in to. */
+  calendar?: string;
   /** On a claim pause: the pause's name, which the row's Resume now posts (`text` is its plain name). */
   pause?: string;
+  /** On a contract checkpoint: what its row shows under Details only. */
+  contract?: { id: string; tables: { table: string; rows: number }[]; window_end: string; window_days: number; command: string };
 }
 
 /** A failed daily chat check's result, read from its stored alert: Health's Chat check card shows it. */

@@ -1,12 +1,13 @@
 import { ArrowDown, ArrowUp, Pencil } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { API, type Session, useApi } from "../api.js";
+import { HttpError } from "../api/client.js";
+import { pluginsSkillsText } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
-import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
@@ -14,7 +15,9 @@ import { ChatDecision, ModeBadge, useChatMode } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
 import { ChatHeld } from "./chat-held.js";
-import { ChatReply, EXAMPLES, Elapsed } from "./chat-parts.js";
+import { ChatReply, ComposerFooter, Elapsed } from "./chat-parts.js";
+import { NamedItems, useChatPicker } from "./chat-picker.js";
+import { ChatStarters } from "./chat-starters.js";
 import { ChatSuggestionsCard } from "./chat-suggestions-card.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
@@ -30,24 +33,21 @@ const NEAR_END = 80;
 const itemOf = (): string | null => new URLSearchParams(location.search).get("item");
 
 /**
- * The Chat page (design 09-dashboard-chat): a greeting and example questions while empty; your messages as bubbles on
+ * The Chat page (design 09-dashboard-chat): the mark, one line and the starter cards while empty; your messages as bubbles on
  * the right, replies (and a failed send's error with Try again) as plain text on the left; the composer stays at the bottom while the conversation scrolls.
  */
-/** The greeting line per stored mode, as literal keys. */
-const GREETING_MODE: Readonly<Record<string, MessageKey>> = { ask_all: "chat.greetingMode.ask_all", ask_irreversible: "chat.greetingMode.ask_irreversible", full: "chat.greetingMode.full" };
-
 export function ChatPage() {
   const session = useApi<Session>(API.session, false);
   const token = session.data?.csrf_token;
   // The query cache tells its observers a tick late, so the textarea is not given `value`: a controlled field that renders
   // a tick after the keystroke loses its caret. The field keeps what is typed; the cached draft is written beside it and
-  // written back to the field only when it did not come from typing (a visit's return, an example, Send, New chat).
+  // written back to the field only when it did not come from typing (a visit's return, Send, New chat).
   const typed = useRef<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
+  const { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
     token,
     itemId,
     onSend: () => {
@@ -55,6 +55,7 @@ export function ChatPage() {
     },
     onReset: () => {
       typed.current = null;
+      picker.reset();
       for (const i of composer.images) composer.remove(i.key);
     },
   });
@@ -64,6 +65,26 @@ export function ChatPage() {
     typed.current = null;
     setText(draft);
   };
+  /** A picked skill's text, read once, as a chip in the tray; a refusal (over 16,000 characters) is the server's own words. */
+  const addSkill = (name: string) =>
+    void composer.addText(t("chat.skillName", { name }), () =>
+      pluginsSkillsText({ name }).then((s) => s.text, (e) => {
+        throw new Error((e instanceof HttpError && e.serverText) || t("chat.skillUnread", { name }));
+      }));
+  const picker = useChatPicker({
+    field,
+    setText: (draft) => {
+      typed.current = draft;
+      setText(draft);
+    },
+    addSkill,
+    // A confirmed command is a message of its own: what was typed beside it stays in the box.
+    run: (command) => {
+      void send(command, []);
+      putText(text);
+    },
+    canRun: token !== undefined && chat.pending === undefined,
+  });
   // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
   const [missed, setMissed] = useState(false);
   const hint = useId();
@@ -93,6 +114,11 @@ export function ChatPage() {
     follow.current = true;
     setMissed(false);
   };
+
+  // A desktop (fine pointer) opens the empty chat ready to type; a touch screen keeps its keyboard closed.
+  useEffect(() => {
+    if (chat.said.length === 0 && typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches) field.current?.focus();
+  }, []);
 
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
   useLayoutEffect(() => {
@@ -127,6 +153,11 @@ export function ChatPage() {
       ) : (
         <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void send(m.text, m.images ?? [], m.id)}>
           {t("chat.retry")}
+        </Button>
+      )}
+      {m.turn !== undefined && (
+        <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void continueTurn(m.id, m.turn!)}>
+          {t("chat.continueTurn")}
         </Button>
       )}
     </li>
@@ -166,6 +197,7 @@ export function ChatPage() {
     m.who === "you" && at === chat.said.findLastIndex((x) => x.who === "you") && m.text !== "" && !m.images && chat.pending === undefined;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (picker.keyDown(e)) return;
     // Escape stops a pending answer, as the Stop button does; an IME's Escape only cancels the composition.
     if (e.key === "Escape") {
       if (chat.pending === undefined || e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -190,49 +222,31 @@ export function ChatPage() {
   };
 
   const empty = chat.said.length === 0;
-  const mode = useChatMode();
+  const setup = useChatMode();
   return (
     <div data-page-fill className="relative mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
       <h1 className="sr-only">{t("page.chat")}</h1>
       {/* The page's own action row at the top right, in the place of a header's actions, with no title beside it. */}
-      {/* The mode Badge sits at the start of the row, above the conversation (decision 2); New chat stays at the end. */}
-      <div data-chat-actions className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
+      {/* The mode Badge sits at the start of the row, above the conversation (decision 2); New chat at the end once there is something to clear. The row keeps its height without it. */}
+      <div data-chat-actions className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
         <ModeBadge />
-        <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>
+        {(!empty || text !== "" || composer.images.length > 0) && <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>}
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
       {itemId === null ? null : <ChatDecision item={itemId} token={token} />}
       {empty ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 py-10 text-center">
-          <div className="space-y-2">
-            <p className="text-lg font-semibold text-balance">{t("chat.greeting")}</p>
-            <p className="mx-auto max-w-md text-sm text-pretty text-text-2">{t("chat.greetingBody")}</p>
-            {mode !== undefined && GREETING_MODE[mode] !== undefined && <p data-chat-greeting-mode={mode} className="mx-auto max-w-md text-sm text-pretty text-text-2">{t(GREETING_MODE[mode]!)}</p>}
-          </div>
-          {continuable && (
-            <div className="space-y-2">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 py-4 sm:gap-8 sm:py-8">
+          <ChatStarters canSend={token !== undefined && chat.pending === undefined} send={(message) => void send(message, [])} />
+          {/* Its height is kept while the last chat is read, so the cards above do not move when the Button lands. */}
+          <div className="flex min-h-8 flex-col items-center gap-2">
+            {continuable && (
               <Button type="button" variant="ghost" disabled={continuing === "reading"} onClick={() => void continueLast()}>
                 {t("chat.continue")}
               </Button>
-              {continuing === "failed" && <p role="alert" className="text-sm text-failed">{t("chat.continueFailed")}</p>}
-            </div>
-          )}
-          <ul aria-label={t("chat.examples")} className="flex max-w-xl flex-wrap justify-center gap-2">
-            {EXAMPLES.map((key) => (
-              <li key={key}>
-                <Button
-                  className="rounded-pill!"
-                  onClick={() => {
-                    putText(t(key));
-                    field.current?.focus();
-                  }}
-                >
-                  {t(key)}
-                </Button>
-              </li>
-            ))}
-          </ul>
+            )}
+            {continuing === "failed" && <p role="alert" className="text-sm text-failed">{t("chat.continueFailed")}</p>}
+          </div>
         </div>
       ) : (
         <ol aria-label={t("chat.conversation")} className="flex min-w-0 flex-1 flex-col gap-8 pb-8">
@@ -268,6 +282,7 @@ export function ChatPage() {
                     text={m.text}
                     note={m.note}
                     stopped={m.stopped}
+                    facts={m.facts}
                     {...(at === chat.said.length - 1 && !m.partial && mineBefore(at) !== undefined && { regenerate: { onClick: () => regenerate(at), disabled: chat.pending !== undefined } })}
                   />
                   {/* The suggestions the turn read, under its reply: answered from their own rows, never by a chat turn. */}
@@ -281,17 +296,18 @@ export function ChatPage() {
           )}
           {chat.pending && (
             <li data-from="chat" className="min-w-0">
-              {chat.pending.text === "" ? <TypingDots label={t("chat.answering")} /> : <ChatReply text={chat.pending.text} />}
+              {chat.pending.text === "" ? <TypingDots label={t("chat.answering")} /> : <ChatReply text={chat.pending.text} streaming />}
             </li>
           )}
         </ol>
       )}
       {/*
         Pinned to the bottom of the scrolling column; the page's colour behind it, faded in above it, hides the messages
-        scrolling under. The safe-area inset keeps it above a phone's home indicator.
+        scrolling under. The safe-area inset keeps it above a phone's home indicator. With see-through panels the
+        colour and the fade go, and the message box (a `panel`) blurs the messages behind it.
       */}
       <form
-        className="sticky bottom-0 bg-bg pt-2 pb-[env(safe-area-inset-bottom)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg"
+        className="sticky bottom-0 bg-bg pt-2 pb-[env(safe-area-inset-bottom)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg see-through:bg-transparent see-through:before:hidden"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -304,8 +320,11 @@ export function ChatPage() {
             <ArrowDown aria-hidden className="size-4" />
           </Button>
         )}
+        {picker.confirm}
         <ComposerTray images={composer.images} remove={composer.remove} />
-        <div data-dropping={drop.dragging || undefined} className={cn("relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
+        <NamedItems text={text} />
+        <div data-dropping={drop.dragging || undefined} className={cn("panel relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
+          {picker.list}
           <AttachImages add={composer.add} disabled={chat.pending !== undefined} className="absolute bottom-1.5 left-2 rounded-pill!" />
           <Textarea
             ref={field}
@@ -313,9 +332,12 @@ export function ChatPage() {
             aria-describedby={hint}
             placeholder={t("chat.placeholder")}
             rows={1}
-            className="block w-full resize-none rounded-card! py-3 pr-14 pl-12 leading-5 shadow-sm"
+            // The hint stays on one line: WebKit does not count a wrapped one in the box's height, so it was cut on a phone.
+            className="block w-full resize-none rounded-card! bg-transparent! py-3 pr-14 pl-12 leading-5 shadow-sm placeholder:truncate"
             defaultValue={text}
+            {...picker.props}
             onChange={(e) => {
+              picker.typed();
               typed.current = e.target.value;
               setText(e.target.value);
               // An emptied composer ends an Edit: the next Send is a new message.
@@ -345,7 +367,7 @@ export function ChatPage() {
             </Button>
           </div>
         )}
-        <p id={hint} className="py-2 text-center text-xs text-text-3">{t("chat.hint")}</p>
+        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} />
       </form>
     </div>
   );

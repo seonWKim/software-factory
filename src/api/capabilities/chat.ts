@@ -4,7 +4,9 @@
 // and its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
 // plugins.import through the same registry's write (registryWrite) as the page's factory user; and its
 // suggestion_answer bound to suggestions.answer through the same registry's callWrite as the owner's user ID (the
-// page's acting user; with none, the turn does not offer it);
+// page's acting user; with none, the turn does not offer it), and its appearance_set bound to appearance.write the same way;
+// and its call_write bound to the same registry's POST capabilities, each with its reversible declaration, run through
+// callWrite as the owner's user ID (none: not offered);
 // chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
 // controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
 // end), then answered, refused or failed. With no Ask model
@@ -26,11 +28,17 @@
 // The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send,
 // over the effective contexts that are on (contexts.ts effectiveContexts: the owner's runtime `contexts` list, else the
 // file's, each switched by contexts_enabled), so a change needs no restart; with none on it offers neither.
+// chat.starters reads what the empty chat offers: what needs the owner, new suggestions and recent open items.
+// chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from the
+// trajectory its row stores, under the same turn id, through the same turn runner (turnRunner) as chat.send: its
+// refusals (404, 409, 503) call no model and change no row; resumeChatTurn's conditional update claims the row.
 
-import type { ChatTurnResult } from "../../core/chat-agent.js";
+import type { ChatDeps, ChatTurnResult } from "../../core/chat-agent.js";
+import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
+import type { ItemDecisionFields } from "../../shared/item-decision.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { SUGGESTIONS } from "./suggestions.js";
@@ -96,6 +104,88 @@ function causes(err: unknown): unknown[] {
   return seen;
 }
 
+/** chat.send's and chat.continue's answer. */
+const TURN_OUTPUT = object({
+  turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
+  images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
+  cost_usd: optional(nullable(number())), duration_ms: optional(integer()),
+});
+
+const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
+
+type Ctx = Parameters<Declared["run"]>[0];
+type TurnOpts = { onText?: (piece: string) => void; signal?: AbortSignal };
+
+/**
+ * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, contexts),
+ * its plugin import, suggestion answerer, appearance setter and POST capability caller (call_write) over the registry, and answers a function that runs `begin` (chat.send
+ * starts the row; chat.continue resumed it already), then `run` with those deps, and ends the turn's row with its
+ * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT.
+ */
+async function turnRunner(
+  c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
+  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>,
+) {
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
+    import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
+    import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
+  ]);
+  const store = c.d.store;
+  const registry = registryOf(c.d);
+  const w = new Withholder(c.d.scanner);
+  const contexts = c.d.settings?.contexts;
+  const on = contexts ? (await effectiveContexts(c.d)).on : [];
+  const read = suggestionsRead((id, input) => callCapability(registry, c.d, id, input, w));
+  const broker = new ChatToolBroker([
+    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader) : []),
+  ]);
+  const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
+  const owner = c.d.commands?.actor;
+  const suggestions = owner ? { owner, answer: (input: SuggestionAnswerInput) => callWrite(registry, c.d, "suggestions.answer", input, owner) } : undefined;
+  const appearance = owner ? { owner, set: (input: AppearanceInput) => callWrite(registry, c.d, "appearance.write", input, owner) } : undefined;
+  const writes = owner ? {
+    owner,
+    declared: (id: string) => {
+      const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
+      return cap ? { reversible: cap.reversible === true } : null;
+    },
+    call: (id: string, input: Record<string, unknown>) => callWrite(registry, c.d, id, input, owner),
+  } : undefined;
+  return async (text?: TextStream, signal?: AbortSignal) => {
+    const started = c.d.clock.now().getTime();
+    await begin();
+    let result: ChatTurnResult | null = null;
+    let thrown = "";
+    let setupMissing = false;
+    try {
+      const deps: ChatDeps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
+      result = await run(deps, { ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
+    } catch (err) {
+      // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
+      // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
+      // keeps as the error's cause) is its own reason, setup_missing, with no detail.
+      setupMissing = causes(err).some(isSetupMissing);
+      thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
+    }
+    // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
+    if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
+    const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: thrown } : {};
+    const { outcome, reason, detail } = result === null
+      ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
+      : outcomeOf(result);
+    const trajectory = result !== null && !result.ok ? result.trajectory : undefined;
+    await store.finishChatTurn(turn_id, outcome, reason, ...(trajectory === undefined ? [] : [trajectory]));
+    const withheld = result?.images_withheld;
+    const rows = result?.ok ? read.rows() : [];
+    const held = result?.ok ? result.held : undefined;
+    return {
+      turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
+      ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(held !== undefined && { held }),
+      ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: c.d.clock.now().getTime() - started }),
+    };
+  };
+}
+
 export const CHAT: readonly Declared[] = [
   declare({
     id: "chat.send", area: "chat",
@@ -110,23 +200,19 @@ export const CHAT: readonly Declared[] = [
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
-      + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each.",
+      + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
+      + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
       replace_last_turn: optional(boolean()), stream: optional(boolean()),
     }),
-    output: object({
-      turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
-      images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
-    }),
+    output: TURN_OUTPUT,
     run: async (c, i) => {
       const llm = c.d.settings?.ask?.llm ?? null;
-      if (llm === null) return refuse(503, "Chat is off: no model is configured (plugins.llm).");
-      const [{ randomUUID }, { chatTurn, CHAT_DETAIL_MAX, lastUserMessage }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { chatImages }, { ANONYMOUS_USER }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }] = await Promise.all([
-        import("node:crypto"), import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
-        import("../../core/attachments.js"), import("../../core/authorize.js"), import("../../ui/withhold.js"), import("../../import/import-plugins.js"),
-        import("../../core/contexts.js"), import("./contexts.js"),
+      if (llm === null) return refuse(503, NO_MODEL);
+      const [{ randomUUID }, { chatTurn, lastUserMessage }, { chatImages }, { ANONYMOUS_USER }] = await Promise.all([
+        import("node:crypto"), import("../../core/chat-agent.js"), import("../../core/attachments.js"), import("../../core/authorize.js"),
       ]);
       const checked = chatImages(i.images ?? [], c.d.commands?.actor ?? ANONYMOUS_USER, randomUUID);
       if ("refuse" in checked) return refuse(400, checked.refuse);
@@ -138,48 +224,39 @@ export const CHAT: readonly Declared[] = [
       }
       const session_id = i.session_id ?? `cs_${randomUUID()}`;
       const turn_id = `ct_${randomUUID()}`;
-      const registry = registryOf(c.d);
-      const w = new Withholder(c.d.scanner);
-      const contexts = c.d.settings?.contexts;
-      const on = contexts ? (await effectiveContexts(c.d)).on : [];
-      const read = suggestionsRead((id, input) => callCapability(registry, c.d, id, input, w));
-      const broker = new ChatToolBroker([
-        ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader) : []),
-      ]);
-      const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
-      const owner = c.d.commands?.actor;
-      const suggestions = owner ? { owner, answer: (input: SuggestionAnswerInput) => callWrite(registry, c.d, "suggestions.answer", input, owner) } : undefined;
-      const turn = async (text?: TextStream, signal?: AbortSignal) => {
+      const turn = await turnRunner(c, llm, session_id, turn_id, async () => {
         await store.startChatTurn(turn_id, session_id);
-        let result: ChatTurnResult | null = null;
-        let thrown = "";
-        let setupMissing = false;
-        try {
-          const deps = { store, llm, broker, scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }) };
-          result = await chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...(text && { onText: (piece: string) => text.write(piece) }), ...(signal && { signal }) });
-        } catch (err) {
-          // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
-          // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
-          // keeps as the error's cause) is its own reason, setup_missing, with no detail.
-          setupMissing = causes(err).some(isSetupMissing);
-          thrown = (err instanceof Error ? err.message : String(err)).trim().slice(0, CHAT_DETAIL_MAX);
-        }
-        // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
-        if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
-        const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: thrown } : {};
-        const { outcome, reason, detail } = result === null
-          ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
-          : outcomeOf(result);
-        await store.finishChatTurn(turn_id, outcome, reason);
-        const withheld = result?.images_withheld;
-        const rows = result?.ok ? read.rows() : [];
-        const held = result?.ok ? result.held : undefined;
-        return {
-          turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: result.reply }),
-          ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(held !== undefined && { held }),
-        };
-      };
+      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }));
       return i.stream === true ? streamed(turn) : turn();
+    },
+  }),
+  declare({
+    id: "chat.continue", area: "chat",
+    description: "Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages "
+      + `with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. `
+      + "It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages "
+      + "(its message carried images, or it was stored before trajectories were kept), whose session has a later message, or that is already continuing is a 409; "
+      + "with no model configured it is a 503. A refusal calls no model and changes nothing.",
+    permission: "owner", method: "POST", path: "/api/v1/chat/continue",
+    input: object({ turn_id: string() }), output: TURN_OUTPUT,
+    run: async (c, i) => {
+      const llm = c.d.settings?.ask?.llm ?? null;
+      if (llm === null) return refuse(503, NO_MODEL);
+      const store = c.d.store;
+      const stopped = await store.getChatTurn(i.turn_id);
+      if (stopped === null) return refuse(404, "No chat turn has this id.");
+      const [{ CONTINUABLE_REASONS }, { continueChatTurn }] = await Promise.all([import("../../interfaces/factory-store.js"), import("../../core/chat-agent.js")]);
+      if (stopped.status !== "failed" || !(CONTINUABLE_REASONS as readonly (string | null)[]).includes(stopped.reason)) {
+        return refuse(409, "Nothing was continued: only a turn that stopped on too_many_steps or model_cut_off continues.");
+      }
+      const trajectory = stopped.trajectory;
+      if (trajectory === null) return refuse(409, "Nothing was continued: this turn kept no messages (its message carried images, or it ran before they were kept).");
+      const { session_id, turn_id } = stopped;
+      const history = await store.listChatMessages(session_id);
+      if ((history.at(-1)?.seq ?? -1) + 1 !== trajectory.messages[0]?.seq) return refuse(409, "Nothing was continued: the session has a later message.");
+      if (!(await store.resumeChatTurn(turn_id))) return refuse(409, "Nothing was continued: the turn is already continuing or has ended.");
+      const turn = await turnRunner(c, llm, session_id, turn_id, async () => {}, (deps, o) => continueChatTurn(deps, session_id, turn_id, trajectory, o));
+      return turn();
     },
   }),
   declare({
@@ -219,12 +296,15 @@ export const CHAT: readonly Declared[] = [
     id: "chat.decision", area: "chat",
     description: "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), "
       + "In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals "
-      + "(each with its typed lines). An unknown item is a 404.",
+      + "(each with its typed lines). advice is what the owner is advised to do (merge, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
+      + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
+      + "They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",
     input: object({ item: string() }),
     output: object({
       waiting: boolean(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()),
       commands: array(jsonObject()), proposals: array(object({ id: string(), lines: array(string()) })),
+      advice: nullable(string()), main_action: nullable(string()), failure: nullable(string()),
     }),
     run: async (c, i) => {
       const { answerOf, api } = await import("../../ui/api.js");
@@ -276,15 +356,65 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.mode", area: "chat",
-    description: "The stored permission mode (permission_mode, one setting for the owner): ask_all, ask_irreversible (the default) or full. Read only: the chat shows it in its mode badge.",
+    description: "The stored permission mode (permission_mode, one setting for the owner): ask_all, ask_irreversible (the default) or full. Read only: the chat shows it in its mode badge. "
+      + "With it, what the chat works with: project (the configured repository's name) and model (the Ask model's name as configured); each absent when it is not known.",
     permission: "owner", method: "GET", path: "/api/v1/chat/mode",
-    input: object({}), output: object({ mode: string() }),
+    input: object({}), output: object({ mode: string(), project: optional(string()), model: optional(string()) }),
     run: async (c) => {
       const { effectiveGlobal } = await import("../../ui/settings-api.js");
-      return { mode: String((await effectiveGlobal(c.d, "permission_mode")).value) };
+      const [{ value }, model] = await Promise.all([effectiveGlobal(c.d, "permission_mode"), askModel(c)]);
+      const project = c.d.settings?.repo?.name;
+      return { mode: String(value), ...(project && { project }), ...(model && { model }) };
+    },
+  }),
+  declare({
+    id: "chat.starters", area: "chat",
+    description: "What the empty chat offers to start from, at most 6 rows in this order: up to 2 items that need the owner (as items.list ranks them), up to 2 new suggestions (newest first) "
+      + "and up to 2 other open items (the last changed first). Each row gives its kind (item or suggestion), id, title and state (an item's item_phase, or new). "
+      + "A source with nothing to offer adds no row; only the store is read.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/starters",
+    input: object({}), output: object({ starters: array(object({ kind: oneOf(["item", "suggestion"] as const), id: string(), title: string(), state: string() })) }),
+    run: async (c) => {
+      const { answerOf, listItems } = await import("../../ui/api.js");
+      const list = answerOf<{ items: readonly StarterItem[] }>(await listItems(c.d, new URLSearchParams()));
+      if ("status" in list) return list;
+      const open = list.items.filter((i) => i.title !== null && i.item_phase !== "system");
+      const needs = open.filter((i) => i.blocked_on === "human");
+      const recent = open.filter((i) => i.blocked_on !== "human").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      const suggested = (await c.d.store.listSuggestions(SUGGESTIONS_READ)).filter((s) => s.state === "new");
+      const item = (i: StarterItem) => ({ kind: "item" as const, id: i.id, title: i.title!, state: i.item_phase });
+      return {
+        starters: [
+          ...needs.slice(0, STARTERS_EACH).map(item),
+          ...suggested.slice(0, STARTERS_EACH).map((s) => ({ kind: "suggestion" as const, id: s.id, title: s.title, state: s.state })),
+          ...recent.slice(0, STARTERS_EACH).map(item),
+        ],
+      };
     },
   }),
 ];
+
+/** chat.starters: at most this many rows of each source. */
+const STARTERS_EACH = 2;
+/** The newest suggestions chat.starters looks through for new ones. */
+const SUGGESTIONS_READ = 100;
+
+/** The items.list row fields chat.starters reads (src/ui/api.ts items). */
+interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string }
+
+/**
+ * The Ask model's name as the config file gives it to the one selected Model plugin: the plugin's own models, else the
+ * file's `models`. Null when nothing names it, or when several plugins are selected, since any of them may answer.
+ */
+async function askModel(c: Ctx): Promise<string | null> {
+  const settings = c.d.settings;
+  if (!settings?.ask?.llm) return null;
+  const [{ settingsSources }, { CHAT_MODEL_CLASS }] = await Promise.all([import("../../ui/capabilities-api.js"), import("../../core/chat-agent.js")]);
+  const selected = (await settingsSources(settings)).providers.filter((p) => p.interface === "llm" && p.selected);
+  if (selected.length !== 1) return null;
+  const models = selected[0]!.models ?? (settings.base.file.models as Readonly<Record<string, string>> | undefined);
+  return models?.[CHAT_MODEL_CLASS] ?? null;
+}
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
 interface ChatItemDetail {
@@ -293,6 +423,8 @@ interface ChatItemDetail {
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
   proposals: readonly { id: string; commands: readonly { line: string }[] }[];
+  /** What the owner is asked to do (shared/item-decision.ts), as the item page reads it. */
+  decision: ItemDecisionFields;
 }
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
@@ -300,13 +432,14 @@ const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" ||
 
 /**
  * The chat's decision from the item detail: the why as the question, In short and the newest factory message (not a
- * refusal) as evidence, the commands as the buttons and the pending proposals' typed lines. Ids stay data: the page
- * shows none of them.
+ * refusal) as evidence, the commands as the buttons, the pending proposals' typed lines, and the item's own decision
+ * (its advice and main action). Ids stay data: the page shows none of them.
  */
 export function decisionOf(d: ChatItemDetail) {
   const latest = [...d.thread].reverse().find((m) => m.role === "factory" && !isRefusal(m));
   return {
     waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
     commands: d.commands.map((x) => ({ ...x })), proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
+    ...d.decision,
   };
 }

@@ -1,5 +1,3 @@
-import { buildSessionParts } from "../../../compose.js";
-import { SESSION_USAGE, parseSessionArgs, runSession, sessionAwake, sessionDeps, sessionWho } from "../../../session-cmd.js";
 import { type CommandContext, defineCommand } from "../../command.js";
 import { cliEnvironment, stopOnSignals } from "../../support.js";
 
@@ -9,6 +7,7 @@ export default defineCommand({
                an interactive task: you handle a work item in your own LLM session; a worker's gates at finish (SET_UP.md).
                \`session\` is the same command`,
   async run(args, ctx) {
+    const { SESSION_USAGE, parseSessionArgs, runSession, sessionAwake, sessionDeps, sessionWho } = ctx.wiring.session;
     const action = parseSessionArgs([...args]);
     if ("error" in action) {
       console.log(`${action.error}\n${SESSION_USAGE}`);
@@ -17,7 +16,7 @@ export default defineCommand({
     if (action.cmd === "release") return release(ctx, action.id);
     const loaded = await ctx.load();
     const who = sessionWho(loaded, await cliEnvironment(loaded.root));
-    const parts = await buildSessionParts(loaded);
+    const parts = await ctx.wiring.buildSessionParts(loaded);
     try {
       const awake = await sessionAwake(loaded, parts.clock);
       return await runSession(sessionDeps(parts, loaded.stateDir, stopOnSignals(), who, awake), action);
@@ -32,10 +31,10 @@ export default defineCommand({
  * POST /api/v1/sessions/release is, as the CLI identity. Imported here: the dashboard modules are legacy to the CLI component.
  */
 async function release(ctx: CommandContext, id: string | undefined): Promise<number> {
-  const [{ buildUiParts }, { REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([
-    import("../../../compose.js"), import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
+  const [{ REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([
+    import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
   ]);
-  const parts = await buildUiParts(await ctx.load(), { identity: await ctx.identity() });
+  const parts = await ctx.wiring.buildUiParts(await ctx.load(), { identity: await ctx.identity() });
   try {
     const d = parts as unknown as import("../../../ui/server.js").ServerDeps;
     const r = await registryWrite(REGISTRY, d, "/api/v1/sessions/release", id === undefined ? {} : { work_item_id: id }, new Withholder(parts.scanner));

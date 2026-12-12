@@ -95,7 +95,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: "approve",
     usage: "/approve [notes]",
-    description: "Approve the spec, the floor block, a run held for a person by the Rule of Two or a goal split's next step after its judge asked, or start an implement run held by coordination cost now (not one waiting for a dependency). Notes on the same line or below go to the implementer and the reviewer. " +
+    description: "Approve the plan, the floor block, a run held for a person by the Rule of Two or a goal split's next step after its judge asked, or start an implement run held by coordination cost now (not one waiting for a dependency). Notes on the same line or below go to the implementer and the reviewer. " +
       "`/approve +paths <path>...` (at most 10, notes on the lines below) on the spec or the floor block also adds those paths to the allowed paths",
     table_note: "Over the size cap (a change too large, or a spec at its size checkpoint), `/approve <why>` needs a note saying why and approves a one-time cap; the dashboard's Approve opens a dialog for that note",
     // Also on an implement run held by coordination cost, never a dependency hold (design §5): not a phase here. At too_large only with a note (04-split-specs).
@@ -119,9 +119,10 @@ export const COMMANDS: readonly CommandSpec[] = [
     usage: "/revise <feedback>",
     description: "Get a new spec written with your feedback",
     // While implementing or triaging it is queued, not sent into the running session (design 04-gate-commands, 02-attachments).
+    // During a dependency hold it is queued and the new spec is written when the hold clears (design 05-dependencies).
     implementing_description: "While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review",
     triaging_description: "On a New or in-triage item: add context (the dashboard's Add context), queued, so one more triage run reads the filed text and your text when the current one ends",
-    phases: ["triaging", "spec_pending", "implementing", "too_large", "failed_implement", "agent_needs_human", "repeated_failure", "max_loops"],
+    phases: ["triaging", "spec_pending", "implementing", "dependency_hold", "too_large", "failed_implement", "agent_needs_human", "repeated_failure", "max_loops"],
     needs_pr: false,
     changes_state: true,
     pr_phases: ["merge_pending", "failed_review"],

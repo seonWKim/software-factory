@@ -13,7 +13,7 @@ import { callWrite } from "../src/api/registry.js";
 import { HELD_CAPABILITIES, selectionOfWords } from "../src/controller/units/commands/held-writes.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { GOAL_TOOL } from "../src/computer/computer-run.js";
-import { type PluginSelectionInput, addTaskTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
+import { type PluginSelectionInput, addTaskTool, callWriteTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
 import { chatPluginImport } from "../src/import/import-plugins.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/shared/types.js";
@@ -26,7 +26,7 @@ import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { FakeComputer } from "./helpers/fake-computer.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
-import { PROJECT_KEY, newStore } from "./helpers/store.js";
+import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 const OWNER = "local:owner@example.com" as UserId;
 const HELPER = "local:helper@example.com" as UserId;
@@ -201,6 +201,85 @@ describe("confirm <id> runs a held chat write through its capability", () => {
     await h.confirm(write.id);
     expect(await h.status(write.id)).toBe("refused");
     expect(await h.replies()).toEqual([`\`task done tk_1\` (${write.id}) was not applied: it names no stored work item and no capability a confirm can run.`]);
+  });
+
+  it("a chat call_write held under ask_all, confirmed by the owner, runs its capability once as the owner; a second confirm changes nothing", async () => {
+    const h = await harness();
+    const caller = {
+      owner: OWNER,
+      declared: (id: string) => (REGISTRY.capabilities.some((c) => c.id === id && c.method === "POST") ? { reversible: false } : null),
+      call: async () => { throw new Error("a held call_write runs nothing in the turn"); },
+    };
+    const r = await callWriteTool({ store: h.store, scanner: cleanScanner }, caller, "turn00000005").call({ id: "projects.create", input: { id: "pj_cw000001", name: "Garden" } });
+    const id = (r as { content: { held_write: string } }).content.held_write;
+    expect(await h.store.getProjectBySlug("garden")).toBeNull();
+    await h.confirm(id);
+    expect(await h.status(id)).toBe("confirmed");
+    expect(await h.replies()).toEqual([]);
+    expect(await h.store.getProjectBySlug("garden")).toMatchObject({ id: "pj_cw000001", name: "Garden", created_by: OWNER });
+    expect((await h.confirm(id)).lines[0]).toContain("was already confirmed");
+    expect(await h.replies()).toEqual([]);
+  });
+
+  it("a held call_write of contexts.set, confirmed by the owner, stores the folder once as the owner; a second confirm changes nothing", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-held-ctx-")));
+    dirs.push(root);
+    mkdirSync(join(root, "notes"));
+    const check = { home: join(root, "home"), expand: (p: string) => p, real: (p: string) => { try { return realpathSync(p); } catch { return null; } }, repo: join(root, "repo"), state: join(root, "state"), deny_paths: [] };
+    const contexts = { entries: [], reader: { list: async () => [], read: async () => "", realpath: async (p: string) => p }, check };
+    const h = await harness({ contexts });
+    const input = JSON.stringify({ contexts: [{ name: "notes", path: join(root, "notes") }] });
+    const { write } = await h.store.holdWrite({ key: "cw_ctx_1", command: "call write", args: ["contexts.set", input], actor: OWNER, mode: "ask_all" });
+    await h.confirm(write.id);
+    expect(await h.status(write.id)).toBe("confirmed");
+    expect(await h.replies()).toEqual([]);
+    const stored = async () => (await h.store.listSettingOverrides()).filter((o) => o.key === "contexts").map((o) => ({ value: JSON.parse(o.value), set_by: o.set_by }));
+    expect(await stored()).toEqual([{ value: [{ name: "notes", path: join(root, "notes"), enabled: true }], set_by: OWNER }]);
+    expect((await h.confirm(write.id)).lines[0]).toContain("was already confirmed");
+    expect(await h.replies()).toEqual([]);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it("a chat call_write of items.command held in full mode, confirmed by the owner, sends the item command once as the owner; a second confirm changes nothing", async () => {
+    const h = await harness();
+    await h.store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify("full"), actor: OWNER });
+    const { item } = await h.store.createWorkItem(issue(1), system);
+    const caller = {
+      owner: OWNER,
+      declared: (id: string) => (REGISTRY.capabilities.some((c) => c.id === id && c.method === "POST") ? { reversible: false } : null),
+      call: async () => { throw new Error("a held call_write runs nothing in the turn"); },
+    };
+    const r = await callWriteTool({ store: h.store, scanner: cleanScanner }, caller, "turn00000006").call({ id: "items.command", input: { id: item.id, command: "retry" } });
+    expect(r).toMatchObject({ ok: true, content: { outcome: "held", mode: "full" } });
+    const id = (r as { content: { held_write: string } }).content.held_write;
+    const sent = async () => (await h.store.listAppCommandRequestsForItem(item.id, 10)).map((q) => [q.command, q.actor]);
+    expect(await sent()).toEqual([]);
+    await h.confirm(id);
+    expect(await h.replies()).toEqual([]);
+    expect(await h.status(id)).toBe("confirmed");
+    expect(await sent()).toEqual([["retry", OWNER]]);
+    expect((await h.confirm(id)).lines[0]).toContain("was already confirmed");
+    expect(await sent()).toEqual([["retry", OWNER]]);
+  });
+
+  it("callWrite without the caller's owner decision refuses an owner check (no forced allow)", async () => {
+    const h = await harness();
+    const contexts = { entries: [], reader: { list: async () => [], read: async () => "", realpath: async (p: string) => p }, check: { home: "/h", expand: (p: string) => p, real: () => null, repo: "/r", state: "/s", deny_paths: [] } };
+    const r = await callWrite(REGISTRY, { store: h.store, scanner: cleanScanner, clock: h.clock, settings: { contexts }, pauses: undefined } as never, "contexts.set", { contexts: [] }, OWNER);
+    expect(r.status).toBe(403);
+  });
+
+  it("a held call_write of a deny-listed capability, or with an input that is no object, is refused on confirm and runs nothing", async () => {
+    const h = await harness();
+    const denied = (await h.store.holdWrite({ key: "cw_x_1", command: "call write", args: ["settings.write", "{}"], actor: OWNER, mode: "ask_all" })).write;
+    const bad = (await h.store.holdWrite({ key: "cw_x_2", command: "call write", args: ["projects.create", "[1]"], actor: OWNER, mode: "ask_all" })).write;
+    await h.confirm(denied.id);
+    await h.confirm(bad.id);
+    expect([await h.status(denied.id), await h.status(bad.id)]).toEqual(["refused", "refused"]);
+    expect(await h.replies()).toEqual([
+      `\`call write settings.write {}\` (${denied.id}) was not applied: the chat may never run settings.write.`,
+      `\`call write projects.create [1]\` (${bad.id}) was not applied: its input is not a JSON object.`,
+    ]);
   });
 
   it("a chat computer_goal, confirmed by the owner, runs its goal once through computer.goal and stores its end", async () => {

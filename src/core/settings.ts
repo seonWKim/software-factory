@@ -2,16 +2,16 @@ import type { Budgets } from "../shared/budget.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS, coordinationProblems, toolGrantsShape } from "./config.js"; import { type FactoryConfig } from "../shared/config-types.js";
 import { DEFAULT_COORDINATION, parseHoldPolicy } from "./coordination.js"; 
 import { DEFAULT_HOTSPOT_THRESHOLD } from "./hotspots.js";
-import { errorText, type Logger } from "./log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import { parseMessageStyle, withMessageStyle } from "./message-style.js";
 import { parseNoticeKinds, parseNotifyChannels, quietHoursSetting } from "./notifications.js"; import { NOTICE_KINDS } from "../shared/stores/notifications.js";
 import { DEFAULT_MODEL_BY, MODEL_RUN_KINDS, type ModelNames, type ModelTable, TIER_KEYS, parseModelBy, parseModels } from "../shared/model-choice.js";
 import { usdBudget } from "./spend.js"; import { fewOrdinaryPaths, gatePathsOnly, testPathsOnly } from "./auto-grant.js";
 import type { RunKind, Tier } from "../shared/types.js";
 import type { SettingOverride } from "../interfaces/factory-store.js";
-import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES } from "../shared/stores/permission-mode.js";
+import maxRestart from "../controller/settings/max-restart.setting.js"; import retryBase from "../controller/settings/retry-base-ms.setting.js"; import retryMax from "../controller/settings/retry-max-ms.setting.js"; import summaryMorning from "../controller/settings/summary-morning-time.setting.js"; import summaryEvening from "../controller/settings/summary-evening-time.setting.js"; import suggestMax from "../controller/settings/suggestions-max-per-run.setting.js"; import suggestDays from "../controller/settings/suggestions-window-days.setting.js"; import hostSwapPct from "../controller/settings/host-swap-limit-pct.setting.js"; import hostSwapSamples from "../controller/settings/host-swap-samples.setting.js"; import hostProcessGb from "../controller/settings/host-process-limit-gb.setting.js"; import hostGrowthGb from "../controller/settings/host-process-growth-gb-per-day.setting.js"; import hostRetention from "../controller/settings/host-samples-retention-days.setting.js"; import coordinatorDaily from "../controller/settings/spend-coordinator-daily-usd.setting.js"; import permissionMode from "../controller/settings/permission-mode.setting.js"; import { PERMISSION_MODES } from "../shared/stores/permission-mode.js";
 import lease from "../worker/settings/lease-ms.setting.js"; import runTimeout from "../worker/settings/run-timeout-ms.setting.js"; import { AGENT_STOP_CHECK_MS_DEFAULT } from "./config.js";
-import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js"; 
+import { isRecord } from "../shared/is-record.js"; import { parseContextsEnabled } from "./contexts.js"; import { parseContextsSetting } from "../controller/settings/contexts.setting.js"; import stepsHosts, { parseStepsHosts } from "../controller/settings/activity-steps-hosts.setting.js"; import stepsScope, { parseStepsScope } from "../controller/settings/activity-steps-scope.setting.js"; import appearance, { parseAppearance } from "../controller/settings/appearance.setting.js"; 
 import type { Floor } from "../shared/policy.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings, loosening } from "../shared/project-settings.js"; import { BUILT_IN_SETTINGS, type EffectiveSettings, type SettingsLayers, globalSettings } from "../shared/settings-values.js"; import { AUTO_MERGE_TIER_MAX, GATE_SETTABLE_KEYS, type IgnoredOverride, MODES, type Mode, PROJECT_SETTABLE_KEYS, type ProjectSettableKey, type ResolvedSetting, type ResolvedSettings, SETTABLE_KEYS, type SettableKey, type SettableValues } from "../shared/settings-keys.js";
 
 // Per-project settings in layers (design 2026-11-01, "Settings resolve in layers"). Pure: the parse and
@@ -156,8 +156,8 @@ export type GlobalSettableKey = Exclude<SettableKey, ProjectSettableKey>;
 
 /** Keys whose change needs `approve_merge` on the project (design 08-settings): they decide what merges without a person. */
 export const APPROVE_MERGE_KEYS: readonly SettableKey[] = ["mode", "auto_merge_max_tier"];
-/** Keys only the owner changes (design 08-settings): plugins the factory runs, what it asks before a write (`permission_mode`, whose loosening also needs approve_merge), the context folders the chat reads (`contexts`, `contexts_enabled`), and the hosts whose page steps are stored (`activity.steps_hosts`, `activity.steps_scope`). */
-export const OWNER_KEYS: readonly SettableKey[] = ["integrations", "calendar", "permission_mode", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope"];
+/** Keys only the owner changes (design 08-settings): plugins the factory runs, what it asks before a write (`permission_mode`, whose loosening also needs approve_merge), the context folders the chat reads (`contexts`, `contexts_enabled`), the hosts whose page steps are stored (`activity.steps_hosts`, `activity.steps_scope`), and the dashboard's look (`appearance`). */
+export const OWNER_KEYS: readonly SettableKey[] = ["integrations", "calendar", "permission_mode", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope", "appearance"];
 
 /** Keys that change only by a reviewed PR to factory.config.json (guards and secrets included). */
 export const PR_ONLY_KEYS = [
@@ -183,15 +183,16 @@ export const SETTABLE_DEFAULTS: Readonly<Record<SettableKey, unknown>> = Object.
   poll_interval_ms: 30_000,
   tick_ms: 2_000,
   heartbeat_ms: 60_000,
-  workers: 1, test_slots: null,
+  workers: 1, project_workers: null, test_slots: null,
   phases_auto_approve: false,
   hold_policy: DEFAULT_COORDINATION.hold_policy, auto_grant_test_paths: true, test_globs: ["tests/**", "**/*.test.*"],
   ...ALARM_DEFAULTS,
+  host_swap_limit_pct: hostSwapPct.default!, host_swap_samples: hostSwapSamples.default!, host_process_limit_gb: hostProcessGb.default!, host_process_growth_gb_per_day: hostGrowthGb.default!, host_samples_retention_days: hostRetention.default!,
   "standing_approvals.threshold": 10, "spend.daily_budget_usd": null, "spend.weekly_budget_usd": null, "spend.coordinator_daily_usd": coordinatorDaily.default!,
   mode: "manual",
   auto_merge_max_tier: 0, permission_mode: permissionMode.default!,
   message_style: "",
-  notice_kinds: [...NOTICE_KINDS], quiet_hours: "", review_time: "09:00", summary_morning_time: summaryMorning.default, summary_evening_time: summaryEvening.default, suggestions_max_per_run: suggestMax.default!, suggestions_window_days: suggestDays.default!, notify_channels: [], integrations: {}, calendar: [], contexts: null, contexts_enabled: {}, "activity.steps_hosts": stepsHosts.default!, "activity.steps_scope": stepsScope.default!,
+  notice_kinds: [...NOTICE_KINDS], quiet_hours: "", review_time: "09:00", summary_morning_time: summaryMorning.default, summary_evening_time: summaryEvening.default, suggestions_max_per_run: suggestMax.default!, suggestions_window_days: suggestDays.default!, notify_channels: [], integrations: {}, calendar: [], contexts: null, contexts_enabled: {}, "activity.steps_hosts": stepsHosts.default!, "activity.steps_scope": stepsScope.default!, appearance: appearance.default!,
   stall_ms: STALL_DEFAULTS.stall_ms, probe_interval_ms: STALL_DEFAULTS.probe_interval_ms, conflict_hotspot_threshold: DEFAULT_HOTSPOT_THRESHOLD,
   auth_pause_ms: 1_800_000, // shown as the default; with no override and no file value it follows the effective retry_max_ms
   max_coordination_cost: DEFAULT_COORDINATION.max_cost, hotspot_weight: DEFAULT_COORDINATION.hotspot_weight, mechanical_weight: DEFAULT_COORDINATION.mechanical_weight, tool_grants: {},
@@ -284,7 +285,7 @@ export function parseSettable<K extends SettableKey>(key: K, value: unknown): Se
     case "notice_kinds": return parseNoticeKinds(value) as SettableValues[K];
     case "quiet_hours": return quietHoursSetting(value) as SettableValues[K]; case "review_time": case "summary_morning_time": case "summary_evening_time": if ((value === "" && key === "review_time") || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) return value as SettableValues[K]; throw new Error(`${key} must be "HH:MM" (24-hour, local time, 00:00 to 23:59)${key === "review_time" ? ', or "" to turn holding off' : ""}`); // design 09-status-page, 08-schedules-actions
     case "notify_channels": return parseNotifyChannels(value) as SettableValues[K];
-    case "integrations": return integrationEntries(value) as SettableValues[K]; case "contexts_enabled": return parseContextsEnabled(value) as SettableValues[K]; case "contexts": return parseContextsSetting(value) as SettableValues[K]; case "activity.steps_hosts": return parseStepsHosts(value) as SettableValues[K]; case "activity.steps_scope": return parseStepsScope(value) as SettableValues[K]; case "tool_grants": return toolGrantsShape(value) as SettableValues[K];
+    case "integrations": return integrationEntries(value) as SettableValues[K]; case "contexts_enabled": return parseContextsEnabled(value) as SettableValues[K]; case "contexts": return parseContextsSetting(value) as SettableValues[K]; case "activity.steps_hosts": return parseStepsHosts(value) as SettableValues[K]; case "activity.steps_scope": return parseStepsScope(value) as SettableValues[K]; case "appearance": return parseAppearance(value) as SettableValues[K]; case "tool_grants": return toolGrantsShape(value) as SettableValues[K];
     case "calendar": case "test_globs": try { return parseNotifyChannels(value) as SettableValues[K]; } catch { throw new Error(`${key} must be a list of distinct ${key === "calendar" ? "calendar plugin names" : "globs"}, or [] for none`); } // the same list check
     case "max_coordination_cost": case "hotspot_weight": case "mechanical_weight": {
       const problem = coordinationProblems({ [key]: value ?? null })[0];
@@ -293,7 +294,7 @@ export function parseSettable<K extends SettableKey>(key: K, value: unknown): Se
     }
     case "intake_label": return (value === null ? null : intakeLabel(value)) as SettableValues[K]; // null: none, the file's applies
     case "spend.daily_budget_usd": case "spend.weekly_budget_usd": return usdBudget(key, value) as SettableValues[K]; case "spend.coordinator_daily_usd": if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new Error(`${key} must be a positive dollar amount, such as 5; it has no "none"`); return value as SettableValues[K]; // a limit, never null (design 06-spend)
-    case "worker_kinds": return workerKinds(value) as SettableValues[K]; case "test_slots": return (value === null ? null : positiveInteger(key, value)) as SettableValues[K]; // null: none, the cap follows the cores
+    case "worker_kinds": return workerKinds(value) as SettableValues[K]; case "test_slots": case "project_workers": return (value === null ? null : positiveInteger(key, value)) as SettableValues[K]; // null: none, the cap follows the cores
     default:
       return positiveInteger(key, value) as SettableValues[K];
   }
@@ -552,6 +553,12 @@ export class LiveSettings {
   /** Worker slots that may claim: the effective `workers`, capped at the file's `max_workers`. */
   workers(): number {
     return this.current.values.workers;
+  }
+
+  /** The project's cap on runs holding a worker (`project_workers`), held to `workers`; null: none set. */
+  projectWorkers(project: string): number | null {
+    const v = effectiveSetting(this.current, "project_workers", project).value;
+    return v === null ? null : Math.min(v, this.workers());
   }
 
   /** The model table and, unless no config names them, the model name per class. */

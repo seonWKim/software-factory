@@ -236,24 +236,21 @@ describe("Stop and the elapsed line", () => {
   });
 });
 
-describe("the empty page", () => {
-  it("greets and offers example questions; a click puts the question in the composer and sends nothing", async () => {
+describe("a reply's facts", () => {
+  const facts = async (over: Record<string, unknown>) => {
+    Object.assign(fake.sendBody, over);
     page();
-    expect(screen.getByText("What do you want to know?")).toBeTruthy();
-    const examples = screen.getByRole("list", { name: "Example questions" });
-    const chips = within(examples).getAllByRole("button");
-    expect(chips.map((b) => b.textContent)).toEqual(["What needs me today?", "What is the factory working on?", "What failed recently, and why?", "How much has the factory spent this week?", "Add a task: call the dentist on Monday"]);
-    // The mode line shows only once the stored mode has loaded, and follows the mode.
-    expect(await screen.findByText(String(en["chat.greetingMode.ask_irreversible"]))).toBeTruthy();
-    fireEvent.click(within(examples).getByRole("button", { name: "What needs me today?" }));
-    const box = await field();
-    expect(box.value).toBe("What needs me today?");
-    expect(document.activeElement).toBe(box);
-    expect(fake.sends).toHaveLength(0);
-    // Once something is asked, the greeting and the examples go.
-    await ask("Hello");
+    await ask("Hi");
     await screen.findByText("This is a build task.", {}, SLOW);
-    expect(screen.queryByRole("list", { name: "Example questions" })).toBeNull();
+    return document.querySelector("[data-reply-facts]")?.textContent ?? null;
+  };
+  it.each([
+    [{ cost_usd: 0.0382, duration_ms: 6120 }, "$0.04 · 6s"],
+    [{ cost_usd: 0.0011, duration_ms: 83_400 }, "<$0.01 · 1m 23s"],
+    [{ cost_usd: null, duration_ms: 420 }, "<1s"],
+    [{ cost_usd: 0, duration_ms: 2000 }, "2s"],
+  ])("%j reads %s", async (over, text) => {
+    expect(await facts(over)).toBe(text);
   });
 });
 
@@ -630,12 +627,13 @@ describe("Continue your last chat", () => {
     }));
   });
 
-  it("shows the ghost button above the examples, reads one turn and no transcript until it is clicked", async () => {
+  it("shows the ghost button below the starter cards, reads one turn and no transcript until it is clicked", async () => {
+    fake.starters = [{ kind: "item", id: ITEM, title: "Add a chat panel", state: "needs_approval" }];
     page();
     const button = await screen.findByRole("button", { name: "Continue your last chat" }, SLOW);
     expect(button.className).not.toContain("border-border-strong");
-    const examples = screen.getByRole("list", { name: "Example questions" });
-    expect(button.compareDocumentPosition(examples) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const cards = await screen.findByRole("list", { name: "Needs you" }, SLOW);
+    expect(button.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(limits).toEqual(["1"]);
     expect(transcripts).toEqual([]);
     expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();

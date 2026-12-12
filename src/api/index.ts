@@ -6,6 +6,7 @@
 import type { ServerDeps } from "../ui/server.js";
 import { type Declared, type Registry, type RegistryDeps, buildRegistry } from "./registry.js";
 import { ACTIVITY } from "./capabilities/activity.js";
+import { APPEARANCE } from "./capabilities/appearance.js";
 import { AUTOMATION } from "./capabilities/automation.js";
 import { CALENDAR } from "./capabilities/calendar.js";
 import { CHAT } from "./capabilities/chat.js";
@@ -17,6 +18,7 @@ import { EVALS } from "./capabilities/evals.js";
 import { ITEMS } from "./capabilities/items.js";
 import { ITEMS_DETAIL } from "./capabilities/items-detail.js";
 import { LAND } from "./capabilities/land.js";
+import { OVERVIEW_BRIEF } from "./capabilities/overview-brief.js";
 import { PAUSES } from "./capabilities/pauses.js";
 import { PLUGINS } from "./capabilities/plugins.js";
 import { PROJECTS } from "./capabilities/projects.js";
@@ -32,7 +34,7 @@ import { TASKS } from "./capabilities/tasks.js";
 
 /** Every declared capability. */
 export const DECLARATIONS: readonly Declared[] = [
-  ...ACTIVITY, ...AUTOMATION, ...CALENDAR, ...CHAT, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...LAND, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SESSIONS, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
+  ...ACTIVITY, ...APPEARANCE, ...AUTOMATION, ...CALENDAR, ...CHAT, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...LAND, ...OVERVIEW_BRIEF, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SESSIONS, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
 ];
 
 export const REGISTRY: Registry = buildRegistry(DECLARATIONS);

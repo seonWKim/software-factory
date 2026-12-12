@@ -1,10 +1,11 @@
 // The Plugins page: GET /api/v1/plugins, POST /api/v1/packs/approvals (postPackApproval: Approve and Revoke;
 // postPackAdd: Add) and /api/v1/plugins/import (getPluginsImport, which sends the token too; postPluginsImport: the
-// Import dialog, through the generated call of the capability plugins.import).
+// Import dialog) and /api/v1/plugins/skills/refresh and /remove (postSkillRefresh, postSkillRemove: a Skills row's menu),
+// these through the generated calls of their capabilities.
 
 import { t } from "../i18n/index.js";
-import { postJson } from "./client.js";
-import { type PluginsImportOutput, pluginsImport } from "./generated.js";
+import { httpError, postJson } from "./client.js";
+import { type PluginsImportOutput, type PluginsSkillsRefreshOutput, type PluginsSkillsRemoveOutput, pluginsImport, pluginsSkillsRefresh, pluginsSkillsRemove } from "./generated.js";
 import { API } from "./routes.js";
 
 /**
@@ -81,7 +82,7 @@ export async function postPackAdd(token: string, path: string): Promise<PackWrit
 /** GET /api/v1/plugins/import with the CSRF token (it reads the user's own configs): read once per dialog, never polled. */
 export async function getPluginsImport(token: string): Promise<PluginsImportView> {
   const res = await fetch(API.pluginsImport, { headers: { accept: "application/json", "x-csrf-token": token } });
-  if (!res.ok) throw new Error(`${API.pluginsImport}: HTTP ${res.status}`);
+  if (!res.ok) throw await httpError(API.pluginsImport, res);
   return (await res.json()) as PluginsImportView;
 }
 
@@ -92,5 +93,25 @@ export async function postPluginsImport(
 ): Promise<{ ok: true; results: ImportResult[] } | { ok: false; error: string }> {
   const r = await pluginsImport(token, { items: items.map(({ kind, source, name }) => ({ kind, source, name })) });
   if (r.ok) return { ok: true, results: r.value.results ?? [] };
+  return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+}
+
+/** An imported skill, as the Refresh and Remove capabilities name it: its source and SKILL.md path. */
+export interface SkillRef {
+  source: "claude" | "codex";
+  path: string;
+}
+
+/** POST /api/v1/plugins/skills/refresh (plugins.skills.refresh): reads a changed skill again, as `factory plugins skills refresh`. A scan's refusal is an `ok` answer with the outcome `refused`. */
+export async function postSkillRefresh(token: string, { source, path }: SkillRef): Promise<{ ok: true; result: PluginsSkillsRefreshOutput } | { ok: false; error: string }> {
+  const r = await pluginsSkillsRefresh(token, { source, path });
+  if (r.ok) return { ok: true, result: r.value };
+  return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+}
+
+/** POST /api/v1/plugins/skills/remove (plugins.skills.remove): forgets an imported skill, as `factory plugins skills remove`; its file stays. */
+export async function postSkillRemove(token: string, { source, path }: SkillRef): Promise<{ ok: true; result: PluginsSkillsRemoveOutput } | { ok: false; error: string }> {
+  const r = await pluginsSkillsRemove(token, { source, path });
+  if (r.ok) return { ok: true, result: r.value };
   return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
 }

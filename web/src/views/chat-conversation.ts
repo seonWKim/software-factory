@@ -1,24 +1,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { chatSendStream, chatTranscript, chatTurns, itemsList } from "../api/generated.js";
+import { type ChatContinueOutput, chatContinue, chatSendStream, chatTranscript, chatTurns, itemsList } from "../api/generated.js";
 import { t } from "../i18n/index.js";
 import { withoutContext } from "../../../src/shared/chat-context.js";
 import { reasonWords } from "./chat-card.js";
 import { type SentImage } from "./chat-images.js";
 import type { HeldWrite } from "./chat-held.js";
-import { withheldNote } from "./chat-parts.js";
+import { type ReplyFacts, withheldNote } from "./chat-parts.js";
 import type { SuggestionRow } from "./suggestions-row.js";
 
 /**
  * One message: yours (its images, the error of its send, if it failed, and `replace` when it was sent by Edit or Regenerate to replace
  * the session's newest turn, so Try again replaces it too) or the chat's reply (with a note naming any image that was not sent).
+ * A failed send that stopped on too_many_steps or model_cut_off, with no images, keeps its `turn`: the turn_id Continue resumes (chat.continue).
  * A `partial` reply is the text that had streamed when a send broke or ended without an answer; that send's error row sits beneath it.
  * A reply's `suggestions` are the rows its turn's suggestions.list read returned (chat.send's suggestions), drawn under it as a card.
+ * A reply's `facts` are what its turn cost and how long it took (chat.send's cost_usd and duration_ms), kept for this page session only.
  * A reply's `held` are the writes its turn held for your Confirm (chat.send's held), each with how you answered it once you did.
  */
 export type Said =
-  | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true }
-  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; held?: HeldWrite[] };
+  | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true; turn?: string }
+  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; held?: HeldWrite[]; facts?: ReplyFacts };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -39,6 +41,12 @@ const EMPTY: Conversation = { said: [] };
 const KEY = ["chat", "conversation"] as const;
 // The newest session, read once while the page is empty (design 09-dashboard-chat decision 1).
 const LAST = ["chat", "last"] as const;
+
+/** The chat's reply entry for an answered turn (chat.send or chat.continue), under your message `id`. */
+const replyEntry = (id: number, v: ChatContinueOutput): Said => {
+  const note = withheldNote(v.images_withheld);
+  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
+};
 
 /** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line. */
 const restored = (messages: readonly Record<string, unknown>[]): Said[] =>
@@ -115,8 +123,8 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
           ? [...c.said.slice(0, at), { id, who: "you", text: message, ...(replace && { replace: true }) }]
           : c.said.map((m) => (m.id === retry && m.who === "you" ? { id, who: "you", text: m.text, ...(m.images && { images: m.images }), ...(m.replace && { replace: true }) } : m)),
     }));
-    const fail = (error: string, needsCredential = false) =>
-      settle((c) => ({ ...c, said: c.said.map((m) => (m.id === id && m.who === "you" ? { ...m, error, ...(needsCredential && { needsCredential: true as const }) } : m)) }));
+    const fail = (error: string, needsCredential = false, turn?: string) =>
+      settle((c) => ({ ...c, said: c.said.map((m) => (m.id === id && m.who === "you" ? { ...m, error, ...(needsCredential && { needsCredential: true as const }), ...(turn !== undefined && { turn }) } : m)) }));
     // A broken or unfinished stream keeps the text that arrived as a reply; the error row then sits beneath it.
     const failKeeping = (error: string) => {
       const kept = client.getQueryData<Conversation>(KEY)?.pending?.text ?? "";
@@ -154,17 +162,46 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
         update((c) => ({ ...c, sessionId: res.value.session_id }));
         const note = withheldNote(res.value.images_withheld);
         if (res.value.reason === "setup_missing" && note === undefined) fail(reasonWords(res.value.reason), true);
-        else fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }));
+        else {
+          const resumable = (res.value.reason === "too_many_steps" || res.value.reason === "model_cut_off") && images.length === 0;
+          fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }), false, resumable ? res.value.turn_id : undefined);
+        }
       } else {
-        const { reply, suggestions, held } = res.value;
-        const note = withheldNote(res.value.images_withheld);
-        settle((c) => ({
-          ...c, sessionId: res.value.session_id,
-          said: [...c.said, { id: id + 0.5, who: "chat", text: reply, ...(note !== undefined && { note }), ...(suggestions?.length && { suggestions }), ...(held?.length && { held }) }],
-        }));
+        const entry = replyEntry(id, res.value);
+        settle((c) => ({ ...c, sessionId: res.value.session_id, said: [...c.said, entry] }));
       }
     } catch {
       failKeeping(t("chat.failedRead"));
+    }
+  };
+
+  /** Continue: resumes the stopped turn `turn` of your message `message` (chat.continue) and answers under it like a send. */
+  const continueTurn = async (message: number, turn: string) => {
+    if (token === undefined || client.getQueryData<Conversation>(KEY)?.pending) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const settle = (f: (c: Conversation) => Conversation) => {
+      if (!signal.aborted) update((c) => ({ ...f(c), pending: undefined }));
+    };
+    const mark = (c: Conversation, change: (m: YourMessage) => YourMessage) => c.said.map((m) => (m.id === message && m.who === "you" ? change(m) : m));
+    update((c) => ({ ...c, pending: { controller, startedAt: Date.now(), text: "" } }));
+    try {
+      const res = await chatContinue(token, { turn_id: turn }, signal);
+      if (signal.aborted) return;
+      if (res.status === 503) settle((c) => ({ ...c, said: mark(c, (m) => ({ ...m, error: t("chat.off") })) }));
+      else if (!res.ok) settle((c) => ({ ...c, said: mark(c, (m) => ({ ...m, error: t("chat.sendFailed", { reason: res.value.error ?? "" }).trim() })) }));
+      else if (res.value.outcome !== "answered" || res.value.reply === undefined) {
+        const error = t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) });
+        settle((c) => ({ ...c, said: mark(c, (m) => ({ ...m, error })) }));
+      } else {
+        const entry = replyEntry(message, res.value);
+        settle((c) => ({
+          ...c,
+          said: [...mark(c, ({ error: _e, turn: _t, ...m }) => m), entry],
+        }));
+      }
+    } catch {
+      settle((c) => ({ ...c, said: mark(c, (m) => ({ ...m, error: t("chat.failedRead") })) }));
     }
   };
 
@@ -220,5 +257,5 @@ export function useChatConversation({ token, itemId, onSend, onReset }: { token:
   const answerHeld = (reply: number, id: string, state: NonNullable<HeldWrite["state"]>) =>
     update((c) => ({ ...c, said: c.said.map((m) => (m.id === reply && m.who === "chat" && m.held ? { ...m, held: m.held.map((h) => (h.id === id ? { ...h, state } : h)) } : m)) }));
 
-  return { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld };
+  return { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld };
 }

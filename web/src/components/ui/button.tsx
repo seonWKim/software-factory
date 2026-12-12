@@ -4,8 +4,8 @@ import { DISABLED, FOCUS } from "./control.js";
 
 // The dashboard's one button (docs/design/09-brand-and-tokens.md): shadcn/ui's Button as a plain file, without
 // class-variance-authority. Every class is a token class. Hover is only for an enabled button, so a disabled one
-// keeps its border and text colours under its opacity. A pressed toggle (aria-pressed, or aria-checked in a radio
-// group) shows the surface-2 background.
+// keeps its border and text colours under its opacity. A pressed toggle (aria-pressed) is filled like the
+// selected row, `selected` with accent text; a checked one in a radio group (aria-checked) with surface-2.
 const VARIANTS = {
   /** The one main action of a view: accent background, on-solid text. */
   primary: "bg-accent text-on-solid enabled:hover:opacity-90",
@@ -52,8 +52,12 @@ interface ButtonProps extends ComponentProps<"button"> {
  */
 export function buttonClass({ variant = "secondary", size = "md", solid = false, flush = false, className }: { variant?: ButtonVariant; size?: ButtonSize; solid?: boolean; flush?: boolean; className?: string | undefined } = {}): string {
   return cn(
-    "inline-flex items-center gap-1.5 rounded-control font-medium motion-safe:transition-colors",
-    "aria-pressed:bg-surface-2 aria-checked:bg-surface-2",
+    "inline-flex items-center gap-1.5 rounded-control font-medium",
+    // Pressed, it shrinks a little (patterns.md, Motion); without motion it never does.
+    "motion-safe:transition-[color,background-color,border-color,scale] motion-safe:duration-press motion-safe:ease-out motion-safe:enabled:active:scale-[0.97]",
+    // Hovered, a pressed one keeps its fill: a variant's `enabled:hover` fill is the more specific rule and would win.
+    "aria-pressed:bg-selected aria-pressed:text-accent aria-checked:bg-surface-2",
+    "aria-pressed:enabled:hover:bg-selected",
     FOCUS,
     DISABLED,
     variant === "danger" && solid ? SOLID_DANGER : VARIANTS[variant],

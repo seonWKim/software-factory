@@ -109,7 +109,7 @@ describe("factory task reopen", () => {
     await store.completeTask("tk_1");
     expect(await cli("reopen", "tk_1")).toEqual({ code: 0, lines: ["reopened tk_1"] });
     expect(await cli("reopen", "tk_1")).toEqual({ code: 0, lines: ["tk_1 was not done"] });
-    expect(await cli("reopen", "tk_nope")).toEqual({ code: 1, lines: ["no task tk_nope"] });
+    expect(await cli("reopen", "tk_nope")).toEqual({ code: 1, lines: ["No task tk_nope"] });
     await store.addTask(task({ id: "tk_2", recurrence: "day" }));
     const done = await store.completeTask("tk_2");
     const nextId = done.ok ? done.next!.id : "";

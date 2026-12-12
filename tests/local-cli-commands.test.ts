@@ -86,6 +86,10 @@ describe("the command name in hints", () => {
     await at(store, id);
     for (const command of ["approve", "revise", "reject", "retry", "resolve"] as const) {
       const r = await runLocalCli(gb, { action: "command", command, id, text: "" });
+      if (command === "retry") {
+        expect(r.lines[0]).toMatch(new RegExp(`See \`gb task show ${id.slice(3, 11)}\`\\.$`));
+        continue;
+      }
       expect(r.lines).toEqual([expect.stringContaining(`stored \`/${command}\` for ${id}`)]);
       expect(r.lines[0]).toMatch(new RegExp(`see \`gb task show ${id}\`$`));
     }

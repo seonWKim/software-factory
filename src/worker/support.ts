@@ -46,12 +46,13 @@ export const WORKER_INDEX_ENV = "SF_WORKER_INDEX";
 export const TEST_WORKERS_ENV = "SF_TEST_WORKERS";
 
 /**
- * A run's CPU share: CPUs over the host's runs at claim (it included), rounded down; a merge check (the serial gate) at
- * least ceil(cpus / 2); at most cpus - 1, at least 1. Ten CPUs, five runs: merge check 5, others 2 (design §5).
+ * A run's CPU share: CPUs over the test slot count, rounded down, at least 1; a merge check (the serial gate) at
+ * least ceil(cpus / 2); at most cpus - 1, at least 1. Ten CPUs, three slots: merge check 5, others 3 (design §5).
+ * `full_suite`: a merge-check run that is the full run on main, which nothing waits for: the ordinary share.
  */
-export function testWorkerShare(cpus: number, runs: number, kind: RunKind): number {
-  const even = Math.floor(cpus / Math.max(1, runs));
-  return Math.max(1, Math.min(cpus - 1, kind === "merge-check" ? Math.max(even, Math.ceil(cpus / 2)) : even));
+export function testWorkerShare(cpus: number, slots: number, kind: RunKind, full_suite = false): number {
+  const even = Math.floor(cpus / Math.max(1, slots));
+  return Math.max(1, Math.min(cpus - 1, kind === "merge-check" && !full_suite ? Math.max(even, Math.ceil(cpus / 2)) : even));
 }
 
 /** Git hooks off for every command the worker runs after an agent step (merge, commit, checkout). */
@@ -131,6 +132,8 @@ export class RunFailure extends Error {
       output_tail?: string; reset_at?: Timestamp | null; wip?: WipRef;
       /** The implement run's test selection before push (design 04-pre-push-gates, test tiers), recorded on the failed outcome. */
       test_selection?: object | undefined;
+      /** The branch's changed paths against its base, capped at MAX_PR_FILES, and that base (design 05-dependencies, pr_files). */
+      files?: string[]; base_sha?: string | null;
     } = {},
   ) {
     super(detail);

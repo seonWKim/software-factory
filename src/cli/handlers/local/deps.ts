@@ -41,6 +41,7 @@ export async function buildLocalCliDeps(
     answers: { split: splitAnswers, detail: answersDetail },
     ...drafting,
     makeNotesFolder: async (folder: string) => void (await mkdir(resolve(loaded.config.repo.path, folder), { recursive: true })), // a notes grant's folder, made by `schedule add`/`edit`
+    waiting: waitingWords(store, loaded, Plugins),
     caps: async (project: string) => storedProjectCaps(store, { file: {}, layers: loaded.config.settings }, `${owner}/${name}`, (await resolveProject())?.key ?? null, project),
   };
 }
@@ -61,4 +62,27 @@ async function terminalAsk(shown: readonly string[], question: string): Promise<
   } finally {
     rl.close();
   }
+}
+
+/**
+ * An item's state and what it waits on, in the dashboard's words (`LocalCliDeps.waiting`): its list label, then the reason
+ * sentence of ui/why.ts through the status command's table (reasonWords). The dashboard's list is read once, on the first ask,
+ * through dynamic imports as `factory status` does; null for an item the list leaves out (a closed one).
+ */
+function waitingWords(store: FactoryStore, loaded: Loaded, Plugins: CliWiring["Plugins"]): (item: { id: string }) => Promise<string | null> {
+  let rows: Promise<Map<string, string>> | null = null;
+  const read = async (): Promise<Map<string, string>> => {
+    const [{ NO_FILTERS }, { listRows }, { Withholder }, { reasonWords }] = await Promise.all([
+      import("../../../ui/filters.js"), import("../../../ui/list.js"), import("../../../ui/withhold.js"), import("../../../shared/reason-words.js"),
+    ]);
+    const p = new Plugins(loaded);
+    const ctx = { store, w: new Withholder(await p.scanner(await p.secrets())), now: (await p.clock()).now(), lease_ms: loaded.config.lease_ms };
+    return new Map((await listRows(ctx, NO_FILTERS)).map((r) => {
+      const reason = reasonWords(r.why.reason_code, r.why.params);
+      // A reason that only repeats the label ("Queued triage" under "Queued") is left out.
+      return [r.item.id, !reason || reason.toLowerCase().startsWith(r.label.toLowerCase()) ? r.label : `${r.label}, ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`];
+    }));
+  };
+  // The dashboard's list failing (no store of secrets, an unreadable plugin) leaves `task show` with its stage words.
+  return async (item) => (await (rows ??= read().catch(() => new Map<string, string>()))).get(item.id) ?? null;
 }

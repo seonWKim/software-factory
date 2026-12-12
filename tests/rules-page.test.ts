@@ -19,7 +19,7 @@ import { LiveTacit } from "../src/runtime/live-tacit.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { Worker } from "../src/worker/index.js";
 import { LearnedRules, joinGuidance } from "../src/core/learned-rules.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

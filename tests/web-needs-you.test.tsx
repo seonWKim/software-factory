@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../web/src/App.js";
 
 // The Needs you section of the Tasks page (design 09-dashboard-app), which /app/ opens: its count, compact rows grouped
-// Merge, Approve, Answer or fix, every action in the row's "⋯" menu with the primary first, and j, k, Enter and p on the rows.
+// Merge, Approve, Answer or fix, one button per row with the other actions in its "⋯" menu, and j, k, Enter and p on the rows.
 // Its count, and the sidebar badge are the same number for the same data: the overview's needs_you
 // counts the rows the section lists (design 09-status-page; tests/ui-system-actions.test.ts checks the server's side).
 
@@ -39,6 +39,8 @@ let details: Record<string, unknown>;
 let pausesToken: string | null;
 /** The answer to every POST. */
 let postReply: { status: number; body: object };
+/** The calendars of GET /api/v1/calendar. */
+let calendars: object[];
 
 beforeEach(() => {
   list = [MERGE, CHECKING, APPROVE, RETRY, NOTHING, DEP];
@@ -48,6 +50,7 @@ beforeEach(() => {
   details = {};
   pausesToken = null;
   postReply = { status: 202, body: { seq: 1 } };
+  calendars = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       posts.push({ url, body: JSON.parse(String(init.body)) });
@@ -57,6 +60,7 @@ beforeEach(() => {
       "/api/v1/overview": overview,
       "/api/v1/items": { as_of: AT, total: list.length, items: list, facets: { allStates: list.length, state: {} }, counts: { open: 0, running: 1 } },
       "/api/v1/tasks": { today_date: "2026-11-12", today: { overdue: [], due: [] }, upcoming: [], projects, csrf_token: "tok", can_build: true, active_projects: [] },
+      "/api/v1/calendar": { plugins: calendars },
       "/api/v1/pauses": { pauses: [], csrf_token: pausesToken },
       "/api/v1/session": { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:me", actor_source: "environment" },
     };
@@ -67,7 +71,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal("scrollTo", () => undefined);
   vi.stubGlobal("innerWidth", 1280);
-  history.replaceState(null, "", "/app/");
+  history.replaceState(null, "", "/app/tasks");
 });
 
 afterEach(() => {
@@ -95,10 +99,9 @@ const openMenu = (r: HTMLElement) => {
 const closeMenu = (r: HTMLElement) => fireEvent.click(within(r).getByRole("button", { name: "More commands" }));
 
 describe("the Needs you section", () => {
-  it("leads from /app/ to the Tasks page, with the count and the groups Merge, Approve, Answer or fix in that order", async () => {
+  it("shows on the Tasks page with the count and the groups Merge, Approve, Answer or fix in that order", async () => {
     mount();
     const lists = await ready();
-    expect(location.pathname).toBe("/app/tasks");
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Tasks"]);
     const section = screen.getByRole("region", { name: "Needs you" });
     expect(section.querySelector("h2 + span")!.textContent).toBe("5");
@@ -148,31 +151,26 @@ describe("the Needs you section", () => {
     expect(merge.textContent).not.toContain("#12");
   });
 
-  it("gives every row only its ⋯ menu, the primary command its first item (owner feedback 2026-11-20)", async () => {
+  it("a row that shows Open keeps its main command first in its ⋯ menu", async () => {
     mount();
     const lists = await ready();
-    const labels = lists.flatMap(rowsOf).map((r) => {
-      // No visible button or command link beside the menu: Merge, Approve and Retry are menu items.
-      const controls = [...r.querySelectorAll<HTMLElement>("button, a[data-action]")].filter((c) => !c.hidden && !c.closest("[role=menu]"));
-      expect(controls.map((c) => c.getAttribute("aria-label")), r.getAttribute("data-key")).toEqual(["More commands"]);
+    const labels = [...rowsOf(lists[1]!), ...rowsOf(lists[2]!)].map((r) => {
       const first = openMenu(r)[0]!.textContent;
       closeMenu(r);
       return first;
     });
-    expect(labels).toEqual(["Merge", "Checking…", "Approve", "Retry", "No other commands"]);
+    expect(labels).toEqual(["Approve", "Retry", "No other commands"]);
   });
 
   it("disables Merge as 'Checking…' while the merge check runs, with no separate line or duplicate text", async () => {
     mount();
     const lists = await ready();
     const checking = rowsOf(lists[0]!)[1]!;
-    const item = openMenu(checking)[0]!;
-    expect(item.textContent).toBe("Checking…");
-    expect(item.disabled).toBe(true);
+    const button = checking.querySelector<HTMLButtonElement>("button[data-action=merge]")!;
+    expect([button.textContent, button.disabled]).toEqual(["Checking…", true]);
     expect(checking.textContent!.match(/Checking…/g)).toHaveLength(1);
     expect(checking.textContent).not.toContain("merge check running");
-    closeMenu(checking);
-    const merge = openMenu(rowsOf(lists[0]!)[0]!)[0]!;
+    const merge = rowsOf(lists[0]!)[0]!.querySelector<HTMLButtonElement>("button[data-action=merge]")!;
     expect([merge.textContent, merge.disabled]).toEqual(["Merge", false]);
   });
 
@@ -201,25 +199,23 @@ describe("the Needs you section", () => {
     expect(sent.disabled).toBe(true);
   });
 
-  it("shows a reason that is only a status code as a chip beside the badge, not as a line under it", async () => {
+  it("shows a reason that is only a status code as a chip, a sentence as text", async () => {
     mount();
     const lists = await ready();
     const row = rowsOf(lists[2]!)[1]!;
     const need = row.querySelector<HTMLElement>("[data-need]")!;
     expect(need.tagName).toBe("SPAN");
-    // The chip is the shared neutral Badge, a direct child of the reason's wrapper, in the badge row.
+    // The chip is the shared neutral Badge, a direct child of the reason's wrapper.
     const chip = need.firstElementChild as HTMLElement;
     expect(chip.tagName).toBe("SPAN");
     expect(chip.className).toContain("rounded-pill");
     expect(chip.hasAttribute("data-level")).toBe(false);
     expect(chip.textContent).toBe("failed: spec_conflict");
-    expect(need.parentElement!.querySelector("[data-level='needs_you']")).not.toBeNull();
     expect(row.querySelector("p[data-need]")).toBeNull();
-    // A sentence joins the same second line, cut to one line with the full text on hover (owner feedback 2026-11-20).
+    // A sentence takes up to two lines, with the full text on hover and behind Show more.
     const sentence = rowsOf(lists[2]!)[0]!.querySelector<HTMLElement>("[data-need]")!;
-    expect(sentence.className).toContain("truncate");
+    expect(sentence.className).toContain("line-clamp-2");
     expect(sentence.getAttribute("title")).toBe(sentence.textContent);
-    expect(sentence.parentElement!.querySelector("[data-level]")).not.toBeNull();
   });
 
   it("links a status-code chip to the thread entry its reason names", async () => {
@@ -309,14 +305,6 @@ describe("the Needs you count is its rows (design 09-status-page)", () => {
     expect([n.rows.length, n.count, n.badge]).toEqual([3, 3, 3]);
     expect(n.rows.find((r) => r.dataset.check === "worker_pause")!.querySelector("code")!.textContent).toBe("factory workers resume");
   });
-
-  it("draws a rank badge on an ask that has a rank reason and none on a row without one", async () => {
-    list = [{ ...MERGE, rank_reason: "Merge", held: false }, APPROVE];
-    mount();
-    const lists = await ready();
-    const rows = lists.flatMap(rowsOf);
-    expect(rows.map((r) => r.querySelector("[data-rank]")?.textContent ?? null)).toEqual(["Merge", null]);
-  });
 });
 
 describe("a Merge row whose last Merge came back (the 2026-11-22 screenshot at about 450 px)", () => {
@@ -350,9 +338,8 @@ describe("a Merge row whose last Merge came back (the 2026-11-22 screenshot at a
     expect(r.textContent).not.toContain("already in the merge queue");
     expect(within(r).queryByRole("alert")).toBeNull();
     expect(r.textContent).not.toMatch(/wi_[0-9a-z]+/);
-    const [merge] = openMenu(r);
-    expect(merge!.textContent).toBe("Merging…");
-    expect(merge!.disabled).toBe(true);
+    const merge = r.querySelector<HTMLButtonElement>("button[data-action=merge]")!;
+    expect([merge.textContent, merge.disabled]).toEqual(["Merging…", true]);
   });
 
   it("shows any other refusal on its own line below the row's content, never in the menu cell, with no raw ID", async () => {
@@ -379,14 +366,14 @@ describe("a Merge row whose last Merge came back (the 2026-11-22 screenshot at a
     expect(alreadyQueued("the head moved")).toBe(false);
   });
 
-  it("a row with merge conflicts shows the conflicts as its one state, not Ready to merge beside them", async () => {
+  it("a row with merge conflicts says the conflicts under its title, not Ready to merge beside them", async () => {
     list = [{ ...MERGE, merge: { enabled: false, reason: "9 conflicting files" }, merge_check: { state: "conflicts", conflicts: Array.from({ length: 9 }, (_, i) => `f${i}.ts`), head_sha: "a", base_sha: "b", checked_at: AT } }, APPROVE];
     mount();
     const [first] = await ready();
     const r = rowsOf(first!)[0]!;
     expect(r.textContent).toContain("Conflicts: 9 files");
     expect(r.textContent).not.toContain("Ready to merge");
-    expect(r.querySelector('[data-merge-check="conflicts"]')!.getAttribute("title")).toContain("f0.ts");
+    expect(r.querySelector("[data-need]")!.getAttribute("title")).toContain("f0.ts");
   });
 });
 
@@ -413,13 +400,15 @@ describe("an alarm row's Dismiss (design 09-dashboard-tasks-needs)", () => {
     return { alarm, stop };
   }
 
-  it("shows Dismiss, the sm Button, in the row's end slot beside the ⋯ menu, and none on the auto-mode stop row", async () => {
+  it("shows Dismiss, the sm Button, as the row's one button before the ⋯ menu, and none on the auto-mode stop row", async () => {
     const { alarm, stop } = await checkRows();
     const button = within(alarm).getByRole("button", { name: "Dismiss" });
-    expect(button.closest("[data-row-menu]")).not.toBeNull();
+    expect(button.closest("[data-row-action]")).not.toBeNull();
     expect(button.className).toContain("min-h-7");
     expect(button.closest("[role='menu']")).toBeNull();
     expect(within(alarm).getByRole("button", { name: "More commands" })).toBeTruthy();
+    expect(alarm.querySelector("[data-row-age]")).toBeNull(); // the alarm carries no time of its own
+    expect(stop.querySelector("[data-row-age] time")!.getAttribute("datetime")).toBe(STOP.auto_stop.at);
     expect(stop.querySelector("[data-dismiss-alarm]")).toBeNull();
     expect(within(stop).queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
@@ -443,7 +432,127 @@ describe("an alarm row's Dismiss (design 09-dashboard-tasks-needs)", () => {
     const refusal = await within(alarm).findByRole("alert");
     expect(refusal.textContent).toBe("Dismissing needs write permission (approve_spec).");
     expect(refusal.closest("[data-row-error]")).toBeTruthy();
-    expect(refusal.closest("[data-row-menu]")).toBeNull();
-    expect(within(alarm).getByRole("button", { name: "Dismiss" }).closest("[data-row-menu]")).not.toBeNull();
+    expect(refusal.closest("[data-row-menu], [data-row-action]")).toBeNull();
+  });
+});
+
+describe("one row per cause, one real button per row (design 09-dashboard-tasks-needs, 2026-12-12)", () => {
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000 - 60_000).toISOString();
+  const why = (reason_code: string, params: object = {}) => ({ code: "human", reason_code, params, alarms: [], holder_id: null, next_actor: "human", refs: [], ref_url: null });
+  const held = (n: string, title: string, days: number, cause = "stop_check_timed_out") => row(n, "needs_you", title, {
+    blocked_reason: "recurring_failure", cause, since: ago(days), need: { reason: null, anchor: null }, commands: ["retry", "reject"].map(cmd),
+    why: why("recurring_own", { failure: "It broke in a new way (some_code: raw detail)" }),
+  });
+  const PLAN = row("p1", "needs_approval", "Plan with no question", { since: ago(6), need: { reason: null, anchor: null }, why: why("spec_pending"), commands: ["approve", "reject", "revise"].map(cmd) });
+  /** The row's controls the owner sees outside its menu: buttons and links drawn as one, not the title and reason links. */
+  const buttons = (r: HTMLElement) => [...r.querySelectorAll<HTMLElement>("button, a[data-open]")].filter((b) => !b.hidden && b.getAttribute("aria-haspopup") !== "menu" && !b.closest("[role=menu]"));
+  const open = async (items: object[]) => {
+    list = items;
+    mount();
+    const section = await screen.findByRole("region", { name: "Needs you" });
+    return { section, of: (key: string) => section.querySelector<HTMLElement>(`li[data-key="${key}"]`)! };
+  };
+
+  it("items held by one recurring failure are one row, named by the cause and the count, that opens to list each item's link", async () => {
+    const { section, of } = await open([held("h1", "First held", 2), APPROVE, held("h2", "Second held", 6), held("h3", "Third held", 3)]);
+    const cause = of("cause:stop_check_timed_out");
+    expect(cause.querySelector("[data-row-title]")!.textContent).toBe("Tests time out: 3 items held");
+    expect(cause.textContent).not.toContain("stop_check");
+    // The longest wait, and nothing listed until it is opened.
+    expect(cause.querySelector("[data-row-age]")!.textContent).toBe("6d ago");
+    expect(within(section).queryByRole("link", { name: "First held" })).toBeNull();
+    const [show, ...more] = buttons(cause);
+    expect([show!.textContent, show!.getAttribute("aria-expanded"), more.length]).toEqual(["Show", "false", 0]);
+    fireEvent.click(show!);
+    expect(show!.getAttribute("aria-expanded")).toBe("true");
+    const links = [...cause.querySelectorAll<HTMLElement>("li li [data-row-title]")].map((a) => [a.textContent, a.getAttribute("href")]);
+    expect(links).toEqual([["First held", "/app/items/wi_h1"], ["Second held", "/app/items/wi_h2"], ["Third held", "/app/items/wi_h3"]]);
+    // Each keeps its commands; the count is still the items, as the sidebar badge counts them.
+    expect(openMenu(of("wi_h1"))[0]!.textContent).toBe("Retry");
+    expect(section.querySelector("h2 + span")!.textContent).toBe("4");
+    fireEvent.click(show!);
+    expect(of("wi_h1")).toBeNull();
+  });
+
+  it("a single held item, and items held by different failures, stay rows of their own; an unknown cause shows its words, never its code", async () => {
+    const { section, of } = await open([held("h1", "Alone", 1), held("u1", "Odd one", 1, "some_code"), held("u2", "Odd two", 1, "some_code"), held("x1", "No cause", 1, null as never), held("x2", "No cause either", 1, null as never)]);
+    expect([...section.querySelectorAll<HTMLElement>("li[data-key]")].map((r) => r.dataset.key)).toEqual(["wi_h1", "cause:some_code", "wi_x1", "wi_x2"]);
+    expect(of("wi_h1").querySelector("[data-need]")!.textContent).toBe("The tests ran past their time limit, so the factory stopped them.");
+    expect(of("cause:some_code").textContent).toContain("It broke in a new way: 2 items held");
+    expect(of("cause:some_code").textContent).not.toContain("some_code");
+  });
+
+  it("each row shows its title, how long it has waited and exactly one button, with no state or rank badge", async () => {
+    const { section } = await open([
+      { ...MERGE, since: ago(1), rank_reason: "Merge", held: false },
+      { ...PLAN, rank_reason: "Waiting for you", held: false },
+      { ...RETRY, since: ago(5), rank_reason: "Waiting for you", held: false },
+    ]);
+    const rows = rowsOf(section);
+    expect(rows.map((r) => [r.querySelector("a")!.textContent, r.querySelector("[data-row-age]")!.textContent, ...buttons(r).map((b) => b.textContent)])).toEqual([
+      ["Ship the parser", "1d ago", "Merge"], ["Plan with no question", "6d ago", "Approve"], ["Fix the build", "5d ago", "Open"],
+    ]);
+    expect(section.querySelector("[data-row-badge], [data-rank], [data-status]")).toBeNull();
+    expect(section.textContent).not.toMatch(/Needs approval|Waiting for you|Ready to merge/);
+    // The word Merge is only the group's heading and the button.
+    expect(within(rows[0]!).getAllByText("Merge").map((e) => e.tagName)).toEqual(["BUTTON"]);
+  });
+
+  it("Merge sends the merge command once and says so; one that is not enabled is off, with the server's reason on the row", async () => {
+    const { of } = await open([MERGE, { ...CHECKING, merge_check: null, merge: { enabled: false, reason: "no sandbox that can merge" } }]);
+    const merge = buttons(of("wi_m1"))[0] as HTMLButtonElement;
+    await waitFor(() => expect(merge.disabled).toBe(false));
+    fireEvent.click(merge);
+    await waitFor(() => expect(posts).toEqual([{ url: "/api/v1/items/wi_m1/commands", body: { command: "merge" } }]));
+    await waitFor(() => expect([merge.textContent, merge.disabled]).toEqual(["Merging…", true]));
+    const off = buttons(of("wi_m2"))[0] as HTMLButtonElement;
+    expect([off.textContent, off.disabled, off.title]).toEqual(["Merge", true, "no sandbox that can merge"]);
+    expect(of("wi_m2").querySelector("[data-need]")!.textContent).toBe("no sandbox that can merge");
+  });
+
+  it("Approve sends the approve command from a plan with no open question, and from an approved plan waiting to start", async () => {
+    const { of } = await open([PLAN, row("p2", "needs_you", "Waits to start", { need: { reason: null, anchor: null }, why: why("rule_of_two"), commands: ["approve", "reject"].map(cmd) })]);
+    const approve = buttons(of("wi_p1"))[0] as HTMLButtonElement;
+    await waitFor(() => expect(approve.disabled).toBe(false));
+    fireEvent.click(approve);
+    await waitFor(() => expect(posts).toEqual([{ url: "/api/v1/items/wi_p1/commands", body: { command: "approve" } }]));
+    await waitFor(() => expect([approve.textContent, approve.disabled]).toEqual(["Sent, waiting…", true]));
+    // The menu holds the other commands only.
+    expect(openMenu(of("wi_p1")).map((m) => m.textContent)).not.toContain("Approve");
+    expect(buttons(of("wi_p2")).map((b) => b.textContent)).toEqual(["Approve"]);
+    expect(of("wi_p2").querySelector("[data-need]")!.textContent).toBe("Plan approved automatically. Start building?");
+  });
+
+  it("shows Open, linking to the item, when a plan asks a question, when Approve needs a note, files or a role, and on a protected change", async () => {
+    const over = { sizes: { lines: 9, files: 9 }, caps: { max_diff_lines: 1, max_diff_files: 1 }, one_time_cap: { max_diff_lines: 9, max_diff_files: 9 } };
+    const plan = (n: string, approve: object, extra: object = {}) => row(n, "needs_approval", `Plan ${n}`, { need: { reason: null, anchor: null }, why: why("spec_pending"), commands: [{ ...cmd("approve"), ...approve }, cmd("reject")], ...extra });
+    const { section, of } = await open([
+      plan("q", {}, { need: { reason: "Close it, so you make the change by hand?", anchor: null } }),
+      plan("cap", { over_cap: over }), plan("files", { paths: ["docs/a.md"] }), plan("role", { allowed: false, reason: "no role" }),
+      row("floor", "needs_you", "Protected", { need: { reason: null, anchor: null }, why: why("floor_tier"), commands: ["approve", "reject"].map(cmd) }),
+    ]);
+    const rows = rowsOf(section);
+    expect(rows).toHaveLength(5);
+    for (const r of rows) expect(buttons(r).map((b) => [b.tagName, b.textContent, b.getAttribute("href")])).toEqual([["A", "Open", `/app/items/${r.dataset.key}`]]);
+    expect(of("wi_q").querySelector("[data-need]")!.textContent).toBe("Close it, so you make the change by hand?");
+  });
+});
+
+describe("Needs you: an expired calendar sign-in", () => {
+  it("is one row in plain words with a Reconnect button that starts the calendar's sign-in, and names no command", async () => {
+    vi.stubGlobal("open", vi.fn());
+    list = [];
+    overview.system_actions = [{ code: "calendar_reconnect", text: "The calendar sign-in expired. Reconnect to sync again.", command: "Reconnect, or Settings > Calendar", until: null, calendar: "google-calendar" }];
+    calendars = [{ name: "google-calendar", connected: true, default_client: true, synced_at: AT, error: "invalid_grant", attempt: null }];
+    postReply = { status: 202, body: { state: "signing_in", consent_url: "https://accounts.example.com/consent" } };
+    mount();
+    const entry = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.")).closest("li")!;
+    expect(entry.getAttribute("data-check")).toBe("calendar_reconnect");
+    expect(entry.textContent).not.toMatch(/Settings|invalid_grant/);
+    const button = within(entry).getByRole("button", { name: "Reconnect google-calendar" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(posts).toEqual([{ url: "/api/v1/calendar/connect", body: { plugin: "google-calendar" } }]));
+    expect(window.open).toHaveBeenCalledWith("https://accounts.example.com/consent", "_blank", "noopener,noreferrer");
   });
 });

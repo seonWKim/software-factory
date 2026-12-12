@@ -12,7 +12,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import { type UiSettings, newCsrfToken, parseWrite, readSettings, storeProjectResolver } from "../src/ui/settings-api.js";
 import type { UiDeps } from "../src/ui/server.js";
 import { PROJECT } from "./helpers/fakes/config.js";
-import { newStore } from "./helpers/store.js";
+import { issue, newStore, system } from "./helpers/store.js";
 
 /** The file: max_diff_lines 1000 for every project, and o/r's block with max_diff_files 10. */
 const base: SettingsBase = { file: {}, layers: { defaults: { max_diff_lines: 1000 }, projects: { "o/r": { max_diff_files: 10 } } } };
@@ -29,15 +29,15 @@ async function setup() {
   return { clock, store, d, settings };
 }
 
-async function learn(store: FactoryStore, key: string, value: number, expected: string | null = null) {
+async function learn(store: FactoryStore, key: string, value: number, expected: string | null = null, evidence = EVIDENCE) {
   const c = await store.setLearnedSetting({
-    project: PROJECT.key, key, expected, value: JSON.stringify(value), evidence_run_ids: EVIDENCE, window_end: "2026-03-05T00:00:00.000Z" as Timestamp, actor: "improver",
+    project: PROJECT.key, key, expected, value: JSON.stringify(value), evidence_run_ids: evidence, window_end: "2026-03-05T00:00:00.000Z" as Timestamp, actor: "improver",
   });
   if (!c) throw new Error("no learned value written");
   return c;
 }
 
-type KeyRow = { key: string; learned: { project: string; value: string; source: string; evidence_run_ids: string[]; set_at: string }[] };
+type KeyRow = { key: string; learned: { project: string; value: string; source: string; evidence_run_ids: string[]; evidence_runs: { run_id: string; item: { id: string; title: string } | null }[]; set_at: string }[] };
 
 describe("GET /api/v1/settings: the learned layer", () => {
   it("returns a learned key with source learned, its value, its evidence run IDs and the time it was set", async () => {
@@ -46,7 +46,7 @@ describe("GET /api/v1/settings: the learned layer", () => {
     await learn(store, "max_diff_lines", 800);
     const v = await readSettings(d, settings);
     const row = (key: string) => (v.keys as unknown as KeyRow[]).find((k) => k.key === key)!;
-    expect(row("max_diff_lines").learned).toEqual([{ project: PROJECT.label, value: "800", source: "learned", evidence_run_ids: EVIDENCE, set_at }]);
+    expect(row("max_diff_lines").learned).toEqual([{ project: PROJECT.label, value: "800", source: "learned", evidence_run_ids: EVIDENCE, evidence_runs: EVIDENCE.map((run_id) => ({ run_id, item: null })), set_at }]);
     // The file layer and the overrides stay as they were beside it; a key with no learned value has none.
     expect(row("max_diff_lines")).toMatchObject({ value: "1000", source: "file", file_value: "1000" });
     expect(row("max_diff_files").learned).toEqual([]);
@@ -60,6 +60,23 @@ describe("GET /api/v1/settings: the learned layer", () => {
     const v = await readSettings(d, settings);
     const row = (v.keys as unknown as KeyRow[]).find((k) => k.key === "max_diff_lines")!;
     expect(row.learned).toEqual([expect.objectContaining({ value: "800", source: "project" })]);
+  });
+
+  it("names the item behind each evidence run, by its title, else its text, and null for a run that is gone", async () => {
+    const { store, d, settings } = await setup();
+    const runOf = async (n: number, title?: string) => {
+      const { item } = await store.createWorkItem({ ...issue(n), ...(title ? { title } : {}) }, system);
+      return { item, run: (await store.enqueueRun({ work_item_id: item.id, kind: "implement", idempotency_key: `i${n}` })).run };
+    };
+    const titled = await runOf(1, "Add a calendar view");
+    const untitled = await runOf(2);
+    await learn(store, "max_diff_lines", 800, null, [titled.run.id, untitled.run.id, "run_gone" as RunId]);
+    const row = ((await readSettings(d, settings)).keys as unknown as KeyRow[]).find((k) => k.key === "max_diff_lines")!;
+    expect(row.learned[0]!.evidence_runs).toEqual([
+      { run_id: titled.run.id, item: { id: titled.item.id, title: "Add a calendar view" } },
+      { run_id: untitled.run.id, item: { id: untitled.item.id, title: "problem 2" } },
+      { run_id: "run_gone", item: null },
+    ]);
   });
 
   it("the evidence is the audit row that wrote the stored value, not an older one", async () => {

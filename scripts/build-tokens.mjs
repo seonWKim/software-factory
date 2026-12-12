@@ -18,6 +18,12 @@ const typeScale = Object.entries(tokens.type).flatMap(([k, v]) => [[`fs-${k}`, v
 const shadows = (mode) => decls(Object.entries(tokens.shadows[mode]).map(([k, v]) => [`sh-${k}`, v]));
 const scale = (prefix, map) => decls(Object.entries(map).map(([k, v]) => [`${prefix}-${k}`, v]));
 
+/** The default palette in the shape of a named theme. */
+const defaultTheme = {
+  light: { colors: tokens.colors.light, pills: tokens.pills.light },
+  dark: { colors: tokens.colors.dark, pills: tokens.pills.dark },
+};
+
 const block = (selector, lines) => `${selector} {\n${lines.join("\n")}\n}\n`;
 
 export function render() {
@@ -30,11 +36,14 @@ export function render() {
       ...scale("sp", tokens.space),
       ...scale("r", tokens.radius),
       ...scale("page", tokens.page),
+      ...scale("mo", tokens.motion),
+      ...scale("ez", tokens.ease),
       ...shadows("light"),
     ]),
     block(".dark", [...colors(tokens.colors.dark), ...pills(tokens.pills.dark), ...shadows("dark")]),
-    // Named themes override colours and pills only; everything else is shared with the default (Gongbang).
-    ...Object.entries(tokens.themes ?? {}).flatMap(([slug, theme]) => [
+    // Named themes override colours and pills only; everything else is shared with the default (Gongbang). Gongbang
+    // gets a block too, so an element can show it inside another theme (the Appearance card's theme previews).
+    ...Object.entries({ gongbang: defaultTheme, ...(tokens.themes ?? {}) }).flatMap(([slug, theme]) => [
       block(`[data-theme="${slug}"]`, [...colors(theme.light.colors), ...pills(theme.light.pills)]),
       block(`.dark[data-theme="${slug}"]`, [...colors(theme.dark.colors), ...pills(theme.dark.pills)]),
     ]),

@@ -48,7 +48,7 @@ export async function webkitPass({ url, pages, prepare, openDetails, shots }) {
     const page = await context.newPage();
     for (const p of pages) {
       for (const theme of ["light", "dark"]) {
-        await page.emulateMedia({ colorScheme: theme });
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         for (const vp of WEBKIT_VIEWPORTS) {
           await page.setViewportSize(vp);
           await page.goto(`${url}/app/${p.path}`);

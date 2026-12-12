@@ -4,9 +4,9 @@
 
 import { defineSetting } from "../../shared/setting.js";
 
-/** The cap: a set value as given; absent, a quarter of `cpus` (the host's available parallelism), at least 1. */
+/** The cap: a set value as given; absent, a third of `cpus` (the host's available parallelism), rounded down, at least 1. Each run's SF_TEST_WORKERS divides the cores by this cap. */
 export function testSlotCap(value: number | null | undefined, cpus: number): number {
-  return value ?? Math.max(1, Math.floor(cpus / 4));
+  return value ?? Math.max(1, Math.floor(cpus / 3));
 }
 
 export default defineSetting<number>({
@@ -14,7 +14,7 @@ export default defineSetting<number>({
   owner: "worker",
   type: "integer",
   default: null,
-  description: "Most full test runs at once on one host. None: a quarter of the host's cores, at least 1.",
+  description: "Most full test runs at once on one host. None: a third of the host's cores, at least 1.",
   applies: "the next test slot a run takes",
   direction: "free",
   changed_by: "runtime",

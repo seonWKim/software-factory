@@ -125,7 +125,9 @@ describe("New chat", () => {
 
   it("shows no Recent list, search field or Open action, and reads chat.turns once with limit 1 and no chat.transcript", async () => {
     mount();
-    expect(await screen.findByText("What failed recently, and why?", {}, SLOW)).toBeTruthy();
+    expect(await screen.findByText("What should we do?", {}, SLOW)).toBeTruthy();
+    // With nothing to clear there is no New chat.
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Actions for the chat/ })).toBeNull();
@@ -174,6 +176,149 @@ describe("New chat", () => {
     expect(page).toContain("chatTurns({ limit: 1 })");
     expect(page).not.toMatch(/"phase"/);
     expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
+  });
+});
+
+// The start screen: the mark, one line, the cards of chat.starters, and the line under the message box.
+describe("the empty chat", () => {
+  const ROWS = [
+    { kind: "item", id: "wi_abc", title: "Read the repo", state: "needs_approval" },
+    { kind: "suggestion", id: "sg_1", title: "Check the calendar every morning", state: "new" },
+  ];
+  let starters: Response;
+  let mode: Record<string, unknown>;
+  let sent: string[];
+  let needsYou: number;
+
+  beforeEach(() => {
+    needsYou = 0;
+    starters = json(200, { starters: ROWS });
+    mode = { mode: "full", project: "shop", model: "haiku" };
+    sent = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const { pathname } = new URL(url, "http://127.0.0.1");
+      if (pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
+      if (pathname === "/api/v1/chat/starters") return starters;
+      if (pathname === "/api/v1/overview") return json(200, { needs_you: needsYou });
+      if (pathname === "/api/v1/chat/mode") return json(200, mode);
+      if (pathname === "/api/v1/chat/send") {
+        sent.push((JSON.parse(String(init!.body)) as { text: string }).text);
+        return json(200, { turn_id: "ct_s", session_id: "cs_s", outcome: "answered", reply: "Sure." });
+      }
+      return json(404, { error: "Not found." });
+    }));
+  });
+  const mount = () => render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(ChatPage)));
+  const cards = () => [...document.querySelectorAll("[data-action-card]")];
+
+  it("shows the mark, the line and then one card per row; an item's card opens its page", async () => {
+    mount();
+    const item = await screen.findByRole("link", { name: "Plan to approve: Read the repo" }, SLOW);
+    expect(item.getAttribute("href")).toBe("/app/items/wi_abc");
+    expect(cards()).toHaveLength(2);
+    const line = screen.getByText("What should we do?");
+    expect(screen.getByTestId("brand-mark").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("What needs me today?")).toBeNull();
+  });
+
+  it("what waits on you comes first, under Needs you, whatever order the rows came in; each card says why it is here", async () => {
+    const item = (id: string, state: string) => ({ kind: "item", id, title: `T ${id}`, state });
+    starters = json(200, { starters: [item("run", "running"), ROWS[1], item("fail", "failed"), item("new", "no_such_state"), item("merge", "ready_to_merge")] });
+    mount();
+    const needs = await screen.findByRole("list", { name: "Needs you" }, SLOW);
+    const rest = screen.getByRole("list", { name: "Also worth a look" });
+    const says = (list: HTMLElement) => [...list.querySelectorAll("[data-action-card]")].map((c) => [...c.querySelectorAll("span.block, span.line-clamp-2")].map((s) => s.textContent));
+    expect(says(needs)).toEqual([["T fail", "Failed, needs a look"], ["T merge", "Waiting for your merge"]]);
+    expect(says(rest)).toEqual([["T run", "Building now"], ["Check the calendar every morning", "Suggestion"], ["T new", "no such state"]]);
+    expect(needs.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  const waiting = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: "item", id: `wi_${i}`, title: `T ${i}`, state: "failed" }));
+
+  it("the Needs you title links to the Tasks page with the real total when more wait than the cards show", async () => {
+    needsYou = 9;
+    starters = json(200, { starters: waiting(2) });
+    mount();
+    const link = await screen.findByRole("link", { name: "See all 9" }, SLOW);
+    expect(link.getAttribute("href")).toBe("/app/tasks");
+  });
+
+  it("no link when every item that needs you is a card", async () => {
+    needsYou = 2;
+    starters = json(200, { starters: waiting(2) });
+    mount();
+    await screen.findByRole("list", { name: "Needs you" }, SLOW);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/See all/)).toBeNull();
+  });
+
+  it("a total above zero with no card under Needs you still shows the title and its link", async () => {
+    needsYou = 3;
+    starters = json(200, { starters: [{ kind: "item", id: "wi_r", title: "Read", state: "running" }] });
+    mount();
+    expect((await screen.findByRole("link", { name: "See all 3" }, SLOW)).getAttribute("href")).toBe("/app/tasks");
+    expect(screen.getByText("Needs you")).toBeTruthy();
+  });
+
+  describe("the message box's focus", () => {
+    it.each([[true, true], [false, false]])("with a fine pointer = %s the field has the focus = %s", async (fine, focused) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: fine && query === "(pointer: fine)", media: query }));
+      mount();
+      const field = await screen.findByLabelText("Your message", {}, SLOW);
+      expect(document.activeElement === field).toBe(focused);
+    });
+  });
+
+  it("with nothing waiting on you there is no Needs you group and no group title", async () => {
+    starters = json(200, { starters: [{ kind: "item", id: "wi_r", title: "Read", state: "running" }] });
+    mount();
+    expect((await screen.findByRole("list", { name: "Things to start from" }, SLOW)).textContent).toBe("ReadBuilding now");
+    expect(screen.queryByText("Needs you")).toBeNull();
+    expect(screen.queryByText("Also worth a look")).toBeNull();
+  });
+
+  it("a suggestion's card sends its title as the message", async () => {
+    mount();
+    const card = (await screen.findByRole("button", { name: "Suggestion: Check the calendar every morning" }, SLOW)) as HTMLButtonElement;
+    await waitFor(() => expect(card.disabled).toBe(false), SLOW);
+    fireEvent.click(card);
+    await screen.findByText("Sure.", {}, SLOW);
+    expect(sent).toEqual(["Check the calendar every morning"]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it.each([["no rows", () => json(200, { starters: [] })], ["a failed read", () => json(500, { error: "x" })]])("with %s shows the line alone, no card, list or error", async (_name, answer) => {
+    starters = answer();
+    mount();
+    await waitFor(() => expect(document.querySelector("[data-action-card-place]")).toBeNull(), SLOW);
+    expect(screen.getByText("What should we do?")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Things to start from" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("the message box has its hint, and the project and the model under it; a name with no value is left out", async () => {
+    mount();
+    expect(screen.getByPlaceholderText("/command · @item · $skill")).toBe(screen.getByLabelText("Your message"));
+    const context = () => document.querySelector("[data-chat-context]")?.textContent;
+    await waitFor(() => expect(context()).toBe("shop · Haiku"), SLOW);
+    cleanup();
+    mode = { mode: "full", project: "shop" };
+    mount();
+    await waitFor(() => expect(context()).toBe("shop"), SLOW);
+    cleanup();
+    mode = { mode: "full" };
+    mount();
+    await waitFor(() => expect(document.querySelector("[data-chat-mode]")).not.toBeNull(), SLOW);
+    expect(context()).toBeUndefined();
+  });
+
+  it("hides the key hint on a device with no hover pointer, and keeps the project and model line", async () => {
+    mount();
+    await waitFor(() => expect(document.querySelector("[data-chat-context]")?.textContent).toBe("shop · Haiku"), SLOW);
+    const keys = screen.getByText("Enter sends, Shift+Enter starts a new line. Escape stops an answer.");
+    expect(keys.className.split(" ")).toContain("[@media(hover:none)]:hidden");
+    expect(document.querySelector("[data-chat-context]")?.className).not.toContain("hover:none");
   });
 });
 
@@ -255,5 +400,57 @@ describe("a held desktop run under the reply", () => {
     await screen.findByText("Cancelled. Nothing ran.", {}, SLOW);
     expect(answers).toEqual([{ id: HELD, answer: "cancel" }]);
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+  });
+});
+
+// A failed turn that stopped on too_many_steps or model_cut_off keeps its turn_id: Continue (chat.continue) sits beside Try again.
+describe("Continue on a failed turn", () => {
+  let continues: unknown[];
+  const stub = (reason: string) => {
+    continues = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(url, "http://127.0.0.1");
+      if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
+      if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") return json(200, { turn_id: "ct_stopped", session_id: "cs_1", outcome: reason === "withheld" ? "refused" : "failed", reason });
+      if (u.pathname === "/api/v1/chat/continue" && init?.method === "POST") {
+        continues.push(JSON.parse(String(init.body)));
+        return json(200, { turn_id: "ct_stopped", session_id: "cs_1", outcome: "answered", reply: "Finished the job." });
+      }
+      if (u.pathname === "/api/v1/items") return json(200, { as_of: AT, total: 0, items: [], facets: {}, counts: {} });
+      return json(404, { error: "Not found." });
+    }));
+  };
+  const send = async () => {
+    render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ChatPage)));
+    fireEvent.change((await screen.findByLabelText("Your message")) as HTMLTextAreaElement, { target: { value: "Do the long job" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false), SLOW);
+    fireEvent.keyDown(screen.getByLabelText("Your message"), { key: "Enter" });
+    await screen.findByRole("button", { name: "Try again" }, SLOW);
+  };
+
+  it("shows Continue beside Try again; clicking posts the turn_id and shows the reply", async () => {
+    stub("too_many_steps");
+    await send();
+    const row = document.querySelector("[data-send-error]") as HTMLElement;
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Try again", "Continue"]);
+    fireEvent.click(within(row).getByRole("button", { name: "Continue" }));
+    await screen.findByText("Finished the job.", {}, SLOW);
+    expect(continues).toEqual([{ turn_id: "ct_stopped" }]);
+    expect(document.querySelector("[data-send-error]")).toBeNull();
+  });
+
+  it("shows no Continue for a refused turn", async () => {
+    stub("withheld");
+    await send();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+
+  it("labels the button Continue and keeps Continue your last chat on an empty page", async () => {
+    stub("model_cut_off");
+    render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ChatPage)));
+    await screen.findByLabelText("Your message");
+    const { t } = (await import("../web/src/i18n/index.js")) as { t: (k: string) => string };
+    expect(t("chat.continueTurn")).toBe("Continue");
+    expect(t("chat.continue")).toBe("Continue your last chat");
   });
 });

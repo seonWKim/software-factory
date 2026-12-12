@@ -1,18 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import {
-  API, type ImportItem, type ImportResult, type ItemDetail, type McpStatus, type PluginsView,
-  getPluginsImport, postPackAdd, postPackApproval, postPluginsImport, postSettings, useApi,
+  API, type ImportItem, type ImportResult, type ItemDetail, type McpStatus, type PluginsView, type SkillRef,
+  getPluginsImport, postPackAdd, postPackApproval, postPluginsImport, postSettings, postSkillRefresh, postSkillRemove, useApi,
 } from "../api.js";
 import { Clamp } from "../components/ui/clamp.js";
 import { Button } from "../components/ui/button.js";
+import { ButtonRow } from "../components/ui/button-row.js";
 import { Checkbox } from "../components/ui/checkbox.js";
 import { type Column, DataTable } from "../components/ui/data-table.js";
 import { CopyButton } from "../components/ui/copy.js";
 import { Dialog, ModalPanel, announceStatus } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
-import { Tooltip } from "../components/ui/menu.js";
+import { type MenuItem, OverflowMenu, Tooltip } from "../components/ui/menu.js";
 import { EMPTY_BOX, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { cn } from "../lib/cn.js";
 import { ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
@@ -22,6 +24,7 @@ import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { When, useNow } from "./common.js";
 import { ModelsTab } from "./plugins-models.js";
+import { SuggestionsTab } from "./suggestions.js";
 import { skillName } from "./evals.js";
 import { EvalsCard } from "./plugins-evals.js";
 import { MergeButton } from "./merge-button.js";
@@ -48,10 +51,11 @@ import { Card, SUB_TITLE } from "../components/ui/card.js";
 // - The Skills tab lists the skill folders' skills and the imported ones, each with its source (Folder, Claude Code,
 //   Codex); an imported one shows its SKILL.md path and, when its file is missing or changed, that state. A row with a
 //   SKILL.md path has Evals, which opens the Evals content (plugins-evals.tsx) for that path in a modal panel; closing it
-//   returns focus to that row's button. The table has no Folder column: Path shows the SKILL.md path (else the folder) on
-//   one line, cut in the middle, with the full value in a tooltip and a Copy button. Empty Roles and Last used show a
+//   returns focus to that row's button. An imported row adds a ⋯ menu after it: Refresh (changed only) and Remove, which
+//   asks first. The table has no Folder column: Path shows the SKILL.md path (else the folder) on
+//   one line (wrapping below `xl`), cut in the middle, with the full value in a tooltip and a Copy button. Empty Roles and Last used show a
 //   muted dash with a tooltip on this tab.
-// - An action's notice (approve, revoke, add, import, skill folder edit) shows on the tab it came from, in plain words;
+// - An action's notice (approve, revoke, add, import, skill refresh or remove, skill folder edit) shows on the tab it came from, in plain words;
 //   changing tab clears it and the New marks, and the next action replaces both.
 // - Add on MCP and Tools: a pack folder or one descriptor file (`add`), as `factory pack add`. Add on Skills, and
 //   Remove on a skill folder: the skill folder list (`capabilities.skill_folders`) through the config file writer
@@ -61,15 +65,18 @@ import { Card, SUB_TITLE } from "../components/ui/card.js";
 // - The Models tab (plugins-models.tsx) lists the provider entries: each agent runner or model provider with its model
 //   per class, the roles it serves and its last use, read from GET /api/v1/settings/capabilities. It has no search box,
 //   Import or Add.
+// - The Suggestions tab (suggestions.tsx) is the former Suggestions page (design 09-dashboard-suggestions): its own
+//   read, no search box.
 // Buttons are off when the server cannot write from the page. Read once when the page opens (it reads stored
 // transcripts for "last used"), and again after a write; never polled.
 
 /** The tabs that list rows of the plugins read; Models has its own read (plugins-models.tsx). */
 type ListTab = "mcp" | "skills" | "tools";
-type Tab = ListTab | "models";
+type Tab = ListTab | "models" | "suggestions";
 const TABS: readonly { id: Tab; label: MessageKey }[] = [
   { id: "mcp", label: "plugins.tabMcp" },
   { id: "skills", label: "plugins.tabSkills" },
+  { id: "suggestions", label: "plugins.tabSuggestions" },
   { id: "tools", label: "plugins.tabTools" },
   { id: "models", label: "plugins.tabModels" },
 ];
@@ -147,15 +154,15 @@ function LastUsed({ at, now, dash = false }: { at: string | null; now: number; d
 
 const PATH_KEEP = { head: 14, tail: 26 } as const;
 
-/** A path cut in the middle when long; the full value in a tooltip, with a Copy button beside it. From `sm` up it is
- *  one line; below it (a card) the path wraps anywhere, so Copy stays inside the card. A screen reader (and the row's
+/** A path cut in the middle when long; the full value in a tooltip, with a Copy button beside it. From `xl` up it is
+ *  one line; below it the path wraps anywhere, so the row's buttons (a table) and Copy (a card) stay on the screen. A screen reader (and the row's
  *  text) gets the full path; the cut text is for the eye only. */
 function PathText({ value }: { value: string }) {
   const long = value.length > PATH_KEEP.head + PATH_KEEP.tail + 1;
   const shown = long ? `${value.slice(0, PATH_KEEP.head)}…${value.slice(-PATH_KEEP.tail)}` : value;
   return (
-    <span className="flex min-w-0 items-start sm:items-center sm:whitespace-nowrap">
-      <Tooltip text={value} align="start" className="min-w-0">
+    <span className="flex min-w-0 items-start xl:items-center xl:whitespace-nowrap">
+      <Tooltip text={value} align="start" className="min-w-0 sm:py-1.5">
         <span tabIndex={0} className="min-w-0 font-mono text-xs break-all">
           {long ? <><span aria-hidden="true">{shown}</span><span className="sr-only">{value}</span></> : value}
         </span>
@@ -472,6 +479,66 @@ function SkillFolders({ view, report }: { view: PluginsView; report: Reporter })
 /** An imported skill's state when it is not offered to agents: its file is missing or changed since import. */
 const SKILL_STATE: Record<"missing" | "changed", MessageKey> = { missing: "plugins.stateMissing", changed: "plugins.stateChanged" };
 
+/**
+ * An imported skill's ⋯ menu: Refresh, only while its file differs from the stored one, and Remove, which asks first.
+ * The outcome goes to the tab's notice, and to the status line too, since a row far down a long list is out of its sight.
+ */
+function SkillMenu({ token, name, skill, changed, report }: { token: string | null; name: string; skill: SkillRef; changed: boolean; report: Reporter }) {
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const said = (ok: boolean, lines: [string, ...string[]]) => {
+    report({ ok, lines });
+    announceStatus(lines[0]);
+  };
+  const refresh = async () => {
+    if (token === null) return;
+    setBusy(true);
+    const r = await postSkillRefresh(token, skill);
+    setBusy(false);
+    if (!r.ok) said(false, [r.error]);
+    else if (r.result.outcome === "refused") said(false, [t("plugins.skillRefused", { name }), r.result.line]);
+    else said(true, [t(r.result.outcome === "current" ? "plugins.skillCurrent" : "plugins.skillRefreshed", { name })]);
+  };
+  const remove = async () => {
+    if (token === null) return;
+    setBusy(true);
+    setError(null);
+    const r = await postSkillRemove(token, skill);
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    setAsking(false);
+    said(true, [t(r.result.outcome === "absent" ? "plugins.skillAbsent" : "plugins.skillRemoved", { name })]);
+  };
+  const off = token === null || busy;
+  const items: MenuItem[] = [
+    ...(changed ? [{ label: t("plugins.skillRefresh"), icon: RefreshCw, disabled: off, onSelect: () => void refresh() }] : []),
+    { label: t("plugins.skillRemove"), icon: Trash2, danger: true, disabled: off, onSelect: () => (setError(null), setAsking(true)) },
+  ];
+  const menu = <OverflowMenu label={t("plugins.skillActions", { name })} items={items} />;
+  return (
+    <>
+      {/* An item that is off takes no hover or focus, so the reason is the menu button's tooltip. */}
+      {token === null ? <Tooltip text={t("plugins.cannotWrite")} align="end">{menu}</Tooltip> : menu}
+      {asking && (
+        <Dialog
+          title={t("plugins.skillRemoveTitle", { name })}
+          consequence={t("plugins.skillRemoveConsequence")}
+          confirmLabel={t("plugins.skillRemove")}
+          confirmDisabled={busy}
+          danger
+          error={error}
+          onConfirm={() => void remove()}
+          onClose={() => setAsking(false)}
+        >
+          {/* Two sources can hold a skill of one name: the source and path say which one goes. */}
+          <p className="text-xs text-text-2">{t(SOURCE[skill.source])} · <span data-raw className="font-mono wrap-anywhere">{skill.path}</span></p>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; query: string; now: number; report: Reporter; fresh: Fresh }) {
   type Row = PluginsView["skills"][number];
   const suites = new Set(useEvalSuites().data?.skills ?? []);
@@ -485,7 +552,7 @@ function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; que
   };
   const columns: Column<Row>[] = [
     { key: "name", header: t("plugins.colName"), render: (r) => <NameCell name={r.name} description={r.description} href={evalHref(r)} fresh={r.source !== undefined && (fresh?.has(freshKey("skill", r.name, r.source)) ?? false)} /> },
-    { key: "source", header: t("plugins.colSource"), render: (r) => <span className="text-xs whitespace-nowrap">{t(r.source ? SOURCE[r.source] : "plugins.sourceFolder")}</span> },
+    { key: "source", header: t("plugins.colSource"), render: (r) => <span className="text-xs xl:whitespace-nowrap">{t(r.source ? SOURCE[r.source] : "plugins.sourceFolder")}</span> },
     {
       key: "path",
       header: t("plugins.colPath"),
@@ -502,13 +569,17 @@ function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; que
       key: "evals",
       header: t("evals.open"),
       render: (r) => (
-        <Button size="sm" disabled={r.path === undefined} title={r.path === undefined ? t("evals.noPath") : undefined} aria-label={t("evals.openLabel", { name: r.name })} data-capture-open="evals" onClick={(e) => {
-          if (r.path === undefined) return;
-          opener.current = e.currentTarget;
-          setEvals(r.path);
-        }}>
-          {t("evals.open")}
-        </Button>
+        // One line at every width, and the 32px menu button takes a 28px button's room in a card: the row keeps its height.
+        <ButtonRow className="w-max max-sm:-my-0.5">
+          <Button size="sm" disabled={r.path === undefined} title={r.path === undefined ? t("evals.noPath") : undefined} aria-label={t("evals.openLabel", { name: r.name })} data-capture-open="evals" onClick={(e) => {
+            if (r.path === undefined) return;
+            opener.current = e.currentTarget;
+            setEvals(r.path);
+          }}>
+            {t("evals.open")}
+          </Button>
+          {r.source !== undefined && r.path !== undefined && <SkillMenu token={view.csrf_token} name={r.name} skill={{ source: r.source, path: r.path }} changed={r.state === "changed"} report={report} />}
+        </ButtonRow>
       ),
     },
   ];
@@ -589,7 +660,7 @@ export function PluginsPage() {
     <>
       <PageHeader title={t("page.plugins")} description={t("plugins.intro")} />
       <PageToolbar tabs={<Tabs label={t("plugins.tabs")} options={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} value={tab} onChange={choose} />}>
-        {tab !== "models" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}
+        {tab !== "models" && tab !== "suggestions" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}
       </PageToolbar>
       <div className="flex flex-col gap-3">
         {outcome && (
@@ -600,6 +671,8 @@ export function PluginsPage() {
         {outcome?.filed && <Filed item={outcome.filed.item} branch={outcome.filed.branch} />}
         {tab === "models" ? (
           <ModelsTab />
+        ) : tab === "suggestions" ? (
+          <SuggestionsTab />
         ) : q.isError ? (
           <ErrorNote error={q.error} onRetry={() => void q.refetch()} />
         ) : q.data?.failed ? (

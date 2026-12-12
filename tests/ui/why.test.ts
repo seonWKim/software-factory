@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_FAILURE, type WhyInput, deadlocked, refsOf, whyWaiting } from "../../src/ui/why.js";
 import { localDateTime, whyText } from "../../web/src/lib/format.js";
-import { REASON_WORDS } from "../../src/cli/handlers/status/reason-words.js";
+import { REASON_WORDS } from "../../src/shared/reason-words.js";
 
 // The server sends a reason code with its values; the web app words it (en.ts, one text per reason code). `said`
 // is the text a person reads for an input.
@@ -154,7 +154,7 @@ describe("whyWaiting: a recurring-failure hold names its last failed run", () =>
   it("a task failure: named in plain words, and something must change before a retry", () => {
     const w = whyWaiting(input({ item: hold, failure: failure("tests_failed", "2 tests failed") }));
     expect(whyText(w)).toContain("The checks or tests failed");
-    expect(whyText(w)).toMatch(/a plain retry will likely fail again/);
+    expect(whyText(w)).toMatch(/will likely fail the same way: change the plan, the code or the setup first$/);
     expect(whyText(w)).toMatch(/change .* first/);
     expect(whyText(w)).not.toMatch(/likely enough/);
   });

@@ -13,6 +13,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import type { UiPauses } from "../src/ui/pause-api.js";
 import { type PauseDeps, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { classifierAnswer } from "./helpers/classifier.js";
 import { cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { FakeSource } from "./helpers/fakes/source.js";
@@ -66,6 +67,7 @@ async function setup() {
   const chat = (item: WorkItem, body: Record<string, unknown>) => post("/api/v1/chat/command", { item: item.id, ...body });
   const decision = async (item: WorkItem) => (await get(`/api/v1/chat/decision?item=${encodeURIComponent(item.id)}`)).value as {
     waiting: boolean; why: { reason_code: string }; commands: { name: string; allowed: boolean }[]; proposals: { id: string; lines: string[] }[];
+    advice: string | null; main_action: string | null; failure: string | null;
   };
   /** What an item's state and history look like, minus ids and times. */
   const shape = async (it: WorkItem) => ({
@@ -73,7 +75,7 @@ async function setup() {
     changes: (await store.listStateChanges(it.id)).slice(2).map((c) => ({ reason: c.reason, actor: c.actor, changes: c.changes })),
     runs: (await store.listRuns(it.id)).map((r) => ({ kind: r.kind, status: r.status })),
   });
-  return { store, source, llm, controller, itemIn, post, get, chat, decision, shape };
+  return { store, clock, source, llm, controller, itemIn, post, get, chat, decision, shape };
 }
 
 describe("chat.decision", () => {
@@ -85,6 +87,33 @@ describe("chat.decision", () => {
     expect(d.why.reason_code).toBe("spec_pending");
     expect(d.commands.find((c) => c.name === "approve")).toMatchObject({ allowed: true });
     expect(d.proposals).toEqual([]);
+    expect(d).toMatchObject({ advice: "approve_plan", main_action: "approve", failure: null });
+  });
+
+  it("names the advice and the main button's command, the same as the item's own answer", async () => {
+    const h = await setup();
+    const hold = { stage: "RUNNING", blocked_on: "human" } as const;
+    const of = async (it: WorkItem) => {
+      const { advice, main_action, failure } = await h.decision(it);
+      expect((await h.get(`/api/v1/items/${encodeURIComponent(it.id)}`)).value.decision).toEqual({ advice, main_action, failure });
+      return [advice, main_action, failure];
+    };
+    const failed = async (n: number, error_code: string, detail: string) => {
+      const it = await h.itemIn({ stage: "RUNNING" }, n);
+      const { run: queued } = await h.store.enqueueRun({ work_item_id: it.id, kind: "implement", idempotency_key: `k${n}` });
+      const run = (await claimRequested(h.store, h.clock, queued, "w"))!;
+      await h.store.completeRun(run.id, run.lease!.token, { status: "failed", error_code, detail, infra: false });
+      const now = (await h.store.getWorkItem(it.id))!;
+      await h.store.transition({ id: it.id, expected_version: now.version, actor: { kind: "system", id: "system:test" }, reason: "hold", patch: { ...hold, blocked_reason: "recurring_failure" } });
+      return it;
+    };
+    expect(await of(await h.itemIn({ ...hold, blocked_reason: "rule_of_two" }, 11))).toEqual(["start_run", "approve", null]);
+    // A live run's timeout is stored as agent_failed, its own code at the start of the detail.
+    expect(await of(await failed(12, "agent_failed", "stop_check_timed_out: the gate Stop check ran past its limit"))).toEqual(["retry_tests", "retry", "stop_check_timed_out"]);
+    // The hold takes no `revise`, so no command does what the advice says: a client must not fill Retry.
+    expect(await of(await failed(13, "tests_failed", "exit 1"))).toEqual(["revise", null, "tests_failed"]);
+    expect(await of(await h.itemIn({ ...hold, blocked_reason: "repeated_failure" }, 14))).toEqual(["revise", "revise", null]);
+    expect(await of(await h.itemIn({ stage: "RUNNING" }, 15))).toEqual([null, null, null]);
   });
 
   it("is not a decision once nobody is waited on (a merged item), and an unknown item is a 404", async () => {
@@ -104,6 +133,7 @@ describe("chat.decision", () => {
         { role: "factory", kind: "refused", body: "`/approve` was not applied: no" },
       ],
       commands: [], spec: { in_short: "AS-IS → TO-BE" }, proposals: [{ id: "prop_1", commands: [{ line: "/approve ship it" }] }],
+      decision: { advice: "approve_plan", main_action: "approve", failure: null },
     });
     expect(d).toMatchObject({ waiting: true, evidence: "newest status", in_short: "AS-IS → TO-BE", proposals: [{ id: "prop_1", lines: ["/approve ship it"] }] });
   });

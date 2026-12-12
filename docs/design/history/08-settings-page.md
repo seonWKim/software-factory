@@ -1,5 +1,6 @@
 ## History
 
+- **permission_mode was one row named Permission mode, segments Ask all, Ask irreversible and Full** (until 2026-12-12, wi_554db189; replaced by the row decision at the top of 08-settings-page.md). A press saved every segment at once and a refusal showed on the row.
 - **No Restart now button yet** (until 2026-11-16, the Restart note of the diff-and-confirm decision at the top). Before: the page said a file-only key applies at the next start and offered no way to restart; the owner restarted `factory dev` from a terminal.
 - **Providers were a section of the Settings page** (until 2026-11-16, the Models tab line of the providers decision above; design 09-dashboard-app has the tab decision). Before: `ProvidersSection` (`settings-capabilities.tsx`) listed the provider entries on Settings under a hint that linked to the Plugins page.
 - **Skills came from the configured skill folders only** (until 2026-11-16, the imported skills decision at the top). Before: `capabilityRows` read only `capabilities.skill_folders`, so a skill imported into `ext_skill_refs` was never listed and never offered to an agent.

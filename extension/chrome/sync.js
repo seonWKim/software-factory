@@ -358,6 +358,13 @@ export async function finishRun(deps, id, status, reason) {
   return r.status === 200;
 }
 
+/** Posts the claimed run `id`'s one final screenshot (a JPEG data URL). Answers whether the factory stored it. */
+export async function postScreenshot(deps, id, screenshot) {
+  const s = await load(deps);
+  const r = await post(deps, s, `${PENDING_PATH}/${encodeURIComponent(id)}/screenshot`, { screenshot });
+  return r.status === 200;
+}
+
 /** Sets each queue's flush alarm, keeping one already set. */
 async function scheduleFlushes(deps) {
   for (const lane of LANES) await scheduleFlush(deps, lane, FIRST_RETRY_MINUTES, false);

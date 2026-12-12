@@ -3,9 +3,10 @@
 // interfaces (M11).
 
 import type { CoordinatorLimitAlert } from "./alarms.js";
-import type { FactoryConfig } from "../shared/config-types.js";
+import type { ContextEntry, FactoryConfig } from "../shared/config-types.js";
+import type { ContextReader, ContextsCheck } from "./contexts.js";
 import type { SyncFences, TickLease } from "./lease.js";
-import { type Logger, errorText } from "./log.js";
+import { type Logger, errorText } from "../shared/log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";
 import { type CheckpointStore, checkpointAnswer, runDueSchedules } from "./schedule.js";
 import { type Schedule, type ScheduleRun } from "../shared/stores/schedule.js";
@@ -85,6 +86,11 @@ export interface ControllerDeps {
    * goal run's model is `llm`. Absent: a goal run refuses, naming plugins.computer.
    */
   computer?: { computer: Computer | null; banks: readonly string[] };
+  /**
+   * The file's checked context folders, their reader and the load's checks (design 08-contexts), built by compose.ts
+   * as buildUiParts builds them, for a confirmed held `call write` of contexts.set. Absent: that confirm refuses (404).
+   */
+  contexts?: { entries: readonly ContextEntry[]; reader: ContextReader; check: ContextsCheck };
   /**
    * The network pause's probe (design §5 Restarts). Absent: nothing can be asked, so the pause ends at its first
    * probe time, as a stall pause does with no LLM provider.

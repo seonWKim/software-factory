@@ -32,6 +32,13 @@ describe("the pending-run endpoint guard", () => {
     expect(JSON.parse((await poll(d, { token })).body)).toEqual({ run: null });
   });
 
+  it("gives each claimed step its typed value in the answer, by step number from 1", async () => {
+    const { store, d } = await setup();
+    const token = await pair(d);
+    await store.enqueuePendingRun({ held_id: "hw_v", steps: STEPS, values: [{ step: 1, value: "hello" }] });
+    expect(JSON.parse((await poll(d, { token })).body)).toMatchObject({ run: { values: [{ step: 1, value: "hello" }] } });
+  });
+
   it("refuses a request without a localhost Host header and claims nothing", async () => {
     const { store, d } = await setup();
     const token = await pair(d);

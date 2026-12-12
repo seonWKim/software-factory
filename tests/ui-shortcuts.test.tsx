@@ -22,7 +22,7 @@ const RESPONSES: Record<string, unknown> = {
 };
 
 beforeEach(() => {
-  history.replaceState(null, "", "/app/");
+  history.replaceState(null, "", "/app/tasks");
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const closedRow = { ...row("wi_9", "Transfer actor second", "closed"), stage: "CLOSED", close_reason: "completed" };
     const body = url === "/api/v1/items?closed=1"

@@ -81,7 +81,7 @@ function AnchoredPanel({ anchor, title, onClose, children, footer }: PopoverProp
   const titleId = useId();
   const close = useRef(onClose);
   close.current = onClose;
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const [at, setAt] = useState<{ left: number; top: number; transformOrigin: string } | null>(null);
 
   // Opened first, then measured: a closed <dialog> has no size. Measured again when the window scrolls or resizes, or
   // the panel's own size changes.
@@ -95,7 +95,10 @@ function AnchoredPanel({ anchor, title, onClose, children, footer }: PopoverProp
     const measure = () => {
       const a = anchor.current;
       if (!a) return;
-      setAt(place(a.getBoundingClientRect(), { width: el.offsetWidth, height: el.offsetHeight }));
+      const from = a.getBoundingClientRect();
+      const to = place(from, { width: el.offsetWidth, height: el.offsetHeight });
+      // It grows out of its anchor's middle (patterns.md, Motion).
+      setAt({ ...to, transformOrigin: `${from.left + from.width / 2 - to.left}px ${from.top + from.height / 2 - to.top}px` });
     };
     measure();
     const resized = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
@@ -148,6 +151,7 @@ function AnchoredPanel({ anchor, title, onClose, children, footer }: PopoverProp
       className={cn(
         "fixed z-40 m-0 max-h-[min(32rem,calc(100dvh-1rem))] w-80 flex-col overflow-hidden p-0 open:flex",
         "rounded-box border border-border bg-surface text-text-1 shadow-lg",
+        "transition-[opacity,scale] duration-menu ease-out starting:scale-[0.97] starting:opacity-0",
       )}
     >
       <header className="flex shrink-0 items-start gap-2 border-b border-border py-2 pr-2 pl-4">

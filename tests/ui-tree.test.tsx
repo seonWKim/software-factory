@@ -290,8 +290,8 @@ describe("items tree", () => {
     expect(second.className).toContain("basis-full");
     expect(second.className).toContain("sm:basis-auto");
     // Token classes switch themes through CSS variables, so there is no dark: variant; no animation, except the expand
-    // button's colour and the chevron's turn, which are the shared Button's and DisclosureChevron's and motion-safe.
-    expect(tree.innerHTML.replace(/motion-safe:transition-(colors|transform)|motion-safe:duration-150|motion-safe:ease-out/g, "")).not.toMatch(/animate-|transition/);
+    // button's colour and press and the chevron's turn, which are the shared Button's and DisclosureChevron's and motion-safe.
+    expect(tree.innerHTML.replace(/motion-safe:transition-(\[[^\]]+\]|transform)/g, "")).not.toMatch(/animate-|transition/);
   });
 
   // Owner feedback 2026-11-24 (#86): an empty 32px gutter before every badge, though no row could expand.

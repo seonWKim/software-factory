@@ -1,132 +1,12 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { localProject } from "../src/load-config.js";
-import type { FactoryConfig } from "../src/shared/config-types.js";
-import { type CliAction, runLocalCli } from "../src/core/local-cli.js";
-import type { UserId, WorkerId, WorkItemId } from "../src/shared/types.js";
-import { OwnerAuth } from "../src/core/authorize.js";
-import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
-import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
-import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
-import { LocalSource } from "../src/impl/source/local-source.js";
-import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { Worker } from "../src/worker/index.js";
-import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
-import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { BACKENDS } from "./helpers/store.js";
-import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
-import { tempDir } from "./helpers/temp-dir.js";
+import { batchRuns, DIR, factory, git, landed } from "./helpers/merge-queue-batch-fixture.js";
 
 // The merge queue's batch check (design 10-event-driven, 2026-12-11): when two or more entries wait and none is being
 // checked, one merge-check run merges up to 5 of them in queue order and runs the checks once. Green: each lands as
 // its own merge commit, in queue order. A conflicting branch is dropped from the batch and starts its own resolve run.
 // Red: the first half is checked as a new batch (bisect) until one entry is blamed; it goes back to its fix run and
 // the rest land. The first item always checks alone (it enters an idle queue); the items that queue behind it batch.
-
-const ME = "local:me@example.com" as UserId;
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" };
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: GIT_ENV }).trim();
-const ident = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-/** Inside the triage spec's allowed paths. */
-const DIR = ".github/workflows";
-/** Fails exactly when x.yml and y.yml are both there. */
-const NOT_BOTH = ["sh", "-c", `test ! -f ${DIR}/x.yml || test ! -f ${DIR}/y.yml`];
-
-/** What the nth implement run adds: a file with its content. */
-type Change = readonly [file: string, content: string];
-
-async function factory(backend: (typeof BACKENDS)[number], changes: readonly Change[]) {
-  const root = tempDir("sf-merge-batch-");
-  const repo = join(root, "repo");
-  git(root, "init", "--quiet", "-b", "main", repo);
-  writeFileSync(join(repo, "README.md"), "hi\n");
-  git(repo, "add", "-A");
-  git(repo, ...ident, "commit", "--quiet", "-m", "init");
-  git(repo, "checkout", "--quiet", "--detach");
-
-  const project = localProject({ owner: "o", name: "r" });
-  const cfg: FactoryConfig = {
-    ...config, project, local_only: true,
-    repo: { ...config.repo, path: repo, install_command: ["sh", "-c", "exit 0"], test_command: NOT_BOTH },
-    merge_queue_depth: 1,
-  };
-  const clock = new FakeClock();
-  const { store } = await backend.make(clock);
-  const sandbox = new NoOpSandbox(join(root, "wt"), undefined, undefined, { local: true });
-  const controller = new ControllerRole({
-    store, sources: [new LocalSource(store)], auth: new OwnerAuth(store), clock, config: cfg, log: silent, scanner: cleanScanner, sandbox, repeated_failure_rule: false,
-  });
-  let implemented = 0;
-  const runner = new FakeRunner({
-    triage: () => ({ output: triageSpec }),
-    implement: (spec) => {
-      const [name, content] = changes[implemented++]!;
-      const file = `${DIR}/${name}`;
-      mkdirSync(dirname(join(spec.sandbox.workdir, file)), { recursive: true });
-      writeFileSync(join(spec.sandbox.workdir, file), content);
-      git(spec.sandbox.workdir, "add", "-A");
-      git(spec.sandbox.workdir, ...ident, "commit", "--quiet", "-m", `add ${file}`);
-      return { output: { summary: `added ${file}`, next_steps: "none" } };
-    },
-    review: () => ({ output: { verdict: "pass", tier: 2, findings: [], summary: "s" } }),
-    resolve: () => { throw new Error("the resolve agent is not run in this test"); },
-  });
-  const broker = new LocalToolBroker({ store, scanner: cleanScanner, branchPrefix: cfg.branch_prefix, repoPath: repo });
-  const worker = new Worker({
-    id: "w1" as WorkerId, store, sandbox, runner, broker, storage: new MemoryStorage(), clock, config: cfg, prompts,
-    log: silent, scanner: cleanScanner, toolEnv: { PATH: process.env.PATH ?? "", HOME: root, GIT_CONFIG_GLOBAL: "/dev/null" }, awake: new NoKeepAwake(),
-  });
-  const step = async () => {
-    await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
-    await controller.tickRuns();
-  };
-  let n = 0;
-  const cli = (a: CliAction) =>
-    runLocalCli({ answers: { split: splitAnswers, detail: answersDetail }, store, identity: { user: ME, from: "git user.email" }, project: async () => project.key, read: async () => "the body", newId: () => `id${++n}` }, a);
-  const toMergePending = async (title: string) => {
-    const id = (await cli({ action: "create", title, bodyFile: "body.md" })).lines[0] as WorkItemId;
-    await step();
-    await cli({ action: "command", command: "approve", id, text: "" });
-    await step();
-    await step();
-    expect(await store.getWorkItem(id)).toMatchObject({ stage: "REVIEW", blocked_reason: "merge_pending" });
-    return id;
-  };
-  const merge = (id: WorkItemId) => cli({ action: "command", command: "merge", id, text: "" });
-  /** Every item approved for a merge, in order, then the whole queue run to its end. */
-  const mergeAll = async (ids: readonly WorkItemId[]) => {
-    for (const id of ids) await merge(id);
-    await controller.tickCommands();
-    await step();
-    await step();
-  };
-  const entriesOf = async (id: WorkItemId) => (await controller.unit("merge-queue")).entries(id);
-  const checkRuns = async (...ids: WorkItemId[]) =>
-    (await Promise.all(ids.map((id) => store.listRuns(id)))).flat().filter((r) => r.kind === "merge-check");
-  return { repo, store, controller, worker, step, toMergePending, merge, mergeAll, entriesOf, checkRuns };
-}
-
-type Factory = Awaited<ReturnType<typeof factory>>;
-
-/** The batch runs (key `:batch:`) of the items, with their branch count and result. */
-async function batchRuns(f: Factory, ids: WorkItemId[]) {
-  return (await f.checkRuns(...ids)).filter((r) => r.idempotency_key.includes(":batch:")).map((r) => ({
-    branches: (r.input?.merge_check as { branches: string[] }).branches.length,
-    result: r.outcome?.status === "succeeded" ? r.outcome.data.result : (r.outcome?.status ?? r.status),
-  }));
-}
-
-/** The files each first-parent commit of main added over its first parent, oldest first (a merge commit has two parents). */
-function landed(repo: string): { merge: boolean; files: string[] }[] {
-  return git(repo, "rev-list", "--first-parent", "--reverse", "main").split("\n").slice(1).map((c) => ({
-    merge: git(repo, "rev-list", "--parents", "-n", "1", c).split(" ").length === 3,
-    files: git(repo, "diff", "--name-only", `${c}^1`, c).split("\n").filter(Boolean).map((f) => f.slice(DIR.length + 1)),
-  }));
-}
 
 for (const backend of BACKENDS) {
   describe(`merge queue batch (${backend.name})`, { timeout: 180_000 }, () => {
@@ -209,6 +89,75 @@ for (const backend of BACKENDS) {
       expect(new Set(entries.map((e) => e.batch_id))).toEqual(new Set([batchId]));
       expect(new Set(entries.map((e) => e.run_key)).size).toBe(1);
       expect(await batchRuns(f, [a, b, c])).toHaveLength(1);
+    });
+
+    /** b, c and y wait as one batch behind a; its red result is in, so they split: the state when main moves. */
+    const split = async () => {
+      const f = await factory(backend, [["x.yml", "x\n"], ["b.yml", "b\n"], ["c.yml", "c\n"], ["y.yml", "y\n"]]);
+      const ids = [await f.toMergePending("x"), await f.toMergePending("b"), await f.toMergePending("c"), await f.toMergePending("y")] as const;
+      for (const id of ids) await f.merge(id);
+      await f.controller.tickCommands();
+      const entry = async (id: (typeof ids)[number]) => (await f.entriesOf(id))[0]!;
+      for (let i = 0; i < 40 && (await entry(ids[3])).suspect_head === null; i++) {
+        await f.worker.tick();
+        await f.controller.tickRuns();
+      }
+      return { f, ids, entry };
+    };
+
+    it("after main moves, a red batch is not repeated: each of its entries is checked alone, and the green ones land", async () => {
+      const { f, ids, entry } = await split();
+      const [, b, c, y] = ids;
+      const full = { branches: 3, result: "red" };
+      expect((await batchRuns(f, ids)).filter((r) => r.branches === 3)).toEqual([full]);
+      // Every branch of the red batch is remembered in the store, at its head.
+      for (const id of [b, c, y]) {
+        const branch = (await f.controller.unit("local-merge")).branchOf((await f.store.getWorkItem(id))!);
+        expect((await entry(id)).suspect_head).toBe(git(f.repo, "rev-parse", branch));
+      }
+      f.commitOnMain("moved.md", "main moved\n");
+      const before = (await batchRuns(f, ids)).length;
+      // The queue sees the move before a worker takes the open half: every entry is back in line, and b goes alone.
+      await (await f.controller.unit("merge-queue")).queueStep();
+      expect((await Promise.all([b, c, y].map(entry))).map((e) => [e.state, e.batch_id])).toEqual([["checking", null], ["queued", null], ["queued", null]]);
+      await f.step();
+      await f.step();
+
+      expect(await batchRuns(f, ids)).toHaveLength(before);
+      for (const id of [b, c]) {
+        expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "CLOSED", close_reason: "completed" });
+        // It passed alone: no longer a suspect.
+        expect(await entry(id)).toMatchObject({ state: "merged", suspect_head: null });
+      }
+      expect(await entry(y)).toMatchObject({ state: "removed" });
+      expect(await f.store.getWorkItem(y)).toMatchObject({ stage: "RUNNING", loop_count: 1, merge_sha: null });
+    });
+
+    it("a suspect whose branch has a new commit is batched again", async () => {
+      const { f, ids, entry } = await split();
+      const [, b, c, y] = ids;
+      for (const id of [b, c, y]) {
+        const branch = (await f.controller.unit("local-merge")).branchOf((await f.store.getWorkItem(id))!);
+        const commit = git(f.repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit-tree", `${branch}^{tree}`, "-p", branch, "-m", "more");
+        git(f.repo, "update-ref", `refs/heads/${branch}`, commit);
+      }
+      f.commitOnMain("moved.md", "main moved\n");
+      await (await f.controller.unit("merge-queue")).queueStep();
+      const entries = await Promise.all([b, c, y].map(entry));
+      expect(entries.map((e) => e.state)).toEqual(["checking", "checking", "checking"]);
+      expect(new Set(entries.map((e) => e.batch_id)).size).toBe(1);
+    });
+
+    it("a red batch's result handled again after the split changes nothing", async () => {
+      const { f, ids, entry } = await split();
+      const red = (await f.checkRuns(...ids)).find((r) => (r.input?.merge_check as { branches: string[] }).branches.length === 3)!;
+      const before = await Promise.all(ids.map(entry));
+      let failed: unknown = null;
+      const queue = await f.controller.unit("merge-queue");
+      // The decision itself: `checked` guards it and would only log the throw.
+      await (queue as unknown as { decideCheck(run: typeof red): Promise<void> }).decideCheck(red).catch((err: unknown) => { failed = err; });
+      expect(failed).toBeNull();
+      expect(await Promise.all(ids.map(entry))).toEqual(before);
     });
   });
 }

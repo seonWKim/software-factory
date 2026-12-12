@@ -54,7 +54,7 @@ describe("Disclosure", () => {
   it("draws the one DisclosureChevron (14px, text-3, turned down when open with a motion-safe 150ms rotate) and a quiet hover target lined up with the text", () => {
     render(<Disclosure summary="More"><p>Body</p></Disclosure>);
     const chevron = () => summary("More").querySelector("[data-chevron]")!.getAttribute("class")!.split(/\s+/);
-    expect(chevron()).toEqual(expect.arrayContaining(["size-3.5", "text-text-3", "group-hover:text-text-2", "motion-safe:transition-transform", "motion-safe:duration-150"]));
+    expect(chevron()).toEqual(expect.arrayContaining(["size-3.5", "text-text-3", "group-hover:text-text-2", "motion-safe:transition-transform", "motion-safe:duration-small"]));
     expect(chevron()).not.toContain("rotate-90");
     fireEvent.click(summary("More"));
     expect(chevron()).toContain("rotate-90");

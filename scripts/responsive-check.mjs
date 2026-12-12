@@ -17,7 +17,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { findChrome, launch } from "./responsive/cdp.mjs";
+import { findChrome, launch, STILL } from "./responsive/cdp.mjs";
 import { startFixture } from "./responsive/fixture.mjs";
 import { LIMITS, checkLayout } from "./responsive/rules.mjs";
 import { SYSTEM_WEBKIT_VIEWPORTS, systemWebkitPass } from "./responsive/system-webkit.mjs";
@@ -75,6 +75,12 @@ const PREPARE = {
   "popover-week": openCalendar(false, '[data-capture-open="calendar-event"]'),
   "popover-month": openCalendar(true, '[data-capture-open="calendar-event"]'),
   "popover-more": openCalendar(true, "[data-more]"),
+  // Needs you's cause row, opened to list its items (closed on the tasks page).
+  "tasks-cause": `(async () => {
+    const wait = async (find) => { for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const el = find(); if (el) return el; } return null; };
+    (await wait(() => document.querySelector("[data-cause] [aria-expanded=false]")))?.click();
+    if (!(await wait(() => document.querySelector("[data-cause] li")))) throw new Error("no cause row opened");
+  })()`,
   "dialog-new-event": `(async () => {
     const wait = async (find) => { for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const el = find(); if (el) return el; } return null; };
     (await wait(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "New event")))?.click();
@@ -139,9 +145,12 @@ async function main() {
   const pages = [
     ...(await sidebarPages()),
     { name: "item", path: `items/${enc(fixture.pages.item)}` },
+    // A long plan waiting for approval: its Approve stays inside the window (item-primary-top).
+    { name: "item-plan", path: `items/${enc(fixture.pages.plan)}` },
     { name: "item-phases", path: `items/${enc(fixture.pages.parent)}` },
     // The Tasks page's Work tab: the work tree, its state filters and the Coordinator card (in WebKit too, below).
     { name: "tasks-work", path: "tasks?tab=work" },
+    { name: "tasks-cause", path: "tasks" },
     // Health's Runs tab: the worker process rows (checked by title-wrap), Failures and the Host sleeps rows.
     { name: "health-runs", path: "health?tab=runs" },
     // Health's Cost and Review tabs: Spend, Efficiency, the unreviewed merges and the improve report.
@@ -176,7 +185,7 @@ async function main() {
   try {
     for (const p of pages) {
       for (const theme of THEMES) {
-        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, STILL] });
         await page.send("Emulation.setDeviceMetricsOverride", { ...VIEWPORTS[0], deviceScaleFactor: 1, mobile: false });
         await page.goto(`${fixture.url}/app/${p.path}`);
         // The app keeps a chosen theme in localStorage (sf-theme); the profile is fresh, so it follows the media.

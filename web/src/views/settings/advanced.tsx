@@ -13,7 +13,7 @@ import { t } from "../../i18n/index.js";
 import { SETTINGS_INTRO } from "./rows.js";
 import { duration } from "../../lib/format.js";
 import { Link } from "../../nav.js";
-import { BASE } from "../../pages.js";
+import { BASE, itemPath } from "../../pages.js";
 import { keyHelp, keyLabel, keyWhen } from "../../lib/key-label.js";
 import { When, useNow } from "../common.js";
 import { FileKeysSection, KeyNameDetails, Outcome, USE_PARAM, editableKeys, useWrite } from "../settings-file-keys.js";
@@ -21,6 +21,7 @@ import { Description, SettingsRow } from "../settings-row.js";
 import { withNodes } from "../standing.js";
 import { RawDetails } from "../display.js";
 import { Editor, choiceLabel } from "./editor.js";
+import { MODE_ANCHOR } from "./general.js";
 import { ADVANCED_GROUPS, appliesKey, groupOf, keyRank } from "./advanced-groups.js";
 import { SHORT_OBJECT, asObject, entries, modelSummary, stringOf, summaryOf } from "./values.js";
 import { Disclosure } from "../../components/ui/disclosure.js";
@@ -73,33 +74,57 @@ interface LearnedValue {
   project: string;
   value: string;
   source: string;
-  evidence_run_ids: string[];
+  /** The failed runs it was learned from, each with its item; null when the item is no longer stored. */
+  evidence_runs: { run_id: string; item: { id: string; title: string } | null }[];
   set_at: string;
 }
 
-/** The configured project's learned value of a key: in force or not, its evidence runs and when it was set, and its reset. */
-function LearnedLayer({ row, learned, view }: { row: SettingRow; learned: LearnedValue; view: SettingsView }) {
+/** The layer that keeps a learned value out, in plain words: the project's own value, the config file's, or the built-in one. */
+const LAYER_WORD: Readonly<Record<string, MessageKey>> = { project: "settings.layerProject", defaults: "settings.layerConfig", "built-in": "settings.layerGlobal" };
+
+/**
+ * The configured project's learned value of a key (design 09-dashboard-settings): whether it is in force, what the
+ * factory set it to, after how many failed runs and when; the runs' items, the run IDs behind Details; and its reset.
+ */
+export function LearnedLayer({ row, learned, view }: { row: SettingRow; learned: LearnedValue; view: SettingsView }) {
   const now = useNow();
   const label = t("settings.keyFor", { key: keyLabel(row.key), project: view.repo });
-  const runs = learned.evidence_run_ids;
+  const runs = learned.evidence_runs;
+  const inForce = learned.source === "learned";
   const { busy, error, done, write } = useWrite(view.csrf_token);
   // A learned reset is POST { ..., learned: true }: the server runs `factory settings reset --learned`.
   const reset = () => void write({ action: "reset", key: row.key, project: view.repo, learned: true } as SettingsWrite);
+  const sentence: MessageKey = inForce ? (runs.length > 0 ? "settings.learned" : "settings.learnedNoRuns") : runs.length > 0 ? "settings.ignoredTighter" : "settings.ignoredNoRuns";
   return (
     <div data-learned className="mt-2 flex flex-wrap items-start gap-2">
       <div className="min-w-0 text-xs text-text-2">
-        <p className="text-pretty">
-          {t("settings.learned")} <span className="font-mono">{learned.value}</span>{" "}
-          <Badge level={learned.source === "learned" ? "needs_approval" : undefined}>{learned.source === "learned" ? t("settings.inForce") : t("settings.ignoredTighter", { source: learned.source })}</Badge>{" "}
-          <span className="tabular-nums"><When at={learned.set_at} now={now} label="settings.setAgo" /></span>
-        </p>
+        <div className="flex items-baseline gap-2">
+          <span className="shrink-0"><Badge level={inForce ? "needs_approval" : undefined}>{t(inForce ? "settings.inForce" : "settings.notInForce")}</Badge></span>
+          <p className="min-w-0 text-pretty">
+            {withNodes(
+              sentence,
+              { value: <span data-raw className="font-mono wrap-anywhere">{learned.value}</span> },
+              { runs: t(runs.length === 1 ? "settings.fromRunOne" : "settings.fromRunMany", { count: runs.length }), source: t(LAYER_WORD[learned.source] ?? "settings.layerGlobal") },
+            )}{" "}
+            <span className="tabular-nums"><When at={learned.set_at} now={now} label="settings.setAgo" /></span>
+          </p>
+        </div>
         {runs.length > 0 && (
-          <Disclosure summary={t(runs.length === 1 ? "settings.fromRunOne" : "settings.fromRunMany", { count: runs.length })}>
-            <ul className="mt-1 font-mono break-all">
-              {runs.map((id) => (
-                <li key={id}>{id}</li>
+          <Disclosure summary={t("settings.learnedRuns")}>
+            <ul>
+              {runs.map((r) => (
+                <li key={r.run_id}>
+                  {r.item ? <Link data-raw href={itemPath(r.item.id)} className={`${LINK_CLASS} wrap-anywhere`}>{r.item.title}</Link> : t("settings.learnedRunGone")}
+                </li>
               ))}
             </ul>
+            <Disclosure lazy summary={t("settings.details")}>
+              <ul data-raw className="font-mono break-all">
+                {runs.map((r) => (
+                  <li key={r.run_id}>{r.run_id}</li>
+                ))}
+              </ul>
+            </Disclosure>
           </Disclosure>
         )}
       </div>
@@ -113,6 +138,9 @@ function LearnedLayer({ row, learned, view }: { row: SettingRow; learned: Learne
 
 /** The keys a section of their own edits (Notices, Calendar); their table rows point there instead of a generic editor that does not fit. */
 const SECTION_KEYS: Readonly<Record<string, MessageKey>> = { notice_kinds: "settings.editUnderNotices", quiet_hours: "settings.editUnderNotices", calendar: "settings.editUnderCalendar" };
+
+/** Keys set only on General's Auto mode card (design 09-dashboard-settings): their row is one link there, no control. */
+const ON_GENERAL: ReadonlySet<string> = new Set(["mode", "auto_merge_max_tier"]);
 
 /** Where a key's value comes from, in plain words: changed on this page, the config file, or the built-in default. */
 const SOURCE_WORD: Readonly<Record<string, MessageKey>> = { override: "settings.sourceChanged", file: "settings.sourceFile", default: "settings.sourceDefault" };
@@ -144,6 +172,7 @@ function KeyDetails({ row }: { row: SettingRow }) {
           { key: "applies", term: t("settings.colAppliesAt"), value: <span className="text-text-2">{t(appliesKey(row.applies_at))}</span> },
         ]}
       />
+      {row.key === "hold_policy" ? <p className="mt-2 text-text-2">{t("settings.holdApproveNote")}</p> : null}
     </Disclosure>
   );
 }
@@ -258,6 +287,7 @@ function ValueCell({ row, view, projectReset }: { row: SettingRow; view: Setting
   const learned = view.project === null ? undefined : ((row as SettingRow & { learned?: LearnedValue[] }).learned ?? []).find((l) => l.project === view.project);
   const label = keyLabel(row.key);
   const projectLabel = t("settings.keyFor", { key: label, project: view.repo });
+  if (ON_GENERAL.has(row.key)) return <Link href={`${BASE}settings?tab=general#${MODE_ANCHOR}`} className={LINK_CLASS}>{t("settings.setOnGeneral")}</Link>;
   return (
     <>
       {row.key === "model_by" && <ModelSummary value={row.value} />}
@@ -326,24 +356,34 @@ function ProjectLabel({ view }: { view: SettingsView }) {
   );
 }
 
-/** Who the page's item commands act as (design 09): the item page's "Commands are off" notice links here (#page-commands); the link opens "Where settings live". */
-function PageCommands() {
-  const session = useApi<Session>(API.session, false);
+/**
+ * Who the buttons on item pages act for (design 09-dashboard-settings), the user ID and where it is set behind Details;
+ * with `actor` null, which buttons are off and where to turn them on; no text until the session is read (undefined).
+ * The item page's "Commands are off" notice links here (#page-commands); the link opens "Where settings live".
+ */
+export function PageCommands({ actor, source }: { actor: string | null | undefined; source: Session["actor_source"] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.location.hash === "#page-commands") ref.current?.scrollIntoView();
   }, []);
-  const s = session.data;
   return (
     <div id="page-commands" ref={ref} className="mt-6">
       <CardSection title={t("settings.commandsTitle")}>
-        <p className="text-sm text-pretty text-text-2">
-          {s?.actor ? (
-            withNodes("settings.cmdActsAs", { actor: <code>{s.actor}</code> }, { source: t(s.actor_source === "config" ? "settings.sourceConfig" : "settings.sourceEnvironment") })
-          ) : (
-            t("settings.cmdOff")
-          )}
-        </p>
+        {actor === null && (
+          <p className="text-sm text-pretty text-text-2">
+            {withNodes("settings.cmdOff", { where: withNodes("settings.cmdWhere", { key: <code>{"ui.user_id"}</code>, file: <code>{"factory.config.json"}</code> }) })}
+          </p>
+        )}
+        {actor && (
+          <>
+            <p className="text-sm text-pretty text-text-2">{t("settings.cmdActsAs", { name: t("person.you") })}</p>
+            <Disclosure data-raw summary={t("settings.details")} className="mt-1">
+              <p className="text-xs text-pretty text-text-2">
+                {withNodes("settings.cmdDetails", { actor: <code className="wrap-anywhere">{actor}</code> }, { source: t(source === "config" ? "settings.sourceConfig" : "settings.sourceEnvironment") })}
+              </p>
+            </Disclosure>
+          </>
+        )}
       </CardSection>
     </div>
   );
@@ -366,9 +406,10 @@ function linksIntoStorage(): boolean {
  * Where settings live (design 09-dashboard-settings, 2026-12-05): one secondary block at the bottom of Advanced. A plain
  * paragraph says where each kind of setting is kept; the More pages link; then, behind one Disclosure (open when a link
  * points into it), the project label, the config file's keys (a local branch, read only, a reviewed PR), the history of
- * changes, who page commands act as and the changes not applied.
+ * changes, who the buttons on item pages act for and the changes not applied.
  */
 function WhereSettingsLive({ view: v }: { view: SettingsView }) {
+  const session = useApi<Session>(API.session, false);
   const now = useNow();
   const [open] = useState(linksIntoStorage);
   // The keys the typed form edits leave the PR-only table; the remaining keys change only by a reviewed PR.
@@ -435,7 +476,7 @@ function WhereSettingsLive({ view: v }: { view: SettingsView }) {
               />
             </CardSection>
           </div>
-          <PageCommands />
+          <PageCommands actor={session.data?.actor} source={session.data?.actor_source ?? null} />
           {v.ignored.length > 0 && (
             <div data-ignored className="mt-6">
               <CardSection title={t("settings.ignoredOverrides")} count={v.ignored.length}>

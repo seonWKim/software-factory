@@ -7,10 +7,10 @@ import { TimeBasedTicks } from "../shared/ticks/plugins/time-based/time-based-ti
 import type { HookDescriptor } from "../shared/hook.js";
 import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "../runtime/index.js";
 import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
-import { TestSlots } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
+import { TestSlots, isFullSuite } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
-import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
+import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
@@ -19,7 +19,7 @@ import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
 import type { MergeIO } from "./mechanical.js";
 import type { ToolSpec } from "../shared/tools/types.js";
 import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
-import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js";
+import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, STOP_CHECK_TIMED_OUT, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js"; import { stopCheckResults } from "./stop-check-results.js";
 import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
@@ -51,7 +51,7 @@ export class Worker {
 
   runModels: { table: ModelTable; names?: ModelNames } | undefined;
   /** The kind of the run this loop holds, from claim to release (the pool's slot beyond `workers`); null while idle. */ holding: RunKind | null = null;
-  /** SF_TEST_WORKERS of the run this loop holds, fixed at its claim after the hold, so the pool counts it busy (design §5 Parallel workers); null while idle or with no `cpus`. */ testWorkers: number | null = null;
+  /** SF_TEST_WORKERS of the run this loop holds, fixed at its claim after the hold (design §5 Parallel workers); null while idle or with no `cpus`. */ testWorkers: number | null = null;
   /** The pause request and agent sessions of the run being executed. Scratch for one execute() call only. */
   readonly scratch = new WeakMap<Run, RunScratch>();
 
@@ -180,14 +180,14 @@ export class Worker {
     this.cfg = this.live.config();
     if (this.d.settings) this.runModels = this.live.models();
     // The live run kinds (`worker_kinds`, design 05-interactive-sessions) less agent kinds with no model credential (design §5 Restarts), coordination weights (design §5, 2026-11-03; absent: the defaults) and the factory's slot cap (design §5 2026-11-18), lone Workers too.
-    const kinds = await claimableKinds(this.d, this.live.values().worker_kinds), workers = { count: this.live.workers() }, db = storeSqlOrNull(this.d.store); // first a run the run scheduler requested on runs.requests (claim.ts), then claimRun for a run no request names (design 10-event-bus, 2026-12-06): tests tick with no controller to publish, and a resumed run keeps its attempt so it is not requested again; phases 2 and 3 remove this fallback
-    const run = (db ? await (this.busClaim ??= new BusClaim({ db, id: this.d.id, clock: this.d.clock, getRun: (id) => this.d.store.getRun(id) })).claim({ kinds, lease_ms: this.cfg.lease_ms, workers: workers.count }) : null) ??
+    const kinds = await claimableKinds(this.d, this.live.values().worker_kinds), workers = { count: this.live.workers(), project: (project: string) => this.live.projectWorkers(project) }, db = storeSqlOrNull(this.d.store); // first a run the run scheduler requested on runs.requests (claim.ts), then claimRun for a run no request names (design 10-event-bus, 2026-12-06): tests tick with no controller to publish, and a resumed run keeps its attempt so it is not requested again; phases 2 and 3 remove this fallback
+    const run = (db ? await (this.busClaim ??= new BusClaim({ db, id: this.d.id, clock: this.d.clock, getRun: (id) => this.d.store.getRun(id) })).claim({ kinds, lease_ms: this.cfg.lease_ms, workers: workers.count, project_workers: workers.project }) : null) ??
       await this.d.store.claimRun({ worker_id: this.d.id, kinds, lease_ms: this.cfg.lease_ms, ...(this.cfg.coordination ? { coordination: this.cfg.coordination } : {}), workers });
     if (!run?.lease) return false;
     this.holding = run.kind;
     await this.d.awake.hold().catch((err: unknown) => this.awakeFailed("hold", err));
     try {
-      if (this.d.cpus !== undefined) this.testWorkers = testWorkerShare(this.d.cpus, this.d.hostRuns ? await this.d.hostRuns() : 1, run.kind);
+      if (this.d.cpus !== undefined) this.testWorkers = testWorkerShare(this.d.cpus, testSlotCap(this.live.values().test_slots, this.d.cpus), run.kind, isFullSuite(run));
       await this.execute(run, run.lease.token);
     } finally {
       this.holding = this.testWorkers = null;
@@ -709,7 +709,7 @@ export class Worker {
       on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
       ...declared,
       ...role,
-      ...(on_tool_call ? { gate_hooks: { ...role.gate_hooks!, on_tool_call } } : {}), ...(role.gate_hooks ? { test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot
+      ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(this.d.store, run) }, test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
       ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
@@ -753,9 +753,9 @@ export class Worker {
     // A run refused before its agent started: a model request that could not reach its host (`network_unavailable`, the network pause, retried), or `extra_deny_paths` set with no OS sandbox (`os_sandbox_required`, core/extra-deny-paths.ts, design 05-sandbox.md; spelled here as worker/ adds no core/ import; not retried).
     const notStarted = [NETWORK_UNAVAILABLE, "os_sandbox_required"].find((code) => result.status === "failed" && result.error?.startsWith(`${code}: `));
     if (notStarted) throw new RunFailure(notStarted, result.error!.slice(notStarted.length + 2), notStarted === NETWORK_UNAVAILABLE);
-    if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); tail scanned on its own, null when flagged.
-      const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean;
-      throw new RunFailure(`agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out", { output_tail: clean ? out : null } as RunFailure["extra"]);
+    if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); a Stop check past its limit is infra, retried with backoff (04-pre-push-gates); tail scanned on its own, null when flagged.
+      const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean, stopTimedOut = result.error?.startsWith(`${STOP_CHECK_TIMED_OUT}: `) === true;
+      throw new RunFailure(stopTimedOut ? STOP_CHECK_TIMED_OUT : `agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out" || stopTimedOut, { output_tail: clean ? out : null } as RunFailure["extra"]);
     }
     await this.packChecks("after_agent", run, item, handle, signal);
     return result;

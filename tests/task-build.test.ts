@@ -104,7 +104,7 @@ describe("factory task build", () => {
 
   it("refuses an unknown task and a build with no task ID", async () => {
     const s = await setup();
-    expect(await s.cli("build", "tk_nope")).toEqual({ code: 1, lines: ["no task tk_nope"] });
+    expect(await s.cli("build", "tk_nope")).toEqual({ code: 1, lines: ["No task tk_nope"] });
     expect(parseLocalCliArgs("task", ["build"])).toMatchObject({ error: expect.stringContaining("task build needs one task ID") });
   });
 

@@ -1,5 +1,5 @@
 // System actions in Needs you (design §9 Status page, issue #311): what the factory needs from the operator
-// besides a work item. A pending migration, a GitHub token that expires within 3 days, a missing model credential, a claim pause or a
+// besides a work item. A pending migration, a GitHub token that expires within 3 days, a missing model credential, a connected calendar whose sign-in expired, a claim pause or a
 // worker pause in effect, an open alarm, a local base whose push to origin conflicts and whose reconcile failed, and a dashboard or UI server that
 // runs another revision than it should. Each is one Needs-you row (needs-you.ts) and names the command that clears it (an alarm: where to look into it). Store reads and in-process values only: the overview poll
 // asks GitHub nothing (the token's days come from this process's last health run).
@@ -22,6 +22,8 @@ import { type ContractCheckpoint, pendingContracts } from "../state/migrate/runn
 import { CONTRACT_WINDOW_DAYS } from "../state/migrate/migration.js";
 import { MODEL_CREDENTIAL } from "../shared/policy.js";
 import { reconcileOf } from "../shared/sandbox.js";
+import { RECONNECT_ERROR, readSyncStates } from "../calendar/index.js";
+import { storeSql } from "../impl/store/sql/store-sql.js";
 
 /** Items blocked on a person read to find a failed base reconcile: few wait at once. */
 const RECONCILE_READ = 200;
@@ -32,7 +34,19 @@ const RECONCILE_READ = 200;
  */
 export const MODEL_CREDENTIAL_TITLE = "Add a model credential";
 
-export type SystemActionCode = "migration_pending" | "contract_pending" | "token_expiring" | "model_credential" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
+/** An expired calendar sign-in as a Needs-you row (design §9): what happened and the next step, never the stored code. */
+const CALENDAR_RECONNECT_TEXT = "The calendar sign-in expired. Reconnect to sync again.";
+
+export type SystemActionCode = "migration_pending" | "contract_pending" | "token_expiring" | "model_credential" | "calendar_reconnect" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
+
+/** A contract checkpoint's internals: the row's sentence names none of them, its Details lists them. */
+export interface ContractDetails {
+  id: string;
+  tables: { table: string; rows: number }[];
+  window_end: string;
+  window_days: number;
+  command: string;
+}
 
 export interface SystemAction {
   code: SystemActionCode;
@@ -56,8 +70,12 @@ export interface SystemAction {
   output_tail?: string | null;
   /** On the alarm of the auto-mode stop still in force (design 03-risk): its Needs-you row's sentence and menu. */
   auto_stop?: AutoStopNote;
+  /** On an expired calendar sign-in: the calendar source its row's Reconnect signs in to. */
+  calendar?: string;
   /** On a claim pause: the pause's name, which its Needs-you row's Resume now posts. */
   pause?: ResumablePause;
+  /** On a contract checkpoint: the id, tables with row counts, window end and command, which its row shows under Details only. */
+  contract?: ContractDetails;
 }
 
 /** Each claim pause's plain name: the text of its Needs-you row, never the stored name. */
@@ -101,6 +119,8 @@ export interface SystemDeps {
   lastChecks?: LastChecks;
   /** The UI's migrate parts: where the database file is, which the contract checkpoint reads. Absent: no contract row. */
   migrate?: UiMigrate;
+  /** The UI's Settings parts: the connected calendars (the live `calendar` setting). Absent: no calendar row. */
+  settings?: { calendar?: { flow: { listed(): Promise<readonly string[]> } } };
 }
 
 /**
@@ -163,7 +183,7 @@ export interface SystemInput {
   dashboardRev: string | null;
 }
 
-/** Every system action in effect, in a fixed order: migration, token, model credential, pauses, alarms, base pushes, revisions. */
+/** Every system action in effect, in a fixed order: migration, token, model credential, calendar sign-ins, pauses, alarms, base pushes, revisions. */
 export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
   const out: SystemAction[] = [];
   const add = (code: SystemActionCode, text: string, command: string, until: string | null = null) =>
@@ -173,7 +193,10 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
   // The dashboard action first (the row's Migrate now button), the CLI command as the fallback.
   if (migration) add("migration_pending", migration, "Migrate now, or factory migrate");
 
-  for (const c of await pendingContractRows(x.deps)) add("contract_pending", c.text, "/approve or /reject, or factory migrate --contract");
+  for (const c of await pendingContractRows(x.deps)) {
+    add("contract_pending", CONTRACT_SENTENCE, c.contract.command);
+    out.at(-1)!.contract = c.contract;
+  }
 
   const days = x.deps.lastChecks?.tokenDays() ?? null;
   if (typeof days === "number" && days < TOKEN_WARN_DAYS) {
@@ -183,6 +206,12 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
   // One row for the missing model credential: it is no resumable pause, so the claim_pause rows below never list it. The
   // dashboard action first (the row's dialog), the CLI command as the fallback; the row draws the dialog, never this command.
   if ((await x.store.getClaimPause(MODEL_CREDENTIAL)) !== null) add("model_credential", MODEL_CREDENTIAL_TITLE, "Add model credential, or npm run setup");
+
+  // One row per connected calendar whose last sync stored the reconnect error; a good sync clears the error and the row.
+  for (const source of await expiredCalendars(x)) {
+    add("calendar_reconnect", CALENDAR_RECONNECT_TEXT, "Reconnect, or Settings > Calendar");
+    out.at(-1)!.calendar = source;
+  }
 
   for (const p of await activePauses(x)) {
     // The plain name; the row shows `until` (model_stall's next probe) as a relative time; the owner pause has none, and
@@ -242,6 +271,13 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
   return out;
 }
 
+/** The connected calendars whose sign-in expired, by name. A disconnected calendar keeps its sync row, so it is left out. */
+async function expiredCalendars({ store, deps }: SystemInput): Promise<string[]> {
+  const connected = (await deps.settings?.calendar?.flow.listed()) ?? [];
+  if (connected.length === 0) return [];
+  return (await readSyncStates(storeSql(store))).filter((s) => s.error === RECONNECT_ERROR && connected.includes(s.source)).map((s) => s.source);
+}
+
 /** The pending contract migrations (the checkpoint's rows), read from the database file; none when it does not exist yet. */
 async function contractCheckpoints(stateDir: string): Promise<ContractCheckpoint[]> {
   const file = join(stateDir, "db", "factory.db");
@@ -254,21 +290,20 @@ async function contractCheckpoints(stateDir: string): Promise<ContractCheckpoint
   }
 }
 
+/** The contract row's one visible sentence: no id, table name, date or command (those are `contract`, under Details). */
+const CONTRACT_SENTENCE = "Delete old database tables. Tables with rows are archived first.";
+
 /**
  * One Needs-you row per pending contract migration (not run, its `after` migrations applied), derived from the database:
  * its tables with their row counts, the archive note, the end of the 14-day window and the proposal. /approve runs
  * migrate.contract (dry run, archive, drop); /reject keeps the tables and the checkpoint pending. A read error lists nothing.
  */
-async function pendingContractRows(deps: SystemDeps): Promise<{ text: string }[]> {
+async function pendingContractRows(deps: SystemDeps): Promise<{ contract: ContractDetails }[]> {
   if (!deps.migrate) return [];
   try {
-    return (await contractCheckpoints(deps.migrate.stateDir)).map((c) => {
-      const tables = c.tables.length === 0 ? "no tables left" : c.tables.map((t) => `${t.table} (${t.rows} row${t.rows === 1 ? "" : "s"})`).join(", ");
-      return {
-        text: `Contract ${c.id} drops ${tables}. Tables with rows are archived to db/backups first. The ${CONTRACT_WINDOW_DAYS}-day window ends ${c.window_end}. ` +
-          `Proposal: keep the tables until ${c.window_end}, then /approve; /reject keeps them and stops asking until a new contract migration lands.`,
-      };
-    });
+    return (await contractCheckpoints(deps.migrate.stateDir)).map((c) => ({
+      contract: { id: c.id, tables: c.tables.map((t) => ({ table: t.table, rows: t.rows })), window_end: c.window_end, window_days: CONTRACT_WINDOW_DAYS, command: "/approve or /reject, or factory migrate --contract" },
+    }));
   } catch {
     return [];
   }

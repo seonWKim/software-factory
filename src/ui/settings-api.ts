@@ -1,6 +1,6 @@
 // The Settings page's API (design §8 and §9, issue #236): GET /api/v1/settings reads every settable key with its
 // description, effective value, source, file value, project values, learned values (each resolved through settingsFor,
-// with its evidence run IDs and set time) and "applies at", the PR-only keys with their
+// with its evidence run IDs, their items and set time) and "applies at", the PR-only keys with their
 // descriptions and the last 50 audit rows; POST /api/v1/settings sets or resets one key, or (`"action": "edit-file"`)
 // sets one file-only key of factory.config.json on a new local branch (design 08-settings), or (`"action": "project-label"`)
 // stores the configured repo's project label. Every setting write goes through runSettings (src/settings-cmd.ts),
@@ -44,8 +44,12 @@ import { Withholder } from "./withhold.js";
 export const CSRF_HEADER = "x-csrf-token";
 /** The rows `settings history` shows by default. */
 export const SETTINGS_HISTORY = 50;
+/** Changes read to find a key's rows when the history is filtered by key. */
+const HISTORY_SCAN = 1000;
 /** Work items read to find the configured repo's project key from a stored label. */
 const PROJECT_SCAN = 500;
+/** Characters kept of a learned value's item title (an untitled item shows its text). */
+const TITLE_MAX = 120;
 /** Learned audit rows read to find each learned value's evidence: far more than the per-project keys a daily run writes. */
 const LEARNED_SCAN = 500;
 
@@ -253,6 +257,7 @@ const NUMBER_KEYS: ReadonlySet<string> = new Set([
   "alarm_restart_count", "standing_approvals.threshold", "auto_merge_max_tier", "stall_ms", "probe_interval_ms", "auth_pause_ms",
   "max_coordination_cost", "hotspot_weight", "mechanical_weight", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd",
   "conflict_hotspot_threshold", "agent_stop_check_ms", "suggestions_max_per_run", "suggestions_window_days",
+  "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
 ]);
 /** A key's kind from its built-in default's type; a number box only for a listed numeric key, so an unmapped key reads as text. */
 const kindOf = (k: SettableKey): Kind => {
@@ -265,6 +270,34 @@ const kindOf = (k: SettableKey): Kind => {
   if (typeof d === "object" && d !== null) return "json";
   return "text";
 };
+
+/** The change history rows, newest first (`key`: only that key's changes), strings withheld; `labels` caches project labels. */
+async function historyRows(d: UiDeps, text: (v: string) => Promise<string>, label: (p: string) => string, labels: Map<string, string>, key?: string) {
+  const changes = (await d.store.listSettingChanges(key === undefined ? SETTINGS_HISTORY : HISTORY_SCAN)).filter((c) => key === undefined || c.key === key).slice(0, SETTINGS_HISTORY);
+  for (const p of new Set(changes.map((c) => c.project).filter((p) => p !== ""))) {
+    if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
+  }
+  const history = [];
+  for (const c of changes) {
+    history.push({
+      seq: c.seq,
+      at: c.at,
+      actor: await text(c.actor),
+      key: c.key,
+      project: c.project ? await text(label(c.project)) : null,
+      old_value: c.old_value === null ? null : await text(c.old_value),
+      new_value: c.new_value === null ? null : await text(c.new_value),
+    });
+  }
+  return history;
+}
+
+/** The change history alone (settings.history), newest first, with an optional key filter. */
+export async function readSettingsHistory(d: UiDeps, key?: string) {
+  const w = new Withholder(d.scanner);
+  const labels = new Map<string, string>();
+  return historyRows(d, async (v) => (await w.plain(v)).text, (p) => labels.get(p) ?? p, labels, key);
+}
 
 /** GET /api/v1/settings. */
 export async function readSettings(d: UiDeps, s: UiSettings) {
@@ -289,6 +322,18 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
     if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
   }
 
+  // One read per run and per item behind a learned value: the page names the items, not the runs.
+  const items = new Map<WorkItemId, Promise<{ id: WorkItemId; title: string } | null>>();
+  const readItem = async (id: WorkItemId) => {
+    const item = await d.store.getWorkItem(id);
+    return item && { id, title: (await w.plain(item.title ?? item.problem, { max: TITLE_MAX })).text };
+  };
+  const evidence = async (run_id: RunId) => {
+    const id = (await d.store.getRun(run_id))?.work_item_id;
+    if (id !== undefined && !items.has(id)) items.set(id, readItem(id));
+    return { run_id, item: id === undefined ? null : await items.get(id)! };
+  };
+
   const keys = [];
   for (const k of SETTABLE_KEYS) {
     const e = effectiveSetting(r, k);
@@ -312,6 +357,7 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
           value: await text(fmt(v)),
           source: settingsFor(l.project, r.layers, learned.source)[k].layer,
           evidence_run_ids: rec?.evidence_run_ids ?? [],
+          evidence_runs: await Promise.all((rec?.evidence_run_ids ?? []).map(evidence)),
           set_at: rec?.set_at ?? l.updated_at,
         });
       }
@@ -350,22 +396,7 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
     ignored.push({ key: i.key, project: i.project ? await text(label(i.project)) : null, value: await text(i.value), reason: await text(i.reason) });
   }
 
-  const changes = await d.store.listSettingChanges(SETTINGS_HISTORY);
-  for (const p of new Set(changes.map((c) => c.project).filter((p) => p !== ""))) {
-    if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
-  }
-  const history = [];
-  for (const c of changes) {
-    history.push({
-      seq: c.seq,
-      at: c.at,
-      actor: await text(c.actor),
-      key: c.key,
-      project: c.project ? await text(label(c.project)) : null,
-      old_value: c.old_value === null ? null : await text(c.old_value),
-      new_value: c.new_value === null ? null : await text(c.new_value),
-    });
-  }
+  const history = await historyRows(d, text, label, labels);
 
   return {
     as_of: d.clock.now().toISOString(),

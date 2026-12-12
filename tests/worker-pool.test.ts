@@ -9,12 +9,13 @@ import { maxWorkers, workerCount } from "../src/core/settings.js";
 import { workerIndexBase } from "../src/config-values.js";
 import { CODE_VERSION_ENV } from "../src/shared/updater.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
-import type { Logger } from "../src/core/log.js";
+import type { Logger } from "../src/shared/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { type RunKind, type Timestamp, type WorkItem, usageTokens } from "../src/shared/types.js";
+import { type RunId, type RunKind, type WorkItem, usageTokens } from "../src/shared/types.js";
 import { CountedKeepAwake, WorkerPool } from "../src/worker/index.js";
 import { BusClaim } from "../src/worker/claim.js";
 import { testWorkerShare } from "../src/worker/index.js";
+import { TEST_SLOT_POLL_MS } from "../src/worker/test-slot.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunResult } from "../src/shared/agent-runner.js";
@@ -549,13 +550,13 @@ describe("SF_WORKER_INDEX", () => {
     }
   }
 
-  async function poolWith(kind: RunKind, workers: number, indexBase?: number, cpus?: number) {
+  async function poolWith(kind: RunKind, workers: number, indexBase?: number, cpus?: number, fullSuite = false) {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system);
     await store.transition({
       id: item.id, expected_version: 1, patch: { change_ref: "7", allowed_paths: ["docs/"] }, actor: system, reason: "x",
-      enqueue: { kind, idempotency_key: kind, ...(kind === "merge-check" ? { input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } } : {}) },
+      enqueue: { kind, idempotency_key: kind, ...(kind === "merge-check" ? { input: { merge_check: fullSuite ? { base_ref: "main", branches: [], full_suite: { tip: null, ui: false } } : { base_ref: "main", branches: [`factory/${item.id}`] } } } : {}) },
     });
     const sandbox = new UpdateSandbox();
     const runner = new FakeRunner({ triage: (): Partial<AgentRunResult> => ({ output: triageSpec }) });
@@ -590,68 +591,48 @@ describe("SF_WORKER_INDEX", () => {
     expect(sandbox.testEnvs).toEqual([{ PATH: "/usr/bin", SF_WORKER_INDEX: "1" }]);
   });
 
-  it("with the host's CPUs known, a run alone on its host gets SF_TEST_WORKERS = cpus - 1 in the agent's and the test command's env", async () => {
+  it("with the host's CPUs known, a run's SF_TEST_WORKERS is the CPUs over the default test slot cap (cpus / 3) in the agent's and the test command's env", async () => {
     const triage = await poolWith("triage", 3, undefined, 10);
     expect(await triage.pool.workers[0]!.tick()).toBe(true);
-    expect(triage.runner.specs[0]!.env_allowlist).toMatchObject({ SF_WORKER_INDEX: "0", SF_TEST_WORKERS: "9" });
+    expect(triage.runner.specs[0]!.env_allowlist).toMatchObject({ SF_WORKER_INDEX: "0", SF_TEST_WORKERS: "3" });
     const update = await poolWith("update", 2, undefined, 10);
     expect(await update.pool.workers[1]!.tick()).toBe(true);
-    expect(update.sandbox.testEnvs).toEqual([{ PATH: "/usr/bin", SF_WORKER_INDEX: "1", SF_TEST_WORKERS: "9" }]);
+    expect(update.sandbox.testEnvs).toEqual([{ PATH: "/usr/bin", SF_WORKER_INDEX: "1", SF_TEST_WORKERS: "3" }]);
   });
 
-  /** A busy row of another worker process, reported now. */
-  const row = (process_id: string, host: string, busy: number) => ({ process_id, pid: 1, host, slots: 3, max_slots: 3, busy, index_base: 0, started_at: "2026-11-18T00:00:00.000Z" as Timestamp });
-
-  it("counts the runs running on this host at claim: the pool's busy slots and other processes' fresh rows on the same host", async () => {
-    const { pool, runner, store } = await poolWith("triage", 3, undefined, 10);
-    await store.reportWorkerProcess(row("host:7", "host", 1));
-    await store.reportWorkerProcess(row("host:8", "host", 1));
-    // One busy slot in this pool: the run being claimed.
-    expect(await pool.workers[0]!.tick()).toBe(true);
-    expect(runner.specs[0]!.env_allowlist).toMatchObject({ SF_TEST_WORKERS: "3" });
-  });
-
-  it("does not count rows from another host or rows older than lease_ms", async () => {
-    const { pool, runner, store, clock } = await poolWith("triage", 3, undefined, 10);
-    await store.reportWorkerProcess(row("host:7", "host", 2));
-    clock.advance(config.lease_ms + 1);
-    await store.reportWorkerProcess(row("other:9", "other", 3));
-    expect(await pool.workers[0]!.tick()).toBe(true);
-    expect(runner.specs[0]!.env_allowlist).toMatchObject({ SF_TEST_WORKERS: "9" });
-  });
-
-  it("a merge-check run claimed among five runs on ten CPUs gets SF_TEST_WORKERS = 5 in its check commands' env; an update run there gets 2", async () => {
+  it("a merge-check run gets at least half the CPUs in its check commands' env", async () => {
     const check = await poolWith("merge-check", 3, undefined, 10);
-    await check.store.reportWorkerProcess(row("host:7", "host", 2));
-    await check.store.reportWorkerProcess(row("host:8", "host", 2));
     expect(await check.pool.workers[0]!.tick()).toBe(true);
     expect((await check.store.listRuns(check.item.id))[0]).toMatchObject({ kind: "merge-check", status: "succeeded" });
     expect(check.sandbox.testEnvs.length).toBeGreaterThan(0);
     expect(check.sandbox.testEnvs.every((e) => e.SF_TEST_WORKERS === "5")).toBe(true);
-    const update = await poolWith("update", 3, undefined, 10);
-    await update.store.reportWorkerProcess(row("host:7", "host", 2));
-    await update.store.reportWorkerProcess(row("host:8", "host", 2));
-    expect(await update.pool.workers[0]!.tick()).toBe(true);
-    expect(update.sandbox.testEnvs).toEqual([{ PATH: "/usr/bin", SF_WORKER_INDEX: "0", SF_TEST_WORKERS: "2" }]);
   });
 
-  it("keeps a run's share when another run starts on the host during it", async () => {
-    const { pool, runner, store } = await poolWith("triage", 3, undefined, 10);
-    let during: Record<string, string> = {};
-    runner.script.triage = async () => {
-      await store.reportWorkerProcess(row("host:7", "host", 2));
-      during = pool.workers[0]!.slotEnv();
-      return { output: triageSpec };
+  it("the full run on main gets the ordinary share, and its test command waits for a test slot", async () => {
+    const full = await poolWith("merge-check", 3, undefined, 10, true);
+    const ran: string[] = [];
+    const exec = full.sandbox.exec.bind(full.sandbox);
+    full.sandbox.exec = async (h, cmd, o) => {
+      ran.push(cmd.join(" "));
+      return exec(h, cmd, o);
     };
-    expect(await pool.workers[0]!.tick()).toBe(true);
-    expect(runner.specs[0]!.env_allowlist).toMatchObject({ SF_TEST_WORKERS: "9" });
-    expect(during).toMatchObject({ SF_TEST_WORKERS: "9" });
-    expect(await pool.hostRuns()).toBe(2);
+    const busy = [1, 2, 3].map((n) => `run_busy${n}` as RunId);
+    for (const holder of busy) expect(await full.store.takeTestSlot({ holder, cap: 3, lease_ms: 600_000, merge_check: false })).toBe(true);
+    const [run] = await full.store.listRuns(full.item.id);
+    const done = full.pool.workers[0]!.tick();
+    await vi.waitFor(async () => expect(await full.store.listTestSlotWaits()).toEqual([run!.id]));
+    expect(ran).not.toContain("npm test");
+    await full.store.releaseTestSlot(busy[0]!, full.clock.now().toISOString());
+    full.clock.advance(TEST_SLOT_POLL_MS);
+    expect(await done).toBe(true);
+    expect(ran).toContain("npm test");
+    expect((await full.store.listRuns(full.item.id))[0]).toMatchObject({ status: "succeeded", outcome: { data: { result: "green" } } });
+    expect(full.sandbox.testEnvs.map((e) => e.SF_TEST_WORKERS)).toEqual(full.sandbox.testEnvs.map(() => "3"));
   });
 });
 
 describe("testWorkerShare", () => {
-  it("splits the CPUs over the running runs, rounding down, at most cpus - 1, never below 1", () => {
+  it("splits the CPUs over the slot count, rounding down, never below 1", () => {
     expect(testWorkerShare(10, 1, "implement")).toBe(9);
     expect(testWorkerShare(10, 3, "implement")).toBe(3);
     expect(testWorkerShare(10, 5, "implement")).toBe(2);
@@ -660,7 +641,7 @@ describe("testWorkerShare", () => {
     expect(testWorkerShare(1, 1, "implement")).toBe(1);
   });
 
-  it("treats zero runs as one", () => {
+  it("treats zero slots as one", () => {
     expect(testWorkerShare(8, 0, "implement")).toBe(7);
   });
 
@@ -672,6 +653,11 @@ describe("testWorkerShare", () => {
     expect(testWorkerShare(2, 5, "merge-check")).toBe(1);
     expect(testWorkerShare(2, 1, "merge-check")).toBe(1);
     expect(testWorkerShare(1, 1, "merge-check")).toBe(1);
+  });
+
+  it("gives the full run on main the ordinary share, not the merge check's", () => {
+    expect(testWorkerShare(10, 3, "merge-check", true)).toBe(3);
+    expect(testWorkerShare(10, 3, "merge-check", false)).toBe(5);
   });
 });
 

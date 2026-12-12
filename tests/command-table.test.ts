@@ -32,7 +32,7 @@ function cliParse(c: TableCommand): { error: string } | object {
   if (c.group === "sentence") return parseSentence(["approve", "the", "spec"]);
   const [word, ...args] = example(cliUsageOf(c)).split(" ");
   if (c.group === "queue") return RUN_NEXT.names.includes(word!) && args.length === 1 ? {} : { error: `the run-next handler does not take ${word}` };
-  if (c.group === "plugins") return PLUGINS.names.includes(word!) && parseImportArgs(args) !== null ? {} : { error: `the plugins handler does not take ${args.join(" ")}` };
+  if (c.group === "plugins") return PLUGINS.names.includes(word!) && (parseImportArgs(args) !== null || (args[0] === "skills" && ["refresh", "remove"].includes(args[1]!) && args.length === 3)) ? {} : { error: `the plugins handler does not take ${args.join(" ")}` };
   if ((SETTINGS_TOP_WORDS as readonly string[]).includes(word!)) return word === "mode" ? parseModeArgs(args) : parseSettingsArgs(args);
   if ((CLI_TOP_WORDS as readonly string[]).includes(word!)) return parseLocalCliArgs(word!, args);
   return { error: `no CLI handler takes ${word}` };
@@ -105,6 +105,12 @@ describe("the command table", () => {
 
   it("`plugins import` is the owner's, not reversible, with the capability plugins.import, and has no chat form of its own (the chat's plugins_import runs it)", () => {
     expect(COMMAND_TABLE.find((c) => c.name === "plugins import")).toMatchObject({ who: "owner", group: "plugins", reversible: false, capability: "plugins.import", chat_args: "no_chat" });
+  });
+
+  it("`plugins skills refresh` and `plugins skills remove` are the owner's, not reversible, run their capabilities and have no chat form", () => {
+    for (const w of ["refresh", "remove"]) {
+      expect(COMMAND_TABLE.find((c) => c.name === `plugins skills ${w}`)).toMatchObject({ who: "owner", group: "plugins", reversible: false, capability: `plugins.skills.${w}`, chat: "", chat_args: "no_chat" });
+    }
   });
 
   it("every item command is a command the dashboard may send", () => {
