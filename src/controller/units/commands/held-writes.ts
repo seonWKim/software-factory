@@ -61,9 +61,9 @@ interface HeldCapability {
   run(post: Post, held: Pick<Held, "id" | "key" | "args">): Promise<string | null>;
 }
 
-/** The capability's refusal of answer `r`, or null for a 200. */
+/** The capability's refusal of answer `r`, or null for any 2xx (`items.command` answers 202 Accepted). */
 function refusalOf(capability: string, r: { status: number; value: unknown }): string | null {
-  if (r.status === 200) return null;
+  if (r.status >= 200 && r.status < 300) return null;
   const error = (r.value as { error?: unknown }).error;
   return `${capability} refused it (${r.status}): ${typeof error === "string" ? error : "no reason given"}`;
 }

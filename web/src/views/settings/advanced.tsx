@@ -332,24 +332,34 @@ function ProjectLabel({ view }: { view: SettingsView }) {
   );
 }
 
-/** Who the page's item commands act as (design 09): the item page's "Commands are off" notice links here (#page-commands); the link opens "Where settings live". */
-function PageCommands() {
-  const session = useApi<Session>(API.session, false);
+/**
+ * Who the buttons on item pages act for (design 09-dashboard-settings), the user ID and where it is set behind Details;
+ * with `actor` null, which buttons are off and where to turn them on; no text until the session is read (undefined).
+ * The item page's "Commands are off" notice links here (#page-commands); the link opens "Where settings live".
+ */
+export function PageCommands({ actor, source }: { actor: string | null | undefined; source: Session["actor_source"] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.location.hash === "#page-commands") ref.current?.scrollIntoView();
   }, []);
-  const s = session.data;
   return (
     <div id="page-commands" ref={ref} className="mt-6">
       <CardSection title={t("settings.commandsTitle")}>
-        <p className="text-sm text-pretty text-text-2">
-          {s?.actor ? (
-            withNodes("settings.cmdActsAs", { actor: <code>{s.actor}</code> }, { source: t(s.actor_source === "config" ? "settings.sourceConfig" : "settings.sourceEnvironment") })
-          ) : (
-            t("settings.cmdOff")
-          )}
-        </p>
+        {actor === null && (
+          <p className="text-sm text-pretty text-text-2">
+            {withNodes("settings.cmdOff", { where: withNodes("settings.cmdWhere", { key: <code>{"ui.user_id"}</code>, file: <code>{"factory.config.json"}</code> }) })}
+          </p>
+        )}
+        {actor && (
+          <>
+            <p className="text-sm text-pretty text-text-2">{t("settings.cmdActsAs", { name: t("person.you") })}</p>
+            <Disclosure data-raw summary={t("settings.details")} className="mt-1">
+              <p className="text-xs text-pretty text-text-2">
+                {withNodes("settings.cmdDetails", { actor: <code className="wrap-anywhere">{actor}</code> }, { source: t(source === "config" ? "settings.sourceConfig" : "settings.sourceEnvironment") })}
+              </p>
+            </Disclosure>
+          </>
+        )}
       </CardSection>
     </div>
   );
@@ -372,9 +382,10 @@ function linksIntoStorage(): boolean {
  * Where settings live (design 09-dashboard-settings, 2026-12-05): one secondary block at the bottom of Advanced. A plain
  * paragraph says where each kind of setting is kept; the More pages link; then, behind one Disclosure (open when a link
  * points into it), the project label, the config file's keys (a local branch, read only, a reviewed PR), the history of
- * changes, who page commands act as and the changes not applied.
+ * changes, who the buttons on item pages act for and the changes not applied.
  */
 function WhereSettingsLive({ view: v }: { view: SettingsView }) {
+  const session = useApi<Session>(API.session, false);
   const now = useNow();
   const [open] = useState(linksIntoStorage);
   // The keys the typed form edits leave the PR-only table; the remaining keys change only by a reviewed PR.
@@ -441,7 +452,7 @@ function WhereSettingsLive({ view: v }: { view: SettingsView }) {
               />
             </CardSection>
           </div>
-          <PageCommands />
+          <PageCommands actor={session.data?.actor} source={session.data?.actor_source ?? null} />
           {v.ignored.length > 0 && (
             <div data-ignored className="mt-6">
               <CardSection title={t("settings.ignoredOverrides")} count={v.ignored.length}>

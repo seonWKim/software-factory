@@ -30,7 +30,7 @@ export const pagesIn = (group: PageGroup): readonly PageDef[] => PAGES.filter((p
 
 export const BASE = "/app/";
 
-/** The Settings page's "Commands from the page" section: what to set when the page's commands are off. */
+/** The Settings page's "Buttons on item pages" section: what to set when those buttons are off. */
 export const PAGE_COMMANDS_PATH = `${BASE}settings#page-commands`;
 
 /** The path under /app/ without query, hash or trailing slash. */

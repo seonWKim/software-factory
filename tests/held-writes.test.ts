@@ -26,7 +26,7 @@ import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { FakeComputer } from "./helpers/fake-computer.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
-import { PROJECT_KEY, newStore } from "./helpers/store.js";
+import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 const OWNER = "local:owner@example.com" as UserId;
 const HELPER = "local:helper@example.com" as UserId;
@@ -238,6 +238,28 @@ describe("confirm <id> runs a held chat write through its capability", () => {
     expect((await h.confirm(write.id)).lines[0]).toContain("was already confirmed");
     expect(await h.replies()).toEqual([]);
     expect(await stored()).toHaveLength(1);
+  });
+
+  it("a chat call_write of items.command held in full mode, confirmed by the owner, sends the item command once as the owner; a second confirm changes nothing", async () => {
+    const h = await harness();
+    await h.store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify("full"), actor: OWNER });
+    const { item } = await h.store.createWorkItem(issue(1), system);
+    const caller = {
+      owner: OWNER,
+      declared: (id: string) => (REGISTRY.capabilities.some((c) => c.id === id && c.method === "POST") ? { reversible: false } : null),
+      call: async () => { throw new Error("a held call_write runs nothing in the turn"); },
+    };
+    const r = await callWriteTool({ store: h.store, scanner: cleanScanner }, caller, "turn00000006").call({ id: "items.command", input: { id: item.id, command: "retry" } });
+    expect(r).toMatchObject({ ok: true, content: { outcome: "held", mode: "full" } });
+    const id = (r as { content: { held_write: string } }).content.held_write;
+    const sent = async () => (await h.store.listAppCommandRequestsForItem(item.id, 10)).map((q) => [q.command, q.actor]);
+    expect(await sent()).toEqual([]);
+    await h.confirm(id);
+    expect(await h.replies()).toEqual([]);
+    expect(await h.status(id)).toBe("confirmed");
+    expect(await sent()).toEqual([["retry", OWNER]]);
+    expect((await h.confirm(id)).lines[0]).toContain("was already confirmed");
+    expect(await sent()).toEqual([["retry", OWNER]]);
   });
 
   it("callWrite without the caller's owner decision refuses an owner check (no forced allow)", async () => {

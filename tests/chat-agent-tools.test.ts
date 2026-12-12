@@ -397,10 +397,10 @@ describe("computer_goal, the chat's goal run (design 05-computer-use)", () => {
 describe("call_write, the chat's write of any POST capability (design 04-chat-agent, 08-permissions)", () => {
   const scanner = new PatternEgressScanner(async () => []);
   const OWNER = "local:owner" as UserId;
-  /** A write caller over two POST capabilities: `notes.undoable` declared reversible, `notes.final` not; every call it runs. */
+  /** A write caller over POST capabilities: `notes.undoable` declared reversible, `notes.final` and `items.command` not; every call it runs. */
   function writer(): WriteCaller & { calls: [string, unknown][] } {
     const calls: [string, unknown][] = [];
-    const known: Record<string, boolean> = { "notes.undoable": true, "notes.final": false, ...Object.fromEntries(CHAT_DENIED.map((id) => [id, true])) };
+    const known: Record<string, boolean> = { "notes.undoable": true, "notes.final": false, "items.command": false, ...Object.fromEntries(CHAT_DENIED.map((id) => [id, true])) };
     return {
       owner: OWNER, calls,
       declared: (id) => (Object.hasOwn(known, id) ? { reversible: known[id]! } : null),
@@ -454,6 +454,23 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
       expect(full.w.calls).toEqual([[id, {}]]);
       expect(await commandRows(full.store)).toEqual([["call write", expect.anything(), "agent", "full"]]);
     }
+  });
+
+  it("holds items.command in every mode, full too: only the owner's click on the card counts (RFC 0028 open question 2)", async () => {
+    const input = { item: "wi_1", command: "approve" };
+    for (const mode of PERMISSION_MODES) {
+      const { store, w, tool } = await setup(mode);
+      const r = await tool.call({ id: "items.command", input });
+      expect(r).toMatchObject({ ok: true, content: { outcome: "held", id: "items.command", mode } });
+      expect(w.calls).toEqual([]);
+      expect((await store.listHeldWrites(10)).map((h) => [h.command, h.args, h.write_origin, h.mode])).toEqual([["call write", ["items.command", JSON.stringify(input)], "agent", mode]]);
+      expect(await commandRows(store)).toEqual([]);
+      for (const reversible of [true, false, undefined]) {
+        expect(permissionGate({ mode, reversible, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "items.command" })).toEqual({ outcome: "hold" });
+      }
+    }
+    expect(permissionGate({ mode: "full", reversible: true, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "notes.undoable" })).toEqual({ outcome: "run" });
+    expect(permissionGate({ mode: "full", reversible: undefined, origin: "human_command", in_chat_turn: false, command: "call write", capability: "items.command" })).toEqual({ outcome: "run" });
   });
 
   it("refuses a capability on the deny list in every mode, storing and running nothing, and keeps the refusal", async () => {
