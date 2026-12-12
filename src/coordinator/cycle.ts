@@ -2,8 +2,8 @@
 // the stored due time has passed, the replica that holds the `coordinator` store lease (a sync lease row) and moves the
 // due time on by one conditional update runs one cycle. The cycle asks the coordinator agent what to do with the items
 // waiting for a merge, checks every answer in code, carries out a merge only through the existing local merge, and
-// stores one record per action. The agent's answer never widens what the cycle may do: only local items of tier 1 or
-// 2, and only up to `auto_merge_max_tier`, are merged. Before the agent call two gates (design 05-coordinator, 06-spend):
+// stores one record per action. The agent's answer never widens what the cycle may do: only local items of tier 1 to 3
+// (never 4), and only up to `auto_merge_max_tier`, are merged. Before the agent call two gates (design 05-coordinator, 06-spend):
 // with no item waiting for a merge, or with today's coordinator spend at `spend.coordinator_daily_usd`, the cycle
 // stores one skipped record and calls nothing; at the limit it also raises the day's one owner question. A cycle that
 // calls the agent stores one `coordinator` spend row and one Activity record with its cost.
@@ -18,8 +18,8 @@ import { type ActionOutcome, type CoordinatorAction, type CoordinatorStore, type
 
 /** How often a cycle is due (owner answer 3). */
 export const CYCLE_MS = 15 * 60_000;
-/** The tiers the coordinator may merge (owner answer 2), whatever the agent answers. */
-const MERGE_TIERS: readonly number[] = [1, 2];
+/** The first tier the coordinator never merges, whatever `auto_merge_max_tier` is (owner answer 2, changed 2026-12-13). */
+const NEVER_MERGED_TIER = 4;
 /** The store lease of the cycle: a row in the sync leases, so no new lease table. */
 export const COORDINATOR_LEASE = "coordinator";
 /** The one command the cycle carries out; `skip` records a decision to leave an item as it is. */
@@ -72,12 +72,12 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 /**
  * Why the cycle refuses to merge `item`, or null when it may. In code, not in the prompt: the item must be local, of
- * tier 1 or 2, and that tier within `max_tier`.
+ * tier 1 to 3 (never 4), and that tier within `max_tier`, which the caller reads from config.
  */
 export function mergeRefusal(item: WorkItem | undefined, max_tier: number): string | null {
   if (!item) return "the item is not waiting for a merge";
   if (item.source.type !== "local") return `the coordinator merges only local items; this one is ${item.source.type}`;
-  if (item.tier === null || !MERGE_TIERS.includes(item.tier)) return `the coordinator merges only tiers ${MERGE_TIERS.join(" and ")}; this item is tier ${item.tier ?? "unset"}`;
+  if (item.tier === null || item.tier >= NEVER_MERGED_TIER) return `the coordinator never merges tier ${NEVER_MERGED_TIER} or an unset tier; this item is tier ${item.tier ?? "unset"}`;
   if (item.tier > max_tier) return `auto_merge_max_tier is ${max_tier}; this item is tier ${item.tier}`;
   return null;
 }
