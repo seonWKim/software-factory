@@ -45,7 +45,8 @@ export default defineCommand({
         const ids = new Set(items.map((i) => i.id));
         // The owner line from the dashboard's own count: its system actions and its holding rule (review_time), on the same store.
         const now = rowCtx.now;
-        const actions = (await systemActions({ store: app.store, factory: null, deps: {}, now, dashboardRev: null })).map((a) => a.text);
+        const { migrate } = app as typeof app & { migrate?: import("../../../ui/migrate-api.js").UiMigrate }; // compose.ts build's migrate part, as the dashboard gets it
+        const actions = (await systemActions({ store: app.store, factory: null, deps: migrate ? { migrate } : {}, now, dashboardRev: null })).map((a) => a.text);
         const { value: review_time } = await effectiveGlobal({ store: app.store, settings: { base: ctx.wiring.settingsBase(app.loaded) } } as unknown as Parameters<typeof effectiveGlobal>[0], "review_time");
         const count = await needsYouCount(app.store, actions, holdingNow(review_time, now));
         for (const line of statusLines((await listRows(rowCtx, NO_FILTERS)).filter((r) => ids.has(r.item.id)), { count, actions })) console.log(line);
