@@ -53,6 +53,26 @@ describe("settings.history", () => {
   });
 });
 
+describe("settings.history of one key (what did I decide about it)", () => {
+  const overrides = [{ key: "auto_merge_max_tier", project: "", value: 2, updated_at: iso(5), updated_by: "local:owner" }];
+  const settings = { repo: { owner: "o", name: "r" }, resolveProject: async () => null, base: { file: { auto_merge_max_tier: 0 }, layers: { defaults: {}, projects: {} } } };
+  const answer = async (stored: unknown[]) => {
+    const kinds = { listSettingOverrides: async () => stored, getFactorySetting: async () => null, listLearnedSettings: async () => [], listFactorySettings: async () => [] };
+    const deps = { ...d, settings, store: { ...store, ...kinds } } as unknown as ServerDeps;
+    const r = await callCapability(REGISTRY, deps, "settings.history", { key: "auto_merge_max_tier" }, new Withholder(scanner));
+    return (r.value as { setting: { says: string; value: string } }).setting;
+  };
+  it("says the stored value with who set it and when, not the config file's value", async () => {
+    const s = await answer(overrides);
+    expect(s.value).toBe("2");
+    expect(s.says).toMatch(/^auto_merge_max_tier is 2 now, set by the owner .*5 minutes ago.* \(3 before\)\. 2 changes recorded\.$/);
+  });
+  it("a setting whose changes were taken back says the file's value is in force, and does not claim it was never changed", async () => {
+    const s = await answer([]);
+    expect(s.says).toContain("auto_merge_max_tier is 0 now, from the factory's config file; no change made in Settings is in force now");
+  });
+});
+
 describe("items.plan", () => {
   it("answers id, title, done-when lines, allowed paths and updated_at", async () => {
     const r = await call("items.plan", { id: "wi_plan" });
