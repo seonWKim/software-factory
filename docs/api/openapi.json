@@ -623,6 +623,25 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "values": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "step": {
+                                    "type": "integer"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "step",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -634,7 +653,8 @@
                             "created_at",
                             "claimed_at",
                             "claimed_by",
-                            "finished_at"
+                            "finished_at",
+                            "values"
                           ],
                           "additionalProperties": false
                         },
@@ -646,6 +666,87 @@
                   },
                   "required": [
                     "run"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automation/pending/{id}/screenshot": {
+      "post": {
+        "operationId": "activity.pending-screenshot",
+        "summary": "Where the source that claimed an automation run posts its one final screenshot of the run's tab, once: its pairing token and the screenshot (a JPEG data URL, at most 1 MB). 404 for an unknown run, 409 for a run this source did not claim, one already finished, or one that already has a screenshot, 400 for a screenshot that is not a JPEG data URL, 413 for a body over 1 MB. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out.",
+        "tags": [
+          "activity"
+        ],
+        "x-permission": "source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "screenshot": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "screenshot"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recorded": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "recorded"
                   ],
                   "additionalProperties": false
                 }
