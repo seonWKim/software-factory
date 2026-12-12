@@ -331,7 +331,10 @@ export function RulesPage() {
         </PageToolbar>
       )}
       <div className="flex flex-col gap-6 *:mt-0">
-      {v.judge !== null && <Notice tone="warn">{t("rules.readOnly")}{v.judge}</Notice>}
+      {v.judge !== null && <Notice tone="warn">
+        {t("rules.readOnly", { cause: t("rules.readOnlyCause") })}
+        <Disclosure lazy summary={t("rules.details")}>{v.judge}</Disclosure>
+      </Notice>}
       {v.error !== null && <Notice tone="bad">{v.error}</Notice>}
       <Card title={t("rules.waitingForYou")}>
         {waiting.length + skills.length === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
