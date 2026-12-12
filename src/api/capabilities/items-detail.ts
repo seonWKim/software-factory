@@ -11,7 +11,7 @@ const OUT = jsonObject();
 
 const PLAN = object({ id: string(), title: nullable(string()), done_criteria: array(string()), allowed_paths: array(string()), updated_at: string() });
 const MERGED = object({ hours: number(), items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string() })) });
-const PLANS = object({ as_of: string(), total: number(), projects: jsonObject() });
+const PLANS = object({ as_of: string(), total: number(), listed: number(), projects: jsonObject() });
 /** The most open items items.plans reads, and the widest title and summary it answers, in characters. */
 const PLANS_SCAN = 200;
 const PLAN_TITLE_MAX = 40;
@@ -42,11 +42,14 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.plans", area: "items", permission: "read", method: "GET", path: "/api/v1/items/plans",
-    description: "Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items. For what the factory will look like once the queue merges.",
+    description: "Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges.",
     input: object({}), output: PLANS,
     run: async (c) => {
       const { shortItemId } = await import("../../core/local-cli-run.js");
-      const rows = await c.d.store.listWorkItemsWhere({ exclude_closed: true, limit: PLANS_SCAN });
+      const [rows, total] = await Promise.all([
+        c.d.store.listWorkItemsWhere({ exclude_closed: true, limit: PLANS_SCAN }),
+        c.d.store.countWorkItemsWhere({ exclude_closed: true }),
+      ]);
       const projects: Record<string, unknown[]> = {};
       for (const w of rows) {
         const first = (w.problem ?? "").trim().split(/(?<=[.!?])\s|\n/)[0] ?? "";
@@ -56,7 +59,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
         });
       }
       for (const list of Object.values(projects)) (list as { blocked_on: string | null }[]).sort((a, b) => planRank(a.blocked_on) - planRank(b.blocked_on));
-      return { as_of: c.d.clock.now().toISOString(), total: rows.length, projects };
+      return { as_of: c.d.clock.now().toISOString(), total, listed: rows.length, projects };
     },
   }),
   declare({

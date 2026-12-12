@@ -34,6 +34,7 @@ const CHANGES = [
 const store = {
   getWorkItem: async (id: string) => ITEMS.find((i) => i.id === id) ?? null,
   listWorkItemsWhere: async (f: { stage?: string; updated_since?: string; exclude_closed?: boolean; limit?: number }) => ITEMS.filter((i) => (f.exclude_closed === true ? i.stage !== "CLOSED" : i.stage === f.stage) && (f.updated_since === undefined || i.updated_at >= f.updated_since)).slice(0, f.limit),
+  countWorkItemsWhere: async (f: { exclude_closed?: boolean }) => ITEMS.filter((i) => f.exclude_closed !== true || i.stage !== "CLOSED").length,
   listSettingChanges: async (limit: number) => CHANGES.slice(0, limit),
 };
 const d = { clock, store, scanner } as unknown as ServerDeps;
@@ -69,6 +70,20 @@ describe("items.plans", () => {
       expect(cutResult).not.toBeNull();
       expect(cutResult.trimmed).toBeUndefined();
       expect(cutResult.result).toEqual(v);
+    } finally {
+      ITEMS.length = saved;
+    }
+  });
+
+  it("counts every open item in total when there are more than it lists, and says how many it listed", async () => {
+    const saved = ITEMS.length;
+    for (let n = 0; n < 210; n++) ITEMS.push(item(`wi_ef${String(n).padStart(6, "0")}`, { stage: "QUEUED", close_reason: null, blocked_on: null, parent_id: null, phase: null }));
+    try {
+      const v = (await call("items.plans", {})).value as { total: number; listed: number; projects: Record<string, unknown[]> };
+      const open = ITEMS.filter((i) => i.stage !== "CLOSED").length;
+      expect(v.total).toBe(open);
+      expect(v.listed).toBe(Object.values(v.projects).flat().length);
+      expect(v.listed).toBeLessThan(v.total);
     } finally {
       ITEMS.length = saved;
     }

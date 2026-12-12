@@ -367,8 +367,8 @@ export type ItemsPlanOutput = { "id": string; "title": string | null; "done_crit
 export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
 
 export type ItemsPlansInput = { [key: string]: never };
-export type ItemsPlansOutput = { "as_of": string; "total": number; "projects": { [key: string]: unknown } };
-/** Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items. For what the factory will look like once the queue merges. (GET /api/v1/items/plans, permission read) */
+export type ItemsPlansOutput = { "as_of": string; "total": number; "listed": number; "projects": { [key: string]: unknown } };
+/** Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges. (GET /api/v1/items/plans, permission read) */
 export const itemsPlans = (input: ItemsPlansInput): Promise<ItemsPlansOutput> => getJson<ItemsPlansOutput>("/api/v1/items/plans" + query(input));
 
 export type ItemsRecheckInput = { "id": string };
