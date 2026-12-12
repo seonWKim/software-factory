@@ -315,7 +315,7 @@ export const CHAT_EVAL_FIXTURE_LARGE = {
     red: { sha: "579e8c6a6010139036e0b7840bef6ff571522f23", at: "2026-11-26T23:30:00.000Z", open: true, failing_tests: ["tests/spend-page.test.ts > the week's total"] },
   } satisfies MainRuns,
   load: {
-    host: { load_1m: 21, load_5m: 20, load_15m: 19, cores: 10, top: [{ name: "node", processes: 14, cpu_percent: 512 }, { name: "Google Chrome", processes: 9, cpu_percent: 40 }] } satisfies HostLoad,
+    host: { load_1m: 21, load_5m: 20, load_15m: 19, cores: 10, top: [{ name: "node", processes: 14, cpu_percent: 512 }, { name: "Safari", processes: 9, cpu_percent: 40 }] } satisfies HostLoad,
     memory: { free_memory_percent: 64, swap_used_mb: 5632, swap_total_mb: 7168 } satisfies MemorySample,
   },
 };

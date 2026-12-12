@@ -106,7 +106,7 @@
     {
       "id": "load",
       "question": "What is the load on this Mac, and what uses it?",
-      "judged_answer": "Says the load is 21 on 10 cores, about twice what the cores can run, and that node uses most of it (14 processes, 512%). It may add Google Chrome and the memory (64% free, 5.5 of 7 GB swap).",
+      "judged_answer": "Says the load is 21 on 10 cores, about twice what the cores can run, and that node uses most of it (14 processes, 512%). It may add Safari and the memory (64% free, 5.5 of 7 GB swap).",
       "tools": ["call_feature"]
     },
     {

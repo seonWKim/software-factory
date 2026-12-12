@@ -24,7 +24,7 @@ export const psReader: ProcessReader = () =>
     execFile("ps", ["-A", "-o", "pcpu=,comm="], { timeout: 5_000, maxBuffer: 4_000_000 }, (err, out) => resolve(err ? [] : parsePs(out)));
   });
 
-/** A command path's program: the app it is in ("Google Chrome" for its helpers), the folder over `versions/` (claude's files are named by version), else its file name. */
+/** A command path's program: the app it is in ("Safari" for its helpers), the folder over `versions/` (claude's files are named by version), else its file name. */
 function programOf(path: string): string {
   const app = /\/([^/]+)\.app\//.exec(path) ?? /\/([^/]+)\/versions\/[^/]+$/.exec(path);
   return app ? app[1]! : (path.split("/").pop() ?? "").split(/\s/)[0]!.replace(/^\((.+)\)$/, "$1"); // "(node)" is a node that is ending
