@@ -1,5 +1,19 @@
-import type { ToolSpec } from "../../shared/tools/types.js";
-import { Refusal, capped, defineTool, str } from "./guard.js";
+import { isAbsolute, relative, resolve } from "node:path";
+import type { ToolContext, ToolSpec } from "../../shared/tools/types.js";
+import { Refusal, canonicalize, capped, checkPath, defineTool, str } from "./guard.js";
+
+/**
+ * The screenshot file as a symlink-free path relative to the run folder. The tool writes it in the worker, outside
+ * the agent's sandbox, so it takes the Write tool's check (checkPath: symlinks resolved, deny_paths, no read-only
+ * roots) and must then sit in the run folder itself, not in a writable_paths entry. Refused otherwise.
+ */
+async function screenshotPath(ctx: ToolContext, name: string): Promise<string> {
+  const { path } = await checkPath({ ...ctx, policy: { ...ctx.policy, readable_paths: [] } }, name);
+  const [dir] = await canonicalize(ctx, [resolve(ctx.policy.workdir)]);
+  const rel = dir === null || dir === undefined ? "" : relative(dir, path);
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) throw new Refusal("Browser: a screenshot is saved only inside the run folder");
+  return rel;
+}
 
 /** The Browser tool's name, as a role's `tools` list names it (src/worker/roles/implement.role.ts). */
 export const BROWSER_TOOL = "Browser";
@@ -35,7 +49,10 @@ export function browserTool(readPage: ReadPage): ToolSpec {
     },
     capability: "read",
     async run(input, ctx) {
-      const read = await readPage({ url: str(input, "url", true), run_dir: ctx.policy.workdir, screenshot: str(input, "screenshot", false) });
+      const url = str(input, "url", true);
+      const shot = str(input, "screenshot", false);
+      const screenshot = shot === undefined ? undefined : await screenshotPath(ctx, shot);
+      const read = await readPage({ url, run_dir: ctx.policy.workdir, screenshot });
       if ("refused" in read) throw new Refusal(read.refused);
       const head = [`URL: ${read.url}`, `Status: ${read.status ?? "unknown"}`, ...(read.screenshot === null ? [] : [`Screenshot: ${read.screenshot}`])];
       return capped(ctx, `${head.join("\n")}\n\n${read.text}`);

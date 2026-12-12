@@ -1,6 +1,6 @@
 // Design 05-browser: build agents open localhost and research sites through one Browser tool, headless until phase 2
 // adds Chrome; with browser.backend none, no Browser tool is offered.
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readPage } from "../../src/browser/read-page.js";
@@ -8,6 +8,8 @@ import { browserConfig } from "../../src/core/config.js";
 import { headlessBackend } from "../../src/impl/browser/headless.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { REGISTRY, selectPlugins } from "../../src/plugins.js";
+import { NoOpSandbox } from "../../src/impl/sandbox/noop-sandbox.js";
+import type { SandboxHandle } from "../../src/shared/sandbox.js";
 import { guardPolicy } from "../../src/shared/tools/policy.js";
 import type { ToolContext, ToolSpec } from "../../src/shared/tools/types.js";
 import { NOT_GRANTED, ToolGate, bridgedTools, harnessTools } from "../../src/impl/runner/tool-bridge.js";
@@ -20,8 +22,12 @@ import { cleanScanner } from "../helpers/fakes/config.js";
 import { tempDir } from "../helpers/temp-dir.js";
 import { type FakeBackend, fakeBackend } from "./fake-backend.js";
 
-const ctxIn = (workdir: string): ToolContext =>
-  ({ sandbox: {} as never, handle: {} as never, policy: guardPolicy({ workdir, deny_paths: [], writable_paths: [], env_allowlist: {} }) });
+/** A tool context in `workdir`; the NoOp sandbox only resolves paths (checkPath), no browser is started. */
+const ctxIn = (workdir: string, deny_paths: string[] = []): ToolContext => ({
+  sandbox: new NoOpSandbox(workdir),
+  handle: { workdir } as SandboxHandle,
+  policy: guardPolicy({ workdir, deny_paths, writable_paths: [], env_allowlist: {} }),
+});
 
 const browserOf = (tools: readonly ToolSpec[]) => tools.filter((t) => t.name === "Browser");
 /** The implement role's tools as roleSpec builds them, with `backend` selected (or none). */
@@ -52,7 +58,22 @@ describe("Browser tool", () => {
     const [tool] = browserOf(implementTools(backend));
     const workdir = tempDir("sf-browser-tool-");
     expect(await tool!.run({ url: "file:///etc/passwd" }, ctxIn(workdir))).toMatchObject({ ok: false, error: expect.stringMatching(/only http and https/) });
-    expect(await tool!.run({ url: "https://example.com/", screenshot: "../x.png" }, ctxIn(workdir))).toMatchObject({ ok: false, error: expect.stringMatching(/inside the run folder/) });
+    expect(await tool!.run({ url: "https://example.com/", screenshot: "../x.png" }, ctxIn(workdir))).toMatchObject({ ok: false, error: expect.stringMatching(/outside the workdir/) });
+    expect(backend.opened).toEqual([]);
+  });
+
+  it("refuses a screenshot through a symlink that leaves the run folder, or into a denied path, writing nothing", async () => {
+    const backend = fakeBackend();
+    const [tool] = browserOf(implementTools(backend));
+    const workdir = tempDir("sf-browser-tool-");
+    const elsewhere = tempDir("sf-browser-elsewhere-");
+    symlinkSync(elsewhere, join(workdir, "shots"));
+    const viaLink = await tool!.run({ url: "http://localhost:3000/", screenshot: "shots/x.png" }, ctxIn(workdir));
+    expect(viaLink).toMatchObject({ ok: false, error: expect.stringMatching(/outside the workdir/) });
+    expect(existsSync(join(elsewhere, "x.png"))).toBe(false);
+    mkdirSync(join(workdir, "vault"));
+    const denied = await tool!.run({ url: "http://localhost:3000/", screenshot: "vault/x.png" }, ctxIn(workdir, [join(workdir, "vault")]));
+    expect(denied).toMatchObject({ ok: false, error: expect.stringMatching(/denied path/) });
     expect(backend.opened).toEqual([]);
   });
 
