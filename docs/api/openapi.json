@@ -6866,6 +6866,68 @@
         }
       }
     },
+    "/api/v1/items/plans": {
+      "get": {
+        "operationId": "items.plans",
+        "summary": "Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges.",
+        "tags": [
+          "items"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "as_of": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "listed": {
+                      "type": "number"
+                    },
+                    "projects": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "as_of",
+                    "total",
+                    "listed",
+                    "projects"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/{id}/merge-check/recheck": {
       "post": {
         "operationId": "items.recheck",
@@ -7558,7 +7620,7 @@
     "/api/v1/overview/brief": {
       "get": {
         "operationId": "overview.brief",
-        "summary": "A short digest for status questions: the open items counted by stage and by what blocks them, what needs the owner as the Tasks page's Needs you shows it (total is that page's count; held, the asks left out of it until review time; each item with its why, since when it waits and its commands), the running items and the items merged since local midnight. Each list has its total; trimmed names a list cut to fewer rows.",
+        "summary": "A short digest for status questions, in plain words with local times; each says sentence explains its numbers. needs_you: what needs the owner now (tasks_page_count is the Tasks page's number: the items under now plus the alarms), the asks under later that wait until review time and are not in that number, and the alarms. merging: the items that passed review, each with its state. main: whether main passes its full test run, from which commit and when, and the failing tests. load: this computer's load, what it means for its cores, its memory and the programs that use the most CPU. running: the runs in progress. open: the open items, each counted once. problems: the items that stopped and why. next: the queued items in order and those that wait for another, by name. merged_today: since local midnight. Each list has its total; trimmed names a list cut to fewer rows.",
         "tags": [
           "overview"
         ],
@@ -7575,94 +7637,280 @@
                     "as_of": {
                       "type": "string"
                     },
-                    "counts": {
-                      "type": "object",
-                      "properties": {
-                        "open": {
-                          "type": "integer"
-                        },
-                        "by_stage": {
-                          "type": "object"
-                        },
-                        "by_blocked_on": {
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "open",
-                        "by_stage",
-                        "by_blocked_on"
-                      ],
-                      "additionalProperties": false
-                    },
                     "needs_you": {
                       "type": "object",
                       "properties": {
-                        "total": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "tasks_page_count": {
                           "type": "integer"
                         },
-                        "held": {
-                          "type": "integer"
+                        "now": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "owner_does": {
+                                    "type": "string"
+                                  },
+                                  "why": {
+                                    "type": "string"
+                                  },
+                                  "waiting_since": {
+                                    "type": "string"
+                                  },
+                                  "can_merge": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "owner_does",
+                                  "why",
+                                  "waiting_since",
+                                  "can_merge"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
                         },
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "title": {
-                                "type": "string"
-                              },
-                              "why": {
-                                "type": "string"
-                              },
-                              "waiting_since": {
-                                "type": "string"
-                              },
-                              "commands": {
-                                "type": "array",
-                                "items": {
+                        "later": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "anyOf": [
+                                {
                                   "type": "string"
+                                },
+                                {
+                                  "type": "null"
                                 }
-                              }
+                              ]
                             },
-                            "required": [
-                              "id",
-                              "title",
-                              "why",
-                              "waiting_since",
-                              "commands"
-                            ],
-                            "additionalProperties": false
-                          }
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "owner_does": {
+                                    "type": "string"
+                                  },
+                                  "why": {
+                                    "type": "string"
+                                  },
+                                  "waiting_since": {
+                                    "type": "string"
+                                  },
+                                  "can_merge": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "owner_does",
+                                  "why",
+                                  "waiting_since",
+                                  "can_merge"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
                         },
-                        "checks": {
+                        "alarms": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "do": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "do"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "tasks_page_count",
+                        "now",
+                        "later",
+                        "alarms"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "merging": {
+                      "type": "object",
+                      "properties": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "passed_review": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "state"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "passed_review"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "main": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "commit": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failing_tests": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "says",
+                        "commit",
+                        "failing_tests"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "load": {
+                      "type": "object",
+                      "properties": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "programs": {
                           "type": "array",
                           "items": {
                             "type": "object",
                             "properties": {
-                              "text": {
+                              "name": {
                                 "type": "string"
                               },
-                              "command": {
-                                "type": "string"
+                              "processes": {
+                                "type": "integer"
+                              },
+                              "cpu_percent": {
+                                "type": "number"
                               }
                             },
                             "required": [
-                              "text",
-                              "command"
+                              "name",
+                              "processes",
+                              "cpu_percent"
                             ],
                             "additionalProperties": false
                           }
                         }
                       },
                       "required": [
-                        "total",
-                        "held",
-                        "items",
-                        "checks"
+                        "says",
+                        "programs"
                       ],
                       "additionalProperties": false
                     },
@@ -7703,6 +7951,144 @@
                       "required": [
                         "total",
                         "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "open": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "says": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "says"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "problems": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "why"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "next": {
+                      "type": "object",
+                      "properties": {
+                        "says": {
+                          "type": "string"
+                        },
+                        "queued": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "next_step": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "next_step"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "waiting": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "waits": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "waits"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "queued",
+                        "waiting"
                       ],
                       "additionalProperties": false
                     },
@@ -7768,9 +8154,14 @@
                   },
                   "required": [
                     "as_of",
-                    "counts",
                     "needs_you",
+                    "merging",
+                    "main",
+                    "load",
                     "running",
+                    "open",
+                    "problems",
+                    "next",
                     "merged_today",
                     "trimmed"
                   ],
@@ -10111,7 +10502,7 @@
     "/api/v1/schedules": {
       "get": {
         "operationId": "schedules.list",
-        "summary": "Every schedule, Check a page ones too, as stored, with skip_when_busy.",
+        "summary": "Every schedule, Check a page ones too, as stored, with skip_when_busy and repeats (its cadence in words).",
         "tags": [
           "schedules"
         ],
@@ -10489,6 +10880,63 @@
         }
       }
     },
+    "/api/v1/schedules/today": {
+      "get": {
+        "operationId": "schedules.today",
+        "summary": "What every schedule did since local midnight, in words with local times: what it repeats on (repeats), its next time, and each run's result and output; says counts the ones that ran.",
+        "tags": [
+          "schedules"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "says": {
+                      "type": "string"
+                    },
+                    "schedules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "says",
+                    "schedules"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/session": {
       "get": {
         "operationId": "session.read",
@@ -10666,7 +11114,7 @@
     "/api/v1/settings/history": {
       "get": {
         "operationId": "settings.history",
-        "summary": "The settings change history alone, newest first (seq, at, actor, key, project, old and new value), with an optional key filter.",
+        "summary": "The settings change history alone, newest first (seq, at, when and by in words, actor, key, project, old and new value), with an optional key filter. With the key of a setting it also answers setting: the value in force now, who set it and when (says), its default and what it does. Read this for any question on a setting's value or on what the owner decided about it.",
         "tags": [
           "settings"
         ],
@@ -10689,6 +11137,41 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "setting": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "default_value": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "says",
+                        "value",
+                        "default_value",
+                        "description",
+                        "projects"
+                      ],
+                      "additionalProperties": false
+                    },
                     "history": {
                       "type": "array",
                       "items": {
@@ -11693,7 +12176,7 @@
     "/api/v1/system/load": {
       "get": {
         "operationId": "system.load",
-        "summary": "This host's load: the 1, 5 and 15 minute load averages and the top processes by CPU (command name and CPU percent; never arguments).",
+        "summary": "This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU (name, how many processes, CPU percent together, where 100 is one core; never arguments).",
         "tags": [
           "system"
         ],
@@ -11707,6 +12190,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "says": {
+                      "type": "string"
+                    },
                     "load_1m": {
                       "type": "number"
                     },
@@ -11716,6 +12202,9 @@
                     "load_15m": {
                       "type": "number"
                     },
+                    "cores": {
+                      "type": "integer"
+                    },
                     "top": {
                       "type": "array",
                       "items": {
@@ -11724,12 +12213,16 @@
                           "name": {
                             "type": "string"
                           },
+                          "processes": {
+                            "type": "integer"
+                          },
                           "cpu_percent": {
                             "type": "number"
                           }
                         },
                         "required": [
                           "name",
+                          "processes",
                           "cpu_percent"
                         ],
                         "additionalProperties": false
@@ -11737,9 +12230,11 @@
                     }
                   },
                   "required": [
+                    "says",
                     "load_1m",
                     "load_5m",
                     "load_15m",
+                    "cores",
                     "top"
                   ],
                   "additionalProperties": false

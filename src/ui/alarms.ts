@@ -197,7 +197,7 @@ function spendOf(a: Alert): { period: string; pct: string } {
 }
 
 /** The base sha of a red_main alert, from its key `red_main:<sha>` (a host check alert: `red_main:<sha>:checks_env`). */
-function redMainSha(a: Alert): string {
+export function redMainSha(a: Alert): string {
   return a.pattern_key.slice("red_main:".length).split(":")[0]!;
 }
 

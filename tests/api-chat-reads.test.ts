@@ -6,6 +6,7 @@ import { REGISTRY } from "../src/api/index.js";
 import { callCapability } from "../src/api/registry.js";
 import { ChatToolBroker, callFeatureTool, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { readFeatureMap } from "../src/api/feature-map.js";
+import { trimResult } from "../src/core/trim-result.js";
 import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -32,11 +33,62 @@ const CHANGES = [
 ];
 const store = {
   getWorkItem: async (id: string) => ITEMS.find((i) => i.id === id) ?? null,
-  listWorkItemsWhere: async (f: { stage?: string; updated_since?: string }) => ITEMS.filter((i) => i.stage === f.stage && (f.updated_since === undefined || i.updated_at >= f.updated_since)),
+  listWorkItemsWhere: async (f: { stage?: string; updated_since?: string; exclude_closed?: boolean; limit?: number }) => ITEMS.filter((i) => (f.exclude_closed === true ? i.stage !== "CLOSED" : i.stage === f.stage) && (f.updated_since === undefined || i.updated_at >= f.updated_since)).slice(0, f.limit),
+  countWorkItemsWhere: async (f: { exclude_closed?: boolean }) => ITEMS.filter((i) => f.exclude_closed !== true || i.stage !== "CLOSED").length,
   listSettingChanges: async (limit: number) => CHANGES.slice(0, limit),
 };
 const d = { clock, store, scanner } as unknown as ServerDeps;
 const call = (id: string, input: unknown) => callCapability(REGISTRY, d, id, input, new Withholder(scanner));
+
+describe("items.plans", () => {
+  it("answers 100 open items, titles cut and grouped by project, inside the chat's result size", async () => {
+    const saved = ITEMS.length;
+    for (let n = 0; n < 100; n++) {
+      ITEMS.push(item(`wi_ab${String(n).padStart(6, "0")}`, {
+        stage: "IMPLEMENTING", close_reason: null, project: n % 2 === 0 ? "github:github.com:A" : "", blocked_on: n % 3 === 0 ? "human" : "dependency",
+        title: `A long title for the open item number ${n} that runs well past forty characters`,
+        problem: `Chat cannot say what the queue changes in item ${n}. A second sentence follows.`,
+        parent_id: n < 10 ? "wi_cd000001" : null, phase: n < 10 ? n + 1 : null,
+      }));
+    }
+    try {
+      const r = await call("items.plans", {});
+      expect(r.status).toBe(200);
+      const v = r.value as { total: number; projects: Record<string, { id: string; title: string; summary: string; blocked_on: string; parent?: string; phase?: number }[]> };
+      const rows = Object.values(v.projects).flat().filter((x) => x.id.startsWith("ab"));
+      expect(rows).toHaveLength(100);
+      expect(v.total).toBeGreaterThanOrEqual(100);
+      expect(Object.keys(v.projects)).toEqual(expect.arrayContaining(["github:github.com:A", "(none)"]));
+      expect(rows.every((x) => x.title.length <= 40 && x.summary.length <= 30)).toBe(true);
+      const phases = rows.filter((x) => x.phase !== undefined);
+      expect(phases).toHaveLength(10);
+      expect(phases.every((x) => x.parent === "cd000001")).toBe(true);
+      expect(rows.filter((x) => x.phase === undefined).every((x) => !("parent" in x))).toBe(true);
+      const group = v.projects["(none)"]!;
+      expect(group[0]!.blocked_on).toBe("human");
+      const cutResult = trimResult({}, v) as { result: unknown; trimmed?: unknown };
+      expect(cutResult).not.toBeNull();
+      expect(cutResult.trimmed).toBeUndefined();
+      expect(cutResult.result).toEqual(v);
+    } finally {
+      ITEMS.length = saved;
+    }
+  });
+
+  it("counts every open item in total when there are more than it lists, and says how many it listed", async () => {
+    const saved = ITEMS.length;
+    for (let n = 0; n < 210; n++) ITEMS.push(item(`wi_ef${String(n).padStart(6, "0")}`, { stage: "QUEUED", close_reason: null, blocked_on: null, parent_id: null, phase: null }));
+    try {
+      const v = (await call("items.plans", {})).value as { total: number; listed: number; projects: Record<string, unknown[]> };
+      const open = ITEMS.filter((i) => i.stage !== "CLOSED").length;
+      expect(v.total).toBe(open);
+      expect(v.listed).toBe(Object.values(v.projects).flat().length);
+      expect(v.listed).toBeLessThan(v.total);
+    } finally {
+      ITEMS.length = saved;
+    }
+  });
+});
 
 describe("settings.history", () => {
   it("is a registered read and lists the changes newest first", async () => {
@@ -50,6 +102,26 @@ describe("settings.history", () => {
     const h = (r.value as { history: { seq: number; old_value: string | null; new_value: string | null }[] }).history;
     expect(h.map((x) => x.seq)).toEqual([3, 1]);
     expect([h[0]!.old_value, h[0]!.new_value]).toEqual(["3", "2"]);
+  });
+});
+
+describe("settings.history of one key (what did I decide about it)", () => {
+  const overrides = [{ key: "auto_merge_max_tier", project: "", value: 2, updated_at: iso(5), updated_by: "local:owner" }];
+  const settings = { repo: { owner: "o", name: "r" }, resolveProject: async () => null, base: { file: { auto_merge_max_tier: 0 }, layers: { defaults: {}, projects: {} } } };
+  const answer = async (stored: unknown[]) => {
+    const kinds = { listSettingOverrides: async () => stored, getFactorySetting: async () => null, listLearnedSettings: async () => [], listFactorySettings: async () => [] };
+    const deps = { ...d, settings, store: { ...store, ...kinds } } as unknown as ServerDeps;
+    const r = await callCapability(REGISTRY, deps, "settings.history", { key: "auto_merge_max_tier" }, new Withholder(scanner));
+    return (r.value as { setting: { says: string; value: string } }).setting;
+  };
+  it("says the stored value with who set it and when, not the config file's value", async () => {
+    const s = await answer(overrides);
+    expect(s.value).toBe("2");
+    expect(s.says).toMatch(/^auto_merge_max_tier is 2 now, set by the owner .*5 minutes ago.* \(3 before\)\. 2 changes recorded\.$/);
+  });
+  it("a setting whose changes were taken back says the file's value is in force, and does not claim it was never changed", async () => {
+    const s = await answer([]);
+    expect(s.says).toContain("auto_merge_max_tier is 0 now, from the factory's config file; no change made in Settings is in force now");
   });
 });
 

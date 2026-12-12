@@ -11,6 +11,14 @@ const OUT = jsonObject();
 
 const PLAN = object({ id: string(), title: nullable(string()), done_criteria: array(string()), allowed_paths: array(string()), updated_at: string() });
 const MERGED = object({ hours: number(), items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string() })) });
+const PLANS = object({ as_of: string(), total: number(), listed: number(), projects: jsonObject() });
+/** The most open items items.plans reads, and the widest title and summary it answers, in characters. */
+const PLANS_SCAN = 200;
+const PLAN_TITLE_MAX = 40;
+const PLAN_SUMMARY_MAX = 30;
+/** Rows within a project: blocked on the owner first, then items nothing blocks, then the rest. */
+const planRank = (blockedOn: string | null): number => (blockedOn === "human" ? 0 : blockedOn === null || blockedOn === "none" ? 1 : 2);
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 /** The default window of items.merged, in hours, and the most closed items it reads. */
 const MERGED_HOURS = 2;
 const MERGED_SCAN = 500;
@@ -30,6 +38,28 @@ export const ITEMS_DETAIL: readonly Declared[] = [
       const w = await c.d.store.getWorkItem(i.id as never);
       if (w === null) return refuse(404, "Not found.");
       return { id: w.id, title: w.title, done_criteria: w.done_criteria ?? [], allowed_paths: w.allowed_paths, updated_at: String(w.updated_at) };
+    },
+  }),
+  declare({
+    id: "items.plans", area: "items", permission: "read", method: "GET", path: "/api/v1/items/plans",
+    description: "Every open item's plan in one short row, grouped by project under projects: short id, title (40 characters), summary (the first sentence of its problem, 30 characters), blocked_on, and for a phase its parent's short id and phase number. total counts all open items; listed, the rows answered (at most 200). For what the factory will look like once the queue merges.",
+    input: object({}), output: PLANS,
+    run: async (c) => {
+      const { shortItemId } = await import("../../core/local-cli-run.js");
+      const [rows, total] = await Promise.all([
+        c.d.store.listWorkItemsWhere({ exclude_closed: true, limit: PLANS_SCAN }),
+        c.d.store.countWorkItemsWhere({ exclude_closed: true }),
+      ]);
+      const projects: Record<string, unknown[]> = {};
+      for (const w of rows) {
+        const first = (w.problem ?? "").trim().split(/(?<=[.!?])\s|\n/)[0] ?? "";
+        const phase = w.parent_id !== null && w.phase !== null ? { parent: shortItemId(w.parent_id), phase: w.phase } : {};
+        (projects[w.project || "(none)"] ??= []).push({
+          id: shortItemId(w.id), title: cut(w.title ?? "(no title)", PLAN_TITLE_MAX), summary: cut(first, PLAN_SUMMARY_MAX), blocked_on: w.blocked_on ?? null, ...phase,
+        });
+      }
+      for (const list of Object.values(projects)) (list as { blocked_on: string | null }[]).sort((a, b) => planRank(a.blocked_on) - planRank(b.blocked_on));
+      return { as_of: c.d.clock.now().toISOString(), total, listed: rows.length, projects };
     },
   }),
   declare({

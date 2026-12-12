@@ -45,8 +45,8 @@ import { ApprovalsSection } from "./standing.js";
 // Details: the improve report link (Health's Improve tab), standing rules that are off, decided entries, the pushbacks
 // (rules-pushbacks.tsx, when the ledger lists them), Retired, and How this works. Only the owner sends.
 // With the ledger off the page is an EmptyState whose action is Turn on, first, above the standing card (stores `integrations`,
-// the plugin name only, through POST /api/v1/settings, then loads the rules), and an agents home picker over the
-// known homes (AGENTS_HOME when set, ~/.agents) shows the chosen one's check: both CLIs executable, else the missing file.
+// the plugin name only, through POST /api/v1/settings, then loads the rules), and an agents home picker shows the home
+// in use (AGENTS_HOME when set, ~/.agents) and its check: both CLIs executable, else the missing file; the path is under Details.
 
 /** A waiting proposal's first changed lines, by ID, from `GET /api/v1/rules`; a side the ledger did not give is absent. */
 type Excerpt = NonNullable<RulesView["excerpts"]>[string];
