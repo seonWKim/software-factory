@@ -4,6 +4,7 @@
 // database and a fixed key); the chat's tools and the model are fakes, no live model call.
 
 import { describe, expect, it } from "vitest";
+import { CHAT_MAX_STEPS } from "../src/core/chat-agent.js";
 import { ChatToolBroker, type ChatTool, chatCallContext } from "../src/core/chat-agent-tools.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -91,11 +92,11 @@ describe("the chat session's passport", () => {
   });
 });
 
-describe("chat.send", () => {
-  it("runs the turn's tool calls through the chat session's guarded broker and ends its passport", async () => {
+describe("chat.send and chat.continue", () => {
+  /** The dashboard's API over a scripted model and a recording `chat_passport`. */
+  async function api(steps: Partial<LLMResponse>[]) {
     const clock = new FakeClock("2026-11-26T09:00:00.000Z");
     const { store } = await newStore(clock);
-    const steps: Partial<LLMResponse>[] = [{ text: "", tool_calls: [{ id: "c1", name: "list_areas", arguments: "{}" }] }, { text: "Done." }];
     let n = 0;
     const llm: LLMProvider = { complete: async () => ({ stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 }, text: "", ...steps[n++] }) };
     const seen: { run: string; calls: string[]; ended: boolean }[] = [];
@@ -114,9 +115,27 @@ describe("chat.send", () => {
     const pauses: UiPauses = { principal: async () => "local:owner@example.com" as UserId, authorize: async () => ({ allow: true }), csrfToken: newCsrfToken(), log: silent };
     const settings = { ask: { llm, log: silent }, chat_passport } as unknown as UiSettings;
     const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings };
-    const r = await respond(d, { method: "POST", url: "/api/v1/chat/send", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify({ text: "Areas?" }) });
-    const value = JSON.parse(r.body) as { session_id: string; outcome: string };
+    const post = async (path: string, body: unknown) => JSON.parse((await respond(d, {
+      method: "POST", url: `/api/v1/chat/${path}`, host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body),
+    })).body) as { session_id: string; turn_id: string; outcome: string; reason?: string };
+    return { post, seen };
+  }
+  const listAreas = (id: string): Partial<LLMResponse> => ({ text: "", tool_calls: [{ id, name: "list_areas", arguments: "{}" }] });
+
+  it("runs the turn's tool calls through the chat session's guarded broker and ends its passport", async () => {
+    const { post, seen } = await api([listAreas("c1"), { text: "Done." }]);
+    const value = await post("send", { text: "Areas?" });
     expect(value.outcome).toBe("answered");
     expect(seen).toEqual([{ run: `chat:${value.session_id}`, calls: [`chat:${value.session_id} list_areas`], ended: true }]);
+  });
+
+  it("a continued turn's tool calls carry a passport of the same chat session", async () => {
+    const { post, seen } = await api([...Array.from({ length: CHAT_MAX_STEPS + 1 }, (_, i) => listAreas(`c${i}`)), { text: "Done." }]);
+    const sent = await post("send", { text: "Areas?" });
+    expect(sent.reason).toBe("too_many_steps");
+    const value = await post("continue", { turn_id: sent.turn_id });
+    expect(value.outcome).toBe("answered");
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toEqual({ run: `chat:${sent.session_id}`, calls: [`chat:${sent.session_id} list_areas`], ended: true });
   });
 });
