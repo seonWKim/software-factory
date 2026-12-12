@@ -9,7 +9,7 @@
 
 import type { Timestamp } from "../../../shared/types.js";
 import type { ChatSpend } from "../../../core/spend.js";
-import { CHAT_TURN_PHASES, type ChatMessageRecord, type ChatSpendKind, type ChatTurnPhase, type ChatTurnRecord, type ChatTurnStatus, type NewChatMessage } from "../../../interfaces/factory-store.js";
+import { CHAT_TURN_PHASES, CONTINUABLE_REASONS, type ChatMessageRecord, type ChatTrajectory, type ChatTurnWithTrajectory, type ChatSpendKind, type ChatTurnPhase, type ChatTurnRecord, type ChatTurnStatus, type NewChatMessage } from "../../../interfaces/factory-store.js";
 import type { LLMToolCall } from "../../../shared/llm-provider.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { insertChatImages, listChatImages } from "./attachments.js";
@@ -85,10 +85,34 @@ export async function startChatTurn(db: SqlDriver, turn_id: string, session_id: 
   return db.transaction((tx) => insertOnce(db, tx, INSERT_TURN, [turn_id, session_id, at]));
 }
 
-/** Ends a running turn in one transaction, its phase cleared; false when no running turn has this id, so an ended turn keeps its end. */
-export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp): Promise<boolean> {
-  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL WHERE turn_id = ? AND status = 'running'";
-  return (await db.transaction((tx) => tx.run(sql, [status, reason, at, turn_id]))) > 0;
+/**
+ * Ends a running turn in one transaction, its phase cleared and its trajectory set (as JSON; NULL without one); false
+ * when no running turn has this id, so an ended turn keeps its end.
+ */
+export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp, trajectory?: ChatTrajectory): Promise<boolean> {
+  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL, trajectory = ? WHERE turn_id = ? AND status = 'running'";
+  const stored = trajectory === undefined ? null : JSON.stringify(trajectory);
+  return (await db.transaction((tx) => tx.run(sql, [status, reason, at, stored, turn_id]))) > 0;
+}
+
+const CONTINUABLE = CONTINUABLE_REASONS.map((r) => `'${r}'`).join(", ");
+
+/**
+ * chat.continue's claim (design 04-chat-agent): a failed turn with a continuable reason and a trajectory runs again,
+ * its reason and end cleared and its trajectory kept, in one conditional update; false, nothing written, otherwise,
+ * so of two Continues of one turn only the first runs it.
+ */
+export async function resumeChatTurn(db: SqlDriver, turn_id: string): Promise<boolean> {
+  const sql = `UPDATE controller_chat_turns SET status = 'running', reason = NULL, finished_at = NULL, phase = NULL
+    WHERE turn_id = ? AND status = 'failed' AND reason IN (${CONTINUABLE}) AND trajectory IS NOT NULL`;
+  return (await db.transaction((tx) => tx.run(sql, [turn_id]))) > 0;
+}
+
+/** One turn with its trajectory (null when it has none), null for an unknown id. Read-only. */
+export async function getChatTurn(db: SqlDriver, turn_id: string): Promise<ChatTurnWithTrajectory | null> {
+  const [r] = await db.all("SELECT * FROM controller_chat_turns WHERE turn_id = ?", [turn_id]);
+  if (r === undefined) return null;
+  return { ...turnRecord(r), trajectory: r.trajectory == null ? null : (JSON.parse(String(r.trajectory)) as ChatTrajectory) };
 }
 
 const isPhase = (v: unknown): v is ChatTurnPhase => (CHAT_TURN_PHASES as readonly unknown[]).includes(v);
@@ -105,10 +129,13 @@ export async function listChatTurns(db: SqlDriver, limit: number): Promise<ChatT
   const sql = `SELECT t.*, (SELECT m.content FROM controller_chat_messages m WHERE m.session_id = t.session_id AND m.role = 'user' ORDER BY m.seq LIMIT 1) AS preview
     FROM controller_chat_turns t ORDER BY t.created_at DESC, t.${db.dialect.seq} DESC LIMIT ?`;
   const rows = await db.transaction((tx) => tx.all(sql, [Math.max(0, Math.floor(limit))]));
-  return rows.map((r) => ({
+  return rows.map((r) => ({ ...turnRecord(r), preview: r.preview == null || String(r.preview) === "" ? null : String(r.preview) }));
+}
+
+function turnRecord(r: Row): Omit<ChatTurnRecord, "preview"> {
+  return {
     turn_id: String(r.turn_id), session_id: String(r.session_id), status: String(r.status) as ChatTurnStatus,
     phase: String(r.status) === "running" && isPhase(r.phase) ? r.phase : null, reason: r.reason == null ? null : String(r.reason),
-    preview: r.preview == null || String(r.preview) === "" ? null : String(r.preview),
     created_at: String(r.created_at) as Timestamp, finished_at: r.finished_at == null ? null : (String(r.finished_at) as Timestamp),
-  }));
+  };
 }

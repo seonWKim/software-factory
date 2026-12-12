@@ -9,7 +9,7 @@ import { maxWorkers, workerCount } from "../src/core/settings.js";
 import { workerIndexBase } from "../src/config-values.js";
 import { CODE_VERSION_ENV } from "../src/shared/updater.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
-import type { Logger } from "../src/core/log.js";
+import type { Logger } from "../src/shared/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { type RunKind, type WorkItem, usageTokens } from "../src/shared/types.js";
 import { CountedKeepAwake, WorkerPool } from "../src/worker/index.js";

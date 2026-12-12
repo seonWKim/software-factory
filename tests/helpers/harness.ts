@@ -6,7 +6,7 @@ import { DEFAULT_COORDINATION } from "../../src/core/coordination.js";
 import type { CoordinationSettings } from "../../src/shared/stores/coordination.js";
 import { Sessions } from "../../src/core/session.js";
 import type { LocalRoute } from "../../src/core/worker-deps.js";
-import type { Logger } from "../../src/core/log.js";
+import type { Logger } from "../../src/shared/log.js";
 import type { Run, RunKind, Tier, WorkItem, WorkItemId, WorkerId } from "../../src/shared/types.js";
 import type { AgentRunResult, AgentRunSpec } from "../../src/shared/agent-runner.js";
 import type { EgressScanner } from "../../src/shared/egress-scanner.js";

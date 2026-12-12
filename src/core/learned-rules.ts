@@ -3,7 +3,7 @@
 // their own heading: each rule's default, with its exceptions and scope as the ledger words them, for the agent to
 // apply.
 
-import { type Logger, errorText } from "./log.js";
+import { type Logger, errorText } from "../shared/log.js";
 import type { GuidanceSource } from "./worker-deps.js";
 import type { TacitLedger, TacitRule } from "../interfaces/tacit-ledger.js";
 

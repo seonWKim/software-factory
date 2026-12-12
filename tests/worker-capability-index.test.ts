@@ -3,7 +3,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { WRITE_TOOLS, Worker } from "../src/worker/index.js";
 import type { WorkerId } from "../src/shared/types.js";
 import type { WorkerDeps } from "../src/core/worker-deps.js";
-import type { Logger } from "../src/core/log.js";
+import type { Logger } from "../src/shared/log.js";
 import { Bm25CapabilitySearch } from "../src/impl/capability/bm25-capability-search.js";
 import { PackGuidance } from "../src/impl/capability/project-guidance.js";
 import { packSkillDirs, type Pack } from "../src/packs/packs.js";

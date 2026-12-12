@@ -8,7 +8,7 @@ import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN } from "..
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { buildStatsStore } from "../src/compose.js";
 import { settingsBase } from "../src/core/settings-base.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import { resolveSettings } from "../src/core/settings.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
