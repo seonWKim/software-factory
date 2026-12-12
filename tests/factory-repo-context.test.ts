@@ -11,6 +11,7 @@ import { type ContextReader, contextTools } from "../src/core/contexts.js";
 import { type SettingsBase } from "../src/core/settings.js";
 import type { UserId } from "../src/shared/types.js";
 import { FACTORY_CONTEXT, factoryContextParts, factoryRepoContext, factoryRepoReader } from "../src/impl/broker/factory-repo-context.js";
+import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { ServerDeps } from "../src/ui/server.js";
 import { git } from "./helpers/git-fixture.js";
@@ -44,10 +45,11 @@ function repoWith(o: { origin: boolean }): string {
   return repo;
 }
 
+const SCANNER = new PatternEgressScanner(async () => []);
 const toolsOver = (repo: string, deny_paths: readonly string[] = ["secrets"]) => {
   const fs: ContextReader = { list: async () => [], read: async () => { throw new Error("no fs read"); }, realpath: async () => null };
   const { builtin, reader } = factoryContextParts({ repo, deny_paths, base: "main", other: fs });
-  const [search, read] = contextTools([builtin], reader);
+  const [search, read] = contextTools([builtin], reader, SCANNER);
   return { search: search!, read: read! };
 };
 

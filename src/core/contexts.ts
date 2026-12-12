@@ -7,8 +7,9 @@
 // a name it does not list keeps its config `enabled`. The chat gets two read-only tools over the enabled contexts,
 // context_search and context_read; nothing here writes. Core does no I/O: every file read goes through a ContextReader.
 
-import type { ChatTool } from "./chat-agent-tools.js";
+import type { ChatTool } from "./chat-agent-tools.js"; import type { EgressScanner } from "../shared/egress-scanner.js";
 import { type ExtraDenyContext, extraDenyPaths } from "./extra-deny-paths.js";
+import { guardedReader } from "./secret-guard.js";
 import { isRecord } from "../shared/is-record.js";
 import { isUnder, normalize, relativeTo } from "../shared/tools/paths.js"; import { type ContextEntry } from "../shared/config-types.js";
 
@@ -154,9 +155,11 @@ const listedNames = new WeakMap<ContextReader, Map<string, { at: number; files: 
 
 /**
  * The files of `contexts` whose context name and path hold every word of `q` (case-insensitive; an empty `q`: the files
- * nearest the top), at most CONTEXT_FILES_MAX_ROWS: a match in the file's own name first. Names only, no file is read.
+ * nearest the top), at most CONTEXT_FILES_MAX_ROWS: a match in the file's own name first. Names only, no file is read;
+ * a credential file is left out (secret-guard.ts).
  */
-export async function contextFiles(reader: ContextReader, contexts: readonly ContextEntry[], q: string, now: Date): Promise<{ context: string; path: string }[]> {
+export async function contextFiles(unguarded: ContextReader, scanner: Pick<EgressScanner, "scan" | "redact">, contexts: readonly ContextEntry[], q: string, now: Date): Promise<{ context: string; path: string }[]> {
+  const reader = guardedReader(unguarded, scanner);
   const kept = listedNames.get(reader) ?? new Map<string, { at: number; files: Promise<string[]> }>();
   listedNames.set(reader, kept);
   // NFC: macOS gives some names in decomposed letters, so a Korean name typed whole would never match.
@@ -175,20 +178,23 @@ export async function contextFiles(reader: ContextReader, contexts: readonly Con
   return [...named, ...under].slice(0, CONTEXT_FILES_MAX_ROWS);
 }
 
-/** The real path of `rel` in `c`, or why not: missing, or outside the context once symlinks are resolved. */
-async function inside(reader: ContextReader, c: ContextEntry, rel: string): Promise<{ file: string } | { error: ReturnType<typeof fail> }> {
+/** The one answer for a file that is missing, outside its context, a credential file or not text: which of them it is stays unsaid. */
+const NO_FILE = fail("not_found", "No file the chat can read is at this path of the context: it is missing, outside the context, not text, or a kind of file that holds credentials.");
+
+/** The real path of `rel` in `c`, or null: missing, denied, or outside the context once symlinks are resolved. */
+async function inside(reader: ContextReader, c: ContextEntry, rel: string): Promise<string | null> {
   const real = await reader.realpath(normalize(`${c.path}/${rel}`));
-  if (real === null) return { error: fail("not_found", `No file ${rel} in context ${c.name}.`) };
-  if (!isUnder(normalize(real), c.path)) return { error: fail("outside_context", `${rel} resolves outside context ${c.name}; only files inside it are read.`) };
-  return { file: real };
+  return real !== null && isUnder(normalize(real), c.path) ? real : null;
 }
 
 /**
  * context_search and context_read over `contexts` (the enabled ones), read-only: none when the list is empty. Each
- * result names the context and the file's path in it; the chat scans every result (channel tool_result).
+ * result names the context and the file's path in it. Every read goes through guardedReader (secret-guard.ts), so a
+ * search and a cut see a file's text without its secrets; the chat scans every result too (channel tool_result).
  */
-export function contextTools(contexts: readonly ContextEntry[], reader: ContextReader): ChatTool[] {
+export function contextTools(contexts: readonly ContextEntry[], unguarded: ContextReader, scanner: Pick<EgressScanner, "scan" | "redact">): ChatTool[] {
   if (contexts.length === 0) return [];
+  const reader = guardedReader(unguarded, scanner);
   const names = contexts.map((c) => c.name);
   const named = (args: unknown): ContextEntry[] | null => {
     const n = arg(args, "context");
@@ -247,11 +253,10 @@ export function contextTools(contexts: readonly ContextEntry[], reader: ContextR
         if (rel === null) return fail("bad_args", "path must be a non-empty string");
         const c = contexts.find((x) => x.name === name);
         if (!c) return fail("not_found", `No context ${name}; the contexts are ${names.join(", ")}.`);
-        const found = await inside(reader, c, rel);
-        if ("error" in found) return found.error;
-        const text = await reader.read(found.file);
+        const file = await inside(reader, c, rel), text = file === null ? null : await reader.read(file).catch(() => null);
+        if (file === null || text === null) return NO_FILE;
         const cut = text.length > CONTEXT_READ_MAX_CHARS;
-        const path = relativeTo(normalize(found.file), c.path);
+        const path = relativeTo(normalize(file), c.path);
         return { ok: true, content: { context: c.name, path, text: text.slice(0, CONTEXT_READ_MAX_CHARS), ...(cut && { truncated: true, total_chars: text.length }) } };
       },
     },

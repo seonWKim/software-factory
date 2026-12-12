@@ -24,7 +24,7 @@ export function logToFiles(dir: string | null): void {
 
 /**
  * The last `maxBytes` of `<dir>/<source>.log` as text, starting at a whole line, and whether older text was left out;
- * null when the file does not exist. Reads only the tail, so a long log costs no more than a short one.
+ * null when the file does not exist. A line longer than that is left out, never answered from its middle. Reads only the tail, so a long log costs no more than a short one.
  */
 export async function readLogTail(dir: string, source: LogSource, maxBytes: number): Promise<{ text: string; cut: boolean } | null> {
   const fh = await open(join(dir, `${source}.log`), "r").catch(() => null);
@@ -34,7 +34,7 @@ export async function readLogTail(dir: string, source: LogSource, maxBytes: numb
     const start = Math.max(0, size - maxBytes), buf = Buffer.alloc(size - start);
     await fh.read(buf, 0, buf.length, start);
     const text = buf.toString("utf8");
-    return start === 0 ? { text, cut: false } : { text: text.slice(text.indexOf("\n") + 1), cut: true };
+    return start === 0 ? { text, cut: false } : { text: text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : "", cut: true };
   } finally {
     await fh.close();
   }

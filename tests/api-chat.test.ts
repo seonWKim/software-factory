@@ -61,7 +61,7 @@ async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
 
 describe("the chat declarations", () => {
   it("declares chat.send, chat.continue, chat.transcript, chat.image, chat.turns, chat.decision, chat.command, chat.held, chat.mode and chat.starters, owner-only with schemas and a description, listed in src/api/index.ts", () => {
-    const ids = ["chat.send", "chat.continue", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.mode", "chat.starters"];
+    const ids = ["chat.send", "chat.continue", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.held-result", "chat.mode", "chat.starters"];
     expect(CHAT.map((c) => c.id)).toEqual(ids);
     for (const c of CHAT) {
       expect(c.permission).toBe("owner");

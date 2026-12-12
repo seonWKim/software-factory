@@ -9,14 +9,16 @@ import { SLOW, ask, fake, field, json, page, sendButton } from "./ui-chat-fake.j
 // The message box's picker (design 09-dashboard-chat-composer): `/` commands, `@` items, pages and files, `$` skills.
 // The faked answers have the shape the real routes give (feature map, settings.capabilities, items.list, contexts.files).
 
-const PICKER_MODULE = "../web/src/views/chat-picker.js";
-const { OFTEN_USED } = (await import(/* @vite-ignore */ PICKER_MODULE)) as { OFTEN_USED: string[] };
+const COMMANDS_MODULE = "../web/src/views/chat-commands.js";
+const { COMMANDS: LISTED } = (await import(/* @vite-ignore */ COMMANDS_MODULE)) as { COMMANDS: { id: string; words: string }[] };
 const PAGES_MODULE = "../web/src/pages.js";
 const { PAGES } = (await import(/* @vite-ignore */ PAGES_MODULE)) as { PAGES: { path: string }[] };
 
 const ONE = "wi_5a15722e4c6a4279962d2dd090a9d938", TWO = "wi_404c2eafa1f449dba08374e1e6f304e1";
 const summary = (c: (typeof DECLARATIONS)[number]) => ({ id: c.id, area: c.area, description: c.description, permission: c.permission, method: c.method, path: c.path });
-const COMMANDS = DECLARATIONS.map(summary);
+// `zebra.list` stands for a capability added later, with no words of the owner's.
+const COMMANDS = [...DECLARATIONS.map(summary), { id: "zebra.list", area: "zebra", description: "The zebras", permission: "read", method: "GET", path: "/api/v1/zebra" }];
+const names = () => screen.getAllByRole("option").map((o) => o.firstElementChild!.textContent);
 const skill = (name: string, state: "ok" | "changed" = "ok") => ({
   kind: "skill", id: `skill:${name}`, name, detail: "/home/o/.claude/skills", enabled: state === "ok", roles: [], last_used: null,
   description: state === "ok" ? `Does ${name}.` : null, imported: { source: "claude", path: `/home/o/.claude/skills/${name}/SKILL.md`, state },
@@ -53,68 +55,154 @@ const chosen = (box: HTMLElement) => document.getElementById(box.getAttribute("a
 const confirmRow = (name: string) => screen.findByRole("group", { name }, SLOW);
 
 describe("/ commands", () => {
-  it("lists the registry's commands, without the ones only a paired source can call", async () => {
+  it("opens on the daily commands, in the owner's order, in plain words", async () => {
     page();
     const box = await type("/");
-    const all = within(await list());
-    await option(/^overview\.brief/);
+    await option(/^What needs me/);
     expect(box.getAttribute("aria-expanded")).toBe("true");
-    expect(all.getAllByRole("option")).toHaveLength(COMMANDS.filter((c) => c.permission !== "source").length);
-    expect(all.queryByRole("option", { name: /^activity\.ingest/ })).toBeNull();
+    expect(names()).toEqual(["What needs me", "How’s it going", "Add a task", "What merged today", "Spend", "Schedules"]);
   });
 
-  it("letters a name holds find by name only, else by what the commands do", async () => {
+  it("shows no capability id, in no row nor its tooltip, also when the id is what was typed", async () => {
     page();
-    const all = await type("/tasks");
-    await option(/^tasks\.list/);
-    expect(screen.getAllByRole("option").filter((o) => !o.textContent!.startsWith("tasks."))).toEqual([]);
-    fireEvent.change(all, { target: { value: "/digest" } });
-    await option(/^overview\.brief/);
-    fireEvent.change(all, { target: { value: "" } });
-    const box = await type("/tasks.cr");
-    await waitFor(() => expect(chosen(box)).toMatch(/^tasks\.create/), SLOW);
+    const box = await type("/");
+    await option(/^Spend/);
+    const ids = COMMANDS.map((c) => c.id);
+    const seen = new Set<string>();
+    for (const word of ["", ...ids]) {
+      fireEvent.change(box, { target: { value: `/${word}` } });
+      for (const o of screen.queryAllByRole("option")) {
+        seen.add(o.firstElementChild!.textContent!);
+        expect(ids.filter((id) => `${o.textContent} ${o.title}`.includes(id))).toEqual([]);
+        expect(o.children[1]!.textContent).not.toBe("");
+      }
+    }
+    expect(seen.size).toBe(LISTED.length);
+    fireEvent.change(box, { target: { value: "/zebra" } });
+    expect(await screen.findByText("No command matches “zebra”.", {}, SLOW)).toBeTruthy();
   });
 
-  it("a pick asks first, and only Confirm sends it; the words beside it stay", async () => {
+  it("letters a name holds find by name only, else by what the commands do, else by the API name", async () => {
     page();
-    const box = await type("later /items.list");
-    await option(/^items\.list/);
+    const box = await type("/task");
+    await option(/^My tasks/);
+    expect(names().sort()).toEqual(["Add a task", "My tasks"]);
+    fireEvent.change(box, { target: { value: "/midnight" } });
+    expect(names()).toEqual(["What merged today"]);
+    fireEvent.change(box, { target: { value: "/spend.read" } });
+    expect(names()).toEqual(["Spend"]);
+  });
+
+  it("a read is never asked about: the pick sends it, the conversation shows its name, the words beside it stay", async () => {
+    page();
+    const box = await type("later /spend");
+    await waitFor(() => expect(chosen(box)).toMatch(/^Spend/), SLOW);
     fireEvent.keyDown(box, { key: "Enter" });
-    const row = within(await confirmRow("Run items.list?"));
-    expect(box.value).toBe("later ");
-    expect(fake.sends).toHaveLength(0);
-    const confirm = row.getByRole("button", { name: "Confirm" }) as HTMLButtonElement;
-    await waitFor(() => expect(confirm.disabled).toBe(false), SLOW);
-    fireEvent.click(confirm);
-    await waitFor(() => expect(fake.sends.map((s) => s.body.text)).toEqual(["/items.list"]), SLOW);
+    await waitFor(() => expect(fake.sends.map((s) => s.body.text)).toEqual(["Command: /spend.read\n\nSpend"]), SLOW);
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+    expect(document.querySelector("[data-from=you] p")?.textContent).toBe("Spend");
     await waitFor(() => expect(box.value).toBe("later "));
-    expect(screen.queryByRole("group", { name: "Run items.list?" })).toBeNull();
+  });
+
+  it("a read picked while an answer is on its way waits for it, then goes by itself", async () => {
+    const base = fetch;
+    let finish: (r: Response) => void = () => {};
+    let first = true;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (!String(url).includes("/api/v1/chat/send") || !first) return base(url, init);
+      first = false;
+      return new Promise<Response>((r) => (finish = r));
+    }));
+    page();
+    await ask("Hello");
+    await screen.findByRole("button", { name: "Stop" }, SLOW);
+    await type("/schedules");
+    fireEvent.click(await option(/^Schedules/));
+    const row = within(await confirmRow("Schedules"));
+    expect(row.getByText("Comes next, when this answer is done.")).toBeTruthy();
+    expect(row.queryByRole("button", { name: "Confirm" })).toBeNull();
+    expect(fake.sends).toHaveLength(0);
+    finish(json(200, fake.sendBody));
+    await waitFor(() => expect(fake.sends.map((s) => s.body.text)).toEqual(["Command: /schedules.list\n\nSchedules"]), SLOW);
+  });
+
+  it("a write still asks, in words, and only Confirm sends it: by the registry's method, not by a list", async () => {
+    const was = COMMANDS.map((c) => c.method);
+    // The same read, declared as a POST, asks too.
+    COMMANDS.find((c) => c.id === "spend.read")!.method = "POST";
+    try {
+      page();
+      const box = await type("later /stop");
+      await option(/^Stop all agents/);
+      fireEvent.keyDown(box, { key: "Enter" });
+      const row = within(await confirmRow("Stop all agents?"));
+      const confirm = row.getByRole("button", { name: "Confirm" }) as HTMLButtonElement;
+      await waitFor(() => expect(confirm.disabled).toBe(false), SLOW);
+      expect(fake.sends).toHaveLength(0);
+      fireEvent.click(confirm);
+      await waitFor(() => expect(fake.sends.map((s) => s.body.text)).toEqual(["Command: /pauses.stop-agents\n\nStop all agents"]), SLOW);
+      await waitFor(() => expect(box.value).toBe("later "));
+      await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+      await type("/spend");
+      fireEvent.click(await option(/^Spend/));
+      await confirmRow("Spend?");
+      expect(fake.sends).toHaveLength(1);
+    } finally {
+      COMMANDS.forEach((c, i) => (c.method = was[i]!));
+    }
+  });
+
+  it("Add a task takes the task from the message box and asks before it is sent", async () => {
+    page();
+    const box = await type("/add");
+    fireEvent.click(await option(/^Add a task/));
+    const row = within(await confirmRow("Add a task"));
+    expect(row.getByText("Type it below, then press Enter.")).toBeTruthy();
+    expect((row.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await type("Buy milk tomorrow");
+    const asked = within(await confirmRow("Add this task?"));
+    expect(asked.getByText("Buy milk tomorrow")).toBeTruthy();
+    const confirm = asked.getByRole("button", { name: "Confirm" }) as HTMLButtonElement;
+    await waitFor(() => expect(confirm.disabled).toBe(false), SLOW);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(document.activeElement).toBe(confirm);
+    expect(fake.sends).toHaveLength(0);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(fake.sends.map((s) => s.body.text)).toEqual(["Add a task: Buy milk tomorrow"]), SLOW);
+    await waitFor(() => expect(box.value).toBe(""));
   });
 
   it("Cancel and Escape drop it and send nothing, and the focus goes back to the message box", async () => {
     page();
     for (const leave of [(r: HTMLElement) => fireEvent.click(within(r).getByRole("button", { name: "Cancel" })), (r: HTMLElement) => fireEvent.keyDown(r, { key: "Escape" })]) {
-      const box = await type("/items.list");
-      fireEvent.click(await option(/^items\.list/));
-      leave(await confirmRow("Run items.list?"));
-      expect(screen.queryByRole("group", { name: "Run items.list?" })).toBeNull();
+      const box = await type("/stop");
+      fireEvent.click(await option(/^Stop all agents/));
+      leave(await confirmRow("Stop all agents?"));
+      expect(screen.queryByRole("group", { name: "Stop all agents?" })).toBeNull();
       expect(document.activeElement).toBe(box);
     }
+    const box = await type("/add");
+    fireEvent.click(await option(/^Add a task/));
+    await confirmRow("Add a task");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Add a task" })).toBeNull();
     expect(fake.sends).toHaveLength(0);
   });
 
   it("the Enter that picked it, still held down, does not confirm it", async () => {
     page();
-    const box = await type("/items.list");
-    await option(/^items\.list/);
+    const box = await type("/stop");
+    await option(/^Stop all agents/);
     fireEvent.keyDown(box, { key: "Enter" });
-    const confirm = within(await confirmRow("Run items.list?")).getByRole("button", { name: "Confirm" });
+    const confirm = within(await confirmRow("Stop all agents?")).getByRole("button", { name: "Confirm" });
     expect(fireEvent.keyDown(confirm, { key: "Enter", repeat: true })).toBe(false);
   });
 
-  it("each often used command is declared", () => {
-    const ids = new Set(DECLARATIONS.map((c) => c.id));
-    expect(OFTEN_USED.filter((id) => !ids.has(id))).toEqual([]);
+  it("each listed command is declared, and not one that only a paired source can call", () => {
+    const ids = new Set(DECLARATIONS.filter((c) => c.permission !== "source").map((c) => c.id));
+    expect(LISTED.filter((c) => !ids.has(c.id))).toEqual([]);
   });
 });
 
@@ -235,8 +323,8 @@ describe("the keys", () => {
     }
   });
 
-  it("the message box names the three signs", async () => {
+  it("the empty message box says what it takes", async () => {
     page();
-    expect((await field()).placeholder).toBe("/command · @item · $skill");
+    expect((await field()).placeholder).toBe("Ask, or type / for commands, @ for a task");
   });
 });

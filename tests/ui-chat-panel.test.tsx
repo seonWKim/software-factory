@@ -162,7 +162,7 @@ describe("New chat", () => {
   });
 
   it("keeps the context-line rule in one place", () => {
-    const rule = "(?:Open page|About item)";
+    const rule = "(?:Open page|About item|Command)";
     for (const f of ["src/api/capabilities/chat.ts", "web/src/views/chat-card.tsx", "web/src/views/chat-page.tsx", "web/src/views/chat-conversation.ts", "web/src/views/chat-parts.tsx"]) {
       expect(readFileSync(f, "utf8")).not.toContain(rule);
     }
@@ -299,7 +299,7 @@ describe("the empty chat", () => {
 
   it("the message box has its hint, and the project and the model under it; a name with no value is left out", async () => {
     mount();
-    expect(screen.getByPlaceholderText("/command · @item · $skill")).toBe(screen.getByLabelText("Your message"));
+    expect(screen.getByPlaceholderText("Ask, or type / for commands, @ for a task")).toBe(screen.getByLabelText("Your message"));
     const context = () => document.querySelector("[data-chat-context]")?.textContent;
     await waitFor(() => expect(context()).toBe("shop · Haiku"), SLOW);
     cleanup();
