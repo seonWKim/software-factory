@@ -6,7 +6,7 @@
 // approve_merge. settingsFor reads the layer through StoredLearnedSettings, a cache LiveSettings.refresh refreshes.
 
 import { IMPROVER, dailyImproveKey } from "./improver.js";
-import { errorText, type Logger } from "./log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import { parseSetting } from "./settings.js"; import { type LearnedSettingsSource, type SettingsLayers, settingsFor } from "../shared/settings-values.js"; import { PROJECT_SETTING_KEYS, type ProjectSettingKey, type ProjectSettings } from "../shared/project-settings.js";
 import type { ImproveReport, Run, RunId } from "../shared/types.js";
 

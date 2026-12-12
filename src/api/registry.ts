@@ -133,7 +133,7 @@ export interface RegistryDeps {
   api_registry?: Registry;
 }
 
-const ID = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
+const ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 
 /** The names of a declared path's `:name` segments, in order. */
 const pathFields = (path: string): string[] => path.split("/").filter((s) => s.startsWith(":")).map((s) => s.slice(1));

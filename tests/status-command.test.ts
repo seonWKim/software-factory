@@ -36,7 +36,7 @@ const NOTHING = { count: 0, actions: [] };
 describe("factory status lines", () => {
   it("prints one line per item: short id, title, state words, and the blocked reason in the dashboard's words", () => {
     const lines = statusLines([row("wi_c86970ff1234", "Add dark mode", "Needs you", "spec_pending"), row("wi_0123abcd9999", "Fix login", "Running", null)], NOTHING);
-    expect(lines.slice(0, 2)).toEqual(["c86970ff  Add dark mode  Needs you: Waiting for a person to approve the spec", "0123abcd  Fix login  Running"]);
+    expect(lines.slice(0, 2)).toEqual(["c86970ff  Add dark mode  Needs you: Waiting for a person to approve the plan", "0123abcd  Fix login  Running"]);
     for (const l of lines) expect(l).not.toContain("wi_");
   });
 
