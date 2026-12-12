@@ -71,6 +71,12 @@
   --container-page-read: var(--page-read);
   --shadow-sm: var(--sh-sm);
   --shadow-lg: var(--sh-lg);
+  --transition-duration-press: var(--mo-press);
+  --transition-duration-small: var(--mo-small);
+  --transition-duration-menu: var(--mo-menu);
+  --transition-duration-panel: var(--mo-panel);
+  --ease-out: var(--ez-out);
+  --ease-move: var(--ez-move);
 }
 
 /* TypingDots (components/ui/typing-dots.tsx): a dot rises 3px and brightens, then settles; each dot runs it 1.2 s a loop

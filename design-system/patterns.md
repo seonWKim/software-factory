@@ -48,6 +48,17 @@ These are rules for new and changed pages. Existing pages move onto them in foll
 - A factory-wide state (paused, host asleep, a failing plugin) is a `Notice` at the top of the page, with the next step in it.
 - A short, harmless remark is a `Notice` at the info level; a failure that needs the owner is the failed level.
 
+## Motion
+
+Motion shows what changed or that a press was heard; it never decorates. Tokens: `foundations.md`, Motion. The outside guide is [skills/emil-kowalski/review-animations/STANDARDS.md](skills/emil-kowalski/review-animations/STANDARDS.md); these rules win over it.
+
+- Ask first how often the owner sees it. Seen all day, it does not move: the command search, a keyboard shortcut, a menu opened from the keyboard, live lists and tables, a page load, a number that updates.
+- What opens grows in from 97% and fades, out of the thing that opened it: a `Popover` from its anchor, an `OverflowMenu` from its button. A `Dialog` grows from its middle. A `Tooltip` only fades. Closing is instant.
+- A pressed `Button` shrinks to 97%. A thumb slides to its new place.
+- Only `transform`, `scale`, `opacity` and colours change; never width, height or a margin. Use transitions, with `starting:` for the start state, so a second press turns them round. No `transition-all`, no `ease-in`, no duration outside the tokens, no library.
+- **Under `prefers-reduced-motion` nothing moves.** `index.css` turns every transition and animation off. A change that would still jump without its transition, such as the pressed size, is `motion-safe:`. State always reads from words and colour too.
+- A page composes these from the components; it adds no motion of its own.
+
 ## Autonomous work is visible
 
 Owner decision (2026-11-26): "Visibility is also important for this autonomous tasks and add it as a design rule if needed."
@@ -100,6 +111,8 @@ Seven short rules from the owner's review of 2026-11-15. Each can be checked on 
    - Bad: a row prints a 10-line description, so only three skills fit on the screen; or a view writes `line-clamp-2` by hand.
 
 ## History
+
+- **Motion had no rules** (until 2026-12-12, RFC 0030). Before: components used Tailwind's `duration-150` and `ease-out` by hand, and menus, popovers, dialogs and tooltips appeared at once.
 
 - **The wide page width was 1232px** (until 2026-12-06, owner UI feedback on the Work tab: "components not using 100% of the parent component width"). Before: `--page-wide` was 77rem, so on a 2,500px window the tabs, toolbar and cards stopped at about half the content area.
 
