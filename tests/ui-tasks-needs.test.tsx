@@ -222,18 +222,24 @@ describe("Needs you", () => {
     expect(s.posts.filter((p) => p.url.endsWith("/commands")).map((p) => new Headers(p.init.headers).get("x-csrf-token"))).toEqual([TOKEN, TOKEN]);
     const actions = row.querySelector<HTMLElement>("[data-need-commands]")!;
     expect(actions.contains(error)).toBe(false);
-    // The ItemRow's second line in the content column, after the line with the title; the menu cell stays one button wide.
+    // The ItemRow's own line for it, after the title's; the menu cell stays one button wide.
     expect(error.closest("[data-row-error]")).not.toBeNull();
     const line = error.closest<HTMLElement>("[data-row-second]")!;
-    const column = line.parentElement!;
-    expect(column.parentElement).toBe(row);
-    const children = [...column.children];
-    expect(children.indexOf(line)).toBeGreaterThan(children.indexOf(within(row).getByRole("link", { name: "Task title that keeps its space" }).parentElement!));
-    expect(row.querySelector("[data-row-menu]")!.contains(error)).toBe(false);
-    // The title keeps its space: one truncated line in a column that takes the rest of the row, the actions beside it.
+    expect(line.parentElement).toBe(row);
     const title = within(row).getByRole("link", { name: "Task title that keeps its space" });
-    expect(title.className).toContain("truncate");
-    expect(title.closest("li > div")!.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
+    expect(title.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.querySelector("[data-row-menu]")!.contains(error)).toBe(false);
+    // The title keeps its space: up to two lines, then Show more (Clamp), never one cut line.
+    expect(title.className).not.toContain("truncate");
+    expect(title.closest("p")!.className).toContain("line-clamp-2");
+  });
+
+  it("a cause row's explanation is in full at every width: no truncation, no clamp", async () => {
+    s.items = ["wi_h1", "wi_h2"].map((id) => item(id, { title: id, blocked_reason: "recurring_failure", cause: "stop_check_timed_out", need: { reason: null, anchor: null } }));
+    await show();
+    const why = (await section()).querySelector<HTMLElement>("[data-cause] [data-need]")!;
+    expect(why.textContent).toBe("The tests ran past their time limit, so the factory stopped them. Retry when this computer is less busy. If it repeats, allow the tests more time.");
+    for (let e: HTMLElement | null = why; e && !e.matches("li"); e = e.parentElement) expect(e.className).not.toMatch(/truncate|line-clamp/);
   });
 
   it("a checkbox still completes a task with the section on the page", async () => {

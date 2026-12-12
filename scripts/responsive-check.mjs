@@ -75,6 +75,12 @@ const PREPARE = {
   "popover-week": openCalendar(false, '[data-capture-open="calendar-event"]'),
   "popover-month": openCalendar(true, '[data-capture-open="calendar-event"]'),
   "popover-more": openCalendar(true, "[data-more]"),
+  // Needs you's cause row, opened to list its items (closed on the tasks page).
+  "tasks-cause": `(async () => {
+    const wait = async (find) => { for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const el = find(); if (el) return el; } return null; };
+    (await wait(() => document.querySelector("[data-cause] [aria-expanded=false]")))?.click();
+    if (!(await wait(() => document.querySelector("[data-cause] li")))) throw new Error("no cause row opened");
+  })()`,
   "dialog-new-event": `(async () => {
     const wait = async (find) => { for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const el = find(); if (el) return el; } return null; };
     (await wait(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "New event")))?.click();
@@ -144,6 +150,7 @@ async function main() {
     { name: "item-phases", path: `items/${enc(fixture.pages.parent)}` },
     // The Tasks page's Work tab: the work tree, its state filters and the Coordinator card (in WebKit too, below).
     { name: "tasks-work", path: "tasks?tab=work" },
+    { name: "tasks-cause", path: "tasks" },
     // Health's Runs tab: the worker process rows (checked by title-wrap), Failures and the Host sleeps rows.
     { name: "health-runs", path: "health?tab=runs" },
     // Health's Cost and Review tabs: Spend, Efficiency, the unreviewed merges and the improve report.

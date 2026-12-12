@@ -53,6 +53,7 @@
 //   raw-name        visible text holds a snake_case name or a wi_ ID outside [data-raw] (code and pre count as raw).
 //   title-wrap      a row title ([data-row-title]: Work, Tasks and Health's Runners rows) wraps onto more than two
 //                   lines, so the ID, badge or time beside it squeezed it (design 09-dashboard-shell, 2026-11-22).
+//                   A title in a Clamp (Needs you) counts the lines it shows: the cut ones keep their boxes in the page.
 //
 // The item page (docs/design/09-dashboard-item.md, 2026-11-28):
 //
@@ -395,12 +396,14 @@ export function checkLayout(limits) {
   for (const el of document.body.querySelectorAll("[data-row-title]")) {
     if (!painted(el)) continue;
     const tops = [];
+    const clamp = [el, el.parentElement].find((e) => /^\d+$/.test(style(e).webkitLineClamp));
+    const bottom = clamp ? clamp.getBoundingClientRect().bottom : Infinity;
     const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = texts.nextNode(); n; n = texts.nextNode()) {
       if (!n.textContent.trim() || (n.parentElement !== el && n.parentElement.closest("button"))) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const q of range.getClientRects()) if (q.width > 0 && q.height > 0) tops.push(q.top);
+      for (const q of range.getClientRects()) if (q.width > 0 && q.height > 0 && q.top < bottom - 1) tops.push(q.top);
     }
     const lineHeight = parseFloat(style(el).lineHeight) || parseFloat(style(el).fontSize) * 1.2;
     const lines = tops.sort((a, b) => a - b).filter((top, i, all) => i === 0 || top - all[i - 1] > lineHeight / 2).length;
