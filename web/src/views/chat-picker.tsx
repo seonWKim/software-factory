@@ -10,11 +10,13 @@ import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { PAGES } from "../pages.js";
+import { COMMANDS, DAILY, type OwnerCommand, commandAbout, commandAsk, commandMessage, commandName } from "./chat-commands.js";
 
 // The message box's picker (design 09-dashboard-chat-composer): `/` lists commands, `@` work items, pages and context
 // files, `$` skills. Focus never leaves the message box: it is the combobox, the list over it the listbox. A picked
-// item, page or file becomes text in the message; a skill a chip in the tray; a command a row that asks first. Nothing
-// here runs a command: Confirm sends `/<id>` as a message, and a write the chat then makes is held as any other.
+// item, page or file becomes text in the message; a skill a chip in the tray. A command that reads is sent as a message at
+// once; one that changes something asks first. Nothing here runs a command: the chat does, and a write it then makes is
+// held as any other.
 
 type Trigger = "/" | "@" | "$";
 
@@ -50,16 +52,20 @@ interface Option {
   /** Also found by this text, after every match in the label: an item's id, a page's path. */
   also?: string | undefined;
   /** What a pick does: text for the message, a command to confirm, or a skill to add. */
-  pick: { insert: string } | { command: string } | { skill: string };
+  pick: { insert: string } | { command: Picked } | { skill: string };
+}
+
+/** A command of the list: the owner's words for it, and whether the registry declares that it changes something. */
+interface Picked extends OwnerCommand {
+  writes: boolean;
 }
 
 interface Group {
   label: MessageKey;
+  /** A quiet line at the heading's end. */
+  hint?: MessageKey;
   options: Option[];
 }
-
-/** The commands an unfiltered `/` shows first; one the registry lacks is left out (tests/ui-chat-picker.test.tsx checks each is declared). */
-export const OFTEN_USED = ["overview.brief", "items.list", "tasks.list", "runs.list", "spend.read", "tasks.create"];
 
 /** The most rows of one group of `@`: more letters find the rest. Fewer before the first letter, so the pages show under the items. */
 const GROUP_ROWS = 8;
@@ -85,16 +91,14 @@ function filtered(g: Group, words: readonly string[], max = Number.POSITIVE_INFI
   return { ...g, options: fits.slice(0, max).map((f) => f.o), best: fits[0]?.at ?? 99 };
 }
 
-/** A description's first clause: what the command does, without its fields and refusals. */
-const gist = (s: string) => s.split(/\. |: |; | \(|, as `|\.$/, 1)[0]!;
-
-interface Command { id: string; description: string; permission: string; method: "GET" | "POST" }
+/** A capability as the feature map answers it (src/api/feature-map.ts): a GET reads, any other may change something. */
+interface Capability { id: string; permission: string; method: "GET" | "POST" }
 
 /** A skill's row of settings.capabilities (src/runtime/capabilities/capabilities.ts Capability), whose output is declared as a plain object. */
 interface Skill { kind: string; name: string; enabled: boolean; description?: string | null; imported?: { state: "ok" | "missing" | "changed" } }
 
 const ITEMS = { queryKey: ["chat", "items"], queryFn: () => itemsList({}), staleTime: 10_000 };
-const COMMANDS = { queryKey: ["chat", "commands"], queryFn: () => getJson<{ capabilities: Command[] }>("/api/v1/feature-map/capabilities"), staleTime: Number.POSITIVE_INFINITY };
+const CAPABILITIES = { queryKey: ["chat", "commands"], queryFn: () => getJson<{ capabilities: Capability[] }>("/api/v1/feature-map/capabilities"), staleTime: Number.POSITIVE_INFINITY };
 const SKILLS = { queryKey: ["chat", "skills"], queryFn: () => settingsCapabilities({}), staleTime: 60_000 };
 
 /**
@@ -104,7 +108,7 @@ const SKILLS = { queryKey: ["chat", "skills"], queryFn: () => settingsCapabiliti
 function useGroups(token: Token | null, warm: boolean): { groups: Group[]; loading: boolean; failed: boolean } {
   const on = (x: Trigger) => warm || token?.trigger === x;
   const items = useQuery({ ...ITEMS, enabled: on("@") });
-  const commands = useQuery({ ...COMMANDS, enabled: on("/") });
+  const commands = useQuery({ ...CAPABILITIES, enabled: on("/") });
   const skills = useQuery({ ...SKILLS, enabled: on("$") });
   const q = useDeferredValue(token?.trigger === "@" ? token.query : "");
   const files = useQuery({ queryKey: ["chat", "files", q], queryFn: () => contextsFiles({ q }), enabled: on("@"), staleTime: 30_000, placeholderData: (last) => last });
@@ -113,17 +117,21 @@ function useGroups(token: Token | null, warm: boolean): { groups: Group[]; loadi
   const words = plain(token.query).split(/[.\-_/:]+/).filter(Boolean);
   const shown = (groups: Group[]) => groups.filter((g) => g.options.length > 0);
   if (token.trigger === "/") {
-    // A paired activity source calls its own routes with its token; the owner never runs one.
-    const rows = (commands.data?.capabilities ?? []).filter((c) => c.permission !== "source");
-    const option = (c: Command): Option => ({ key: c.id, label: c.id, detail: gist(c.description), also: c.description, pick: { command: c.id } });
-    const all = rows.map((c) => ({ c, o: option(c) }));
-    // Letters that some command's name holds find by name only; else "task" lists every command that mentions one.
-    const named = words.length === 0 ? [] : all.filter(({ o }) => (fit(o, words) ?? 3) < 3);
-    const of = (method: Command["method"]) => (named.length > 0 ? named : all).filter(({ c }) => c.method === method).map(({ o }) => o);
-    const groups = [{ label: "chat.pick.look" as const, options: of("GET") }, { label: "chat.pick.change" as const, options: of("POST") }];
-    const often = words.length > 0 ? [] : OFTEN_USED.flatMap((id) => rows.filter((c) => c.id === id).map(option));
-    const rest = groups.map((g) => filtered({ ...g, options: g.options.filter((o) => !often.some((x) => x.key === o.key)) }, words));
-    return { groups: shown([{ label: "chat.pick.often", options: often }, ...rest.sort((a, b) => a.best - b.best)]), loading: commands.isLoading, failed: commands.isError };
+    // Only a capability with words of the owner's is listed, and one only a paired source's token can call never is.
+    const all = COMMANDS.flatMap((c): (Option & { pick: { command: Picked } })[] => {
+      const capability = commands.data?.capabilities.find((x) => x.id === c.id && x.permission !== "source");
+      return capability ? [{ key: c.words, label: commandName(c), detail: commandAbout(c), also: c.id, pick: { command: { ...c, writes: capability.method !== "GET" } } }] : [];
+    });
+    const read = { loading: commands.isLoading, failed: commands.isError };
+    if (words.length === 0) {
+      const daily = COMMANDS.slice(0, DAILY).map((c) => c.words as string);
+      return { groups: shown([{ label: "chat.pick.often", hint: "chat.pick.more", options: all.filter((o) => daily.includes(o.key)) }]), ...read };
+    }
+    // Letters that some command's name holds find by name only; else what the commands do is searched.
+    const named = all.filter((o) => (fit(o, words) ?? 3) < 3);
+    const of = (writes: boolean) => (named.length > 0 ? named : all).filter((o) => o.pick.command.writes === writes);
+    const groups = [filtered({ label: "chat.pick.look", options: of(false) }, words), filtered({ label: "chat.pick.change", options: of(true) }, words)];
+    return { groups: shown(groups.sort((a, b) => a.best - b.best)), ...read };
   }
   if (token.trigger === "$") {
     const seen = new Set<string>();
@@ -155,20 +163,23 @@ const EDGE = 8;
 
 /**
  * The picker of the message box `field`. Spread `props` on the Textarea, call `typed` from its onChange and `keyDown`
- * first in its onKeyDown (true: the picker took the key). `list` goes in the box's `relative` panel, `confirm` above
- * it. `setText` takes the message after a pick, `addSkill` the picked skill's name, `run` a confirmed command's text.
+ * first in its onKeyDown (true: the picker took the key) and `submit` first on a send (true: the box's text belongs to
+ * the picked command, whose Confirm is next). `list` goes in the box's `relative` panel, `confirm` above it. `setText`
+ * takes the message after a pick, `addSkill` the picked skill's name, `run` a command's message and the text that stays.
  */
-export function useChatPicker({ field, setText, addSkill, run, canRun }: {
+export function useChatPicker({ field, text, setText, addSkill, run, canRun }: {
   field: RefObject<HTMLTextAreaElement | null>;
+  text: string;
   setText: (text: string) => void;
   addSkill: (name: string) => void;
-  run: (text: string) => void;
-  /** False while an answer is on its way: Confirm waits for it. */
+  run: (message: string, rest: string) => void;
+  /** False while an answer is on its way: a command waits for it. */
   canRun: boolean;
 }): {
   props: Partial<ComponentProps<"textarea">>;
   typed: () => void;
   keyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  submit: () => boolean;
   reset: () => void;
   list: ReactNode;
   confirm: ReactNode;
@@ -176,11 +187,12 @@ export function useChatPicker({ field, setText, addSkill, run, canRun }: {
   const [token, setToken] = useState<Token | null>(null);
   const [at, setAt] = useState<string | null>(null);
   const [warm, setWarm] = useState(false);
-  const [command, setCommand] = useState<string | null>(null);
+  const [command, setCommand] = useState<Picked | null>(null);
   // Escape closes the list for the word it was pressed in (where that word starts), until another word is begun.
   const dismissed = useRef<number | null>(null);
   const composing = useRef(false);
   const picking = useRef(false);
+  const confirmRow = useRef<HTMLDivElement>(null);
   const id = useId();
   const { groups, loading, failed } = useGroups(token, warm);
   const options = groups.flatMap((g) => g.options).filter((o) => o.off === undefined);
@@ -219,12 +231,18 @@ export function useChatPicker({ field, setText, addSkill, run, canRun }: {
     setText(el.value);
     close();
     if ("command" in o.pick) setCommand(o.pick.command);
-    else el.focus();
+    // A change with nothing more to say is asked about at once: the row takes the focus (PickedCommand).
+    if (!("command" in o.pick && o.pick.command.writes && !o.pick.command.takes)) el.focus();
     if ("skill" in o.pick) addSkill(o.pick.skill);
   };
 
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     // An input method's keys (composing Korean or Japanese) choose its own letters, never a row.
+    if (command !== null && !open && e.key === "Escape" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      answer(false);
+      return true;
+    }
     if (!open || e.nativeEvent.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
     if (e.key === "Escape") {
       dismissed.current = token.start;
@@ -242,13 +260,26 @@ export function useChatPicker({ field, setText, addSkill, run, canRun }: {
 
   const answer = (confirmed: boolean) => {
     setCommand(null);
-    if (confirmed && command !== null) run(`/${command}`);
+    if (confirmed && command !== null) {
+      // The words typed for the command go with it; any other text stays in the box, read from it: `text` may be a tick late.
+      const typedText = field.current?.value ?? "";
+      run(commandMessage(command, command.takes && command.writes ? typedText.trim() : ""), command.takes && command.writes ? "" : typedText);
+    }
     field.current?.focus();
   };
+  // A read changes nothing, so it is never asked about: it goes as soon as no other answer is on its way.
+  useEffect(() => {
+    if (command !== null && !command.writes && canRun) answer(true);
+  }, [command, canRun]);
 
   return {
     typed,
     keyDown,
+    submit: () => {
+      if (!command?.writes || !command.takes) return false;
+      if (text.trim() !== "") confirmRow.current?.querySelector<HTMLElement>("[data-action=command_confirm]")?.focus();
+      return true;
+    },
     reset: () => {
       close();
       setCommand(null);
@@ -274,7 +305,7 @@ export function useChatPicker({ field, setText, addSkill, run, canRun }: {
       },
     },
     list: open && <PickerList id={id} trigger={token.trigger} query={token.query} groups={groups} active={active} idOf={idOf} loading={loading} failed={failed} setAt={setAt} pick={pick} />,
-    confirm: command !== null && <ConfirmCommand key={command} command={command} canRun={canRun} answer={answer} />,
+    confirm: command !== null && (command.writes || !canRun) && <PickedCommand key={command.words} box={confirmRow} command={command} text={text.trim()} canRun={canRun} answer={answer} />,
   };
 }
 
@@ -336,7 +367,10 @@ function PickerList({ id, trigger, query, groups, active, idOf, loading, failed,
       <div id={id} role="listbox" aria-label={label} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !empty && "p-1")}>
         {groups.map((g) => (
           <div key={g.label} role="group" aria-label={t(g.label)}>
-            <div aria-hidden className="px-2 pt-2 pb-1 text-xs font-medium text-text-2">{t(g.label)}</div>
+            <div aria-hidden className="flex justify-between gap-2 px-2 pt-2 pb-1 text-xs text-text-2">
+              <span className="font-medium">{t(g.label)}</span>
+              {g.hint && <span>{t(g.hint)}</span>}
+            </div>
             {g.options.map((o) => {
               const Icon = o.icon;
               const on = o === active;
@@ -347,13 +381,13 @@ function PickerList({ id, trigger, query, groups, active, idOf, loading, failed,
                   role="option"
                   aria-selected={on}
                   aria-disabled={o.off !== undefined || undefined}
-                  title={o.also ?? o.detail}
+                  title={"command" in o.pick ? o.detail : (o.also ?? o.detail)}
                   onMouseMove={() => o.off === undefined && !on && setAt(o.key)}
                   onClick={() => o.off === undefined && pick(o)}
                   className={cn("flex h-8 cursor-default items-center gap-2 rounded-row px-2 text-sm max-sm:h-10", on && "bg-selected", o.off !== undefined && "opacity-60")}
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-2" />}
-                  <span data-raw className={cn("truncate text-text-1", o.detail === undefined && o.off === undefined ? "min-w-0 flex-1" : "max-w-[60%] shrink-0")}>{o.label}</span>
+                  <span data-raw className={cn("truncate text-text-1", o.detail === undefined && o.off === undefined ? "min-w-0 flex-1" : "max-w-[60%] shrink-0", "command" in o.pick && "sm:w-52")}>{o.label}</span>
                   {(o.off ?? o.detail) !== undefined && <span data-raw className="min-w-0 flex-1 truncate text-xs text-text-2">{o.off ?? o.detail}</span>}
                   {o.note !== undefined && <span className="shrink-0 text-xs text-text-2">{o.note}</span>}
                 </div>
@@ -378,22 +412,27 @@ function PickerList({ id, trigger, query, groups, active, idOf, loading, failed,
   );
 }
 
-/** A picked command, asked about before it is sent: Confirm sends it as a message, Cancel or Escape drops it. */
-function ConfirmCommand({ command, canRun, answer }: { command: string; canRun: boolean; answer: (confirmed: boolean) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const what = useQuery({ ...COMMANDS, enabled: false }).data?.capabilities.find((c) => c.id === command);
-  const question = t("chat.command.run", { command });
+/**
+ * A picked command, over the message box. One that changes something is asked about: Confirm sends it, Cancel or Escape
+ * drops it; when it takes the owner's words they are typed in the box, which keeps the focus, and shown here. One that
+ * only reads is here while another answer is on its way, and goes by itself.
+ */
+function PickedCommand({ box, command, text, canRun, answer }: { box: RefObject<HTMLDivElement | null>; command: Picked; text: string; canRun: boolean; answer: (confirmed: boolean) => void }) {
+  const words = command.writes && command.takes === true;
+  const missing = words && text === "";
+  const title = command.writes && !missing ? commandAsk(command) : commandName(command);
+  const detail = !command.writes ? t("chat.command.next") : missing ? t("chat.command.type") : !canRun ? t("chat.command.wait") : words ? text : commandAbout(command);
   // The focus comes here from the message box, so the next Enter answers: Confirm, or Cancel while Confirm waits.
   useEffect(() => {
     const el = box.current;
-    (el?.querySelector<HTMLElement>("[data-action=command_confirm]:not(:disabled)") ?? el?.querySelector<HTMLElement>("[data-action=command_cancel]"))?.focus();
+    if (command.writes && !words) (el?.querySelector<HTMLElement>("[data-action=command_confirm]:not(:disabled)") ?? el?.querySelector<HTMLElement>("[data-action=command_cancel]"))?.focus();
   }, []);
   return (
     <div
       ref={box}
       role="group"
-      aria-label={question}
-      data-chat-command={command}
+      aria-label={title}
+      data-chat-command={command.words}
       className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-box border border-border-strong bg-surface p-3"
       onKeyDown={(e) => {
         // The Enter that picked the command, still held down, does not confirm it too.
@@ -404,12 +443,12 @@ function ConfirmCommand({ command, canRun, answer }: { command: string; canRun: 
       }}
     >
       <div className="min-w-0 flex-1 basis-60">
-        <p data-raw className="text-sm font-medium text-text-1 wrap-anywhere">{question}</p>
-        <p data-raw className="text-xs text-pretty text-text-2 wrap-anywhere">{canRun ? what && gist(what.description) : t("chat.command.wait")}</p>
+        <p className="text-sm font-medium text-text-1 wrap-anywhere">{title}</p>
+        <p data-raw role="status" className="line-clamp-3 text-xs text-pretty text-text-2 wrap-anywhere">{detail}</p>
       </div>
       <ButtonRow>
         <Button type="button" variant="secondary" data-action="command_cancel" onClick={() => answer(false)}>{t("common.cancel")}</Button>
-        <Button type="button" variant="primary" data-action="command_confirm" disabled={!canRun} onClick={() => answer(true)}>{t("chat.held.confirm")}</Button>
+        {command.writes && <Button type="button" variant="primary" data-action="command_confirm" disabled={!canRun || missing} onClick={() => answer(true)}>{t("chat.held.confirm")}</Button>}
       </ButtonRow>
     </div>
   );

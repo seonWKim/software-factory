@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Pencil } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { withoutContext } from "../../../src/shared/chat-context.js";
 import { API, type Session, useApi } from "../api.js";
 import { HttpError } from "../api/client.js";
 import { pluginsSkillsText } from "../api/generated.js";
@@ -73,15 +74,16 @@ export function ChatPage() {
       }));
   const picker = useChatPicker({
     field,
+    text,
     setText: (draft) => {
       typed.current = draft;
       setText(draft);
     },
     addSkill,
-    // A confirmed command is a message of its own: what was typed beside it stays in the box.
-    run: (command) => {
+    // A command is a message of its own: what was typed beside it, `rest`, stays in the box.
+    run: (command, rest) => {
       void send(command, []);
-      putText(text);
+      putText(rest);
     },
     canRun: token !== undefined && chat.pending === undefined,
   });
@@ -166,7 +168,7 @@ export function ChatPage() {
   /** Send is on with text or at least one read image, once every image is read. */
   const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && token !== undefined;
   const submit = () => {
-    if (!canSend) return;
+    if (picker.submit() || !canSend) return;
     const message = text.trim();
     typed.current = null;
     const editing = chat.editing;
@@ -180,7 +182,7 @@ export function ChatPage() {
 
   /** Edit: your newest message's text in the composer; Send then replaces it and its reply. */
   const edit = (m: YourMessage) => {
-    putText(m.text);
+    putText(withoutContext(m.text));
     startEdit(m);
     field.current?.focus();
   };
@@ -258,7 +260,7 @@ export function ChatPage() {
                   {m.images && <SentImages images={m.images} />}
                   {m.text !== "" && (
                   <p data-raw className="max-w-[85%] min-w-0 rounded-card bg-surface-2 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
-                    {m.text}
+                    {withoutContext(m.text)}
                   </p>
                   )}
                   {m.text !== "" && (
@@ -268,7 +270,7 @@ export function ChatPage() {
                           <Pencil aria-hidden className="size-4" />
                         </Button>
                       )}
-                      <CopyIcon value={m.text} what={t("chat.copyYours")} />
+                      <CopyIcon value={withoutContext(m.text)} what={t("chat.copyYours")} />
                     </ButtonRow>
                   )}
                 </li>
