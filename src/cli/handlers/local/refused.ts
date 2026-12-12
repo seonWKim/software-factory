@@ -1,4 +1,6 @@
-import { SHOW_TIME, shortItemId } from "../../../core/local-cli-run.js";
+// Local copies of src/core/local-cli-run.ts's `shortItemId` and `SHOW_TIME`: importing them would add a legacy import (dependency-direction ratchet), as src/cli/handlers/status/lines.ts does.
+const shortItemId = (id: string): string => /^wi_([0-9a-f]{8})/.exec(id)?.[1] ?? id;
+const SHOW_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); // local, no seconds, no zone
 
 /** A stored thread entry,as the store lists it (`listItemMessages`). */
 type Message = { seq: number; created_at: string; marker: string; body: string };
