@@ -53,7 +53,7 @@ function Cards({ title, rows, seeAll, ...card }: { title: string | undefined; ro
     <div className="flex flex-col gap-2">
       {title !== undefined && (
         <div className="flex items-baseline justify-between gap-2">
-          <h3 id={id} className={SUB_TITLE}>{title}</h3>
+          <p id={id} className={SUB_TITLE}>{title}</p>
           {seeAll !== undefined && <Link href={`${BASE}tasks`} className={LINK_CLASS}>{t("start.seeAll", { n: seeAll })}</Link>}
         </div>
       )}
