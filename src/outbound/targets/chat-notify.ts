@@ -1,7 +1,7 @@
 // The owner's Needs-you notices in the Factory chat (design 09-notifications): the `chat` notify target. Outbound hands
 // it the notices of one 60 s batch, already egress-scanned (G5); they go out as one assistant message, one line each,
-// appended to the owner's newest chat session (the one Continue your last chat opens). With no chat yet it throws, so
-// outbound retries until the first one. The chat is local: no external call, always on, never in `notify_channels`.
+// appended to the owner's newest chat session (the one Continue your last chat opens) after whatever it holds by then, so
+// a turn running there keeps its place. With no chat yet it throws, so outbound retries until the first one. The chat is local: no external call, always on, never in `notify_channels`.
 
 import type { ActionRow } from "../intents.js";
 import type { DeliveryTarget } from "./target.js";
@@ -12,8 +12,7 @@ export const CHAT_NOTIFY_TYPE = "chat";
 /** What the target needs of the chat's store. */
 export interface ChatPoster {
   listChatTurns(limit: number): Promise<readonly { session_id: string }[]>;
-  listChatMessages(session_id: string): Promise<readonly { seq: number }[]>;
-  appendChatMessages(session_id: string, messages: readonly { seq: number; role: "assistant"; content: string }[]): Promise<boolean>;
+  appendChatMessages(session_id: string, messages: readonly { seq: number; role: "assistant"; content: string }[], next: object): Promise<boolean>;
 }
 
 const TITLE_MAX = 120;
@@ -32,10 +31,7 @@ export function chatNotifyTarget(chat: ChatPoster | null | undefined): DeliveryT
     if (!chat || rows.length === 0) return;
     const session = (await chat.listChatTurns(1))[0]?.session_id;
     if (session === undefined) throw new Error("no chat session yet; the notice waits for the first chat");
-    const seq = (await chat.listChatMessages(session)).reduce((m, r) => Math.max(m, r.seq), 0) + 1;
-    if (!(await chat.appendChatMessages(session, [{ seq, role: "assistant", content: rows.map(chatLine).join("\n") }]))) {
-      throw new Error("the chat session moved on; the notice is posted again");
-    }
+    await chat.appendChatMessages(session, [{ seq: 0, role: "assistant", content: rows.map(chatLine).join("\n") }], {});
   };
   return {
     name: "chat-notify",

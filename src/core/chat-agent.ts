@@ -25,8 +25,8 @@
 // line naming an added task after it); the pieces are unscanned, the caller scans them (chat.send, through the
 // registry's stream). The turn's messages are still stored only when it ends, whole.
 // With replace_last_turn (chat.send's Edit, design 04-chat-agent), the turn runs on the history before the session's
-// newest user message, and its answered append removes that message and every later one in the same conditional
-// write; a refused, failed or seq-taken turn removes nothing.
+// newest user message and what follows its reply (a notice), and its answered append removes that message and its reply
+// in the same write; a refused, failed or seq-taken turn removes nothing.
 // With `signal` (chat.send's streamed run, aborted when its client disconnects), every model call gets it, and a turn
 // aborted before its reply ends returns reason `stopped` as a result, never a thrown error: the loop makes no further
 // model call, nothing is stored in the session, and its spend row still records the calls it made.
@@ -139,7 +139,7 @@ export type ChatTurnResult = (
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
    * "error"); `detail` holds the provider's own words (a login, quota or tool problem), scanned and capped at
    * CHAT_DETAIL_MAX characters, absent when it gave none or the scan flagged it. `too_many_steps`: still asking for
-   * tools after CHAT_MAX_STEPS calls. `seq_taken`: the session's next seq was written meanwhile. `stopped`: the
+   * tools after CHAT_MAX_STEPS calls. `seq_taken`: the same turn was stored meanwhile. `stopped`: the
    * turn's signal aborted before its reply ended (only a caller that passes a signal gets it). None stores a message.
    */
   /** `trajectory`: on too_many_steps and model_cut_off only, when the owner's message carried no image (design 04-chat-agent). */
@@ -281,11 +281,22 @@ const toLLM = ({ role, content, tool_calls, tool_call_id, images }: LLMMessage):
 /** The index of the session's newest user message (the owner's), -1 when it has none. */
 export const lastUserMessage = (history: readonly LLMMessage[]): number => history.findLastIndex((m) => m.role === "user");
 
+/** The index after the turn that starts at `at`: past its reply, the first assistant message with no tool call. What follows (a notice) is not the turn's. */
+function turnEnd(history: readonly LLMMessage[], at: number): number {
+  const reply = history.findIndex((m, i) => i > at && m.role === "assistant" && !m.tool_calls?.length);
+  return reply < 0 ? history.length : reply + 1;
+}
+
+/** Whether the session holds an owner message at `from` or later: a stopped turn whose messages start there no longer continues. A notice is no owner message. */
+export const laterOwnerMessage = (history: readonly ChatMessageRecord[], from: number): boolean => history.some((m) => m.role === "user" && m.seq >= from);
+
 /**
  * Runs one turn of `session_id` for the owner's `text` and `images` (checked already): stores its messages and returns
  * the reply, or why not. A message whose text is empty and whose every image is withheld sends nothing. With
- * `replace_last_turn`, the session's newest user message and every later one are left out of the model's history and
- * removed with the answered turn's append; a session with no user message is a seq_taken failure. `onText` hears each
+ * `replace_last_turn`, the session's newest user message and its reply are left out of the model's history and
+ * removed with the answered turn's append; a session with no user message is a seq_taken failure. The append takes the
+ * session's next free seqs, so a message another writer stored during the turn stays, before the turn; only the same
+ * message stored meanwhile (one turn sent twice) is a seq_taken failure. `onText` hears each
  * piece of the model's text as it is written. `signal` goes to every model call; aborted before the reply ends, the
  * turn answers reason stopped, makes no further model call and stores no message, but still its spend row.
  */
@@ -302,6 +313,7 @@ export async function chatTurn(
   const history = await d.store.listChatMessages(session_id);
   const seq = (history.at(-1)?.seq ?? -1) + 1;
   const replaced = opts.replace_last_turn ? lastUserMessage(history) : history.length;
+  const after = opts.replace_last_turn ? turnEnd(history, replaced) : history.length;
   if (replaced < 0) return { ok: false, reason: "seq_taken", ...named };
   const turn_id = d.newTurnId();
   const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
@@ -309,10 +321,10 @@ export async function chatTurn(
   if (sent.length > 0) await d.store.storeChatImages?.(session_id, sent);
   let stored = false;
   try {
-    const result = await runSteps(d, session_id, turn_id, history.slice(0, replaced).map(toLLM), turn, opts, images.length === 0 && !opts.replace_last_turn ? 0 : null, turn_id);
+    const result = await runSteps(d, session_id, turn_id, [...history.slice(0, replaced), ...history.slice(after)].map(toLLM), turn, opts, images.length === 0 && !opts.replace_last_turn ? 0 : null, turn_id);
     if (!result.ok) return { ...result, ...named };
-    const from = history[replaced]?.seq;
-    stored = await d.store.appendChatMessages(session_id, turn, ...(from === undefined ? [] : [from]));
+    const old = history.slice(replaced, after);
+    stored = await d.store.appendChatMessages(session_id, turn, { once_from: seq, ...(old.length > 0 && { replace: { from: old[0]!.seq, to: old.at(-1)!.seq } }) });
     return stored ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
   } finally {
     if (!stored && sent.length > 0) await d.store.dropChatImages?.(sent.map((i) => i.id));
@@ -324,18 +336,18 @@ export async function chatTurn(
  * 04-chat-agent): the session's messages, then the trajectory's, are the model's history, with a fresh CHAT_MAX_STEPS
  * budget; no stored tool call runs again. Its writes keep `turn_id` as their key, its spend row is `<turn id>_c<n>`.
  * Answered, it appends the trajectory's messages and the new ones; stopped again, it returns the longer trajectory.
- * A session whose next free seq is not the trajectory's first is a seq_taken failure, calling no model.
+ * A session with a later owner message is a seq_taken failure, calling no model; one stored while it runs stays, before the turn.
  */
 export async function continueChatTurn(
   d: ChatDeps, session_id: string, turn_id: string, trajectory: ChatTrajectory, opts: { onText?: (piece: string) => void; signal?: AbortSignal } = {},
 ): Promise<ChatTurnResult> {
   const history = await d.store.listChatMessages(session_id);
-  if (trajectory.messages.length === 0 || (history.at(-1)?.seq ?? -1) + 1 !== trajectory.messages[0]!.seq) return { ok: false, reason: "seq_taken" };
+  if (trajectory.messages.length === 0 || laterOwnerMessage(history, trajectory.messages[0]!.seq)) return { ok: false, reason: "seq_taken" };
   const turn: NewChatMessage[] = trajectory.messages.map((m) => ({ ...m }));
   const continues = trajectory.continues + 1;
   const result = await runSteps(d, session_id, turn_id, history.map(toLLM), turn, opts, continues, `${turn_id}_c${continues}`);
   if (!result.ok) return result;
-  return (await d.store.appendChatMessages(session_id, turn)) ? result : { ok: false, reason: "seq_taken" };
+  return (await d.store.appendChatMessages(session_id, turn, {})) ? result : { ok: false, reason: "seq_taken" };
 }
 
 /**
@@ -466,7 +478,6 @@ export const COORDINATOR_ADDRESS = /^\s*coordinator\s*,/i;
 export const OPTION_SEPARATOR = " || ";
 
 export interface OpenQuestion { id: string; text: string; options: string[] }
-type ThreadStore = Pick<FactoryStore, "listChatMessages" | "appendChatMessages">;
 type ThreadMessage = { role: "user" | "assistant"; content: string };
 
 export const threadLine = {
@@ -498,11 +509,7 @@ export function pendingOwnerLine(messages: readonly Pick<ChatMessageRecord, "seq
   return last && !taken.has(String(last.seq)) ? last.seq : null;
 }
 
-/** Appends `lines` to the Factory thread at its next free seq; a seq another worker took meanwhile is tried again (three times). False: not stored. */
-export async function postToThread(store: ThreadStore, lines: readonly ThreadMessage[], session_id = FACTORY_THREAD): Promise<boolean> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const seq = ((await store.listChatMessages(session_id)).at(-1)?.seq ?? -1) + 1;
-    if (await store.appendChatMessages(session_id, lines.map((l, i) => ({ ...l, seq: seq + i })))) return true;
-  }
-  return false;
+/** Appends `lines` to the Factory thread, together, after whatever it holds by then. */
+export async function postToThread(store: Pick<FactoryStore, "appendChatMessages">, lines: readonly ThreadMessage[]): Promise<void> {
+  await store.appendChatMessages(FACTORY_THREAD, lines.map((l, seq) => ({ ...l, seq })), {});
 }

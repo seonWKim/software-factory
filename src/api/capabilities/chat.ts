@@ -294,7 +294,7 @@ export const CHAT: readonly Declared[] = [
     description: "Continue a chat turn that stopped on too_many_steps or model_cut_off (turn_id from chat.send or chat.turns): the model resumes from the turn's stored messages "
       + `with a fresh budget of model calls; no tool call it made runs again (its stored result is reused), and its writes keep the turn's id as their key. `
       + "It answers as chat.send does, under the same turn_id. An unknown turn_id is a 404. A turn that did not fail with one of those reasons, that stored no messages "
-      + "(its message carried images, or it was stored before trajectories were kept), whose session has a later message, or that is already continuing is a 409; "
+      + "(its message carried images, or it was stored before trajectories were kept), whose session has a later message of the owner's, or that is already continuing is a 409; "
       + "with no model configured it is a 503. A refusal calls no model and changes nothing.",
     permission: "owner", method: "POST", path: "/api/v1/chat/continue",
     input: object({ turn_id: string() }), output: TURN_OUTPUT,
@@ -304,7 +304,7 @@ export const CHAT: readonly Declared[] = [
       const store = c.d.store;
       const stopped = await store.getChatTurn(i.turn_id);
       if (stopped === null) return refuse(404, "No chat turn has this id.");
-      const [{ CONTINUABLE_REASONS }, { continueChatTurn }] = await Promise.all([import("../../interfaces/factory-store.js"), import("../../core/chat-agent.js")]);
+      const [{ CONTINUABLE_REASONS }, { continueChatTurn, laterOwnerMessage }] = await Promise.all([import("../../interfaces/factory-store.js"), import("../../core/chat-agent.js")]);
       if (stopped.status !== "failed" || !(CONTINUABLE_REASONS as readonly (string | null)[]).includes(stopped.reason)) {
         return refuse(409, "Nothing was continued: only a turn that stopped on too_many_steps or model_cut_off continues.");
       }
@@ -312,7 +312,7 @@ export const CHAT: readonly Declared[] = [
       if (trajectory === null) return refuse(409, "Nothing was continued: this turn kept no messages (its message carried images, or it ran before they were kept).");
       const { session_id, turn_id } = stopped;
       const history = await store.listChatMessages(session_id);
-      if ((history.at(-1)?.seq ?? -1) + 1 !== trajectory.messages[0]?.seq) return refuse(409, "Nothing was continued: the session has a later message.");
+      if (laterOwnerMessage(history, trajectory.messages[0]?.seq ?? 0)) return refuse(409, "Nothing was continued: the session has a later message of yours.");
       if (!(await store.resumeChatTurn(turn_id))) return refuse(409, "Nothing was continued: the turn is already continuing or has ended.");
       const turn = await turnRunner(c, llm, session_id, turn_id, async () => {}, (deps, o) => continueChatTurn(deps, session_id, turn_id, trajectory, o));
       return turn();
@@ -476,7 +476,7 @@ async function sendToCoordinator(c: Ctx, text: string) {
   const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);
   if (text.trim() === "") return refuse(400, "Nothing was sent: the message has no text.");
   if (!(await c.d.scanner.scan("ui", text)).clean) return refuse(400, "The message was withheld: it looks like it holds a secret.");
-  if (!(await postToThread(c.d.store, [{ role: "user", content: text }]))) return refuse(409, "The Factory thread changed while the message was stored: send it again.");
+  await postToThread(c.d.store, [{ role: "user", content: text }]);
   return { turn_id: `ct_${randomUUID()}`, session_id: FACTORY_THREAD, outcome: "answered" as const };
 }
 

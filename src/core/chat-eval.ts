@@ -250,13 +250,12 @@ function throwawayStore(clock: { now(): Date }, spent: { tokens: number }): Chat
   const rows: ChatMessageRecord[] = [];
   return {
     listChatMessages: async (session_id) => rows.filter((m) => m.session_id === session_id),
-    appendChatMessages: async (session_id, messages, replace_from) => {
+    appendChatMessages: async (session_id, messages, next) => {
       if (messages.some((m) => rows.some((r) => r.session_id === session_id && r.seq === m.seq))) return false;
       const created_at = clock.now().toISOString() as Timestamp;
-      if (replace_from !== undefined && messages.length > 0) {
-        const first = Math.min(...messages.map((m) => m.seq));
-        for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.session_id === session_id && rows[i]!.seq >= replace_from && rows[i]!.seq < first) rows.splice(i, 1);
-      }
+      // One writer: the turn's own seqs are the next free ones.
+      const gone = next?.replace;
+      if (gone) for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.session_id === session_id && rows[i]!.seq >= gone.from && rows[i]!.seq <= gone.to) rows.splice(i, 1);
       rows.push(...messages.map((m) => ({ ...m, session_id, created_at })));
       return true;
     },
