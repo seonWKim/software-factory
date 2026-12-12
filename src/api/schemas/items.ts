@@ -33,6 +33,7 @@ export const ITEM_ROW = object({
   merge: nullable(json()),
   rank_reason: optional(string()),
   held: optional(boolean()),
+  cause: optional(nullable(string())),
   need: optional(nullable(json())),
   commands: optional(array(json())),
   overlaps: optional(array(json())),

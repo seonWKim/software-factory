@@ -75,3 +75,18 @@ describe("a recurring-failure hold names its failure", () => {
     expect(whyText(whyWaiting(x))).toBe("Too many review loops: a person decides what happens next");
   });
 });
+
+describe("a plan waiting for approval", () => {
+  const plan = { ...held, stage: "READY", blocked_reason: "spec_pending", spec_comment_url: null } as unknown as WorkItem;
+  const decision = (question: string, owner_only: boolean) => ({ question, reason: "It changes what is built.", default: "Yes", options: ["Yes", "No"], owner_only });
+  const triaged = (decisions: object[]): Run => ({
+    ...run("run_t", "2026-11-14T10:00:00.000Z", { status: "succeeded", summary: "triage done", data: { spec: { in_short: "s", problem: "p", done_criteria: ["d"], desired_output: "o", scope: "s", allowed_paths: ["docs/a.md"], files_to_change: ["docs/a.md"], tier: 1, tier_reason: "t", estimated_lines: 1, estimated_files: 1, decisions } } } as unknown as RunOutcome), kind: "triage", acknowledged_at: "2026-11-14T10:00:01.000Z",
+  } as unknown as Run);
+
+  it("asks its first owner-only question; a decision with a default the factory may take is no question", async () => {
+    const asks = await needOf(ctx([triaged([decision("Which width?", false), decision("Close it?", true)])]), plan);
+    expect([asks.reason, asks.from_why]).toEqual(["Close it?", false]);
+    const plain = await needOf(ctx([triaged([decision("Which width?", false)])]), plan);
+    expect(plain.from_why).toBe(true);
+  });
+});

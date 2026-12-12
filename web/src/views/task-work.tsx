@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { API, type ItemRow as Item, type Items, type Overview, type SystemAction, type UnreviewedMerges, mergeCheckLabel, mergeInFlight, useApi, useItems } from "../api.js";
-import { Button } from "../components/ui/button.js";
+import { Button, buttonClass } from "../components/ui/button.js";
 import { Dialog } from "../components/ui/dialog.js";
-import { BLOCK_LINK_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
+import { DisclosureChevron } from "../components/ui/disclosure.js";
+import { BLOCK_LINK_CLASS, LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { ErrorNote } from "../components/ui/parts.js";
-import type { MessageKey } from "../i18n/en.js";
-import { whyText } from "../lib/format.js";
+import { en, type MessageKey } from "../i18n/en.js";
+import { localDateTime, relativeTime, whyText } from "../lib/format.js";
 import { t } from "../i18n/index.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { type NeedGroup, allowEntries, needGroup, needsYou } from "./common.js";
 import { ItemDecision } from "./decision-card.js";
 import { useCommandSend } from "./command-send.js";
-import { NeedActions, sendErrorTexts, useMergeReply } from "./item-commands.js";
+import { NEED_BUTTON, NeedActions, NeedButton, PRIMARY_KEY, pathsOf, primaryOf, sendErrorTexts, useMergeReply } from "./item-commands.js";
 import { FloorStatus } from "./pages.js";
 import { CheckRow } from "./system-banner.js";
 import { OutcomeText } from "./command-box.js";
@@ -33,17 +34,52 @@ const ItemState = ({ it }: { it: Item }) => <StatusBadge state={it.item_phase}>{
 
 /** A reason that is only a short status code ("failed: spec_conflict"): shown as a chip beside the badge, not as a line. */
 const CODE_REASON = /^[a-z][a-z ]{0,20}: [a-z0-9_.-]{1,40}$/i;
-/** An Answer-or-fix item's reason (the need's, else the why's en.ts text); empty for Merge and Approve, which say it with the badge. */
-const needReason = (it: Item): string => (needGroup(it) === "answer" ? (it.need?.reason ?? (it.why ? whyText(it.why) : "")) : "");
+/** A catalog key built from a code, when the catalog has it. */
+const known = (key: string): MessageKey | null => (key in en ? (key as MessageKey) : null);
+
+/**
+ * What an item waits for, in one sentence: the need's reason (an agent's or a plan's question, a failed run's message),
+ * else what a recurring failure means, else the why's text. A plan with no question has none: its group and its Approve
+ * button say it.
+ */
+function askText(it: Item): string {
+  if (it.need?.reason) return it.need.reason;
+  const meaning = it.cause ? known(`failure.${it.cause}.meaning`) : null;
+  if (meaning) return t(meaning);
+  if (it.why?.reason_code === "rule_of_two") return t("needs.startBuilding");
+  return it.why && it.why.reason_code !== "spec_pending" ? whyText(it.why) : "";
+}
+
+/** A row's reason line: why a Merge cannot run now (its files in conflict, else the server's reason), else askText. */
+function needReason(it: Item): string {
+  if (needGroup(it) !== "merge") return askText(it);
+  if (it.merge_check?.state === "conflicts") return mergeCheckLabel(it.merge_check);
+  // A check or a merge under way: the button says it.
+  return it.merge_check?.state === "checking" || mergeInFlight(it.merge) ? "" : (it.merge?.reason ?? "");
+}
+
+/**
+ * The command one press settles the row with (NeedButton): Merge, or Approve on a plan that asks nothing (a plan
+ * waiting for approval, or an approved one waiting to start) when the viewer may send it as it is. Any other row opens
+ * its item, where the question and its evidence are.
+ */
+function buttonOf(it: Item): "merge" | "approve" | undefined {
+  const group = needGroup(it);
+  if (group === "merge") return "merge";
+  const plan = it.item_phase === "needs_approval" || it.why?.reason_code === "rule_of_two";
+  if (group !== "approve" || !plan || it.need?.reason) return undefined;
+  const approve = primaryOf(it.commands ?? []);
+  return approve?.name === "approve" && approve.over_cap === undefined && pathsOf(approve).length === 0 ? "approve" : undefined;
+}
 
 /**
  * The "⋯" menu of a waiting item, as in every Needs you row: its primary command first (Merge, Approve, Retry or
- * Answer), then its other commands, then `extra` (the row's own actions). `cmd`: the row's sends (useCommandSend);
- * `inlineErrors` false leaves a failed send's error to the row.
+ * Answer) unless the row shows it as a button (`shown`), then its other commands, then `extra` (the row's own actions).
+ * `cmd`: the row's sends (useCommandSend); `inlineErrors` false leaves a failed send's error to the row.
  */
-function RowActions({ it, cmd, inlineErrors = true, extra, label }: { it: Item; cmd: ReturnType<typeof useCommandSend>; inlineErrors?: boolean; extra?: readonly MenuItem[]; label?: string }) {
+function RowActions({ it, cmd, inlineErrors = true, extra, label, shown }: { it: Item; cmd: ReturnType<typeof useCommandSend>; inlineErrors?: boolean; extra?: readonly MenuItem[]; label?: string; shown?: "merge" | "approve" | undefined }) {
   const checking = it.merge_check?.state === "checking";
-  return <NeedActions id={it.id} title={it.title ?? it.id} commands={it.commands ?? []} pr={it.change_ref} group={needGroup(it)} merge={it.merge} checking={checking} cmd={cmd} allow={allowEntries(needReason(it))} inlineErrors={inlineErrors} extra={extra} label={label} />;
+  return <NeedActions id={it.id} title={it.title ?? it.id} commands={it.commands ?? []} pr={it.change_ref} group={needGroup(it)} merge={it.merge} checking={checking} cmd={cmd} allow={allowEntries(needReason(it))} inlineErrors={inlineErrors} extra={extra} label={label} shown={shown} />;
 }
 
 /** The work item a built task links to, from the items list; undefined while it loads or when the list lacks it. */
@@ -91,61 +127,57 @@ export function WorkState({ id, title, open: taskOpen }: { id: string; title: st
 
 const GROUPS: readonly [NeedGroup, MessageKey][] = [["merge", "needs.groupMerge"], ["approve", "needs.groupApprove"], ["answer", "needs.groupAnswer"]];
 
+/** Since when an ask waits: the age, its exact local time on hover; on a phone one width, so the buttons after it line up. */
+const Waited = ({ since }: { since: string }) => (
+  <time dateTime={since} className="max-sm:inline-block max-sm:min-w-12" title={t("needs.waitingSince", { time: localDateTime(since) })}>{relativeTime(since, Date.now())}</time>
+);
+
 /**
- * One Needs you row, an ItemRow (comfortable, as every row on Tasks): its state as one badge (a merge check's
- * conflicts are that state: "Conflicts: N files", the files on hover, not "Ready to merge" beside them), the item's
- * title linking to it, then why: its rank reason, and the reason only for an Answer-or-fix item (Merge and Approve say
- * it with the badge; it links to the item's latest thread entry when the need names one). Every action is in its "⋯"
- * menu, the primary first; its PR, as a muted number, follows. A failed send's error and a merge's refusal are the
- * row's second line, never the menu cell (design-system/patterns.md C-050).
+ * A row's reason: the line under the title. On a phone it wraps in full; from `sm` up it is one line cut with an
+ * ellipsis (a linked one is a 24px target, so it gives back the 8px under its text).
  */
-function WorkRow({ it }: { it: Item }) {
+const REASON = "min-w-0 basis-full break-words sm:order-last sm:truncate";
+
+/**
+ * One Needs you row, an ItemRow (comfortable, as every row on Tasks): the item's title linking to it, how long it has
+ * waited, its one button (NeedButton's Merge or Approve, else Open), the "⋯" menu with the other commands, and under the
+ * title why it waits (needReason; it links to the item's latest thread entry when the need names one). No state or rank
+ * label: the group and the button say them. A failed send's error and a merge's refusal are the row's last line, never
+ * the menu cell (design-system/patterns.md C-050). `member`: an item listed in its cause's row, which says the reason
+ * and has the button.
+ */
+function WorkRow({ it, member = false }: { it: Item; member?: boolean }) {
   const cmd = useCommandSend(it.id);
   const merge = useMergeReply(it.id, needGroup(it), it.merge, cmd);
   const errors = [...new Set([...sendErrorTexts(cmd.local), ...(merge.outcome?.tone === "error" ? [merge.outcome.text] : [])])];
-  const conflicts = it.merge_check?.state === "conflicts" ? it.merge_check : null;
-  const reason = needReason(it);
-  const chip = CODE_REASON.test(reason);
+  const reason = member ? "" : needReason(it);
+  const shown = member ? undefined : buttonOf(it);
+  const conflicts = it.merge_check?.state === "conflicts" ? it.merge_check.conflicts : null;
   const toNeed = it.need?.anchor ? `${itemPath(it.id)}#${it.need.anchor}` : null;
+  const title = it.title ?? t("item.untitled");
+  const said = CODE_REASON.test(reason) ? <Badge>{reason}</Badge> : reason;
   return (
     <ItemRow
       variant="comfortable"
       itemId={it.id}
       data-key={it.id}
-      badge={conflicts ? (
-        <span data-merge-check="conflicts" title={conflicts.conflicts.join("\n")}>
-          <Badge level="failed">{mergeCheckLabel(conflicts)}</Badge>
-        </span>
-      ) : (
-        <StatusBadge state={it.item_phase} />
-      )}
-      title={it.title ?? t("item.untitled")}
+      {...(member && { className: "px-0 py-1" })}
+      title={title}
       titleRaw={it.title !== null}
       href={itemPath(it.id)}
-      why={
-        <>
-          {it.rank_reason !== undefined && <span data-rank><Badge level={it.held ? "held" : undefined}>{it.rank_reason}</Badge></span>}
-          {chip && (
-            <span data-need title={reason}>
-              {toNeed ? (
-                <Link href={toNeed} className="rounded-pill hover:opacity-80">
-                  <Badge>{reason}</Badge>
-                </Link>
-              ) : (
-                <Badge>{reason}</Badge>
-              )}
-            </span>
-          )}
-          {reason !== "" && !chip && (
-            // Below sm the reason wraps onto as many lines as it needs; from sm up it is one line cut with an ellipsis.
-            <span data-need title={reason} className="min-w-0 flex-1 basis-40 break-words sm:truncate">
-              {toNeed ? <Link href={toNeed} className={cn("sm:truncate", BLOCK_LINK_CLASS)}>{reason}</Link> : reason}
-            </span>
-          )}
-        </>
-      }
+      why={reason !== "" && (
+        <span data-need title={conflicts ? conflicts.join("\n") : reason} className={cn(REASON, toNeed && "sm:-mb-2")}>
+          {toNeed ? <Link href={toNeed} className={cn("sm:truncate", ROW_LINK_CLASS, "text-text-2")}>{said}</Link> : said}
+        </span>
+      )}
       details={it.change_ref !== null && <span className="shrink-0 tabular-nums">#{it.change_ref}</span>}
-      menu={<RowActions it={it} cmd={cmd} inlineErrors={false} />}
+      age={<Waited since={it.since} />}
+      action={shown ? (
+        <NeedButton command={shown} id={it.id} title={title} merge={it.merge} checking={it.merge_check?.state === "checking"} reply={merge} cmd={cmd} />
+      ) : !member && (
+        <Link href={itemPath(it.id)} data-open aria-label={t("needs.actionFor", { action: t("needs.actOpen"), title })} className={buttonClass({ size: "sm", className: cn(NEED_BUTTON, "hover:bg-surface-2") })}>{t("needs.actOpen")}</Link>
+      )}
+      menu={<RowActions it={it} cmd={cmd} inlineErrors={false} shown={shown} />}
       second={errors.length > 0 && (
         <div data-row-error className="flex min-w-0 flex-col gap-1">
           {errors.map((text) => <OutcomeText key={text} outcome={{ tone: "error", text }} />)}
@@ -155,12 +187,66 @@ function WorkRow({ it }: { it: Item }) {
   );
 }
 
+/** A shared cause in a few words: its failure's title, else the first sentence of the failure's words; never the code. */
+function causeName(it: Item): string {
+  const title = known(`failure.${it.cause}.title`);
+  return title ? t(title) : String(it.why?.params.failure ?? t("needs.causeUnknown")).split(" (")[0]!;
+}
+
+/**
+ * The one row of the items one recurring failure holds ("Tests time out: 3 items held"): the cause and the count, what
+ * it means, the longest wait, and its one button, which lists the items in place, each linking to its page with its
+ * commands in its "⋯" menu. Closed until opened; `p` presses the button, as a row's primary.
+ */
+function CauseRow({ cause, items }: { cause: string; items: readonly Item[] }) {
+  const [open, setOpen] = useState(false);
+  const list = useId();
+  const name = t("needs.causeHeld", { cause: causeName(items[0]!), count: items.length });
+  const meaning = known(`failure.${cause}.meaning`);
+  const next = known(`failure.${cause}.next`);
+  const label = t(open ? "needs.hideItems" : "needs.showItems");
+  return (
+    <ItemRow
+      variant="comfortable"
+      data-key={`cause:${cause}`}
+      data-cause={cause}
+      title={name}
+      why={meaning && next && <span data-need title={`${t(meaning)} ${t(next)}`} className={REASON}>{t(meaning)} {t(next)}</span>}
+      age={<Waited since={items.reduce((a, it) => (it.since < a ? it.since : a), items[0]!.since)} />}
+      action={
+        <Button size="sm" data-shortcut={PRIMARY_KEY} aria-expanded={open} aria-controls={open ? list : undefined} aria-label={t("needs.actionFor", { action: label, title: name })} className={cn("group", NEED_BUTTON)} onClick={() => setOpen(!open)}>
+          <DisclosureChevron open={open} />
+          {label}
+        </Button>
+      }
+      menu={<span aria-hidden className="w-8" />}
+    >
+      {open && (
+        // As wide as the row: it runs under the menu column, which a cause leaves empty so its button lines up with the others.
+        <ul id={list} aria-label={name} className="mt-3 -mr-11 divide-y divide-border border-t border-border pt-1">
+          {items.map((it) => <WorkRow key={it.id} it={it} member />)}
+        </ul>
+      )}
+    </ItemRow>
+  );
+}
+
+/** A group's rows: one per item, and one per cause that holds two items or more, in the place of its first item. */
+function needRows(items: readonly Item[]) {
+  return items.flatMap((it) => {
+    const cause = it.cause ?? null;
+    const same = cause === null ? [it] : items.filter((x) => x.cause === cause);
+    if (cause === null || same.length < 2) return [<WorkRow key={it.id} it={it} />];
+    return same[0] === it ? [<CauseRow key={cause} cause={cause} items={same} />] : [];
+  });
+}
+
 /**
  * The Needs you rows as one compact list per group: the waiting items under Merge, Approve, Answer or fix, then the
  * system actions (`checks`, each open alarm its own row) under Check, in that order; no group, no heading, for no row.
  */
 export function NeedsList({ items, checks = [] }: { items: readonly Item[]; checks?: readonly SystemAction[] }) {
-  const groups = GROUPS.map(([group, title]) => ({ title: t(title), rows: items.filter((it) => needGroup(it) === group).map((it) => <WorkRow key={it.id} it={it} />) }))
+  const groups = GROUPS.map(([group, title]) => ({ title: t(title), rows: needRows(items.filter((it) => needGroup(it) === group)) }))
     .concat({ title: t("needs.groupCheck"), rows: checks.map((a, i) => <CheckRow key={`${a.code}:${i}`} action={a} />) })
     .filter((g) => g.rows.length > 0);
   return (

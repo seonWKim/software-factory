@@ -347,7 +347,7 @@ async function items(c: ApiCtx, params: URLSearchParams): Promise<ApiResult> {
       merge: await mergeReadiness(c.d, it, merge_check, allowed, r.pending),
       ...askReason(r.input, r.level, review_time, holdingNow(review_time, c.now)), // rank_reason and held, on an ask only
       ...(WITH_NEED.includes(r.level) ? { need: await c.need(it, merge_check), commands: await needsYouCommands(c.d, it, commandGrant, (v) => c.text(v), caps), overlaps: overlaps.get(it.id) ?? [] } : {}),
-      why: await c.why(r.why, it),
+      why: await c.why(r.why, it), cause: r.cause,
       parent_id: it.parent_id,
       phase: it.phase,
       waiting_on_number: r.input.waiting_on_number ?? null,

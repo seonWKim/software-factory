@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ItemRow } from "../web/src/api.js";
-import { SLOW, TOKEN, card, json, chooseMenu, item, menuItems, reset, row, s, show, teardown, view } from "./ui-tasks-fixtures.js";
+import { SLOW, TOKEN, card, json, item, menuItems, reset, row, s, show, teardown, view } from "./ui-tasks-fixtures.js";
 
 beforeEach(reset);
 afterEach(teardown);
@@ -14,18 +14,17 @@ afterEach(teardown);
 describe("Needs you", () => {
   const section = () => screen.findByRole("region", { name: "Needs you" }, SLOW);
 
-  it("lists a waiting item with no task as one compact list under its group label, with its count, its state once, its primary command first in its menu and no table header", async () => {
+  it("lists a waiting item with no task as one compact list under its group label, with its count, its Approve button, no state badge and no table header", async () => {
     s.items = [item("wi_x", { title: "Approve the spec", item_phase: "needs_approval", commands: [{ name: "approve", usage: "/approve", description: "approve", allowed: true, reason: null }] }), item("wi_run", { title: "Busy", item_phase: "running" })];
     await show();
     const el = await section();
     expect(within(el).getByText("Approve the spec")).toBeTruthy();
     expect(within(el).getByRole("heading", { name: "Approve" })).toBeTruthy();
     expect(el.querySelector("h2 + span")!.textContent).toBe("1");
-    expect(within(el).getAllByText("Needs approval")).toHaveLength(1);
+    expect(within(el).queryByText("Needs approval")).toBeNull();
     const r = el.querySelector<HTMLElement>('li[data-key="wi_x"]')!;
-    // No button beside the title: the row's one visible control is its menu, Approve first in it (owner feedback 2026-11-20).
-    expect(within(r).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["More commands"]);
-    expect(menuItems(r)[0]).toBe("Approve");
+    expect(within(r).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Approve: Approve the spec", "More commands"]);
+    expect(menuItems(r)).not.toContain("Approve");
     expect(within(el).queryByText("Busy")).toBeNull();
     expect(el.querySelector("table, thead, th")).toBeNull();
     expect(el.textContent).not.toMatch(/Mergeable|spec ready/);
@@ -45,12 +44,11 @@ describe("Needs you", () => {
       item("wi_r", { title: "Resolve first", item_phase: "needs_you", commands: ["retry", "resolve"].map((n) => command(n)) }),
       item("wi_t", { title: "Only retry", item_phase: "needs_you", commands: ["retry", "revise"].map((n) => command(n)) }),
       item("wi_n", { title: "Approve not allowed", item_phase: "needs_you", commands: [command("approve", { allowed: false, reason: "no role" }), command("retry")] }),
-      item("wi_m", { title: "Merge it", item_phase: "ready_to_merge", merge: { enabled: true, reason: null } }),
       item("wi_o", { title: "Nothing to send", item_phase: "needs_you", commands: [command("reject")] }),
     ];
     await show();
     const want = {
-      wi_a: ["Approve", "approve"], wi_r: ["Answer", "resolve"], wi_t: ["Retry", "retry"], wi_n: ["Retry", "retry"], wi_m: ["Merge", "merge"], wi_o: ["Reject", "reject"],
+      wi_a: ["Approve", "approve"], wi_r: ["Answer", "resolve"], wi_t: ["Retry", "retry"], wi_n: ["Retry", "retry"], wi_o: ["Reject", "reject"],
     };
     for (const [id, [label, action]] of Object.entries(want)) {
       const b = await primaryOf(id);
@@ -193,13 +191,10 @@ describe("Needs you", () => {
     return (await section()).querySelector<HTMLElement>(`li[data-key="${id}"]`)!;
   };
   const pressMerge = async (row: HTMLElement) => {
-    // The session read turns the menu's Merge on; reopen the menu until it is.
-    await waitFor(() => {
-      menuItems(row);
-      const merge = row.querySelector<HTMLButtonElement>("[role=menu] [data-action=merge]")!;
-      expect(merge.disabled).toBe(false);
-    }, SLOW);
-    chooseMenu(row, "Merge");
+    // The session read turns the row's Merge on.
+    const merge = row.querySelector<HTMLButtonElement>("button[data-action=merge]")!;
+    await waitFor(() => expect(merge.disabled).toBe(false), SLOW);
+    fireEvent.click(merge);
   };
 
   it("a Merge refused for a stale token reads the session once, retries with the new token and shows the merge state, not the error", async () => {
@@ -209,7 +204,7 @@ describe("Needs you", () => {
     await show();
     const row = await workRow("wi_m");
     await pressMerge(row);
-    await waitFor(() => expect(row.querySelector("[data-need-commands]")!.textContent).toContain("Merging…"), SLOW);
+    await waitFor(() => expect(row.querySelector("button[data-action=merge]")!.textContent).toBe("Merging…"), SLOW);
     const sent = s.posts.filter((p) => p.url.endsWith("/commands")).map((p) => new Headers(p.init.headers).get("x-csrf-token"));
     expect(sent).toEqual([TOKEN, "tok_fresh"]);
     expect(s.sessionReads).toBe(2);
@@ -261,13 +256,11 @@ describe("Needs you", () => {
   };
   const merge = (ref: string, at: string, extra: object = {}) => ({ project: "o/r", change_ref: ref, change_url: null, review_url: `https://github.com/o/r/pull/${ref}`, checks_url: `https://github.com/o/r/pull/${ref}/checks`, check_verdict: null, merge_sha: "abc1234", merged_by: "x", recorded_at: at, ...extra });
 
-  it("lists every ask with its rank reason and says how many are held until the review time", async () => {
+  it("lists every ask and says how many are held until the review time", async () => {
     s.items = Array.from({ length: 10 }, (_, i) => item(`wi_${i}`, { title: `Ask ${i}`, rank_reason: i < 3 ? "Held until 09:00" : "Waiting for you", held: i < 3 }));
     await show();
     const el = await section();
     expect(el.querySelectorAll("li[data-key]").length).toBe(10);
-    expect(el.querySelectorAll("[data-rank]").length).toBe(10);
-    expect(within(el).getAllByText("Held until 09:00")).toHaveLength(3);
     expect(within(el).getByText("3 held until 09:00")).toBeTruthy();
     expect(el.querySelector("h2 + span")!.textContent).toBe("7");
   });
