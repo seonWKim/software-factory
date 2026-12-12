@@ -6,7 +6,6 @@ import { execFile } from "node:child_process";
 import { availableParallelism, loadavg } from "node:os";
 import { readFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
-import type { FactoryStore } from "../interfaces/factory-store.js";
 
 /** What a process is for: a vitest run, a factory run (in a run folder), the factory itself, or something else. */
 export type HostKind = "test run" | "run" | "factory" | "other";
@@ -30,8 +29,14 @@ export function itemLookup(items: readonly RunningItem[]): ItemLookup {
   };
 }
 
+/** The part of the store runningItems reads; shared/ imports only shared/, so this is structural, not FactoryStore. */
+export interface RunningItemsStore {
+  listRunsByStatus(statuses: ["running"], limit: number): Promise<readonly { work_item_id: string }[]>;
+  getWorkItem(id: string): Promise<RunningItem | null>;
+}
+
 /** The items of the store's running runs, each once (at most 100 runs). */
-export async function runningItems(store: Pick<FactoryStore, "listRunsByStatus" | "getWorkItem">): Promise<RunningItem[]> {
+export async function runningItems(store: RunningItemsStore): Promise<RunningItem[]> {
   const ids = [...new Set((await store.listRunsByStatus(["running"], 100)).map((r) => r.work_item_id))];
   const items = await Promise.all(ids.map((id) => store.getWorkItem(id)));
   return items.filter((it) => it !== null).map((it) => ({ id: it.id, title: it.title, head_branch: it.head_branch }));
