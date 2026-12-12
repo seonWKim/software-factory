@@ -10,7 +10,7 @@ import { effectiveContexts } from "../src/api/capabilities/contexts.js";
 import { type ContextReader, contextTools } from "../src/core/contexts.js";
 import { type SettingsBase } from "../src/core/settings.js";
 import type { UserId } from "../src/shared/types.js";
-import { FACTORY_CONTEXT, factoryRepoContext, factoryRepoReader, routedReader } from "../src/impl/broker/factory-repo-context.js";
+import { FACTORY_CONTEXT, factoryContextParts, factoryRepoContext, factoryRepoReader } from "../src/impl/broker/factory-repo-context.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { ServerDeps } from "../src/ui/server.js";
 import { git } from "./helpers/git-fixture.js";
@@ -46,8 +46,8 @@ function repoWith(o: { origin: boolean }): string {
 
 const toolsOver = (repo: string, deny_paths: readonly string[] = ["secrets"]) => {
   const fs: ContextReader = { list: async () => [], read: async () => { throw new Error("no fs read"); }, realpath: async () => null };
-  const reader = routedReader(repo, factoryRepoReader({ repo, deny_paths }), fs);
-  const [search, read] = contextTools([factoryRepoContext(repo)], reader);
+  const { builtin, reader } = factoryContextParts({ repo, deny_paths, base: "main", other: fs });
+  const [search, read] = contextTools([builtin], reader);
   return { search: search!, read: read! };
 };
 

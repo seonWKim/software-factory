@@ -111,8 +111,13 @@ export function factoryRepoReader(opts: { repo: string; deny_paths: readonly str
 }
 
 /** One ContextReader: paths under `repo` go to `factory` (the git reader), every other path to `other` (the owner's folders). */
-export function routedReader(repo: string, factory: ContextReader, other: ContextReader): ContextReader {
+function routedReader(repo: string, factory: ContextReader, other: ContextReader): ContextReader {
   const root = normalize(repo);
   const pick = (p: string): ContextReader => (isUnder(normalize(p), root) ? factory : other);
   return { list: (d) => pick(d).list(d), read: (f) => pick(f).read(f), realpath: (p) => pick(p).realpath(p) };
+}
+
+/** The built-in factory context and the one reader the chat's context tools read with: the repo's paths through git, `other`'s through it. */
+export function factoryContextParts(o: { repo: string; deny_paths: readonly string[]; base: string; other: ContextReader }): { builtin: ContextEntry; reader: ContextReader } {
+  return { builtin: factoryRepoContext(o.repo), reader: routedReader(o.repo, factoryRepoReader(o), o.other) };
 }
