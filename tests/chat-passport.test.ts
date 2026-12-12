@@ -99,7 +99,7 @@ describe("the chat session's passport", () => {
     second.end();
     expect(await first.broker.call(ctx, "list_areas", {})).toMatchObject({ ok: true });
     first.end();
-    expect(await first.broker.call(ctx, "list_areas", {})).toMatchObject({ ok: false, error: "passport_missing" });
+    expect(await first.broker.call(ctx, "list_areas", {})).toMatchObject({ ok: false, error_code: "passport_missing" });
   });
 });
 
