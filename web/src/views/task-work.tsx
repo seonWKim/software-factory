@@ -5,7 +5,7 @@ import { CutText } from "../components/ui/clamp.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { DisclosureChevron } from "../components/ui/disclosure.js";
 import { BLOCK_LINK_CLASS, LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
-import { ErrorNote } from "../components/ui/parts.js";
+import { ErrorNote, LIST_BOX } from "../components/ui/parts.js";
 import { en, type MessageKey } from "../i18n/en.js";
 import { localDateTime, relativeTime, whyText } from "../lib/format.js";
 import { t } from "../i18n/index.js";
@@ -247,7 +247,7 @@ export function NeedsList({ items, checks = [] }: { items: readonly Item[]; chec
       {groups.map((g) => (
         <div key={g.title} className="space-y-1">
           <h3 className={SUB_TITLE}>{g.title}</h3>
-          <ul aria-label={g.title} className="divide-y divide-border rounded-control border border-border">
+          <ul aria-label={g.title} className={`divide-y divide-border ${LIST_BOX}`}>
             {g.rows}
           </ul>
         </div>
@@ -294,7 +294,7 @@ function MergeRow({ m, risk }: { m: Merge; risk: boolean }) {
 }
 
 const MergeRows = ({ merges, label, risk }: { merges: readonly Merge[]; label: string; risk: boolean }) => (
-  <ul aria-label={label} className="divide-y divide-border rounded-control border border-border">
+  <ul aria-label={label} className={`divide-y divide-border ${LIST_BOX}`}>
     {merges.map((m) => <MergeRow key={`${m.project}:${m.change_ref}`} m={m} risk={risk} />)}
   </ul>
 );

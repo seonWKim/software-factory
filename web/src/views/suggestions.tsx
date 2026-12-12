@@ -5,7 +5,7 @@ import { API } from "../api/routes.js";
 import { Card } from "../components/ui/card.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, Loading, LIST_BOX } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
@@ -20,7 +20,7 @@ function List({ title, rows, token }: { title: string; rows: SuggestionRow[]; to
   if (rows.length === 0) return null;
   return (
     <Card title={title} count={rows.length}>
-      <ul aria-label={title} className="divide-y divide-border rounded-control border border-border">
+      <ul aria-label={title} className={`divide-y divide-border ${LIST_BOX}`}>
         {rows.map((s) => <SuggestionItem key={s.id} s={s} token={token} />)}
       </ul>
     </Card>

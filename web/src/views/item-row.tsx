@@ -7,7 +7,7 @@ import { LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { ROW_TITLE } from "../components/ui/list-row.js";
 import { type MenuItem, OverflowMenu } from "../components/ui/menu.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { Table, Td, Tr } from "../components/ui/parts.js";
+import { ROW_HOVER, Table, Td, Tr } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
@@ -171,7 +171,7 @@ function ListRowOf(props: ListProps & DataAttrs) {
   const { variant, itemId, lead, className, children, ref, tabIndex, onKeyDown } = props;
   const menu = rowMenu(props);
   return (
-    <li ref={ref} tabIndex={tabIndex} onKeyDown={onKeyDown} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("flex items-start", ROW_SPACE.list[variant], className)}>
+    <li ref={ref} tabIndex={tabIndex} onKeyDown={onKeyDown} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("flex items-start", ROW_HOVER, ROW_SPACE.list[variant], className)}>
       {lead}
       <div className="min-w-0 flex-1 space-y-1">
         {/* One line: the slots are its children, so a slot's parts sit beside the badge (small muted text but the title).
@@ -215,7 +215,7 @@ function AskRow(props: AskProps & DataAttrs) {
   const time = Boolean(details) || Boolean(age);
   const mark = { "data-row-title": "", "data-raw": titleRaw ? "" : undefined, ...titleData };
   return (
-    <li id={id} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-y-1 md:grid-cols-[minmax(0,1fr)_auto]", ROW_SPACE.list[variant], className)}>
+    <li id={id} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-y-1 md:grid-cols-[minmax(0,1fr)_auto]", ROW_HOVER, ROW_SPACE.list[variant], className)}>
       {/* 6px above and under the text: its first 20px line is centred on the end's 32px line, and a row is as deep under its text as over it. */}
       <div className="min-w-0 space-y-0.5 py-1.5">
         <div>
