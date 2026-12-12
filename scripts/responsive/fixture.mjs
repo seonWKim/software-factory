@@ -133,9 +133,9 @@ async function make(store, id, title, extra = {}) {
   return (await store.createWorkItem({ source: local(id), title, requester_id: OWNER, project: PROJECT.key, problem: LONG_BODY, resources: [], ...extra }, system)).item;
 }
 
-async function patch(store, item, p, reason = "responsive_fixture") {
+async function patch(store, item, p, reason = "responsive_fixture", ack_run = undefined) {
   const cur = await store.getWorkItem(item.id);
-  const r = await store.transition({ id: item.id, expected_version: cur.version, patch: p, actor: system, reason });
+  const r = await store.transition({ id: item.id, expected_version: cur.version, patch: p, actor: system, reason, ack_run });
   if (!r.ok) throw new Error(`fixture transition ${reason} failed: ${r.reason}`);
 }
 
@@ -169,6 +169,24 @@ async function runOnce(store, item, kind, key, outcome, worker = "host-with-a-lo
   if (run === null) throw new Error(`fixture could not claim the ${kind} run ${key}`);
   if (outcome) await store.completeRun(run.id, run.lease.token, outcome);
   return run;
+}
+
+/** A plan waiting for approval: an In short taller than a phone's first screen and two choices the plan made, so item-primary-top sees that Approve stays in view. */
+async function seedPlan(store) {
+  const item = await make(store, `local-${"0a1b2c3d".repeat(6)}-plan`, `Plan: ${LONG_TITLE}`);
+  const spec = {
+    in_short: `AS-IS: ${LONG_TITLE}.\nTO-BE:\n${Array.from({ length: 12 }, (_, n) => `- Step ${n + 1}: ${LONG_TITLE}`).join("\n")}`,
+    problem: "The page is hard to read.", desired_output: "The page reads top to bottom.", done_criteria: ["npm test passes"], done_checks: [{ line: "npm test passes", command: "npm test" }], scope: "One page.", files_to_change: ["web/src/views/pages.tsx"], estimated_lines: 40, estimated_files: 1, allowed_paths: ["web/src/"],
+    tier: 2, tier_reason: "A page change.",
+    decisions: [
+      { text: "Where does the list go?", options: ["Below the plan", "In a side panel"], default: "Below the plan", reason: "The plan is read first.", owner_only: false },
+      { text: "How many rows at first?", options: ["Five", "Ten"], default: "Five", reason: "It fits one screen.", owner_only: false },
+    ],
+  };
+  const run = await runOnce(store, item, "triage", "plan:t", { status: "succeeded", summary: "spec written", data: { spec } });
+  await store.recordItemMessage({ work_item_id: item.id, marker: "<!-- factory:spec plan -->", body: `## Spec ready for approval\n\n${LONG_BODY}` });
+  await patch(store, item, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", tier: 2 }, undefined, run.id);
+  return item;
 }
 
 /** The fixture's rows; returns the app paths to check that need an ID (an item, a parent, a transcript). */
@@ -222,6 +240,8 @@ async function seed(store, storage, dir) {
   if (!r.ok) throw new Error(`fixture transition merge_returned failed: ${r.reason}`);
   // Mergeable, so its Merge is on and the row reads why the last one came back.
   await store.recordMergeCheck({ work_item_id: back.id, mergeable: true, conflicts: [], head_sha: "a".repeat(40), base_sha: "b".repeat(40) });
+
+  const plan = await seedPlan(store);
 
   // A phase tree: a parent with three phases, one waiting on the one before it.
   const parent = await make(store, `local-${"f00dfeed".repeat(5)}-split-parent`, `Split: ${LONG_TITLE}`);
@@ -286,7 +306,7 @@ async function seed(store, storage, dir) {
   await store.setSettingOverride({ key: "model_by", project: "", value: JSON.stringify({ ...MODEL_BY, review: "strong" }), actor: OWNER });
   await store.setSettingOverride({ key: "max_diff_files", project: PROJECT.key, value: "40", actor: OWNER });
 
-  return { item: busy.id, parent: parent.id, run: failed.id, skill };
+  return { item: busy.id, plan: plan.id, parent: parent.id, run: failed.id, skill };
 }
 
 const SKILL_NAME = "fixture-review";
