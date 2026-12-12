@@ -215,7 +215,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
   });
 
   describe("controller_host_samples (docs/plugins/host-metrics.md)", () => {
-    const sample = (used: number) => ({ swap_used_mb: used, swap_total_mb: 2048, free_memory_percent: 40, processes: [{ name: "fseventsd", rss_mb: 5, compressed_mb: 1 }] });
+    const sample = (used: number) => ({ swap_used_mb: used, swap_total_mb: 2048, free_memory_percent: 40, processes: [{ pid: 301, started: "Sat Dec 12 09:00:00 2026", name: "fseventsd", rss_mb: 5, compressed_mb: 1 }] });
     const rows = async (store: Awaited<ReturnType<typeof make>>["store"]) =>
       (await store.listTableRows({ table: "controller_host_samples" }))!.rows.sort((a, b) => String(a.slot_at).localeCompare(String(b.slot_at)));
 
