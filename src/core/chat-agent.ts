@@ -80,6 +80,7 @@ export const CHAT_SYSTEM = [
   "When an answer uses a file of the owner's context folders (context_search, context_read), name the context and the file's path.",
   "A message may name things the owner picked from a list: an item as @<id> (read it with items.get), a context file as @<context>/<path> (read it with context_read), "
     + "a dashboard page as @page:<path>, or a command as /<capability id> (find it in the feature map first, then run it with call_feature or call_write; ask for an input it needs and the message lacks). "
+    + "When the first line is Command: /<capability id>, the words under it are the owner's question or wish for that command. "
     + "Answer from what you read, never from the reference's text alone, and call the item by its title.",
   "The page draws a ```mermaid code block as a picture the owner can enlarge and download as a PNG. When the owner asks for a diagram, picture or chart of how things connect, "
     + "answer with one, with no colours of your own; never say you cannot show images and never send the owner to another site to see it.",
