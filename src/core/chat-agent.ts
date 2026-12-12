@@ -68,7 +68,8 @@ export const CHAT_SYSTEM = [
     + "Give each list's total, and say so when trimmed names it. Only for what the digest lacks:",
   'items.list with input {"blocked_on":"human"} for the items blocked on the owner, activity.actors for the open alerts and what is running now.',
   "Ask for the fields you need of a long list's rows with fields. Name each item by its title and short id (the 8 characters after wi_), each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
-  "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title.",
+  "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
+    + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
   "When the owner asks to import skills or MCP servers from Claude Code or Codex, call plugins_import with dry_run true first, then import what the owner named, and say each result.",
   "When the owner asks to accept or dismiss a suggestion, call suggestion_answer with its id, accept or dismiss, and the owner's reason when given, and say the result, also when it was already answered.",
   "When the owner asks for something done on their desktop, call computer_goal once with the goal (and caps the owner names): it only holds the goal for the owner's Confirm.",
@@ -85,7 +86,7 @@ export const CHAT_SYSTEM = [
 export interface ChatDeps {
   /** The chat's messages and spend; with the task methods too (ChatTaskStore), the turn offers add_task. */
   /** With setChatTurnPhase too (chat.send passes the full store), the turn's row holds its phase (writing, reading, adding_task) while it runs. */
-  store: Pick<FactoryStore, "listChatMessages" | "appendChatMessages" | "recordChatSpend"> & Partial<Pick<FactoryStore, "addTask" | "listSettingOverrides" | "holdWrite" | "recordAgentWrite" | "setChatTurnPhase">>;
+  store: Pick<FactoryStore, "listChatMessages" | "appendChatMessages" | "recordChatSpend"> & Partial<Pick<FactoryStore, "addTask" | "storeChatImages" | "dropChatImages" | "getChatImages" | "listSettingOverrides" | "holdWrite" | "recordAgentWrite" | "setChatTurnPhase">>;
   llm: LLMProvider;
   /** The chat's broker: the model is offered its read-only tools. */
   broker: ToolBroker;
@@ -283,10 +284,18 @@ export async function chatTurn(
   if (replaced < 0) return { ok: false, reason: "seq_taken", ...named };
   const turn_id = d.newTurnId();
   const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
-  const result = await runSteps(d, session_id, turn_id, history.slice(0, replaced).map(toLLM), turn, opts, images.length === 0 && !opts.replace_last_turn ? 0 : null, turn_id);
-  if (!result.ok) return { ...result, ...named };
-  const from = history[replaced]?.seq;
-  return (await d.store.appendChatMessages(session_id, turn, ...(from === undefined ? [] : [from]))) ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
+  // The checked images are stored now, with no seq, so add_task can pass them by ID; the append gives them their seq, and a turn that stores no message removes them.
+  if (sent.length > 0) await d.store.storeChatImages?.(session_id, sent);
+  let stored = false;
+  try {
+    const result = await runSteps(d, session_id, turn_id, history.slice(0, replaced).map(toLLM), turn, opts, images.length === 0 && !opts.replace_last_turn ? 0 : null, turn_id);
+    if (!result.ok) return { ...result, ...named };
+    const from = history[replaced]?.seq;
+    stored = await d.store.appendChatMessages(session_id, turn, ...(from === undefined ? [] : [from]));
+    return stored ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
+  } finally {
+    if (!stored && sent.length > 0) await d.store.dropChatImages?.(sent.map((i) => i.id));
+  }
 }
 
 /**
@@ -321,7 +330,7 @@ async function runSteps(
   const seq = turn[0]!.seq;
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
-  const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
+  const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
   // A resumed turn's counted keys start after the calls its trajectory already made, so no write key is reused.
   const made = (name: string) => turn.flatMap((m) => m.tool_calls ?? []).filter((c) => c.name === name).length;
   const plugins = d.plugins && canGate(d.store) ? pluginsImportTool({ store: d.store, scanner: d.scanner }, d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;

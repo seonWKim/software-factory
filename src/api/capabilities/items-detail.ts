@@ -79,8 +79,9 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.attach", area: "items", permission: "owner", method: "POST", path: "/api/v1/attachments",
-    description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor.",
-    input: object({ id: string(), kind: string(), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,
+    description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. "
+      + "chat_image_ids (stored chat images, at most 5; kind then left out) copies those images onto the item as new attachments, only while it is New (409 otherwise); the chat keeps its own.",
+    input: object({ id: string(), kind: optional(string()), chat_image_ids: optional(array(string())), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,
     run: wiredPost(hasCommands, async (d, i: Answer) => {
       const { writeAttachment } = await import("../../ui/attachments-api.js"), { attach } = await import("../../shared/attachments.js");
       return writeAttachment(d, i, attach);

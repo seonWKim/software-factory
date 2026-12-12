@@ -8,7 +8,7 @@
 // `attach`, so this route imports no core module.
 
 import { randomUUID } from "node:crypto";
-import type { AttachDeps, AttachInput } from "../shared/attachments.js";
+import { type AttachDeps, type AttachInput, attachStageRefusal, chatImageIdsRefusal } from "../shared/attachments.js";
 import type { Attachment } from "../shared/stores/attachments.js";
 import type { UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { ApiResult } from "./api.js";
@@ -39,6 +39,16 @@ function inputOf(b: Record<string, unknown>): AttachInput | string {
   return "`kind` must be image or link";
 }
 
+/** Copies stored chat images onto `item` as new attachments (the store's one conditional write); the chat images stay with their message. */
+async function copyChatImages(d: UiDeps, item: WorkItem, ids: readonly string[], by: UserId): Promise<ApiResult> {
+  const stage = attachStageRefusal(item);
+  if (stage) return refused(409, stage);
+  if ((await d.store.getChatImages(ids)).length !== ids.length) return refused(409, "nothing was attached: a chat image is not stored");
+  const copies = await d.store.copyChatImages(item.id, ids, by);
+  if (copies === null) return refused(409, "nothing was attached: the item left triage before it was stored");
+  return { status: 200, value: { attachments: copies.map(({ data: _bytes, ...shown }) => shown) } };
+}
+
 /** POST /api/v1/attachments: 200 with the stored attachment's line fields; 409 with the one refusal `factory attach` gives. */
 export async function writeAttachment(d: UiDeps, body: unknown, attach: AttachFn): Promise<ApiResult> {
   const actor = d.commands?.actor ?? null;
@@ -47,12 +57,16 @@ export async function writeAttachment(d: UiDeps, body: unknown, attach: AttachFn
   const b = body as Record<string, unknown>;
   const id = str(b.id);
   if (id === null) return refused(400, "`id` is required.");
-  const input = inputOf(b);
+  const imageIds = b.chat_image_ids;
+  const idsRefusal = imageIds === undefined ? null : chatImageIdsRefusal(imageIds, 200);
+  if (idsRefusal !== null || (Array.isArray(imageIds) && imageIds.length === 0)) return refused(400, idsRefusal ?? "chat_image_ids must name at least one chat image");
+  const input = imageIds === undefined ? inputOf(b) : null;
   if (typeof input === "string") return refused(400, input);
   const allowed = d.commands?.allowed ? await d.commands.allowed("approve_spec") : { allow: true as const };
   if (!allowed.allow) return refused(403, `nothing was attached: ${allowed.reason}`);
   const item = await d.store.getWorkItem(id as WorkItemId);
   if (!item) return refused(404, `no work item ${id}`);
+  if (input === null) return copyChatImages(d, item, [...new Set(imageIds as string[])], actor);
   const r = await attach({ store: d.store, scanner: d.scanner, newId: randomUUID }, item, input, actor);
   if ("refuse" in r) return refused(409, r.refuse);
   const { data: _bytes, ...shown } = r.attachment;
