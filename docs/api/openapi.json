@@ -6370,6 +6370,89 @@
         }
       }
     },
+    "/api/v1/logs/tail": {
+      "get": {
+        "operationId": "logs.tail",
+        "summary": "The last lines of one process log of the state folder: controller, worker or loop (every other component: outbound, schedules, the forge…). Each line is one JSON log event as written, secrets withheld. lines: how many, default 100, at most 1000; truncated says older lines were left out. A log that does not exist yet answers no lines.",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "read",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lines",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "controller",
+                        "worker",
+                        "loop"
+                      ]
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "lines",
+                    "truncated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/migrate/contract": {
       "post": {
         "operationId": "migrate.contract",

@@ -51,7 +51,7 @@ import { storeSql } from "./impl/store/sql/store-sql.js"; import { publishRunEnd
 import type { RepoRef } from "./impl/github/github-client.js";
 // The GitHub forge's descriptor: the one GitHub module a config with no GitHub plugin loads (descriptors only).
 import { type RepoLookup, resolveProject } from "./impl/github/forge.plugin.js";
-import { ConsoleLogger } from "./impl/log/console-logger.js";
+import { ConsoleLogger, LOGS_DIR, logToFiles } from "./impl/log/console-logger.js";
 import type { UiCommands } from "./ui/commands.js";
 import { type UiSettings, configWriter, newCsrfToken, storeProjectResolver } from "./ui/settings-api.js";
 import type { UiPauses } from "./ui/pause-api.js";
@@ -194,6 +194,7 @@ export async function build(
 ): Promise<Built> {
   const { stateDir, registry, plugins: sel } = loaded;
   await mkdir(join(stateDir, "db"), { recursive: true, mode: 0o700 });
+  logToFiles(join(stateDir, LOGS_DIR)); // the controller, worker and loop lines logs.tail reads (design 04-chat-agent)
   const p = new Plugins(loaded, opts);
   const base = p.base;
   const clock = opts.clock ?? (await p.clock());
@@ -502,6 +503,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
   settings.contexts = await chatContexts(loaded); // the chat's context folders and the built-in factory one, their read-only reader and the load's checks (design 08-contexts)
+  settings.logs = { dir: join(loaded.stateDir, LOGS_DIR) }; // the log files logs.tail reads (design 04-chat-agent)
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; settings.computer = loaded.plugins.computer === undefined ? null : await createPlugin(loaded.registry, "computer", loaded.plugins.computer, p.base); settings.computer_banks = (await import("./computer/computer-run.js")).computerBanks(loaded.file); // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders; computer.run's desktop, null with plugins.computer left out, and computer.banks (design 05-computer-use)
   const cliUser = cliUserConfig(loaded.file);
   const pauses: UiPauses = {
