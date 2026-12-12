@@ -156,4 +156,7 @@ export const chat = {
   "chat.decisionApplied": "Done",
   "chat.decisionOff": "Commands are off on this server. Settings says what to set.",
   "chat.decisionFailed": "That did not reach the factory. Try again.",
+  "chat.bulkCard": "Ready to merge",
+  "chat.bulkAction": "{command} {count}",
+  "chat.untitledItem": "Untitled item",
 } as const;
