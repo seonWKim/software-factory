@@ -36,6 +36,9 @@ let syncPosts: { body: unknown; token: string | null }[];
 let schedulePosts: { path: string; body: unknown; token: string | null }[];
 /** What POST /api/v1/calendar/sync answers. */
 let syncAnswer: { status: number; body: unknown };
+/** The one calendar of Settings' Calendar section (GET /api/v1/calendar), and the connects the page posted. */
+let plugin: Record<string, unknown>;
+let connects: { body: unknown; token: string | null }[];
 const TOKEN = "tok_page";
 /** The browser's local storage, where the page keeps its toggles. */
 let store: Map<string, string>;
@@ -67,6 +70,8 @@ beforeEach(() => {
   pending = null;
   syncPosts = [];
   schedulePosts = [];
+  connects = [];
+  plugin = { name: "google-calendar", connected: true, default_client: true, synced_at: null, error: "invalid_grant", attempt: null };
   syncAnswer = { status: 202, body: { state: "pending" } };
   // A fresh browser storage per test (Node's own experimental localStorage would otherwise shadow jsdom's).
   store = new Map();
@@ -81,6 +86,12 @@ beforeEach(() => {
       syncPosts.push({ body, token: new Headers(init.headers).get("x-csrf-token") });
       if (syncAnswer.status === 202) pending = body;
       return json(syncAnswer.status, syncAnswer.body);
+    }
+    if (u.pathname === "/api/v1/calendar") return json(200, { plugins: [plugin] });
+    if (u.pathname === "/api/v1/calendar/connect") {
+      connects.push({ body: JSON.parse(String(init!.body)), token: new Headers(init!.headers).get("x-csrf-token") });
+      plugin = { ...plugin, attempt: { state: "signing_in", events: null, error: null } };
+      return json(202, { plugin: plugin.name, state: "signing_in", consent_url: "https://accounts.example.com/consent" });
     }
     if (init?.method === "POST" && u.pathname.startsWith("/api/v1/schedules/")) {
       schedulePosts.push({ path: u.pathname.slice("/api/v1/schedules/".length), body: JSON.parse(String(init.body)), token: new Headers(init.headers).get("x-csrf-token") });
@@ -365,12 +376,40 @@ describe("Calendar page", () => {
     expect(screen.queryByText("No events")).toBeNull();
   });
 
-  it("a source whose last sync failed is named with its last sync, and its stored events stay listed", async () => {
-    calendar = [{ source: "google-calendar", synced_at: "2026-11-12T08:00:00.000Z", failed: true }];
+  it("an expired sign-in says so in plain words, keeps the stored events, and Reconnect starts the sign-in; a good sync removes the notice", async () => {
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    calendar = [{ source: "google-calendar", synced_at: "2026-11-12T08:00:00.000Z", failed: true, error: "invalid_grant" }];
     show();
-    const stale = (await screen.findByText(/google-calendar: showing the stored events, last synced/, undefined, SLOW)).closest("[data-calendar-stale]");
-    expect(stale).not.toBeNull();
+    const notice = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
+    expect(notice.textContent).not.toContain("invalid_grant");
+    expect(notice.textContent).toMatch(/google-calendar: showing the stored events, last synced/);
     expect(entries()).toEqual(["google-calendar:holiday", "work:standup", "google-calendar:lunch"]);
+    const button = within(notice).getByRole("button", { name: "Reconnect google-calendar" });
+    expect(button.textContent).toBe("Reconnect");
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), SLOW);
+    const before = reads.length;
+    fireEvent.click(button);
+    // The same post as Settings' Connect; the consent page opens, and is linked in case the browser blocked it.
+    const link = await within(notice).findByRole("link", { name: "Open the sign-in page" }, SLOW);
+    expect(connects).toEqual([{ body: { plugin: "google-calendar" }, token: TOKEN }]);
+    expect(opened).toHaveBeenCalledWith("https://accounts.example.com/consent", "_blank", "noopener,noreferrer");
+    expect(link.getAttribute("href")).toBe("https://accounts.example.com/consent");
+    expect(within(notice).getByRole("status").textContent).toContain("Waiting for the sign-in in the browser");
+    expect(button.hasAttribute("disabled")).toBe(true);
+    await waitFor(() => expect(reads.length).toBeGreaterThan(before), SLOW);
+    calendar = [{ source: "google-calendar", synced_at: "2026-11-12T09:59:00.000Z", failed: false }];
+    await waitFor(() => expect(document.querySelector("[data-calendar-stale]")).toBeNull(), SLOW);
+  });
+
+  it("any other sync error reads as why the last sync failed, with Reconnect too; a refused sign-in says why", async () => {
+    calendar = [{ source: "google-calendar", synced_at: null, failed: true, error: "calendar provider unreachable" }];
+    plugin = { ...plugin, error: "calendar provider unreachable", attempt: { state: "failed", events: null, error: "access_denied" } };
+    show();
+    const notice = (await screen.findByText("The last sync failed: calendar provider unreachable", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
+    expect(notice.textContent).toContain("never synced");
+    expect(within(notice).getByRole("button", { name: "Reconnect google-calendar" })).toBeTruthy();
+    expect(await within(notice).findByText("Not connected: access_denied", undefined, SLOW)).toBeTruthy();
   });
 
   it("with no calendar connected the empty state links to the Integrations tab of Settings", async () => {
@@ -620,20 +659,85 @@ describe("Calendar page: event details", () => {
       expect(screen.getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
     });
 
-    it("Human hides agent entries and Agent hides human events, in Week and Month", async () => {
+    /** The fold lines on screen: each day's "N agent runs". */
+    const folds = () => [...document.querySelectorAll<HTMLElement>("[data-agent-runs]")];
+    const panels = () => [...document.querySelectorAll<HTMLElement>("dialog[open][data-popover]")];
+
+    it("a first visit shows the owner's events first, the day's agent runs one line after them, whatever their times", async () => {
+      events["2026-11-14"]!.push({ ...ev("brunch", "11:00"), title: "Brunch" });
+      show();
+      await screen.findByText("Brunch", undefined, SLOW);
+      const day = document.querySelector<HTMLElement>('[data-day="2026-11-14"]')!;
+      expect([...day.querySelectorAll("[data-chip]")].map((c) => c.textContent)).toEqual(["11:00Brunch", "2 agent runs"]);
+      expect(folds().map((f) => f.getAttribute("aria-label"))).toEqual(["2 agent runs on Sat, Nov 14"]);
+      expect(document.querySelector('[data-day="2026-11-13"] [data-agent-runs]')).toBeNull();
+    });
+
+    it("the line opens to list the day's runs, in Week, Month and the compact month; the next slot says Next run, and an entry's details have no Edit or Delete", async () => {
+      events["2026-11-15"] = [{ ...ev("sch_2:x", "06:00", "agent"), kind: "agent", title: "Weekly review" }];
       show();
       await screen.findByText("event holiday", undefined, SLOW);
-      expect(chips()).toContain("agent:sch_1:next");
+      const opens = async () => {
+        expect(folds().map((f) => f.getAttribute("aria-label"))).toEqual(["2 agent runs on Sat, Nov 14", "1 agent run on Sun, Nov 15"]);
+        fireEvent.click(folds()[0]!);
+        const [list] = panels();
+        expect(list!.querySelector("h2")!.textContent).toBe("2 agent runs on Sat, Nov 14");
+        expect(entries(list)).toEqual(["agent:sch_1:2026-11-14T07:00:00.000Z", "agent:sch_1:next"]);
+        const [ran, next] = [...list!.querySelectorAll<HTMLElement>("[data-event]")];
+        expect(ran!.textContent).toBe("07:00Daily digest");
+        expect(within(next!).getByText("Next run").closest("[data-level]")?.getAttribute("data-level")).toBe("info");
+        fireEvent.click(next!);
+        expect(panels()).toHaveLength(2);
+        expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+        for (const _ of [0, 1]) fireEvent.keyDown(window, { key: "Escape" });
+        await waitFor(() => expect(panels()).toHaveLength(0));
+      };
+      await opens();
+      pick("Month");
+      await screen.findByRole("table", undefined, SLOW);
+      await opens();
+      cleanup();
+      vi.stubGlobal("innerWidth", 390);
+      show();
+      fireEvent.click(await screen.findByRole("button", { name: "Sat, Nov 14, no events, 2 agent runs" }, SLOW));
+      fireEvent.click(folds()[0]!);
+      expect(entries(await screen.findByRole("dialog", undefined, SLOW))).toEqual(["agent:sch_1:2026-11-14T07:00:00.000Z", "agent:sch_1:next"]);
+    });
+
+    it("in Month the agent runs' line takes one of the cell's three rows, so the cell never grows or cuts a line", async () => {
+      const run = (n: number) => ({ ...ev(`sch_1:${n}`, "07:00", "agent"), kind: "agent" as const });
+      events["2026-11-19"] = [ev("x", "08:00"), ev("y", "09:00"), run(1)];
+      events["2026-11-20"] = [...events["2026-11-20"]!, run(2), run(3)];
+      show();
+      await screen.findByText("event holiday", undefined, SLOW);
+      pick("Month");
+      const rows = (date: string) => [...document.querySelectorAll<HTMLElement>(`[role=table] [data-day="${date}"] [data-chip]`)];
+      await waitFor(() => expect(rows("2026-11-20")).toHaveLength(3), SLOW);
+      const texts = (date: string) => rows(date).map((c) => (c.matches("[data-agent-runs]") ? [...c.querySelectorAll("span")].map((s) => s.textContent) : c.textContent));
+      // Its two texts are the same count: "N agent runs" from 1024px, "N runs" in a narrower cell, which would cut the first.
+      expect(texts("2026-11-19")).toEqual(["08:00event x", "09:00event y", ["1 agent run", "1 run"]]);
+      expect(texts("2026-11-20")).toEqual(["08:00event a", "+4 more", ["2 agent runs", "2 runs"]]);
+      // "+4 more" lists the owner's events only; the runs have their own line.
+      fireEvent.click(rows("2026-11-20")[1]!);
+      expect(entries(panels()[0])).toEqual(["a", "b", "c", "d", "e"].map((id) => `google-calendar:${id}`));
+    });
+
+    it("Human hides the agent runs and Agent hides human events, in Week and Month", async () => {
+      show();
+      await screen.findByText("event holiday", undefined, SLOW);
       pick("Human");
       expect(chips()).toContain("google-calendar:holiday");
-      expect(chips().some((c) => c?.startsWith("agent:"))).toBe(false);
+      expect(folds()).toHaveLength(0);
       pick("Agent");
-      expect(chips()).toEqual(["agent:sch_1:2026-11-14T07:00:00.000Z", "agent:sch_1:next"]);
-      fireEvent.click(screen.getByRole("radio", { name: "Month" }));
-      await screen.findAllByText("Daily digest", undefined, SLOW);
-      expect(chips().every((c) => c?.startsWith("agent:"))).toBe(true);
+      expect(chips()).toEqual([]);
+      expect(folds()).toHaveLength(1);
+      pick("Month");
+      await screen.findByRole("table", undefined, SLOW);
+      expect(chips()).toEqual([]);
+      expect(folds()).toHaveLength(1);
       pick("Human");
-      expect(chips().some((c) => c?.startsWith("agent:"))).toBe(false);
+      expect(folds()).toHaveLength(0);
     });
 
     it("with Agent picked the toolbar's primary action is New schedule, starting at Asks an agent, and it adds the agent schedule (owner: add agent schedules was gone)", async () => {
@@ -653,32 +757,6 @@ describe("Calendar page: event details", () => {
       expect(schedulePosts).toEqual([{ path: "add", token: TOKEN, body: expect.objectContaining({ id: "morning-review", title: "Morning review", action: "agent", body: "Review yesterday's merges." }) }]);
       pick("Human");
       expect(within(toolbar).getByRole("button", { name: "New event" })).toBeTruthy();
-    });
-
-    it("an agent entry has the Agent Badge (info), the next slot says Next run, and its details have no Edit or Delete", async () => {
-      show();
-      await screen.findByText("event holiday", undefined, SLOW);
-      const next = document.querySelector<HTMLElement>('[data-event="agent:sch_1:next"]')!;
-      expect(within(next).getByText("Agent").closest("[data-level]")?.getAttribute("data-level")).toBe("info");
-      expect(within(next).getByText("Next run")).toBeTruthy();
-      expect(document.querySelector('[data-event="agent:sch_1:2026-11-14T07:00:00.000Z"]')!.textContent).not.toContain("Next run");
-      fireEvent.click(next);
-      await screen.findByRole("dialog", undefined, SLOW).catch(() => undefined);
-      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
-    });
-
-    it("in Month an agent entry is one line like the other chips (a two-line chip pushed a cell's \"+N more\" past its h-28 in CI's WebKit)", async () => {
-      show();
-      await screen.findByText("event holiday", undefined, SLOW);
-      fireEvent.click(screen.getByRole("radio", { name: "Month" }));
-      await screen.findAllByText("Daily digest", undefined, SLOW);
-      const next = document.querySelector<HTMLElement>('[data-event="agent:sch_1:next"]')!;
-      // Badge, (hidden) Next run and the title are the chip's own children on its one line; nothing stacks under a time line.
-      expect(next.className).toContain("items-center");
-      expect(within(next).getByText("Next run").className).toContain("sr-only");
-      expect(within(next).getByText("Daily digest").className).toContain("truncate");
-      expect(within(next).getByText("Daily digest").parentElement).toBe(next);
     });
   });
 });
