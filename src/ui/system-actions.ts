@@ -35,7 +35,7 @@ const RECONCILE_READ = 200;
 export const MODEL_CREDENTIAL_TITLE = "Add a model credential";
 
 /** An expired calendar sign-in as a Needs-you row (design §9): what happened and the next step, never the stored code. */
-const CALENDAR_RECONNECT_TEXT = "The Google Calendar sign-in expired. Reconnect to sync again.";
+const CALENDAR_RECONNECT_TEXT = "The calendar sign-in expired. Reconnect to sync again.";
 
 export type SystemActionCode = "migration_pending" | "contract_pending" | "token_expiring" | "model_credential" | "calendar_reconnect" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
 
@@ -209,7 +209,7 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
 
   // One row per connected calendar whose last sync stored the reconnect error; a good sync clears the error and the row.
   for (const source of await expiredCalendars(x)) {
-    add("calendar_reconnect", CALENDAR_RECONNECT_TEXT, "Reconnect, or factory setup calendar google");
+    add("calendar_reconnect", CALENDAR_RECONNECT_TEXT, "Reconnect, or Settings > Calendar");
     out.at(-1)!.calendar = source;
   }
 

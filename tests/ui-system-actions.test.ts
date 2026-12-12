@@ -111,7 +111,7 @@ describe("system actions: an expired calendar sign-in", () => {
     await sync("invalid_grant");
     const o = await overview();
     expect(o.system_actions).toEqual([{
-      code: "calendar_reconnect", text: "The Google Calendar sign-in expired. Reconnect to sync again.", command: "Reconnect, or factory setup calendar google", until: null, calendar: "google-calendar",
+      code: "calendar_reconnect", text: "The calendar sign-in expired. Reconnect to sync again.", command: "Reconnect, or Settings > Calendar", until: null, calendar: "google-calendar",
     }]);
     expect(o.needs_you).toBe(1);
     await sync(null);

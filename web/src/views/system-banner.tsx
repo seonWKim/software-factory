@@ -147,7 +147,7 @@ export function CheckRow({ action }: { action: SystemAction }) {
   if (action.code === "alarm") return <AlarmRow action={action} />;
   if (action.code === "claim_pause" && action.pause) return <PauseCheckRow action={action} pause={action.pause} />;
   if (action.code === "model_credential") return <ModelCredentialRow action={action} />;
-  if (action.code === "calendar_reconnect" && action.calendar) return <CalendarReconnectRow action={action} source={action.calendar} />;
+  if (action.code === "calendar_reconnect" && action.calendar) return <CalendarReconnectRow source={action.calendar} />;
   if (action.code === "contract_pending") return <ContractRow action={action} />;
   return (
     <ListRow
@@ -204,12 +204,12 @@ function ModelCredentialRow({ action }: { action: SystemAction }) {
  * An expired calendar sign-in's Needs-you row (design 09-status-page): its sentence, what stays stale until then, no
  * command, and Reconnect, the Calendar page's own button; how the sign-in goes shows on a line below (C-050).
  */
-function CalendarReconnectRow({ action, source }: { action: SystemAction; source: string }) {
+function CalendarReconnectRow({ source }: { source: string }) {
   const { button, note } = useReconnect(source);
   return (
     <ListRow
       data-check="calendar_reconnect"
-      title={<p title={action.text} className="text-sm text-pretty text-text-1">{action.text}</p>}
+      title={<p className="text-sm text-pretty text-text-1">{t("calendarPage.signInExpired")}</p>}
       details={<span>{t("calendar.reconnectWhy")}</span>}
       action={button}
     >

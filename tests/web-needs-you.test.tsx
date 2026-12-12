@@ -542,13 +542,13 @@ describe("Needs you: an expired calendar sign-in", () => {
   it("is one row in plain words with a Reconnect button that starts the calendar's sign-in, and names no command", async () => {
     vi.stubGlobal("open", vi.fn());
     list = [];
-    overview.system_actions = [{ code: "calendar_reconnect", text: "The Google Calendar sign-in expired. Reconnect to sync again.", command: "Reconnect, or factory setup calendar google", until: null, calendar: "google-calendar" }];
+    overview.system_actions = [{ code: "calendar_reconnect", text: "The calendar sign-in expired. Reconnect to sync again.", command: "Reconnect, or Settings > Calendar", until: null, calendar: "google-calendar" }];
     calendars = [{ name: "google-calendar", connected: true, default_client: true, synced_at: AT, error: "invalid_grant", attempt: null }];
     postReply = { status: 202, body: { state: "signing_in", consent_url: "https://accounts.example.com/consent" } };
     mount();
     const entry = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.")).closest("li")!;
     expect(entry.getAttribute("data-check")).toBe("calendar_reconnect");
-    expect(entry.textContent).not.toMatch(/factory setup|invalid_grant/);
+    expect(entry.textContent).not.toMatch(/Settings|invalid_grant/);
     const button = within(entry).getByRole("button", { name: "Reconnect google-calendar" });
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
