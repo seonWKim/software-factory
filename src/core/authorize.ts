@@ -111,7 +111,8 @@ export const AGENT_WRITE_IN_CHAT = "agent_write_in_chat";
  * computer_goal tool, the write `computer run` (computer.goal), and its call_write tool, the write `call write` (any
  * POST capability by its id, its words the id and its input as JSON; reversible as the capability declares it, else
  * irreversible). Each goes through the mode like any agent write, but `computer run` is held in every mode, full too
- * (ALWAYS_HELD, design 05-computer-use), and call_write of a capability on CHAT_DENIED is refused in every mode; every
+ * (ALWAYS_HELD, design 05-computer-use), so is call_write of `items.command` (ALWAYS_HELD_CAPABILITIES, design
+ * 04-chat-agent), and call_write of a capability on CHAT_DENIED is refused in every mode; every
  * other write from a chat turn is refused.
  */
 export const CHAT_ADD_TASK = { tool: "add_task", command: "task add" } as const;
@@ -134,6 +135,12 @@ export const CHAT_DENIED: readonly string[] = [
 export const CHAT_WRITE_DENIED = "chat_write_denied";
 /** The agent writes held for the owner's confirm in every mode, full too: a goal run acts on the owner's desktop (owner answer 2, 2026-12-05). */
 const ALWAYS_HELD: readonly string[] = [CHAT_COMPUTER_GOAL.command];
+/**
+ * The capabilities a call_write holds for the owner's confirm in every mode, full too: an item command (approve,
+ * merge, retry) counts as the owner's only from the owner's click on the held card (RFC 0028 open question 2,
+ * design 04-chat-agent).
+ */
+const ALWAYS_HELD_CAPABILITIES: readonly string[] = ["items.command"];
 
 /** What the gate decides: run the write, hold it for the owner's confirm, or refuse it. */
 export type GateDecision = { outcome: "run" } | { outcome: "hold" } | { outcome: "refuse"; reason: typeof AGENT_WRITE_IN_CHAT | typeof CHAT_WRITE_DENIED };
@@ -144,8 +151,8 @@ export type GateDecision = { outcome: "run" } | { outcome: "hold" } | { outcome:
  * `suggestions answer`, computer_goal for `computer run`, appearance_set for `appearance set`, call_write for
  * `call write`: CHAT_WRITES); call_write of no capability or of one on CHAT_DENIED is refused in every mode; any other
  * agent write, and those, is held in `ask_all`, held when it cannot be undone in `ask_irreversible` (a command or
- * capability that declares no `reversible` counts as irreversible), and runs in `full`; an ALWAYS_HELD command is held
- * in every mode.
+ * capability that declares no `reversible` counts as irreversible), and runs in `full`; an ALWAYS_HELD command, and a
+ * call_write of an ALWAYS_HELD_CAPABILITIES capability, is held in every mode.
  */
 export function permissionGate(i: {
   mode: PermissionMode; reversible: boolean | undefined; origin: WriteOrigin; in_chat_turn: boolean; command?: string; chat_tool?: string; capability?: string;
@@ -154,7 +161,8 @@ export function permissionGate(i: {
   const chatWrite = CHAT_WRITES.some((w) => i.chat_tool === w.tool && i.command === w.command);
   if (i.in_chat_turn && !chatWrite) return { outcome: "refuse", reason: AGENT_WRITE_IN_CHAT };
   if (i.command === CHAT_CALL_WRITE.command && (i.capability === undefined || CHAT_DENIED.includes(i.capability))) return { outcome: "refuse", reason: CHAT_WRITE_DENIED };
-  const hold = i.mode === "ask_all" || (i.mode === "ask_irreversible" && i.reversible !== true) || (i.command !== undefined && ALWAYS_HELD.includes(i.command));
+  const hold = i.mode === "ask_all" || (i.mode === "ask_irreversible" && i.reversible !== true) || (i.command !== undefined && ALWAYS_HELD.includes(i.command))
+    || (i.command === CHAT_CALL_WRITE.command && i.capability !== undefined && ALWAYS_HELD_CAPABILITIES.includes(i.capability));
   return { outcome: hold ? "hold" : "run" };
 }
 
