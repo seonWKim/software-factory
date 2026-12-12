@@ -1,6 +1,5 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { LOCAL_KEY_FILE, PASSPORT_KEY, localKeyFile } from "../../../identity/index.js";
 import { type ResolveRepo, runProjectKeyStep } from "../../../impl/store/project-keys.js";
 import { migrateSqlite, rehearseSqlite, sqlitePendingSteps } from "../../../impl/store/sqlite/rehearse.js";
 import { DRAIN_MARGIN_MS } from "../../../shared/updater.js";
@@ -42,7 +41,7 @@ export default defineCommand({
     const loaded = await ctx.load();
     const file = join(loaded.stateDir, "db", "factory.db");
     // The passport key step (design 08-permissions): passport.key and SF_PASSPORT_KEY in step; off with no secret file.
-    const passportKey = localKeyFile(join(loaded.stateDir, LOCAL_KEY_FILE), PASSPORT_KEY).step(loaded.secretsFile);
+    const passportKey = ctx.wiring.passportKeyStep(loaded);
     if (json) {
       // SQLite applies additive migrations on open: only breaking migrations and the data step are pending.
       const key = (await passportKey.pending()) ? [passportKey.name] : [];

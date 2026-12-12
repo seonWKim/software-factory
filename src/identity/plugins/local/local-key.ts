@@ -5,7 +5,8 @@
 // file's line and the key file in step; identity still reads the key file.
 
 import { randomBytes } from "node:crypto";
-import { link, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { SecretProvider } from "../../passport/keys.js";
 
 export const LOCAL_KEY_FILE = "passport.key";
@@ -14,7 +15,7 @@ export const LOCAL_KEY_FILE = "passport.key";
 export const PASSPORT_KEY_STEP = "passport key";
 
 /** A new random 32-byte key, as 64 hex characters. */
-export const newPassportKey = (): string => randomBytes(32).toString("hex");
+const newPassportKey =(): string => randomBytes(32).toString("hex");
 
 /** What the two sources hold. `secretFile`: the secret file exists. An empty value is null. */
 export interface KeySources {
@@ -162,4 +163,43 @@ function passportKeyStep(path: string, name: string, secretsFile: string): Passp
       return 0;
     },
   };
+}
+
+/** The state folder and the secret file of a loaded config. */
+export interface KeyPlaces {
+  stateDir: string;
+  secretsFile: string;
+}
+
+/** The passport key step of the state folder's passport.key against the secret file's `name` line. */
+export const statePassportKeyStep = (at: KeyPlaces, name: string): PassportKeyStep =>
+  localKeyFile(join(at.stateDir, LOCAL_KEY_FILE), name).step(at.secretsFile);
+
+/** Doctor's one `name` line: ok when it and passport.key hold the same key. Never prints a value. */
+export async function passportKeyCheck(at: KeyPlaces, name: string): Promise<{ ok: boolean; msg: string; fix?: string }> {
+  const { key, secret } = await statePassportKeyStep(at, name).read();
+  return key !== null && key === secret
+    ? { ok: true, msg: `${name} and ${LOCAL_KEY_FILE} hold the same key` }
+    : { ok: false, msg: `${name} and ${LOCAL_KEY_FILE} do not hold the same key`, fix: "run npm run migrate" };
+}
+
+/**
+ * The passport key in setup (design 08-permissions): a new key in the secret file (`setSecret`) and passport.key when
+ * neither holds one; passport.key from the secret file when only it holds the key. A passport.key alone is left for
+ * `npm run migrate`, and a set value is never overwritten. Prints no key.
+ */
+export async function ensurePassportKey(
+  at: KeyPlaces, name: string, setSecret: (value: string) => Promise<void>, print: (line: string) => void,
+): Promise<void> {
+  const step = statePassportKeyStep(at, name);
+  const { key, secret } = await step.read();
+  if (key !== null) {
+    if (key !== secret) print(`   ${LOCAL_KEY_FILE} is not in ${name} yet: run npm run migrate`);
+    return;
+  }
+  const value = secret ?? newPassportKey();
+  if (secret === null) await setSecret(value);
+  await mkdir(at.stateDir, { recursive: true, mode: 0o700 });
+  await step.writeKeyFile(value);
+  print(secret === null ? `   made a new passport key in ${name} and ${LOCAL_KEY_FILE}` : `   wrote ${LOCAL_KEY_FILE} from ${name}`);
 }

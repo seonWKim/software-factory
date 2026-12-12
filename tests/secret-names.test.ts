@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import migrate from "../src/cli/handlers/migrate/migrate.command.js";
 import type { CommandContext } from "../src/cli/command.js";
 import { PASSPORT_KEY } from "../src/identity/index.js";
-import { PASSPORT_KEY_STEP } from "../src/identity/plugins/local/local-key.js";
+import { PASSPORT_KEY_STEP, passportKeyCheck, statePassportKeyStep } from "../src/identity/plugins/local/local-key.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { declaredSecretNames } from "../src/plugins.js";
-import { type SetupIo, doctorChecks, neededSecrets, passportKeyCheck, secretFileStep } from "../src/setup.js";
+import { type SetupIo, doctorChecks, neededSecrets, secretFileStep } from "../src/setup.js";
 import { REAL, n, root } from "./helpers/secret-names-fixture.js";
 
 const KEY_A = "a".repeat(64);
@@ -48,7 +48,8 @@ async function setup(loaded: Loaded): Promise<string[]> {
 async function runMigrate(loaded: Loaded, args: string[]): Promise<{ code: number; out: string[] }> {
   const out: string[] = [];
   vi.spyOn(console, "log").mockImplementation((l: unknown) => void out.push(String(l)));
-  const ctx = { load: async () => loaded, wiring: {} } as unknown as CommandContext;
+  const wiring = { passportKeyStep: (l: Loaded) => statePassportKeyStep(l, PASSPORT_KEY) };
+  const ctx = { load: async () => loaded, wiring } as unknown as CommandContext;
   const code = await migrate.run(args, ctx);
   vi.mocked(console.log).mockRestore();
   return { code, out };
@@ -184,6 +185,6 @@ describe("the declared name, setup's prompt and doctor", () => {
     expect(lines[0]).toMatchObject({ ok: false, fix: "run npm run migrate" });
     noKeyIn(checks.map((c) => c.msg), KEY_A, KEY_B);
     writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
-    expect(await passportKeyCheck(f.loaded)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
+    expect(await passportKeyCheck(f.loaded, PASSPORT_KEY)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
   });
 });

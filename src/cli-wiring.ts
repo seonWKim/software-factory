@@ -4,6 +4,8 @@
 import { Plugins, addSchedule, build, buildSessionParts, buildStatsStore, buildUiParts, cleanupReport, dailyTriggerOn, hostCleaner, localAuth, ownerRefusal, resolveProject, uiPort, writeRoutine, writeSkillVerdict } from "./compose.js";
 import { settingsBase } from "./core/settings-base.js";
 import * as golden from "./golden.js";
+import { PASSPORT_KEY } from "./identity/index.js";
+import { statePassportKeyStep } from "./identity/plugins/local/local-key.js";
 import { createPlugin, selectedSources } from "./plugins.js";
 import { RESUME_USAGE, parseResumeArgs, runResume, runStop } from "./resume-cmd.js";
 import { loadConfig, localProject, sandboxEnforcement } from "./load-config.js";
@@ -19,6 +21,7 @@ export function buildCliWiring(): CliWiring {
     Plugins, localAuth, ownerRefusal, writeRoutine, buildStatsStore, build, settingsBase, resolveProject, doctor, createPlugin,
     loadConfig, localProject, sandboxEnforcement, addSchedule, dailyTriggerOn, buildUiParts,
     writeSkillVerdict, buildSessionParts, uiPort, selectedSources, doctorChecks, startUi, hostCleaner, cleanupReport,
+    passportKeyStep: (loaded) => statePassportKeyStep(loaded, PASSPORT_KEY),
     session: { SESSION_USAGE, parseSessionArgs, runSession, sessionAwake, sessionDeps, sessionWho },
     dev: { processChannel, runDev, runDevChild, runRoles },
     resume: { RESUME_USAGE, parseResumeArgs, runResume, runStop },
