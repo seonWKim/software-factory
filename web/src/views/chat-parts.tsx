@@ -34,7 +34,8 @@ export function ComposerFooter({ project, model, hint }: { project: string | und
   return (
     <div className="flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:justify-between">
       {names !== "" && <p data-chat-context data-raw className="max-w-full min-w-0 truncate text-text-2">{names}</p>}
-      <p id={hint} className="text-center text-balance text-text-3 sm:ml-auto">{t("chat.hint")}</p>
+      {/* The keys need a keyboard: a device with no hover pointer (a phone, a tablet) has none, so the hint is hidden there. */}
+      <p id={hint} data-chat-keys className="text-center text-balance text-text-3 sm:ml-auto [@media(hover:none)]:hidden">{t("chat.hint")}</p>
     </div>
   );
 }

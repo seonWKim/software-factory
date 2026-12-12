@@ -253,6 +253,14 @@ describe("the empty chat", () => {
     await waitFor(() => expect(document.querySelector("[data-chat-mode]")).not.toBeNull(), SLOW);
     expect(context()).toBeUndefined();
   });
+
+  it("hides the key hint on a device with no hover pointer, and keeps the project and model line", async () => {
+    mount();
+    await waitFor(() => expect(document.querySelector("[data-chat-context]")?.textContent).toBe("shop · Haiku"), SLOW);
+    const keys = screen.getByText("Enter sends, Shift+Enter starts a new line. Escape stops an answer.");
+    expect(keys.className.split(" ")).toContain("[@media(hover:none)]:hidden");
+    expect(document.querySelector("[data-chat-context]")?.className).not.toContain("hover:none");
+  });
 });
 
 describe("Chat Card rows", () => {
