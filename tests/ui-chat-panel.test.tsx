@@ -299,7 +299,7 @@ describe("the empty chat", () => {
 
   it("the message box has its hint, and the project and the model under it; a name with no value is left out", async () => {
     mount();
-    expect(screen.getByPlaceholderText("Ask, or type / for commands, @ for a task")).toBe(screen.getByLabelText("Your message"));
+    expect(screen.getByPlaceholderText("/command · @item · $skill")).toBe(screen.getByLabelText("Your message"));
     const context = () => document.querySelector("[data-chat-context]")?.textContent;
     await waitFor(() => expect(context()).toBe("shop · Haiku"), SLOW);
     cleanup();

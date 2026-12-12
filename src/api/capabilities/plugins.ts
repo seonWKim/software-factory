@@ -58,6 +58,18 @@ export const PLUGINS: readonly Declared[] = [
     },
   }),
   declare({
+    id: "plugins.skills.text", area: "plugins", permission: "read", method: "GET", path: "/api/v1/plugins/skills/text",
+    description: "The text of one skill settings.capabilities lists (name), for the owner to send with a chat message: its SKILL.md without the front matter. "
+      + "400 for a text over 16,000 characters, 404 for a name no skill has (a command or a tool is not a skill), 409 for an imported skill whose file changed since its import.",
+    input: object({ name: string() }), output: object({ name: string(), text: string() }),
+    run: async (c, i) => {
+      const s = c.d.settings;
+      if (s === undefined) return refuse(404, "Not found.");
+      const r = await (await import("../../ui/capabilities-api.js")).readSkillText(c.d.store, s, i.name);
+      return "error" in r ? refuse(r.status, r.error) : r;
+    },
+  }),
+  declare({
     id: "plugins.skills.refresh", area: "plugins", permission: "owner", method: "POST", path: "/api/v1/plugins/skills/refresh",
     description: "Refresh one imported skill, keyed by its source and SKILL.md path, as `factory plugins skills refresh <path>`: the file's SHA-256 is the row's, answers current and writes nothing; "
       + "changed, the import path runs (egress scan first, a finding refuses and changes nothing; then the row is updated and the next version kept). A missing SKILL.md is refused and the row stays. "
