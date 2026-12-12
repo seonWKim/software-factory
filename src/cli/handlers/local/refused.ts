@@ -1,4 +1,6 @@
-/** A stored thread entry, as the store lists it (`listItemMessages`). */
+import { SHOW_TIME, shortItemId } from "../../../core/local-cli-run.js";
+
+/** A stored thread entry,as the store lists it (`listItemMessages`). */
 type Message = { seq: number; created_at: string; marker: string; body: string };
 
 /** The marker the controller puts on its reply to a refused command, from any origin (CLI, dashboard, Slack, GitHub). */
@@ -14,10 +16,10 @@ const LAST_REFUSED = "Last refused command";
 export function lastRefusedLines(messages: readonly Message[]): string[] {
   const last = messages.filter((m) => m.marker.startsWith(REFUSED_MARKER)).at(-1);
   if (!last) return ["", LAST_REFUSED, "  (none)"];
-  return ["", LAST_REFUSED, `  [${last.seq}] ${last.created_at}`, ...last.body.split("\n").map((l) => `    ${l}`)];
+  return ["", LAST_REFUSED, `  [${last.seq}] ${SHOW_TIME.format(new Date(last.created_at))}`, ...last.body.split("\n").map((l) => `    ${l}`)];
 }
 
-/** The line after a stored item command: where its refusal shows, since the controller decides later; `cli` starts the hint. */
+/** The line after a stored item command: where its refusal shows, since the factory decides later; `cli` starts the hint. */
 export function refusalHint(id: string, cli: string): string {
-  return `if the controller refuses it, \`${cli} task show ${id}\` lists the reason under "${LAST_REFUSED}"`;
+  return `If the factory refuses it, \`${cli} task show ${shortItemId(id)}\` says why.`;
 }

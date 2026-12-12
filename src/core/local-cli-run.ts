@@ -393,7 +393,7 @@ async function runProject(
 /** A run line's note while its run waits for a host test slot (design 09-dashboard-item-runs). */
 const TEST_SLOT_WAIT = "waiting for a test slot";
 
-const SHOW_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); // local, no seconds, no zone
+export const SHOW_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); // local, no seconds, no zone
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** `task show`: the item in plain words, or with `--json` its raw rows as one object (the CLI's `--json` forms print the stored fields). */
