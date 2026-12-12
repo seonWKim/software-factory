@@ -90,6 +90,17 @@ describe("the chat session's passport", () => {
     first.end();
     expect(await second.broker.call(ctx, "list_areas", {})).toMatchObject({ ok: true });
   });
+
+  it("the later turn ending first leaves the earlier turn's passport in place", async () => {
+    const g = await guarded();
+    const ctx = chatCallContext("s1");
+    const first = await g.guard(ctx.run_id, g.served);
+    const second = await g.guard(ctx.run_id, g.served);
+    second.end();
+    expect(await first.broker.call(ctx, "list_areas", {})).toMatchObject({ ok: true });
+    first.end();
+    expect(await first.broker.call(ctx, "list_areas", {})).toMatchObject({ ok: false, error: "passport_missing" });
+  });
 });
 
 describe("chat.send and chat.continue", () => {

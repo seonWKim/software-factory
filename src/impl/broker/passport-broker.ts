@@ -64,7 +64,7 @@ export const CHAT_PASSPORT_KIND = "chat";
 
 /** Where a chat session's passport is minted and held (RunPassports). */
 interface ChatPassports {
-  begin(req: { run: string; lease_token: number; kind: string; project: string; grants: readonly string[] }): Promise<unknown>;
+  begin(req: { run: string; lease_token: number; kind: string; project: string; grants: readonly string[]; hold_as: string }): Promise<unknown>;
   end(run: string, lease_token: number): void;
   passportOf(run: string): HeldRunPassport | null;
 }
@@ -78,18 +78,21 @@ export interface GuardedChat {
 /**
  * G2 for the chat (design 04-chat-agent): for one turn of the chat session whose call context names `run`
  * (`chat:<session id>`), mints a passport keyed by that run, naming no item and no branch, narrowed to the read-only
- * tools `inner` serves, and wraps `inner` in PassportToolBroker under it. Each turn mints its own (a counter stands in
- * for a lease token), so a turn that ends drops only its own passport and a concurrent turn of the session keeps its.
+ * tools `inner` serves, and wraps `inner` in PassportToolBroker under it. Each turn mints its own, held under the
+ * turn's key (`<run>#<n>`, a counter standing in for a lease token) and read only by the turn's broker, so overlapping
+ * turns of one session never share a passport: whichever ends first, the other keeps its.
  */
 export function chatPassportGuard(d: { checker: PassportChecker; passports: ChatPassports; project: () => Promise<string> }) {
   let minted = 0;
   return async (run: string, inner: ToolBroker): Promise<GuardedChat> => {
     const lease_token = ++minted;
+    const hold_as = `${run}#${lease_token}`;
     const grants = inner.allTools().filter((t) => t.read_only).map((t) => t.name);
-    await d.passports.begin({ run, lease_token, kind: CHAT_PASSPORT_KIND, project: await d.project(), grants });
+    await d.passports.begin({ run, lease_token, kind: CHAT_PASSPORT_KIND, project: await d.project(), grants, hold_as });
     return {
-      broker: new PassportToolBroker(inner, { checker: d.checker, passportOf: (r) => d.passports.passportOf(r) }),
-      end: () => d.passports.end(run, lease_token),
+      // A call naming another run finds no passport here; the checker refuses and audits it.
+      broker: new PassportToolBroker(inner, { checker: d.checker, passportOf: (r) => (r === run ? d.passports.passportOf(hold_as) : null) }),
+      end: () => d.passports.end(hold_as, lease_token),
     };
   };
 }

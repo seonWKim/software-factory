@@ -4,7 +4,7 @@
 // the runs this process executes, like the worker's meters; a run another replica takes over is minted again there.
 // An interactive session (`factory session`) and a chat session mint theirs here too (design 05-interactive-sessions,
 // 04-chat-agent): a session in each CLI process that calls the broker, from the run's lease token; a chat session
-// naming no item and no branch, keyed by `chat:<session id>`.
+// naming no item and no branch, for `chat:<session id>` and held under the turn's own key.
 
 import type { Issued, PassportService } from "../../identity/index.js";
 
@@ -34,6 +34,8 @@ export interface RunPassportRequest {
   /** The run's work-in-progress branch, named beside `branch` (see the broker interface's RunPassportRequest). */
   readonly wip_branch?: string;
   readonly grants: readonly string[];
+  /** The key the passport is held under, when not `run`: a chat turn's own, so overlapping turns of one session never share one. */
+  readonly hold_as?: string;
 }
 
 /** What the broker reads for a call: the run's token and the facts the passport was minted for. */
@@ -68,7 +70,7 @@ export class RunPassports {
       tools: tools.length > 0 ? tools : ["none"],
       audience: [BROKER_AUDIENCE],
     });
-    this.held.set(req.run, {
+    this.held.set(req.hold_as ?? req.run, {
       token: issued.token, project: req.project, ...(req.branch !== undefined && { branch: req.branch }), lease_token: req.lease_token, id: issued.passport.id,
     });
     return issued;
