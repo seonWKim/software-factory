@@ -75,6 +75,7 @@ export const CHAT_SYSTEM = [
     + "Answer only what was asked. How it is going: at most six short lines, with what needs the owner by kind, what runs, what merged today. What needs the owner: every needs_you item by name, a few words each, under what the owner has to do, then the checks. "
     + "Give each list's total, and say so when trimmed names it. Only for what the digest lacks:",
   'items.list with input {"blocked_on":"human"} for the items blocked on the owner, activity.actors for the open alerts and what is running now.',
+  "For what the factory will look like once the queue merges, call items.plans (every open item's title and plan summary, by project) and group the rows by area of the product; blocked items merge after what they wait on, they are not left behind.",
   "Ask for the fields you need of a long list's rows with fields. Name each item by its title and short id (the 8 characters after wi_), each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
   "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
